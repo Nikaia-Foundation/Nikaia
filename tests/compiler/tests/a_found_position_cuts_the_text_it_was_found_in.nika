@@ -1,0 +1,21 @@
+// Outside data reaches each cut, and each is proved (supervisor decision,
+// 2026-11-12, for ADR-prover-refusals-v1 D9, #1572): `find` and `rfind` ensure the match
+// lies inside the text, so the value past `??` is that match or the
+// fallback, and past `?? return` the match; an `if` inside a `let` knows
+// what holds around it; a text's bytes are as many as its length.
+use std::io
+
+fn main() throws {
+    let all = io::read_to_string() + "head 7/9\nrest"
+    let nl = all.find("\n")
+    let line = f"{all.before(nl?.start ?? all.end())}"
+    let counted = f"{all.after(nl?.end ?? all.end())}"
+    let at = line.rfind(" ") ?? return
+    let shown = f"{line.after(at.end)}"
+    let slash = shown.find("/")?.start ?? shown.end()
+    println(f"[{shown.before(slash)}] [{line.before(at.start)}] [{counted}]")
+    let colon = line.find(" ")
+    if colon != null {
+        println(f"{line.after(colon?.start ?? line.end()).bytes.len()}")
+    }
+}

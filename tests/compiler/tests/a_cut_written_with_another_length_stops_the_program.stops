@@ -1,0 +1,1 @@
+tests/a_cut_written_with_another_length_stops_the_program.nika:5: the program stopped: copy_from_slice: source slice length (4) does not match destination slice length (3)

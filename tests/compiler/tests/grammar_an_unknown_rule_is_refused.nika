@@ -1,0 +1,16 @@
+// A grammar naming a rule it neither declares nor finds among Part II 10.8's
+// built-ins is refused by the checker (NK1171, #2245), before a parser is
+// generated: a misspelled rule, and a built-in that does not exist.
+grammar G {
+    entry rule r -> String = s:nmae -> { s }
+    rule name -> String = s:raw_ident -> { s }
+}
+
+grammar H {
+    entry rule r -> String = s:text(alpha+) -> { s }
+}
+
+fn main() throws {
+    println(G::r("abc"))
+    println(H::r("abc"))
+}

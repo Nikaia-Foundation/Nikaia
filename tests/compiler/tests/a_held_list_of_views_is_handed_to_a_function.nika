@@ -1,0 +1,31 @@
+// A list that holds its views (one that drops entries, held as `Held`
+// below), or one element of it, handed to a function that views it: the
+// list as the views its entries hold, an element as its view, also bound by
+// a `let`, pushed, compared and printed (ADR-tether-v1 D12, #2908)
+fn count(xs: Vec[String]) -> i64 {
+	return xs.len()
+}
+
+fn size(w: String) -> i64 { return w.bytes.len() }
+
+fn main() throws {
+	let mut recent: Vec[String] = []
+	for i in 0..<3 {
+		let text = f"a{i} b{i}"
+		for w in text.split(" ") {
+			recent.push(w)
+		}
+		while recent.len() > 2 {
+			recent.remove(0)
+		}
+	}
+	println(f"{count(recent)}")
+	println(f"{size(recent[0])}")
+	println(size(recent[recent.len() - 1]) + count(recent))
+	let x = recent[1]
+	println(size(x))
+	let mut other: Vec[String] = []
+	other.push(recent[0])
+	println(f"{other.len()} {recent[0] == "a2"} {recent.contains(recent[1])}")
+	println(f"{recent[0]}-{recent[1]}")
+}

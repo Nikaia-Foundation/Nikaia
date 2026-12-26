@@ -1,0 +1,22 @@
+// Known defect: A parameter moved into a local and put into a field by the shorthand is an internal compiler error (NK1343) (#4826)
+
+enum Tree {
+	Leaf,
+	Node { left: Tree, right: Tree },
+}
+
+fn grow(tree: Tree) -> Tree {
+	let right = tree
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn nodes(tree: ref Tree) -> i64 {
+	return match tree {
+		Tree::Leaf => 0,
+		Tree::Node { left, right } => 1 + nodes(left) + nodes(right),
+	}
+}
+
+fn main() throws {
+	println(nodes(grow(grow(Tree::Leaf))))
+}

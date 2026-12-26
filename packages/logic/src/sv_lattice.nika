@@ -1,0 +1,621 @@
+// Branching in the lattice's thin directions (#4019,
+// ADR-solver-reformulation-v1 D1 and D3 step 4; `docs/solver-research.md`
+// §3.4).
+//
+// Aardal, Hurkens and Lenstra (Math. OR 2000) write the integer points of
+// equalities `A·x = b` as `x = x0 + Q·λ`, `Q`'s columns an LLL-reduced
+// basis of the kernel of `A`, and branch on `λ`. On equality knapsacks
+// ("market split", Cornuéjols and Dawande, IPCO 1998), where a split on a
+// column `x` halves little, a split on `λ` of the longest basis vector
+// leaves a handful of values.
+//
+// The kernel basis comes from LLL itself (Aardal, Hurkens and Lenstra's
+// embedding; Pohst's kernel by LLL): the vectors `(eᵢ, N·Aᵢ)`, `Aᵢ` the
+// equalities' column `i` and `N` large, reduced, start with those whose
+// lower part is zero, which are in the kernel, reduced, and part of a
+// basis of `ℤⁿ` (the upper parts, a unimodular `T`). The Hermite form over
+// `i64` (`sv_hermite.nika`) leaves `i64` on two market-split rows of ten
+// columns already, so it is not the way here. The rows `W` with
+// `W·Tᵀ = I`, mirrored through the same operations from the identity, give
+// each kernel vector's coordinate: `λⱼ = Wⱼ·x`.
+//
+// The proof log needs no new rule (D1): each `λⱼ = Wⱼ·x` is an `Extend` with
+// divisor 1, a fresh integer column and its two bounds, given to the theory
+// as facts, and a split on `λⱼ` is a `Split` over that column. The other
+// rows of `W·x` are fixed by the equalities (their vectors map onto
+// independent columns of `A`) and `W` is unimodular, so with every `λⱼ` and
+// those rows integral so is `x`; where they are not, the column splits
+// that follow close it. A refutation over `λ` is one over `x`, since the
+// extension only names `Wⱼ·x`. The relaxation over `x` and `λ` is the one over `x` alone; what
+// changes is the order of the splits.
+
+use std::bigint
+use std::collections
+
+/// What the stage added: the fresh columns `λⱼ` in the order a final check
+/// splits on them (the longest basis vector first), and the extensions'
+/// bound entries, two per column, which hold at every level.
+pub struct SvLattice {
+	columns: Vec[u32],
+	facts: Vec[u32],
+}
+
+fn sv_lattice_none() -> SvLattice {
+	return SvLattice { columns: [], facts: [] }
+}
+
+/// A basis reduced by LLL, and the rows `mirror` carried along so that
+/// `mirror·basisᵀ = I` holds where it held before.
+pub struct SvLll {
+	basis: Vec[Vec[i64]],
+	mirror: Vec[Vec[i64]],
+}
+
+/// The most size reductions and swaps of one reduction.
+fn sv_lattice_steps() -> i64 {
+	return 200000
+}
+
+/// `⌊a / b⌋`, `b > 0`.
+fn sv_lll_floor(a: ref bigint::BigInt, b: ref bigint::BigInt) -> bigint::BigInt {
+	let (q, r) = a.div_rem(b) ?? return sv_big(0)
+	if r.sign() < 0 {
+		return q.sub(sv_big(1))
+	}
+	return q
+}
+
+fn sv_lll_dot(a: ref Vec[bigint::BigInt], b: ref Vec[bigint::BigInt]) -> bigint::BigInt {
+	let mut sum = sv_big(0)
+	let mut i = 0
+	while i < a.len() {
+		sum = sum.add(a[i].mul(b[i]))
+		i += 1
+	}
+	return sum
+}
+
+/// `a` less `q` times `b`, in place.
+fn sv_lll_sub(mut a: Vec[bigint::BigInt], b: ref Vec[bigint::BigInt], q: ref bigint::BigInt) {
+	let mut i = 0
+	while i < a.len() {
+		a[i] = a[i].sub(q.mul(b[i]))
+		i += 1
+	}
+}
+
+/// The integral LLL state (Cohen, *A Course in Computational Algebraic
+/// Number Theory*, Algorithm 2.6.7, δ = 3/4), indices from 1: the vectors
+/// `b`, the rows `w` mirrored with them, the Gram determinants `d` (`d₀ = 1`)
+/// and `λ[k][j] = d_j·μ_kj`, all integers.
+struct SvLllState {
+	b: Vec[Vec[bigint::BigInt]],
+	w: Vec[Vec[bigint::BigInt]],
+	d: Vec[bigint::BigInt],
+	lam: Vec[Vec[bigint::BigInt]],
+}
+
+impl SvLllState {
+	/// RED(k, l): `b_k` less the nearest integer to `μ_kl` times `b_l`;
+	/// `w_l` plus as many `w_k`.
+	fn reduce(ref mut self, k: i64, l: i64) {
+		let two = self.lam[k][l].mul(sv_big(2))
+		let size = if two.sign() < 0 { two.neg() } else { two.clone() }
+		if size.sub(self.d[l]).sign() <= 0 {
+			return
+		}
+		let q = sv_lll_floor(two.add(self.d[l]), self.d[l].mul(sv_big(2)))
+		let bl = self.b[l].clone()
+		sv_lll_sub(self.b[k], bl, q)
+		let wk = self.w[k].clone()
+		sv_lll_sub(self.w[l], wk, q.neg())
+		self.lam[k][l] = self.lam[k][l].sub(q.mul(self.d[l]))
+		let mut i = 1
+		while i < l {
+			self.lam[k][i] = self.lam[k][i].sub(q.mul(self.lam[l][i]))
+			i += 1
+		}
+	}
+
+	/// SWAP(k): `b_k` and `b_{k-1}` exchanged, and `w_k`, `w_{k-1}`.
+	fn swap(ref mut self, k: i64, kmax: i64) {
+		let b = self.b[k].clone()
+		self.b[k] = self.b[k - 1].clone()
+		self.b[k - 1] = b
+		let w = self.w[k].clone()
+		self.w[k] = self.w[k - 1].clone()
+		self.w[k - 1] = w
+		let mut j = 1
+		while j < k - 1 {
+			let t = self.lam[k][j].clone()
+			self.lam[k][j] = self.lam[k - 1][j].clone()
+			self.lam[k - 1][j] = t
+			j += 1
+		}
+		let lm = self.lam[k][k - 1].clone()
+		let big = sv_big_quo(self.d[k - 2].mul(self.d[k]).add(lm.mul(lm)), self.d[k - 1])
+		let mut i = k + 1
+		while i <= kmax {
+			let t = self.lam[i][k].clone()
+			self.lam[i][k] = sv_big_quo(
+				self.d[k].mul(self.lam[i][k - 1]).sub(lm.mul(t)),
+				self.d[k - 1],
+			)
+			self.lam[i][k - 1] = sv_big_quo(big.mul(t).add(lm.mul(self.lam[i][k])), self.d[k])
+			i += 1
+		}
+		self.d[k - 1] = big
+	}
+
+	/// Row `k` of `λ` and `d_k` from the vectors before it (step 2);
+	/// `false` where `b_k` depends on them.
+	fn gram(ref mut self, k: i64) -> bool {
+		let mut j = 1
+		while j <= k {
+			let mut u = sv_lll_dot(self.b[k], self.b[j])
+			let mut i = 1
+			while i < j {
+				u = sv_big_quo(
+					self.d[i].mul(u).sub(self.lam[k][i].mul(self.lam[j][i])),
+					self.d[i - 1],
+				)
+				i += 1
+			}
+			if j < k {
+				self.lam[k][j] = u
+			} else {
+				if u.sign() == 0 {
+					return false
+				}
+				self.d[k] = u
+			}
+			j += 1
+		}
+		return true
+	}
+}
+
+/// **LLL** of the independent vectors `basis` (δ = 3/4, exact integers),
+/// each operation on them mirrored on the rows `mirror`: `b_k - q·b_l` adds
+/// `q·w_k` to `w_l`, a swap swaps. `null` where the vectors depend on each
+/// other, a result leaves `i64`, or past `most` steps.
+fn sv_lll(basis: ref Vec[Vec[i64]], mirror: ref Vec[Vec[i64]], most: i64) -> SvLll? {
+	let count = basis.len()
+	let mut s = SvLllState { b: [[]], w: [[]], d: [sv_big(1)], lam: [] }
+	for row in basis {
+		let mut big: Vec[bigint::BigInt] = []
+		for x in row {
+			big.push(sv_big(x))
+		}
+		s.b.push(big)
+	}
+	for row in mirror {
+		let mut big: Vec[bigint::BigInt] = []
+		for x in row {
+			big.push(sv_big(x))
+		}
+		s.w.push(big)
+	}
+	let mut i = 0
+	while i <= count {
+		if i > 0 {
+			s.d.push(sv_big(0))
+		}
+		let mut row: Vec[bigint::BigInt] = []
+		let mut j = 0
+		while j <= count {
+			row.push(sv_big(0))
+			j += 1
+		}
+		s.lam.push(row)
+		i += 1
+	}
+	if count > 0 && !s.gram(1) {
+		return null
+	}
+	let mut k = 2
+	let mut kmax = 1
+	let mut steps = 0
+	while k <= count {
+		if k > kmax {
+			kmax = k
+			if !s.gram(k) {
+				return null
+			}
+		}
+		while true {
+			s.reduce(k, k - 1)
+			steps += 1
+			if steps > most {
+				return null
+			}
+			// Lovász's test: `4·d_k·d_{k-2} < 3·d_{k-1}² - 4·λ_{k,k-1}²`.
+			let left = s.d[k].mul(s.d[k - 2]).mul(sv_big(4))
+			let lm = s.lam[k][k - 1].clone()
+			let right = s.d[k - 1].mul(s.d[k - 1]).mul(sv_big(3)).sub(lm.mul(lm).mul(sv_big(4)))
+			if left.sub(right).sign() >= 0 {
+				break
+			}
+			s.swap(k, kmax)
+			if k > 2 {
+				k -= 1
+			}
+		}
+		let mut l = k - 2
+		while l >= 1 {
+			s.reduce(k, l)
+			l -= 1
+		}
+		k += 1
+	}
+	let mut out = SvLll { basis: [], mirror: [] }
+	i = 1
+	while i <= count {
+		let mut row: Vec[i64] = []
+		for x in s.b[i] {
+			row.push(x.narrow() ?? return null)
+		}
+		out.basis.push(row)
+		i += 1
+	}
+	i = 1
+	while i < s.w.len() {
+		let mut row: Vec[i64] = []
+		for x in s.w[i] {
+			row.push(x.narrow() ?? return null)
+		}
+		out.mirror.push(row)
+		i += 1
+	}
+	return out
+}
+
+/// The equalities among the unit clauses of `query`: an `=` atom asserted,
+/// or two asserted bounds `r <= 0` and `-r <= 0`, each pair once.
+fn sv_lattice_equalities(query: ref SvQuery) -> Vec[SvRow] {
+	let mut rows: Vec[SvRow] = []
+	let mut les: Vec[SvRow] = []
+	let mut asserted: collections::BTreeSet[String] = collections::BTreeSet()
+	for clause in query.clauses {
+		if clause.len() != 1 {
+			continue
+		}
+		let at = (clause[0] / 2) as i64
+		if at >= query.atoms.len() {
+			continue
+		}
+		let atom = query.atoms[at]
+		if sv_row_real(atom.row, query.reals) {
+			continue
+		}
+		let b = sv_lit_bound(atom, clause[0], false) ?? continue
+		match b.rel {
+			SvRel::Eq => rows.push(b.row.clone()),
+			SvRel::Le => {
+				let key = sv_row_text(b.row)
+				if !asserted.contains(key) {
+					asserted.insert(key)
+					les.push(b.row.clone())
+				}
+			},
+			SvRel::Lt => {},
+		}
+	}
+	let mut taken: collections::BTreeSet[String] = collections::BTreeSet()
+	for r in les {
+		let neg = sv_row_scale(r, -1) ?? continue
+		let other = sv_row_text(neg)
+		if asserted.contains(other) && !taken.contains(sv_row_text(r)) {
+			taken.insert(other)
+			rows.push(r.clone())
+		}
+	}
+	return rows
+}
+
+/// The weight `N` of the equalities' rows in the embedding: large enough
+/// that a vector off the kernel is longer than the kernel's reduced ones.
+fn sv_lattice_weight() -> i64 {
+	return 100000
+}
+
+/// **The stage**: the equalities' kernel reduced, and one extension
+/// `λⱼ = Wⱼ·x` per reduced kernel vector written into `book`'s log (see the
+/// header), the last vector's first. None where the query has a real
+/// column, no equality, no kernel, more rows or columns than the Hermite
+/// step takes, or a step leaves `i64`.
+fn sv_lattice(mut book: SvBook, query: ref SvQuery) -> SvLattice {
+	if query.reals.len() > 0 {
+		return sv_lattice_none()
+	}
+	let rows = sv_lattice_equalities(query)
+	if rows.len() == 0 || rows.len() > sv_hermite_rows() {
+		return sv_lattice_none()
+	}
+	let mut cols: Vec[u32] = []
+	for r in rows {
+		for c in r.cols {
+			cols.push(c)
+		}
+	}
+	cols.sort()
+	cols.dedup()
+	let n = cols.len()
+	if n < 2 || n > sv_hermite_columns() {
+		return sv_lattice_none()
+	}
+	let mut place: collections::BTreeMap[u32, i64] = collections::BTreeMap()
+	let mut i = 0
+	while i < n {
+		place.insert(cols[i], i)
+		i += 1
+	}
+	// Per column `i`: `eᵢ`, then `N` times its coefficient in each row.
+	let mut basis: Vec[Vec[i64]] = []
+	let mut mirror: Vec[Vec[i64]] = []
+	i = 0
+	while i < n {
+		let mut v: Vec[i64] = []
+		for c in 0..<n {
+			v.push(if c == i { 1 } else { 0 })
+		}
+		mirror.push(v.clone())
+		for _ in rows {
+			v.push(0)
+		}
+		basis.push(v)
+		i += 1
+	}
+	let mut r = 0
+	while r < rows.len() {
+		let mut t = 0
+		while t < rows[r].cols.len() {
+			let at: i64 = place.get(rows[r].cols[t]) ?? return sv_lattice_none()
+			basis[at][n + r] = rows[r].ks[t].checked_mul(sv_lattice_weight())
+				?? return sv_lattice_none()
+			t += 1
+		}
+		r += 1
+	}
+	let reduced = sv_lll(basis, mirror, sv_lattice_steps()) ?? return sv_lattice_none()
+	let mut kernel: Vec[i64] = []
+	i = 0
+	while i < n {
+		let mut zero = true
+		for x in reduced.basis[i][n..<n + rows.len()] {
+			if x != 0 {
+				zero = false
+			}
+		}
+		if zero {
+			kernel.push(i)
+		}
+		i += 1
+	}
+	let mut out = sv_lattice_none()
+	let mut j = kernel.len() - 1
+	while j >= 0 {
+		let w = reduced.mirror[kernel[j]]
+		j -= 1
+		let mut terms: Vec[SvTerm] = []
+		i = 0
+		while i < n {
+			if w[i] != 0 {
+				terms.push(SvTerm { col: cols[i], k: w[i] })
+			}
+			i += 1
+		}
+		let row = sv_row_of(terms, 0) ?? return out
+		if row.cols.len() < 2 {
+			// A direction along one column: its split is the column's own.
+			continue
+		}
+		let ext = book.extend(row, 1) ?? return out
+		out.columns.push(ext.column)
+		out.facts.push(ext.first)
+		out.facts.push(ext.first + 1)
+	}
+	return out
+}
+
+// --- Tests ---
+
+/// The basis `basis` reduced, mirror the identity, as text.
+fn sv_lattice_test_lll(basis: Vec[Vec[i64]]) -> String {
+	let mut id: Vec[Vec[i64]] = []
+	let mut i = 0
+	while i < basis.len() {
+		let mut row: Vec[i64] = []
+		for c in 0..<basis.len() {
+			row.push(if c == i { 1 } else { 0 })
+		}
+		id.push(row)
+		i += 1
+	}
+	let got = sv_lll(basis, id, 1000) ?? return "none"
+	return f"{sv_lattice_test_rows(got.basis)} {sv_lattice_test_rows(got.mirror)}"
+}
+
+fn sv_lattice_test_rows(rows: ref Vec[Vec[i64]]) -> String {
+	let mut parts: Vec[String] = []
+	for row in rows {
+		let mut items: Vec[String] = []
+		for x in row {
+			items.push(f"{x}")
+		}
+		parts.push(f"[{items.join(", ")}]")
+	}
+	return f"[{parts.join(", ")}]"
+}
+
+// The textbook example (Wikipedia's LLL example): `(1, 1, 1)`, `(-1, 0,
+// 2)`, `(3, 5, 6)` reduce to `(0, 1, 0)`, `(1, 0, 1)`, `(-1, 0, 2)`. The
+// mirror, from the identity, keeps `Σ wᵢᵀ·bᵢ`, the basis it started from:
+// `w₀ + w₁` over the new vectors is `(1, 1, 1)` again.
+test "LLL reduces the textbook basis and mirrors its operations" {
+	let got = sv_lattice_test_lll([[1, 1, 1], [-1, 0, 2], [3, 5, 6]])
+	assert(got == "[[0, 1, 0], [1, 0, 1], [-1, 0, 2]] [[1, 0, 5], [1, 0, 4], [0, 1, 1]]")
+}
+
+test "LLL refuses dependent vectors" {
+	assert(sv_lattice_test_lll([[1, 2], [2, 4]]) == "none")
+}
+
+/// The unit clauses `atoms` over `n` columns: the stage's extensions, a
+/// final check of the simplex with them as facts within `cases` splits,
+/// and where it ends in a conflict the log replayed by `sv_check`, with
+/// the first extension's row changed by `broken` where that is set.
+fn sv_lattice_test_run(
+	atoms: Vec[SvAtom],
+	n: i64,
+	cases: i64,
+	lattice: bool,
+	broken: bool,
+) -> String {
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut a: u32 = 0
+	while (a as i64) < atoms.len() {
+		clauses.push([sv_lit(a, false)])
+		a += 1
+	}
+	let mut names: Vec[String] = []
+	for c in 0..<n {
+		names.push(f"x{c}")
+	}
+	let query = SvQuery {
+		atoms: atoms.clone(),
+		clauses: clauses.clone(),
+		columns: n.checked_u32() ?? return "too wide",
+		reals: [],
+		xors: [],
+		apps: [],
+	}
+	let mut book = sv_book(query) ?? return "no book"
+	let mut hints: Vec[u32] = []
+	let mut c: u32 = 0
+	while (c as i64) < clauses.len() {
+		hints.push(book.log.input(c))
+		c += 1
+	}
+	let stage = if lattice { sv_lattice(book, query) } else { sv_lattice_none() }
+	let mut limit = lg_budget()
+	limit.cases = cases
+	let mut theory = sv_simplex(names)
+	theory.gcd_test = false
+	theory.cut_kind = "none"
+	theory.lattice = stage.columns.clone()
+	for f in stage.facts {
+		theory.fact(f, book)
+	}
+	theory.push_level()
+	a = 0
+	while (a as i64) < atoms.len() {
+		theory.assert(sv_lit(a, false), book)
+		a += 1
+	}
+	let got = theory.check(true, limit, book)
+	let counted = f"{stage.columns.len()} directions, {theory.splits} splits, {theory.lattice_splits} on them"
+	let said = sv_simplex_test_said_by(got)
+	let clause = match got {
+		SvChecked::Conflict(k) => k,
+		else => {
+			return f"{said}, {counted}"
+		},
+	}
+	hints.push(clause.id)
+	book.log.learn([], hints)
+	let mut steps: Vec[SvStep] = []
+	let mut changed = !broken
+	for step in book.log.steps.list() {
+		match step {
+			SvStep::Extend(l, m, q) => {
+				if !changed {
+					// The direction a unit off along its first column: the
+					// splits over it no longer follow from the equalities.
+					let mut off = l.clone()
+					off.ks[0] = off.ks[0] + 1
+					steps.push(SvStep::Extend(off, m, q))
+					changed = true
+				} else {
+					steps.push(step.clone())
+				}
+			},
+			else => {
+				steps.push(step.clone())
+			},
+		}
+	}
+	let v = sv_check(query, sv_steps_of(steps))
+	let verdict = if v.ok { "accepted" } else { f"rejected at step {v.step}: {v.reason}" }
+	return f"{said}, {counted}, {verdict}"
+}
+
+/// `0 <= xᵢ <= 1` for each of `n` columns, and `ks·x = rhs` as two bounds.
+fn sv_lattice_test_market(ks: Vec[i64], rhs: i64) -> Vec[SvAtom] {
+	let n = ks.len()
+	let mut atoms: Vec[SvAtom] = []
+	let mut i = 0
+	while i < n {
+		let mut low: Vec[i64] = []
+		let mut high: Vec[i64] = []
+		for c in 0..<n {
+			low.push(if c == i { -1 } else { 0 })
+			high.push(if c == i { 1 } else { 0 })
+		}
+		atoms.push(sv_simplex_test_le(low, 0))
+		atoms.push(sv_simplex_test_le(high, -1))
+		i += 1
+	}
+	let mut neg: Vec[i64] = []
+	for k in ks {
+		neg.push(-k)
+	}
+	atoms.push(sv_simplex_test_le(ks, -rhs))
+	atoms.push(sv_simplex_test_le(neg, rhs))
+	return atoms
+}
+
+// Two market-split rows over ten 0/1 columns, the right sides half the
+// rows' sums (`tests/solver/market/market-2x10-1.smt2`'s shape): no 0/1
+// point solves both.
+fn sv_lattice_test_two_rows() -> Vec[SvAtom] {
+	let mut atoms = sv_lattice_test_market([12, 40, 91, 7, 63, 28, 55, 80, 19, 34], 214)
+	let second = sv_lattice_test_market([77, 5, 38, 66, 21, 94, 13, 50, 42, 88], 247)
+	atoms.push(second[second.len() - 2].clone())
+	atoms.push(second[second.len() - 1].clone())
+	return atoms
+}
+
+test "a market split is refuted by splits on the reduced directions" {
+	let got = sv_lattice_test_run(sv_lattice_test_two_rows(), 10, 4096, true, false)
+	assert(got == "conflict [1, 5, 7, 9, 11, 13, 19, 21, 27, 33, 35, 37, 41, 43, 45, 47], 8 directions, 1 splits, 1 on them, accepted")
+}
+
+test "the same market split over the columns alone" {
+	let got = sv_lattice_test_run(sv_lattice_test_two_rows(), 10, 4096, false, false)
+	assert(got == "conflict [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 25, 27, 29, 31, 33, 35, 37, 39, 41, 43, 45, 47], 0 directions, 103 splits, 0 on them, accepted")
+}
+
+test "a direction whose extension is changed no longer refutes it" {
+	let got = sv_lattice_test_run(sv_lattice_test_two_rows(), 10, 4096, true, true)
+	assert(got.contains("rejected at step"))
+}
+
+// An `=` atom is an equality too, and a pair of bounds counts once.
+test "the stage reads the unit equalities of a query" {
+	let atoms = [
+		sv_simplex_test_eq([1, 2, 3], -6),
+		sv_simplex_test_le([4, 5, 6], -1),
+		sv_simplex_test_le([-4, -5, -6], 1),
+		sv_simplex_test_le([1, 1, 0], 0),
+	]
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut a: u32 = 0
+	while (a as i64) < atoms.len() {
+		clauses.push([sv_lit(a, false)])
+		a += 1
+	}
+	let query = SvQuery { atoms: atoms, clauses: clauses, columns: 3, reals: [], xors: [], apps: [] }
+	let rows = sv_lattice_equalities(query)
+	assert(rows.len() == 2)
+}

@@ -1,0 +1,10 @@
+// A program's own top-level `fn panic` shadows the prelude's `panic`, as a
+// locally declared name does; the lowered crate's glob re-export of the
+// prelude must not leak rustc's `hidden_glob_reexports` warning (#2611).
+fn panic(msg: String) -> String {
+    return "own " + msg
+}
+
+fn main() throws {
+    println(panic("panic"))
+}

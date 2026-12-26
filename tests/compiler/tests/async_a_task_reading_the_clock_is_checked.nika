@@ -1,0 +1,16 @@
+// A task that reads the clock is checked (ADR-touch-kinds-v2 D3, #3211):
+// `time::now` touches `clock read`, so the task's `print`, part of a line,
+// and the main line's `println` meet on stdout, NK2104 (ADR-races-v1 D1).
+// Before, the clock call was unknown and the task went unchecked.
+use std::time
+
+fn stamp() -> i64 throws {
+	let start = time::now()
+	print("stamped")
+	return start.elapsed().in_millis()
+}
+
+fn main() throws {
+	async(handle) fn { stamp() }
+	println("main")
+}

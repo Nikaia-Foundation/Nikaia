@@ -1,0 +1,15 @@
+// A chain over `io::lines()` kept in a name carries a step whose lambda
+// throws (ADR-loop-failure-v2 D1, ADR-chain-loop-v2 D7, #2974): the state the
+// compiler writes hands the lambda's failure on as the item, and `count`
+// counts the lines, as over a list.
+use std::io
+
+fn width(l: String) -> i64 throws {
+	if l.bytes.len() > 100 { throw io::IoError::Other("long") }
+	return l.bytes.len()
+}
+
+fn main() throws {
+	let s = io::lines().map(fn(l) { width(l) })
+	println(f"{s.count()}")
+}

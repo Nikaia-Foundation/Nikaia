@@ -1,0 +1,24 @@
+// `task::yield()` inside a stepper's task ends its turn in this tick; it
+// runs on at the next one (ADR-steps-v1 D4). Each tick's report says one
+// task ran; the last says it ended.
+
+use std::task
+
+fn main() throws {
+	let s = task::Steps()
+	async(on: s) {
+		for i in [0, 1, 2] {
+			println(f"turn {i}")
+			task::yield()
+		}
+	}
+	let first = s.tick()
+	let second = s.tick()
+	let third = s.tick()
+	let fourth = s.tick()
+	let fifth = s.tick()
+	async(on: s) {
+		println(f"ran {first.ran} {second.ran} {third.ran} {fourth.ran} {fifth.ran}")
+		println(f"ended {first.ended} {second.ended} {third.ended} {fourth.ended} {fifth.ended}")
+	}
+}

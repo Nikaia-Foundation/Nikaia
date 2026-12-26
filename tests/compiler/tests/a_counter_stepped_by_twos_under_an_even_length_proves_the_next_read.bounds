@@ -1,0 +1,17 @@
+bounds in tests/a_counter_stepped_by_twos_under_an_even_length_proves_the_next_read.nika: 5 indexes, 4 proved; 11 operations, 8 proved
+    12  s += a[i + 1]  checked: a counter the loop on line 11 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    12  a[i + 1]       proved
+    12  i + 1          proved
+    13  i += 2         proved
+    23  a[i]           proved
+    24  i += 4         proved
+    26  s += a[i + 1]  checked: a counter the loop on line 22 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    26  a[i + 1]       proved
+    26  i + 1          proved
+    27  i += 2         proved
+    38  a[i]           proved
+    39  i += 4         proved
+    41  s += a[i + 1]  checked: a counter the loop on line 37 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    41  a[i + 1]       checked: a counter the loop on line 37 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    41  i + 1          proved
+    42  i += 2         proved

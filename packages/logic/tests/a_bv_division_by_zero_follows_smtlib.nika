@@ -1,0 +1,23 @@
+// The unsigned division of ADR-solver-bv-v1 D4: `bvudiv` and `bvurem` a
+// fresh quotient and remainder with `a = q * b + r` in double width and
+// `r < b`; for `b = 0` SMT-LIB's values, the quotient all ones and the
+// remainder the dividend. Every `unsat` is its log checked against the
+// re-blasted script, every `sat` its model on words by `sv_bv_eval` (D6).
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"x divided by zero is all ones: {line("(assert (distinct (bvudiv x #x0) #xf))\n", "unsat")}")
+	println(f"x modulo zero is x: {line("(assert (distinct (bvurem x #x0) x))\n", "unsat")}")
+	println(f"#xd by #x4: {line("(assert (not (and (= (bvudiv #xd #x4) #x3) (= (bvurem #xd #x4) #x1))))\n", "unsat")}")
+	println(f"quotient and remainder give x back: {line("(assert (distinct (bvadd (bvmul (bvudiv x y) y) (bvurem x y)) x))\n", "unsat")}")
+	println(f"the remainder is below a divisor: {line("(assert (distinct y #x0))\n(assert (not (bvult (bvurem x y) y)))\n", "unsat")}")
+	println(f"the quotient is at most x: {line("(assert (bvugt (bvudiv x y) x))\n(assert (distinct y #x0))\n", "unsat")}")
+	println(f"a quotient of three: {line("(assert (= (bvudiv x y) #x3))\n(assert (= (bvurem x y) #x2))\n", "sat")}")
+	println(f"a divisor of zero found: {line("(assert (= (bvudiv x y) #xf))\n(assert (= x #x7))\n", "sat")}")
+	println(f"bvurem of three: {line("(assert (= (bvurem x y x) y))\n", "sat")}")
+}

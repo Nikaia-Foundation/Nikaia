@@ -1,0 +1,1008 @@
+// crates/nikaia-compiler/src/check_boxes.nika
+//
+// **What a pattern asks of a part the compiler boxed, and the `match` that
+// misses a case** - moved from the compiler's checker (ADR-294, #125, #558,
+// C-5b). `Expr::Add(Expr::Num(n), b)` looks inside a box (ADR-246 D4, D5); the
+// lowering reaches one level of that, and the rest is `NK1193`. A `match`
+// that names too few variants is `NK1151` (ADR-291).
+
+use std::collections
+
+/// Where a pattern stands, for what the lowering of a boxed part reaches
+/// (ADR-246 D5).
+pub enum CheckDepth {
+	/// The arm's own pattern.
+	Arm,
+	/// Inside a boxed part the arm looks into.
+	InsideABox,
+	/// One alternative of an `|` below the top of the arm's pattern.
+	InAlternative,
+}
+
+impl CheckState {
+	/// **`NK1193`: a pattern that looks inside a part the compiler boxed,
+	/// further than the lowering reaches** (ADR-246 D4, D5).
+	fn a_pattern_inside_a_box(
+		ref mut self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		span: ref Span,
+	) sync {
+		// **An alternative of an `|` at the top of the arm's pattern is an arm
+		// of its own** (ADR-246 D5 item 4, #3247): the lowering writes it as
+		// one. An `|` further down stays `CheckDepth::InAlternative`.
+		match pattern {
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.a_pattern_inside_a_box_at(world, alternative, span, CheckDepth::Arm)
+				}
+			}
+			else => self.a_pattern_inside_a_box_at(world, pattern, span, CheckDepth::Arm),
+		}
+	}
+
+	fn a_pattern_inside_a_box_at(
+		ref mut self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		span: ref Span,
+		at: CheckDepth,
+	) sync {
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for index in 0..<parts.len() {
+					let part = parts[index]
+					if !self.boxed_part(world, path, index) || binds_a_part(part) {
+						self.a_pattern_inside_a_box_at(world, part, span, at)
+					} else {
+						self.a_boxed_part_looked_into(world, path, f"part {index}", part, span, at)
+					}
+				}
+			}
+			// **A variant's named field is a part like any other** (#3075):
+			// `Shape::Pair { left: Shape::Leaf(_), .. }` looks into the box
+			// `left` is kept in.
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if !self.boxed_field(world, path, field.name) || binds_a_part(field.pat) {
+						self.a_pattern_inside_a_box_at(world, field.pat, span, at)
+					} else {
+						let name = world.words.resolve(field.name).clone()
+						self.a_boxed_part_looked_into(
+							world,
+							path,
+							f"field `{name}`",
+							field.pat,
+							span,
+							at,
+						)
+					}
+				}
+			}
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.a_pattern_inside_a_box_at(
+						world,
+						alternative,
+						span,
+						CheckDepth::InAlternative,
+					)
+				}
+			}
+			else => {}
+		}
+	}
+
+	/// A pattern at the boxed part `what` of the variant `path` names, which it
+	/// looks into: one level from the arm is lowered, and what is inside that
+	/// part has to bind its own boxed parts by name.
+	fn a_boxed_part_looked_into(
+		ref mut self,
+		world: ref CheckWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+		what: String,
+		part: ref MatchPattern,
+		span: ref Span,
+		at: CheckDepth,
+	) sync {
+		let mut why: String = ""
+		match at {
+			CheckDepth::Arm => {
+				self.a_pattern_inside_a_box_at(world, part, span, CheckDepth::InsideABox)
+				return
+			}
+			CheckDepth::InsideABox => {
+				why = "inside a part that is itself behind a pointer"
+			}
+			CheckDepth::InAlternative => {
+				why = "in one alternative of an `|` below the top of the arm's pattern"
+			}
+		}
+		let mut written: Vec[String] = []
+		for symbol in path {
+			written.push(world.words.resolve(symbol).clone())
+		}
+		let owner = written.join("::")
+		self.findings.push(check_refusal(
+			"NK1193",
+			span,
+			f"This pattern looks inside {what} of `{owner}`, which holds its own type, {why}, and patterns can't look that far yet.",
+			["A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top."],
+			"Bind the part to a name here, and `match` on that name inside the arm.",
+		))
+	}
+
+	/// The names a pattern binds **whole** to a boxed part: `a` in
+	/// `Expr::Add(a, b)`, which the arm opens and a guard reads through the
+	/// box.
+	fn boxed_names(ref self, world: ref CheckWorld, pattern: ref MatchPattern) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					let part = parts[at]
+					match part {
+						MatchPattern::Path(one) => {
+							if one.len() == 1 && self.boxed_part(world, path, at) {
+								out.push(world.words.resolve(one[0]).clone())
+							}
+						}
+						MatchPattern::Tuple { .. } => {
+							if !self.boxed_part(world, path, at) {
+								for name in self.boxed_names(world, part) {
+									out.push(name)
+								}
+							}
+						}
+						else => {}
+					}
+				}
+			}
+			else => {}
+		}
+		return out
+	}
+
+	/// The types of the names bound inside the boxed parts a pattern looks
+	/// into, where the variant says them: each part is typed by the path its
+	/// own pattern names, which is the boxed type.
+	fn typed_inside_boxes(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		mut out: collections::BTreeMap[String, Ty],
+	) sync {
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					let part = parts[at]
+					if self.boxed_part(world, path, at) && !binds_a_part(part) {
+						self.typed_inside_a_box(world, part, out)
+					} else {
+						self.typed_inside_boxes(world, part, out)
+					}
+				}
+			}
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+						self.typed_inside_a_box(world, field.pat, out)
+					} else {
+						self.typed_inside_boxes(world, field.pat, out)
+					}
+				}
+			}
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.typed_inside_boxes(world, alternative, out)
+				}
+			}
+			else => {}
+		}
+	}
+
+	/// The types of the names bound by the pattern `part` at a boxed part,
+	/// typed by the path its own pattern names, which is the boxed type.
+	fn typed_inside_a_box(
+		ref self,
+		world: ref CheckWorld,
+		part: ref MatchPattern,
+		mut out: collections::BTreeMap[String, Ty],
+	) sync {
+		let mut owner: String = ""
+		match part {
+			MatchPattern::Tuple { path, .. } => {
+				if path.len() >= 2 {
+					owner = world.words.resolve(path[path.len() - 2]).clone()
+				}
+			}
+			MatchPattern::Named { path, .. } => {
+				if path.len() >= 2 {
+					owner = world.words.resolve(path[path.len() - 2]).clone()
+				}
+			}
+			else => {}
+		}
+		if !owner.is_empty() {
+			let on = Ty::Named { name: owner, args: [], view: false }
+			let typed = self.pattern_parts(world, part, on)
+			for (name, ty) in typed {
+				out.insert(name.clone(), ty.clone())
+			}
+		}
+	}
+
+	/// The names a pattern binds inside the boxed parts it looks into.
+	fn names_inside_boxes(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		mut out: Vec[String],
+	) sync {
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					let part = parts[at]
+					if self.boxed_part(world, path, at) && !binds_a_part(part) {
+						for name in pattern_names(world, part) {
+							out.push(name)
+						}
+					} else {
+						self.names_inside_boxes(world, part, out)
+					}
+				}
+			}
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+						for name in pattern_names(world, field.pat) {
+							out.push(name)
+						}
+					} else {
+						self.names_inside_boxes(world, field.pat, out)
+					}
+				}
+			}
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					self.names_inside_boxes(world, alternative, out)
+				}
+			}
+			else => {}
+		}
+	}
+
+	/// **Whether part `at` of a variant's tuple is behind a box** (ADR-246 D1).
+	fn boxed_part(
+		ref self,
+		world: ref CheckWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+		at: i64,
+	) -> bool sync {
+		if path.len() < 2 {
+			return false
+		}
+		let owner = world.words.resolve(path[path.len() - 2]).clone()
+		let variant = world.words.resolve(path[path.len() - 1]).clone()
+		if !self.facts.boxed_members.contains_key(owner) {
+			return false
+		}
+		let members = self.facts.boxed_members[owner]?.clone() ?? collections::BTreeSet()
+		return members.contains(boxed_member(variant, at, ""))
+	}
+
+	/// **Whether the named field `field` of a variant is behind a box**
+	/// (ADR-246 D1, #3075): `left` of `Shape::Pair { left: Shape, .. }`.
+	fn boxed_field(
+		ref self,
+		world: ref CheckWorld,
+		path: ref Vec[winnow_grammar::Symbol],
+		field: winnow_grammar::Symbol,
+	) -> bool sync {
+		if path.len() < 2 {
+			return false
+		}
+		let owner = world.words.resolve(path[path.len() - 2]).clone()
+		let variant = world.words.resolve(path[path.len() - 1]).clone()
+		if !self.facts.boxed_members.contains_key(owner) {
+			return false
+		}
+		let members = self.facts.boxed_members[owner]?.clone() ?? collections::BTreeSet()
+		return members.contains(boxed_member(variant, -1, world.words.resolve(field)))
+	}
+
+	/// **Whether an arm's pattern looks inside a boxed part**: such an arm is
+	/// lowered with a guard (ADR-246 D5), and like any guarded arm it covers
+	/// no variant on its own (`NK1151`).
+	fn looks_inside_a_box(ref self, world: ref CheckWorld, pattern: ref MatchPattern) -> bool sync {
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					let part = parts[at]
+					if self.boxed_part(world, path, at) && !binds_a_part(part) {
+						return true
+					}
+					if self.looks_inside_a_box(world, part) {
+						return true
+					}
+				}
+			}
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					if self.boxed_field(world, path, field.name) && !binds_a_part(field.pat) {
+						return true
+					}
+					if self.looks_inside_a_box(world, field.pat) {
+						return true
+					}
+				}
+			}
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					if self.looks_inside_a_box(world, alternative) {
+						return true
+					}
+				}
+			}
+			else => {}
+		}
+		return false
+	}
+
+	/// **`NK1151`: a `match` that names too few cases.** A guarded arm covers
+	/// nothing (ADR-291 D11); where the type is not known nothing is claimed
+	/// (D3); an error of several types is a handler's, which always needs
+	/// `else` (ADR-280 D4); `bool` is two arms; an enum's variants are
+	/// counted, an or-pattern naming every variant in it (D10).
+	///
+	/// **Over a `T?` with a `null` arm** (ADR-352 D2) the nothing is covered by
+	/// an unguarded `null` arm or by `else`, and the other arms are counted
+	/// against the `T`: a bare name there binds the `T` and covers it.
+	///
+	/// **Over `error`, a type named whole covers that type** (ADR-357 D1,
+	/// #673): its bare name or its path, and the `match` is complete when
+	/// every type that can arrive is covered.
+	fn a_match_that_misses_a_case(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		arms: ref Vec[MatchArm],
+		over_error: bool,
+		span: ref Span,
+	) sync {
+		match on {
+			Ty::Nullable(inner) => {
+				if shapes_has_a_null_arm(arms) {
+					let mut covered = false
+					for arm in arms {
+						if arm.guard == null
+							&& (shapes_is_null(arm.pattern) || shapes_is_otherwise(arm.pattern)) {
+							covered = true
+						}
+					}
+					if !covered {
+						self.a_case_is_missing("null", span)
+						return
+					}
+					self.a_match_that_misses_a_case_of(world, inner, arms, over_error, span)
+					return
+				}
+			}
+			else => {}
+		}
+		self.a_match_that_misses_a_case_of(world, on, arms, over_error, span)
+	}
+
+	fn a_match_that_misses_a_case_of(
+		ref mut self,
+		world: ref CheckWorld,
+		on: ref Ty,
+		arms: ref Vec[MatchArm],
+		over_error: bool,
+		span: ref Span,
+	) sync {
+		for arm in arms {
+			let a_type = over_error && self.a_type_named_whole(world, arm.pattern) != null
+			if arm.guard == null && catches_everything(arm.pattern) && !a_type {
+				return
+			}
+		}
+		let mut name: String = ""
+		match on {
+			Ty::Named { name: written, args, view } => {
+				if written == "Error" && args.len() > 1 && !view {
+					// **A closed set's members are each named** (ADR-351
+					// D3, ADR-357 D1): every type that can arrive, by its
+					// variants or by its name.
+					self.a_closed_set_that_misses_a_case(world, args, arms, span)
+					return
+				}
+				name = written.clone()
+			}
+			else => return
+		}
+		if over_error {
+			for arm in arms {
+				if arm.guard == null
+					&& (self.a_type_named_whole(world, arm.pattern) ?? "") == name {
+					return
+				}
+			}
+		}
+		if name == "bool" {
+			let mut has_true = false
+			let mut has_false = false
+			for arm in arms {
+				match arm.pattern {
+					MatchPattern::Literal(literal) => {
+						match literal {
+							Expr::LitBool(value, _) => {
+								if value {
+									has_true = true
+								} else {
+									has_false = true
+								}
+							}
+							else => {}
+						}
+					}
+					else => {}
+				}
+			}
+			if !has_true || !has_false {
+				let mut missing: Vec[String] = []
+				if !has_true {
+					missing.push("true")
+				}
+				if !has_false {
+					missing.push("false")
+				}
+				let text = missing.join("`, `")
+				self.a_case_is_missing(text, span)
+			}
+			return
+		}
+		if !self.enums.contains_key(name) {
+			// **A struct pattern that only binds covers every value** (#730,
+			// Part I 3.4): `Point { x, .. }` over a `Point`.
+			for arm in arms {
+				if arm.guard == null && check_boxes_a_whole_struct(world, arm.pattern, name) {
+					return
+				}
+			}
+			self.a_case_is_missing("else", span)
+			return
+		}
+		let variants = self.enums[name]?.clone() ?? collections::BTreeSet()
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		for arm in arms {
+			if arm.guard != null {
+				continue
+			}
+			// **An `|` at the top that looks into a box is an arm per
+			// alternative** (ADR-246 D5 item 4): one that looks into no box
+			// names its variant, as a plain arm does.
+			match arm.pattern {
+				MatchPattern::Or(alternatives) => {
+					for alternative in alternatives {
+						if !self.looks_inside_a_box(world, alternative) {
+							variants_named(world, alternative, named)
+						}
+					}
+				}
+				else => {
+					if !self.looks_inside_a_box(world, arm.pattern) {
+						variants_named(world, arm.pattern, named)
+					}
+				}
+			}
+		}
+		let mut missing: Vec[String] = []
+		for variant in variants {
+			if !named.contains(variant) {
+				missing.push(f"{name}::{variant}")
+			}
+		}
+		if missing.len() > 0 {
+			let text = missing.join("`, `")
+			self.a_case_is_missing(text, span)
+		}
+	}
+
+	/// **The type an arm's pattern names whole** (ADR-357 D1): a bare name of
+	/// one of the program's types, or a path that is a type of the program's
+	/// or of a library's (`regex::Error`). `null` for a binding, a variant
+	/// and every other pattern.
+	fn a_type_named_whole(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+	) -> String? sync {
+		let mut parts: Vec[String] = []
+		match pattern {
+			MatchPattern::Path(path) => {
+				for symbol in path {
+					parts.push(world.words.resolve(symbol).clone())
+				}
+			},
+			else => return null,
+		}
+		let written = parts.join("::")
+		if self.structs.contains_key(written) || self.enums.contains_key(written) {
+			return written
+		}
+		if parts.len() >= 2
+			&& (world.library.types.contains_key(written) || world.own.types.contains_key(written)) {
+			return written
+		}
+		return null
+	}
+
+	// Every member of a closed set of errors, and each case of one that is an
+	// enum, has an arm.
+	fn a_closed_set_that_misses_a_case(
+		ref mut self,
+		world: ref CheckWorld,
+		members: ref Vec[Ty],
+		arms: ref Vec[MatchArm],
+		span: ref Span,
+	) sync {
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		for arm in arms {
+			if arm.guard == null {
+				check_boxes_qualified(world, arm.pattern, named)
+			}
+		}
+		let mut missing: Vec[String] = []
+		for member in members {
+			let name: String = match member {
+				Ty::Named { name, .. } => name.clone(),
+				else => continue,
+			}
+			if named.contains(name) {
+				continue
+			}
+			if !self.enums.contains_key(name) {
+				missing.push(name.clone())
+				continue
+			}
+			let variants = self.enums[name]?.clone() ?? collections::BTreeSet()
+			for variant in variants {
+				if !named.contains(f"{name}::{variant}") {
+					missing.push(f"{name}::{variant}")
+				}
+			}
+		}
+		if missing.len() > 0 {
+			let text = missing.join("`, `")
+			self.a_case_is_missing(text, span)
+		}
+	}
+}
+
+// What an arm names, qualified: `Type::Variant` for a variant, `Type` for a
+// binding of a whole member (`Type(e)`, `Type { .. }`).
+fn check_boxes_qualified(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	mut out: collections::BTreeSet[String],
+) sync {
+	match pattern {
+		MatchPattern::Path(path) => check_boxes_path(world, path, out),
+		MatchPattern::Tuple { path, .. } => check_boxes_path(world, path, out),
+		MatchPattern::Named { path, .. } => check_boxes_path(world, path, out),
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_boxes_qualified(world, alternative, out)
+			}
+		}
+		else => {},
+	}
+}
+
+fn check_boxes_path(
+	world: ref CheckWorld,
+	path: ref Vec[winnow_grammar::Symbol],
+	mut out: collections::BTreeSet[String],
+) sync {
+	let n = path.len() as i64
+	if n == 1 {
+		out.insert(world.words.resolve(path[0]).clone())
+	} else if n >= 2 {
+		out.insert(f"{world.words.resolve(path[n - 2])}::{world.words.resolve(path[n - 1])}")
+		// **And whole**, as a library's member is named: `io::IoError::NotFound`
+		// and `regex::Error` (ADR-357 D1).
+		let mut whole: Vec[String] = []
+		for symbol in path {
+			whole.push(world.words.resolve(symbol).clone())
+		}
+		out.insert(whole.join("::"))
+	}
+}
+
+/// Whether `pattern` is a struct pattern over `name` whose every field is a
+/// binding, `_`, or such a pattern again: it matches every value of the struct.
+fn check_boxes_a_whole_struct(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	name: String,
+) -> bool sync {
+	return match pattern {
+		MatchPattern::Named { path, fields, .. } => {
+			// **By its path too** (#3062): `task::Crashed { message, .. }`
+			// over the one error a `catch` takes, `task::Crashed`.
+			let mut parts: Vec[String] = []
+			for symbol in path {
+				parts.push(world.words.resolve(symbol).clone())
+			}
+			if parts.join("::") != name {
+				return false
+			}
+			for field in fields {
+				if !catches_everything(field.pat) {
+					return false
+				}
+			}
+			true
+		},
+		else => false,
+	}
+}
+
+impl CheckState {
+	/// **A name handed whole into a boxed member is a box that may move
+	/// through** (#4763): `r` of `Tree::Node(l, x, r)` put back into
+	/// `Tree::Node(grow(l, k), x, r)`. Recorded by the name's binding, for
+	/// the arm that bound it to decide (`boxes_passed_through`); `given` and
+	/// `want` are one plain type, so the box holds what the member does.
+	fn a_box_moved_in(
+		ref mut self,
+		world: ref CheckWorld,
+		built: String,
+		at: i64,
+		field: String,
+		arg: ref Expr,
+		given: ref Ty,
+		want: ref Ty,
+	) sync {
+		if !check_boxes_one_plain_type(given, want) {
+			return
+		}
+		let parts: Vec[String] = built.split("::").collect()
+		let mut owner = built.clone()
+		let mut member = field.clone()
+		if parts.len() >= 2 {
+			owner = parts[parts.len() - 2].clone()
+			member = boxed_member(parts[parts.len() - 1], at, field)
+		}
+		if !self.facts.boxed_members.contains_key(owner) {
+			return
+		}
+		let members = self.facts.boxed_members[owner]?.clone() ?? collections::BTreeSet()
+		if !members.contains(member) {
+			return
+		}
+		match arg {
+			Expr::Variable(symbol, _) => {
+				let local = self.binding(world.words.resolve(symbol).clone()) ?? return
+				self.facts.boxes_moved_in.insert((local.id, id_of(arg) as i64))
+			},
+			else => {},
+		}
+	}
+
+	/// **A name an arm bound out of a boxed part, and only moves whole,
+	/// into a boxed part it builds at least once, keeps its box** (#4763):
+	/// the arm does not open it; a boxed part it goes into takes the box as
+	/// it is, where it stands (ADR-327 D9: a box's place follows the
+	/// value's moves), and any other place it is handed to opens it there.
+	/// `ins` of a tree moves `l` into its own call on one branch and back
+	/// into the node on the other. Only a name the arm reads nowhere but
+	/// where it hands it over (`hands_over`, one move per path), changes
+	/// nowhere, binds by value, and hands to no copy; in an arm without a
+	/// lambda, task or loop, which could take it more than once.
+	fn boxes_passed_through[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		pattern: ref MatchPattern,
+		guard: ref Expr?,
+		body: ref Expr,
+	) sync {
+		if check_boxes_fenced(world, host, body) {
+			return
+		}
+		let at = id_of(body) as i64
+		let guarded = self.facts.guards_reading_boxes[at]?.clone() ?? collections::BTreeSet()
+		let lent = self.facts.lent_bindings[at]?.clone() ?? collections::BTreeSet()
+		for name in self.boxes_bound_whole(world, pattern) {
+			if guarded.contains(name)
+				|| lent.contains(name)
+				|| self.facts.changed_bindings.contains((at, name.clone()))
+				|| self.facts.copied_bindings.contains((at, name.clone()))
+				|| self.facts.cloned_bindings.contains((at, name.clone())) {
+				continue
+			}
+			// The arm's own frame is the innermost still open.
+			let local = self.binding(name) ?? continue
+			if local.lent
+				|| self.narrowing.in_place_refs.contains(local.id)
+				|| self.narrowing.lent_part_refs.contains(local.id)
+				|| self.narrowing.got_refs.contains(local.id)
+				|| self.narrowing.option_refs.contains(local.id) {
+				continue
+			}
+			let mut kept: Vec[i64] = []
+			for (id, arg) in self.facts.boxes_moved_in {
+				if id == local.id {
+					kept.push(arg)
+				}
+			}
+			let mut handed: Vec[i64] = []
+			for (id, read) in self.facts.boxes_handed {
+				if id == local.id {
+					handed.push(read)
+				}
+			}
+			if kept.is_empty() || !self.boxes_handed_whole(kept, handed) {
+				continue
+			}
+			// **A read the callee only lends stays a read** (#4763): it
+			// reads through the box where it stands, so the box stays shut.
+			let mut lends: Vec[i64] = []
+			for (id, read) in self.facts.boxes_lent {
+				if id == local.id && !handed.contains(read) {
+					lends.push(read)
+				}
+			}
+			// A guard that reads the name opens it as before: the guard
+			// already reads through its own `peek`.
+			if guard != null {
+				let g: ref Expr = guard ?? continue
+				if check_boxes_reads_deep(world, host, g, name) > 0 {
+					continue
+				}
+			}
+			let reads = check_boxes_reads_deep(world, host, body, name)
+			if reads != (handed.len() + lends.len()) as i64 {
+				continue
+			}
+			self.facts.boxes_passed.insert((at, name.clone()))
+			for read in handed {
+				if kept.contains(read) {
+					self.facts.boxes_kept.insert(read)
+				} else {
+					self.facts.boxes_opened_at.insert(read)
+				}
+			}
+			for read in lends {
+				self.facts.boxes_peeked_at.insert(read)
+			}
+		}
+	}
+
+	/// **A name lent whole to a call**, by its binding (#4763): one read
+	/// `boxes_passed_through` may leave reading through the box.
+	fn a_box_lent(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		match value {
+			Expr::Variable(symbol, _) => {
+				match self.binding(world.words.resolve(symbol).clone()) {
+					null => {},
+					one => {
+						self.facts.boxes_lent.insert((one.id, node_key(value)))
+					},
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// Whether every move into a box is one of the name's hand-overs, and
+	/// none of them hands over a copy (`copy_at`, ADR-views-v5 D5).
+	fn boxes_handed_whole(ref self, kept: ref Vec[i64], handed: ref Vec[i64]) -> bool sync {
+		for one in kept {
+			if !handed.contains(one) {
+				return false
+			}
+		}
+		for taken in self.handed {
+			if taken.copy_at >= 0 && handed.contains(taken.copy_at) {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// The names a pattern binds **whole** to a boxed part or field (#4763):
+	/// `l` of `Tree::Node(l, x, r)`, `left` of `Tree::Node { left, .. }`,
+	/// `lx` of a node nested in a part, `Tree::Node(_, Tree::Node(c, lx, ..),
+	/// ..)`, as the emitter's `boxed_bindings` opens them; and of an `|`, a
+	/// name each alternative binds so.
+	fn boxes_bound_whole(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+	) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		match pattern {
+			MatchPattern::Tuple { path, parts } => {
+				for at in 0..<parts.len() {
+					match parts[at] {
+						MatchPattern::Path(one) => {
+							if one.len() == 1 && self.boxed_part(world, path, at) {
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
+							}
+						},
+						else => out.extend(self.boxes_bound_whole(world, parts[at])),
+					}
+				}
+			},
+			MatchPattern::Named { path, fields, .. } => {
+				for field in fields {
+					match field.pat {
+						MatchPattern::Path(one) => {
+							if one.len() == 1 && self.boxed_field(world, path, field.name) {
+								out.push(world.words.resolve(one.get(0) ?? continue).clone())
+							}
+						},
+						else => out.extend(self.boxes_bound_whole(world, field.pat)),
+					}
+				}
+			},
+			MatchPattern::Or(alternatives) => {
+				if alternatives.is_empty() {
+					return out
+				}
+				for name in self.boxes_bound_whole(world, alternatives[0]) {
+					if alternatives.iter().all fn(one) {
+						self.boxes_bound_whole(world, one).contains(name)
+					} {
+						out.push(name.clone())
+					}
+				}
+			},
+			else => {},
+		}
+		return out
+	}
+}
+
+/// **Whether an arm holds what may run a read more than once or apart**
+/// (#4763): a lambda, a task, a `select` or a loop.
+fn check_boxes_fenced[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+) -> bool sync {
+	match expr {
+		Expr::Closure { .. } => return true,
+		Expr::Async(..) => return true,
+		Expr::AsyncGroup(..) => return true,
+		Expr::Spawn { .. } => return true,
+		Expr::Select(..) => return true,
+		else => {},
+	}
+	for child in check_visit_children(expr) {
+		if check_boxes_fenced(world, host, child) {
+			return true
+		}
+	}
+	for block in check_visit_expr_blocks(expr) {
+		if check_boxes_fenced_block(world, host, block) {
+			return true
+		}
+	}
+	return false
+}
+
+fn check_boxes_fenced_block[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+) -> bool sync {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { .. } => return true,
+			Stmt::While { .. } => return true,
+			else => {},
+		}
+		for root in emit_holes_stmt_roots(stmt.node) {
+			if check_boxes_fenced(world, host, root) {
+				return true
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			if check_boxes_fenced_block(world, host, inner) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **One plain type on both sides**: a named type without arguments, not
+/// a view, which a box moved through holds as the member does (#4763).
+fn check_boxes_one_plain_type(given: ref Ty, want: ref Ty) -> bool {
+	match given {
+		Ty::Named { name, args, view } => {
+			match want {
+				Ty::Named { name: wanted, args: wanted_args, view: wanted_view } => {
+					return name == wanted
+						&& args.is_empty()
+						&& wanted_args.is_empty()
+						&& !view
+						&& !wanted_view
+				},
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+}
+
+/// **How often an expression names `name`**, its blocks and a literal's
+/// holes included, as the emitter's `emit_holes_read_deep` reads them: a
+/// shorthand field `E::A { v }` names `v` (Part I 4.1).
+fn check_boxes_reads_deep[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	name: String,
+) -> i64 sync {
+	let mut count = check_boxes_reads_in(world, host, expr, name)
+	for block in check_visit_expr_blocks(expr) {
+		count += check_boxes_reads_block(world, host, block, name)
+	}
+	return count
+}
+
+fn check_boxes_reads_block[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+	name: String,
+) -> i64 sync {
+	let mut count = 0
+	for stmt in block.stmts {
+		for root in emit_holes_stmt_roots(stmt.node) {
+			count += check_boxes_reads_in(world, host, root, name)
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			count += check_boxes_reads_block(world, host, inner, name)
+		}
+	}
+	return count
+}
+
+fn check_boxes_reads_in[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	name: String,
+) -> i64 sync {
+	let mut count = 0
+	match expr {
+		Expr::Variable(symbol, _) => {
+			if world.words.resolve(symbol) == name {
+				count += 1
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if field.value == null && world.words.resolve(field.name) == name {
+					count += 1
+				}
+			}
+		},
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in host.literal_holes(expr) {
+			count += check_boxes_reads_in(world, host, hole, name)
+		}
+	}
+	for child in check_visit_children(expr) {
+		count += check_boxes_reads_in(world, host, child, name)
+	}
+	return count
+}

@@ -1,0 +1,8 @@
+exit 1
+program "a_task_late" (tests/a_task_late.nika) ... ok
+program "b_in_order" (tests/b_in_order.nika) ... FAILED
+program "c_tasks_differ" (tests/c_tasks_differ.nika) ... FAILED
+stdout: its lines may come in any order (ADR-races-v1 D8), and they differ
+  missing: z
+  extra:   x
+test result: FAILED. 1 passed; 2 failed

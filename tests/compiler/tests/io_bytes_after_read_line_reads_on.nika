@@ -1,0 +1,18 @@
+// **`io::bytes()` after `io::read_line()` reads on** (Part III 17.1, #3457):
+// both read the one buffer of standard input, so what `read_line` read ahead
+// comes first in the walk, and nothing is read twice or lost.
+use std::io
+
+fn main() throws {
+	let header = io::read_line() ?? ""
+	println(f"header: {header}")
+	let mut rest: Vec[u8] = []
+	for chunk in io::bytes() {
+		for b in chunk.iter() {
+			rest.push(b)
+		}
+	}
+	println(f"rest: {rest.len()} bytes")
+	let text = Bytes(rest).text_lossy()
+	print(text)
+}

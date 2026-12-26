@@ -1,0 +1,21 @@
+// A `comptime` parameter (ADR-333 D3): each value it is handed gets its own
+// copy of the function, and a call with the same value goes to the same copy.
+comptime FIVE = 5
+
+fn twice(comptime n: i64) -> i64 {
+	return n * 2
+}
+
+fn add(comptime n: i64, k: i64) -> i64 {
+	return n + k
+}
+
+fn main() throws {
+	println(f"{twice(3)}")
+	println(f"{twice(3) + twice(FIVE)}")
+	let mut k = 0
+	for word in ["a", "bb"] {
+		k += word.bytes.len() as i64
+	}
+	println(f"{add(4, k)}")
+}

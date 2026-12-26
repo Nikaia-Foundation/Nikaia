@@ -1,0 +1,49 @@
+// ADR-369 D4 (#3488): another file of the package that writes a field of
+// the same name through a parameter of a generic struct (`mut s: Wrap[T]`)
+// writes that struct's field, not every type's: `Sat`'s `floor head` is
+// still found, and `propagate`'s read `self.trail[self.head]` is proved.
+// Before, the scan of the file beside left a parameter written `G[K]`
+// untyped and named the write by `head` alone, which dropped the floor.
+// The trace walks afresh, never a walk the user cache kept.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"sats\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	let lib = "pub struct Sat {\n    trail: Vec[i64],\n    head: i64,\n}\n\npub fn sat() -> Sat {\n    return Sat { trail: [], head: 0 }\n}\n\nimpl Sat {\n    pub fn push(mut self, x: i64) sync {\n        self.trail.push(x)\n    }\n\n    pub fn propagate(mut self) -> i64 sync {\n        let mut sum = 0\n        while self.head < self.trail.len() {\n            let p = self.trail[self.head]\n            self.head += 1\n            sum += p % 7\n        }\n        return sum\n    }\n}\n"
+	fs::write("src/lib.nika", tmp, lib)
+	fs::write(
+		"src/other.nika",
+		tmp,
+		"pub struct Wrap[T] {\n    pub items: Vec[T],\n    pub head: i64,\n}\n\npub fn wrap_sync[T](mut s: Wrap[T]) {\n    s.head = s.items.len() - 9\n}\n",
+	)
+	let out = process::command(
+		nikaia,
+		[
+			"check",
+			"--bounds",
+			"--bounds-trace",
+			"lib.nika:18",
+			"src/lib.nika",
+		],
+	).dir(tmp.path().to_text()).run()
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.contains("self.trail[") || line.contains("rules:") || line.contains("error") {
+			println(line.trim())
+		}
+	}
+}

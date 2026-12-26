@@ -1,0 +1,46 @@
+// A choice whose arms are fields of a borrowed `self` is a view of `self`
+// where the result is declared one (#1524), as `self.p` alone is: no NK1104,
+// no NK1131, for a type that is not text too.
+struct U {
+	k: String,
+}
+
+struct S {
+	p: U,
+	q: U,
+}
+
+impl S {
+	fn f(self, c: bool) -> U from self {
+		if c { self.p } else { self.q }
+	}
+
+	fn g(self, c: bool) -> U from self {
+		return if c { self.p } else { self.q }
+	}
+
+	fn h(self, n: i64) -> U from self {
+		match n {
+			0 => self.p,
+			else => self.q,
+		}
+	}
+}
+
+fn pick(s: ref S, c: bool) -> U from s {
+	if c { s.p } else { s.q }
+}
+
+fn make(t: String) -> U {
+	let mut s = String()
+	s.push_str(t)
+	return U { k: s }
+}
+
+fn main() throws {
+	let s = S { p: make("a"), q: make("bc") }
+	println(s.f(true).k.bytes.len())
+	println(s.g(false).k)
+	println(s.h(0).k)
+	println(pick(s, false).k)
+}

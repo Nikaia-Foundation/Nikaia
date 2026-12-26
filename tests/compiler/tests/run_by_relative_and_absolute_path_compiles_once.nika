@@ -1,0 +1,41 @@
+// One script run by a relative and by an absolute path in turn. With one
+// place in the run cache per spelling each run took it from the other and
+// compiled the program again, which made the driver's tests that run
+// scripts/drive.nika both ways pay `rustc` on every call. The program is now
+// built under the file's canonical path (ADR-300 D10, #2449): both spellings
+// share one compiled program, and later runs compile nothing (its inode
+// stays).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn programs(tmp: ref fs::Root) -> String throws {
+    return process::command("sh", ["-c", "find \"$0/cache\" -path '*/fast/slots/*/both_ways' -type f -exec stat -c %i {} + | sort", tmp.path().to_text()]).run().stdout.trim().clone()
+}
+
+fn run(nikaia: String, tmp: ref fs::Root, script: String) throws {
+    let out = process::command("sh", ["-c", "cd \"$2\" && NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run \"$1\"", nikaia, script, tmp.path().to_text()]).run()
+    println(f"{out.stdout.trim()}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("sh", ["-c", "printf 'fn main() throws {\\n    println(\"ran\")\\n}\\n' > \"$0/both_ways.nika\"", tmp.path().to_text()]).run()
+    run(nikaia.clone(), tmp, "both_ways.nika")
+    run(nikaia.clone(), tmp, f"{tmp.path().to_text()}/both_ways.nika")
+    let first = programs(tmp)
+    println(f"compiled programs: {first.lines().count()}")
+    for _ in 0..<3 {
+        run(nikaia.clone(), tmp, "both_ways.nika")
+        run(nikaia.clone(), tmp, f"{tmp.path().to_text()}/both_ways.nika")
+    }
+    let later = programs(tmp)
+    println(f"compiled again: {later != first}")
+}

@@ -1,0 +1,74 @@
+// benches/game/game.nika -- --tsv (#3290): the rows of the daily history,
+// one per program counted, `game case variant instructions mispredicted`.
+// `--dry-run` counts nothing and gives every Nikaia program one fixed count
+// and every published entry counted another; `--rust-from FILE` takes the
+// `rust`, `rust-safe`, `c` and `cpp` rows FILE holds, here every problem's
+// `rust`, `c` and `cpp` but fasta's, which are counted, and n-body's
+// `rust-safe`, n-body's `cpp` left out and counted. Each problem has a safe
+// row (`speed`, `rust-safe`, copied from `rust` where one entry serves both)
+// and an unsafe one (`speed-unsafe` where it exists, `rust`), a `c` and a
+// `cpp` row of the fastest C and C++ entries where the problem has them
+// (#3744: no C entry of k-nucleotide, none of json), and a `size:` row per
+// program with its tokens and `unsafe` blocks (#3476).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let mut rows = String()
+	for case in [
+		"n-body",
+		"spectral-norm",
+		"fannkuch-redux",
+		"binary-trees",
+		"k-nucleotide",
+		"reverse-complement",
+		"mandelbrot",
+		"json-small",
+		"json-large",
+		"json-deep",
+	] {
+		rows.push_str(f"game\t{case}\trust\t{case.bytes.len() * 1000}\t{case.bytes.len()}\n")
+		if case.starts_with("json") { continue }
+		rows.push_str(f"game\t{case}\tc\t{case.bytes.len() * 3000}\t{case.bytes.len() * 3}\n")
+		if case == "n-body" { continue }
+		rows.push_str(f"game\t{case}\tcpp\t{case.bytes.len() * 5000}\t{case.bytes.len() * 5}\n")
+	}
+	rows.push_str("game\tn-body\trust-safe\t7000\t7\n")
+	fs::write("rust.tsv", tmp, rows)
+	let dir = tmp.path().to_text()
+	let all = process::command(
+		nikaia,
+		["run", f"{repo}/benches/game/game.nika", "--", "--tsv", "--dry-run"],
+	).dir(dir).run()
+	println("every entry counted:")
+	print(all.stdout)
+	let taken = process::command(
+		nikaia,
+		[
+			"run",
+			f"{repo}/benches/game/game.nika",
+			"--",
+			"--tsv",
+			"--dry-run",
+			"--rust-from",
+			"rust.tsv",
+		],
+	).dir(dir).run()
+	println("the entries from rust.tsv, fasta's counted:")
+	print(taken.stdout)
+	if !taken.ok { println(taken.stderr) }
+}

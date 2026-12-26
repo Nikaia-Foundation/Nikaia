@@ -1,0 +1,21 @@
+// `async { … }` as a statement ends the statement like any block statement
+// (ADR-async-v7 D9, #988): the next statement follows on its own line, with no
+// `;`, and runs after both tasks of the group have ended.
+
+fn work(n: i64) -> i64 throws {
+	println(f"task {n}")
+	return n
+}
+
+// Only one task of a group may write to stdout (ADR-async-v7 D7, #1227).
+fn quiet(n: i64) -> i64 {
+	return n
+}
+
+fn main() throws {
+	async {
+		async work(1)
+		async quiet(2)
+	}
+	println("after the group")
+}

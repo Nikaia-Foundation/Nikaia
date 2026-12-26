@@ -1,0 +1,34 @@
+// A task bound by a deadline whose body fails runs its fallback for that
+// failure as for `task::TimedOut` (Part I 8.1.2, ADR-async-v7 D16, D22):
+// a failing call in the bound block leaves the block, and the fallback
+// stands in for the value at the `join`.
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn slowfail(n: i64) -> i64 throws {
+	time::sleep(5.millis())
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn main() throws {
+	let h = async(handle, within: 1.seconds()) fn { slowfail(2) } catch {
+		println(f"fallback: {error}")
+		7
+	}
+	println(f"{h.join()}")
+	let d = async(detached, within: 1.seconds()) fn { slowfail(3) } catch {
+		println(f"detached fallback: {error}")
+		5
+	}
+	println(f"{d.join()}")
+}

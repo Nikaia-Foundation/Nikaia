@@ -1,0 +1,35 @@
+// #2149, ADR-321 D4, D13: a `comptime` that calls a path dependency's
+// function is kept on disk under its program's sources, and the
+// dependency's files are among them: after the dependency's body changes,
+// the next run computes the value again and prints the new one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn ran(nikaia: String, app: ref fs::Root) -> String throws {
+	let out = process::command(nikaia, ["run"]).dir(app.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	return f"{out.stdout.trim()} (exit {out.code})"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/main.nika", tmp, "pub fn base(n: i64) -> i64 sync {\n\treturn n * 2\n}\n")
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+	fs::write("app/src/main.nika", tmp, "use lib\n\ncomptime V: i64 = lib::base(21)\n\nfn main() throws {\n\tprintln(V)\n}\n")
+	let app = tmp.join("app")
+	println(f"first: {ran(nikaia, app)}")
+	process::command("sed", ["-i", "s/n \\* 2/n * 3/", "src/main.nika"]).dir(f"{tmp.path().to_text()}/lib").run()
+	println(f"dependency changed: {ran(nikaia, app)}")
+}

@@ -1,0 +1,50 @@
+// A struct of views thrown into the box owns its text there: the text an
+// f-string made lives past the frame that kept it (#3731).
+pub struct GrammarError {
+	pub message: String,
+}
+
+impl Error for GrammarError {
+	fn message(ref self) -> String {
+		return self.message.clone()
+	}
+}
+
+fn fail(keep message: String) -> GrammarError {
+	return GrammarError { message: message }
+}
+
+pub struct Stream {
+	pub ts: Vec[i64],
+	pub pos: i64,
+}
+
+pub fn stream(keep ts: Vec[i64]) -> Stream {
+	return Stream { ts: ts, pos: 0 }
+}
+
+impl Stream {
+	pub fn error(ref self, keep message: String) -> GrammarError {
+		if self.pos >= self.ts.len() {
+			return fail(f"unexpected end of input, {message}")
+		}
+		return fail(message)
+	}
+}
+
+fn reject(inner: ref Stream, keep message: String) throws {
+	if inner.pos > 0 {
+		throw fail(message)
+	}
+}
+
+pub fn check(s: ref Stream) throws {
+	reject(s, "bound")
+	throw s.error("other")
+}
+fn main() throws {
+	let s = stream([])
+	check(s) catch {
+		println(error.message())
+	}
+}

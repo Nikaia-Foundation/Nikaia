@@ -1,0 +1,12 @@
+valid refutation: accepted
+wrong product: rejected at step 10: poly lemma: the constant left, 1, is a multiple of 1: no contradiction
+product of a clause: rejected at step 5: poly product: entry 0 is no polynomial
+sum with too few multipliers: rejected at step 7: poly sum: 1 multipliers for 2 entries
+modulus 4: accepted
+modulus 2: rejected at step 12: poly lemma: the constant left, 0, is a multiple of 2: no contradiction
+modulus 3 of 4: rejected at step 12: poly modulus: modulus 3 does not divide 4
+valid extension: accepted
+extension not 0/1: rejected at step 5: poly extension: the definition times itself is not itself, so it is not 0/1
+extension on a used atom: rejected at step 5: poly extension: atom 2 is not fresh: the next atom is 3
+clause from the ring: rejected at step 7: the log ends without the empty clause
+clause the ring does not give: rejected at step 6: poly lemma: the constant left, 1, is a multiple of 1: no contradiction

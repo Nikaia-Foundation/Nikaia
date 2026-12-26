@@ -1,0 +1,62 @@
+// A proved entry whose certificate no longer verifies (an older solver
+// numbered its clauses otherwise) is searched again, and the walk writes
+// what it finds in its place (ADR-270 D20). The walks run on workers whose
+// book holds the build's entries on its shelf: `proofs_book_found` left out
+// a worker's entry for a key the shelf held and `proofs_book_merge` kept the
+// build's own, so the stale line stayed in `nikaia.proofs` and every
+// `--locked` build after it failed (`packages/logic: ledger stale`,
+// 2026-12-22). A walk kept in the user cache was taken again where the
+// book still held the keys it asked, edited or not (#4665): its record now
+// names each entry's digest. Here the certificates of a parity argument are
+// cut to a step that proves nothing and the build runs again: it writes no
+// bent line, and `--locked` then passes.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn program() -> String {
+	let mut params: Vec[String] = []
+	let mut ones: Vec[String] = []
+	let mut names: Vec[String] = []
+	let mut args: Vec[String] = []
+	for i in 0..<10 {
+		params.push(f"x{i}: i64")
+		ones.push(f"(x{i} == 1 || x{i} == -1)")
+		names.push(f"x{i}")
+		args.push(if i == 9 { "-1" } else { "1" })
+	}
+	return f"fn odd({params.join(", ")}) -> i64 sync {{\n\tif {ones.join(" && ")} {{\n\t\tassert({names.join(" + ")} != 1)\n\t\treturn 1\n\t}}\n\treturn 0\n}}\n\nfn main() throws {{\n\tprintln(odd({args.join(", ")}))\n}}\n"
+}
+
+fn sh(dir: ref fs::Root, script: String) -> String throws {
+	return process::command("sh", ["-c", script.clone()]).dir(dir.path().to_text()).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"parity\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, program())
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let logs = sh(p, "grep -c ' proved st:' nikaia.proofs")
+	println(f"fresh: {first.code}, a certificate is a log: {logs != "0"}")
+	sh(p, "sed -i 's/ proved st:.*/ proved st:f0.0/' nikaia.proofs")
+	let bent = sh(p, "grep ' proved st:' nikaia.proofs | sort > bent; wc -l < bent")
+	let again = process::command(nikaia, ["build", "--no-cache"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let kept = sh(p, "grep ' proved st:' nikaia.proofs | sort | comm -12 - bent | wc -l")
+	println(f"bent: {bent != "0"}, built again: {again.code}, bent lines kept: {kept}")
+	let locked = process::command(nikaia, ["build", "--no-cache", "--locked"]).dir(p.path().to_text()).envs(env).run()
+	println(f"--locked: {locked.code}")
+}

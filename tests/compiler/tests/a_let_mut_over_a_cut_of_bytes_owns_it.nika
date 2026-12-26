@@ -1,0 +1,72 @@
+// A `let mut` over a cut of bytes keeps it: the name holds a `Bytes` of its
+// own (ADR-320 D11, ADR-373 D1), so a copy or another cut can be assigned to
+// it, and it can be handed back or stored (#4744).
+use std::bytes
+
+struct Kept {
+	id: Bytes,
+}
+
+fn made() -> Bytes {
+	return "ID=x,ID=y".bytes
+}
+
+fn copied_in_a_loop() -> i64 {
+	let b = "ID=x,ID=y".bytes
+	let mut id = b[0..<0]
+	let mut i = 0
+	while i < 2 {
+		let value = b[i..<i + 2]
+		id = value.clone()
+		i += 1
+	}
+	return id.len()
+}
+
+fn cut_in_a_loop() -> i64 {
+	let b = "ID=x,ID=y".bytes
+	let mut id: Bytes = b[0..<0]
+	let mut i = 0
+	while i < 2 {
+		id = b[i..<i + 3]
+		i += 1
+	}
+	return id.len()
+}
+
+fn from_an_owned_one() -> i64 {
+	let b = made()
+	let mut id = b[0..<0]
+	let mut i = 0
+	while i < 2 {
+		let value = b[i..<i + 4]
+		id = value.clone()
+		i += 1
+	}
+	return id.len()
+}
+
+fn handed_back(b: ref Bytes) -> Bytes {
+	let mut id = b[0..<0]
+	for i in 0..<2 {
+		id = b[i..<i + 4 + i]
+	}
+	return id
+}
+
+fn main() throws {
+	println(copied_in_a_loop())
+	println(cut_in_a_loop())
+	println(from_an_owned_one())
+	let b = made()
+	println(handed_back(b).len())
+	let mut all: Vec[Bytes] = []
+	let mut last = b[0..<1]
+	for i in 0..<2 {
+		all.push(last)
+		last = b[i..<i + 6]
+	}
+	println(all.len())
+	let kept = Kept { id: last }
+	println(kept.id.len())
+}

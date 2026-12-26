@@ -1,0 +1,12 @@
+// Known defect: A Bytes position both a view and bytes of their own flow into is refused (#4533)
+use std::io
+enum Col { C(Bytes) }
+grammar G {
+    rule WS = "" -> { }
+    @stream entry rule cols -> Col = c*
+    rule c -> Col = "-" "\n" -> { Col::C(Bytes([0])) }
+                  | b:bytes(until("\n")) "\n" -> { Col::C(b) }
+}
+fn main() throws {
+    for x in G::cols(io::Stream::stdin()) { match x { Col::C(b) => println(f"{b.len()}") } }
+}

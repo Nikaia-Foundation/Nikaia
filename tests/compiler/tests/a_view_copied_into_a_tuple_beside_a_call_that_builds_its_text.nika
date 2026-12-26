@@ -1,0 +1,14 @@
+// A view copied into a tuple beside a call that builds its text (#4884, ADR-text-representation-v2 D7)
+fn owned(n: i32) -> (i32, String) {
+	return (n, f"text {n}")
+}
+
+fn pick(short: bool, line: String) -> String {
+	let word = line.trim()
+	let (code, text) = if short { (5, word.clone()) } else { owned(6) }
+	return f"{code} [{text}]"
+}
+fn main() throws {
+	println(pick(true, " none "))
+	println(pick(false, " none "))
+}

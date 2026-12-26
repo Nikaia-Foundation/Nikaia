@@ -1,0 +1,24 @@
+// An option made for the call at a parameter the result views lives past
+// the statement (#3013): the option is bound before the call, not only the
+// value put into it.
+fn second[T](_a: T, b: T) -> T {
+	return b
+}
+
+fn first[T](a: T, _b: T) -> T {
+	return a
+}
+
+fn made() -> String {
+	return "hi"
+}
+
+fn main() throws {
+	let x: String? = null
+	let g = second(x, made())
+	println(f"{g ?? "none"}")
+	let s: String = "ho"
+	let b = first(s, null)
+	println(f"{b ?? "none"}")
+	println(s)
+}

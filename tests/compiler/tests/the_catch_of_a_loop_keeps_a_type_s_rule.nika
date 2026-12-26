@@ -1,0 +1,79 @@
+// **The rule of a type is asked in the `catch` at a loop's end too**
+// (ADR-369 D4, ADR-loop-failure-v2 D8): a value built there and a `return`
+// out of a method that changed `self`. Neither was asked, and `read` read
+// past the list.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Ticks {
+	n: i64,
+}
+
+impl Iterator for Ticks {
+	fn next(mut self) -> i64? throws {
+		self.n = 2
+		throw Hiccup::Again
+	}
+}
+
+struct Span {
+	lo: i64,
+	hi: i64,
+
+	assert(lo <= hi),
+}
+
+struct Row {
+	xs: Vec[i64],
+	at: i64,
+
+	assert(0 <= at)
+	assert(at < xs.len()),
+}
+
+impl Row {
+	fn read(ref self) -> i64 {
+		return self.xs[self.at]
+	}
+
+	fn spoil(mut self) -> i64 {
+		let mut n = 0
+		let ticks = Ticks { n: 0 }
+		for t in ticks {
+			n = t
+		} catch {
+			else => {
+				self.at = 50
+				return 1
+			}
+		}
+		self.at = 0
+		return n
+	}
+}
+
+fn build() -> Span {
+	let mut n = 0
+	let ticks = Ticks { n: 0 }
+	for t in ticks {
+		n = t
+	} catch {
+		else => return Span { lo: 9, hi: 2 }
+	}
+	return Span { lo: n, hi: n }
+}
+
+fn main() throws {
+	let s = build()
+	println(s.hi - s.lo)
+	let mut row = Row { xs: [1, 2, 3], at: 0 }
+	println(row.spoil())
+	println(row.read())
+}

@@ -1,0 +1,23 @@
+// A method that pushes a view of text it made into a field of self: the text lives as long as the subject (#5128)
+struct Names { all: Vec[String] }
+
+impl Names {
+	fn add(ref mut self, b: String) {
+		let name = f"<{b}> "
+		self.all.push(name.trim())
+	}
+
+	fn both(ref mut self, b: String) {
+		self.add(b)
+		self.add(f"{b}2")
+	}
+}
+
+fn main() throws {
+	let mut names = Names { all: [] }
+	names.add("first")
+	for w in ["x", "y"] {
+		names.both(w)
+	}
+	println(names.all.join(","))
+}

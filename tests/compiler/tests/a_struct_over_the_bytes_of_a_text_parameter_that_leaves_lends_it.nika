@@ -1,0 +1,32 @@
+// A struct whose `Bytes` field is given the bytes of a text parameter lends
+// the parameter even where the struct leaves the function (Part I 6.6,
+// #3822): returned as built, through the name a `let` bound it to, or
+// holding a cut of the bytes, the field holds bytes of its own, so nothing
+// of `t` leaves and the caller still has its value after the call.
+
+struct L {
+	bs: Bytes,
+	pos: i64,
+}
+
+fn made(t: String) -> L {
+	return L { bs: t.bytes, pos: 0 }
+}
+
+fn bound(t: String) -> L {
+	let l = L { bs: t.bytes, pos: 1 }
+	return l
+}
+
+fn cut(t: String) -> L {
+	return L { bs: t.bytes[1..<3], pos: 2 }
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("abc")
+	println(f"{made(s).bs[0]}")
+	println(f"{bound(s).bs[2]}")
+	println(f"{cut(s).bs.len()}")
+	println(s)
+}

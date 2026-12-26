@@ -1,0 +1,8 @@
+boom 2
+  raised at check
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  boom 3
+    raised at check
+boom 3
+done

@@ -1,0 +1,56 @@
+// #2164 (ADR-381 D3): a property at a function's entry over a `ref` list,
+// whose body reads an index, is the function's precondition, carried to the
+// caller: `--asserts` names it so, at `warn` it is checked at the call in
+// `main` (line 8), which stops the program there, and at `error` it is
+// refused as the precondition of `find`. Built by "Facts about data, step 1".
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: fs::Root, text: String) -> String throws {
+	let mut lines: Vec[String] = []
+	for line in text.replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if t.starts_with("Compiling") || t.starts_with("Finished") || t.starts_with("Running") {
+			continue
+		}
+		lines.push(line.clone())
+	}
+	return lines.join("\n")
+}
+
+fn ran(tmp: fs::Root, file: String, text: String, keep args: Vec[String]) throws {
+	fs::write(f"{file}", tmp, text)
+	println(f"== {args.join(" ")}")
+	let out = process::command(toolchain(), args).dir(tmp.path().to_text()).run()
+	println(shown(tmp, f"{out.stdout}{out.stderr}"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	ran(
+		tmp,
+		"find.nika",
+		"fn sorted(v: ref Vec[i64]) -> bool sync { v.len() < 2 || v[0] <= v[1] }\nfn find(v: ref Vec[i64], x: i64) -> bool sync {\n    assert(sorted(v))\n    v.contains(x)\n}\nfn main() throws {\n    let xs = [3, 1, 2]\n    println(find(xs, 2))\n}\n",
+		["check", "--asserts", "--unproved-claims=warn", "find.nika"],
+	)
+	ran(
+		tmp,
+		"find.nika",
+		"fn sorted(v: ref Vec[i64]) -> bool sync { v.len() < 2 || v[0] <= v[1] }\nfn find(v: ref Vec[i64], x: i64) -> bool sync {\n    assert(sorted(v))\n    v.contains(x)\n}\nfn main() throws {\n    let xs = [3, 1, 2]\n    println(find(xs, 2))\n}\n",
+		["run", "--unproved-claims=warn", "find.nika"],
+	)
+	ran(
+		tmp,
+		"find.nika",
+		"fn sorted(v: ref Vec[i64]) -> bool sync { v.len() < 2 || v[0] <= v[1] }\nfn find(v: ref Vec[i64], x: i64) -> bool sync {\n    assert(sorted(v))\n    v.contains(x)\n}\nfn main() throws {\n    let xs = [3, 1, 2]\n    println(find(xs, 2))\n}\n",
+		["check", "find.nika"],
+	)
+}

@@ -1,0 +1,14 @@
+// Known defect: a `for` over a list at its last use takes the elements although the body keeps only a view of them (rustc NK1343 "mismatched types") (#5284)
+struct Item { name: String, }
+fn text(n: i64) -> String {
+	let mut g = String()
+	g.push_str(f"a{n}")
+	return g
+}
+fn made(n: i64) -> Vec[Item] { return [Item { name: text(n) }, Item { name: text(n + 1) }] }
+fn main() throws {
+	let parts = made(1)
+	let mut out: Vec[ref Item] = []
+	for part in parts { out.push(part) }
+	println(out[0].name + out[1].name)
+}

@@ -1,0 +1,48 @@
+// Known defect: A text parameter put into a list literal that stays in the function is refused as kept (#3935)
+// ADR-views-v5 D5: a list or a tuple built in a function lends what it is
+// given while it stays there; building it is not keeping.
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn parse(text: String) -> i64 {
+	let l = [text]
+	return l.len()
+}
+
+fn count(v: Vec[i64]) -> i64 {
+	let l = [v]
+	return l[0].len()
+}
+
+fn pair(text: String) -> i64 {
+	let p = (text, 1)
+	return p.1
+}
+
+fn both(a: String, b: String) -> i64 {
+	let l = [a, b]
+	let mut n = 0
+	for x in l {
+		n = n + x.bytes.len()
+	}
+	return n
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("abc")
+	println(parse(t))
+	let mut v: Vec[i64] = []
+	v.push(4)
+	println(count(v))
+	let mut p = String()
+	p.push_str("xy")
+	println(pair(p))
+	let mut a = String()
+	a.push_str("abc")
+	let mut b = String()
+	b.push_str("de")
+	println(both(a, b))
+	println(hold(String()))
+}

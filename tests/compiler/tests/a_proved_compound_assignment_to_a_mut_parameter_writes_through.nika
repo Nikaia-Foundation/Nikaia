@@ -1,0 +1,27 @@
+// A `x -= d` the prover shows stays inside its type, on a `mut` parameter,
+// is written through the `&mut` below it, as an unproved one is
+// (ADR-views-v5 D3, #3427): `*x = proven::sub(*x, 1)`,
+// not `x = ...`, which rustc refused (NK1343).
+use std::cli
+
+fn counted(mut x: u32) -> u32 {
+	while x > 3 {
+		x -= 1
+	}
+	return x
+}
+
+fn set(mut x: u32, d: u32) {
+	x = 4
+	x += d
+	x += 1
+}
+
+fn main() throws {
+	let mut c = cli::args().len() as u32 + 7
+	println(counted(c))
+	println(c)
+	let mut s = 0 as u32
+	set(s, 2)
+	println(s)
+}

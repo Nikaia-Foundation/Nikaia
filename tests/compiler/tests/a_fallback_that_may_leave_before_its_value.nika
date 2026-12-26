@@ -1,0 +1,56 @@
+// A `??` whose fallback comes to a value and may leave before it does: the
+// `continue`, `break` or `return` is the loop's or the function's.
+struct Held {
+	xs: Vec[i64],
+}
+
+fn first(all: ref Vec[Held], count: i64, skip: bool) -> i64 {
+	let mut out = 0
+	for k in 0..<count {
+		let had = all.get(k)?.clone() ?? {
+			if skip {
+				continue
+			}
+			if k == 3 {
+				break
+			}
+			Held { xs: [k] }
+		}
+		out += had.xs[0]
+	}
+	return out
+}
+
+fn named(words: ref Vec[String], at: i64) -> String {
+	let word = words.get(at)?.clone() ?? {
+		if at > 5 {
+			return "far"
+		}
+		"near".to_uppercase()
+	}
+	return f"<{word}>"
+}
+
+fn nested(all: ref Vec[Held], other: ref Vec[Held], count: i64) -> i64 {
+	let mut out = 0
+	for k in 0..<count {
+		let had = all.get(k)?.clone() ?? {
+			let mut from = other.get(k)?.clone() ?? continue
+			from.xs.push(1)
+			from
+		}
+		out += had.xs.len()
+	}
+	return out
+}
+
+fn main() throws {
+	let all = [Held { xs: [10] }]
+	println(first(all, 4, true))
+	println(first(all, 4, false))
+	let words = ["a".to_uppercase()]
+	println(named(words, 0))
+	println(named(words, 1))
+	println(named(words, 9))
+	println(nested(all, [Held { xs: [] }, Held { xs: [2, 3] }], 3))
+}

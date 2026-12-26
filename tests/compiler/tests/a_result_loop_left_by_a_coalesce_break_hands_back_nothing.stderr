@@ -1,0 +1,8 @@
+error[NK1104]: This function returns `()`, but it's declared to return `i64`.
+  --> tests/a_result_loop_left_by_a_coalesce_break_hands_back_nothing.nika:6:2
+   |
+ 6 | 	while true {
+   |  ^^^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `()`.
+1 type error

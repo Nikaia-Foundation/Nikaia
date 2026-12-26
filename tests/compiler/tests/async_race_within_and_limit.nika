@@ -1,0 +1,78 @@
+// #1237: `within:` and `limit:` combine with `async(race)` (ADR-async-v7
+// D44, D15, D16): a race that runs out of time fails with `task::TimedOut`,
+// which a `catch` on the block takes, and under `limit: 1` the tasks start
+// one after the other, so a `FirstOk` race starts the next only where one failed
+// and none after the first value.
+use std::task
+use std::time
+
+struct Boom {
+    n: i64,
+}
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+fn slow(n: i64) -> i64 {
+    time::sleep(200.millis())
+    return n
+}
+
+fn quick(n: i64) -> i64 {
+    time::sleep(10.millis())
+    return n
+}
+
+fn fails(n: i64) -> i64 throws {
+    throw Boom { n: n }
+}
+
+fn late() throws {
+    let x = async(race, within: 20.millis()) {
+        slow(1)
+        slow(2)
+    }
+    println(f"never {x}")
+}
+
+fn noisy(n: i64) -> i64 throws {
+    println(f"start {n}")
+    time::sleep(10.millis())
+    return n
+}
+
+fn main() throws {
+    let x = async(race, within: 100.millis()) {
+        slow(1)
+        quick(2)
+    }
+    println(f"in time {x}")
+    late() catch {
+        println(f"late: {error.message()}")
+    }
+    let c = async(race, within: 20.millis()) {
+        slow(3)
+        slow(4)
+    } catch {
+        println(f"caught: {error.message()}")
+        -1
+    }
+    println(f"c {c}")
+    let k = async(race: task::Race::FirstOk, within: 20.millis()) {
+        fails(5)
+        slow(6)
+    } catch {
+        println(f"ok caught: {error.message()}")
+        -2
+    }
+    println(f"k {k}")
+    let one = async(race: task::Race::FirstOk, limit: 1) {
+        fails(7)
+        noisy(8)
+        noisy(9)
+    }
+    println(f"limited {one}")
+}

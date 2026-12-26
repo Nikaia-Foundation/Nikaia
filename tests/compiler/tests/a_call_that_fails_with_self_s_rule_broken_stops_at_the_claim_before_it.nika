@@ -1,0 +1,75 @@
+/// A method that changes `self` and `throws`, with `self`'s rule broken at a
+/// call that may fail (ADR-369 D2, #3425, #2518): the rule is claimed before
+/// `fail(n)` and at the method's end, not before `insert`, which cannot fail.
+/// The build refuses both claims unproved (`NK1300`): the length is unknown
+/// past `pop` and past `insert`; under `unproved-claims = "warn"` the claim
+/// before `fail(n)` stops the run with the rule's message. `last` reads
+/// `self.slots[3]` proved from the rule. `rotate`, whose calls cannot fail,
+/// claims it only where it throws and ends.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn said(text: String) -> String {
+	let mut kept: Vec[String] = []
+	for line in text.lines() {
+		let stopped = line.find("the program stopped")
+		if stopped != null {
+			kept.push(line.after((stopped ?? return "").start).clone())
+		} else if line.starts_with("error[") || line.starts_with("warning[") || line.contains(" | ") {
+			kept.push(line.trim().clone())
+		}
+	}
+	return kept.join("\n")
+}
+
+fn ring() -> String {
+	return "enum Bad {\n\tBig,\n}\n\nimpl Error for Bad {\n\tfn message(ref self) -> String {\n\t\treturn \"big\"\n\t}\n}\n\nfn fail(n: i64) -> i64 throws {\n\tif n > 10 {\n\t\tthrow Bad::Big\n\t}\n\treturn n\n}\n\nstruct Ring {\n\tslots: Vec[i64],\n\tassert(slots.len() == 4; message: \"four slots\"),\n}\n\nimpl Ring {\n\tfn swap_last(mut self, n: i64) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tlet y = fail(n)\n\t\tself.slots.insert(0, x + y)\n\t}\n\n\tfn rotate(mut self) throws {\n\t\tlet x = self.slots.pop() ?? 0\n\t\tself.slots.insert(0, x)\n\t\tif x > 100 {\n\t\t\tthrow Bad::Big\n\t\t}\n\t}\n\n\tfn last(ref self) -> i64 {\n\t\treturn self.slots[3]\n\t}\n}\n\nfn main() throws {\n\tlet mut r = Ring { slots: [1, 2, 3, 4] }\n\tr.rotate()\n\tprintln(r.last())\n\tr.swap_last(50) catch { println(\"failed\") }\n\tprintln(r.last())\n}\n"
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"ring\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", tmp, ring())
+	let refused = process::command(
+		nikaia,
+		["build"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	println(f"build: exit {refused.code}")
+	println(said(refused.stderr))
+	let bounds = process::command(
+		nikaia,
+		["check", "--bounds", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	for line in bounds.stdout.lines() {
+		if line.contains("self.slots[3]") {
+			println(line.trim())
+		}
+	}
+	let asserts = process::command(
+		nikaia,
+		["check", "--asserts", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	for line in asserts.stdout.lines() {
+		if line.contains("method that changes it") {
+			println(line.trim())
+		}
+	}
+	let warned = process::command(
+		nikaia,
+		["run", "--unproved-claims=warn"],
+	).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	println(f"warn: exit {warned.code}")
+	print(warned.stdout)
+	println(said(warned.stderr))
+}

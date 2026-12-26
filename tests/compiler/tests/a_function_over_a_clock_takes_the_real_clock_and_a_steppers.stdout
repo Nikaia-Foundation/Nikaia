@@ -1,0 +1,5 @@
+real clock started: true
+real clock slept: true
+game clock at start: true
+game clock after two advances: true
+empty tick: ran 0, ended 0, waiting 0, failures 0

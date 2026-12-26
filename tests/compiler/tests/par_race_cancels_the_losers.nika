@@ -1,0 +1,18 @@
+// #3505: the losers of a race over a walk are cancelled (ADR-async-v7 D48,
+// D44): what a loser would do after its pause never happens, though the
+// program waits long enough for it.
+use std::task
+use std::time
+
+fn visit(n: i64) -> i64 throws {
+	time::sleep((n * 20).millis())
+	println(f"{n} done")
+	return n
+}
+
+fn main() throws {
+	let won = [1, 2, 3].par_iter(race: task::Race::FirstEnds).map fn(n) { visit(n) }
+	println(f"won {won}")
+	time::sleep(100.millis())
+	println("end")
+}

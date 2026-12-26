@@ -1,0 +1,17 @@
+use std::process
+fn work(s: String) -> bool throws {
+	let out = process::command("true", [s]).run()
+	return out.code == 0
+}
+fn main() throws {
+	let s = f"a{1}"
+	let h = async(detached) fn { work(s) }
+	println(f"{h.join()}")
+	let g = async(detached) fn {
+		async {
+			let k = async(handle) fn { 1 }
+			k.join() + 1
+		}
+	}
+	println(g.join())
+}

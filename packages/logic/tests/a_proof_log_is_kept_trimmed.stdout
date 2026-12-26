@@ -1,0 +1,6 @@
+untrimmed: 7 steps, checked: true
+trimmed: st:f0.3/l1.l2/1.1/1,l/0.1.2
+read back: 2 steps, checked: true
+a hint taken away, checked: false
+the untrimmed text read as trimmed: true
+no empty clause, trimmed: false

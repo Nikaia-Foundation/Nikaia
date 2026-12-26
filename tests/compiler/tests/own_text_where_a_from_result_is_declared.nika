@@ -1,0 +1,21 @@
+// Text of its own handed back where the result is written `from a`: the help
+// offers a view of `a` or dropping `from a`, never a `ref` no one wrote
+// (ADR-views-v5 D4, D8; #1484).
+
+struct P { n: i64 }
+
+trait Pick {
+	fn pick(self, a: String, b: String) -> String from a
+}
+
+impl Pick for P {
+	fn pick(self, a: String, b: String) -> String from a {
+		let s: String = f"x{b}"
+		return s
+	}
+}
+
+fn main() throws {
+	let p = P { n: 1 }
+	println(p.pick("a", "b"))
+}

@@ -1,0 +1,9 @@
+// Known defect: A list's `first()` kept as a `String?` of its own is an internal compiler error (NK1343) (#4563)
+// A list's `first()` or `last()` is a view of what the list keeps, as its
+// `get` is (#1731), so where a `T?` of its own is wanted an element that does
+// not copy is refused with the copy to write (ADR-collections-v4 D26).
+fn main() throws {
+	let ys: Vec[String] = [f"{1}"]
+	let f: String? = ys.first()
+	println(f ?? "-")
+}

@@ -1,0 +1,9 @@
+error[NK1102]: `str::matches` expects `pat` to be text or a character, but you're passing a list.
+  --> tests/a_list_for_a_pattern_is_named_as_the_ledger_names_it.nika:6:5
+   |
+ 6 |     for part in s.matches(['a', 'b']) {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: What it looks for is one view of text or one character; a list of them is neither.
+   = help: Ask once per character: `x.matches('a') || x.matches('i')`.
+1 type error

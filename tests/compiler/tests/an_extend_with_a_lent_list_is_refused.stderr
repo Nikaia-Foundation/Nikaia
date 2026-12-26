@@ -1,0 +1,28 @@
+error[NK1102]: `Vec::extend` expects `items` to hold `String`s of its own here, but you're passing a view of a list of them.
+  --> tests/an_extend_with_a_lent_list_is_refused.nika:7:15
+   |
+ 7 | 	shown.extend(path)
+   |               ^^^^
+   |
+   = note: This is a view: it points into a list, or a run of one, that something else owns, and its `String`s are still the owner's.
+   = note: `Vec::extend` keeps every element it is given, so it needs `String`s of its own. Nikaia never makes a copy behind your back.
+   = help: Write `.clone()` after it to hand over a copy of each element: `xs.extend(ys.clone())`, `xs.extend(ys[a..<b].clone())`.
+error[NK1102]: `Vec::extend` expects `items` to hold `String`s of its own here, but you're passing a view of a list of them.
+   --> tests/an_extend_with_a_lent_list_is_refused.nika:13:15
+    |
+ 13 | 	shown.extend(path)
+    |               ^^^^
+    |
+    = note: This is a view: it points into a list, or a run of one, that something else owns, and its `String`s are still the owner's.
+    = note: `Vec::extend` keeps every element it is given, so it needs `String`s of its own. Nikaia never makes a copy behind your back.
+    = help: Write `.clone()` after it to hand over a copy of each element: `xs.extend(ys.clone())`, `xs.extend(ys[a..<b].clone())`.
+error[NK1102]: `Vec::extend` expects `items` to hold `String`s of its own here, but you're passing a view of a list of them.
+   --> tests/an_extend_with_a_lent_list_is_refused.nika:20:15
+    |
+ 20 | 	shown.extend(p[..<1])
+    |               ^^^^^^^
+    |
+    = note: This is a view: it points into a list, or a run of one, that something else owns, and its `String`s are still the owner's.
+    = note: `Vec::extend` keeps every element it is given, so it needs `String`s of its own. Nikaia never makes a copy behind your back.
+    = help: Write `.clone()` after it to hand over a copy of each element: `xs.extend(ys.clone())`, `xs.extend(ys[a..<b].clone())`.
+3 type errors

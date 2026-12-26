@@ -1,0 +1,48 @@
+// `nikaia describe` drafts a crate's traits (ADR-rust-traits-v1 D8, #4111):
+// a `[trait."shapes::Area"]` table with its supertraits, a `fn` entry per
+// method with its Rust signature (`rust`) and `default = true` where the
+// trait gives a body, the supertrait the program reaches through it, and an
+// `[impl."<trait> for <type>"]` record per impl the crate gives for a
+// drafted trait. Before #4111 a trait was skipped without a word. The draft
+// is what #4107 reads: the program checks against it unedited.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/rs/src", f"{at}/app/src"]).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		"pub trait Named {\n    fn name(&self) -> String;\n}\n\npub trait Area: Named {\n    fn area(&self) -> f64;\n    fn twice(&self) -> f64 {\n        2.0 * self.area()\n    }\n}\n\npub struct Circle {\n    pub radius: f64,\n}\n\nimpl Named for Circle {\n    fn name(&self) -> String {\n        String::from(\"circle\")\n    }\n}\n\nimpl Area for Circle {\n    fn area(&self) -> f64 {\n        3.0 * self.radius * self.radius\n    }\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Named for Square {\n\tfn name(ref self) -> String {\n\t\treturn \"square\"\n\t}\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
+	)
+	let out = process::command(toolchain(), ["describe", "shapes"]).dir(f"{at}/app").run()
+	println(f"--- describe: exit {out.code}")
+	print(process::command("cat", [f"{at}/app/contracts/shapes.contracts"]).run().stdout)
+	let checked = process::command(toolchain(), ["check", "src/main.nika"]).dir(f"{at}/app").run()
+	println(f"--- check: exit {checked.code}")
+	print(f"{checked.stdout}{checked.stderr}".replace(at, "TMP"))
+}

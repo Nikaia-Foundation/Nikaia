@@ -1,0 +1,30 @@
+// A function whose `throws` set names its own errors also fails with what a
+// walk of `io::lines()` in it fails with, `io::IoError` for a read: a failing
+// step hands the read's failure on (ADR-loop-failure-v2 D1, #3996), and so do
+// a walk to the end and a `for` over the lines. The set lacked it, and rustc
+// refused the conversion of the read's failure (NK1343).
+use std::io
+
+struct Bad {}
+impl Error for Bad { fn message(ref self) -> String { return "bad" } }
+
+fn small(l: String) -> bool throws {
+	if l.bytes.len() > 8 { throw Bad {} }
+	return l.bytes.len() < 3
+}
+
+fn kept() -> i64 throws {
+	return io::lines().filter(fn(l) { small(l) }).count()
+}
+
+fn looped() -> i64 throws {
+	let mut n = 0
+	for _ in io::lines() { n += 1 }
+	if n > 100 { throw Bad {} }
+	return n
+}
+
+fn main() throws {
+	println(kept())
+	println(looped())
+}

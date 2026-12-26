@@ -1,0 +1,28 @@
+// **A `par_iter` step whose lambda pauses ends in `sum`** (ADR-async-v7
+// D24-D26, ADR-chain-loop-v2 D7, #3510): the items added up as they come,
+// after a `map` and after a `filter`; and a walk whose steps do not pause
+// sums on every core. Before, neither the state the compiler writes for a
+// pausing step nor `std`'s parallel walk had a `sum`, and rustc refused the
+// call (NK1343).
+use std::time
+
+fn slow(x: i64) -> i64 {
+	time::sleep(1.millis())
+	return x * 10
+}
+
+fn odd(x: i64) -> bool {
+	time::sleep(1.millis())
+	return x % 2 == 1
+}
+
+fn plain(x: i64) -> i64 {
+	return x + 1
+}
+
+fn main() throws {
+	let xs = [1, 2, 3, 4, 5, 6]
+	println(f"map {xs.par_iter().map(fn(x) { slow(x) }).sum()}")
+	println(f"filter {xs.par_iter().filter(fn(x) { odd(x) }).sum()}")
+	println(f"plain {xs.par_iter().map(plain).sum()}")
+}

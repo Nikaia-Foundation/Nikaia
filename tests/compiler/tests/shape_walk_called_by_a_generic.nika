@@ -1,0 +1,30 @@
+// A generic function handing its own type parameter to a shape walk is a
+// shape walk itself, copied up to the call where the type is known
+// (ADR-type-kinds-v1 D11, #3571).
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+fn describe[T](_value: T) -> String {
+	return match T::kind {
+		Struct(s) => {
+			let mut out = ""
+			for f in s::fields {
+				out += f"{f.name} "
+			}
+			out
+		},
+		else => "?",
+	}
+}
+
+fn labelled[T](value: T) -> String {
+	return f"[{describe(value)}]"
+}
+
+fn main() throws {
+	println(labelled(Point { x: 1, y: 2 }))
+	println(labelled(5))
+}

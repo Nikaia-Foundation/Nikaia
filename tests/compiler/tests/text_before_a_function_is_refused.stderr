@@ -1,0 +1,9 @@
+error[NK1235]: `@text` stands before a grammar, and this is a `fn`.
+  --> tests/text_before_a_function_is_refused.nika:1:1
+   |
+ 1 | @text
+   | ^^^^^
+   |
+   = note: It says that the grammar's format is text throughout, so its `Bytes` input is checked as UTF-8 once and cut as text (ADR-grammar-input-v1 D14).
+   = help: Move it before a `grammar`, or remove it.
+1 type error

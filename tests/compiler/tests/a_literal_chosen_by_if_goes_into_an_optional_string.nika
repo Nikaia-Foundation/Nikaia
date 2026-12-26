@@ -1,0 +1,79 @@
+// #1223: a string literal chosen by `if` or `match` and bound by a `let` goes
+// into a `String?` parameter or field as an owned `String` (it was `Some(&str)`,
+// E0308).
+struct R { said: String, help: String? }
+struct Marks { on: bool }
+
+fn show(help: String?) throws { println(help ?? "none") }
+
+fn refusal(said: String, help: String?) -> R { R { said: said, help: help } }
+
+impl Marks {
+	fn keep_it(ref self, help: String?) -> R { refusal("method", help) }
+}
+
+fn direct(on: bool) throws {
+	let help = if on { "a" } else { "b" }
+	show(help)
+}
+
+fn kept(on: bool) -> R {
+	let help = if on { "Write `keep self`." } else { "Write `self`." }
+	refusal("kept", help)
+}
+
+fn pushed(marks: ref Vec[bool]) -> Vec[R] {
+	let mut out: Vec[R] = []
+	for m in marks {
+		if m || marks.len() > 1 {
+			let help = if m { "yes" } else { "no" }
+			out.push(refusal("pushed", help))
+		}
+	}
+	out
+}
+
+fn matched(n: i64) -> R {
+	let help = match n {
+		0 => "zero",
+		else => "many",
+	}
+	refusal("matched", help)
+}
+
+fn method(on: bool) -> R {
+	let help = if on { "m1" } else { "m2" }
+	Marks { on: on }.keep_it(help)
+}
+
+fn literal(on: bool) -> R {
+	let help = if on { "f1" } else { "f2" }
+	R { said: "field", help: help }
+}
+
+fn inline(on: bool) -> R { refusal("inline", if on { "i1" } else { "i2" }) }
+
+fn twice(on: bool) throws {
+	let help = if on { "t1" } else { "t2" }
+	show(help)
+	println(help)
+}
+
+fn main() throws {
+	let c = true
+	let help = if c { "a" } else { "b" }
+	show(help)
+	for on in [true, false] {
+		direct(on)
+		println(kept(on).help ?? "none")
+		println(method(on).help ?? "none")
+		println(literal(on).help ?? "none")
+		println(inline(on).help ?? "none")
+		twice(on)
+	}
+	for r in pushed([true, false]) {
+		println(r.help ?? "none")
+	}
+	println(matched(0).help ?? "none")
+	println(matched(4).help ?? "none")
+}

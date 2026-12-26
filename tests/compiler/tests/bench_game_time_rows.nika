@@ -1,0 +1,161 @@
+// benches/game/game.nika -- --time (#3746): wall time relative to the
+// fastest program of the same run, in thousandths, never as an absolute
+// figure. `--dry-run` runs nothing and takes each program's samples from
+// `--timings` (`case variant micros ...`), else a fixed one; the median of
+// `--runs` rounds, each round in an order shuffled from `--seed`, the
+// schedule on standard error. `--full` times every language and adds the
+// `time-full` row; a nightly run with `--scope` times Nikaia's two programs
+// and the two fastest other languages of the last full run of the case (a
+// tie goes by name, one entry per language), and every program of a case
+// that run has no rows of. `--full-due` says whether today's run is a full
+// one, and why. `--samples` keeps every run and prints the estimates of
+// #4549 beside the rows, `--together` adds the pairs with `--reference`,
+// `--pinned` puts every run on a half of the cores, `--estimate` reads the
+// samples again, and `--n` sizes a problem whose size is a number.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn game(nikaia: String, repo: String, dir: String, args: Vec[String]) throws {
+	let mut all = ["run", f"{repo}/benches/game/game.nika", "--"]
+	for a in args {
+		all.push(a.clone())
+	}
+	let r = process::command(nikaia, all).dir(dir).run()
+	print(r.stdout)
+	for line in r.stderr.lines() {
+		if line.starts_with("# ") { println(line) }
+	}
+	if !r.ok { println(r.stderr) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	fs::write(
+		"timings.tsv",
+		tmp,
+		"n-body\tspeed\t500 520 480 510 530\nn-body\tspeed-unsafe\t400 900 410 405 420\nn-body\tc\t400 400 400 400 400\nn-body\tcpp\t800 810 790 805 795\nn-body\trust\t450 440 460 455 445\nn-body\trust-safe\t600 610 590 605 595\nn-body\tpair:c\t400 420 400 410 405\nn-body\tpair:speed\t520 900 500 515 525\nn-body\tpair:cpp\t800 800 820 790 810\n",
+	)
+	println("a full run of n-body, five rounds:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		[
+			"--time",
+			"--full",
+			"--dry-run",
+			"--seed",
+			"7",
+			"--runs",
+			"5",
+			"--timings",
+			"timings.tsv",
+			"n-body",
+		],
+	)
+	// The last full run: c is fastest, cpp and rust tie for second at 1100,
+	// the tie going by name to cpp; rust-safe is slower than rust.
+	fs::write(
+		"full.tsv",
+		tmp,
+		"# 2026-12-01\trustc 1.97\ngame\tn-body\ttime:speed\t1300\t5\ngame\tn-body\ttime:c\t1000\t5\ngame\tn-body\ttime:rust-safe\t1200\t5\ngame\tn-body\ttime:rust\t1100\t5\ngame\tn-body\ttime:cpp\t1100\t5\ngame\tn-body\ttime-full\t6\t5\n",
+	)
+	println("a nightly run of n-body, the tie of rust and cpp:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		["--time", "--dry-run", "--seed", "7", "--runs", "3", "--scope", "full.tsv", "n-body"],
+	)
+	println("a nightly run of spectral-norm, no full run of it:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		[
+			"--time",
+			"--dry-run",
+			"--seed",
+			"7",
+			"--runs",
+			"1",
+			"--scope",
+			"full.tsv",
+			"spectral-norm",
+		],
+	)
+	println("the samples of the nightly run of n-body, pinned, paired with c:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		[
+			"--time",
+			"--dry-run",
+			"--seed",
+			"7",
+			"--runs",
+			"3",
+			"--scope",
+			"full.tsv",
+			"--timings",
+			"timings.tsv",
+			"--samples",
+			"samples.tsv",
+			"--together",
+			"--reference",
+			"c",
+			"--pinned",
+			"n-body",
+		],
+	)
+	print(fs::read_to_string("samples.tsv", tmp))
+	println("the estimates, read again from the samples:")
+	game(nikaia, repo, dir, ["--estimate", "samples.tsv"])
+	println("--n on json-small, whose size is no number:")
+	game(
+		nikaia,
+		repo,
+		dir,
+		["--time", "--dry-run", "--seed", "7", "--runs", "1", "--n", "5", "json-small"],
+	)
+	println("is today's run a full one:")
+	for (date, now, asked) in [
+		("2026-12-13", "rustc 1.97", false),
+		("2026-12-13", "rustc 1.98", false),
+		("2027-01-01", "rustc 1.97", false),
+		("2026-12-13", "rustc 1.97", true),
+	] {
+		let mut args = [
+			"--full-due",
+			"--date",
+			date.clone(),
+			"--now",
+			now.clone(),
+			"--last",
+			"full.tsv",
+		]
+		if asked { args.push("--asked") }
+		game(nikaia, repo, dir, args)
+	}
+	game(
+		nikaia,
+		repo,
+		dir,
+		["--full-due", "--date", "2026-12-13", "--now", "rustc 1.97", "--last", "none.tsv"],
+	)
+}

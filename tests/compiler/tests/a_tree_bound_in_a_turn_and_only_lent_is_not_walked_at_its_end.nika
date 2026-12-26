@@ -1,0 +1,60 @@
+// **A tree a `let` binds in a turn and that is only lent is not dropped**
+// (ADR-327 D18, *Nothing is freed one by one*): the turn's end gives its
+// region back whole, so no drop walks it, as for `count(build(4))`.
+// `--sharing` names each such `let`. One that is changed, matched by value
+// or whose name is bound again keeps its drop, and so does one with a part
+// from outside the turn.
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn deeper(a: Tree, b: Tree) -> bool sync {
+	return count(a) > count(b)
+}
+
+fn main() throws {
+	let mut nodes = 0
+	for depth in 0..<5 {
+		let once = build(depth)
+		nodes = nodes + count(once)
+		let written: Tree = build(depth + 1)
+		if deeper(written, once) { nodes = nodes + count(written) }
+		if depth == 3 { continue }
+		let mut changed = build(depth)
+		changed = Tree::Node(changed, Tree::Leaf)
+		nodes = nodes + count(changed)
+		let matched = build(depth)
+		nodes = nodes + match matched {
+			Tree::Leaf => 1,
+			Tree::Node(left, _) => count(left),
+		}
+		let again = build(depth)
+		if depth > 1 {
+			let again = build(1)
+			nodes = nodes + count(again)
+		}
+		nodes = nodes + count(again)
+		let guarded = build(2)
+		nodes = nodes + match depth {
+			d if count(guarded) > d + 5 => 1,
+			else => 0,
+		}
+		let shadowed = build(2)
+		let other = build(depth)
+		nodes = nodes + count(shadowed) + match other {
+			Tree::Leaf => 1,
+			Tree::Node(shadowed, _) => count(shadowed),
+		}
+	}
+	println(f"{nodes} nodes")
+}

@@ -1,0 +1,5 @@
+bounds in tests/a_counter_stepped_by_eight_proves_the_reads_of_its_block.nika: 2 indexes, 2 proved; 2 operations, 2 proved
+    13  k[t]      proved
+    13  k[t + 7]  proved
+    13  t + 7     proved
+    14  t += 8    proved

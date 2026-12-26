@@ -1,0 +1,18 @@
+// `line` through a handle opened without `append` puts its line where the
+// handle stands, not at the file's end, so it meets another task's lines:
+// NK2104 (ADR-races-v1 D2, #3377).
+use std::fs
+
+fn main() throws {
+	let root = fs::scratch()
+	async {
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+			f.line("a")
+		}
+		async fn {
+			let mut f = fs::open("log.txt", root; write: true, create: true)
+			f.line("b")
+		}
+	}
+}

@@ -1,0 +1,43 @@
+// What a `match` or an `if` hands back is asked arm by arm, each with what
+// holds in it (ADR-prover-found-facts-v1 D8): `picked(d, d) <= d` where one arm
+// gives `0` and the other `most`, as two `return`s would.
+fn picked(x: i64, most: i64) -> i64 {
+	return match x {
+		0 => 0,
+		else => most,
+	}
+}
+
+fn tail(x: i64, most: i64) -> i64 {
+	match x {
+		0 => 0,
+		else => {
+			let a = most
+			a
+		},
+	}
+}
+
+fn chosen(x: i64, most: i64) -> i64 {
+	return if x > most { most } else {
+		match x {
+			0 => 0,
+			else => x,
+		}
+	}
+}
+
+fn asked(d: i64) -> i64 {
+	if d < 0 || d > 9 { return 0 }
+	let n = picked(d, d)
+	assert(n <= d)
+	let m = tail(d, d)
+	assert(m <= d)
+	let k = chosen(n, d)
+	assert(k <= d)
+	return n + m + k
+}
+
+fn main() throws {
+	println(asked(5))
+}

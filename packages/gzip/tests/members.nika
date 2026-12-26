@@ -1,0 +1,151 @@
+// What the decoder reads (RFC 1951, RFC 1952): each kind of block, a header with
+// every part it may have, several members in a row and zero bytes after them,
+// whole and in chunks that end anywhere; and that no piece is longer than 64 KiB.
+use gzip
+
+/// `gzip -9` of a file `short.txt`: one block with the fixed codes, and the
+/// file's name in the header.
+comptime FIXED: Array[ref String, 1] = [
+	"1f8b080880602c6b020373686f72742e747874004bafca2cd0514887935c004bf6423211000000",
+]
+
+/// `gzip -n -9` of 24 lines: one block with codes of its own.
+comptime DYNAMIC: Array[ref String, 5] = [
+	"1f8b08000000000002034d913912c2300c456b711846fb5266527081dc80869afb17384a42dcbef98bbefdfe",
+	"7c09ac3c4de0090bbc1eef26548634c806db4e04a412cd065961d9090357b0ce92a812cc8ed90e49985bd66c",
+	"12c6b0962c87c93c82f83609300f801d7c6a58581de72a5655f4415eb05eaed22edfae0d2a2ee59d7c6ac232",
+	"0adb75268b669ab76bfdaf2ae7b92b4b43e2be9020a2d272d650921275f2d5eec8a9737be6982ef785e3793c",
+	"a577fd9385c568ba67fc04bbcbf5ee3f2420cf2eae010000",
+]
+
+/// `gzip -n -1` of 80 random bytes: a stored block.
+comptime STORED: Array[ref String, 3] = [
+	"1f8b0800000000000403015000afff81b4598f671c3718102c35a4770da4d094bb9a7a05c7830b366064fa6f",
+	"edba846bc13b3d0cc800c7d8761d03f47e560582c98bf474fbf9dbf9bcdf4fc3e96777b4c32f47ea6c12b9e1",
+	"13626a42baac2aaf9be88550000000",
+]
+
+/// `gzip -n -9` of 1596 letters whose counts are Fibonacci numbers, so the
+/// rarest have codes longer than a table's first index.
+comptime LONG: Array[ref String, 16] = [
+	"1f8b08000000000002034d5401921b31087b5b7bc9ae6d40fcff3795843bede62697101b2424a8aec8d3e03f",
+	"a0baf9c7cf7e65f37339aa38d081cab8dff8ba8781475f81c3880ff773af01a983a9786df8020e329d645574",
+	"b06e286976cf51e6fd05fd8e7380689f8e2c0c1ee56452c171d1875775090155d129a46bef4962e8754ca884",
+	"2a79f594ce33be59be984e10169c4b0cf971eb675731d153fde3b60ce779371f5ee5a9324a66e68b697c52ec",
+	"cbac54d36088d12d52b4d274a69d6e75ef33ad81e4c8209418a6e5feea2f1146f496226f4e1b943137d69347",
+	"5192628e3cce75448908987414ae6334d92620e4f8a01fc261ae2f6b8ac6a8a5f33c8d4fa950ed9a20898552",
+	"9367b8ed9826f02e6b62f19faa8e4e165554c55342486ce2217fc431792befb875b6d491af1a41226c3e9fb4",
+	"c0c47edcb54d4177fe03baa8711eb1033601ec70ef6c40a115b7b29fa5f596ab6424411640b0693a2ea1ab9f",
+	"8b9b849d5019088892d587ee688bcc27eafa1cb6def04dc92ff358e697c5d415c6ce76dfa831ecd91e578e73",
+	"f9be253a6afcf0c28e0f8c0a6a735e2fca1a4b9d311fde53c2502a653db4f610de6c92e41760b3d118d98fc8",
+	"2f2feefe4f638c486e45f7570288179ffc3d4c64eb579c65ad190c5d50876a7362ea4b4cb28681fb511384ac",
+	"d584b45135036a7cc6683310e883db334870967a0477aae8e659b295cebeb7b4ba763cee1ef62c9951dbe1ce",
+	"b0c2f52e0f11b86ccaab2ba606b637144555c41ba03c8aa5bda0cde3a17ab9056633961d59de10e26b8a6f1f",
+	"6f0f0f6ccfee537339a32c700d5d339f9e0e628b7de62024293c85b9046a298f841bc105d2e918d89c4e39cc",
+	"7376d8fde399f1921b007d479a165bb5eceb92527c565e6d67a927a7845ff863bd507be8f1c871fb88df3f98",
+	"a533eb7a06568be1ef2c4cae3fc5da6a933c060000",
+]
+
+/// `gzip -n -9` of 1,000,000 zero bytes: matches of 258 bytes one byte back.
+comptime ZEROS: Array[ref String, 23] = [
+	"1f8b0800000000000203edc101010000008220ffaf6e48400100000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+	"00000000000000000000000000000000000000000000000000af069ecb791240420f00",
+]
+
+/// The bytes a hex text stands for.
+fn bytes_of(lines: Array[ref String]) -> Bytes {
+	let mut out: Vec[u8] = []
+	let mut half = 0
+	let mut odd = false
+	for line in lines {
+		for c in line.bytes {
+			let digit = if c >= 'a' { c - 87 } else { c - 48 }
+			if odd {
+				out.push(half * 16 + digit)
+			} else {
+				half = digit
+			}
+			odd = !odd
+		}
+	}
+	return Bytes(out)
+}
+
+/// `input` in chunks of `size` bytes: how many bytes of text, the longest
+/// piece, and the text's end.
+fn fed(input: Bytes, size: i64) -> String throws {
+	let mut decoder = gzip::Decoder()
+	let mut out: Vec[u8] = []
+	let mut longest = 0
+	let mut at = 0
+	while at < input.len() {
+		let end = (at + size).min(input.len())
+		decoder.feed(input[at..<end].clone())
+		at = end
+		while true {
+			let piece = decoder.piece() ?? break
+			longest = longest.max(piece.len())
+			out.extend(piece)
+		}
+	}
+	decoder.end()
+	if Bytes(out.clone()) != gzip::decompress(input.clone()) {
+		return "another text than `decompress`"
+	}
+	return if longest <= 65536 { f"{out.len()}" } else { f"{out.len()}, a piece of {longest}" }
+}
+
+fn shown(name: String, input: Bytes) throws {
+	let sizes = [1, 2, 3, 7, 19, 64, 1000, input.len()]
+	let mut all: Vec[String] = []
+	for size in sizes {
+		all.push(fed(input, size))
+	}
+	all.dedup()
+	println(f"{name}: {all.join(" ")}")
+}
+
+/// A member with every part a header may have, laid out by hand (RFC 1952
+/// 2.3): flags 1f (text, header CRC, extra, name, comment), 5 bytes of extra
+/// field, `n`, `c`, the header's CRC, and `a` in a block with the fixed codes.
+comptime HEADER: Array[ref String, 1] = ["1f8b081f000000000003050061620100786e00630095324b040043beb7e801000000"]
+
+fn main() throws {
+	print(gzip::decompress(bytes_of(FIXED)).text())
+	print(gzip::decompress(bytes_of(DYNAMIC)).text())
+	println(f"{gzip::decompress(bytes_of(HEADER)).text()}")
+	shown("fixed", bytes_of(FIXED))
+	shown("dynamic", bytes_of(DYNAMIC))
+	shown("stored", bytes_of(STORED))
+	shown("long codes", bytes_of(LONG))
+	shown("zeros", bytes_of(ZEROS))
+	shown("header", bytes_of(HEADER))
+	let mut several: Vec[u8] = []
+	for member in [bytes_of(STORED), bytes_of(LONG), bytes_of(HEADER), bytes_of(DYNAMIC)] {
+		several.extend(member)
+	}
+	shown("several members", Bytes(several.clone()))
+	several.resize(several.len() + 512, 0)
+	shown("and zero bytes after them", Bytes(several))
+}

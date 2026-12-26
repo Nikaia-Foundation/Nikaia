@@ -1,0 +1,25 @@
+// An eager `map` whose lambda reads the list it maps hands over a copy of
+// the list (#2995): with a plain lambda, with a pausing chain over the same
+// list, and over a list of text; a lambda that does not read it takes the
+// list itself.
+use std::time
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let plain = xs.map(fn(x) { xs.iter().filter(fn(y) { (y + x) % 2 == 0 }).count() })
+	println(f"{plain.len()} {plain[0]} {plain[1]}")
+	let zs: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let paused = zs.map(fn(x) { zs.iter().filter(fn(y) { pp(y + x) }).count() })
+	println(f"{paused.len()} {paused[0]}")
+	let words: Vec[String] = ["a", "bb", "ccc"]
+	let longer = words.map(fn(w) { words.iter().filter(fn(v) { v.bytes.len() > w.bytes.len() }).count() })
+	println(f"{longer[0]} {longer[2]}")
+	let ns: Vec[i64] = [1, 2, 3, 4, 5, 6]
+	let doubled = ns.map(fn(x) { x * 2 })
+	println(f"{doubled[5]}")
+}

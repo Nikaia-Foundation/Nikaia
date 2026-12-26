@@ -1,0 +1,38 @@
+// A conversion of a `ref self` of a number reads the number (#3699):
+// `bits_as_`, `truncating_` and `checked_` are Rust's `as` and `try_from`,
+// which refused the `&i64` the method was handed.
+
+trait Key {
+	fn hash64(ref self) -> u64 sync
+	fn low(ref self) -> u32 sync
+	fn small(ref self) -> u8 sync
+}
+
+impl Key for i64 {
+	fn hash64(ref self) -> u64 sync {
+		return self.bits_as_u64()
+	}
+
+	fn low(ref self) -> u32 sync {
+		return self.truncating_u32()
+	}
+
+	fn small(ref self) -> u8 sync {
+		return self.checked_u8() ?? 0
+	}
+}
+
+fn main() throws {
+	let k: i64 = -1
+	println(f"{k.hash64()}")
+	println(f"{k.low()}")
+	println(f"{k.small()}")
+	let seven: i64 = 7
+	println(f"{seven.small()}")
+	let xs: Vec[i64] = [-1, 2]
+	for x in xs {
+		println(f"{x.bits_as_u64()} {x.truncating_u32()} {x.checked_u8() ?? 0}")
+	}
+	let ys = xs.map(fn(x) { x.bits_as_u64() })
+	println(f"{ys[0]}")
+}

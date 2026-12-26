@@ -1,0 +1,34 @@
+== pinned, package only
+before an issue: PIN 01234567 kept
+short checks: pinned
+== pinned, compiler too
+before an issue: PIN 01234567 kept
+short checks: full
+== pinned, solver tests and a brief
+before an issue: PIN 01234567 kept
+short checks: pinned
+== pinned, std too
+before an issue: PIN 01234567 kept
+short checks: full
+== pinned, a Cargo lock too
+before an issue: PIN 01234567 kept
+short checks: full
+== pinned, documentation only
+before an issue: PIN 01234567 kept
+short checks: docs
+== unpinned, package only
+before an issue: merge origin/develop
+short checks: full
+== unpinned, documentation only
+before an issue: merge origin/develop
+short checks: docs
+== pinned tests green
+SUITE <sha8> pinned: 6 passed
+compiler runs: test in logic test --filter solver_ --filter prover_ in compiler
+compilers built: 0
+== pinned tests red
+PIN tests red
+program "logic_x" ... FAILED
+test result: FAILED. 2 passed; 1 failed
+compiler runs: test in logic
+compilers built: 0

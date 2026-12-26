@@ -1,0 +1,18 @@
+reused: one / two
+dir: in.txt
+env: b
+env_remove: set again after the removal, ok true
+env_clear: ONLY=this
+envs: ONE=3 TWO=2
+env_removes: set again after the removals, ok true, 2 lines
+stdin Text: given text
+stdin File: read from a file
+stdout Discarded: true, stderr kept true
+stdout File: true, the file read from a file
+stdout Append: 2 lines
+stdout Tee: read from a file, the file read from a file
+stdout IntoStderr: stdout empty true, stderr starts read from a file
+stderr Discarded: true, stdout read from a file
+stderr IntoStdout: stderr empty true, 2 lines on stdout
+within: timed out true, ok false
+group: killed as a group, ok false

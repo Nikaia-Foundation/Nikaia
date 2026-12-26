@@ -1,0 +1,8 @@
+error[NK1104]: You're returning a `String` of its own, but the function is declared to return `String from a`.
+   --> tests/own_text_where_a_from_result_is_declared.nika:14:10
+    |
+ 14 | 		return s
+    |          ^
+    |
+    = help: Hand back a view of `a`, or drop `from a` from the declaration (and from the trait's, where it implements one) so the result is a `String` of its own.
+1 type error

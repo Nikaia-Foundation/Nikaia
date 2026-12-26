@@ -1,0 +1,9 @@
+base85n 0.0.0 -
+x 1 a+b
+inline 0.0.0 - item:a=- item:b=00
+m 0.0.0 - dep:a b=q dep:json=j
+error: the field `name` is missing at line 2, column 1
+error: the field `name` is given twice at line 3, column 1
+error: the member `licence` names no field at line 3, column 11
+error: expected one of: `"`, `'`, `[[`, `i == 1`, `i == 2`, `i == 3`; found unexpected token `3` at line 2, column 8
+error: `[[package]]` names a field that is not a list of tables at line 1, column 12

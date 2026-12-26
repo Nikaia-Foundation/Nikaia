@@ -1,0 +1,17 @@
+error[NK1110]: You can't reach `task::Crashed.over_budget` from here: it's private to `task`.
+  --> tests/a_std_records_private_field_is_refused.nika:6:2
+   |
+ 6 | 	let c = task::Crashed { message: "a", site: "b", over_budget: true }
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A field is private to its package unless it's declared `pub`.
+   = help: `over_budget` is the runtime's own; use what `task` makes public.
+error[NK1110]: You can't reach `task::Crashed.cancelled` from here: it's private to `task`.
+  --> tests/a_std_records_private_field_is_refused.nika:7:2
+   |
+ 7 | 	println(c.cancelled)
+   |  ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A field is private to its package unless it's declared `pub`.
+   = help: `cancelled` is the runtime's own; use what `task` makes public.
+2 type errors

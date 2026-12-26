@@ -1,0 +1,19 @@
+// A stream's line sent on a channel whose capacity and what its receiver
+// holds come to more buffers than an `i64` counts is refused
+// (ADR-stream-buffers-v1 D2, D3), not counted as a pool that wrapped to a
+// negative number of buffers (#3025).
+use std::channel
+use std::io
+
+fn main() throws {
+    let (tx, rx) = channel::bounded(9223372036854775807)
+    async(detached) fn {
+        while true {
+            let line = rx.recv() ?? break
+            println(line)
+        }
+    }
+    for line in io::lines() {
+        tx.send(line)
+    }
+}

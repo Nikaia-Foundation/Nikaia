@@ -1,0 +1,7 @@
+bounds in tests/a_search_over_a_struct_parameters_list_bounds_its_twin_list.nika: 4 indexes, 4 proved; 2 operations, 2 proved
+    15  lo + hi      proved
+    16  x.cols[mid]  proved
+    17  mid + 1      proved
+    22  x.cols[lo]   proved
+    33  x.cols[at]   proved
+    41  x.ks[at]     proved

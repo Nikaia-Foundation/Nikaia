@@ -1,0 +1,33 @@
+// A handle the checker made carries its task's error set, which a written
+// `TaskHandle[T]` lacks (ADR-async-v7 D40, #3076): the refusal says that set,
+// instead of printing both types alike as `TaskHandle[i64]`.
+
+struct Bad { why: String }
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return self.why.clone()
+    }
+}
+
+fn risky(n: i64) -> i64 throws {
+    if n > 5 {
+        throw Bad { why: "big" }
+    }
+    return n
+}
+
+// A `throws` without its set: the task can throw any error.
+fn plain(n: i64) -> i64 throws {
+    return n
+}
+
+fn take(h: TaskHandle[i64]) {
+    h.detach()
+}
+
+fn main() throws {
+    let h: TaskHandle[i64] = async(detached) fn { risky(10) }
+    h.detach()
+    take(async(detached) fn { plain(1) })
+}

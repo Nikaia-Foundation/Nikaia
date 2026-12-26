@@ -1,0 +1,31 @@
+// #3516: a field of a list's element put into a tuple the program keeps
+// gives away a part of what the list keeps, as `(1, ns[0])` does: NK1131
+// with a `.clone()` help, not a move out of a reference that rustc refuses
+// (NK1343). The same part under a tuple slot that declares a view, handed
+// to a parameter that does, or matched against a text literal, is only
+// read, and stays allowed.
+struct N { raw: String }
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("abc def")
+	return s
+}
+
+fn size(p: (i64, ref String)) -> i64 {
+	return p.1.bytes.len()
+}
+
+fn main() throws {
+	let ns = [N { raw: make() }]
+	let t: (i64, ref String) = (1, ns[0].raw)
+	println(t.1)
+	println(size((1, ns[0].raw)))
+	match (1, ns[0].raw) {
+		(1, "abc def") => println("matched"),
+		else => {},
+	}
+	let mut es: Vec[(i64, String)] = []
+	es.push((1, ns[0].raw))
+	println(es[0].1)
+}

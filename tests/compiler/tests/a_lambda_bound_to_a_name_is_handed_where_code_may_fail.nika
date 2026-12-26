@@ -1,0 +1,38 @@
+// A lambda bound by `let` and handed to a `fn(..) throws` parameter hands back
+// its value as that code does, whether or not its body fails (#1360, #5119),
+// and may be handed on and called more than once.
+struct Person { name: String }
+
+enum Refused { NoName }
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return "no name"
+	}
+}
+
+fn ask(name: String, f: fn(ref Person) -> i64 sync throws) -> i64 throws {
+	return f(Person { name: name })
+}
+
+fn asked_and_waited(f: fn(ref Person) -> i64 throws) -> i64 throws {
+	return f(Person { name: "ann" })
+}
+
+fn main() throws {
+	let length = fn(p) { p.name.bytes.len() }
+	println(f"never fails: {ask("ann", length)} {ask("bo", length)}")
+	println(f"called: {length(Person { name: "cyra" })}")
+	let early = fn(p) {
+		if p.name == "bo" { return 0 }
+		return p.name.bytes.len()
+	}
+	println(f"returns early: {ask("ann", early)} {ask("bo", early)}")
+	let strict = fn(p) {
+		if p.name == "" { throw Refused::NoName }
+		p.name.bytes.len()
+	}
+	println(f"may fail: {ask("ann", strict)} {ask("", strict) catch { -1 }}")
+	let paused = fn(p) { p.name.bytes.len() }
+	println(f"may pause: {asked_and_waited(paused)}")
+}

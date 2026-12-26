@@ -1,0 +1,91 @@
+bounds in tests/a_row_that_may_leave_its_flat_list_is_checked.nika: 67 indexes, 45 proved; 23 operations, 1 proved
+    15  row.len() + 1        proved
+    24  self.start[k]        proved
+    26  self.size[k]         proved
+    27  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    27  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    55  self.start[k]        proved
+    57  self.size[k]         proved
+    58  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    58  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    81  self.size[k] += 1    checked: a parameter no precondition bounds, of a function no body of the package calls: an `assert` at the top of the function makes it one (ADR-269 D5)
+    81  self.size[k]         proved
+    88  self.start[k]        proved
+    90  self.size[k]         proved
+    91  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    91  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   119  self.start[k]        proved
+   121  self.size[k]         proved
+   122  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   122  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   151  self.start[k]        proved
+   153  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   154  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   154  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   178  self.start[k]        proved
+   186  self.start[k]        proved
+   188  self.size[k]         proved
+   189  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   189  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   217  self.start[k]        proved
+   219  self.size[k]         checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   220  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   220  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   246  self.start[k]        proved
+   248  self.size[k]         proved
+   250  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   250  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   253  self.size[k]         proved
+   263  self.start[k]        proved
+   265  self.size[k]         proved
+   266  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   266  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   294  self.start[k]        proved
+   296  self.size[k]         proved
+   297  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   297  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   320  self.size[k]         proved
+   327  self.start[k]        proved
+   329  self.size[k]         proved
+   330  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   330  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   357  self.size[k]         proved
+   366  self.start[k]        proved
+   368  self.size[k]         proved
+   369  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   369  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   392  self.size[k]         proved
+   394  self.size[k]         proved
+   403  self.start[k]        proved
+   405  self.size[k]         proved
+   406  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   406  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   436  self.start[k]        proved
+   438  self.size[k]         proved
+   439  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   439  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   462  x += 3               checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   469  self.start[k]        proved
+   471  self.size[k]         proved
+   472  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   472  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   505  self.start[k]        proved
+   507  self.size[k]         proved
+   508  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   508  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   542  self.start[k]        proved
+   544  self.size[k]         proved
+   545  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   545  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   573  self.start[k]        proved
+   575  self.size[k]         proved
+   576  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   576  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   609  self.start[k]        proved
+   611  self.size[k]         proved
+   612  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   612  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   641  self.start[k]        proved
+   643  self.size[k]         proved
+   644  self.lits[from + j]  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   644  from + j             checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

@@ -1,0 +1,12 @@
+// Two tasks that insert into one SharedMut set commute, so they are not
+// refused (ADR-races-v1 D3, #3359).
+use std::collections
+
+fn main() throws {
+	let seen: SharedMut[collections::BTreeSet[i64]] = SharedMut(collections::BTreeSet())
+	async {
+		async seen.update fn(mut s) { s.insert(1) }
+		async seen.update fn(mut s) { s.insert(2) }
+	}
+	println(f"{seen.get().len()}")
+}

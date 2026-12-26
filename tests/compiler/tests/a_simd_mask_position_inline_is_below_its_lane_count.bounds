@@ -1,0 +1,7 @@
+bounds in tests/a_simd_mask_position_inline_is_below_its_lane_count.nika: 2 indexes, 2 proved; 4 operations, 3 proved
+    14  simd::load(bytes, 0)  proved
+    17  pos + bit             proved
+    21  pos + first           proved
+    21  pos + last            proved
+    28  simd::load(bytes, 0)  proved
+    31  pos + bit             checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)

@@ -1,0 +1,20 @@
+// `lock::Once[T]` keeps the value of its first `get` (ADR-once-field-v1 D2,
+// #4198): the first read runs `init`, the second reuses what it kept, and
+// `peek` (D3) answers nothing before and the kept value after, without setting.
+
+use std::lock
+
+fn seven(runs: ref Locked[i64]) -> i64 {
+	runs.update fn(mut n) { n += 1 }
+	return 7
+}
+
+fn main() throws {
+	let runs = Locked(0)
+	let once: lock::Once[i64] = lock::Once()
+	println(f"before: {once.peek() ?? 0}, set {once.peek() != null}")
+	println(f"first: {once.get(fn() { seven(runs) })}")
+	println(f"second: {once.get(fn() { 8 })}")
+	println(f"after: {once.peek() ?? 0}, set {once.peek() != null}")
+	println(f"init ran {runs.get()} time(s)")
+}

@@ -1,0 +1,741 @@
+// Each hand-written `[fn."…"]` entry of std.contracts against the Rust `fn` it
+// names in crates/nikaia-std/src (#3647): a parameter the ledger lends (no
+// `keeps`) that the Rust takes whole, one the ledger hands over that the Rust
+// takes as `&T`, and a parameter count or name that differs. An entry inferred
+// from a `src/*.nika` module is left to
+// `contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources`, and one
+// the emitter writes as other Rust (`Wide::*`, a `SharedMut` method) names no
+// Rust `fn` and is not checked. A finding prints a line the `.stdout` lacks;
+// scripts/area-tests.txt runs this test when std.contracts or
+// crates/nikaia-std/src is staged.
+
+use std::fs
+use std::text
+
+struct Param {
+	name: String,
+	ty: String,
+	mutable: bool,
+	option: bool,
+}
+
+struct Entry {
+	key: String,
+	vars: Vec[String],
+	params: Vec[Param],
+	receiver: bool,
+	returns: String,
+	keeps: Vec[String],
+}
+
+struct RustFn {
+	place: String,
+	module: String,
+	owner: String,
+	name: String,
+	receiver: bool,
+	params: Vec[Param],
+}
+
+// Splits `text` at the top-level separators in `at`, over the depth of
+// `()`, `[]`, `{}` and `<>` (an `->` and a `=>` close nothing).
+fn split_top(text: String, at: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	let mut part = String()
+	let mut depth = 0
+	let mut last = ' '
+	for c in text.scalars {
+		if c == '(' || c == '[' || c == '{' || c == '<' {
+			depth += 1
+		} else if c == ')' || c == ']' || c == '}' || (c == '>' && last != '-' && last != '=') {
+			depth -= 1
+		}
+		let mut cut = false
+		if depth == 0 {
+			for s in at.scalars {
+				if s == c { cut = true }
+			}
+		}
+		if cut {
+			out.push(part.trim().clone())
+			part = String()
+		} else {
+			part.push(c)
+		}
+		last = c
+	}
+	if !part.trim().is_empty() { out.push(part.trim().clone()) }
+	return out
+}
+
+// The text inside the first `open` group of `text` at angle depth 0, and what
+// follows the group; ("", text) where there is none.
+fn group(text: String, open: scalar, close: scalar) -> (String, String) {
+	let mut inside = String()
+	let mut after = String()
+	let mut depth = 0
+	let mut angle = 0
+	let mut state = 0
+	let mut last = ' '
+	for c in text.scalars {
+		if state == 0 {
+			if open != '<' && c == '<' { angle += 1 }
+			if open != '<' && c == '>' && last != '-' && last != '=' { angle -= 1 }
+			if c == open && angle == 0 {
+				state = 1
+				depth = 1
+			}
+		} else if state == 1 {
+			if c == open { depth += 1 }
+			if c == close && !(close == '>' && (last == '-' || last == '=')) { depth -= 1 }
+			if depth == 0 { state = 2 } else { inside.push(c) }
+		} else {
+			after.push(c)
+		}
+		last = c
+	}
+	if state != 2 { return ("", text) }
+	return (inside, after)
+}
+
+// Whether the first `(` group of `text` outside `<>` closes in it.
+fn closes(text: String) -> bool {
+	let mut depth = 0
+	let mut angle = 0
+	let mut started = false
+	let mut last = ' '
+	for c in text.scalars {
+		if !started {
+			if c == '<' { angle += 1 }
+			if c == '>' && last != '-' && last != '=' { angle -= 1 }
+			if c == '(' && angle == 0 {
+				started = true
+				depth = 1
+			}
+		} else {
+			if c == '(' { depth += 1 }
+			if c == ')' { depth -= 1 }
+			if depth == 0 { return true }
+		}
+		last = c
+	}
+	return false
+}
+
+// One parameter written `[mut ]name: type[ = default]`.
+fn param(text: String) -> Param {
+	let (head, ty) = text.split_once(":") ?? (text.clone(), "")
+	let mut name = head.trim().clone()
+	let mut mutable = false
+	let unmut = name.strip_prefix("mut ") ?? ""
+	if !unmut.is_empty() {
+		name = unmut.trim().clone()
+		mutable = true
+	}
+	let fixed = name.strip_prefix("comptime ") ?? ""
+	if !fixed.is_empty() { name = fixed.trim().clone() }
+	let parts = split_top(ty.trim().clone(), "=")
+	let plain = if parts.is_empty() { "" } else { parts[0].clone() }
+	return Param { name: name, ty: plain, mutable: mutable, option: false }
+}
+
+// --- The ledger ---------------------------------------------------------
+
+fn entry(key: String, signature: String, keeps: Vec[String]) -> Entry {
+	let mut vars: Vec[String] = Vec()
+	let mut rest = signature.clone()
+	if signature.starts_with("[") {
+		let (bounds, after) = group(signature, '[', ']')
+		for one in split_top(bounds, ",") {
+			let (name, _) = one.split_once(":") ?? (one.clone(), "")
+			vars.push(name.trim().clone())
+		}
+		rest = after
+	}
+	let (inside, after) = group(rest, '(', ')')
+	let mut params: Vec[Param] = Vec()
+	let mut receiver = false
+	let mut option = false
+	for part in split_top(inside, ";") {
+		for one in split_top(part, ",") {
+			if one.is_empty() { continue }
+			let mut p = param(one)
+			p.option = option
+			if p.name.ends_with("self") { receiver = true } else { params.push(p) }
+		}
+		option = true
+	}
+	let returns = after.strip_prefix(" -> ") ?? ""
+	return Entry {
+		key: key,
+		vars: vars,
+		params: params,
+		receiver: receiver,
+		returns: returns.clone(),
+		keeps: keeps,
+	}
+}
+
+// The quoted words of a TOML list `["a", "b"]`.
+fn words(list: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	for one in list.split(",") {
+		let mut word = String()
+		for c in one.scalars {
+			if c != '[' && c != ']' && c != '"' && c != ' ' { word.push(c) }
+		}
+		if !word.is_empty() { out.push(word) }
+	}
+	return out
+}
+
+fn ledger_entries(ledger: String) -> Vec[Entry] {
+	let mut out: Vec[Entry] = Vec()
+	let mut key = String()
+	let mut signature = String()
+	let mut keeps: Vec[String] = Vec()
+	for raw in ledger.split("\n") {
+		let line = raw.trim()
+		if line.starts_with("[") {
+			if !key.is_empty() && !signature.is_empty() {
+				out.push(entry(key.clone(), signature.clone(), keeps.clone()))
+			}
+			signature = String()
+			keeps = Vec()
+			let rest = line.strip_prefix("[fn.\"") ?? ""
+			let (name, _) = rest.split_once("\"") ?? ("", "")
+			key = name.clone()
+			continue
+		}
+		let s = line.strip_prefix("signature = \"") ?? ""
+		if !s.is_empty() { signature = (s.strip_suffix("\"") ?? s).replace("\\\"", "\"") }
+		let k = line.strip_prefix("keeps = ") ?? ""
+		if !k.is_empty() { keeps = words(k) }
+	}
+	if !key.is_empty() && !signature.is_empty() { out.push(entry(key, signature, keeps)) }
+	return out
+}
+
+// The types a `[type."…"]` entry says are copies.
+fn copying(ledger: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	let mut ty = String()
+	for raw in ledger.split("\n") {
+		let line = raw.trim()
+		if line.starts_with("[") {
+			let rest = line.strip_prefix("[type.\"") ?? ""
+			let (name, _) = rest.split_once("\"") ?? ("", "")
+			ty = name.clone()
+		} else if line == "copies = true" && !ty.is_empty() {
+			out.push(ty.clone())
+		}
+	}
+	return out
+}
+
+// --- Lending, as `lends.nika`'s `lends_in` answers it from a ledger --------
+
+fn last_segment(name: String) -> String {
+	let (_, last) = name.rsplit_once("::") ?? ("", name.clone())
+	return last.clone()
+}
+
+fn copied_name(base: String) -> bool {
+	for one in ["i8", "i16", "i32", "i64", "isize", "usize", "u8", "u16", "u32", "u64", "f32", "f64", "bool", "char", "scalar", "Duration", "Instant", "Shared", "SharedMut", "Locked"] {
+		if one == last_segment(base) { return true }
+	}
+	return false
+}
+
+fn number_bytes(name: String) -> i64 {
+	return match name {
+		"u8" | "i8" | "bool" => 1,
+		"u16" | "i16" => 2,
+		"u32" | "i32" | "f32" | "char" => 4,
+		"u64" | "i64" | "f64" | "usize" | "isize" => 8,
+		else => 0,
+	}
+}
+
+fn copied_bytes(ty: String) -> i64 {
+	let (base, _) = ty.split_once("[") ?? (ty.clone(), "")
+	if base != "Array" { return number_bytes(ty) }
+	let (inside, _) = group(ty, '[', ']')
+	let args = split_top(inside, ",")
+	if args.len() != 2 { return 0 }
+	let count = text::parse_i64(args[1]) ?? 0
+	return copied_bytes(args[0].clone()) * count
+}
+
+fn moves(ty: String, vars: Vec[String]) -> bool {
+	if ty == "?" || ty.starts_with("ref") || vars.contains(ty) { return false }
+	if ty.starts_with("fn(") || ty.starts_with("fn ") { return true }
+	let inner = ty.strip_suffix("?") ?? ""
+	if !inner.is_empty() { return moves(inner.clone(), vars) }
+	if ty.starts_with("(") {
+		let (inside, _) = group(ty, '(', ')')
+		for one in split_top(inside, ",") {
+			if moves(one, vars) { return true }
+		}
+		return false
+	}
+	let (base, _) = ty.split_once("[") ?? (ty.clone(), "")
+	if base == "Array" {
+		let (inside, _) = group(ty, '[', ']')
+		for one in split_top(inside, ",") {
+			if moves(one, vars) { return true }
+		}
+		return false
+	}
+	if base == "raw::Pointer" || base == "raw::PointerMut" { return false }
+	return !copied_name(base)
+}
+
+fn a_run(ty: String) -> bool {
+	if !ty.starts_with("Array[") { return false }
+	let (inside, _) = group(ty, '[', ']')
+	return split_top(inside, ",").len() == 1
+}
+
+fn copies(ty: String, copying: Vec[String]) -> bool {
+	let plain = ty.strip_suffix("?") ?? ty
+	let (base, _) = plain.split_once("[") ?? (plain.clone(), "")
+	for one in copying {
+		if one == base || last_segment(one) == base { return true }
+	}
+	return false
+}
+
+// The names the result is written to view: `ref(a, b) T`.
+fn viewed(returns: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	let pieces = returns.split("ref(")
+	let mut first = true
+	for piece in pieces {
+		if first {
+			first = false
+			continue
+		}
+		let (names, _) = piece.split_once(")") ?? ("", "")
+		for one in names.split(",") { out.push(one.trim().clone()) }
+	}
+	return out
+}
+
+fn lent(e: Entry, p: Param, copying: Vec[String]) -> bool {
+	if p.mutable { return false }
+	if p.ty.starts_with("ref") { return true }
+	if a_run(p.ty.clone()) { return !e.keeps.contains(p.name) }
+	let by_result = viewed(e.returns).contains(p.name)
+	let variable = !e.receiver && e.vars.contains(p.ty)
+	let large = copied_bytes(p.ty.clone()) > 16
+	return (!e.receiver || by_result)
+		&& (moves(p.ty.clone(), e.vars) || variable || large)
+		&& !copies(p.ty, copying)
+		&& !e.keeps.contains(p.name)
+}
+
+// --- The Rust -------------------------------------------------------------
+
+fn indent(line: String) -> i64 {
+	let mut n = 0
+	for c in line.scalars {
+		if c == ' ' { n += 1 } else if c == '\t' { n += 4 } else { return n }
+	}
+	return n
+}
+
+// The line without its visibility and qualifiers: `pub(crate) async fn x` is
+// `fn x`.
+fn unqualified(line: String) -> String {
+	let mut rest = line.trim().clone()
+	let mut changed = true
+	while changed {
+		changed = false
+		for word in ["pub(crate) ", "pub(super) ", "pub(in crate) ", "pub ", "const ", "async ", "unsafe ", "extern \"C\" ", "default "] {
+			let after = rest.strip_prefix(word) ?? ""
+			if !after.is_empty() {
+				rest = after.trim().clone()
+				changed = true
+			}
+		}
+	}
+	return rest
+}
+
+// The type an `impl` header is for: `impl<T> Trait<T> for Wide<T> {` is `Wide`.
+fn impl_owner(header: String) -> String {
+	let mut rest = (header.strip_prefix("impl") ?? "").trim().clone()
+	if rest.starts_with("<") {
+		let (_, after) = group(rest, '<', '>')
+		rest = after.trim().clone()
+	}
+	let (_, target) = rest.split_once(" for ") ?? ("", rest.clone())
+	let mut name = String()
+	for c in target.trim().scalars {
+		if c == '<' || c == ' ' || c == '{' || c == '(' { break }
+		name.push(c)
+	}
+	return last_segment(name)
+}
+
+struct Open {
+	indent: i64,
+	kind: String,
+	name: String,
+}
+
+// Every `fn` of a Rust source, with what it is declared in.
+fn rust_fns(
+	file: String,
+	module: String,
+	source: String,
+	mut uses: Vec[(String, String, String)],
+) -> Vec[RustFn] {
+	let mut out: Vec[RustFn] = Vec()
+	let mut lines: Vec[String] = Vec()
+	for one in source.split("\n") { lines.push(one.clone()) }
+	let mut open: Vec[Open] = Vec()
+	let mut at = 0
+	while at < lines.len() {
+		let line = lines[at].clone()
+		at += 1
+		let trimmed = line.trim()
+		if trimmed.is_empty()
+			|| trimmed.starts_with("//")
+			|| trimmed.starts_with("#")
+			|| trimmed.starts_with("*")
+			|| trimmed == "{" {
+			continue
+		}
+		let depth = indent(line)
+		while !open.is_empty() && open[open.len() - 1].indent >= depth { open.pop() }
+		let bare = unqualified(line)
+		if bare.starts_with("impl<") || bare.starts_with("impl ") {
+			open.push(Open { indent: depth, kind: "impl", name: impl_owner(bare) })
+			continue
+		}
+		let m = bare.strip_prefix("mod ") ?? ""
+		if !m.is_empty() {
+			let (name, _) = m.split_once(" ") ?? (m.clone(), "")
+			open.push(Open {
+				indent: depth,
+				kind: "mod",
+				name: name.trim_end_matches(";").trim_end_matches("{").clone(),
+			})
+			continue
+		}
+		if bare.starts_with("trait ") || bare.starts_with("macro_rules!") {
+			open.push(Open { indent: depth, kind: "trait", name: "" })
+			continue
+		}
+		let u = bare.strip_prefix("use ") ?? ""
+		if !u.is_empty() && line.trim().starts_with("pub") {
+			let mut place = module.clone()
+			for o in open {
+				if o.kind == "mod" { place = o.name.clone() }
+			}
+			let path = u.trim_end_matches(";").clone()
+			let (_, names) = path.rsplit_once("::") ?? ("", path.clone())
+			let listed = if names.starts_with("{") {
+				names.trim_start_matches("{").trim_end_matches("}").clone()
+			} else {
+				names.clone()
+			}
+			for one in listed.split(",") {
+				let (source_name, as_name) = one.trim().split_once(" as ")
+					?? (one.trim().clone(), one.trim().clone())
+				if !source_name.is_empty() {
+					uses.push((place.clone(), as_name.trim().clone(), source_name.trim().clone()))
+				}
+			}
+			continue
+		}
+		let f = bare.strip_prefix("fn ") ?? ""
+		if f.is_empty() { continue }
+		let mut name = String()
+		for c in f.scalars {
+			if c == '<' || c == '(' || c == ' ' { break }
+			name.push(c)
+		}
+		// The header, joined until its parameter list closes.
+		let mut header = f.clone()
+		let mut more = at
+		while more < lines.len() && more < at + 60 {
+			if closes(header) { break }
+			header.push_str(" ")
+			header.push_str(lines[more].trim())
+			more += 1
+		}
+		let mut owner = String()
+		let mut place = module.clone()
+		let mut skip = false
+		for o in open {
+			if o.kind == "impl" { owner = o.name.clone() }
+			if o.kind == "trait" || o.kind == "fn" { skip = true }
+			if o.kind == "mod" { place = o.name.clone() }
+		}
+		// A body's own `fn`s are its own business.
+		open.push(Open { indent: depth, kind: "fn", name: "" })
+		if skip { continue }
+		let (inside, _) = group(header, '(', ')')
+		let mut params: Vec[Param] = Vec()
+		let mut receiver = false
+		for one in split_top(inside, ",") {
+			if one.is_empty() { continue }
+			let p = param(one)
+			if p.name.ends_with("self") { receiver = true } else { params.push(p) }
+		}
+		out.push(RustFn {
+			place: f"{file}:{at}",
+			module: place,
+			owner: owner,
+			name: name,
+			receiver: receiver,
+			params: params,
+		})
+	}
+	return out
+}
+
+// --- Which Rust `fn` an entry names ------------------------------------
+
+fn capital(name: String) -> bool {
+	for c in name.scalars {
+		return c >= 'A' && c <= 'Z'
+	}
+	return false
+}
+
+// What a Rust parameter list says, to compare candidates: its names and
+// which are references.
+fn shape(f: RustFn) -> String {
+	let mut out = String()
+	for p in f.params {
+		out.push_str(f"{p.name}:{p.ty.starts_with("&")},")
+	}
+	return out
+}
+
+// The candidates, when they all agree; else none.
+fn agreeing(found: Vec[RustFn]) -> RustFn? {
+	if found.is_empty() { return null }
+	let first = found[0].clone()
+	for one in found {
+		if shape(one) != shape(first) { return null }
+	}
+	return first
+}
+
+fn the_rust(
+	key: String,
+	receiver: bool,
+	fns: Vec[RustFn],
+	uses: Vec[(String, String, String)],
+) -> RustFn? {
+	let segments: Vec[String] = key.split("::").collect()
+	if segments.len() < 2 { return null }
+	let name = segments[segments.len() - 1].clone()
+	let owner = segments[segments.len() - 2].clone()
+	let mut found: Vec[RustFn] = Vec()
+	if capital(owner) {
+		for f in fns {
+			if f.owner == owner && f.name == name && f.receiver == receiver {
+				found.push(f.clone())
+			}
+		}
+		return agreeing(found)
+	}
+	for f in fns {
+		if f.owner.is_empty() && f.module == owner && f.name == name && !receiver {
+			found.push(f.clone())
+		}
+	}
+	if !found.is_empty() { return agreeing(found) }
+	for (module, exported, source) in uses {
+		if module == owner && exported == name {
+			for f in fns {
+				if f.owner.is_empty() && f.name == source && !receiver { found.push(f.clone()) }
+			}
+		}
+	}
+	return agreeing(found)
+}
+
+// What an entry and its Rust disagree about, one line each.
+fn disagreements(e: Entry, f: RustFn, copying: Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	// An option the emitter writes as a call of its own (`HashMap(capacity:
+	// n)` is `with_capacity(n)`) has no Rust parameter.
+	let mut positional = 0
+	for p in e.params {
+		if !p.option { positional += 1 }
+	}
+	if e.params.len() != f.params.len() && positional != f.params.len() {
+		out.push(f"`{e.key}` has {e.params.len()} parameters in std.contracts and {f.params.len()} in its Rust ({f.place})")
+		return out
+	}
+	let mut at = 0
+	while at < f.params.len() {
+		let p = e.params[at].clone()
+		let r = f.params[at]
+		at += 1
+		let rust_name = r.name.trim_start_matches("_").clone()
+		if p.name != rust_name {
+			out.push(f"`{e.key}` calls parameter {at} `{p.name}` in std.contracts and `{r.name}` in its Rust ({f.place})")
+		}
+		// An option is handed as it is written, `tls: t` as `t`; `?` is no
+		// claim (ADR-024 D1); a `mut` parameter is the `&mut` the emitter
+		// writes; and `impl AsRef<…>` takes a value and a reference alike.
+		if p.ty == "?" || p.mutable || p.option || r.ty.starts_with("impl AsRef<") { continue }
+		let borrowed = r.ty.starts_with("&")
+		let lends = lent(e, p, copying)
+		if lends && !borrowed {
+			out.push(f"`{e.key}` lends `{p.name}` in std.contracts (no `keeps`), and its Rust ({f.place}) takes `{r.ty}` whole: add `keeps = [\"{p.name}\"]`")
+		}
+		if !lends && borrowed {
+			out.push(f"`{e.key}` hands `{p.name}` over in std.contracts, and its Rust ({f.place}) takes `{r.ty}`")
+		}
+	}
+	return out
+}
+
+// What a ledger's hand-written entries and the Rust `fn`s they name disagree
+// about, and how many entries found their Rust: `sources` holds each Rust file
+// with its module.
+fn findings(ledger: String, sources: Vec[(String, String, String)]) -> (i64, Vec[String]) {
+	let copy = copying(ledger)
+	let mut fns: Vec[RustFn] = Vec()
+	let mut uses: Vec[(String, String, String)] = Vec()
+	for (file, module, source) in sources {
+		for f in rust_fns(file.clone(), module.clone(), source.clone(), uses) { fns.push(f) }
+	}
+	let mut checked = 0
+	let mut out: Vec[String] = Vec()
+	for e in ledger_entries(ledger) {
+		let f = the_rust(e.key.clone(), e.receiver, fns, uses) ?? continue
+		checked += 1
+		for line in disagreements(e, f, copy) { out.push(line) }
+	}
+	return (checked, out)
+}
+
+// The files of `crates/nikaia-std/src` the ledger describes by hand, each with
+// its module.
+fn std_sources(src: fs::Root) -> Vec[(String, String, String)] throws {
+	// `#[path = "supervision.rs"] pub mod supervisor;`: a file whose module
+	// has another name.
+	let mut moved: Vec[(String, String)] = Vec()
+	let mut path = String()
+	for raw in fs::read_to_string("lib.rs", src).split("\n") {
+		let line = raw.trim()
+		let p = line.strip_prefix("#[path = \"") ?? ""
+		if !p.is_empty() {
+			let (file, _) = p.split_once("\"") ?? ("", "")
+			path = file.clone()
+			continue
+		}
+		if path.is_empty() || line.starts_with("#") || line.starts_with("//") { continue }
+		let m = unqualified(line).strip_prefix("mod ") ?? ""
+		if !m.is_empty() { moved.push((path.clone(), m.trim_end_matches(";").trim().clone())) }
+		path = String()
+	}
+	let mut out: Vec[(String, String, String)] = Vec()
+	for one in fs::walk(".", src) {
+		let file = one.to_text()
+		let stem = file.strip_suffix(".rs") ?? ""
+		if stem.is_empty() { continue }
+		// The lowering of a `src/*.nika` module: its entries are inferred,
+		// and `contracts::the_shipped_std_ledger_agrees_with_its_nikaia_sources`
+		// checks them.
+		if fs::exists(f"{stem}.nika", src) { continue }
+		let (dir, last) = stem.rsplit_once("/") ?? ("", stem.clone())
+		let mut module = if last == "mod" { last_segment(dir.replace("/", "::")) } else {
+			last.clone()
+		}
+		for (renamed, name) in moved {
+			if renamed == file { module = name.clone() }
+		}
+		out.push((file.clone(), module, fs::read_to_string(file, src)))
+	}
+	return out
+}
+
+// The repository's root, from the test's own directory or the root.
+fn root() -> String throws {
+	if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { return "." }
+	return "../.."
+}
+
+fn made_up_ledger() -> String {
+	return "[fn.\"demo::kept\"]
+signature = \"(items: Vec[String]) -> i64\"
+
+[fn.\"demo::lent\"]
+keeps = [\"text\"]
+signature = \"(text: String) -> i64\"
+
+[fn.\"demo::count\"]
+signature = \"(a: i64, b: i64) -> i64\"
+
+[fn.\"demo::named\"]
+keeps = [\"value\"]
+signature = \"(value: String) -> i64\"
+
+[fn.\"demo::fine\"]
+keeps = [\"kept\"]
+signature = \"(kept: String, seen: ref String, n: i64; capacity: i64 = 0) -> i64\"
+
+[fn.\"demo::Thing::size\"]
+signature = \"(ref self) -> i64\"
+"
+}
+
+fn made_up_rust() -> String {
+	return "pub fn kept(items: Vec<String>) -> i64 {
+    items.len() as i64
+}
+
+pub fn lent(text: &str) -> i64 {
+    text.len() as i64
+}
+
+pub fn count(a: i64) -> i64 {
+    a
+}
+
+pub fn named(x: String) -> i64 {
+    x.len() as i64
+}
+
+pub fn fine(kept: String, seen: &str, n: i64) -> i64 {
+    fn inner(left: Vec<u8>) {}
+    kept.len() as i64 + n
+}
+
+impl Thing {
+    pub fn size(&self) -> i64 {
+        0
+    }
+}
+"
+}
+
+fn main() throws {
+	// A made-up ledger and its Rust: each kind of disagreement once, and an
+	// entry that agrees.
+	println("made up:")
+	let (made_up, lines) = findings(made_up_ledger(), [("demo.rs", "demo", made_up_rust())])
+	println(f"  checked {made_up}")
+	for line in lines { println(f"  {line}") }
+	// std.contracts, against `crates/nikaia-std/src`.
+	let base = root()
+	let ledger = fs::read_to_string("crates/nikaia-std/std.contracts", fs::Root::Dir(base.clone()))
+	let (checked, found) = findings(
+		ledger,
+		std_sources(fs::Root::Dir(f"{base}/crates/nikaia-std/src")),
+	)
+	println("std.contracts:")
+	println(f"  hand entries checked against their Rust: {checked > 200}")
+	for line in found { println(f"  {line}") }
+}

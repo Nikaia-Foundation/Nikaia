@@ -1,0 +1,32 @@
+// ADR-347 D1, D4: an enum of exactly one variant is built and matched by its
+// type's name - a positional, a named-field and a unit variant, `std`'s
+// `process::Exit` - both at the value and in a pattern, and `std`'s through a
+// `use ... as` alias at the value.
+use std::process
+use std::process as proc
+
+enum Meters { Value(i64) }
+enum Pos { At { x: i64, y: i64 } }
+enum Done { Only }
+
+fn leave(code: i64) -> i64 throws {
+	throw process::Exit(code)
+}
+
+fn main() throws {
+	let m = Meters(5)
+	let p = Pos { x: 1, y: 2 }
+	let d = Done
+	let a = match m { Meters(v) => v }
+	let b = match p { Pos { x, y } => x + y }
+	let c = match d { Done::Only => 7 }
+	let e = match Done { Done::Only => 8 }
+	let v = leave(2) catch {
+		match error {
+			process::Exit(c) => c + 10
+		}
+	}
+	let aliased = proc::Exit(3)
+	let w = match aliased { process::Exit(c) => c + 20 }
+	println(f"{a} {b} {c} {e} {v} {w}")
+}

@@ -1,0 +1,32 @@
+// A function of the program that pauses and throws, handed to a step by its
+// name (#2985), is the lambda that calls it: without a `catch` at the
+// collect, its futures run and its error stops the walk.
+use std::time
+
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn sf(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn doubled(xs: Vec[i64]) -> Vec[i64] throws {
+	return xs.iter().map(sf).collect()
+}
+
+fn main() throws {
+	let good = doubled([1, 2, 3])
+	println(f"{good.len()} {good[2]}")
+	let bad = doubled([1, -2, 3]) catch {
+		println(f"stopped: {error.message()}")
+		[]
+	}
+	println(f"{bad.len()}")
+}

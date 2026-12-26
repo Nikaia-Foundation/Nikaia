@@ -1,0 +1,9 @@
+// `never` is the result of a function and nowhere else (ADR-never-v1 D1,
+// `NK1390`): no value of it exists for a parameter or a `let` to hold.
+fn take(n: never) -> i64 {
+    return 1
+}
+
+fn main() {
+    let x: Vec[never] = []
+}

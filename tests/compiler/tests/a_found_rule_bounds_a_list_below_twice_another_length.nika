@@ -1,0 +1,32 @@
+// A found rule whose end is a linear term of one length (ADR-prover-found-facts-v1
+// D15, #1790): `add` keeps every literal below `2 * value.len()`, so the read
+// `self.value[l / 2]` in `assign` is proved from the rule and D11.
+struct Sat {
+	value: Vec[i64],
+	lits: Vec[i64],
+}
+
+impl Sat {
+	fn add(mut self, l: i64) {
+		if l >= 0 && l < 2 * self.value.len() {
+			self.lits.push(l)
+		}
+	}
+
+	fn assign(mut self, l: i64) {
+		self.value[l / 2] = 1
+	}
+
+	fn first(mut self) {
+		if self.lits.len() > 0 {
+			self.assign(self.lits[0])
+		}
+	}
+}
+
+fn main() throws {
+	let mut s = Sat { value: [0, 0], lits: [] }
+	s.add(3)
+	s.first()
+	println(s.value[1])
+}

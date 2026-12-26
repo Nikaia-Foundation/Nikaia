@@ -1,0 +1,6 @@
+built: 0
+warned of a package spec: false
+nikaia-std at opt-level 3: true
+memchr at opt-level 3: true
+task-block at opt-level 3: true
+lonely at opt-level 3: false

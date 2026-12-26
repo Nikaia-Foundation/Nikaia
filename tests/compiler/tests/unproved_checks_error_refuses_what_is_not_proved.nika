@@ -1,0 +1,63 @@
+// #1497 (ADR-prover-refusals-v1 D5): a package that sets `[build] unproved-checks =
+// "error"` is refused while an index, an overflow or a division remains that
+// the compiler does not prove (`NK1313`), each with the walk's reason and the
+// guard where the value arrives. With the guard it builds, and the same
+// unguarded program builds unchanged at the default `allow`;
+// `--unproved-checks=error` asks the same of a single build.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: ref fs::Root, text: String) -> String throws {
+	let mut lines: Vec[String] = []
+	for line in text.replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if t.starts_with("Compiling") || t.starts_with("Finished") || t.starts_with("Running") {
+			continue
+		}
+		lines.push(line.clone())
+	}
+	return lines.join("\n")
+}
+
+fn project(tmp: ref fs::Root, name: String, build: String, main: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	fs::write(f"{name}/nikaia.toml", tmp, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{build}")
+	fs::write(f"{name}/src/main.nika", tmp, main)
+}
+
+fn checked(tmp: ref fs::Root, name: String, flags: Vec[String]) throws {
+	let mut args: Vec[String] = ["check", "src/main.nika"]
+	args.extend(flags)
+	let out = process::command(toolchain(), args).dir(f"{tmp.path().to_text()}/{name}").run()
+	println(f"== {name}")
+	println(shown(tmp, f"{out.stdout}{out.stderr}"))
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let error = "\n[build]\nunproved-checks = \"error\"\n"
+	let index = "fn main(i: i64) throws {\n\tlet xs = [1, 2, 3]\n\tprintln(f\"{xs[i]}\")\n}\n"
+	let guarded = "fn main(i: i64) throws {\n\tlet xs = [1, 2, 3]\n\treturn if i < 0 || i >= xs.len()\n\tprintln(f\"{xs[i]}\")\n}\n"
+	let sum = "fn main(a: i64, b: i64) throws {\n\tlet c = a + b\n\tprintln(f\"{c}\")\n}\n"
+	let divide = "fn main(a: i64, b: i64) throws {\n\tlet c = a / b\n\tprintln(f\"{c}\")\n}\n"
+	project(tmp, "index", error, index)
+	project(tmp, "guarded", error, guarded)
+	project(tmp, "sum", error, sum)
+	project(tmp, "divide", error, divide)
+	project(tmp, "allow", "", index)
+	project(tmp, "flag", "", sum)
+	checked(tmp, "index", [])
+	checked(tmp, "guarded", [])
+	checked(tmp, "sum", [])
+	checked(tmp, "divide", [])
+	checked(tmp, "allow", [])
+	checked(tmp, "flag", ["--unproved-checks=error"])
+}

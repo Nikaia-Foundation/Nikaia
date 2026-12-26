@@ -1,0 +1,183 @@
+// packages/logic/src/logic_meaning.nika
+//
+// **What a row of the `R` / `S` checker means** (ADR-270 D30, #4263 item 1):
+// the truth of a bound `Σ coefficient·name + constant <= 0`, and of what a
+// branch of `lg_verify` holds, under an assignment `a` of the names, one
+// `BigInt` per name. The steps' soundness claims (`packages/logic-sound`) are
+// stated with these: where the checker accepts a step, every assignment under
+// which its premises hold makes the row it derives hold. They are written
+// plainly, not fast, and are never on the checker's path. The assignment is
+// over the integers, keyed by name as `LgModel` is; a name `a` gives no value
+// reads as 0.
+
+use std::bigint
+use std::collections
+
+/// The value of `name` under `a`; 0 where `a` gives it none.
+pub fn lg_name_value(
+	name: String,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bigint::BigInt sync {
+	return a.get(name)?.clone() ?? bigint::BigInt::of(0)
+}
+
+/// `Σ coefficient·a[name] + constant`, over unbounded integers.
+pub fn lg_lin_value(
+	lin: ref LgLin,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bigint::BigInt sync {
+	let mut sum = bigint::BigInt::of(lin.constant)
+	for (name, k) in lin.terms {
+		sum = sum.add(bigint::BigInt::of(k).mul(lg_name_value(name, a)))
+	}
+	return sum
+}
+
+/// Whether the bound `lin <= 0` holds under `a`.
+pub fn lg_lin_holds(
+	lin: ref LgLin,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool sync {
+	return lg_lin_value(lin, a).sign() <= 0
+}
+
+/// Whether atom `n` of `indexed` holds under `a`; an atom past the end holds
+/// nowhere.
+fn lg_atom_holds(
+	indexed: ref LgIndexed,
+	n: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	if n < 0 || n >= indexed.atoms.len() {
+		return false
+	}
+	return lg_lin_holds(indexed.atoms[n], a)
+}
+
+/// Whether every item of `items` holds under `a`: an atom, or a disjunction
+/// some alternative of which holds. `depth` bounds the nesting a malformed
+/// `indexed` could make endless; past it nothing holds.
+fn lg_items_hold(
+	indexed: ref LgIndexed,
+	items: ref Vec[LgItem],
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+	depth: i64,
+) -> bool {
+	for item in items {
+		let holds = if item.atom {
+			lg_atom_holds(indexed, item.n, a)
+		} else {
+			lg_or_holds(indexed, item.n, a, depth - 1)
+		}
+		if !holds {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether disjunction `n` of `indexed` holds under `a`: some alternative of
+/// it holds whole. One past the end holds nowhere.
+fn lg_or_holds(
+	indexed: ref LgIndexed,
+	n: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+	depth: i64,
+) -> bool {
+	if depth <= 0 || n < 0 || n >= indexed.ors.len() {
+		return false
+	}
+	for alternative in indexed.ors[n] {
+		if lg_items_hold(indexed, alternative, a, depth) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `branch` holds under `a`: every atom it holds, and every
+/// disjunction it has still open (some alternative of it), which is what a
+/// `Split` rests on.
+pub fn lg_branch_holds(
+	indexed: ref LgIndexed,
+	branch: ref LgChecking,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool sync {
+	for n in branch.held {
+		if !lg_atom_holds(indexed, n, a) {
+			return false
+		}
+	}
+	let depth = indexed.ors.len() + 1
+	for n in branch.open {
+		if !lg_or_holds(indexed, n, a, depth) {
+			return false
+		}
+	}
+	return true
+}
+
+// --- Tests ---
+
+fn lg_meaning_test_lin(terms: Vec[(String, i64)], constant: i64) -> LgLin {
+	let mut map: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, k) in terms {
+		map.insert(name.clone(), k)
+	}
+	return LgLin { terms: map, constant: constant }
+}
+
+fn lg_meaning_test_a(x: i64, y: i64) -> collections::BTreeMap[String, bigint::BigInt] {
+	let mut a: collections::BTreeMap[String, bigint::BigInt] = collections::BTreeMap()
+	a.insert("x", bigint::BigInt::of(x))
+	a.insert("y", bigint::BigInt::of(y))
+	return a
+}
+
+fn lg_meaning_test_truth(b: bool) -> String {
+	return if b { "T" } else { "F" }
+}
+
+// Under one assignment: the values and truths of `2x - 3y + 1 <= 0` and
+// `-x + 4 <= 0`, and the branches holding atom 0, atom 1, both, and the
+// disjunction "atom 0 or atom 1" open.
+fn lg_meaning_test_line(
+	name: String,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> String {
+	let first = lg_meaning_test_lin([("x", 2), ("y", -3)], 1)
+	let second = lg_meaning_test_lin([("x", -1)], 4)
+	let indexed = LgIndexed {
+		atoms: [first.clone(), second.clone()],
+		ors: [[[LgItem { atom: true, n: 0 }], [LgItem { atom: true, n: 1 }]]],
+		top: [],
+	}
+	let mut out = f"{name}: values {lg_lin_value(first, a).to_text()} {lg_lin_value(second, a).to_text()}"
+	out = out
+		+ f", holds {lg_meaning_test_truth(lg_lin_holds(first, a))} {lg_meaning_test_truth(lg_lin_holds(second, a))}"
+	out = out + ", branches"
+	for held in [[0], [1], [0, 1]] {
+		let mut branch = LgChecking { held: collections::BTreeSet(), open: collections::BTreeSet() }
+		for n in held {
+			branch.held.insert(n)
+		}
+		out = out + " " + lg_meaning_test_truth(lg_branch_holds(indexed, branch, a))
+	}
+	let mut split = LgChecking { held: collections::BTreeSet(), open: collections::BTreeSet() }
+	split.open.insert(0)
+	return out + f", or {lg_meaning_test_truth(lg_branch_holds(indexed, split, a))}\n"
+}
+
+test "a row's truth under an assignment" {
+	let mut out = ""
+	out = out + lg_meaning_test_line("x = 1, y = 1", lg_meaning_test_a(1, 1))
+	out = out + lg_meaning_test_line("x = 5, y = 0", lg_meaning_test_a(5, 0))
+	let none: collections::BTreeMap[String, bigint::BigInt] = collections::BTreeMap()
+	out = out + lg_meaning_test_line("none", none)
+	let expected = [
+		"x = 1, y = 1: values 0 3, holds T F, branches T F F, or T",
+		"x = 5, y = 0: values 11 -1, holds F T, branches F T F, or T",
+		"none: values 1 4, holds F F, branches F F F, or F",
+	]
+	assert(out == expected.join("\n") + "\n")
+}

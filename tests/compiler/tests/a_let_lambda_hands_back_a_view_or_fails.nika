@@ -1,0 +1,68 @@
+// #4704: a lambda a `let` binds may hand back a view of what it is lent, and may
+// fail where the `fn` type it is handed to says `throws`, as the same lambda
+// written into the call may.
+struct Oops {}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		"oops"
+	}
+}
+
+struct Item {
+	n: i64,
+	name: String,
+}
+
+fn back(x: ref Item, f: fn(ref Item) -> ref Item sync) -> i64 {
+	return f(x).n
+}
+
+fn named(x: ref Item, f: fn(ref Item) -> ref String sync) -> String {
+	return f(x).clone()
+}
+
+fn pick(x: ref Item, y: ref Item, f: fn(ref Item, ref Item) -> ref Item sync) -> i64 {
+	return f(x, y).n
+}
+
+fn may_pause(x: ref Item, f: fn(ref Item) -> ref Item) -> i64 {
+	return f(x).n
+}
+
+fn from(x: String, f: fn(s: String) -> String from s sync) -> String {
+	return f(x).clone()
+}
+
+fn may_fail(x: ref Item, f: fn(ref Item) -> i64 sync throws) -> i64 throws {
+	return f(x)
+}
+
+fn view_or_fail(x: ref Item, f: fn(ref Item) -> ref Item sync throws) -> i64 throws {
+	return f(x).n
+}
+
+fn main() throws {
+	let a = Item { n: 1, name: "a" }
+	let b = Item { n: 2, name: "b" }
+	let same = fn(p: ref Item) { p }
+	println(f"{back(a, same)}")
+	let name = fn(p: ref Item) { ref p.name }
+	println(named(b, name))
+	let larger = fn(p: ref Item, q: ref Item) { if p.n > q.n { p } else { q } }
+	println(f"{pick(a, b, larger)}")
+	let paused = fn(p) { p }
+	println(f"{may_pause(b, paused)}")
+	let text = fn(s) { s }
+	println(from("text", text))
+	let checked = fn(p: ref Item) {
+		if p.n > 1 {
+			throw Oops {}
+		}
+		p.n
+	}
+	println(f"{may_fail(a, checked)}")
+	println(f"{may_fail(b, checked) catch { 9 }}")
+	let kept = fn(p: ref Item) { p }
+	println(f"{view_or_fail(b, kept)}")
+}

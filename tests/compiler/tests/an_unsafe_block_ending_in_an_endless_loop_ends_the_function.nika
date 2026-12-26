@@ -1,0 +1,30 @@
+// An `unsafe` block whose last statement is a loop no jump leaves ends the
+// function, as the loop does on its own (ADR-276): the probe of a table
+// over raw memory needs no `return` after it. It was `NK1104`.
+use std::raw
+
+fn first_above(p: raw::PointerMut[i64], limit: i64) -> i64 {
+	let mut at = 0
+	unsafe {
+		while true {
+			if p[at] > limit {
+				return at
+			}
+			at += 1
+		}
+	}
+}
+
+fn main() throws {
+	let slots: raw::PointerMut[i64]? = unsafe { raw::alloc(4) }
+	let p = slots ?? return
+	unsafe {
+		for i in 0..<4 {
+			p.offset(i).write(i * 10)
+		}
+	}
+	println(first_above(p, 15))
+	unsafe {
+		raw::free(p)
+	}
+}

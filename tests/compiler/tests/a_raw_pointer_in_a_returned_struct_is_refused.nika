@@ -1,0 +1,20 @@
+// #2575, ADR-pointers-v1 D6: a pointer carried out in a returned struct,
+// offset or not, leaves its place's scope (NK2307).
+use std::raw
+
+struct Holder {
+	at: raw::Pointer[i64],
+}
+
+fn make(xs: Vec[i64]) -> Holder {
+	unsafe {
+		let p = raw::address(xs[0])
+		return Holder { at: p.offset(1) }
+	}
+}
+
+fn main() throws {
+	let v: Vec[i64] = [1, 2]
+	let h = make(v)
+	println(f"{v.len()}")
+}

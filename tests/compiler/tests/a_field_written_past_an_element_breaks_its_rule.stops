@@ -1,0 +1,1 @@
+tests/a_field_written_past_an_element_breaks_its_rule.nika:17: the program stopped: index out of bounds: the index is -9

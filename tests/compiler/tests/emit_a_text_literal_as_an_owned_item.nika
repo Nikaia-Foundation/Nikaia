@@ -1,0 +1,15 @@
+// `emit` of a text literal into a `@stream` entry whose items are `String`
+// (ADR-text-representation-v2 D4, #3278): the literal is built as text of its
+// own, as wherever a `String` is wanted, with no `.clone()`.
+
+pub grammar G {
+	rule WS = "" -> { }
+	@stream entry rule items() -> String = Close* eof
+	rule Close = "c" -> { emit "close" }
+}
+
+fn main() throws {
+	for item in G::items("c") {
+		println(item)
+	}
+}

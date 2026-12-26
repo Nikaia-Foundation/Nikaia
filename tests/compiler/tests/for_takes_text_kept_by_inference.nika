@@ -1,0 +1,32 @@
+// A `for` over a list of text the function made, at the list's last use,
+// takes the elements also where the callee keeps its parameter by inference,
+// not by a written `keep` (ADR-views-v5 D34, #3793): each element is text of
+// its own, handed on without `.clone()`. The callee keeps it directly
+// (`put`) or through another (`put_on`).
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn put(w: String, mut into: Vec[String]) {
+	into.push(w)
+}
+
+fn put_on(w: String, mut into: Vec[String]) {
+	put(w, into)
+}
+
+fn main() throws {
+	let words: Vec[String] = [make("a"), make("b")]
+	let mut kept: Vec[String] = []
+	for w in words {
+		put(w, kept)
+	}
+	println(kept.len())
+	let more = [make("c"), make("d")]
+	for w in more {
+		put_on(w, kept)
+	}
+	println(kept[3])
+}

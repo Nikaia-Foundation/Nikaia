@@ -1,0 +1,6 @@
+status 0
+out 1
+err 1
+out 2
+out 3, no line end; err 2
+out 4

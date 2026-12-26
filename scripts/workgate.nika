@@ -1,0 +1,215 @@
+// The work gate (#2897): the bounds prover's statement walks and solver
+// questions per checked file, read against the last recorded baseline.
+//
+//     nikaia run scripts/workgate.nika -- [--log FILE] [--baseline FILE] [--bless]
+//
+// The compiler appends one line per proved file to the file
+// `NIKAIA_WORK_LOG` names (`bounds_proven.nika`, `bp_work_log`):
+//
+//     WORK <file> walks <n> asks <n> worst <function> <walks>
+//
+// `walks` counts the calls of `bounding_stmts`, `asks` the questions the
+// solver was asked (a cached answer is no question), `worst` the body that
+// walked most. A file proved more than once (the check's pass, the ledger's,
+// the lowering's) has a line each: their walks and asks are summed, its worst
+// is the largest. A file's name is cut to its path from the first
+// directory `work_root` names on (`examples/http/src/main.nika`), since CI
+// builds in temporary copies; a file under none is named by its last part
+// (the sweep's `it-<digest>.nika`).
+//
+// The log (default `target/work.log`; it and the baseline lie below the
+// working directory) is read against `benches/work.baseline`
+// (or FILE). A file is red when its walks or its asks grew by more than 25 %
+// and by more than 1000 over its baseline, or when its worst body walked more
+// than the ceiling, four times the baseline's worst body (#2897): a body
+// whose walk turned exponential. A file the baseline does not name is held
+// to the ceiling alone. Each file that grew prints
+//
+//     WORK <file> walks <n> <baseline> asks <n> <baseline> worst <function> <walks>
+//
+// with `over` added where it is red, then `Work: green` (exit 0) or
+// `Work: red <files>` (exit 1). A log that is missing or holds no line
+// prints `Work: error <what>` and exits 2.
+//
+// `--bless` writes the log's files as the baseline (its comment lines kept)
+// and exits 0: after an intended change of the prover, in the same commit.
+//
+// The baseline, one file per line; `#` starts a comment line:
+//
+//     file <file> <walks> <asks> <worst function> <its walks>
+use std::cli
+use std::collections
+use std::fs
+use std::path
+use std::process
+use std::text
+
+// Whether `part` is a directory a file's name is cut from: the projects CI
+// builds.
+fn work_root(part: String) -> bool {
+	return part == "examples" || part == "packages" || part == "benches" || part == "tests" || part == "crates" || part == "scripts"
+}
+
+// One file's work, summed over its lines.
+struct Work {
+	walks: i64,
+	asks: i64,
+	worst: String,
+	most: i64,
+}
+
+// `path` from its first directory in `ROOTS` on, else its last part.
+fn work_key(path: String) -> String {
+	let parts: Vec[String] = path.split("/").collect()
+	let mut at = 0
+	while at + 1 < parts.len() {
+		if work_root(parts[at]) {
+			let mut kept: Vec[String] = []
+			let mut i = at
+			while i < parts.len() {
+				kept.push(parts[i].clone())
+				i += 1
+			}
+			return kept.join("/")
+		}
+		at += 1
+	}
+	return parts[parts.len() - 1].clone()
+}
+
+// `line`'s work added to `works`, or false where it is no `WORK` line.
+fn work_add(mut works: collections::BTreeMap[String, Work], line: String) -> bool {
+	let words: Vec[String] = line.split_whitespace().collect()
+	let n = words.len()
+	if n < 9 || words[0] != "WORK" || words[n - 7] != "walks" || words[n - 5] != "asks" || words[n - 3] != "worst" {
+		return false
+	}
+	let mut parts: Vec[String] = []
+	let mut i = 1
+	while i < n - 7 {
+		parts.push(words[i].clone())
+		i += 1
+	}
+	let key = work_key(parts.join(" "))
+	let walks = text::parse_i64(words[n - 6]) ?? 0
+	let asks = text::parse_i64(words[n - 4]) ?? 0
+	let most = text::parse_i64(words[n - 1]) ?? 0
+	let mut work = works.remove(key) ?? Work { walks: 0, asks: 0, worst: "-", most: 0 }
+	work.walks += walks
+	work.asks += asks
+	if most > work.most {
+		work.most = most
+		work.worst = words[n - 2].clone()
+	}
+	works.insert(key, work)
+	return true
+}
+
+// Whether `now` grew over `then` by more than 25 % and by more than 1000.
+fn work_grew(now: i64, then: i64) -> bool {
+	return now - then > 1000 && now * 4 > then * 5
+}
+
+fn work_error(what: String) throws {
+	println(f"Work: error {what}")
+	process::exit(2)
+}
+
+fn main() throws {
+	let mut log: String = "target/work.log"
+	let mut baseline: String = "benches/work.baseline"
+	let mut bless = false
+	let mut args: Vec[String] = []
+	for a in cli::args() {
+		args.push(a)
+	}
+	let mut i = 1
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--bless" {
+			bless = true
+		} else if (a == "--log" || a == "--baseline") && i + 1 < args.len() {
+			if a == "--log" {
+				log = args[i + 1].clone()
+			} else {
+				baseline = args[i + 1].clone()
+			}
+			i += 1
+		} else {
+			println(f"workgate: unknown argument {a}")
+			process::exit(2)
+		}
+		i += 1
+	}
+	for p in [baseline.clone(), log.clone()] {
+		if !path::is_below(p) {
+			work_error(f"{p} is not a relative path below the working directory")
+		}
+	}
+	if !fs::exists(log, fs::Root::Dir(".")) {
+		work_error(f"no log {log}")
+	}
+	let mut works: collections::BTreeMap[String, Work] = collections::BTreeMap()
+	for line in fs::read_to_string(log, fs::Root::Dir(".")).split("\n") {
+		work_add(works, line)
+	}
+	if works.is_empty() {
+		work_error(f"no WORK line in {log}")
+	}
+	let mut comments: Vec[String] = []
+	let mut then: collections::BTreeMap[String, Work] = collections::BTreeMap()
+	if fs::exists(baseline, fs::Root::Dir(".")) {
+		for line in fs::read_to_string(baseline, fs::Root::Dir(".")).split("\n") {
+			let words: Vec[String] = line.split_whitespace().collect()
+			if line.starts_with("#") {
+				comments.push(line.clone())
+			} else if words.len() == 6 && words[0] == "file" {
+				then.insert(
+					words[1].clone(),
+					Work {
+						walks: text::parse_i64(words[2]) ?? 0,
+						asks: text::parse_i64(words[3]) ?? 0,
+						worst: words[4].clone(),
+						most: text::parse_i64(words[5]) ?? 0,
+					},
+				)
+			}
+		}
+	}
+	if bless {
+		let mut lines = comments
+		for (key, work) in works {
+			lines.push(f"file {key} {work.walks} {work.asks} {work.worst} {work.most}")
+		}
+		lines.push("")
+		fs::write(baseline, fs::Root::Dir("."), lines.join("\n"))
+		println(f"Work: blessed {works.len()} files into {baseline}")
+		return
+	}
+	let mut ceiling = 0
+	for (_, work) in then {
+		if work.most * 4 > ceiling { ceiling = work.most * 4 }
+	}
+	let mut red: Vec[String] = []
+	for (key, work) in works {
+		let known = then.contains_key(key)
+		let (walks, asks) = match then.get(key) {
+			null => (0, 0),
+			old => (old.walks, old.asks),
+		}
+		let over = (known && (work_grew(work.walks, walks) || work_grew(work.asks, asks)))
+			|| (ceiling > 0 && work.most > ceiling)
+		let grew = known && (work.walks > walks || work.asks > asks)
+		if over || grew {
+			let mark = if over { " over" } else { "" }
+			println(f"WORK {key} walks {work.walks} {walks} asks {work.asks} {asks} worst {work.worst} {work.most}{mark}")
+		}
+		if over { red.push(key.clone()) }
+	}
+	if red.is_empty() {
+		println("Work: green")
+		return
+	}
+	println(f"Work: red {red.join(" ")}")
+	process::exit(1)
+}

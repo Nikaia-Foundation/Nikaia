@@ -1,0 +1,68 @@
+// A function that walks a type's shape is called from another package with a
+// type only the caller declares (ADR-type-kinds-v1 D2, ADR-specialization-1
+// D9, #4619): it is copied into the calling package, with the walks it hands
+// the type to, and reaches there what the library keeps private. A generic
+// function between them hands its own type on, a field is lent and stays the
+// caller's, and a struct of another file of the caller is walked too. The
+// caller's own code does not reach a private name.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/mid/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"/// private, and so is this\nfn mark() -> String sync { return \"=\" }\n\nfn value[T](T, v: T) -> String {\n\treturn match T::kind {\n\t\tText => f\"'{v}'\",\n\t\tI64 => f\"{v}\",\n\t\tStruct(s) => {\n\t\t\tlet mut parts: Vec[String] = []\n\t\t\tfor f in s::fields { parts.push(f\"{f.name}{mark()}{value(f.ty, f.of(v))}\") }\n\t\t\tf\"({parts.join(\", \")})\"\n\t\t},\n\t\telse => \"?\",\n\t}\n}\npub fn write[T: Struct](v: T) -> String { return value(T, v) }\npub fn names[T: Struct](v: T) -> String {\n\tlet mut o = \"\"\n\tfor f in T::fields { o += f\"{f.name}={f.of(v)} \" }\n\treturn o\n}\n",
+	)
+	fs::write(
+		"mid/nikaia.toml",
+		tmp,
+		"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"mid/src/main.nika",
+		tmp,
+		"use lib\n\npub fn boxed[T: Struct](v: T) -> String { return f\"[{lib::write(v)}]\" }\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\nmid = { path = \"../mid\" }\n",
+	)
+	fs::write(
+		"app/src/types.nika",
+		tmp,
+		"struct Dep { path: String, }\n\nstruct Doc { name: String, n: i64, d: Dep, }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib as l\nuse mid\n\nfn main() throws {\n\tlet d = Doc { name: \"x\", n: 3, d: Dep { path: f\"p{1 + 1}\" } }\n\tprintln(l::names(d.d))\n\tprintln(l::write(d))\n\tprintln(mid::boxed(d))\n\tprintln(d.name)\n}\n",
+	)
+	said(tmp, "run")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::mark())\n}\n",
+	)
+	said(tmp, "run")
+}

@@ -1,0 +1,33 @@
+// **A call written with type arguments is followed into its function**
+// (#3587): `grown[i64](n)` calls `grown`, as `grown(n)` would, so a task that
+// makes it is known to build a list in its block and can end with
+// `task::OverBudget` (ADR-327 D13). The call was opaque: the arm was refused
+// (`NK1103`, only `task::Crashed` arrives) and what the task touches was
+// unknown (`NK2127`).
+struct Small {}
+
+impl task::Admission for Small {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 65536 }
+	}
+}
+
+fn grown[T](n: i64) -> i64 {
+	let mut xs: Vec[i64] = []
+	for i in 0..<n {
+		xs.push(i)
+	}
+	return xs.len()
+}
+
+fn main() throws {
+	let fits = async(admission: Small {}) grown[i64](100) catch { -1 }
+	let over = async(admission: Small {}) grown[i64](100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	println(f"fits: {fits}")
+	println(f"over budget is -2: {over}")
+}

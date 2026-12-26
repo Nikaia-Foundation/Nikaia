@@ -1,0 +1,15 @@
+fn other(t: String) -> (i32, String?) { return (2, t.clone()) }
+fn literal(x: i32) -> (i32, String?) { return if x == 0 { (1, null) } else { (2, "lit") } }
+fn third(x: i32) -> (i32, String?) {
+	let n: i32 = 1
+	return match x { 0 => (n, null), else => (n, "lit") }
+}
+fn show(r: (i32, String?)) throws {
+	let (a, b) = r
+	println(f"{a} {b ?? "none"}")
+}
+fn main() throws {
+	show(literal(1))
+	show(third(1))
+	show(other("t"))
+}

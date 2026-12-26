@@ -1,0 +1,65 @@
+// tools/spec-coverage.nika (#3659) lists, for each section of the
+// specification and each rule in it (a "must", "is refused", "is an error"
+// sentence, and each `NKnnnn` the section names), the evidence that a test
+// checks it: a test citing the section, a test whose expected output holds
+// the rule's code, a test using the construct the section defines (read by
+// `nikaia check --constructs`), and the section's examples in
+// `tests/specification/EXPECTED.txt`, and apart from these a Rust test in
+// `crates/nikaia/tests/it/` that names the code. Here on a checkout of three small
+// Parts, two test programs and a Rust test.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", "docs/specification", "tests/compiler/tests", "tests/specification", "target/fast", "crates/nikaia/tests/it"]).dir(dir).run()
+	process::command("ln", ["-s", nikaia.clone(), "target/fast/nikaia"]).dir(dir).run()
+	fs::write(
+		"docs/specification/10-nikaia-light.md",
+		tmp,
+		"# Nikaia Language Specification\n\n## Chapter 3: Control Flow\n\n### 3.4. Pattern Matching (`match`)\n\nA `match` must name every case. A match without one\nis refused with NK1234.\n\n```nika\nmatch x\n```\n\n### 3.5. Null Safety Operators\n\nThe right side of `??` must be a value of the type.\n",
+	)
+	fs::write(
+		"docs/specification/20-nikaia-advance.md",
+		tmp,
+		"# Nikaia Language Specification\n\n## Chapter 12: Thread Safety\n\n### 12.1. The `sync` Keyword\n\nA lock taken inside a lock is an error (NK2201).\n",
+	)
+	fs::write(
+		"docs/specification/30-nikaia-tooling.md",
+		tmp,
+		"# Appendix C: The Diagnostics Contract\n\n### C.3. Error Code Catalogue\n\n| Range | Domain |\n| :--- | :--- |\n| `NK1xxx` | `NK1234` a match that misses a case |\n",
+	)
+	fs::write(
+		"tests/specification/EXPECTED.txt",
+		tmp,
+		"10-nikaia-light.md #1 refused (a body) [about-a-refusal NK1234]  match x\n",
+	)
+	fs::write(
+		"tests/compiler/tests/uses_match.nika",
+		tmp,
+		"// Part I 3.4: a match.\nfn main() throws {\n\tmatch 1 {\n\t\telse => println(\"x\")\n\t}\n}\n",
+	)
+	fs::write("tests/compiler/tests/uses_match.stdout", tmp, "x\n")
+	fs::write("tests/compiler/tests/misses.nika", tmp, "fn main() {\n\tlet a: i64? = null\n\tlet b = a ?? 2\n}\n")
+	fs::write("tests/compiler/tests/misses.stderr", tmp, "error[NK1234]: a match misses a case\n")
+	fs::write("crates/nikaia/tests/it/locks.rs", tmp, "// asserts NK2201\n")
+	let tool = f"{root()}/tools/spec-coverage.nika"
+	let out = process::command(nikaia, ["run", tool]).dir(dir).run()
+	print(out.stdout)
+	print(out.stderr)
+}

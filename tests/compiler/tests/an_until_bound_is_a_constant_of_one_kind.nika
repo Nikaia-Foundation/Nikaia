@@ -1,0 +1,19 @@
+// **`until` takes one bound, `max:` or `keep:`, a constant `i64`**
+// (ADR-grammar-until-bound-v1): `keep:` below 1, a bound known only at run
+// time, an option of another name, two bounds, and an option on another
+// built-in are refused where they are written.
+grammar Fields {
+	entry rule fields -> Vec[String] = fs:field* -> { fs }
+	rule field -> String =
+		"a" w:until(";"; keep: 0) ";" -> { w.clone() }
+		| "b" w:until(";"; size: 4) ";" -> { w.clone() }
+		| "c" w:until(";"; keep: 4, max: 9) ";" -> { w.clone() }
+		| "d" w:text("x"; max: 4) ";" -> { w.clone() }
+		| "e" n:count("x") w:until(";"; max: n) ";" -> { w.clone() }
+}
+
+fn main() throws {
+	for field in Fields::fields("a;") {
+		println(field)
+	}
+}

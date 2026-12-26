@@ -1,0 +1,54 @@
+== green
+LOCAL tests drive
+LOCAL green
+compiler runs: copy
+copies left: 0
+== compiler lost once
+LOCAL tests drive
+SUITE <sha8> local tests interrupted (compiler rebuilt)
+LOCAL green
+compiler runs: copy copy
+copies left: 0
+== a failing test
+LOCAL tests drive
+LOCAL red
+program "drive_x" ... FAILED
+compiler runs: copy
+copies left: 0
+== timed out in the batch only
+LOCAL tests drive
+SUITE <sha8> timed out in the batch, once more alone: drive_x
+TIMEOUT under load, alone: ok (<n> s): drive_x
+LOCAL green
+compiler runs: copy copy
+copies left: 0
+== timed out alone too
+LOCAL tests drive
+SUITE <sha8> timed out in the batch, once more alone: drive_x
+TIMEOUT under load, alone: RED (<n> s): drive_x
+LOCAL red
+failures:
+
+--- program "drive_x" (tests/drive_x.nika)
+timed out after 300 s
+
+test result: FAILED. 0 passed; 1 failed
+compiler runs: copy copy
+copies left: 0
+== timed out beside a failing test
+LOCAL tests drive
+SUITE <sha8> timed out in the batch, once more alone: drive_x
+TIMEOUT under load, alone: ok (<n> s): drive_x
+LOCAL red
+--- program "drive_x" (tests/drive_x.nika)
+timed out after 300 s
+
+--- program "drive_y" (tests/drive_y.nika)
+wrong
+
+test result: FAILED. 0 passed; 2 failed
+
+
+TIMEOUT under load, alone: ok (<n> s): drive_x
+compiler runs: copy copy
+copies left: 0

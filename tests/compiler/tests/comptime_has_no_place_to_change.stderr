@@ -1,0 +1,42 @@
+error[NK1139]: You're changing `EMPTY_GROUP`, but it is a `comptime`: a value the build worked out, with no place a change could land in.
+   --> tests/comptime_has_no_place_to_change.nika:20:57
+    |
+  7 | comptime EMPTY_GROUP: Array[u8, 16] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+    |          ----------- declared as a `comptime` here
+    ...
+ 20 | 	let m: raw::PointerMut[u8] = unsafe { raw::address_mut(EMPTY_GROUP[0]) }
+    |                                                         ^^^^^^^^^^^ handed to a `mut` parameter here
+    |
+    = note: A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only.
+    = help: Change a copy: `let mut EMPTY_GROUP_own = EMPTY_GROUP`.
+error[NK1139]: You're changing `G`, but it is a `comptime`: a value the build worked out, with no place a change could land in.
+   --> tests/comptime_has_no_place_to_change.nika:22:2
+    |
+  9 | comptime G: Array[u8, 4] = [1, 2, 3, 4]
+    |          - declared as a `comptime` here
+    ...
+ 22 | 	G[1] = 7
+    |  ^ one of its parts is changed here
+    |
+    = note: A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only.
+    = help: Change a copy: `let mut G_own = G`.
+error[NK1139]: You're changing `H`, but it is a `comptime`: a value the build worked out, with no place a change could land in.
+   --> tests/comptime_has_no_place_to_change.nika:23:7
+    |
+ 11 | comptime H: Array[u8, 4] = [5, 6, 7, 8]
+    |          - declared as a `comptime` here
+    ...
+ 23 | 	poke(H)
+    |       ^ handed to a `mut` parameter here
+    |
+    = note: A `comptime` is written into the program as a constant, and every use of it reads a fresh copy, so a change, a `mut` hand-over or `raw::address_mut` would reach that copy only.
+    = help: Change a copy: `let mut H_own = H`.
+error[NK1139]: `for mut x` changes the elements of `K`, but `K` wasn't declared as mutable.
+   --> tests/comptime_has_no_place_to_change.nika:24:15
+    |
+ 24 | 	for mut x in K {
+    |               ^ can't be changed here
+    |
+    = note: A `for mut` binding is the element of the list itself, so a change to it reaches the list.
+    = help: `K` is a `comptime`, which never changes: walk a copy of your own, `for mut x in K.clone()`.
+4 type errors

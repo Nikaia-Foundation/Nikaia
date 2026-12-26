@@ -1,0 +1,17 @@
+// Known defect: A lent element put into an enum variant ends in NK1343 instead of the NK1106 a struct field gives (#4807)
+struct Part { text: String }
+enum Box2 { None, One(Part) }
+
+fn of(parts: Vec[Part]) -> Box2 sync {
+	for one in parts {
+		return Box2::One(one)
+	}
+	return Box2::None
+}
+
+fn main() throws {
+	match of([Part { text: "a" }]) {
+		Box2::None => { println("none") }
+		Box2::One(p) => { println(p.text) }
+	}
+}

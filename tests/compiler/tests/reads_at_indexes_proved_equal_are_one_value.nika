@@ -1,0 +1,30 @@
+/// Two reads of one list at indexes the solver proves equal are equal
+/// (ADR-prover-array-terms-v1 D1, #3385): what is known of `xs[i - 1]` is
+/// known of `xs[j]` where `j == i - 1`, and of `xs[i]` where `i == j`.
+pub fn shifted(xs: Vec[i64], i: i64) -> i64 {
+	if i < 1 || i >= xs.len() {
+		return 0
+	}
+	if xs[i - 1] < 0 || xs[i - 1] >= 10 {
+		return 0
+	}
+	let j = i - 1
+	let a = [0; 10]
+	return a[xs[j]]
+}
+
+pub fn named(xs: Vec[i64], i: i64, j: i64) -> i64 {
+	if i < 0 || i >= xs.len() || i != j {
+		return 0
+	}
+	if xs[i] < 0 || xs[i] >= 10 {
+		return 0
+	}
+	let a = [0; 10]
+	return a[xs[j]]
+}
+
+fn main() throws {
+	let xs = [1, 2, 3, 4]
+	println(f"{shifted(xs.clone(), 2)} {named(xs, 1, 1)}")
+}

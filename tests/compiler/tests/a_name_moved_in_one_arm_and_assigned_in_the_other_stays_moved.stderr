@@ -1,0 +1,10 @@
+error[NK2105]: You're using `n` again, but it was given to `??`.
+   --> tests/a_name_moved_in_one_arm_and_assigned_in_the_other_stays_moved.nika:16:2
+    |
+ 16 | 	let t = n ?? S { v: [2, 3] }
+    |  ^
+    |
+    = note: `n` is an `S?`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `n?.clone()`.
+

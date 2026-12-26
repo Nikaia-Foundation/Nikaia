@@ -1,0 +1,14 @@
+<plain> <->
+<q"q> <->
+<b\b> <->
+<n
+n> <->
+<t	t> <->
+<Aé€😀> <no \n here>
+<by an escaped key> <->
+true
+error: `\x` is no escape of TOML at line 1, column 8
+error: `\uD800` is no escape of TOML at line 1, column 12
+error: `\u00110000` is no escape of TOML at line 1, column 16
+error: expected a hex digit; found unexpected token `"` at line 1, column 10
+error: unexpected end of input, expected `x != '"' && x != '\\' && x != '\n'` at line 2, column 1

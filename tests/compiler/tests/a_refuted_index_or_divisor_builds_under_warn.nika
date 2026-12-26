@@ -1,0 +1,68 @@
+// #1476 (ADR-269 D8, ADR-prover-refusals-v1 D1-D4): `--refuted-claims=warn` builds
+// an index and a divisor shown to fail, with a warning each, and keeps their
+// checks: the program stops where it reaches them. So does a call whose
+// argument breaks a divisor over a parameter, `f(0)` over `10 / d`, and one
+// whose argument makes `a + 1000` go past an `i32`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: ref fs::Root, text: String) -> String throws {
+	let mut lines: Vec[String] = []
+	for line in text.replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if t.starts_with("Compiling") || t.starts_with("Finished") || t.starts_with("Running") {
+			continue
+		}
+		lines.push(line.clone())
+	}
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/index/src", f"{tmp.path().to_text()}/divide/src", f"{tmp.path().to_text()}/call/src", f"{tmp.path().to_text()}/over/src"]).run()
+	let toml = "[package]\nname = \"p\"\nversion = \"0.1.0\"\n"
+	fs::write("index/nikaia.toml", tmp, toml)
+	fs::write("divide/nikaia.toml", tmp, toml)
+	fs::write("call/nikaia.toml", tmp, toml)
+	fs::write("over/nikaia.toml", tmp, toml)
+	fs::write(
+		"index/src/main.nika",
+		tmp,
+		"fn main() throws {\n\tlet xs = [1, 2, 3]\n\tlet i = 5\n\tprintln(\"before\")\n\tprintln(f\"{xs[i]}\")\n}\n",
+	)
+	let out = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/index").run()
+	println(shown(tmp, f"{out.stdout}{out.stderr}"))
+	println(f"exit {out.code}")
+	fs::write(
+		"divide/src/main.nika",
+		tmp,
+		"fn share(d: i64) -> i64 {\n\tif d == 0 {\n\t\treturn 10 / d\n\t}\n\treturn 1\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{share(0)}\")\n}\n",
+	)
+	let again = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/divide").run()
+	println(shown(tmp, f"{again.stdout}{again.stderr}"))
+	println(f"exit {again.code}")
+	fs::write(
+		"call/src/main.nika",
+		tmp,
+		"fn f(d: i64) -> i64 {\n\treturn 10 / d\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{f(0)}\")\n}\n",
+	)
+	let call = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/call").run()
+	println(shown(tmp, f"{call.stdout}{call.stderr}"))
+	println(f"exit {call.code}")
+	fs::write(
+		"over/src/main.nika",
+		tmp,
+		"fn add(a: i32) -> i32 {\n\treturn a + 1000\n}\n\nfn main() throws {\n\tprintln(\"before\")\n\tprintln(f\"{add(2147483000)}\")\n}\n",
+	)
+	let over = process::command(toolchain(), ["run", "--refuted-claims=warn"]).dir(f"{tmp.path().to_text()}/over").run()
+	println(shown(tmp, f"{over.stdout}{over.stderr}"))
+	println(f"exit {over.code}")
+}

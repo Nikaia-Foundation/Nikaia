@@ -1,0 +1,87 @@
+---
+layout: home
+title: Made for good
+description: >-
+  Software that fails less hurts fewer people. Programs that do more with less hardware use less energy. And a language anyone can read lets more people build.
+---
+<!--
+  Level 2 of the home page's "Made for good": every topic a little more fully,
+  each with a link to its own page. The tiles on the home page jump to the
+  anchors here.
+-->
+
+<section class="home-section" id="top">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/#good" | relative_url }}">Nikaia</a></p>
+    <h1 class="home-heading">Made for good</h1>
+    <p class="safe-lead home-intro">Software that fails less hurts fewer people. Programs that do more with less hardware use less energy. And a language anyone can read lets more people build.</p>
+    <p class="safe-lead home-intro">What that means for the language, and how the project is run.</p>
+    <p class="safe-others">Also: <a href="{{ "/safe/" | relative_url }}">Safe, secure, reliable</a><a href="{{ "/fast/" | relative_url }}">Very fast</a><a href="{{ "/easy/" | relative_url }}">Easy to understand</a></p>
+  </div>
+</section>
+
+<section class="home-section home-code-section" id="open">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">Every decision public</span>
+      <h2>Built in the open</h2>
+      <p><strong>A language that asks you to trust it should show how it was made.</strong></p>
+      <p>Every design decision is a public ADR with the evidence that settled it. Every change has one entry in the changelog. The compiler is moving into Nikaia, and the analyses for sharing, pausing, what a function throws and which statements may overlap are already Nikaia code.</p>
+      <p>The figures below are dated. The changelog and the repository are the current record.</p>
+    </div>
+    <div class="home-code-side">
+<p class="safe-note">Each decision is argued in an ADR and accepted by a human. The compiler is being rewritten, part by part, in the language it compiles.</p>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/good/built-in-the-open.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt home-code-section" id="large">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">Our own code first</span>
+      <h2>Large programs in Nikaia</h2>
+      <p><strong>Checks that work on a page of code have to keep working on a program of a hundred thousand lines.</strong></p>
+      <p>The toolchain is 92&nbsp;% Nikaia today, about 247,000 lines, and its prover and solvers are Nikaia code too. The same checks run over that code on every build, and a defect they show is fixed in the compiler. On the compiler's own package, 57.7&nbsp;% of the indexes were proved in bounds in a count of November 2026; the rest stay checked when the program runs.</p>
+      <p>How often a check flags correct code across these programs is being measured now (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/1625">#1625</a>). And we are looking for a few large projects by others, written in Nikaia, to help build.</p>
+    </div>
+    <div class="home-code-side">
+<p class="safe-note">Building a large program in Nikaia? We offer priority on what your project needs in the compiler, help with the code and a write-up published together.</p>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/good/large-programs.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-code-section" id="prealpha">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-part">Current status</span>
+      <h2>Experimental: what to expect</h2>
+      <p><strong>A new language is easy to promise and hard to use. You should know where it stands before you start.</strong></p>
+      <p>The compiler builds real programs today, such as a calculator, a JSON parser, a log analyser, a
+        small HTTP server and the One Billion Row Challenge. There is a formatter (<code>nikaia fmt</code>). The language server,
+        <code>nikaia lsp</code>, shows the checker&rsquo;s messages in the editor and goes to a definition; completion is still to come (LSP server: completion, go-to-definition, diagnostics, <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/103">#103</a>), a Nikaia package is depended on by path or from a Git repository, crates.io serves Rust crates only, and Nikaia&rsquo;s own package registry is in progress: decided in <a href="{{ "/docs/specification/adr/adr-registry-1.html" | relative_url }}">ADR-registry-1</a>, its index file (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4609">#4609</a>) waits for the <code>toml</code> package being built now. The roadmap lists what works, the walls you will hit,
+        and where a bug report helps most.</p>
+      <p>Nikaia is experimental and built in the open, and not for production use. That means walls, namely things that do not work yet and rules that will still change. The roadmap lists them.</p>
+    </div>
+    <div class="home-code-side">
+<p class="safe-note">A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today.</p>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/good/built-in-the-open.html#expect" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt home-code-section" id="why">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">The manifesto</span>
+      <h2>Why Nikaia exists</h2>
+      <p>Good and fast are not opposites. Nikaia is named for Nika, and <em>nik</em> means good.</p>
+    </div>
+    <div class="home-code-side">
+<p class="safe-note">&ldquo;Good wins.&rdquo; Not over anyone. It denies that good and fast are opposites, and that being decent to the person writing the code has to be paid for at runtime.</p>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/manifesto.html" | relative_url }}">Read the manifesto →</a></p>
+  </div>
+</section>
+

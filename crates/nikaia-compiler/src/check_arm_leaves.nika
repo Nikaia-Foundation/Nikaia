@@ -1,0 +1,1778 @@
+// crates/nikaia-compiler/src/check_arm_leaves.nika
+//
+// **The leaves of a choice and the types its arms came to** (#562, #596),
+// moved from the compiler's checker (ADR-294, #125, #558, C-5g).
+
+use std::collections
+
+impl CheckState {
+	/// **The values a choice can come to**, each one written where the whole
+	/// goes: an `if` with an `else` and a `match`, through blocks; an arm that
+	/// leaves comes to nothing.
+	fn value_leaves(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[ref Expr] sync {
+		let mut out: Vec[ref Expr] = []
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let otherwise = else_branch ?? return out
+				for block in [then_branch, otherwise] {
+					let leaves = self.block_exits(world, block) || self.block_leaves(world, block)
+					if !leaves {
+						let tail = tail_value_of(block) ?? continue
+						out.extend(self.value_leaves(world, tail))
+					}
+				}
+			},
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					if !self.leaves(world, arm.body) {
+						out.extend(self.value_leaves(world, arm.body))
+					}
+				}
+			},
+			Expr::Block(block, _) => {
+				let tail = tail_value_of(block) ?? return out
+				out.extend(self.value_leaves(world, tail))
+			},
+			Expr::AsyncGroup(block, _, _, _, _) => {
+				let tail = tail_value_of(block) ?? return out
+				out.extend(self.value_leaves(world, tail))
+			},
+			else => out.push(value),
+		}
+		return out
+	}
+
+	/// **Whether every value a `let` binds from is a name bound lent** (Part
+	/// I 6.6, #2759): an arm's binding of a part of a view, handed on by the
+	/// arms of a `match` or an `if` (or by the value itself), is the same
+	/// reference below, so the name the `let` binds is lent as the arm's
+	/// was. `part` is the tuple part a `let` that takes a tuple apart asks
+	/// of each tuple literal the arms hand back; `-1` asks the leaf itself.
+	fn leaves_hand_on_lent_names(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		part: i64,
+	) -> bool sync {
+		let leaves = self.value_leaves(world, value)
+		if leaves.len() == 0 {
+			return false
+		}
+		for leaf in leaves {
+			let mut named = check_peeled(leaf)
+			if part >= 0 {
+				named = match named {
+					Expr::Tuple(parts, _) => if part < parts.len() {
+						check_peeled(parts[part])
+					} else {
+						return false
+					},
+					else => return false,
+				}
+			}
+			match named {
+				Expr::Variable(..) => {
+					if !self.flow.lent_name_reads.contains(node_key(named)) {
+						return false
+					}
+				},
+				else => return false,
+			}
+		}
+		return true
+	}
+
+	/// **The choices `value_leaves` walked through**, by their nodes.
+	fn choice_nodes(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[i64] sync {
+		let mut out: Vec[i64] = []
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				let otherwise = else_branch ?? return out
+				out.push(node_key(value))
+				for block in [then_branch, otherwise] {
+					let leaves = self.block_exits(world, block) || self.block_leaves(world, block)
+					if !leaves {
+						let tail = tail_value_of(block) ?? continue
+						out.extend(self.choice_nodes(world, tail))
+					}
+				}
+			},
+			Expr::Match { arms, .. } => {
+				out.push(node_key(value))
+				for arm in arms {
+					if !self.leaves(world, arm.body) {
+						out.extend(self.choice_nodes(world, arm.body))
+					}
+				}
+			},
+			Expr::Block(block, _) => {
+				let tail = tail_value_of(block) ?? return out
+				out.extend(self.choice_nodes(world, tail))
+			},
+			Expr::AsyncGroup(block, _, _, _, _) => {
+				let tail = tail_value_of(block) ?? return out
+				out.extend(self.choice_nodes(world, tail))
+			},
+			else => {},
+		}
+		return out
+	}
+
+	/// The type the arm ending in `leaf` came to, where it has one.
+	fn arm_type_of(ref self, leaf: ref Expr) -> Ty? sync {
+		let ty = self.arm_types.get(node_key(leaf)) ?? return null
+		return ty.clone()
+	}
+
+	/// **The arms of an `if` or a `match` are values written in the position
+	/// the whole goes into** (#596): each arm with the type it came to; empty
+	/// where `value` is not a choice or none of its arms has a type. Asking
+	/// them takes back the refusal that the arms disagree.
+	fn arms_to_ask(ref mut self, world: ref CheckWorld, value: ref Expr) -> Vec[CheckArm] sync {
+		let mut asked: Vec[CheckArm] = []
+		if !is_a_choice(value) {
+			return asked
+		}
+		for leaf in self.value_leaves(world, value) {
+			let ty = self.arm_type_of(leaf) ?? continue
+			asked.push(CheckArm { tail: leaf, ty: ty })
+		}
+		if asked.len() > 0 {
+			for node in self.choice_nodes(world, value) {
+				self.arm_disagreements.remove(node)
+			}
+		}
+		return asked
+	}
+
+	/// **A `null` arm beside arms that read an element off a place, under a
+	/// `ref E?`, is an optional view** (ADR-views-v5 D5, #655): every other arm is
+	/// lent, `null` stays `None`. True where the arms were lent.
+	fn lend_choice_beside_null(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+	) -> bool sync {
+		let optional = match want {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		if !optional || !is_a_choice(value) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		let mut nulls = 0
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				nulls += 1
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			// **An arm that is a view already goes in as it is** (#3580):
+			// `b` of `b: ref Bytes` beside `s.bytes` and `null`.
+			if ty.is_a_view() {
+				continue
+			}
+			if check_core_stmt_element_view(self, world, leaf, ty, want) != 1 {
+				return false
+			}
+			lent.push(node_key(leaf))
+		}
+		if nulls == 0 || lent.len() == 0 {
+			return false
+		}
+		self.facts.lent_reads.extend(lent)
+		return true
+	}
+
+	/// **A `let` over a choice whose arms are places, one of them read
+	/// through something lent** (ADR-views-v5 D5, #4322): `let c = if k {
+	/// all[i].names } else { empty.names }` over `all: ref Vec[F]` is a view
+	/// of the place it comes to, as `let c = all[i].names` is, so each arm is
+	/// lent where it stands (`lent_reads`); one read through a `ref` cannot be
+	/// moved out. An arm that is a view already goes in as it is. False where
+	/// an arm is no place, ends in `null`, reads a name the arm itself
+	/// binds, or no arm is read through something lent.
+	fn lent_choice_of_places(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		if !is_a_choice(value) || !self.takes_away(world, found) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		let mut through_a_lent = 0
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) || !check_arm_is_a_place(leaf) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				continue
+			}
+			// The arm's own names are gone when the choice ends.
+			let root = self.rooted_at(world, leaf) ?? return false
+			if root != "self" && self.binding(root) == null {
+				return false
+			}
+			if self.a_place_of_a_lent_parameter(world, leaf)
+				|| self.a_place_of_a_lent_let(world, leaf) {
+				through_a_lent += 1
+			}
+			lent.push(node_key(leaf))
+		}
+		if through_a_lent == 0 {
+			return false
+		}
+		self.facts.lent_reads.extend(lent)
+		return true
+	}
+
+	/// **An `if` or a `match` whose arms are views and text of their own, going
+	/// into a position both kinds flow into** (#562): the lowering wraps each
+	/// leaf on its own (`either(…)`, `either_maybe(…)` in a `T?`, `null`
+	/// stays `None`) instead of the whole value once.
+	fn note_mixed(ref mut self, world: ref CheckWorld, value: ref Expr, nullable: bool) sync {
+		for leaf in self.value_leaves(world, value) {
+			if !ends_in_null(check_peeled(leaf)) {
+				self.facts.mixed_leaves.insert(node_key(leaf), nullable)
+			}
+		}
+		self.facts.mixed_choices.insert(node_key(value))
+	}
+
+	/// **A choice handed to a lent parameter whose arms are views and values
+	/// made there** (#894, ADR-text-representation-v2 D13): no arm can be lent on its own, since
+	/// what an arm makes is gone at the arm's end. Every arm is put into one
+	/// value made at the argument instead - text into `EitherText`, anything
+	/// else into `Arm` - and that value is lent through the call. True where
+	/// the argument is one; an arm that is `null` or a place of its own leaves
+	/// it to the other rules, and so does an arm whose view is not a name or a literal.
+	fn lent_arms_view_and_new(ref mut self, world: ref CheckWorld, given: ref Expr) -> bool sync {
+		if !is_a_choice(given) {
+			return false
+		}
+		let mut viewed: Vec[i64] = []
+		let mut made: Vec[i64] = []
+		let mut owned: Vec[i64] = []
+		let mut text = false
+		let mut names = 0
+		for leaf in self.value_leaves(world, given) {
+			if ends_in_null(check_peeled(leaf)) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if is_text_type(ty) {
+				text = true
+			}
+			let (named, literal) = match leaf {
+				Expr::Variable(_, _) => (true, false),
+				Expr::LitStr { .. } => (false, true),
+				else => (false, false),
+			}
+			let a_view = named && (ty.is_a_view() || self.a_name_that_is_lent(world, leaf))
+			if a_view {
+				names += 1
+			}
+			// **An owned local is lent through the call** (#897), as
+			// `look(t)` lends it: `Arm::View(&t)`, and `t` stays usable. So
+			// is a place read off one (`xs[0]`, `p.name`), which moving
+			// would take out of what it is read from.
+			if (named && !a_view) || (!named && check_arm_is_a_place(leaf) && !ty.is_a_view()) {
+				owned.push(node_key(leaf))
+				continue
+			}
+			if a_view || (literal && ty.is_a_view()) {
+				viewed.push(node_key(leaf))
+			} else if check_arm_is_a_place(leaf) || ty.is_a_view() {
+				return false
+			} else {
+				made.push(node_key(leaf))
+			}
+		}
+		// **Arms that are owned locals and views, nothing made there**: each
+		// owned local is lent as it is, and the whole is a view to lend. Text
+		// goes through `EitherText` below: `&String` and `&str` are two types.
+		if made.len() == 0 && owned.len() > 0 && !text {
+			self.facts.lent_reads.extend(owned)
+			return true
+		}
+		// A literal beside values made there is made one of them by the
+		// rules before (ADR-text-representation-v2 D5): only a name lent here needs this.
+		if names + owned.len() == 0 || made.len() + owned.len() == 0 {
+			return false
+		}
+		for node in owned {
+			self.facts.lent_reads.insert(node)
+			viewed.push(node)
+		}
+		for node in viewed {
+			if text {
+				self.facts.mixed_leaves.insert(node, false)
+			} else {
+				self.facts.lent_arm_leaves.insert(node, false)
+			}
+		}
+		for node in made {
+			if text {
+				self.facts.mixed_leaves.insert(node, false)
+			} else {
+				self.facts.lent_arm_leaves.insert(node, true)
+			}
+		}
+		self.facts.lent_arms.insert(node_key(given))
+		return true
+	}
+
+	/// **The arms of a function's last value that are a `String` read through
+	/// a borrowed parameter** (ADR-text-representation-v2 D13, D15, #738), or
+	/// a place of any type where the result is a view (#1524), are lent, as `return
+	/// h.name` is: into a result both kinds flow into, wrapped one by one;
+	/// into a view, where every other arm is a view or `null`, and the whole
+	/// is one then. Asked while the scope stands; true where the whole is a
+	/// view.
+	fn lent_arms_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		nullable: bool,
+	) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let either = self.flow.expected_either
+		let expected = self.expected?.clone() ?? return false
+		if self.lend_choice_beside_null(world, value, expected) {
+			return true
+		}
+		let view = expected.is_a_view()
+		if !either && !view {
+			return false
+		}
+		let text = a_string_type()
+		let mut lent: Vec[i64] = []
+		let mut literals: Vec[i64] = []
+		let mut others_view = true
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? Ty::Unknown
+			// **A name `Some(a)` bound over a lent place** is a view of it,
+			// lent where it stands (#808).
+			// So is an element of a list this body made, in a view (#1368).
+			let made = view
+				&& ty == text
+				&& self.flow.made_element_reads.contains(node_key(check_peeled(leaf)))
+			// **A place of any type read through a borrowed parameter is a view
+			// of it where the result is declared one** (#1524), as `self.p`
+			// alone is (`hands_back_a_view_of_the_subject`).
+			if ((ty == text || view) && self.a_place_of_a_lent_parameter(world, leaf))
+				|| world.here.viewed_arms.contains(node_key(check_peeled(leaf)))
+				|| made {
+				lent.push(node_key(leaf))
+			} else if arm_leaves_a_text_literal(leaf) {
+				// **A literal is a view of static text** (ADR-text-representation-v2 D13, #740).
+				literals.push(node_key(check_peeled(leaf)))
+			} else if !views_into_text(ty, text) && !(view && ty.is_a_view()) {
+				// **An arm that is a view already** is one in a view
+				// (#3580): `b` of `b: ref Bytes` beside `s.bytes`.
+				others_view = false
+			}
+		}
+		if lent.len() == 0 || (!either && !others_view) {
+			return false
+		}
+		if !either {
+			for at in literals {
+				let built = self.facts.owned_texts.remove(at)
+			}
+		}
+		for node in lent {
+			if !world.here.viewed_arms.contains(node) {
+				self.facts.lent_reads.insert(node)
+			}
+			self.flow.lent_tail_leaves.insert(node)
+		}
+		if either {
+			self.note_mixed(world, value, nullable)
+			return false
+		}
+		return true
+	}
+
+	/// **Views and text of its own meet as text where nothing asks** (#562):
+	/// `let y = if c { s } else { int_text(1) }` is text, and the position `y`
+	/// goes into decides what it is (ADR-text-representation-v2 D14). The name is bound as the
+	/// view it may be (ADR-text-representation-v2 D22, D25).
+	fn views_meet_owned_text(ref mut self, world: ref CheckWorld, value: ref Expr) -> Ty? sync {
+		return self.choice_of_views_and_text(world, value, false, false)
+	}
+
+	/// **A `let` over arms that are a `String` read through a borrowed
+	/// parameter** (ADR-text-representation-v2 D13, #744): those arms are lent, as `return
+	/// h.name` is; beside literals and views the whole is a view, beside text
+	/// of its own it is mixed. Null where no arm is such a read.
+	fn lent_arms_bound(ref mut self, world: ref CheckWorld, value: ref Expr) -> Ty? sync {
+		if self.a_lent_text_place(world, value, a_string_type()) {
+			// **A plain `let` over such a read is a view of it** (Part I 6.5,
+			// #839); the `let` over a place lends it.
+			return Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		}
+		return self.choice_of_views_and_text(world, value, true, false)
+	}
+
+	/// **An assignment of a `String` read through a borrowed parameter, or of
+	/// arms that are such reads, literals and views, to a name that holds a
+	/// view** (ADR-text-representation-v2 D13, #839): the reads are lent. False where anything
+	/// else flows in (text of its own keeps the hand-over).
+	fn lent_views_assigned(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		if self.a_lent_text_place(world, value, found) {
+			self.facts.lent_reads.insert(node_key(value))
+			return true
+		}
+		return self.choice_of_views_and_text(world, value, true, true) != null
+	}
+
+	/// **A `let` over arms that are views and values made there** (#4427,
+	/// ADR-277 D17): `let got = if f { p } else { Inner::B }` with `p` lent.
+	/// Each made value is lent where it stands (`&Inner::B`), and lives as
+	/// long as the name (Rust extends a temporary lent in an arm of a `let`'s
+	/// `if` or `match`), so every arm is the view and the name is one; nothing
+	/// is copied. Text keeps its own rule (`EitherText`,
+	/// ADR-text-representation-v2 D13). False where an arm is `null`, a
+	/// place, a name that is not a view, or no arm is a view or none is made.
+	fn views_and_made_arms_bound(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+	) -> bool sync {
+		if !is_a_choice(value) {
+			return false
+		}
+		let mut views = 0
+		let mut made: Vec[i64] = []
+		// **A name a `match` over a lent value binds is a view of it**
+		// (`inner` of `Outer::Has(inner)` over `o: &Outer` is `&Inner`).
+		let mut bound_views: collections::BTreeSet[i64] = collections::BTreeSet()
+		match value {
+			Expr::Match { value: subject, arms, .. } => {
+				if self.a_view_name(world, subject) {
+					for arm in arms {
+						let names = pattern_names(world, arm.pattern)
+						for leaf in self.value_leaves(world, arm.body) {
+							match check_peeled(leaf) {
+								Expr::Variable(name, _) => {
+									if names.contains(world.words.resolve(name)) {
+										bound_views.insert(node_key(leaf))
+									}
+								},
+								else => {},
+							}
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for leaf in self.value_leaves(world, value) {
+			let peeled = check_peeled(leaf)
+			if ends_in_null(peeled) {
+				return false
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if is_text_type(ty) || a_copy_by_value(unviewed_type(ty)) {
+				return false
+			}
+			let a_name = match peeled {
+				Expr::Variable(_, _) => true,
+				else => false,
+			}
+			if a_name {
+				// One that copies is already copied out beside a value of its
+				// own (#4393), so every arm is a value and stays one.
+				if self.facts.copied_views.contains(node_key(peeled)) {
+					return false
+				}
+				// A name is a view below where it is one or the `match`
+				// binds it over one, though its type here may be the value's.
+				if !ty.is_a_view()
+					&& !bound_views.contains(node_key(leaf))
+					&& !self.a_view_name(world, peeled) {
+					return false
+				}
+				views += 1
+			} else if check_arm_is_a_place(peeled) || ty.is_a_view() {
+				return false
+			} else {
+				made.push(node_key(leaf))
+			}
+		}
+		if views == 0 || made.len() == 0 {
+			return false
+		}
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		self.facts.lent_reads.extend(made)
+		return true
+	}
+
+	/// Whether a name is a view below: typed one, bound lent, or a
+	/// parameter the function only lends (`p: &Inner`), whose type here is
+	/// the value's.
+	fn a_view_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let found = self.binding(name) ?? return false
+		return found.ty.is_a_view()
+			|| self.a_name_that_is_lent(world, value)
+			|| self.a_lent_parameter(world, value)
+	}
+
+	/// Whether a value is a `String` field or element read through a `ref`
+	/// parameter (`found` is what it came to), not a choice.
+	fn a_lent_text_place(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		found: ref Ty,
+	) -> bool sync {
+		return !is_a_choice(value)
+			&& found == a_string_type()
+			&& self.a_place_of_a_lent_parameter(world, value)
+	}
+
+	fn choice_of_views_and_text(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		only_lent: bool,
+		views_only: bool,
+	) -> Ty? sync {
+		if !is_a_choice(value) {
+			return null
+		}
+		let text = a_string_type()
+		let maybe_text = Ty::Nullable(a_string_type())
+		let mut views = 0
+		let mut owned = 0
+		let mut absent = false
+		let mut lent: Vec[i64] = []
+		let mut literals: Vec[i64] = []
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				absent = true
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? return null
+			if ty == text && self.a_place_of_a_lent_parameter(world, leaf) {
+				// **A field read through a `ref` parameter is a view of it**
+				// in a `let`, as it is handed back (ADR-text-representation-v2 D13, #744).
+				lent.push(node_key(leaf))
+			} else if arm_leaves_a_text_literal(leaf) {
+				literals.push(node_key(check_peeled(leaf)))
+				views += 1
+			} else if views_into_text(ty, text) {
+				views += 1
+			} else if ty == text {
+				owned += 1
+			} else if ty == maybe_text {
+				owned += 1
+				absent = true
+			} else {
+				return null
+			}
+		}
+		if lent.len() == 0 && (only_lent || views == 0 || owned == 0) {
+			return null
+		}
+		if views_only && (owned > 0 || absent) {
+			return null
+		}
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		self.facts.lent_reads.extend(lent)
+		if owned == 0 {
+			// Views only: the literals stay static text, the whole is a view.
+			for at in literals {
+				let built = self.facts.owned_texts.remove(at)
+			}
+		} else {
+			self.note_mixed(world, value, absent)
+		}
+		let view = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		if absent {
+			return Ty::Nullable(view)
+		}
+		return view
+	}
+}
+
+fn map_key_message(found: String, want: String) -> String sync {
+	return f"This key is `{found}`, but the map's keys are `{want}`."
+}
+
+fn names_text(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, .. } => name == "String"
+			|| name == "str"
+			|| name.ends_with("::String")
+			|| name.ends_with("::str"),
+		else => false,
+	}
+}
+
+fn a_name_or_a_field(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		else => false,
+	}
+}
+
+impl CheckState {
+	/// **A struct or a list a test proved not `null`, handed over, returned or
+	/// bound, is given up by the option that holds it** (ADR-382, #621): the
+	/// lowering reads it with `unwrap()` there and with `as_ref()` elsewhere.
+	fn a_narrowed_read_given_up(ref mut self, value: ref Expr) sync {
+		let narrowed = self.facts.narrowed_reads.get(node_key(value)) ?? 0
+		if narrowed % 8 >= 4 && narrowed < 8 {
+			self.facts.narrowed_reads.insert(node_key(value), narrowed + 8)
+		}
+	}
+
+	/// **A proved name the function hands back whole is given up, text too**
+	/// (ADR-382, #879): the function's value is the `String` itself, not a
+	/// view of it (`s.unwrap()`, not `s.as_ref().unwrap()`). A path of
+	/// fields keeps its view.
+	fn a_narrowed_read_given_back(ref mut self, value: ref Expr) sync {
+		self.a_narrowed_read_given_up(value)
+		let a_name = match value {
+			Expr::Variable(_, _) => true,
+			else => false,
+		}
+		let narrowed = self.facts.narrowed_reads.get(node_key(value)) ?? -1
+		if a_name && narrowed >= 0 && narrowed % 16 == 0 {
+			self.facts.narrowed_reads.insert(node_key(value), narrowed + 8)
+		}
+	}
+
+	/// **Every end of a function's tail hands its value back** (ADR-text-representation-v2 D4):
+	/// a proved read there is given up as after `return`.
+	fn narrowed_reads_given_back(ref mut self, value: ref Expr) sync {
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				if else_branch != null {
+					for block in [then_branch, else_branch ?? return] {
+						self.narrowed_reads_given_back_in(block)
+					}
+				}
+			},
+			Expr::Block(block, _) => self.narrowed_reads_given_back_in(block),
+			Expr::AsyncGroup(block, _, _, _, _) => self.narrowed_reads_given_back_in(block),
+			Expr::Match { arms, .. } => {
+				for each in arms {
+					self.narrowed_reads_given_back(each.body)
+				}
+			},
+			else => self.a_narrowed_read_given_back(value),
+		}
+	}
+
+	/// **A field handed back out of a value a test proved not `null` leaves
+	/// it** (ADR-382, #1113): `return held.asked` gives `held` up
+	/// (`held.unwrap().asked`), since nothing reads it once the function is
+	/// left. `ty` is the type handed back; one that copies is read in place.
+	fn a_proved_base_given_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+	) sync {
+		if !self.takes_away(world, ty.unseen()) || ty.is_a_view() {
+			return
+		}
+		for leaf in self.value_leaves(world, value) {
+			self.a_proved_base_given_up(leaf)
+		}
+	}
+
+	/// The proved read a path of fields starts from, given up.
+	fn a_proved_base_given_up(ref mut self, value: ref Expr) sync {
+		match value {
+			Expr::Field { base, .. } => {
+				self.a_narrowed_read_given_up(base)
+				self.a_proved_base_given_up(base)
+			},
+			else => {},
+		}
+	}
+
+	/// The tail of a block, given back.
+	fn narrowed_reads_given_back_in(ref mut self, block: ref Block) sync {
+		if block.stmts.len() == 0 {
+			return
+		}
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => self.narrowed_reads_given_back(value),
+			else => {},
+		}
+	}
+
+	/// **A value handed to something that keeps it** (ADR-collections-v4 D39): a name or
+	/// a field path read here is handed over; `name.to_string()` is `name`
+	/// (ADR-text-representation-v2 D8).
+	fn hands_over(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) sync {
+		self.hands_over_read_at(world, value, ty, to, span, span.start as i64)
+	}
+
+	/// **Each end of a value that chooses is handed over** (#892, ADR-collections-v4
+	/// D39): the tail of either side of an `if` with an `else`, of a block,
+	/// of each arm of a `match`, as `narrowed_reads_given_back` walks them.
+	/// The read is looked up at the statement it was read in (`read_at`);
+	/// the taking stands where the whole value is handed over (`span`), so
+	/// a read in another arm is not after it.
+	fn hands_over_read_at(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+		read_at: i64,
+	) sync {
+		// **A reflected field is handed over, never moved** (Part II 10.3).
+		if check_reflect_a_field(ty) {
+			return
+		}
+		// **Text chosen in arms is the choice's own** (ADR-text-representation-v2 D13, #744): a
+		// view where every arm is one, else each arm copied; nothing moves.
+		let a_text = is_text_type(ty) || match ty {
+			Ty::Nullable(inner) => is_text_type(inner),
+			else => false,
+		}
+		if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+			return
+		}
+		match value {
+			Expr::If { then_branch, else_branch, .. } => {
+				if else_branch != null {
+					for block in [then_branch, else_branch ?? return] {
+						self.hands_over_in(world, block, ty, to, span)
+					}
+				}
+				return
+			},
+			Expr::Block(block, _) => {
+				self.hands_over_in(world, block, ty, to, span)
+				return
+			},
+			Expr::AsyncGroup(block, _, _, _, _) => {
+				self.hands_over_in(world, block, ty, to, span)
+				return
+			},
+			Expr::Match { arms, .. } => {
+				for each in arms {
+					self.hands_over_read_at(world, each.body, ty, to, span, read_at)
+				}
+				return
+			},
+			// **A `??` with nothing to replace is its left side** (#1176,
+			// ADR-279 D13): `out.push(p ?? return false)` hands over `p`.
+			Expr::Coalesce { value: left, .. } => {
+				if self.facts.plain_reaches.contains(node_key(value)) {
+					self.hands_over_read_at(world, left, ty, to, span, read_at)
+					return
+				}
+			},
+			else => {},
+		}
+		if self.a_text_bytes_kept(world, value) {
+			return
+		}
+		match value {
+			Expr::MethodCall { receiver, .. } => {
+				if self.facts.text_as_is.contains(node_key(receiver)) {
+					self.hands_over_read_at(world, receiver, ty, to, span, read_at)
+					return
+				}
+			},
+			else => {},
+		}
+		self.a_narrowed_read_given_up(value)
+		let ended = self.ended_binding_read(value)
+		if ended != null {
+			self.hands_over_what_ended(world, value, ty, to, span, ended ?? -1)
+			return
+		}
+		if self.an_element_taken_out(world, value, ty, to, span)
+			|| self.an_element_given_away(world, value, ty, to, span) {
+			return
+		}
+		// **A boxed field of a value of its own, handed over, leaves its box**
+		// (ADR-327 D16, #3855): by `return`, into a literal or to whatever
+		// keeps it, as `??` takes it.
+		check_core_ops_a_boxed_move(self, world, value, ty)
+		let at = self.flow.read_index.get((node_key(value), read_at)) ?? return
+		if !a_name_or_a_field(value) {
+			return
+		}
+		// **A name handed over whole, by its binding** (#4763): a boxed part
+		// every read of which is one may stay shut until it is handed.
+		match value {
+			Expr::Variable(symbol, _) => {
+				match self.binding(world.words.resolve(symbol).clone()) {
+					null => {},
+					one => {
+						self.facts.boxes_handed.insert((one.id, node_key(value)))
+					},
+				}
+			},
+			else => {},
+		}
+		let path = self.reads_on_paths[at].path.clone()
+		let seq = self.reads_on_paths[at].seq
+		let choices = self.reads_on_paths[at].choices.clone()
+		let before = self.handed.len()
+		self.hands_over_path_of(world, node_key(value), path, ty, seq, to, span)
+		// **Taken in the arm it stands in** (ADR-collections-v4 D41, #4032): a
+		// read in another arm of the value's `match` is on another path.
+		if before >= 0 && before < self.handed.len() {
+			self.handed[before].choices = choices
+		}
+	}
+
+	/// **The binding `value` was read from, where its block has ended**
+	/// (#4806): a value a block or an arm comes to is handed over after its
+	/// names are gone, and an outer variable of the same name is another
+	/// one. `null` where the name still means what was read.
+	fn ended_binding_read(ref self, value: ref Expr) -> i64? sync {
+		return match value {
+			Expr::Variable(_, _) => match self.facts.declared.get(node_key(value)) {
+				null => null,
+				CheckDeclared::Binding(id) => if self.in_scope(id) { null } else { id },
+				else => null,
+			},
+			Expr::Field { base, .. } => self.ended_binding_read(base),
+			Expr::SafeField { base, .. } => self.ended_binding_read(base),
+			Expr::Index { base, .. } => self.ended_binding_read(base),
+			else => null,
+		}
+	}
+
+	/// Whether the binding `id` still stands in a frame around here.
+	fn in_scope(ref self, id: i64) -> bool sync {
+		return self.scope.iter().any(fn(frame) { frame.iter().any(fn(local) { local.id == id }) })
+	}
+
+	/// **A value read from the ended binding `id`, handed over** (#4806):
+	/// the taking is that binding's, and nothing after it can read it again.
+	/// An element of a list is still not given away by value.
+	fn hands_over_what_ended(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+		id: i64,
+	) sync {
+		if self.an_element_given_away(world, value, ty, to, span)
+			|| self.task_bindings.len() > 0
+			|| !self.takes_away(world, ty.unseen())
+			|| !a_name_or_a_field(value) {
+			return
+		}
+		let path = dotted_path(world, value) ?? return
+		let mut taken = self.taken(path, ty.clone(), self.read_seq, to, span)
+		taken.binding = id
+		self.handed.push(taken)
+	}
+
+	/// The tail of a block, handed over; its read stands at its statement.
+	fn hands_over_in(
+		ref mut self,
+		world: ref CheckWorld,
+		block: ref Block,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) sync {
+		if block.stmts.len() == 0 {
+			return
+		}
+		let read_at = block.stmts[block.stmts.len() - 1].span.start as i64
+		match block.stmts[block.stmts.len() - 1].node {
+			Stmt::Expr(value) => self.hands_over_read_at(world, value, ty, to, span, read_at),
+			else => {},
+		}
+	}
+
+	/// **A text's own bytes, `s.bytes`, or a name a `let` bound to them**
+	/// (ADR-320 D11): a view of the text, whatever reads it.
+	fn a_text_bytes_view(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if self.facts.text_bytes.contains(node_key(value)) {
+			return true
+		}
+		return match value {
+			Expr::Variable(name, _) => self.flow.text_bytes_reads.contains(node_key(value))
+				|| (self.ended_binding_read(value) == null
+						&& self.a_text_bytes_name(world.words.resolve(name))),
+			else => false,
+		}
+	}
+
+	/// Whether every value the `if` or `match` `value` comes to is a text's
+	/// own bytes (#3776): the choice is a view as each of them is.
+	fn a_text_bytes_choice(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let chosen = match value {
+			Expr::If { .. } => true,
+			Expr::Match { .. } => true,
+			else => false,
+		}
+		if !chosen {
+			return false
+		}
+		let leaves = self.value_leaves(world, value)
+		return leaves.len() > 0
+			&& leaves.iter().all(fn(leaf) { self.a_text_bytes_view(world, leaf) })
+	}
+
+	/// Whether `name` is bound by a `let` to a text's own bytes (ADR-320 D11).
+	fn a_text_bytes_name(ref self, name: String) -> bool sync {
+		let local = self.binding(name) ?? return false
+		return self.text_bytes_lets.contains(local.id)
+	}
+
+	/// **`s.bytes` kept beyond the text is copied** (ADR-320 D11): handed to
+	/// something that keeps it or handed back, the view
+	/// becomes a `Bytes` of its own, and the text is not given up.
+	fn a_text_bytes_kept(ref mut self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		// **A cut of a `Bytes` kept is the same owner at a count** (ADR-373
+		// D1, D3, #2190): nothing is copied, and a mapping stays mapped while
+		// the cut lives. A cut of a text's bytes is copied, as they are
+		// (ADR-320 D11).
+		let a_cut = self.facts.bytes_cuts.contains(node_key(value))
+		if !self.a_text_bytes_view(world, value) && !a_cut {
+			return false
+		}
+		self.facts.kept_text_bytes.insert(node_key(value))
+		if a_cut && !self.a_cut_of_text_bytes(world, value) && !self.a_cut_of_a_lent_cut_name(
+			world,
+			value,
+		) {
+			self.facts.counted_cuts.insert(node_key(value))
+		}
+		return true
+	}
+
+	/// Whether the cut `value` is cut, through any cuts between, from a
+	/// text's own bytes (ADR-320 D11), which have no owner to count.
+	fn a_cut_of_text_bytes(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::Index { base, .. } => self.a_text_bytes_view(world, base)
+				|| (self.facts.bytes_cuts.contains(node_key(base)) && self.a_cut_of_text_bytes(
+					world,
+					base,
+				)),
+			else => false,
+		}
+	}
+
+	/// Whether the cut `value` is cut, through any cuts between, from a name
+	/// a `let` bound to a cut of a lent `Bytes` (`lent_cut_names`, #4144): a
+	/// view with no owner to count, so a cut of it kept is copied.
+	fn a_cut_of_a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::Index { base, .. } => if self.facts.bytes_cuts.contains(node_key(base)) {
+				self.a_cut_of_a_lent_cut_name(world, base)
+			} else {
+				self.a_lent_cut_name(world, base)
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `value` names a binding a `let` bound to a cut of a lent
+	/// `Bytes` (`lent_cut_names`, ADR-views-v5 D23, D35, #4144).
+	fn a_lent_cut_name(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		return match value {
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return false
+				self.facts.lent_cut_names.contains(local.id)
+			},
+			else => false,
+		}
+	}
+
+	/// **A cut of a lent `Bytes`**, through any cuts between (ADR-views-v5
+	/// D23, D35, #4144): `b[s..<e]` of a `Bytes` parameter the function
+	/// neither changes nor keeps, or of a name a `let` bound to such a cut.
+	/// Nothing owns the run to count (`emit_cut_has_an_owner`), so the cut
+	/// kept is a copy; a `let` over it, only read, is a view of the run, as
+	/// the cut passed directly is, and the name is a view wherever it is
+	/// kept (`NK1102`).
+	fn a_cut_of_a_lent_bytes(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		if !self.facts.bytes_cuts.contains(node_key(value)) {
+			return false
+		}
+		return match value {
+			Expr::Index { base, .. } => if self.facts.bytes_cuts.contains(node_key(base)) {
+				self.a_cut_of_a_lent_bytes(world, base)
+			} else {
+				self.a_lent_cut_name(world, base) || self.a_lent_bytes_parameter(world, base)
+			},
+			else => false,
+		}
+	}
+
+	/// Whether `value` names a `Bytes` parameter of this function that it
+	/// neither changes nor keeps: lent, a `&[u8]` below, with no owner to
+	/// count (as `emit_cut_has_an_owner` reads the ledger).
+	fn a_lent_bytes_parameter(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		let name = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let local = self.binding(name) ?? return false
+		let held = local.without_mut ?? return false
+		if held.kind != CheckKind::Parameter {
+			return false
+		}
+		let current: String = self.current?.clone() ?? return false
+		let c = world.own.functions.get(current) ?? return false
+		let signature = c.signature ?? return false
+		let mut at = 0
+		while at < signature.params.len() {
+			if signature.params[at].0 == name {
+				return match signature.params[at].1 {
+					Ty::Named { name: n, args, .. } => args.len() == 0
+						&& n == "Bytes"
+						&& !signature.mutable.contains(name)
+						&& !keeps_its_bytes(c, at),
+					else => false,
+				}
+			}
+			at += 1
+		}
+		return false
+	}
+
+	/// **A key in a map's brackets** (issue #169, ADR-text-representation-v2): written, the map
+	/// keeps it - handed over, a literal built into text of its own, a view
+	/// refused; read, the key is lent or goes in as it is where it is a view
+	/// already. A map keyed by views, and one whose key type nothing pinned,
+	/// is keyed by what goes in the brackets.
+	fn a_map_key(
+		ref mut self,
+		world: ref CheckWorld,
+		keys: ref Ty,
+		found: ref Ty,
+		index: ref Expr,
+		writing: bool,
+		span: ref Span,
+	) sync {
+		// **A map whose key type nothing pinned is keyed by what goes in the
+		// brackets** where that decides the form: a key written is handed
+		// over, a view goes in as it is, a number is lent. Text of its own is
+		// a key of its own or a view below, and the compiler does not leave
+		// which to the language below (#1322): `NK1342`.
+		if keys.is_unknown() {
+			let mut form = FactKeyForm::Lent
+			if writing {
+				form = FactKeyForm::Handed
+			} else if found.is_a_view() {
+				form = FactKeyForm::AsIs
+			} else if !self.a_number_key(world, found, index) {
+				let shown = arith_shown(written_expression(world.words, index))
+				self.findings.push(check_refusal(
+					"NK1342",
+					span,
+					f"The compiler can't tell what type this map's keys are, so it can't tell how `{shown}` looks one up.",
+					["What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7)."],
+					"Write the map's type down where it is made, such as `let m: collections::HashMap[K, V] = collections::HashMap()`.",
+				))
+				return
+			}
+			self.facts.map_keys.insert((node_key(index), writing), form)
+			return
+		}
+		// **Text in the brackets of a map keyed by an `fs::Path`** is looked up
+		// as a view of a name (ADR-319 D2, #1116).
+		let named = text_as_a_path(found, keys) >= 0
+		if named && !writing {
+			self.facts.map_keys.insert((node_key(index), false), FactKeyForm::PathView)
+			return
+		}
+		if keys.is_a_view() {
+			// **Text read out of a map keyed by views of text** - its own, a
+			// view, a name lent either - is looked up as the `str` it holds,
+			// which such a key borrows as (#659); a literal is one already.
+			let a_literal = match index {
+				Expr::LitStr { .. } => true,
+				else => false,
+			}
+			if !writing && !a_literal && names_text(keys) && names_text(found) {
+				self.facts.map_keys.insert((node_key(index), false), FactKeyForm::Viewed)
+			}
+			return
+		}
+		let mut form = FactKeyForm::Lent
+		if writing {
+			if self.text_literal(world, keys, index, true) == null {
+				self.expect_kept_asked(
+					world,
+					found,
+					keys,
+					index,
+					"a map keeps its keys",
+					span,
+					"assign",
+					map_key_message,
+				)
+				self.hands_over(world, index, found, "used as a map key", span)
+			}
+			form = if named { FactKeyForm::PathKept } else { FactKeyForm::Handed }
+		} else if self.a_key_read_as_it_is(world, found, index) {
+			// **A name that is a view below whatever its type says**, a
+			// parameter the function is lent (ADR-279), or a `let` over a
+			// place (#465) is a reference already.
+			form = FactKeyForm::AsIs
+		} else {
+			self.a_key_an_arm_bound(world, index)
+		}
+		self.facts.map_keys.insert((node_key(index), writing), form)
+	}
+
+	/// A key that is a number, of a type or one nothing typed (Part I 2.4).
+	fn a_number_key(ref self, world: ref CheckWorld, found: ref Ty, index: ref Expr) -> bool sync {
+		let named = match found {
+			Ty::Named { name, args, .. } => args.len() == 0
+				&& (a_number_name(name) || name == "int"),
+			else => false,
+		}
+		return named || self.number_shaped(world, index)
+	}
+
+	/// **A key an enclosing arm bound** (#1355): where that arm lends it, the
+	/// lowering binds it `ref`, so it is a reference already and goes in as
+	/// it is; the arm is filed as a `match`'s subject's is.
+	fn a_key_an_arm_bound(ref mut self, world: ref CheckWorld, index: ref Expr) sync {
+		let name = match index {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return,
+		}
+		let bound = self.binding(name) ?? return
+		let arm = self.arm_bound.get(bound.id) ?? return
+		self.facts.arm_subjects.insert(node_key(index), arm)
+	}
+
+	fn a_key_read_as_it_is(
+		ref self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		index: ref Expr,
+	) -> bool sync {
+		// A cut of a `Bytes` is a `&[u8]` below already (#1345), and so are a
+		// text's `.bytes` and a name a `let` bound to them (#3776).
+		if found.is_a_view()
+			|| self.a_lent_let(world, index)
+			|| self.a_text_bytes_view(world, index)
+			|| self.a_text_bytes_choice(world, index)
+			|| self.facts.bytes_cuts.contains(node_key(index)) {
+			return true
+		}
+		// **One `get` handed back past a jump is a reference** (D30), as a
+		// lookup's key is: `let k = xs.last() ?? continue` keys `m[k]` as it
+		// is, where a `&` would be `&&String`.
+		if moves(found)
+			&& !a_ledger_copies(unviewed_type(found), [world.library])
+			&& check_reads_got_past_a_jump(self, world, index) {
+			return true
+		}
+		match index {
+			Expr::LitStr { .. } => return true,
+			Expr::Variable(name, _) => {
+				let local = self.binding(world.words.resolve(name)) ?? return !names_text(found)
+					&& self.a_lent_parameter(world, index)
+				if local.lent {
+					return true
+				}
+			},
+			else => {},
+		}
+		return (!names_text(found) && self.a_lent_parameter(world, index))
+			|| self.an_either_parameter(world, index)
+	}
+
+	/// **A parameter that takes text of either kind** (ADR-text-representation-v2 D14) is a view
+	/// of it below, so a key read with it goes in as it is (#735).
+	fn an_either_parameter(ref self, world: ref CheckWorld, given: ref Expr) -> bool sync {
+		let name = match given {
+			Expr::Variable(name, _) => world.words.resolve(name).clone(),
+			else => return false,
+		}
+		let key = self.current ?? return false
+		let contract = world.own.functions.get(key) ?? return false
+		let signature = contract.signature ?? return false
+		let mut at = 0
+		for (param, _) in signature.params {
+			if param == "self" {
+				continue
+			}
+			if param == name {
+				return either_param(world.here, key, at)
+			}
+			at += 1
+		}
+		return false
+	}
+}
+
+impl CheckState {
+	/// **A view moved into a part of a tuple the receiver keeps** (#909):
+	/// `files.push((name, 1))` with `name` an element the `for` lends
+	/// (ADR-views-v5 D5), into a `Vec[(String, i64)]`. A tuple literal's parts are
+	/// checked against the wanted tuple's, as a struct literal's fields are,
+	/// with the place's code (`NK1102`). A text literal part is built where
+	/// it is kept (ADR-text-representation-v2 D4).
+	fn a_view_kept_in_a_tuple_part(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		name: String,
+		value: ref Expr,
+		found: ref Ty,
+		want: ref Ty,
+		span: ref Span,
+	) -> bool sync {
+		let given: Vec[Expr] = match value {
+			Expr::Tuple(parts, _) => parts.clone(),
+			else => return self.a_tuple_of_views_kept(world, key, name, found, want, span),
+		}
+		let found_parts: Vec[Ty] = match found {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		let wanted: Vec[Ty] = match want {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		if given.len() != found_parts.len() || given.len() != wanted.len() {
+			return false
+		}
+		for (k, part) in found_parts.iter().enumerate() {
+			let whole = wanted[k]
+			if a_text_literal_expr(given[k])
+				|| !(views_into_text(
+					part,
+					whole,
+				) || self.a_view_of_what_does_not_copy(world, part, whole)) {
+					continue
+				}
+			self.findings.push(check_refusal(
+				"NK1102",
+				span,
+				spoken_in(
+					f"`{key}` expects `{name}` to be `{want.text()}` here, but part {k} of the tuple is `{part.text()}`.",
+					want,
+					part,
+				),
+				[
+					f"This is a view: it points into a `{whole.shown()}` that something else owns.",
+					f"`{key}` keeps its `{name}` after the call returns, so its tuple needs a `{whole.shown()}` of its own.",
+				],
+				"Write `.clone()` to copy it here.",
+			))
+			return true
+		}
+		return false
+	}
+
+	/// **A tuple whose parts are views, kept by a receiver of tuples whose
+	/// parts are their own** (ADR-text-representation-v2 D2, D19, #2384): a name, an element or
+	/// a call's result, not written out part by part, refused as a function
+	/// of this program that keeps such a tuple refuses it (`NK1102`); a part
+	/// that copies is read out of its view and is no matter here. Its copy
+	/// has parts of its own (ADR-collections-v4 D34).
+	fn a_tuple_of_views_kept(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		name: String,
+		found: ref Ty,
+		want: ref Ty,
+		span: ref Span,
+	) -> bool sync {
+		let found_parts: Vec[Ty] = match found {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		let wanted: Vec[Ty] = match want {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		if found_parts.len() != wanted.len() {
+			return false
+		}
+		for (k, part) in found_parts.iter().enumerate() {
+			let seen = check_arm_leaves_a_text_view(part)
+			if views_into_text(seen, wanted[k])
+				|| self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
+				self.findings.push(check_refusal(
+					"NK1102",
+					span,
+					spoken_in(
+						f"`{key}` expects `{name}` to be `{want.text()}` here, but you're passing `{found.text()}`.",
+						want,
+						found,
+					),
+					[
+						f"Part {k} is a view: it points into a `{wanted[k].shown()}` that something else owns.",
+						f"`{key}` keeps its `{name}` after the call returns, so its tuple needs a `{wanted[k].shown()}` of its own.",
+					],
+					"Write `.clone()` to copy it here: a copy of a tuple of views has parts of its own.",
+				))
+				return true
+			}
+		}
+		return false
+	}
+
+	/// **A tuple a walk or a `let` over a place lends, kept by a receiver of
+	/// tuples of their own** (ADR-text-representation-v2 D2, ADR-views-v5 D5, #2754): `for pair in
+	/// pairs { into.push(pair) }` over a `ref Vec[(u32, String)]`. A tuple
+	/// has no view of its own in this compiler, so the binding's type stays
+	/// `(u32, String)` and fits; its parts are read as the views they are
+	/// below, and one that does not copy is refused as a view of a struct is
+	/// (`NK1102`). A tuple of parts that all copy is no matter here.
+	fn a_lent_tuple_kept(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		name: String,
+		given: ref Expr,
+		found: ref Ty,
+		want: ref Ty,
+		span: ref Span,
+	) -> bool sync {
+		let parts: Vec[Ty] = match found {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		let wanted: Vec[Ty] = match want {
+			Ty::Tuple(parts) => parts.clone(),
+			else => return false,
+		}
+		let bound = match given {
+			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+			else => return false,
+		}
+		if parts.len() != wanted.len()
+			|| !(self.lent_here(bound) || self.a_tuple_a_walk_lends(bound)) {
+			return false
+		}
+		for (k, part) in parts.iter().enumerate() {
+			let seen = part.as_a_view()
+			if views_into_text(seen, wanted[k])
+				|| self.a_view_of_what_does_not_copy(world, seen, wanted[k]) {
+				self.findings.push(check_refusal(
+					"NK1102",
+					span,
+					spoken_in(
+						f"`{key}` expects `{name}` to be `{want.text()}` here, but `{bound}` is a view of one.",
+						want,
+						null,
+					),
+					[
+						f"This is a view: it points into a `{want.shown()}` that something else owns, and part {k} does not copy.",
+						f"`{key}` keeps its `{name}` after the call returns, so it needs a `{want.shown()}` of its own.",
+					],
+					"Write `.clone()` to copy it here.",
+				))
+				return true
+			}
+		}
+		return false
+	}
+}
+
+fn a_type_variable(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Var { .. } => true,
+		else => false,
+	}
+}
+
+impl CheckState {
+	/// **A view kept where the receiver says text of its own** (ADR-text-representation-v2 D19):
+	/// `names.push(line.trim())` on a `Vec[String]`. The signature says `$T`,
+	/// which a view fits; the receiver binds `$T` to `String`, and that is the
+	/// question `arguments` asks of a parameter that says `String` itself. A
+	/// position the tier pass made a view is `ref String` here and fits; one
+	/// it made mixed is handed `value.into_either()`.
+	fn a_view_kept_where_the_receiver_says_text(
+		ref mut self,
+		world: ref CheckWorld,
+		key: String,
+		contract: ref FnContract,
+		given: ref Vec[Expr],
+		found: ref Vec[Ty],
+		expected: ref Vec[Ty],
+		span: ref Span,
+	) sync {
+		let signature = contract.signature ?? return
+		let offset = if signature.takes_a_receiver() { 1 } else { 0 }
+		let own = world.own.functions.contains_key(key)
+		let mut at = 0
+		while at + offset < signature.params.len() && at < expected.len() {
+			let i = at
+			at += 1
+			let name = signature.params[i + offset].0.clone()
+			let generic = a_type_variable(signature.params[i + offset].1)
+			let want = expected[i]
+			let position = i + offset
+			let lends = if own { lends_in_own(contract, position, [world.library]) } else {
+				lends_in(contract, position, [world.library])
+			}
+			let kept = !(lends || (i == 0 && is_a_lookup(key)))
+			if i >= found.len() {
+				continue
+			}
+			// **A view of a `String` slot is a view of text** (ADR-184 D2,
+			// #1316): `Vec[String].iter()` lends `ref String`, which a keeper
+			// asks as it asks the `ref String` a `for` lends.
+			let found_here = check_arm_leaves_a_text_view(found[i])
+			if generic && kept && self.a_view_of_what_does_not_copy(world, found_here, want) {
+				self.a_view_kept_whole(key, name, found_here, want, span)
+				continue
+			}
+			if generic
+				&& kept
+				&& i < given.len()
+				&& self.a_lent_tuple_kept(world, key, name, given[i], found_here, want, span) {
+				continue
+			}
+			if generic
+				&& kept
+				&& i < given.len()
+				&& self.a_view_kept_in_a_tuple_part(
+					world,
+					key,
+					name,
+					given[i],
+					found_here,
+					want,
+					span,
+				) {
+					continue
+				}
+			if !generic || !kept || !views_into_text(found_here, want) {
+				continue
+			}
+			// A literal is built into text where it is kept (ADR-text-representation-v2 D4),
+			// which the caller has already recorded.
+			let mut ty = found_here.clone()
+			if i < given.len() {
+				ty = self.text_literal(world, want, given[i], true) ?? found_here
+			}
+			if !views_into_text(ty, want) {
+				continue
+			}
+			let keeper = f"`{key}` keeps its `{name}` after the call returns"
+			if i < given.len() {
+				self.expect_kept_asked(
+					world,
+					ty,
+					want,
+					given[i],
+					keeper,
+					span,
+					"argument",
+					fn(found, wanted) {
+						f"`{key}` expects `{name}` to be `{wanted}` here, but you're passing `{found}`."
+					},
+				)
+			} else {
+				self.expect_kept_asked(
+					world,
+					ty,
+					want,
+					null,
+					keeper,
+					span,
+					"argument",
+					fn(found, wanted) {
+						f"`{key}` expects `{name}` to be `{wanted}` here, but you're passing `{found}`."
+					},
+				)
+			}
+		}
+	}
+}
+
+/// A view of a `String` slot read as the view of text it is (ADR-184 D2);
+/// any other type as it is.
+fn check_arm_leaves_a_text_view(ty: ref Ty) -> Ty sync {
+	return match ty {
+		Ty::Named { name, args, view } => if view
+			&& args.len() == 0
+			&& type_last_segment(name) == "String" {
+			Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		} else {
+			ty.clone()
+		},
+		else => ty.clone(),
+	}
+}
+
+/// Whether `value` is a block used as a value.
+fn check_arm_leaves_a_block(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Block(_, _) => true,
+		Expr::AsyncGroup(_, _, _, _, _) => true,
+		else => false,
+	}
+}
+
+fn is_a_choice(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::If { .. } => true,
+		Expr::Match { .. } => true,
+		else => false,
+	}
+}
+
+/// **Where `expr` was written, or the statement's `span`** (#107): the
+/// parser's span of the expression when it made the node and the node
+/// stands inside the statement; a node the compiler built, or one from
+/// another file, is reported at the statement.
+fn check_span_at(world: ref CheckWorld, expr: ref Expr, span: ref Span) -> Span sync {
+	let at = world.here.spans.get(id_of(expr)) ?? return Span { start: span.start, end: span.end }
+	if at.start >= span.start && at.end <= span.end {
+		return Span { start: at.start, end: at.end }
+	}
+	return Span { start: span.start, end: span.end }
+}
+
+impl CheckState {
+	/// **A value with a cleanup may die in the function being walked**
+	/// (ADR-297 D2): its body becomes a settle point's, and the settle is a
+	/// call every analysis reads - one that pauses, and one that fails where
+	/// the function says `throws` and the cleanup can fail. The settle the
+	/// function reaches, where a function is being walked. **A cleanup that
+	/// says `sync` settles without a pause** (#1317): `cleanup::settle_sync`.
+	fn a_settle_in_this_function(ref mut self, fails: bool, pauses: bool) -> String? sync {
+		let current = (self.current ?? return null).clone()
+		let failing = fails && self.flow.throwing
+		let before = self.facts.settle_fns.get(current) ?? false
+		self.facts.settle_fns.insert(current, before || failing)
+		let tail = if pauses { "" } else { "_sync" }
+		if failing {
+			return f"cleanup::settle_failing{tail}"
+		}
+		return f"cleanup::settle{tail}"
+	}
+}
+
+fn arm_is_a_written_integer(arm: ref Expr) -> bool sync {
+	return match check_peeled(arm) {
+		Expr::LitInt { .. } => true,
+		else => false,
+	}
+}
+
+impl CheckState {
+	/// **What `expect_kept` refuses at the statement, said at `at`** (#107):
+	/// the refusals it pushes, and the one it leaves waiting on an unsigned
+	/// slot, which stays keyed by the statement (ADR-285 D32).
+	fn expect_kept_moved(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		value: ref Expr?,
+		keeper: String,
+		span: ref Span,
+		at: ref Span,
+		what: String,
+		message: fn(ref String, ref String) -> String sync,
+	) sync {
+		let pushed = self.findings.len() as i64
+		let waiting = self.slots_waiting(span)
+		self.expect_kept(world, found, want, value, keeper, span, what, message)
+		self.findings_moved(span, at, pushed, waiting)
+	}
+
+	/// `expect_kept`, for a position that has the value in hand (ADR-text-representation-v2 D25).
+	/// **An `if` or a `match` whose arms did not agree is asked arm by arm**
+	/// (#596): each is a value written in this position, with this position's
+	/// code and help.
+	fn expect_kept_asked(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		value: ref Expr?,
+		keeper: String,
+		span: ref Span,
+		what: String,
+		message: fn(ref String, ref String) -> String sync,
+	) sync {
+		let mut arms: Vec[CheckArm] = []
+		let mut at = Span { start: span.start, end: span.end }
+		if value != null {
+			let whole = value ?? return
+			// **Refused by the views pass instead** (#1386, ADR-views-v5 D14).
+			if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) {
+				return
+			}
+			at = check_span_at(world, whole, span)
+			if found.is_open() {
+				arms = self.arms_to_ask(world, whole)
+			}
+		}
+		if arms.len() == 0 {
+			self.expect_kept_moved(world, found, want, value, keeper, span, at, what, message)
+			return
+		}
+		// **A position both kinds of text flow into takes each arm as it is**
+		// (ADR-text-representation-v2 D14, #562): the lowering wraps every arm on its own, so the
+		// arms that are views and the ones that are text of their own meet as
+		// `EitherText`.
+		let mut mixed = false
+		if what == "returns" {
+			mixed = self.flow.expected_either
+		} else if what == "field" {
+			mixed = self.flow.field_either
+		}
+		let text = a_string_type()
+		let mut a_view = false
+		for arm in arms {
+			if views_into_text(arm.ty, text) {
+				a_view = true
+			}
+			// **A `String` read through a borrowed parameter is lent into a
+			// result both kinds flow into** (ADR-text-representation-v2 D13, D15, #738), as
+			// `return h.name` is.
+			if mixed && what == "returns" && arm.ty == text && arm.tail != null {
+				let tail = arm.tail ?? continue
+				if self.flow.lent_tail_leaves.contains(node_key(tail))
+					|| self.a_place_of_a_lent_parameter(world, tail) {
+					self.facts.lent_reads.insert(node_key(tail))
+					a_view = true
+				}
+			}
+		}
+		for asked in arms {
+			let arm = asked.tail ?? continue
+			// **A tuple literal arm builds its text parts too** (ADR-text-representation-v2 D4,
+			// #1950): `("a", 1)` beside `(f"b", 2)` under `(String, i64)` is
+			// asked as `return ("a", 1)` alone is.
+			let mut ty = self.text_literal(world, want, arm, true)
+				?? self.tuple_literal(world, asked.ty, want, arm)
+				?? asked.ty.clone()
+			// **An open-number arm is asked as a number written there** (#600):
+			// `if c { "a" } else { 1 }` under `String` is refused as
+			// `let s: String = 3` is.
+			if ty.is_open() && arm_is_a_written_integer(arm) && self.no_integer_is(world, want) {
+				ty = Ty::Named { name: "i64", args: [], view: false }
+			}
+			if what == "field" {
+				self.flow.field_either = mixed
+			}
+			// **An arm that reads off a place, under a `let` that declares a
+			// view, is lent** (ADR-views-v5 D5, #613).
+			if what == "let" && check_core_stmt_element_view(self, world, arm, ty, want) == 1 {
+				self.facts.lent_reads.insert(node_key(arm))
+				ty = match want {
+					Ty::Nullable(held) => held.clone(),
+					else => want.clone(),
+				}
+			}
+			// **An arm lent into a result that is a view is that view**
+			// (ADR-views-v5 D5, ADR-320 D11, #3580): `s.bytes` beside a lent
+			// `b` under `ref Bytes?`, lent by `lent_arms_handed_back` or
+			// `lend_choice_beside_null`, is asked as `return s.bytes` alone is.
+			let a_view_wanted = match want {
+				Ty::Nullable(held) => held.is_a_view(),
+				else => want.is_a_view(),
+			}
+			if what == "returns"
+				&& a_view_wanted
+				&& !ty.is_a_view()
+				&& (self.flow.lent_tail_leaves.contains(node_key(arm))
+						|| self.facts.lent_reads.contains(node_key(arm))) {
+							ty = a_view_of_type(ty) ?? ty
+						}
+			let here = check_span_at(world, arm, span)
+			// A name of one (`let n = 12`) is #554's refusal.
+			if ty.is_open() {
+				let pushed = self.findings.len()
+				let refused = self.an_open_number_where_none_fits(
+					world,
+					ty,
+					want,
+					arm,
+					span,
+					what,
+					message,
+				)
+				let mut i = pushed
+				while i < self.findings.len() {
+					self.findings[i].span = Span { start: here.start, end: here.end }
+					i += 1
+				}
+				if refused {
+					continue
+				}
+			}
+			self.expect_kept_moved(world, ty, want, arm, keeper, span, here, what, message)
+		}
+		if mixed && a_view {
+			let whole = value ?? return
+			let nullable = match want {
+				Ty::Nullable(_) => true,
+				else => false,
+			}
+			self.note_mixed(world, whole, nullable)
+		}
+	}
+}
+
+/// Whether an arm's leaf is a text literal.
+fn arm_leaves_a_text_literal(leaf: ref Expr) -> bool {
+	return match check_peeled(leaf) {
+		Expr::LitStr { .. } => true,
+		else => false,
+	}
+}
+
+/// A name, a field or an element: a place that is lent where it stands.
+fn check_arm_is_a_place(leaf: ref Expr) -> bool {
+	return match leaf {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}

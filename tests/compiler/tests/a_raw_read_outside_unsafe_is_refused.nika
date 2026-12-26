@@ -1,0 +1,13 @@
+use std::raw
+
+fn first(p: raw::Pointer[i64]) -> i64 {
+	p.read()
+}
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](1) } ?? return
+	unsafe {
+		p.write(1)
+	}
+	println(first(p.reading()))
+}

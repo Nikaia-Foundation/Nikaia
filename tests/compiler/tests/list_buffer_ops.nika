@@ -1,0 +1,73 @@
+// The list and text buffer of `task-block` (#3821): its own `len`-first
+// buffer, so each operation that moves, drops or hands out elements is run
+// here on owned texts, whose drops and moves show a slip.
+
+fn word(i: i64) -> String {
+	let mut s = String()
+	s.push_str("w")
+	s.push_str(f"{i}")
+	return s
+}
+
+fn show(xs: ref Vec[String]) -> String {
+	let mut out = String()
+	for x in xs {
+		out.push_str(x)
+		out.push_str(" ")
+	}
+	return out
+}
+
+fn main() throws {
+	let mut xs: Vec[String] = []
+	for i in 0..<6 {
+		xs.push(word(i))
+	}
+	xs.insert(0, word(10))
+	xs.insert(3, word(11))
+	xs.insert(xs.len(), word(12))
+	println(show(xs))
+	let r = xs.remove(1)
+	println(f"removed {r}: {show(xs)}")
+	let s = xs.swap_remove(0)
+	println(f"swap_removed {s}: {show(xs)}")
+	let p = xs.pop() ?? word(99)
+	println(f"popped {p}: {show(xs)}")
+	let more = xs.clone()
+	xs.extend(more)
+	println(f"extended {show(xs)}")
+	xs.retain(fn(x) { x != "w3" })
+	println(f"retained {show(xs)}")
+	let ys = xs.clone()
+	xs.truncate(2)
+	println(f"truncated {show(xs)}")
+	xs.clear()
+	println(f"cleared {xs.len()}")
+	let drained: Vec[String] = ys.drain().collect()
+	println(f"drained {show(drained)}")
+	let mut total = 0
+	for x in drained {
+		total += x.bytes.len()
+		if total > 6 {
+			break
+		}
+	}
+	println(f"owned walk {total}")
+
+	let mut t = String()
+	for c in "a\"b\\c\nd é".scalars {
+		if c == '"' {
+			t.push_str("\\\"")
+		} else if c == '\\' {
+			t.push_str("\\\\")
+		} else if c == '\n' {
+			t.push_str("\\n")
+		} else {
+			t.push(c)
+		}
+	}
+	println(t)
+	t.insert_str(0, "<")
+	t.push_str(">")
+	println(f"{t} {t.bytes.len()}")
+}

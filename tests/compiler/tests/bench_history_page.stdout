@@ -1,0 +1,575 @@
+table.md:
+### Benchmarks Game and json: Nikaia vs. the fastest Rust, C and C++ entries
+
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0: each program's instructions at `x86-64-v3`, divided by those of the Rust entry. Each side is built as its users build it, linked statically: Nikaia by default, which keeps every check the compiler cannot prove (ADR-prover-checks-v2 D11), Rust by Cargo's release default, which has no overflow checks. A safe program has no `unsafe` in its own source; an unsafe one may use `unsafe`, such as an `assume` a check is dropped on. The safe row divides by the fastest Rust entry with no `unsafe`, the unsafe row by the fastest entry. The last two columns divide by the fastest C (gcc) and C++ (g++) entry that needs no library, in both rows.
+
+<table class="bench">
+<thead><tr><th>problem</th><th>row</th><th>Nikaia program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Rust program</th><th class="num">tokens</th><th class="num">unsafe</th><th class="num">Nikaia vs. Rust</th><th class="num">Nikaia vs. C</th><th class="num">Nikaia vs. C++</th></tr></thead>
+<tbody>
+<tr><td>n-body</td><td>safe</td><td>speed.nika</td><td class="num">900</td><td class="num">0</td><td>fastest safe entry</td><td class="num">1300</td><td class="num">0</td><td class="num bench-win">0.55</td><td class="num bench-loss">1.22</td><td class="num bench-win">0.92</td></tr>
+<tr><td>n-body</td><td>unsafe</td><td>speed-unsafe.nika</td><td class="num">920</td><td class="num">1</td><td>fastest entry</td><td class="num">1500</td><td class="num">12</td><td class="num bench-loss">1.80</td><td class="num bench-loss">2.00</td><td class="num bench-loss">1.50</td></tr>
+<tr><td>binary-trees</td><td>safe</td><td>speed.nika</td><td class="num"></td><td class="num"></td><td>fastest safe entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td><td class="num">none</td><td class="num bench-loss">4.86</td></tr>
+<tr><td>binary-trees</td><td>unsafe</td><td>speed.nika, no unsafe needed</td><td class="num"></td><td class="num"></td><td>fastest entry</td><td class="num"></td><td class="num"></td><td class="num bench-loss">3.40</td><td class="num">none</td><td class="num bench-loss">4.86</td></tr>
+</tbody>
+</table>
+
+### YAML: the yaml package vs. the fastest Rust YAML library
+
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+
+<table class="bench">
+<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
+<tbody>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
+<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
+<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
+<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
+</tbody>
+</table>
+
+### 1BRC: each Nikaia program vs. the fastest Rust program of its kind
+
+Per row of a run of 1 000 000 rows. Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/brc/brc.nika -- 1000000 --tsv`): the instructions and mispredicted branches of the whole run divided by its rows, so the start-up cost is in them, at 16 codegen units, at the default CPU level `x86-64` and at `x86-64-v3`; the Nikaia programs on one core, the human-written ones on every core, whose count is the work of all of them. Every Nikaia program is counted as it is built by default: a check the compiler proved is left out, and every other check stays. A safe program has no `unsafe` in its own source; an unsafe one may use it, as `fast-unsafe.nika` does for its `assume`s. Each comparison divides a Nikaia program's instructions by those of its opponent, the fastest Rust program of its kind at the same setting that day. The last table lists every program, without a ratio; in bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.
+
+#### 1BRC: Naive vs. naive
+
+naive.nika vs. naive.rs, the same simple program in both languages.
+
+<table class="bench">
+<thead><tr><th>Setting</th><th>Opponent</th><th class="num">naive.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">naive.nika vs. naive.rs</th></tr></thead>
+<tbody>
+<tr><td>1 codegen unit, x86-64</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">18.0</td><td class="num">9.1</td><td class="num bench-loss">1.98</td></tr>
+<tr><td>16 codegen units, x86-64</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">18.0</td><td class="num">9.1</td><td class="num bench-loss">1.98</td></tr>
+<tr><td>16 codegen units, x86-64-v3</td><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td class="num">18.0</td><td class="num">9.1</td><td class="num bench-loss">1.98</td></tr>
+</tbody>
+</table>
+
+#### 1BRC: Written as a grammar vs. safe Rust
+
+examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.
+
+<table class="bench">
+<thead><tr><th>Setting</th><th>Opponent</th><th class="num">examples/1brc.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">examples/1brc.nika vs. fastest safe Rust</th></tr></thead>
+<tbody>
+<tr><td>1 codegen unit, x86-64</td><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td class="num">1.8</td><td class="num">4.4</td><td class="num bench-win">0.41</td></tr>
+<tr><td>16 codegen units, x86-64</td><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td class="num">1.8</td><td class="num">4.4</td><td class="num bench-win">0.41</td></tr>
+</tbody>
+</table>
+
+#### 1BRC: Safe vs. safe
+
+fast.nika vs. the fastest Rust program with no unsafe in its source.
+
+<table class="bench">
+<thead><tr><th>Setting</th><th>Opponent</th><th class="num">fast.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">fast.nika vs. fastest safe Rust</th></tr></thead>
+<tbody>
+<tr><td>1 codegen unit, x86-64</td><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td class="num">11.0</td><td class="num">4.4</td><td class="num bench-loss">2.50</td></tr>
+<tr><td>16 codegen units, x86-64</td><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td class="num">11.0</td><td class="num">4.4</td><td class="num bench-loss">2.50</td></tr>
+<tr><td>16 codegen units, x86-64-v3</td><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td class="num">11.0</td><td class="num">4.4</td><td class="num bench-loss">2.50</td></tr>
+</tbody>
+</table>
+
+#### 1BRC: Unsafe vs. unsafe
+
+fast-unsafe.nika vs. the fastest Rust program that uses unsafe. The C++ program `1brc-simd` is shown beside it, not counted as the opponent.
+
+<table class="bench">
+<thead><tr><th>Setting</th><th>Opponent</th><th class="num">fast-unsafe.nika, instructions per row</th><th class="num">Opponent, instructions per row</th><th class="num">fast-unsafe.nika vs. fastest unsafe Rust</th><th class="num">1brc-simd (C++), instructions per row</th></tr></thead>
+<tbody>
+<tr><td>1 codegen unit, x86-64</td><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td class="num">11.0</td><td class="num">4.8</td><td class="num bench-loss">2.29</td><td class="num">does not build</td></tr>
+<tr><td>16 codegen units, x86-64</td><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td class="num">11.0</td><td class="num">4.8</td><td class="num bench-loss">2.29</td><td class="num">does not build</td></tr>
+<tr><td>16 codegen units, x86-64-v3</td><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td class="num">11.0</td><td class="num">4.8</td><td class="num bench-loss">2.29</td><td class="num">1.5</td></tr>
+</tbody>
+</table>
+
+#### 1BRC: all programs
+
+Every program of the run, without a ratio.
+
+<table class="bench">
+<thead><tr><th>Program</th><th>Style</th><th>Language, mode</th><th>UTF-8 checked</th><th class="num">Instructions, x86-64</th><th class="num">Mispredicted, x86-64</th><th class="num">Instructions, x86-64-v3</th><th class="num">Mispredicted, x86-64-v3</th><th class="num">Tokens</th></tr></thead>
+<tbody>
+<tr><td><code>fast-unsafe.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">code</a><br>by this project</td><td>hack</td><td>Unsafe Nikaia</td><td>names, once</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">1100</td></tr>
+<tr><td><code>fast.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">code</a><br>by this project</td><td>optimized</td><td>Safe Nikaia</td><td>names, once</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">1000</td></tr>
+<tr><td><code>naive.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/naive.nika">code</a><br>by this project</td><td>naive</td><td>Safe Nikaia</td><td>the whole file</td><td class="num">18.0</td><td class="num">0.15</td><td class="num">18.0</td><td class="num">0.15</td><td class="num">300</td></tr>
+<tr><td><code>examples/1brc.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">code</a><br>by this project</td><td>normal</td><td>Safe Nikaia</td><td>names, once</td><td class="num"><strong>1.8</strong></td><td class="num"><strong>0.05</strong></td><td class="num">–</td><td class="num">–</td><td class="num">600</td></tr>
+<tr><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td>naive</td><td>Safe Rust</td><td>the whole file</td><td class="num">9.1</td><td class="num">0.16</td><td class="num">9.1</td><td class="num">0.16</td><td class="num">350</td></tr>
+<tr><td>AI variant 1 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai1.rs">code</a><br>by an AI assistant, one request</td><td>naive</td><td>Unsafe Rust</td><td>names, once</td><td class="num">6.5</td><td class="num">0.05</td><td class="num">6.5</td><td class="num">0.05</td><td class="num">900</td></tr>
+<tr><td>AI variant 2 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai2.rs">code</a><br>by an AI assistant, several measured rounds</td><td>optimized</td><td>Unsafe Rust</td><td>names, once</td><td class="num">5.5</td><td class="num">0.04</td><td class="num">5.5</td><td class="num">0.04</td><td class="num">1400</td></tr>
+<tr><td><code>fast_1brc</code> · <a href="https://github.com/beowolx/fast_1brc">code</a><br>by beowolx</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">20.3</td><td class="num">0.03</td><td class="num">50.3</td><td class="num">0.03</td><td class="num">2100</td></tr>
+<tr><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td>hack</td><td>Safe Rust</td><td>no</td><td class="num">4.4</td><td class="num">0.03</td><td class="num">4.4</td><td class="num">0.03</td><td class="num">at most 2500</td></tr>
+<tr><td><code>1brc-simd</code> · <a href="https://github.com/lehuyduc/1brc-simd">code</a><br>by lehuyduc</td><td>hack</td><td>C++</td><td>no</td><td class="num">does not build</td><td class="num">–</td><td class="num">1.5</td><td class="num">0.10</td><td class="num">4000</td></tr>
+<tr><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">4.8</td><td class="num">0.03</td><td class="num">4.8</td><td class="num">0.03</td><td class="num">at most 1900</td></tr>
+<tr><td><code>v20_safe</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA</td><td>optimized</td><td>Safe Rust</td><td>no</td><td class="num">5.2</td><td class="num">0.04</td><td class="num">5.2</td><td class="num">0.04</td><td class="num">at most 1700</td></tr>
+</tbody>
+</table>
+
+Changed by this project, marked `*`: `v12_pairs` is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; `v16_flat_table` is corrected by a patch so that it keeps the 1BRC rules. [`benches/brc/README.md`](https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc) lists both patches.
+
+### Solver: the Nikaia solver vs. z3 and cvc5
+
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+
+<table class="bench">
+<thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th><th class="num">wrong answers</th></tr></thead>
+<tbody>
+<tr><td>QF_LIA</td><td class="num">11.0</td><td class="num">14.0</td><td class="num">18.9</td><td class="num bench-win">0.79</td><td class="num bench-win">0.58</td><td>none</td></tr>
+<tr><td>QF_LRA</td><td class="num">1.4</td><td class="num">8.7</td><td class="num">17.6</td><td class="num bench-win">0.16</td><td class="num bench-win">0.08</td><td><strong>Nikaia solver 1</strong></td></tr>
+</tbody>
+</table>
+chart.html:
+<div class="bench-charts">
+<section class="bench-suite">
+<p class="bench-suite-title">game: CPU instructions of Nikaia, of the fastest Rust program and, where the game has them, of the fastest C and C++ programs. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="n-body (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">n-body</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">100</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">200</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">300</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,132 L218,117 L234,110" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="132" r="2.5" class="bh-af"/>
+<circle cx="218" cy="117" r="2.5" class="bh-af"/>
+<circle cx="234" cy="110" r="2.5" class="bh-af"/>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="58" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="84" r="2.5" class="bh-cf"/>
+<path d="M44,77 L218,77 L234,77" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="77" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="77" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="77" r="2.5" class="bh-bf"/>
+<path d="M44,113 L218,113 L234,113" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-df"/>
+<circle cx="218" cy="113" r="2.5" class="bh-df"/>
+<circle cx="234" cy="113" r="2.5" class="bh-df"/>
+<path d="M44,117 L218,117 L234,117" fill="none" class="bh-e" stroke-width="2"/>
+<circle cx="44" cy="117" r="2.5" class="bh-ef"/>
+<circle cx="218" cy="117" r="2.5" class="bh-ef"/>
+<circle cx="234" cy="117" r="2.5" class="bh-ef"/>
+<path d="M44,106 L218,106 L234,106" fill="none" class="bh-f" stroke-width="2"/>
+<circle cx="44" cy="106" r="2.5" class="bh-ff"/>
+<circle cx="218" cy="106" r="2.5" class="bh-ff"/>
+<circle cx="234" cy="106" r="2.5" class="bh-ff"/>
+<text x="241" y="121" font-size="11" class="bh-af">110</text>
+<text x="241" y="92" font-size="11" class="bh-cf">180</text>
+<text x="241" y="81" font-size="11" class="bh-bf">200</text>
+<text x="241" y="132" font-size="11" class="bh-df">100</text>
+<text x="241" y="143" font-size="11" class="bh-ef">90</text>
+<text x="241" y="110" font-size="11" class="bh-ff">120</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia (unsafe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-e" stroke-width="2"/></svg>C (gcc)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-f" stroke-width="2"/></svg>C++ (g++)</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="binary-trees (game): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">binary-trees</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in thousands</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">3</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,56 L218,56 L234,56" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="56" r="2.5" class="bh-af"/>
+<circle cx="218" cy="56" r="2.5" class="bh-af"/>
+<circle cx="234" cy="56" r="2.5" class="bh-af"/>
+<path d="M44,122 L218,122 L234,122" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="122" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="122" r="2.5" class="bh-bf"/>
+<path d="M44,122 L218,122 L234,122" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-df"/>
+<circle cx="218" cy="122" r="2.5" class="bh-df"/>
+<circle cx="234" cy="122" r="2.5" class="bh-df"/>
+<path d="M44,131 L218,131 L234,131" fill="none" class="bh-f" stroke-width="2"/>
+<circle cx="44" cy="131" r="2.5" class="bh-ff"/>
+<circle cx="218" cy="131" r="2.5" class="bh-ff"/>
+<circle cx="234" cy="131" r="2.5" class="bh-ff"/>
+<text x="241" y="60" font-size="11" class="bh-af">3.40</text>
+<text x="241" y="126" font-size="11" class="bh-bf">1.00</text>
+<text x="241" y="137" font-size="11" class="bh-df">1.00</text>
+<text x="241" y="148" font-size="11" class="bh-ff">0.70</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia (safe)</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>fastest safe Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>fastest Rust</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-f" stroke-width="2"/></svg>C++ (g++)</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="bench-suite">
+<p class="bench-suite-title">yaml-events: CPU instructions of Nikaia and of each library. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="large (yaml-events): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">large</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in billions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">0.5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">1</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">1.5</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,62 L218,62 L234,62" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="62" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="62" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="62" r="2.5" class="bh-bf"/>
+<path d="M44,77 L218,77 L234,77" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="77" r="2.5" class="bh-df"/>
+<circle cx="218" cy="77" r="2.5" class="bh-df"/>
+<circle cx="234" cy="77" r="2.5" class="bh-df"/>
+<text x="241" y="77" font-size="11" class="bh-af">1.10</text>
+<text x="241" y="66" font-size="11" class="bh-bf">1.20</text>
+<text x="241" y="88" font-size="11" class="bh-df">1.00</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>libyaml</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>saphyr-parser</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="bench-suite">
+<p class="bench-suite-title">yaml-typed: CPU instructions of Nikaia and of each library. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="large (yaml-typed): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">large</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in billions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">6</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,68 L218,68 L234,68" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="68" r="2.5" class="bh-af"/>
+<circle cx="218" cy="68" r="2.5" class="bh-af"/>
+<circle cx="234" cy="68" r="2.5" class="bh-af"/>
+<path d="M44,75 L218,75 L234,75" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="75" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="75" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="75" r="2.5" class="bh-bf"/>
+<text x="241" y="72" font-size="11" class="bh-af">4.47</text>
+<text x="241" y="83" font-size="11" class="bh-bf">4.11</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>serde_yaml</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="bench-suite">
+<p class="bench-suite-title">1BRC: CPU instructions of four comparisons, each Nikaia program vs. the fastest Rust program of its kind, at 1 and 16 codegen units. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="Naive vs. naive (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">Naive vs. naive</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">30</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-af"/>
+<circle cx="218" cy="58" r="2.5" class="bh-af"/>
+<circle cx="234" cy="84" r="2.5" class="bh-af"/>
+<path d="M44,40 L218,58 L234,84" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="40" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="58" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="84" r="2.5" class="bh-cf"/>
+<path d="M44,117 L218,117 L234,117" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="117" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="117" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="117" r="2.5" class="bh-bf"/>
+<path d="M44,117 L218,117 L234,117" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="117" r="2.5" class="bh-df"/>
+<circle cx="218" cy="117" r="2.5" class="bh-df"/>
+<circle cx="234" cy="117" r="2.5" class="bh-df"/>
+<text x="241" y="88" font-size="11" class="bh-af">18.0</text>
+<text x="241" y="99" font-size="11" class="bh-cf">18.0</text>
+<text x="241" y="121" font-size="11" class="bh-bf">9.10</text>
+<text x="241" y="132" font-size="11" class="bh-df">9.10</text>
+</svg>
+<figcaption class="bench-legend"><span class="bench-note">naive.nika vs. naive.rs, the same simple program in both languages.</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="Written as a grammar vs. safe Rust (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">Written as a grammar vs. safe Rust</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">2</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">4</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">6</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,95 L218,104 L234,117" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="95" r="2.5" class="bh-af"/>
+<circle cx="218" cy="104" r="2.5" class="bh-af"/>
+<circle cx="234" cy="117" r="2.5" class="bh-af"/>
+<path d="M44,95 L218,104 L234,117" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="95" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="104" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="117" r="2.5" class="bh-cf"/>
+<path d="M44,69 L218,69 L234,69" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="69" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="69" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-bf"/>
+<path d="M44,69 L218,69 L234,69" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="69" r="2.5" class="bh-df"/>
+<circle cx="218" cy="69" r="2.5" class="bh-df"/>
+<circle cx="234" cy="69" r="2.5" class="bh-df"/>
+<text x="241" y="121" font-size="11" class="bh-af">1.80</text>
+<text x="241" y="132" font-size="11" class="bh-cf">1.80</text>
+<text x="241" y="73" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="84" font-size="11" class="bh-df">4.40</text>
+</svg>
+<figcaption class="bench-legend"><span class="bench-note">examples/1brc.nika, whose parser is a grammar block, vs. the fastest Rust program with no unsafe in its source.</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="Safe vs. safe (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">Safe vs. safe</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="84" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-cf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="118" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="118" r="2.5" class="bh-bf"/>
+<path d="M44,118 L218,118 L234,118" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="118" r="2.5" class="bh-df"/>
+<circle cx="218" cy="118" r="2.5" class="bh-df"/>
+<circle cx="234" cy="118" r="2.5" class="bh-df"/>
+<text x="241" y="73" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="84" font-size="11" class="bh-cf">11.0</text>
+<text x="241" y="122" font-size="11" class="bh-bf">4.40</text>
+<text x="241" y="133" font-size="11" class="bh-df">4.40</text>
+</svg>
+<figcaption class="bench-legend"><span class="bench-note">fast.nika vs. the fastest Rust program with no unsafe in its source.</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="Unsafe vs. unsafe (brc): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">Unsafe vs. unsafe</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="113" x2="234" y2="113" class="bh-grid"/>
+<text x="38" y="117" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="77" x2="234" y2="77" class="bh-grid"/>
+<text x="38" y="81" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-af"/>
+<circle cx="218" cy="84" r="2.5" class="bh-af"/>
+<circle cx="234" cy="69" r="2.5" class="bh-af"/>
+<path d="M44,113 L218,84 L234,69" fill="none" class="bh-c" stroke-width="2"/>
+<circle cx="44" cy="113" r="2.5" class="bh-cf"/>
+<circle cx="218" cy="84" r="2.5" class="bh-cf"/>
+<circle cx="234" cy="69" r="2.5" class="bh-cf"/>
+<path d="M44,115 L218,115 L234,115" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="115" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="115" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="115" r="2.5" class="bh-bf"/>
+<path d="M44,115 L218,115 L234,115" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="115" r="2.5" class="bh-df"/>
+<circle cx="218" cy="115" r="2.5" class="bh-df"/>
+<circle cx="234" cy="115" r="2.5" class="bh-df"/>
+<text x="241" y="73" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="84" font-size="11" class="bh-cf">11.0</text>
+<text x="241" y="119" font-size="11" class="bh-bf">4.80</text>
+<text x="241" y="130" font-size="11" class="bh-df">4.80</text>
+</svg>
+<figcaption class="bench-legend"><span class="bench-note">fast-unsafe.nika vs. the fastest Rust program that uses unsafe.</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-c" stroke-width="2"/></svg>Nikaia, 1 codegen unit</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>Rust, 16 codegen units</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>Rust, 1 codegen unit</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+<section class="bench-suite">
+<p class="bench-suite-title">solver: CPU instructions of the Nikaia solver, z3 and cvc5, median per logic. Fewer is better.</p>
+<div class="bench-panels">
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="QF_LIA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">QF_LIA</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,122 L218,100 L234,89" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="122" r="2.5" class="bh-af"/>
+<circle cx="218" cy="100" r="2.5" class="bh-af"/>
+<circle cx="234" cy="89" r="2.5" class="bh-af"/>
+<path d="M44,73 L218,73 L234,73" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="73" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="73" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="73" r="2.5" class="bh-bf"/>
+<path d="M44,46 L218,46 L234,46" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="46" r="2.5" class="bh-df"/>
+<circle cx="218" cy="46" r="2.5" class="bh-df"/>
+<circle cx="234" cy="46" r="2.5" class="bh-df"/>
+<text x="241" y="93" font-size="11" class="bh-af">11.0</text>
+<text x="241" y="77" font-size="11" class="bh-bf">14.0</text>
+<text x="241" y="50" font-size="11" class="bh-df">18.9</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+<figure class="bench-panel">
+<svg class="bench-plot" viewBox="0 0 300 180" role="img" aria-label="QF_LRA (solver): CPU instructions day by day over the last 30 days. Fewer is better." font-size="12">
+<text x="44" y="16" font-size="13" font-weight="bold" class="bh-fg">QF_LRA</text>
+<text x="44" y="30" font-size="10" class="bh-mute">CPU instructions, in millions</text>
+<line x1="44" y1="150" x2="234" y2="150" class="bh-one"/>
+<text x="38" y="154" text-anchor="end" font-size="11" class="bh-mute">0</text>
+<line x1="44" y1="122" x2="234" y2="122" class="bh-grid"/>
+<text x="38" y="126" text-anchor="end" font-size="11" class="bh-mute">5</text>
+<line x1="44" y1="95" x2="234" y2="95" class="bh-grid"/>
+<text x="38" y="99" text-anchor="end" font-size="11" class="bh-mute">10</text>
+<line x1="44" y1="67" x2="234" y2="67" class="bh-grid"/>
+<text x="38" y="71" text-anchor="end" font-size="11" class="bh-mute">15</text>
+<line x1="44" y1="40" x2="234" y2="40" class="bh-grid"/>
+<text x="38" y="44" text-anchor="end" font-size="11" class="bh-mute">20</text>
+<line x1="44" y1="150" x2="44" y2="154" class="bh-one"/>
+<text x="44" y="166" text-anchor="middle" font-size="10" class="bh-mute">11-23</text>
+<line x1="234" y1="150" x2="234" y2="154" class="bh-one"/>
+<text x="234" y="166" text-anchor="middle" font-size="10" class="bh-mute">12-05</text>
+<path d="M44,142 L218,142 L234,142" fill="none" class="bh-a" stroke-width="2"/>
+<circle cx="44" cy="142" r="2.5" class="bh-af"/>
+<circle cx="218" cy="142" r="2.5" class="bh-af"/>
+<circle cx="234" cy="142" r="2.5" class="bh-af"/>
+<circle cx="234" cy="142" r="6" fill="none" class="bh-bad" stroke-width="2"/>
+<path d="M44,102 L218,102 L234,102" fill="none" class="bh-b" stroke-width="2"/>
+<circle cx="44" cy="102" r="2.5" class="bh-bf"/>
+<circle cx="218" cy="102" r="2.5" class="bh-bf"/>
+<circle cx="234" cy="102" r="2.5" class="bh-bf"/>
+<path d="M44,53 L218,53 L234,53" fill="none" class="bh-d" stroke-width="2"/>
+<circle cx="44" cy="53" r="2.5" class="bh-df"/>
+<circle cx="218" cy="53" r="2.5" class="bh-df"/>
+<circle cx="234" cy="53" r="2.5" class="bh-df"/>
+<text x="241" y="146" font-size="11" class="bh-af">1.40</text>
+<text x="241" y="106" font-size="11" class="bh-bf">8.70</text>
+<text x="241" y="57" font-size="11" class="bh-df">17.6</text>
+</svg>
+<figcaption class="bench-legend"><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-a" stroke-width="2"/></svg>Nikaia solver</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-b" stroke-width="2"/></svg>z3</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><line x1="0" y1="5" x2="24" y2="5" class="bh-d" stroke-width="2"/></svg>cvc5</span><span><svg width="24" height="10" viewBox="0 0 24 10" aria-hidden="true"><circle cx="12" cy="5" r="4" fill="none" class="bh-bad" stroke-width="2"/></svg>a wrong answer</span><span class="bench-note">Fewer CPU instructions is better.</span></figcaption>
+</figure>
+</div>
+</section>
+</div>
+brc.html:
+<p>Counted on 2026-12-05 at commit <code>123456789</code> with Nikaia 0.0.1700 and rustc 1.97.0, by <code>benches/brc/brc.nika -- 1000000 --tsv</code>: the instructions and mispredicted branches of a run of 1 000 000 rows divided by its rows, so the start-up cost is in them, at 16 codegen units. The Nikaia programs run on one core, the human-written ones on every core, whose count is the work of all of them. In bold, a Nikaia program's figures where it runs fewer instructions than every Rust program at that level.</p>
+<div style="overflow-x:auto">
+<table class="bench">
+<thead><tr><th>Program</th><th>Style</th><th>Language, mode</th><th>UTF-8 checked</th><th class="num">Instructions, x86-64</th><th class="num">Mispredicted, x86-64</th><th class="num">Instructions, x86-64-v3</th><th class="num">Mispredicted, x86-64-v3</th><th class="num">Tokens</th></tr></thead>
+<tbody>
+<tr><td><code>fast-unsafe.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast-unsafe.nika">code</a><br>by this project</td><td>hack</td><td>Unsafe Nikaia</td><td>names, once</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">1100</td></tr>
+<tr><td><code>fast.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/fast.nika">code</a><br>by this project</td><td>optimized</td><td>Safe Nikaia</td><td>names, once</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">11.0</td><td class="num">0.03</td><td class="num">1000</td></tr>
+<tr><td><code>naive.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/naive.nika">code</a><br>by this project</td><td>naive</td><td>Safe Nikaia</td><td>the whole file</td><td class="num">18.0</td><td class="num">0.15</td><td class="num">18.0</td><td class="num">0.15</td><td class="num">300</td></tr>
+<tr><td><code>examples/1brc.nika</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/examples/1brc.nika">code</a><br>by this project</td><td>normal</td><td>Safe Nikaia</td><td>names, once</td><td class="num"><strong>1.8</strong></td><td class="num"><strong>0.05</strong></td><td class="num">–</td><td class="num">–</td><td class="num">600</td></tr>
+<tr><td><code>naive.rs</code> · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/naive.rs">code</a><br>by this project</td><td>naive</td><td>Safe Rust</td><td>the whole file</td><td class="num">9.1</td><td class="num">0.16</td><td class="num">9.1</td><td class="num">0.16</td><td class="num">350</td></tr>
+<tr><td>AI variant 1 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai1.rs">code</a><br>by an AI assistant, one request</td><td>naive</td><td>Unsafe Rust</td><td>names, once</td><td class="num">6.5</td><td class="num">0.05</td><td class="num">6.5</td><td class="num">0.05</td><td class="num">900</td></tr>
+<tr><td>AI variant 2 · <a href="https://github.com/Nikaia-Foundation/Nikaia/blob/main/benches/brc/src/bin/ai2.rs">code</a><br>by an AI assistant, several measured rounds</td><td>optimized</td><td>Unsafe Rust</td><td>names, once</td><td class="num">5.5</td><td class="num">0.04</td><td class="num">5.5</td><td class="num">0.04</td><td class="num">1400</td></tr>
+<tr><td><code>fast_1brc</code> · <a href="https://github.com/beowolx/fast_1brc">code</a><br>by beowolx</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">20.3</td><td class="num">0.03</td><td class="num">50.3</td><td class="num">0.03</td><td class="num">2100</td></tr>
+<tr><td><code>v12_pairs</code> · <a href="https://github.com/sheplu/1brc">code</a><br>by sheplu*</td><td>hack</td><td>Safe Rust</td><td>no</td><td class="num">4.4</td><td class="num">0.03</td><td class="num">4.4</td><td class="num">0.03</td><td class="num">at most 2500</td></tr>
+<tr><td><code>1brc-simd</code> · <a href="https://github.com/lehuyduc/1brc-simd">code</a><br>by lehuyduc</td><td>hack</td><td>C++</td><td>no</td><td class="num">does not build</td><td class="num">–</td><td class="num">1.5</td><td class="num">0.10</td><td class="num">4000</td></tr>
+<tr><td><code>v16_flat_table</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA*</td><td>hack</td><td>Unsafe Rust</td><td>no</td><td class="num">4.8</td><td class="num">0.03</td><td class="num">4.8</td><td class="num">0.03</td><td class="num">at most 1900</td></tr>
+<tr><td><code>v20_safe</code> · <a href="https://github.com/automataIA/1brc-rs">code</a><br>by automataIA</td><td>optimized</td><td>Safe Rust</td><td>no</td><td class="num">5.2</td><td class="num">0.04</td><td class="num">5.2</td><td class="num">0.04</td><td class="num">at most 1700</td></tr>
+</tbody>
+</table>
+<p>* Changed by this project: <code>v12_pairs</code> is written for aarch64 macOS, and a patch builds its NEON functions on aarch64 only so that it builds on x86-64; <code>v16_flat_table</code> is corrected by a patch so that it keeps the 1BRC rules. The <a href="https://github.com/Nikaia-Foundation/Nikaia/tree/main/benches/brc">README</a> lists both patches.</p>
+</div>
+table-yaml.md:
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 and rustc 1.97.0 (`benches/yaml/bench.nika -- 1`, the large input 1 MB): millions of instructions and of mispredicted branches, Nikaia with only the overflow checks the compiler proves dropped, the Rust programs at their fastest; the last column is the instructions over those of the fastest Rust program of the row's input, below 1× Nikaia needs fewer.
+
+<table class="bench">
+<thead><tr><th>input</th><th>program</th><th>own source uses unsafe</th><th class="num">instructions (M)</th><th class="num">mispredicted (M)</th><th class="num">vs. fastest Rust</th></tr></thead>
+<tbody>
+<tr><td>large</td><td>yaml::events</td><td>no</td><td class="num">1100.0</td><td class="num">26.9</td><td class="num bench-loss">1.10</td></tr>
+<tr><td>large</td><td>unsafe-libyaml</td><td>yes</td><td class="num">1200.0</td><td class="num">22.5</td><td class="num">1.20</td></tr>
+<tr><td>large</td><td>saphyr-parser</td><td>no</td><td class="num">1000.0</td><td class="num">20.0</td><td class="num">1.00</td></tr>
+<tr><td>large</td><td>nikaia_yaml::from_str</td><td>no</td><td class="num">4466.2</td><td class="num">30.6</td><td class="num bench-loss">1.09</td></tr>
+<tr><td>large</td><td>serde_yaml::from_str</td><td>yes</td><td class="num">4107.7</td><td class="num">27.7</td><td class="num">1.00</td></tr>
+</tbody>
+</table>
+table-solver.md:
+Counted on 2026-12-05 at commit `123456789` with Nikaia 0.0.1700 against z3 4.15.4 and cvc5 1.4.2 (`scripts/solver.nika -- compare --instructions --tsv --files tests/solver/sample`, the 50-file sample, callgrind): per SMT-LIB logic the median millions of instructions over the files all three solve, the Nikaia solver's divided by z3's and by cvc5's, and the files each answered wrongly. The Nikaia solver's own source uses no `unsafe`; z3 and cvc5 are C++, which has no safe subset.
+
+<table class="bench">
+<thead><tr><th>logic</th><th class="num">Nikaia (M)</th><th class="num">z3 (M)</th><th class="num">cvc5 (M)</th><th class="num">Nikaia vs. z3</th><th class="num">Nikaia vs. cvc5</th><th class="num">wrong answers</th></tr></thead>
+<tbody>
+<tr><td>QF_LIA</td><td class="num">11.0</td><td class="num">14.0</td><td class="num">18.9</td><td class="num bench-win">0.79</td><td class="num bench-win">0.58</td><td>none</td></tr>
+<tr><td>QF_LRA</td><td class="num">1.4</td><td class="num">8.7</td><td class="num">17.6</td><td class="num bench-win">0.16</td><td class="num bench-win">0.08</td><td><strong>Nikaia solver 1</strong></td></tr>
+</tbody>
+</table>

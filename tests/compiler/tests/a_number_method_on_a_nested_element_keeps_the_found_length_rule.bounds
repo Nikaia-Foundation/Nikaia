@@ -1,0 +1,4 @@
+bounds in tests/a_number_method_on_a_nested_element_keeps_the_found_length_rule.nika: 2 indexes, 2 proved; 1 operations, 1 proved
+    20  self.ks[i]      proved
+    21  i += 1          proved
+    37  self.row.ks[0]  proved

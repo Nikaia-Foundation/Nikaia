@@ -1,0 +1,14 @@
+// **Each alternative of a rule ends with its own action** (Part II 10.1,
+// ADR-grammar-syntax-v1 D9): one written without it before `|` is most often
+// meant to share the next one's action, which a group gives. The message
+// says so, at the `|`, with the alternatives grouped: `("\n" | eof) -> { }`.
+
+grammar G {
+	@stream entry rule lines -> i64 = line*
+	rule line -> i64 = w:until(NL) NL -> { w.bytes.len() }
+	rule NL = "\n" | eof -> { }
+}
+
+fn main() throws {
+	println(0)
+}

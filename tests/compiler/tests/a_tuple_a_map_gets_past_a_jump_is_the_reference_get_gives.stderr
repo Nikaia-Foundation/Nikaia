@@ -1,0 +1,8 @@
+warning[NK1350]: `pair` is a `(bool, bool)`, which copies by itself: `.clone()` makes nothing new.
+   --> tests/a_tuple_a_map_gets_past_a_jump_is_the_reference_get_gives.nika:20:16
+    |
+ 20 |         return pair.clone()
+    |                ^^^^^^^^^^^^
+    |
+    = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+    = help: Delete `.clone()`.

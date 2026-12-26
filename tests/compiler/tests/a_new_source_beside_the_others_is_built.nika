@@ -1,0 +1,110 @@
+// #1861: a `pub fn` in a `src/*.nika` added to a package with test
+// programs drew rustc's *cannot find function* (NK1343) from `nikaia test`
+// until another source of the package was touched: Cargo hears of a source
+// only through the dependency file the build writes, which named the files
+// there were, so it kept the library built before the new one came. The
+// build now lists the directories the sources sit in as well
+// (`project_drive_source_dirs`). One program first, built alone; then the
+// new source and eight more programs, so `nikaia test` builds them as one
+// batch, as it does in `tests/compiler`, against the library the first run
+// left; then a run with nothing changed, which still starts no Cargo (#1750).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.bytes.len() == 0 {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// How many times Cargo was started since the last call, and the log emptied.
+fn calls(log: String) -> String throws {
+	let counted = process::command(
+		"sh",
+		["-c", f"cat {log} 2>/dev/null | wc -l; rm -f {log}"],
+	).run().stdout.trim().clone()
+	return counted
+}
+
+/// The summary line of a `nikaia test` run.
+fn summary(said: String) -> String {
+	for line in said.lines() {
+		if line.starts_with("test result") {
+			return line.clone()
+		}
+	}
+	return "no summary"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let real = process::command(
+		"sh",
+		["-c", "echo ${CARGO:-$(command -v cargo)}"],
+	).run().stdout.trim().clone()
+	let path = process::command("sh", ["-c", "echo $PATH"]).run().stdout.trim().clone()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/lib/tests", f"{tmp.path().to_text()}/bin"]).run()
+	let shim = tmp.join("bin/cargo")
+	fs::write("bin/cargo", tmp, SHIM)
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
+	let log = f"{tmp.path().to_text()}/cargo.log"
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache"),
+		("CARGO", shim.path().to_text()),
+		("REAL_CARGO", real),
+		("SHIM_LOG", log.clone()),
+		("PATH", f"{tmp.path().to_text()}/bin:{path}"),
+	]
+
+	let lib = tmp.join("lib")
+	fs::write(
+		"nikaia.toml",
+		lib,
+		"[package]\nname = \"grown\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write("src/main.nika", lib, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	fs::write(
+		"tests/b1.nika",
+		lib,
+		"fn main() throws {\n\tprintln(f\"{grown::one() + 1}\")\n}\n",
+	)
+	fs::write("tests/b1.stdout", lib, "2\n")
+	let first = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env.clone()).run()
+	println(f"test: {first.code}, {summary(first.stdout)}")
+	calls(log)
+
+	fs::write("src/more.nika", lib, "pub fn five() -> i64 {\n\treturn 5\n}\n")
+	for k in 2..<9 {
+		fs::write(
+			f"tests/b{k}.nika",
+			lib,
+			f"fn main() throws {{\n\tprintln(f\"{{grown::one() + {k}}}\")\n}}\n",
+		)
+		fs::write(f"tests/b{k}.stdout", lib, f"{k + 1}\n")
+	}
+	fs::write(
+		"tests/five.nika",
+		lib,
+		"fn main() throws {\n\tprintln(f\"{grown::five()}\")\n}\n",
+	)
+	fs::write("tests/five.stdout", lib, "5\n")
+	let grown = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env.clone()).run()
+	println(f"test with a new source: {grown.code}, {summary(grown.stdout)}")
+	if grown.code != 0 {
+		eprintln(grown.stdout)
+		eprintln(grown.stderr)
+	}
+	calls(log)
+
+	let again = process::command(nikaia, ["test"]).dir(lib.path().to_text()).envs(env).run()
+	println(f"test again: {again.code}, {summary(again.stdout)}, Cargo started: {calls(log)}")
+}
+
+comptime SHIM: String = "#!/bin/bash\n# Cargo, with each start counted.\necho \"$1\" >> \"$SHIM_LOG\"\nexec \"$REAL_CARGO\" \"$@\"\n"

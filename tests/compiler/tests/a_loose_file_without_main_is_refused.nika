@@ -1,0 +1,32 @@
+// #1622, Part III 13.3: `nikaia run FILE` of a source without `fn main` is
+// refused with NK1351 before anything is lowered, where rustc used to refuse
+// it as the internal NK1343 (E0601). `nikaia check` of the same file is
+// unchanged, and a file with `fn main` still runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(tmp: ref fs::Root, verb: String, file: String) throws {
+	let out = process::command(toolchain(), [verb, file]).dir(tmp.path().to_text()).env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		if !line.trim().starts_with("Compiling") && !line.starts_with("note:") && !line.trim().starts_with("help: write `sync`") {
+			println(line)
+		}
+	}
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("one.nika", tmp, "pub fn f() -> i64 { return 1 }\n")
+	fs::write("two.nika", tmp, "fn main() throws {\n\tprintln(\"two runs\")\n}\n")
+	shown(tmp, "run", "one.nika")
+	shown(tmp, "check", "one.nika")
+	shown(tmp, "run", "two.nika")
+}

@@ -1,0 +1,469 @@
+// packages/logic/src/sv_alg.nika
+//
+// **Multipliers proved as polynomials** (ADR-solver-proof-rules-v1 D4,
+// #4449): a circuit of AND, XOR and OR gates is read in the ring of the
+// integers with `x² = x`, where gate `g = a ∧ b` is the polynomial
+// `g - a·b`, `g = a ⊕ b` is `g - a - b + 2·a·b` and `g = a ∨ b` is
+// `g - a - b + a·b`. A multiplier's specification `Σ 2^i·oᵢ - A·B` is
+// reduced by the gate polynomials from the outputs back to the inputs, one
+// gate at a time (Kaufmann, Biere and Kauers, AMulet, FMCAD 2019): the
+// remainder is 0 exactly where the circuit computes `A·B`, and the
+// cofactors are the proof.
+//
+// The query is a miter: two circuits over the same inputs, each output bit
+// XOR-ed with its twin, and the clause that one of those differs. Both
+// specifications reduced to 0, their difference `Σ 2^i·(lᵢ - rᵢ) = 0` gives
+// each bit's equality from the lowest up (`PolyLemma`, the GCD test), and
+// reverse unit propagation the empty clause; `sv_check` replays all of it.
+// A remainder that is not 0 is a polynomial over the inputs alone: its
+// monomial of least degree, its atoms true and the others false, makes it
+// non-zero, so that input is a counterexample to `A·B`, and both circuits
+// are evaluated on it and the miter's clauses checked against the model.
+
+use std::bigint
+
+/// A gate: atom `out` is literal `a` and `b` (`kind` 0), `a` xor `b` (1) or
+/// `a` or `b` (2); a literal is its atom times 2, plus 1 where negated.
+pub struct SvGate {
+	pub out: u32,
+	pub a: u32,
+	pub b: u32,
+	pub kind: u32,
+}
+
+/// A circuit over `atoms` atoms: its gates, each after those it reads.
+pub struct SvCircuit {
+	pub atoms: u32,
+	pub gates: Vec[SvGate],
+}
+
+/// The engine's answer on a miter: `unsat` with its proof log `log`, `sat`
+/// with the model `model` (a value per atom), or `unknown` and why; the
+/// query is `dimacs`.
+pub struct SvAlgAnswer {
+	pub verdict: String,
+	pub dimacs: String,
+	pub log: String,
+	pub model: Vec[bool],
+	pub why: String,
+}
+
+/// A circuit with `inputs` input atoms and no gate yet.
+pub fn sv_circuit(inputs: u32) -> SvCircuit sync {
+	return SvCircuit { atoms: inputs, gates: [] }
+}
+
+/// Adds the gate `kind` over literals `a` and `b`; its output's literal.
+pub fn sv_circuit_gate(mut c: SvCircuit, kind: u32, a: u32, b: u32) -> u32 sync {
+	let out = c.atoms
+	c.atoms += 1
+	c.gates.push(SvGate { out: out, a: a, b: b, kind: kind })
+	return out * 2
+}
+
+/// No bit: a sum bit not there yet.
+comptime SV_NONE: u32 = 4294967295
+
+/// The array multiplier of the literals `xs` and `ys` (as many each, at
+/// least 2): partial products `xⱼ ∧ yᵢ`, each row added in by a ripple-carry
+/// adder; the `2w` output literals, lowest first, each a gate's output.
+pub fn sv_circuit_array(mut c: SvCircuit, xs: ref Vec[u32], ys: ref Vec[u32]) -> Vec[u32] sync {
+	let w = xs.len()
+	let mut acc: Vec[u32] = []
+	let mut k = 0
+	while k < 2 * w {
+		acc.push(SV_NONE)
+		k += 1
+	}
+	let mut i = 0
+	while i < w {
+		let mut carry = SV_NONE
+		let mut j = 0
+		while j < w {
+			let p = sv_circuit_gate(c, 0, xs[j], ys[i])
+			let (s, cout) = sv_circuit_add(c, acc[i + j], p, carry)
+			acc[i + j] = s
+			carry = cout
+			j += 1
+		}
+		acc[i + w] = carry
+		i += 1
+	}
+	return acc
+}
+
+/// The sum and carry of the bits `x`, `y` and `z`, any of them `SV_NONE`.
+fn sv_circuit_add(mut c: SvCircuit, x: u32, y: u32, z: u32) -> (u32, u32) sync {
+	let mut bits: Vec[u32] = []
+	for b in [x, y, z] {
+		if b != SV_NONE {
+			bits.push(b)
+		}
+	}
+	if bits.len() == 0 {
+		return (SV_NONE, SV_NONE)
+	}
+	if bits.len() == 1 {
+		return (bits[0], SV_NONE)
+	}
+	if bits.len() == 2 {
+		let s = sv_circuit_gate(c, 1, bits[0], bits[1])
+		let carry = sv_circuit_gate(c, 0, bits[0], bits[1])
+		return (s, carry)
+	}
+	let t = sv_circuit_gate(c, 1, bits[0], bits[1])
+	let s = sv_circuit_gate(c, 1, t, bits[2])
+	let g = sv_circuit_gate(c, 0, bits[0], bits[1])
+	let p = sv_circuit_gate(c, 0, t, bits[2])
+	let carry = sv_circuit_gate(c, 2, g, p)
+	return (s, carry)
+}
+
+/// The clauses of gate `g`, in the order `sv_alg_gate_steps` reads them.
+fn sv_gate_clauses(g: ref SvGate) -> Vec[Vec[u32]] sync {
+	let o = g.out * 2
+	let na = g.a ^ 1
+	let nb = g.b ^ 1
+	if g.kind == 0 {
+		return [[o + 1, g.a], [o + 1, g.b], [o, na, nb]]
+	}
+	if g.kind == 1 {
+		return [[o + 1, g.a, g.b], [o + 1, na, nb], [o, na, g.b], [o, g.a, nb]]
+	}
+	return [[o, na], [o, nb], [o + 1, g.a, g.b]]
+}
+
+/// The literal `l`'s value as a polynomial: its atom, or 1 minus it.
+fn sv_lit_poly(l: u32) -> SvPoly sync {
+	let a = sv_poly_atom(l / 2)
+	if l % 2 == 0 {
+		return a
+	}
+	return sv_poly_add(sv_poly_constant(bigint::BigInt::of(1)), bigint::BigInt::of(-1), a)
+}
+
+/// The tail of gate `g`'s polynomial: what its output equals.
+fn sv_gate_tail(g: ref SvGate) -> SvPoly sync {
+	let a = sv_lit_poly(g.a)
+	let b = sv_lit_poly(g.b)
+	let ab = sv_poly_mul(a, b)
+	let sum = sv_poly_add(a, bigint::BigInt::of(1), b)
+	if g.kind == 0 {
+		return ab
+	}
+	if g.kind == 1 {
+		return sv_poly_add(sum, bigint::BigInt::of(-2), ab)
+	}
+	return sv_poly_add(sum, bigint::BigInt::of(-1), ab)
+}
+
+/// The steps that turn gate `g`'s clauses, entries `first` on, into its
+/// polynomial `g - tail`, the steps' first entry `next`; the polynomial's
+/// entry is `next + 4`. AND: `c₁ + a·c₂ - c₃`; XOR: `c₁ + c₂ - c₃ - c₄`;
+/// OR: `c₃ - c₁ - c₂ + b·c₁`.
+fn sv_alg_gate_steps(mut steps: Vec[SvStep], g: ref SvGate, first: u32, next: u32) sync {
+	let one = bigint::BigInt::of(1)
+	let minus = bigint::BigInt::of(-1)
+	if g.kind == 1 {
+		let mut k: u32 = 0
+		while k < 4 {
+			steps.push(SvStep::PolyClause(first + k))
+			k += 1
+		}
+		steps.push(
+			SvStep::PolySum(
+				[next, next + 1, next + 2, next + 3],
+				[one.clone(), one, minus.clone(), minus],
+			),
+		)
+		return
+	}
+	let mut k: u32 = 0
+	while k < 3 {
+		steps.push(SvStep::PolyClause(first + k))
+		k += 1
+	}
+	if g.kind == 0 {
+		steps.push(SvStep::PolyMul(next + 1, sv_lit_poly(g.a)))
+		steps.push(SvStep::PolySum([next, next + 3, next + 2], [one.clone(), one, minus]))
+		return
+	}
+	steps.push(SvStep::PolyMul(next, sv_lit_poly(g.b)))
+	steps.push(
+		SvStep::PolySum(
+			[next + 2, next, next + 1, next + 3],
+			[one.clone(), minus.clone(), minus, one],
+		),
+	)
+}
+
+/// `Σ 2^i·outsᵢ - (Σ 2^i·xsᵢ)·(Σ 2^i·ysᵢ)`, the multiplier's specification.
+fn sv_alg_spec(outs: ref Vec[u32], xs: ref Vec[u32], ys: ref Vec[u32]) -> SvPoly sync {
+	return sv_poly_add(
+		sv_alg_word(outs),
+		bigint::BigInt::of(-1),
+		sv_poly_mul(sv_alg_word(xs), sv_alg_word(ys)),
+	)
+}
+
+/// `Σ 2^i·lᵢ` over the literals `ls`.
+fn sv_alg_word(ls: ref Vec[u32]) -> SvPoly sync {
+	let mut out = sv_poly_zero()
+	let mut power = bigint::BigInt::of(1)
+	for l in ls {
+		out = sv_poly_add(out, power, sv_lit_poly(l))
+		power = power.add(power)
+	}
+	return out
+}
+
+/// `spec` reduced by the gates of `c`, the last first: the remainder and,
+/// per gate used, its index and cofactor. A gate's atom is above every atom
+/// it reads, so when gate `g` is next, the monomials that hold `g` are those
+/// whose highest atom is `g`: kept in a bucket per highest atom, each gate
+/// takes only its own.
+fn sv_alg_reduce(c: ref SvCircuit, spec: SvPoly) -> (SvPoly, Vec[(i64, SvPoly)]) sync {
+	let mut monos: Vec[Vec[Vec[u32]]] = []
+	let mut coefs: Vec[Vec[bigint::BigInt]] = []
+	let mut a: u32 = 0
+	while a <= c.atoms {
+		monos.push([])
+		coefs.push([])
+		a += 1
+	}
+	sv_alg_spread(monos, coefs, spec)
+	let mut used: Vec[(i64, SvPoly)] = []
+	let mut i = c.gates.len()
+	while i > 0 {
+		i -= 1
+		let g = c.gates[i]
+		let at = (g.out + 1) as i64
+		if monos[at].len() == 0 {
+			continue
+		}
+		let mut rests: Vec[Vec[u32]] = []
+		for m in monos[at] {
+			let mut rest: Vec[u32] = []
+			let mut k = 0
+			while k + 1 < m.len() {
+				rest.push(m[k])
+				k += 1
+			}
+			rests.push(rest)
+		}
+		let q = sv_poly_of(rests, coefs[at])
+		monos[at] = []
+		coefs[at] = []
+		if q.monos.len() == 0 {
+			continue
+		}
+		sv_alg_spread(monos, coefs, sv_poly_mul(q, sv_gate_tail(g)))
+		used.push((i, q))
+	}
+	let mut all: Vec[Vec[u32]] = []
+	let mut ks: Vec[bigint::BigInt] = []
+	let mut b = 0
+	while b < monos.len() {
+		let mut k = 0
+		while k < monos[b].len() {
+			all.push(monos[b][k].clone())
+			ks.push(coefs[b][k].clone())
+			k += 1
+		}
+		b += 1
+	}
+	return (sv_poly_of(all, ks), used)
+}
+
+/// `p`'s monomials added to the buckets: the constant in bucket 0, each
+/// other in the one past its highest atom.
+fn sv_alg_spread(
+	mut monos: Vec[Vec[Vec[u32]]],
+	mut coefs: Vec[Vec[bigint::BigInt]],
+	p: SvPoly,
+) sync {
+	let mut i = 0
+	while i < p.monos.len() {
+		let m = p.monos[i]
+		let at = if m.len() == 0 { 0 } else { (m[m.len() - 1] + 1) as i64 }
+		monos[at].push(m.clone())
+		coefs[at].push(p.coefs[i].clone())
+		i += 1
+	}
+}
+
+/// **The miter of `left` and `right`** (output literals of `c`, as many
+/// each, each a gate's output), both meant to be the product of `xs` and
+/// `ys`: proved equal, refuted with a model, or `unknown`.
+pub fn sv_alg_miter(
+	circuit: ref SvCircuit,
+	xs: ref Vec[u32],
+	ys: ref Vec[u32],
+	left: ref Vec[u32],
+	right: ref Vec[u32],
+) -> SvAlgAnswer sync {
+	let mut c = circuit.clone()
+	let own = c.gates.len()
+	let mut diffs: Vec[u32] = []
+	let mut i = 0
+	while i < left.len() {
+		diffs.push(sv_circuit_gate(c, 1, left[i], right[i]))
+		i += 1
+	}
+	let mut clauses: Vec[Vec[u32]] = []
+	let mut first: Vec[u32] = []
+	for g in c.gates {
+		first.push(clauses.len() as u32)
+		for clause in sv_gate_clauses(g) {
+			clauses.push(clause)
+		}
+	}
+	let miter = clauses.len() as u32
+	clauses.push(diffs.clone())
+	let dimacs = sv_alg_dimacs(c.atoms, clauses)
+	let (rest_left, used_left) = sv_alg_reduce(c, sv_alg_spec(left, xs, ys))
+	let (rest_right, used_right) = sv_alg_reduce(c, sv_alg_spec(right, xs, ys))
+	for rest in [rest_left, rest_right] {
+		if rest.monos.len() != 0 {
+			return sv_alg_refute(c, rest, diffs, clauses, dimacs)
+		}
+	}
+	let mut steps: Vec[SvStep] = []
+	let mut k: u32 = 0
+	while k < clauses.len() as u32 {
+		steps.push(SvStep::Input(k))
+		k += 1
+	}
+	let mut entry: Vec[i64] = []
+	for _ in c.gates {
+		entry.push(-1)
+	}
+	let mut ids: Vec[u32] = []
+	let mut ks: Vec[bigint::BigInt] = []
+	for (side, used) in [(1, used_left), (-1, used_right)] {
+		for (gi, q) in used {
+			if gi >= own {
+				return sv_alg_unknown(dimacs, "a cofactor of a miter gate")
+			}
+			if entry[gi] < 0 {
+				let next = steps.len() as u32
+				sv_alg_gate_steps(steps, c.gates[gi], first[gi], next)
+				entry[gi] = (next + 4) as i64
+			}
+			steps.push(SvStep::PolyMul(entry[gi] as u32, q.clone()))
+			ids.push(steps.len() as u32 - 1)
+			ks.push(bigint::BigInt::of(side))
+		}
+	}
+	steps.push(SvStep::PolySum(ids, ks))
+	let mut diff = steps.len() as u32 - 1
+	let mut units: Vec[u32] = []
+	let mut power = bigint::BigInt::of(1)
+	i = 0
+	while i < left.len() {
+		let (l, r, d) = (left[i], right[i], diffs[i] / 2)
+		let base = steps.len() as u32
+		steps.push(SvStep::PolyLemma([l, r ^ 1], diff))
+		steps.push(SvStep::PolyLemma([l ^ 1, r], diff))
+		steps.push(SvStep::PolyClause(base + 1))
+		steps.push(SvStep::PolyClause(base))
+		steps.push(SvStep::PolySum(
+			[diff, base + 2, base + 3],
+			[bigint::BigInt::of(1), power.neg(), power.clone()],
+		))
+		diff = base + 4
+		power = power.add(power)
+		let gate = first[own + i]
+		steps.push(SvStep::Learn([d * 2 + 1, l], [gate, base]))
+		steps.push(SvStep::Learn([d * 2 + 1], [base + 5, gate + 1, base + 1]))
+		units.push(base + 6)
+		i += 1
+	}
+	units.push(miter)
+	steps.push(SvStep::Learn([], units))
+	return SvAlgAnswer {
+		verdict: "unsat",
+		dimacs: dimacs,
+		log: sv_log_text(steps),
+		model: [],
+		why: "",
+	}
+}
+
+/// An `unknown` answer for `dimacs`, and why.
+fn sv_alg_unknown(dimacs: String, why: String) -> SvAlgAnswer sync {
+	return SvAlgAnswer { verdict: "unknown", dimacs: dimacs, log: "", model: [], why: why }
+}
+
+/// The counterexample a non-zero remainder `rest` gives: its least monomial
+/// true, every other input false, the gates evaluated; `sat` where the
+/// miter's clauses all hold on it.
+fn sv_alg_refute(
+	c: ref SvCircuit,
+	rest: ref SvPoly,
+	diffs: ref Vec[u32],
+	clauses: ref Vec[Vec[u32]],
+	dimacs: String,
+) -> SvAlgAnswer sync {
+	let mut model: Vec[bool] = []
+	let mut a: u32 = 0
+	while a < c.atoms {
+		model.push(false)
+		a += 1
+	}
+	for atom in rest.monos[0] {
+		model[atom] = true
+	}
+	for g in c.gates {
+		let x = model[g.a / 2] != (g.a % 2 == 1)
+		let y = model[g.b / 2] != (g.b % 2 == 1)
+		model[g.out] = if g.kind == 0 { x && y } else if g.kind == 1 { x != y } else { x || y }
+	}
+	if !sv_alg_holds(clauses, model) {
+		return sv_alg_unknown(dimacs, "the remainder's input makes both circuits agree")
+	}
+	return SvAlgAnswer { verdict: "sat", dimacs: dimacs, log: "", model: model, why: "" }
+}
+
+/// Whether every clause of `clauses` holds on `model`.
+fn sv_alg_holds(clauses: ref Vec[Vec[u32]], model: ref Vec[bool]) -> bool sync {
+	for clause in clauses {
+		let mut ok = false
+		for l in clause {
+			if (l / 2) as i64 >= model.len() {
+				return false
+			}
+			if model[l / 2] != (l % 2 == 1) {
+				ok = true
+				break
+			}
+		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether `model` holds every clause of the DIMACS query `dimacs`.
+pub fn sv_alg_model_holds(dimacs: String, model: ref Vec[bool]) -> bool sync {
+	return match sv_dimacs_read(dimacs) {
+		SvDimacsRead::Query(q) => q.clauses.len() > 0 && sv_alg_holds(q.clauses, model),
+		SvDimacsRead::Failed(_) => false,
+	}
+}
+
+/// The DIMACS text of `clauses` over `atoms` atoms.
+fn sv_alg_dimacs(atoms: u32, clauses: ref Vec[Vec[u32]]) -> String sync {
+	let mut lines: Vec[String] = [f"p cnf {atoms} {clauses.len()}"]
+	for clause in clauses {
+		let mut words: Vec[String] = []
+		for l in clause {
+			let v = (l / 2 + 1) as i64
+			words.push(if l % 2 == 1 { f"{-v}" } else { f"{v}" })
+		}
+		words.push("0")
+		lines.push(words.join(" "))
+	}
+	return lines.join("\n") + "\n"
+}

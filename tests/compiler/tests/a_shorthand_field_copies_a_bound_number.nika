@@ -1,0 +1,28 @@
+// A match arm that binds only numbers out of a `mut` parameter and builds
+// the value again with shorthand fields (`E::A { v, f, id }`, Part I 4.1)
+// copies the numbers out first, as `v: v` does (#4024: NK1343 before).
+
+enum Mark {
+	Point { at: i64, kept: bool, id: i64 },
+	Named { name: String, id: i64 },
+}
+
+fn renumber(mut mark: Mark, id: i64) {
+	match mark {
+		Mark::Point { at, kept, .. } => mark = Mark::Point { at, kept, id },
+		Mark::Named { name, .. } => mark = Mark::Named { name, id },
+	}
+}
+
+fn main() throws {
+	let mut point = Mark::Point { at: 3, kept: true, id: 1 }
+	let mut named = Mark::Named { name: "n", id: 2 }
+	renumber(point, 9)
+	renumber(named, 8)
+	for mark in [point, named] {
+		match mark {
+			Mark::Point { at, kept, id } => println(f"point {at} {kept} {id}"),
+			Mark::Named { name, id } => println(f"named {name} {id}"),
+		}
+	}
+}

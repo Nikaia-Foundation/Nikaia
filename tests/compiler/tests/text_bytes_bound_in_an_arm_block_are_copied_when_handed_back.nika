@@ -1,0 +1,24 @@
+// Text bytes bound by a `let` in an arm block and handed back owned are
+// copied (ADR-320 D11, #3984)
+
+fn by_if(key: String, c: bool) -> Bytes? sync {
+	return if c {
+		let b = key.bytes
+		b
+	} else { null }
+}
+
+fn by_kind[K](key: ref K) -> Bytes? sync {
+	return match K::kind {
+		Text => {
+			let b = key.bytes
+			b
+		},
+		else => null,
+	}
+}
+
+fn main() throws {
+	println(f"{by_if("abc", true)?.len() ?? -1} {by_if("x", false)?.len() ?? -1}")
+	println(f"{by_kind("abcd")?.len() ?? -1} {by_kind(5)?.len() ?? -1}")
+}

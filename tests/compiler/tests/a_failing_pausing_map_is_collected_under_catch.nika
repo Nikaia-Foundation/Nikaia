@@ -1,0 +1,22 @@
+// Known defect: collect() catch after a map whose pausing lambda throws fails in rustc (NK1343), and map(sf) is not seen as failing (NK1134) (#2985)
+use std::time
+
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn sf(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3]
+	let ys = xs.iter().map(fn(x) { sf(x) }).collect() catch { [] }
+	println(f"{ys.len()}")
+}

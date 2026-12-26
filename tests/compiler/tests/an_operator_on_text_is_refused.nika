@@ -1,0 +1,4 @@
+fn main() throws {
+    let a = "a" - 1
+    println(f"{a}")
+}

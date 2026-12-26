@@ -1,0 +1,85 @@
+// An impl of a generic described Rust trait with the impl's own parameters
+// (ADR-rust-traits-v1 D3, D4, #4109): `impl[I] shapes::Parse[I] for Lexer`
+// is written `impl<I> ::shapes::Parse<I> for Lexer`, so the Rust trait's
+// method runs on the Nikaia type through any `I`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring `lib`, and a program beside it that
+/// depends on it.
+fn project(tmp: ref fs::Root, lib: String) throws {
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		lib,
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+/// `nikaia COMMAND src/main.nika` on `main`, in the program's directory.
+fn ran(tmp: ref fs::Root, command: String, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(
+		toolchain(),
+		[command, "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(tmp, "pub trait Parse<I> {\n    fn parse(&self, input: &I) -> i64;\n}\n")
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Parse\"]\nparams = [\"I\"]\n\n[fn.\"shapes::Parse::parse\"]\npub = true\nsync = true\nsignature = \"(ref self, input: I) -> i64\"\nrust = \"fn parse(&self, input: &I) -> i64\"\n",
+	)
+	ran(
+		tmp,
+		"run",
+		"generic",
+		"use shapes\n\nstruct Lexer {\n\tbase: i64,\n}\n\nimpl[I] shapes::Parse[I] for Lexer {\n\tfn parse(ref self, _input: I) -> i64 {\n\t\treturn self.base\n\t}\n}\n\nfn main() throws {\n\tlet lexer = Lexer { base: 7 }\n\tprintln(lexer.parse(\"text\"))\n\tprintln(lexer.parse(3))\n}\n",
+	)
+}

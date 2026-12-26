@@ -1,0 +1,47 @@
+// `==` and `!=` between texts, `bool`s, enums without data and their fields
+// are read as value names (ADR-prover-opaque-values-v1 D1, D2, #4343): two
+// different literals are two different constants, so what one equality says
+// rules the other literal out. `<` on a text is not read: its claim keeps
+// its message.
+
+struct R {
+	pub why: String,
+}
+
+enum Kind {
+	A,
+	B,
+}
+
+pub fn text(s: String) {
+	assert(s == "")
+	assert(s != "x")
+}
+
+pub fn field(r: ref R) {
+	assert(r.why == "")
+	assert(!(r.why != ""))
+}
+
+pub fn ordered(s: String) {
+	assert(s < "x")
+}
+
+pub fn kind(k: Kind) {
+	assert(k == Kind::A)
+	assert(k != Kind::B)
+}
+
+pub fn flag(b: bool) {
+	assert(b == true)
+	assert(b != false)
+}
+
+pub fn same(s: String, t: String) {
+	assert(s == t)
+	assert(t == s)
+}
+
+fn main() throws {
+	println("ok")
+}

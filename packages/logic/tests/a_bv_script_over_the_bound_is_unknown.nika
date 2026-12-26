@@ -1,0 +1,16 @@
+// The size bound of ADR-solver-bv-v1 D7: the bits a script declares and its
+// bit-vector operations build count against a bound of 1 000 000; past it
+// the answer is `unknown (overflow)`, never a guess, and the reader stops
+// before it builds what passes the bound.
+use logic
+
+fn main() throws {
+	let wide = "(set-logic QF_BV)\n(declare-const x (_ BitVec 1000001))\n(check-sat)\n"
+	println(f"one constant of 1 000 001 bits: {logic::sv_line_stats(wide, "new", false)}")
+	let two = "(set-logic QF_BV)\n(declare-const x (_ BitVec 400000))\n(declare-const y (_ BitVec 400000))\n(assert (= x y))\n(check-sat)\n"
+	println(f"two of 400 000 bits and their equality: {logic::sv_line_stats(two, "new", false)}")
+	let huge = "(set-logic QF_BV)\n(assert (= (_ bv1 99999999999999999999) (_ bv1 99999999999999999999)))\n(check-sat)\n"
+	println(f"a literal wider than i64: {logic::sv_line_stats(huge, "new", false)}")
+	let small = "(set-logic QF_BV)\n(set-info :status sat)\n(declare-const x (_ BitVec 8))\n(assert (distinct x #x00))\n(check-sat)\n"
+	println(f"eight bits: {logic::sv_line_stats(small, "new", false)}")
+}

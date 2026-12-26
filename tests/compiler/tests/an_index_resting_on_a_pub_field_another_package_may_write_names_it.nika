@@ -1,0 +1,35 @@
+// #4009, ADR-prover-found-facts-v1 D3: in a library, a `pub` field of a
+// `pub` type is no rule candidate, since another package may write it; the
+// `--bounds` report of an index a rule over it would prove names the field
+// (before: the reason of an unbounded parameter, D14).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"shelf\"\nversion = \"0.1.0\"\n")
+    fs::write("src/shelf.nika", tmp, "pub struct Shelf {\n\tpub names: Vec[String],\n\tpub counts: Vec[i64],\n}\n\nimpl Shelf {\n\tpub fn add(mut self, name: String) sync {\n\t\tself.names.push(name)\n\t\tself.counts.push(0)\n\t}\n\n\tpub fn count_of(self, at: i64) -> i64 sync {\n\t\tif at < 0 || at >= self.names.len() {\n\t\t\treturn 0\n\t\t}\n\t\treturn self.counts[at]\n\t}\n}\n")
+    let out = process::command(nikaia, ["check", "--bounds", "src/shelf.nika"]).dir(tmp.path().to_text()).run()
+    let lines: Vec[String] = out.stdout.split("\n").collect()
+    let mut found = false
+    for line in lines {
+        if line.contains("self.counts[at]") {
+            found = true
+            println(f"names Shelf.counts: {line.contains("`Shelf.counts`")}")
+            println(f"names D3: {line.contains("D3")}")
+        }
+    }
+    if !found {
+        println(out.stdout)
+        println(out.stderr)
+    }
+}

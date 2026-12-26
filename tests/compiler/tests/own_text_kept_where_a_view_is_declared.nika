@@ -1,0 +1,19 @@
+// Text built in the function, pushed into a list whose items are declared
+// views, is refused with an NK code, as a `let` declared so is (NK1103),
+// not handed to rustc (NK1343, #2990). A view and a literal still fit.
+
+fn main() throws {
+	let mut v: Vec[ref String] = []
+	let mut n = String()
+	n.push_str("x")
+	v.push(n)
+	v.push("y")
+	let mut w = String()
+	w.push_str(" w ")
+	v.push(w.trim())
+	let mut t: Vec[(u32, ref String)] = []
+	let mut m = String()
+	m.push_str("z")
+	t.push((1, m))
+	println(v.len() + t.len())
+}

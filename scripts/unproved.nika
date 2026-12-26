@@ -1,0 +1,327 @@
+// The unproved checks of `std` and the toolchain, held by a ratchet (#4102,
+// ADR-prover-refusals-v1 D5).
+//
+//     nikaia run scripts/unproved.nika -- --check   [--package DIR]...
+//     nikaia run scripts/unproved.nika -- --refresh [--package DIR]...
+//
+// `std` and the toolchain are lowered at `unproved-checks = "allow"`
+// (ADR-prover-refusals-v1 D5, ADR-prover-checks-v2 D12), so `lower-std` pays
+// for no second walk and names none of them. This check, apart from
+// `lower-std`, walks each package once with `nikaia check FILE
+// --unproved-checks=error` (a check of one of its files checks the whole
+// package) and counts what that refuses, by kind: `index` (`NK1313`, not
+// proved in bounds), `overflow` (`NK1313`, not proved inside its type or
+// above its type's least value), `division` (`NK1313`, not proved to divide
+// by a value other than zero) and `pub-field` (`NK1316`, an index whose
+// proof would rest on a `pub` field another package may write, each site
+// listed). The packages are the three `within = "std"` ones,
+// `crates/nikaia-std/src` (std's modules), `crates/nikaia-std/src/runtime`
+// and `crates/nikaia-compiler/src`, or each `--package DIR` given. Each
+// package's counts are kept in its ledger `DIR/nikaia.unproved`, beside its
+// `nikaia.proofs`: the counts, the `NK1316` sites, and each file's counts.
+//
+// `--check` prints `DIR: <counts>: current` (or `: fell, --refresh writes
+// it lower`) and exits 0; a count above the ledger's prints `DIR: grew` with
+// each grown count and the files whose counts grew, and exits 1, as does a
+// package without a ledger or a refusal that is no unproved check (the
+// package does not check). `--refresh` writes each ledger: a count that fell
+// is written lower, the sites and the files as they are now; a count that
+// grew is kept at the ledger's and named (exit 1): the ratchet is never
+// raised, the new check is guarded where its value arrives, as the refusal's
+// help writes. A package without a ledger gets one with today's counts.
+// When a package's counts are all 0, it can be lowered at `error`
+// (ADR-prover-refusals-v1 D5, *the goal*). The compiler is the `nikaia` that
+// runs this script (`env::current_exe`, ADR-program-path-1 D3).
+
+use std::cli
+use std::env
+use std::fs
+use std::path
+use std::process
+use std::text
+
+fn unproved_kinds() -> Vec[String] {
+	return ["index", "overflow", "division", "pub-field"]
+}
+
+fn unproved_ledger_name() -> String {
+	return "nikaia.unproved"
+}
+
+// One file's (or a package's) counts, in the order of `unproved_kinds`.
+struct Tally {
+	path: String,
+	counts: Vec[i64],
+}
+
+// What one check of a package refused.
+struct Census {
+	total: Vec[i64],
+	files: Vec[Tally],
+	sites: Vec[String],
+	// The first refusal that is no unproved check, with its place and notes,
+	// "" where none: the notes are where the compiler says why (`NK1127`).
+	other: String,
+}
+
+fn unproved_zero() -> Vec[i64] {
+	return [0, 0, 0, 0]
+}
+
+// The kind of a refusal's message, as `unproved_kinds` names it; -1 for a
+// refusal that is no unproved check.
+fn unproved_kind(code: String, message: String) -> i64 {
+	if code == "NK1316" { return 3 }
+	if code != "NK1313" { return -1 }
+	if message.contains("is not proved in bounds,") { return 0 }
+	if message.contains("is not proved to divide by a value other than zero,") { return 2 }
+	return 1
+}
+
+// The first `.nika` file of DIR, which `nikaia check` is given.
+fn unproved_first_file(dir: String) -> String throws {
+	let mut names: Vec[String] = []
+	for entry in fs::read_dir(".", fs::Root::Dir(dir.clone())) {
+		let path = entry.display()
+		if path.ends_with(".nika") { names.push(path) }
+	}
+	names.sort()
+	if names.len() == 0 { return "" }
+	let parts: Vec[String] = names[0].split("/").collect()
+	return parts[parts.len() - 1].clone()
+}
+
+// Counts the refusals of `nikaia check` in OUT.
+fn unproved_census(out: String) -> Census throws {
+	let mut census = Census { total: unproved_zero(), files: [], sites: [], other: "" }
+	let mut kind: i64 = -2
+	let mut message: String = ""
+	let mut telling = false
+	for line in out.lines() {
+		if line.starts_with("error") || line.starts_with("warning") { telling = false }
+		if telling { census.other = f"{census.other}\n  {line}" }
+		if line.starts_with("error[") {
+			let (head, said) = line.split_once("]: ") ?? (line, "")
+			let code = head.strip_prefix("error[") ?? ""
+			kind = unproved_kind(code, said)
+			message = said.clone()
+			if kind == -1 && census.other == "" {
+				census.other = line.clone()
+				telling = true
+			}
+			continue
+		}
+		if kind < 0 { continue }
+		let t = line.trim()
+		if !t.starts_with("--> ") { continue }
+		let at = t.strip_prefix("--> ") ?? ""
+		// `PATH:LINE:COLUMN`: the file is what comes before the line.
+		let (place, _) = at.rsplit_once(":") ?? (at, "")
+		let (named, _) = place.rsplit_once(":") ?? (place, "")
+		let file = named.strip_prefix("./") ?? named
+		census.total[kind] += 1
+		let last = census.files.len() - 1
+		if last >= 0 && census.files[last].path == file {
+			census.files[last].counts[kind] += 1
+		} else {
+			let mut found = false
+			for k in 0..<census.files.len() {
+				if census.files[k].path == file {
+					census.files[k].counts[kind] += 1
+					found = true
+					break
+				}
+			}
+			if !found {
+				let mut counts = unproved_zero()
+				counts[kind] += 1
+				census.files.push(Tally { path: file.clone(), counts: counts })
+			}
+		}
+		if kind == 3 {
+			let (what, _) = message.split_once(" would be proved") ?? (message.clone(), "")
+			let (_, fields) = message.split_once(" by a rule over ") ?? ("", "")
+			let (over, _) = fields.split_once(", but another package") ?? (fields, "")
+			census.sites.push(f"{place} {what} over {over}")
+		}
+		kind = -2
+	}
+	census.files.sort_by(fn(a, b) { a.path.compare(b.path) })
+	return census
+}
+
+// `index 1017, overflow 1004, division 5, pub-field 0`.
+fn unproved_shown(counts: ref Vec[i64]) -> String {
+	let mut parts: Vec[String] = []
+	let kinds = unproved_kinds()
+	for k in 0..<kinds.len() { parts.push(f"{kinds[k]} {counts[k]}") }
+	return parts.join(", ")
+}
+
+// The ledger's text of COUNTS, SITES and FILES.
+fn unproved_ledger_text(counts: ref Vec[i64], census: ref Census) -> String {
+	let mut out = "# The unproved checks of this package at `unproved-checks = \"error\"`, held by a\n"
+	out.push_str("# ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,\n")
+	out.push_str("# `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).\n")
+	out.push_str("# Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.\n")
+	let kinds = unproved_kinds()
+	for k in 0..<kinds.len() { out.push_str(f"{kinds[k]} {counts[k]}\n") }
+	for site in census.sites { out.push_str(f"site {site}\n") }
+	for file in census.files {
+		out.push_str(f"file {file.path} {file.counts[0]} {file.counts[1]} {file.counts[2]} {file.counts[3]}\n")
+	}
+	return out
+}
+
+// The ledger's counts (totals first, each file's after), from TEXT.
+fn unproved_ledger_read(text: String) -> Census {
+	let mut census = Census { total: unproved_zero(), files: [], sites: [], other: "" }
+	let kinds = unproved_kinds()
+	for line in text.lines() {
+		let words: Vec[String] = line.split(" ").collect()
+		if words.len() == 2 {
+			for k in 0..<kinds.len() {
+				if words[0] == kinds[k] { census.total[k] = text::parse_i64(words[1]) ?? 0 }
+			}
+		} else if words.len() == 6 && words[0] == "file" {
+			let mut counts = unproved_zero()
+			for k in 0..<4 { counts[k] = text::parse_i64(words[k + 2]) ?? 0 }
+			census.files.push(Tally { path: words[1].clone(), counts: counts })
+		}
+	}
+	return census
+}
+
+// The files of NOW whose count of some kind is above the ledger's, as
+// `PATH index 3 (ledger 2)`.
+fn unproved_grown_files(now: ref Census, kept: ref Census) -> Vec[String] {
+	let kinds = unproved_kinds()
+	let mut grown: Vec[String] = []
+	for file in now.files {
+		let mut before = unproved_zero()
+		for old in kept.files {
+			if old.path == file.path { before = old.counts.clone() }
+		}
+		let mut said: Vec[String] = []
+		for k in 0..<kinds.len() {
+			if file.counts[k] > before[k] {
+				said.push(f"{kinds[k]} {file.counts[k]} (ledger {before[k]})")
+			}
+		}
+		if said.len() > 0 { grown.push(f"{file.path} {said.join(", ")}") }
+	}
+	return grown
+}
+
+// Checks DIR's package at `error` with EXE: its census, or null with the
+// reason printed.
+fn unproved_walk(exe: String, dir: String) -> Census? throws {
+	let file = unproved_first_file(dir)
+	if file == "" {
+		println(f"{dir}: no .nika file")
+		return null
+	}
+	if !process::is_operand(file) {
+		println(f"{dir}: {file} reads as an option")
+		return null
+	}
+	let out = process::command(exe, ["check", file, "--unproved-checks=error"]).dir(dir).run()
+	let census = unproved_census(f"{out.stdout}\n{out.stderr}")
+	if census.other != "" {
+		println(f"{dir}: does not check: {census.other.trim_end()}")
+		return null
+	}
+	// A check that failed without a refusal (it could not start, or broke).
+	if !out.ok && census.total[0] + census.total[1] + census.total[2] + census.total[3] == 0 {
+		println(f"{dir}: nikaia check failed: {out.stderr.trim()}")
+		return null
+	}
+	return census
+}
+
+// One package: `--check` or `--refresh`; false when it is red.
+fn unproved_package(exe: String, dir: String, refresh: bool) -> bool throws {
+	let census = unproved_walk(exe, dir) ?? return false
+	let ledger = f"{dir}/{unproved_ledger_name()}"
+	let root = fs::Root::Dir(dir.clone())
+	let has = fs::exists(unproved_ledger_name(), root)
+	let kept = if has {
+		unproved_ledger_read(fs::read_to_string(unproved_ledger_name(), root))
+	} else {
+		census.clone()
+	}
+	if !has && !refresh {
+		println(f"{dir}: no ledger {unproved_ledger_name()}: --refresh writes it")
+		return false
+	}
+	let kinds = unproved_kinds()
+	let mut grew: Vec[String] = []
+	let mut fell = false
+	let mut written = unproved_zero()
+	for k in 0..<kinds.len() {
+		written[k] = census.total[k]
+		if census.total[k] > kept.total[k] {
+			grew.push(f"{kinds[k]} {census.total[k]} (ledger {kept.total[k]})")
+			written[k] = kept.total[k]
+		}
+		if census.total[k] < kept.total[k] { fell = true }
+	}
+	let shown = unproved_shown(census.total)
+	if grew.len() > 0 {
+		println(f"{dir}: grew: {grew.join(", ")}")
+		for file in unproved_grown_files(census, kept) { println(f"  {file}") }
+		println(f"  each is listed by `nikaia check {dir}/{unproved_first_file(dir)} --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes")
+	} else if fell && !refresh {
+		println(f"{dir}: {shown}: fell, --refresh writes it lower")
+	} else {
+		println(f"{dir}: {shown}: current")
+	}
+	if refresh {
+		let text = unproved_ledger_text(written, census)
+		let before = if has { fs::read_to_string(unproved_ledger_name(), root) } else { "" }
+		if text != before {
+			fs::write(unproved_ledger_name(), root, text)
+			println(f"refreshed {ledger}")
+		}
+	}
+	return grew.len() == 0
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mut mode: String = ""
+	let mut dirs: Vec[String] = []
+	let mut i = 1
+	while i < args.len() {
+		if args[i] == "--package" && i + 1 < args.len() {
+			dirs.push(args[i + 1].clone())
+			i += 1
+		} else {
+			mode = args[i].clone()
+		}
+		i += 1
+	}
+	if mode != "--check" && mode != "--refresh" {
+		println("usage: nikaia run scripts/unproved.nika -- --check|--refresh [--package DIR]...")
+		process::exit(2)
+	}
+	if dirs.len() == 0 {
+		dirs = [
+			"crates/nikaia-std/src",
+			"crates/nikaia-std/src/runtime",
+			"crates/nikaia-compiler/src",
+		]
+	}
+	// Each DIR lies below the working directory (ADR-raw-sinks-1 D14, D18).
+	let exe = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let mut green = true
+	for dir in dirs {
+		if !path::is_below(dir) {
+			println(f"refused: --package {dir} lies not below the working directory")
+			process::exit(2)
+		}
+		if !unproved_package(exe, dir, mode == "--refresh") { green = false }
+	}
+	if !green { process::exit(1) }
+}

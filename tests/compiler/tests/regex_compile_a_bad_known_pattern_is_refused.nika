@@ -1,0 +1,8 @@
+// A pattern the build knows that does not compile stops the build (ADR-regex-v2
+// D4): `NK1244`, with the engine's own message.
+use std::regex
+
+fn main() throws {
+	let re = regex::compile("(")
+	println(f"{re.is_match("(")}")
+}

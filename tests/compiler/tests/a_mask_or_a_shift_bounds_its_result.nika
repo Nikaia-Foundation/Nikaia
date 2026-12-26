@@ -1,0 +1,41 @@
+// A mask bounds its result (#3105): `x & c` with a constant `c >= 0` lies in
+// `0..=c`, signed or not, and `x >> k` rounds `x / 2^k` down, so an unsigned
+// `x` shifted lies in `0..=x`. The precondition prover reads both as names of
+// their own inside a value, straight on and in a loop's step.
+
+fn at(out: Vec[u8], w: i64) -> u8 {
+    assert(0 <= w && w < out.len())
+    return out[w]
+}
+
+fn above_zero(n: i64) -> i64 {
+    assert(n >= 1)
+    return n
+}
+
+fn walk(codes: Vec[u64], out: Vec[u8]) -> i64 {
+    let mut w = 0
+    let mut sum = 0
+    for p in codes {
+        let len = ((p & 2047) + 1) as i64
+        w += len
+        if w < out.len() {
+            sum += at(out, w) as i64
+        }
+    }
+    return sum
+}
+
+fn main() throws {
+    let p: u64 = 77
+    let len = ((p & 2047) + 1) as i64
+    assert(len >= 1)
+    let zeros = (((p >> 16) & 31) + 1) as i64
+    assert(1 <= zeros && zeros <= 32)
+    let q: i64 = -5
+    println(f"{above_zero(((q & 7) + 1))}")
+    println(f"{above_zero(((p >> 3) + 1) as i64)}")
+    let codes: Vec[u64] = [3, 5, 1]
+    let out: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    println(f"{len} {zeros} {walk(codes, out)}")
+}

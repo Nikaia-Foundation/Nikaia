@@ -1,0 +1,11 @@
+// A grammar entry called on a temporary `Bytes(..)` whose result is text of
+// the input: the temporary lives as long as the text is read (#1004).
+grammar G {
+	rule WS = "" -> { }
+	entry rule w -> String = s:text(any+) eof -> { s }
+}
+
+fn main() throws {
+	let r = G::w(Bytes([97, 97])) catch { return }
+	println(r)
+}

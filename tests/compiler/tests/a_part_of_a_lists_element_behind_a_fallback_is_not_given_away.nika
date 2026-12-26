@@ -1,0 +1,22 @@
+// A part of what a list keeps is not moved out through `??` (NK1131, #4597),
+// on its left side or as its fallback, as it is not without one. It was an
+// internal compiler error (NK1343).
+struct Row {
+	cells: Vec[i64]?,
+	spare: Vec[i64],
+}
+
+fn cells(rows: ref Vec[Row]) -> Vec[i64] {
+	let none: Vec[i64] = [0]
+	return rows[0].cells ?? none
+}
+
+fn main() throws {
+	let rows = [Row { cells: [1], spare: [2] }]
+	let none: Vec[i64] = [0]
+	let mut all: Vec[Vec[i64]] = []
+	all.push(rows[0].cells ?? none)
+	let given: Vec[i64]? = null
+	all.push(given ?? rows[0].spare)
+	println(all.len() + cells(rows).len())
+}

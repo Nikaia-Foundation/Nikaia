@@ -1,0 +1,13 @@
+== quiet
+bounds in src/main.nika: 1 indexes, 1 proved; 1 operations, 1 proved - proven checks: indexes remove, operations remove
+    10  self.v[at]  proved
+    12  at += 1     proved
+exit 0
+== changing
+bounds in src/main.nika: 1 indexes, 0 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+     9  t.v[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+exit 0
+== named
+bounds in src/main.nika: 1 indexes, 1 proved; 0 operations, 0 proved - proven checks: indexes remove, operations remove
+     8  v[0]  proved
+exit 0

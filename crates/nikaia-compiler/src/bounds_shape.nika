@@ -1,0 +1,1120 @@
+// crates/nikaia-compiler/src/bounds_shape.nika
+//
+// **What the aggressive bounds and overflow walk reads off a body once,
+// before any pass** (ADR-prover-walk-v1 D1, ADR-prover-found-facts-v1 D1), moved from the compiler's `bounds`
+// (ADR-294, #125): the names bound once to a literal and their value, the
+// names that are never negative because their type is unsigned, the lists
+// whose every write the walk sees (the roots), and the names that stand for
+// a root's elements (the aliases).
+//
+// It reads the syntax tree and nothing the walk finds. Each question is asked
+// of every statement and every expression in the body and the blocks inside
+// it, lambdas included, by one walk told which by a `Look`.
+
+use std::collections
+
+/// **What a body is**, as the walk reads it.
+pub struct BodyShape {
+	/// Names bound once, to a literal, and never changed: their value.
+	pub constants: collections::BTreeMap[String, i64],
+	/// Names bound once with an unsigned type: never negative, whatever is
+	/// assigned to them, because an assignment that would make one negative
+	/// stops the program.
+	pub unsigned: collections::BTreeSet[String],
+	/// Of `unsigned`, those of a narrow type (`u8`), with the most their
+	/// type holds: a term's type is its range (ADR-prover-found-facts-v1 D9), so `b / 16`
+	/// of a byte is below 16 (#1786).
+	pub narrow: collections::BTreeMap[String, i64],
+	/// **Lists whose every write the walk sees** (ADR-prover-found-facts-v1 D1): bound once in
+	/// the body to a literal, never assigned, handed on or captured, and
+	/// changed only by a method that writes what the walk can read
+	/// (`writes_a_value`) or that only keeps or removes values.
+	pub roots: collections::BTreeSet[String],
+	/// Names bound once, not `mut`, to a list of the roots or to an element
+	/// of one: the key of its elements.
+	pub aliases: collections::BTreeMap[String, String],
+	/// Every name the body itself binds, by `let`, a loop or a pattern: a
+	/// grammar binding of that name is not what the body reads everywhere
+	/// (ADR-prover-stated-facts-v1 D1).
+	pub bound: collections::BTreeSet[String],
+	/// Of `bound`, the names bound more than once.
+	pub twice: collections::BTreeSet[String],
+	/// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
+	/// `.name`, the key of its values whichever value holds it.
+	pub fields: collections::BTreeSet[String],
+	/// **The free functions it asked whether they return a list**
+	/// (`Around.returning`, `returning_call`), each with the answer it got:
+	/// a walk's roots depend on these alone of `returning` (#3351).
+	pub returning: collections::BTreeMap[String, bool],
+	/// **How each name is bound** (#4014): `parameter`, `loop counter`,
+	/// `pattern binding`, `call's result` (a `let` of a call) or `other`,
+	/// by the first binding; what `--bounds-trace all`'s census calls a
+	/// name no fact speaks of.
+	pub kinds: collections::BTreeMap[String, String],
+	/// **The first candidate bound of a local `Array`'s values**
+	/// (ADR-prover-found-facts-v1 D1, #4342), by the root: the least and
+	/// the most of the constants its literal holds, or of the `Array` a
+	/// `let mut` copies. The walk's first pass assumes it, so a write that
+	/// only moves the `Array`'s own items keeps it; the rounds of D1 keep
+	/// it only where every write is proved within it.
+	pub seeds: collections::BTreeMap[String, Range],
+}
+
+/// **What the program around a body says about a call**: each free
+/// function's parameters, `true` where one is `mut`, and the methods of this
+/// program that take a parameter `mut` - they change what they are handed,
+/// whichever type they are called on.
+/// **What one walk to check the rules failed** (#2396), with the found
+/// returns of the callees it could read (`context.returns`, ADR-prover-found-facts-v1 D4)
+/// and the field bounds it read (`context.around.field_bounds`, ADR-prover-found-facts-v1
+/// D2), its callees' derived claims' included: in `fields` those it found,
+/// in `absent` those it asked for and found none. It serves a walk with the
+/// same key only where those are the same.
+pub struct RulesChecked {
+	pub reads: collections::BTreeMap[String, BoundsReturns],
+	pub fields: collections::BTreeMap[String, Range],
+	pub absent: collections::BTreeSet[String],
+	/// The calls `self.m(…)` it read a summary of, by method, each with the
+	/// key of `context.ensured` found under `context.owner` ("" for none,
+	/// `BoundsWalk.self_read`): it serves only an owner that finds the same.
+	pub selves: collections::BTreeMap[String, String],
+	/// The found returns it asked for where a pending entry reads otherwise
+	/// than an absent one (`BoundsWalk.found_asked`, #2464): `reads` holds
+	/// a pending entry only of these, as elsewhere it reads as absent.
+	pub asked: collections::BTreeSet[String],
+	/// The found returns it asked for anywhere (`BoundsWalk.found_read`):
+	/// `reads` holds only these.
+	pub looked: collections::BTreeSet[String],
+	/// The free functions it asked whether they return a list, each with
+	/// the answer (`BodyShape.returning`, #3351): it serves only a context
+	/// whose `Around.returning` answers the same.
+	pub returning: collections::BTreeMap[String, bool],
+	pub failed: collections::BTreeSet[i64],
+}
+
+pub struct Around {
+	pub functions: collections::BTreeMap[String, Vec[bool]],
+	pub changing_methods: collections::BTreeSet[String],
+	/// Of each of `changing_methods`, which arguments it takes `mut`
+	/// (`bm_changing_params`, #2946): only those may change; a method not
+	/// here may change every argument.
+	pub changing_params: collections::BTreeMap[String, Vec[bool]],
+	/// The methods of this program that take their receiver `mut`: they
+	/// may change any field of it (ADR-prover-walk-v1 D3).
+	pub changing_receivers: collections::BTreeSet[String],
+	/// **The lists each function pushes one value onto and changes no
+	/// further** (`FnContract.lands`, ADR-views-v5 D37), by its name or by
+	/// `Type::method`: the places of those arguments.
+	pub lands: collections::BTreeMap[String, Vec[i64]],
+	/// What each function may write through `mut self` and its `mut`
+	/// parameters, by its name or by `Type::method` (ADR-prover-found-facts-v1 D12,
+	/// `bounds_frame.nika`): a call to one forgets only that.
+	pub frames: collections::BTreeMap[String, BoundsChanged],
+	/// The rules found between the private list fields of a type, not yet
+	/// checked (ADR-369 D4, `bounds_rules.nika`).
+	pub rules: Vec[BoundsRule],
+	/// The fields of the types searched for rules that no candidate is
+	/// read over (`rules_candidates`), for `--asserts` (ADR-369 D5).
+	pub rules_unread: collections::BTreeSet[String],
+	/// **The `pub` fields of `pub` types searched only because the walk was
+	/// asked to open them** (ADR-prover-found-facts-v1 D3 as amended on
+	/// 2026-12-17, #4009), `T.f`: what another package may write. Empty but
+	/// in the `--bounds` report's second walk (`bounds_proven`'s `opened`).
+	pub rules_open: collections::BTreeSet[String],
+	/// **The field types of the package** (`fields_types` of every file,
+	/// #3974): `T.f` of a plain field, `T.f[]` of a list's items, by which
+	/// a proof walk tells the type of a value a body reads out of a list
+	/// (`rules_typed_loops`).
+	pub rule_types: collections::BTreeMap[String, String],
+	/// **The plain fields of each type**, name and type by the name of the
+	/// type that holds them: `rule_types` read once, so that a walk down
+	/// from a value asks the one type it stands at and not every field of
+	/// the package (`rules_places`).
+	pub rule_fields: collections::BTreeMap[String, Vec[(String, String)]],
+	/// **The rules that hold, by type**, found by the first body that
+	/// needs them and kept for the bodies after it that walk the same
+	/// context (#1581): a round of `bounds_fields` or `bounds_returns`, the
+	/// bodies of `bounds_proven` until a derived precondition is added.
+	pub held: collections::BTreeMap[String, Vec[BoundsRule]],
+	/// **The derived preconditions each `held` set's settle read**, by the
+	/// `derived_key` of each body it walked (#3326): `bounds_proven` drops
+	/// a set only where one of them changes.
+	pub held_reads: collections::BTreeMap[String, collections::BTreeSet[i64]],
+	/// **What each method walked to check rules failed** (`rules_check`,
+	/// #2396), by everything that walk reads: the type, the method, the
+	/// body, the walking body's type, the body's derived precondition and
+	/// the rules given. A `held` cleared by a new derived precondition is
+	/// found again from it, walking only the bodies it changed; kept by
+	/// `bounds_proven` for the bodies after.
+	pub checked: collections::BTreeMap[String, RulesChecked],
+	/// The private functions whose callers may bound their parameters, and
+	/// what the walks so far proved at their calls (ADR-prover-found-facts-v1 D11,
+	/// `bounds_derived.nika`).
+	pub derived: Derived,
+	/// The list fields whose every write the walks see (ADR-prover-found-facts-v1 D2,
+	/// `fields_seen`), the bodies that write one, and the bounds found of
+	/// their values, program-wide (`bounds_fields`).
+	pub fields: collections::BTreeSet[String],
+	pub field_writers: collections::BTreeSet[i64],
+	pub field_bounds: collections::BTreeMap[String, Range],
+	/// **The free functions found to return a list of whole numbers**
+	/// (ADR-prover-found-facts-v1 D5, `bounds_returns`): a `let` bound to a call of one is a
+	/// root, whose first values are what the callee is found to return.
+	pub returning: collections::BTreeSet[String],
+	/// **The rules each type's search kept last time, from the book**
+	/// (ADR-369 D7): by [`rules_seed_place`], the rules that held, by
+	/// `rules_key`, joined by `;` (`-` for none). A type's search starts
+	/// from these alone where its candidates are the same; empty under
+	/// `--search-unproved`.
+	pub rule_seeds: collections::BTreeMap[String, String],
+	/// Which walk finds the rules, `found` or `proven`: each keeps its own.
+	pub rule_phase: String,
+	/// **The rules each type's searches of this walk kept**, by
+	/// [`rules_seed_place`], for the book.
+	pub rule_seen: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// Whether a type's search started from every candidate, the book
+	/// holding no rules of it: the walk is then a trial (`bounds_proven`).
+	pub rule_unseeded: bool,
+}
+
+enum Look {
+	/// How often each name is bound: a name bound twice is not one thing.
+	Bound,
+	/// What a `let` of one name says: a constant, an unsigned name, a root.
+	Lets,
+	/// The names bound to a root's elements.
+	Aliases,
+	/// What takes a list out of the walk's sight.
+	Lost,
+}
+
+struct ShapeSeen {
+	bound: collections::BTreeMap[String, i64],
+	shape: BodyShape,
+	lost: collections::BTreeSet[String],
+	returning: collections::BTreeSet[String],
+	/// The kind `bind_name` gives the names it is handed (#4014).
+	binding: String,
+}
+
+/// **How often each name of `body` is bound**, its parameters `args`
+/// counted: the count `shape_of` reads `twice` from, without the rest of
+/// the shape (`rules_typed`, #3684).
+fn shape_bound_counts(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, i64] {
+	let mut seen = ShapeSeen {
+		bound: collections::BTreeMap(),
+		shape: BodyShape {
+			constants: collections::BTreeMap(),
+			unsigned: collections::BTreeSet(),
+			narrow: collections::BTreeMap(),
+			roots: collections::BTreeSet(),
+			aliases: collections::BTreeMap(),
+			bound: collections::BTreeSet(),
+			twice: collections::BTreeSet(),
+			fields: collections::BTreeSet(),
+			returning: collections::BTreeMap(),
+			kinds: collections::BTreeMap(),
+			seeds: collections::BTreeMap(),
+		},
+		lost: collections::BTreeSet(),
+		returning: collections::BTreeSet(),
+		binding: "parameter",
+	}
+	for arg in args {
+		bind_name(words.resolve(arg.name), seen)
+	}
+	look_block(body, Look::Bound, false, around, words, seen)
+	return seen.bound
+}
+
+/// **The shape of `body`**, a function whose parameters are `args`, where
+/// `pinned` are the names a deferred body changes (`bounds_body.nika`).
+fn shape_of(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	pinned: ref collections::BTreeSet[String],
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> BodyShape {
+	let mut seen = ShapeSeen {
+		bound: collections::BTreeMap(),
+		shape: BodyShape {
+			constants: collections::BTreeMap(),
+			unsigned: collections::BTreeSet(),
+			narrow: collections::BTreeMap(),
+			roots: collections::BTreeSet(),
+			aliases: collections::BTreeMap(),
+			bound: collections::BTreeSet(),
+			twice: collections::BTreeSet(),
+			fields: around.fields.clone(),
+			returning: collections::BTreeMap(),
+			kinds: collections::BTreeMap(),
+			seeds: collections::BTreeMap(),
+		},
+		lost: collections::BTreeSet(),
+		returning: around.returning.clone(),
+		binding: "parameter",
+	}
+	for arg in args {
+		bind_name(words.resolve(arg.name), seen)
+	}
+	look_block(body, Look::Bound, false, around, words, seen)
+	for (name, times) in seen.bound {
+		seen.shape.bound.insert(name.clone())
+		if times > 1 {
+			seen.shape.twice.insert(name.clone())
+		}
+	}
+	for arg in args {
+		let name = words.resolve(arg.name).clone()
+		let ty = plain_name(arg.ty, words)
+		if once(name, seen) && is_unsigned(ty) {
+			read_narrow(name, ty, seen)
+			seen.shape.unsigned.insert(name)
+		}
+	}
+	look_block(body, Look::Lets, false, around, words, seen)
+	// Aliases, in two rounds: one may name another.
+	look_block(body, Look::Aliases, false, around, words, seen)
+	look_block(body, Look::Aliases, false, around, words, seen)
+	seen.lost.extend(pinned.clone())
+	look_block(body, Look::Lost, false, around, words, seen)
+	// A name lost through an alias loses the list it names.
+	let mut through: Vec[String] = []
+	for name in seen.lost {
+		let key = seen.shape.aliases.get(name) ?? continue
+		through.push(key_root(key))
+	}
+	seen.lost.extend(through)
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	for root in seen.shape.roots {
+		if !seen.lost.contains(root) {
+			kept.insert(root.clone())
+		}
+	}
+	seen.shape.roots = kept
+	let mut seeded: collections::BTreeMap[String, Range] = collections::BTreeMap()
+	for (name, seed) in seen.shape.seeds {
+		if seen.shape.roots.contains(name) {
+			seeded.insert(name.clone(), seed)
+		}
+	}
+	seen.shape.seeds = seeded
+	return seen.shape
+}
+
+/// **The key of the elements of `expr`, a list**: a root's name, an alias's
+/// key, and `key[]` for an element of a list of lists.
+fn elements_key(
+	shape: ref BodyShape,
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	return match expr {
+		Expr::Variable(n, _) => {
+			let name = words.resolve(n)
+			if shape.roots.contains(name) {
+				return name.clone()
+			}
+			let key = shape.aliases.get(name) ?? return null
+			return key.clone()
+		},
+		Expr::Index { base, .. } => {
+			let key = elements_key(shape, base, words) ?? return null
+			f"{key}[]"
+		},
+		Expr::Field { name, .. } => {
+			let key = f".{words.resolve(name)}"
+			if shape.fields.contains(key) {
+				return key
+			}
+			return null
+		},
+		else => null,
+	}
+}
+
+/// Whether the walk sees every write of the list `key` is about.
+pub fn tracks(shape: ref BodyShape, key: String) -> bool {
+	let root = key_root(key)
+	return shape.roots.contains(root) || shape.fields.contains(root)
+}
+
+/// **Methods that put one value into a list**, and which argument it is.
+fn writes_a_value(method: String, args: i64) -> i64? {
+	return match method {
+		"push" => if args == 1 { 0 } else { null },
+		"fill" => if args == 1 { 0 } else { null },
+		"insert" => if args == 2 { 1 } else { null },
+		"resize" => if args == 2 { 1 } else { null },
+		else => null,
+	}
+}
+
+/// Methods that change a list's length only by adding to it (#1414): its
+/// length after is at least what it was.
+fn only_adds(method: String) -> bool {
+	return match method {
+		"push" => true, "push_str" => true, "insert" => true, "extend" => true,
+		else => false,
+	}
+}
+
+/// Methods that change a list without putting anything new in it.
+fn only_removes(method: String) -> bool {
+	return match method {
+		"pop" => true, "remove" => true, "swap_remove" => true, "clear" => true,
+		"truncate" => true, "retain" => true, "dedup" => true,
+		else => false,
+	}
+}
+
+/// `watched[][]` is about `watched`.
+fn key_root(key: String) -> String {
+	let parts: Vec[ref String] = key.split("[").collect()
+	return parts[0].clone()
+}
+
+/// The variable an index, a field or a name is rooted in.
+fn root_name(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	return match expr {
+		Expr::Variable(n, _) => words.resolve(n).clone(),
+		Expr::Index { base, .. } => root_name(base, words),
+		Expr::Field { base, .. } => root_name(base, words),
+		else => null,
+	}
+}
+
+fn is_unsigned(ty: String) -> bool {
+	return match ty {
+		"u8" => true, "u16" => true, "u32" => true, "u64" => true, "usize" => true,
+		else => false,
+	}
+}
+
+fn is_whole_number(ty: String) -> bool {
+	return match ty {
+		"int" => true, "i8" => true, "i16" => true, "i32" => true, "i64" => true, "isize" => true,
+		else => is_unsigned(ty),
+	}
+}
+
+/// A type's name when it has no parameters, and `""` when it has.
+fn plain_name(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	if !ty.generics.is_empty() {
+		return ""
+	}
+	return words.resolve(ty.name).clone()
+}
+
+fn bind_name(name: String, mut seen: ShapeSeen) {
+	let before = seen.bound.get(name) ?? 0
+	seen.bound.insert(name.clone(), before + 1)
+	if !seen.shape.kinds.contains_key(name) {
+		seen.shape.kinds.insert(name.clone(), seen.binding.clone())
+	}
+}
+
+/// The kind of a `let`'s names (#4014): `call's result` where its value is
+/// a call, else `other`.
+fn bind_let_kind(value: ref Expr) -> String {
+	return match value {
+		Expr::Call { .. } => "call's result",
+		Expr::MethodCall { .. } => "call's result",
+		else => "other",
+	}
+}
+
+fn bind_all(
+	names: ref Vec[winnow_grammar::Symbol],
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	for n in names {
+		bind_name(words.resolve(n), seen)
+	}
+}
+
+fn once(name: String, seen: ref ShapeSeen) -> bool {
+	return (seen.bound.get(name) ?? 0) == 1
+}
+
+/// Every symbol a pattern names, bound or not: counting too many makes a
+/// name look bound twice, which only costs a proof.
+fn bind_pattern(
+	pattern: ref MatchPattern,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	match pattern {
+		MatchPattern::Path(segments) => bind_all(segments, words, seen),
+		MatchPattern::Tuple { parts, .. } => {
+			for p in parts {
+				bind_pattern(p, words, seen)
+			}
+		},
+		MatchPattern::List(parts) => {
+			for p in parts {
+				bind_pattern(p, words, seen)
+			}
+		},
+		MatchPattern::RestNamed(name) => bind_all([name], words, seen),
+		MatchPattern::Named { fields, .. } => {
+			for field in fields {
+				bind_pattern(field.pat, words, seen)
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for p in alternatives {
+				bind_pattern(p, words, seen)
+			}
+		},
+		else => {},
+	}
+}
+
+/// The number a literal says, when it is a whole number an `i64` holds.
+fn literal_count(expr: ref Expr) -> i64? {
+	return match expr {
+		Expr::LitInt { value, negative, .. } => integer_as_count(integer(value, negative)),
+		else => null,
+	}
+}
+
+fn is_list_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::ListLit { .. } => true,
+		Expr::ListRepeat { .. } => true,
+		else => false,
+	}
+}
+
+fn is_index(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// The plain name a `let` declares its type with, `""` for a type with
+/// parameters, and nothing when it declares none.
+fn declared_name(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> String? {
+	let t = ty ?? return null
+	return plain_name(t, words)
+}
+
+/// **An unsigned name of a narrow type** lies at or below the most its
+/// type holds (ADR-prover-found-facts-v1 D9, #1786); only the narrow ones are kept, as a fact
+/// of a `u32` or wider bounds nothing an index reads.
+fn read_narrow(name: String, ty: String, mut seen: ShapeSeen) {
+	let held = Range::held_by_type(ty) ?? return
+	let most = held.hi ?? return
+	if most <= 65535 {
+		seen.shape.narrow.insert(name.clone(), most)
+	}
+}
+
+/// `let name: ty = value`, one name: a constant, an unsigned name, a root.
+fn read_let(
+	name: String,
+	mutable: bool,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	if !once(name, seen) {
+		return
+	}
+	let declared = declared_name(ty, words)
+	let whole = declared == null || is_whole_number(declared ?? "")
+	if is_unsigned(declared ?? "") {
+		read_narrow(name, declared ?? "", seen)
+		seen.shape.unsigned.insert(name.clone())
+	}
+	if !mutable && whole {
+		let n = literal_count(value)
+		if n != null {
+			seen.shape.constants.insert(name.clone(), n ?? 0)
+		}
+	}
+	if is_list_literal(value)
+		|| is_empty_map(value, words)
+		|| returning_call(value, words, seen) {
+		seen.shape.roots.insert(name.clone())
+	}
+	read_seed(name, mutable, ty, value, words, seen)
+}
+
+/// **A local `Array`'s first candidate bound** (ADR-prover-found-facts-v1
+/// D1, #4342): `let mut perm: Array[u8, 16] = [0, 1, …, 15]` is assumed
+/// within `0..=15` by the walk's first pass, and so is `let mut flip =
+/// perm`, a copy of it, which becomes a root of its own.
+fn read_seed(
+	name: String,
+	mutable: bool,
+	ty: ref Type?,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	if !mutable {
+		return
+	}
+	let copied = seed_copied(value, words, seen)
+	if copied != null {
+		seen.shape.seeds.insert(name.clone(), copied ?? Range::open())
+		seen.shape.roots.insert(name.clone())
+		return
+	}
+	let declared: Type = ty?.clone() ?? return
+	if words.resolve(declared.name) != "Array" || !seen.shape.roots.contains(name) {
+		return
+	}
+	let seed: Range = match value {
+		Expr::ListLit { items, .. } => seed_of(items) ?? return,
+		Expr::ListRepeat { value: item, .. } => seed_of([item.clone()]) ?? return,
+		else => return,
+	}
+	seen.shape.seeds.insert(name.clone(), seed)
+}
+
+/// The seed of the `Array` `value` names, where it is a bare name of one.
+fn seed_copied(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	seen: ref ShapeSeen,
+) -> Range? {
+	return match value {
+		Expr::Variable(n, _) => seen.shape.seeds.get(words.resolve(n))?.clone(),
+		else => null,
+	}
+}
+
+/// The least and the most of `items`, each a whole-number literal; nothing
+/// where one is not, or there are none.
+fn seed_of(items: ref Vec[Expr]) -> Range? {
+	let mut lo: i64? = null
+	let mut hi: i64? = null
+	for item in items {
+		let n: i64 = literal_count(item) ?? return null
+		if lo == null || n < (lo ?? 0) {
+			lo = n
+		}
+		if hi == null || n > (hi ?? 0) {
+			hi = n
+		}
+	}
+	if lo == null {
+		return null
+	}
+	return Range { lo: lo, hi: hi }
+}
+
+/// **A call of a free function found to return a list** (ADR-prover-found-facts-v1 D5):
+/// what it hands back is a list whose values the walk knows as a literal's.
+/// The name asked is kept with its answer in `seen.shape.returning` (#3351).
+fn returning_call(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) -> bool {
+	let name = match expr {
+		Expr::Call { func, .. } => match func {
+			Expr::Variable(name, _) => words.resolve(name),
+			else => return false,
+		},
+		else => return false,
+	}
+	let answer = seen.returning.contains(name)
+	seen.shape.returning.insert(name.clone(), answer)
+	return answer
+}
+
+/// **A map made empty** (ADR-prover-found-facts-v1 D5): `collections::BTreeMap()` or
+/// `HashMap()`, whose values the walk sees written as a list's.
+fn is_empty_map(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match expr {
+		Expr::Call { func, args, .. } => {
+			if !args.is_empty() {
+				return false
+			}
+			let last = match func {
+				Expr::Path(segments, _) => {
+					if segments.is_empty() {
+						return false
+					}
+					words.resolve(segments[segments.len() - 1]).clone()
+				},
+				Expr::Variable(n, _) => words.resolve(n).clone(),
+				else => return false,
+			}
+			last == "BTreeMap" || last == "HashMap"
+		},
+		else => false,
+	}
+}
+
+fn read_alias(
+	name: String,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	if !once(name, seen) || seen.shape.roots.contains(name) {
+		return
+	}
+	let key = elements_key(seen.shape, value, words) ?? return
+	seen.shape.aliases.insert(name.clone(), key)
+}
+
+fn lose(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut seen: ShapeSeen) {
+	let root = root_name(expr, words) ?? return
+	seen.lost.insert(root)
+}
+
+/// A method called on a list or handed one.
+fn lose_by_method(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	let writes = writes_a_value(method, args.len()) != null
+	if !writes && !only_removes(method) && !keeps_length(method) {
+		lose(receiver, words, seen)
+	}
+	// Only a `mut` parameter changes what it is handed (ADR-views-v5 D3); a
+	// function field may be called `push` too (#4775).
+	if around.changing_methods.contains(method) {
+		let mut at = 0
+		for arg in args {
+			if changes_argument(around, method, at) {
+				lose(arg, words, seen)
+			}
+			at += 1
+		}
+	}
+}
+
+/// **Whether the changing method `method` may change its argument at
+/// `at`** (ADR-views-v5 D3, #2946): only one it takes `mut` does, where
+/// `changing_params` knows the method; every one where it does not.
+fn changes_argument(around: ref Around, method: String, at: i64) -> bool {
+	let params = around.changing_params.get(method) ?? return true
+	if at >= 0 && at < params.len() {
+		return params[at]
+	}
+	return true
+}
+
+/// A call handed a list: lost unless the callee is a function of this
+/// program whose parameter there is not `mut`.
+fn lose_by_call(
+	func: ref Expr,
+	args: ref Vec[Expr],
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	let params = callee_params(func, around, words)
+	let mut at = 0
+	for arg in args {
+		if hands_on(params, at) {
+			lose(arg, words, seen)
+		}
+		at += 1
+	}
+}
+
+/// A free function's parameters, `true` where one is `mut`, when `func`
+/// names one of this program.
+fn callee_params(
+	func: ref Expr,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> Vec[bool]? {
+	return match func {
+		Expr::Variable(name, _) => {
+			let params = around.functions.get(words.resolve(name)) ?? return null
+			params.clone()
+		},
+		// A variant's constructor, `Enum::Variant` (#3371).
+		Expr::Path(segments, _) => {
+			let mut joined: String = ""
+			for segment in segments {
+				if !joined.is_empty() {
+					joined.push_str("::")
+				}
+				joined.push_str(words.resolve(segment))
+			}
+			let params = around.functions.get(joined) ?? return null
+			params.clone()
+		},
+		else => null,
+	}
+}
+
+/// Whether the argument at `at` may be changed by the callee: unless it is a
+/// known function's parameter that is not `mut`.
+fn hands_on(params: ref Vec[bool]?, at: i64) -> bool {
+	let given = params ?? return true
+	if at >= 0 && at < given.len() {
+		return given[at]
+	}
+	return true
+}
+
+fn look_statement_here(
+	stmt: ref Stmt,
+	look: Look,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	match look {
+		Look::Bound => match stmt {
+			Stmt::Let { names, value, .. } => {
+				seen.binding = bind_let_kind(value)
+				bind_all(names, words, seen)
+			},
+			Stmt::Comptime { name, .. } => {
+				seen.binding = "other"
+				bind_name(words.resolve(name), seen)
+			},
+			Stmt::For { bindings, handler, caught, .. } => {
+				seen.binding = "loop counter"
+				bind_all(bindings, words, seen)
+				if handler != null {
+					// As a `catch` names the failure.
+					seen.binding = "pattern binding"
+					bind_name("error", seen)
+					bind_all(caught_names(caught), words, seen)
+				}
+			},
+			else => {},
+		},
+		Look::Lets => match stmt {
+			Stmt::Let { names, mutable, ty, value, .. } => {
+				if names.len() == 1 {
+					read_let(words.resolve(names[0]), mutable, ty, value, words, seen)
+				}
+			},
+			else => {},
+		},
+		Look::Aliases => match stmt {
+			Stmt::Let { names, mutable, value, .. } => {
+				if names.len() == 1 && !mutable {
+					read_alias(words.resolve(names[0]), value, words, seen)
+				}
+			},
+			else => {},
+		},
+		Look::Lost => match stmt {
+			// `xs = …` replaces the list, `xs.f = …` changes it, and
+			// `xs[i] op= v` writes a value the walk does not compute.
+			// `for mut x in xs { x = v }` writes each element.
+			Stmt::For { iter, mutable, mut_names, .. } => {
+				if mutable || mut_names.contains(true) {
+					lose(iter, words, seen)
+				}
+			},
+			Stmt::Assign { target, op, .. } => {
+				if op != null || !is_index(target) {
+					lose(target, words, seen)
+				}
+			},
+			// A `mut` binding of a list, or of a part of it, may be changed
+			// where the walk does not look for it.
+			// A copy of a seeded `Array` changes only the copy (#4342).
+			Stmt::Let { mutable, value, .. } => {
+				if mutable && seed_copied(value, words, seen) == null {
+					lose(value, words, seen)
+				}
+			},
+			else => {},
+		},
+	}
+}
+
+fn look_expr_here(
+	expr: ref Expr,
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	match look {
+		Look::Bound => match expr {
+			Expr::Closure { params, .. } => {
+				seen.binding = "other"
+				bind_all(params, words, seen)
+			},
+			Expr::Match { arms, .. } => {
+				seen.binding = "pattern binding"
+				for arm in arms {
+					bind_pattern(arm.pattern, words, seen)
+				}
+			},
+			Expr::Select(arms, _, _, _, _, _) => {
+				seen.binding = "pattern binding"
+				for arm in arms {
+					let n = arm.binding ?? continue
+					bind_name(words.resolve(n), seen)
+				}
+			},
+			// A `catch` block names the failure `error`.
+			Expr::TryCatch { .. } => {
+				seen.binding = "pattern binding"
+				bind_name("error", seen)
+			},
+			else => {},
+		},
+		Look::Lost => {
+			// Anything a lambda, a task or a `select`
+			// arm names: it may run whenever.
+			if deferred {
+				match expr {
+					Expr::Variable(n, _) => { seen.lost.insert(words.resolve(n).clone()) },
+					else => {},
+				}
+			}
+			match expr {
+				Expr::MethodCall { receiver, method, args, .. } => lose_by_method(
+					receiver,
+					words.resolve(method),
+					args,
+					around,
+					words,
+					seen,
+				),
+				Expr::SafeMethod { receiver, method, args, .. } => lose_by_method(
+					receiver,
+					words.resolve(method),
+					args,
+					around,
+					words,
+					seen,
+				),
+				Expr::Call { func, args, .. } => lose_by_call(func, args, around, words, seen),
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+fn look_block(
+	block: ref Block,
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	for stmt in block.stmts {
+		look_statement(stmt.node, look, deferred, around, words, seen)
+	}
+}
+
+fn look_statement(
+	stmt: ref Stmt,
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	look_statement_here(stmt, look, words, seen)
+	match stmt {
+		Stmt::For { iter, body, handler, .. } => {
+			look_expr(iter, look, deferred, around, words, seen)
+			look_block(body, look, deferred, around, words, seen)
+			if handler != null {
+				look_block(handler ?? return, look, deferred, around, words, seen)
+			}
+		},
+		Stmt::While { cond, body } => {
+			look_expr(cond, look, deferred, around, words, seen)
+			look_block(body, look, deferred, around, words, seen)
+		},
+		Stmt::Let { value, .. } => look_expr(value, look, deferred, around, words, seen),
+		Stmt::Comptime { value, .. } => look_expr(value, look, deferred, around, words, seen),
+		Stmt::Expr(value) => look_expr(value, look, deferred, around, words, seen),
+		Stmt::Assign { target, value, .. } => {
+			look_expr(target, look, deferred, around, words, seen)
+			look_expr(value, look, deferred, around, words, seen)
+		},
+		Stmt::Return(value) => look_maybe(value, look, deferred, around, words, seen),
+		else => {},
+	}
+}
+
+fn look_maybe(
+	expr: ref Expr?,
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	look_expr(expr ?? return, look, deferred, around, words, seen)
+}
+
+fn look_all(
+	exprs: ref Vec[Expr],
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	for e in exprs {
+		look_expr(e, look, deferred, around, words, seen)
+	}
+}
+
+fn look_config(
+	config: ref Vec[ConfigArg],
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	for c in config {
+		look_expr(c.value, look, deferred, around, words, seen)
+	}
+}
+
+fn look_fields(
+	fields: ref Vec[FieldInit],
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	for field in fields {
+		look_maybe(field.value, look, deferred, around, words, seen)
+	}
+}
+
+/// The expression, then each expression directly inside it, then each block:
+/// the order the aliases are read in. A lambda, a task and a
+/// `select` arm's body are deferred.
+fn look_expr(
+	expr: ref Expr,
+	look: Look,
+	deferred: bool,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut seen: ShapeSeen,
+) {
+	look_expr_here(expr, look, deferred, around, words, seen)
+	match expr {
+		Expr::Match { value, arms, .. } => {
+			look_expr(value, look, deferred, around, words, seen)
+			for arm in arms {
+				look_maybe(arm.guard, look, deferred, around, words, seen)
+				look_expr(arm.body, look, deferred, around, words, seen)
+			}
+		},
+		Expr::Range { start, end, .. } => {
+			look_expr(start, look, deferred, around, words, seen)
+			look_expr(end, look, deferred, around, words, seen)
+		},
+		Expr::Tuple(items, _) => look_all(items, look, deferred, around, words, seen),
+		Expr::ListRepeat { value, count, .. } => {
+			look_expr(value, look, deferred, around, words, seen)
+			look_expr(count, look, deferred, around, words, seen)
+		},
+		Expr::ListLit { items, .. } => look_all(items, look, deferred, around, words, seen),
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr, .. } => look_expr(
+						expr,
+						look,
+						deferred,
+						around,
+						words,
+						seen,
+					),
+					else => {},
+				}
+			}
+		},
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			look_expr(cond, look, deferred, around, words, seen)
+			look_block(then_branch, look, deferred, around, words, seen)
+			let other = else_branch ?? return
+			look_block(other, look, deferred, around, words, seen)
+		},
+		Expr::Call { func, args, config, .. } => {
+			look_expr(func, look, deferred, around, words, seen)
+			look_all(args, look, deferred, around, words, seen)
+			look_config(config, look, deferred, around, words, seen)
+		},
+		Expr::Spawn { body, .. } => look_expr(body, look, true, around, words, seen),
+		Expr::MethodCall { receiver, args, config, .. } => {
+			look_expr(receiver, look, deferred, around, words, seen)
+			look_all(args, look, deferred, around, words, seen)
+			look_config(config, look, deferred, around, words, seen)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			look_expr(receiver, look, deferred, around, words, seen)
+			look_all(args, look, deferred, around, words, seen)
+			look_config(config, look, deferred, around, words, seen)
+		},
+		Expr::Field { base, .. } => look_expr(base, look, deferred, around, words, seen),
+		Expr::SafeField { base, .. } => look_expr(base, look, deferred, around, words, seen),
+		Expr::StructLit { fields, .. } => look_fields(fields, look, deferred, around, words, seen),
+		Expr::With { base, fields, .. } => {
+			look_expr(base, look, deferred, around, words, seen)
+			look_fields(fields, look, deferred, around, words, seen)
+		},
+		Expr::Unary { expr, .. } => look_expr(expr, look, deferred, around, words, seen),
+		Expr::Try(inner, _) => look_expr(inner, look, deferred, around, words, seen),
+		Expr::Async(inner, _, _, _, _) => look_expr(inner, look, deferred, around, words, seen),
+		Expr::Throw(inner, _) => look_expr(inner, look, deferred, around, words, seen),
+		Expr::Cast { expr, .. } => look_expr(expr, look, deferred, around, words, seen),
+		Expr::TryCatch { expr, handler, .. } => {
+			look_expr(expr, look, deferred, around, words, seen)
+			look_block(handler, look, deferred, around, words, seen)
+		},
+		Expr::Binary { lhs, rhs, .. } => {
+			look_expr(lhs, look, deferred, around, words, seen)
+			look_expr(rhs, look, deferred, around, words, seen)
+		},
+		Expr::Return(value, _) => look_maybe(value, look, deferred, around, words, seen),
+		Expr::Index { base, index, .. } => {
+			look_expr(base, look, deferred, around, words, seen)
+			look_expr(index, look, deferred, around, words, seen)
+		},
+		Expr::Coalesce { value, fallback, .. } => {
+			look_expr(value, look, deferred, around, words, seen)
+			look_expr(fallback, look, deferred, around, words, seen)
+		},
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				look_expr(arm.value, look, deferred, around, words, seen)
+			}
+			for arm in arms {
+				look_block(arm.body, look, true, around, words, seen)
+			}
+		},
+		Expr::Block(b, _) => look_block(b, look, deferred, around, words, seen),
+		Expr::AsyncGroup(b, _, _, _, _) => look_block(b, look, deferred, around, words, seen),
+		Expr::Unsafe(b, _) => look_block(b, look, deferred, around, words, seen),
+		Expr::Closure { body, .. } => look_block(body, look, true, around, words, seen),
+		else => {},
+	}
+}

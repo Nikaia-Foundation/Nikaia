@@ -1,0 +1,31 @@
+bounds in tests/bounds_a_push_into_an_inner_list_keeps_every_inner_length_as_a_floor.nika: 18 indexes, 15 proved; 8 operations, 4 proved
+    16  self.ws[f]     proved
+    20  self.ws[f][i]  proved
+    20  self.ws[f]     proved
+    21  i += 1         proved
+    22  self.ws[0]     proved
+    23  t += …         checked: a counter the loop on line 19 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    29  self.ws[f]     proved
+    33  self.ws[f][i]  proved
+    33  self.ws[f]     proved
+    34  self.ws[f]     proved
+    35  self.ws[f][i]  proved
+    35  self.ws[f]     proved
+    36  i += 1         proved
+    37  t += …         checked: a counter the loop on line 32 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    43  self.ws[f]     proved
+    47  self.ws[f][i]  checked: a counter the loop on line 46 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    47  self.ws[f]     proved
+    48  i += 1         proved
+    49  self.ws[0]     proved
+    50  t += …         checked: a counter the loop on line 46 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    57  ws[f]          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    61  ws[f][i]       proved
+    61  ws[f]          proved
+    62  ws[1]          checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    63  i += 1         proved
+    64  t += …         checked: a counter the loop on line 60 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+  derived  own: 0 <= f, f <= self.ws.len(), f < self.ws.len(), proved at the calls on lines 72
+  derived  popped: 0 < self.ws.len(), 0 <= f, f <= self.ws.len(), f < self.ws.len(), proved at the calls on lines 73
+  derived  pushed: 0 <= f, proved at the calls on lines 74
+  derived  walk: 0 < self.ws.len(), 0 <= f, f <= self.ws.len(), f < self.ws.len(), proved at the calls on lines 71

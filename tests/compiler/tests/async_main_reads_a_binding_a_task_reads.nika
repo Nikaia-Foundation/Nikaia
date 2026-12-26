@@ -1,0 +1,26 @@
+// What D8 leaves to the main line beside a task that names a binding
+// (ADR-async-v7 D8, #3026): reading it in the task's window, and changing
+// it after the group's end.
+struct Cfg { count: i64, items: Vec[i64] }
+
+fn total(c: Cfg) -> i64 {
+	let mut s = 0
+	for x in c.items { s = s + x }
+	return s
+}
+
+fn count_of(c: Cfg) -> i64 {
+	return c.count
+}
+
+fn main() throws {
+	let mut cfg = Cfg { count: 1, items: [1, 2, 3] }
+	async {
+		let t = async total(cfg)
+		let n = count_of(cfg)
+		println(f"{t} {n}")
+	}
+	cfg.count = 3
+	cfg.items.push(4)
+	println(f"{cfg.count} {total(cfg)}")
+}

@@ -1,0 +1,1525 @@
+// Pseudo-Boolean constraints in the SAT core, and the cuts learned from
+// their conflicts (RoundingSat, #4075).
+//
+// * **The constraints.** A row the order encoding (`sv_encode.nika`) leaves
+//   to the core is a unit clause's bound `s·row <= 0` over two-valued
+//   columns, read over the order literals: with `z = x - low`, literal
+//   `2o + 1` of column `x`'s order atom `o` is `z`, literal `2o` is
+//   `1 - z`, and the bound is `Σ a·ℓ >= b` with every `a > 0`. Each keeps
+//   the source it is a bound of: the unit's literal, or the bound entry of
+//   a cut.
+// * **Propagation by slack.** The slack `Σ a (over the literals not false)
+//   - b` drops as literals go false; below zero the constraint conflicts,
+//   and each open literal with `a` above it is implied. A backjump gives
+//   the coefficients back. A constraint of more than `watch_from` literals
+//   counts only the literals it watches, enough to keep the slack at its
+//   largest coefficient where it can (RoundingSat's watches, #4155): a
+//   literal going false visits the constraints that watch it, not every
+//   one it occurs in.
+// * **Proof.** A reason or a conflict is written when analysis needs it, as
+//   a Farkas lemma (`SvBook.farkas`): the constraint, each false literal's
+//   bound (`Lit` of its negation) times its coefficient, and each other
+//   literal weakened by the bound `ℓ <= 1` (the column's domain bound). Its
+//   clause holds the false literals and the units the sources assumed.
+// * **Cuts.** With `cuts`, a conflict is analysed over the constraints
+//   (Elffers and Nordström's RoundingSat): the conflict constraint is
+//   resolved with the reason of its last falsified literal `p`, after that
+//   reason is weakened on each literal not false before `p` whose
+//   coefficient `c = a_p` does not divide (`ℓ <= 1`), raised on each false
+//   one to a multiple of `c` (`ℓ >= 0`), and divided by `c` (`Round`), until
+//   it asserts a literal at a lower level. Every step is a bound entry the
+//   checker replays (`Combine`, `Round`). With `through`, a reason that is
+//   a clause is read as the bound `l1 + ... + lk >= 1` (`ClauseBound`, each literal's
+//   domain bound its guard; a two-literal clause linking two atoms of one
+//   column is followed to the reason of the other); without it, and for a
+//   clause with a literal over no two-valued column, a step that leaves
+//   `i64` or a conflict that does not stay at the current level, the
+//   conflict falls back to clause learning.
+use std::collections
+
+/// What the constraints did.
+pub struct SvPbStats {
+	pub constraints: i64,
+	pub propagations: i64,
+	pub conflicts: i64,
+	pub cuts: i64,
+	pub fallbacks: i64,
+	pub steps: i64,
+	/// Of the fallbacks, those that met a literal no constraint implied
+	/// (a clause's or a decision), and those whose cut went past
+	/// `sv_pb_most()` or `sv_pb_steps()`.
+	pub clause_reasons: i64,
+	pub too_large: i64,
+	/// The learned cuts `pb_reduce` deleted.
+	pub deleted: i64,
+	/// The occurrences and watches `pb_propagate` looked at.
+	pub visits: i64,
+	/// The reason clauses `pb_clause` wrote: one a literal a constraint
+	/// implied, where analysis reached it or at level zero (#4408).
+	pub reasons: i64,
+}
+
+/// A bound over the order literals: `Σ coefs[i]·lits[i] >= degree`.
+struct SvPbForm {
+	lits: Vec[u32],
+	coefs: Vec[i64],
+	degree: i64,
+}
+
+/// The constraints of a solver (`SvSat.pb`).
+pub struct SvPb {
+	/// Whether there are constraints, and whether conflicts learn cuts.
+	pub on: bool,
+	pub cuts: bool,
+	/// Whether the constraints are the whole query (`SvEncoded.pb_all`,
+	/// each made): the search then leaves out its partial theory checks.
+	pub whole: bool,
+	/// Whether a cut goes on through a clause's reason, read as a bound
+	/// (`SvParams.pb` `"through"`), rather than learning a clause there.
+	pub through: bool,
+	/// Per constraint: where its literals start in `lits`, how many, its
+	/// degree, its slack over the trail up to `head`, its largest
+	/// coefficient, its source and the source's multiplier.
+	start: Vec[i64],
+	size: Vec[i64],
+	degree: Vec[i64],
+	slack: Vec[i64],
+	most: Vec[i64],
+	src: Vec[SvSrc],
+	sign: Vec[i64],
+	lits: Vec[u32],
+	coefs: Vec[i64],
+	/// Per literal place: the place within its constraint of the literal
+	/// with the next largest coefficient, the largest first.
+	by_coef: Vec[i64],
+	/// The places `pb_imply` implies, reused.
+	implied: Vec[i64],
+	/// Per decision level, for `pb_asserting`: the count, sum and largest
+	/// coefficient of a form's false literals there, zero between calls.
+	level_n: Vec[i64],
+	level_sum: Vec[i64],
+	level_most: Vec[i64],
+	level_touched: Vec[i64],
+	/// Per constraint: whether it is a learned cut, its glue (the levels of
+	/// its false literals when learned) and whether analysis read it since
+	/// the last `pb_reduce`.
+	learned: Vec[bool],
+	glue: Vec[i64],
+	used: Vec[bool],
+	/// Per literal: the constraints it occurs in, and its coefficient; of
+	/// the constraints of at most `watch_from` literals only.
+	occ: Vec[Vec[u32]],
+	occ_k: Vec[Vec[i64]],
+	/// A constraint of more literals is `wide`: its slack counts only the
+	/// literals `watched` (per place in `lits`), and enough of them are
+	/// watched that it stays at the largest coefficient or more where it
+	/// can (RoundingSat's watches). Per literal: the wide constraints that
+	/// watch it, and the place.
+	watch_from: i64,
+	wide: Vec[bool],
+	/// Per wide constraint, the place where the search for a literal to
+	/// watch goes on: it goes round the constraint from there.
+	next: Vec[i64],
+	/// Per wide constraint, the last `epoch` in which it watched every
+	/// open literal and was still short, else `-1`: until a backjump no
+	/// literal of it opens, so no search in that epoch finds one.
+	full: Vec[i64],
+	/// The backjumps so far.
+	epoch: i64,
+	watched: Vec[bool],
+	watch_k: Vec[Vec[u32]],
+	watch_at: Vec[Vec[i64]],
+	/// Per watch: the watched literal's coefficient, read beside the
+	/// watch rather than at its place.
+	watch_c: Vec[Vec[i64]],
+	/// Per literal `ℓ` of an order atom: the literal whose bound times
+	/// `nn_k` is `ℓ >= 0` (a domain bound of the column).
+	nn_lit: Vec[u32],
+	nn_k: Vec[i64],
+	/// Per column: its order atom or `-1`, and its low value.
+	col_var: Vec[i64],
+	col_low: Vec[i64],
+	/// Per variable: its place on the trail.
+	pos: Vec[i64],
+	/// The next trail entry whose literal the slacks have counted.
+	head: i64,
+	/// The constraints to look at before the trail: new ones.
+	pending: Vec[i64],
+	/// The constraint of the last conflict, `-1` where a clause conflicted.
+	conflict: i64,
+	/// The cut `pb_cut` plans before it writes a bound entry: per variable
+	/// `v`, the coefficient of literal `2v` where positive, of `2v + 1`
+	/// where negative; whether `v` is in `plan_vars`, the variables it
+	/// touched; its degree; and each resolution step as the reason's
+	/// constraint, the trail place of the literal resolved on and its
+	/// weight, three entries a step.
+	plan_k: Vec[i64],
+	plan_in: Vec[bool],
+	plan_vars: Vec[i64],
+	plan_degree: i64,
+	plan_steps: Vec[i64],
+	pub stats: SvPbStats,
+}
+
+/// No constraints.
+fn sv_pb() -> SvPb {
+	return SvPb {
+		on: false,
+		cuts: false,
+		whole: false,
+		through: false,
+		start: [],
+		size: [],
+		degree: [],
+		slack: [],
+		most: [],
+		src: [],
+		sign: [],
+		lits: [],
+		coefs: [],
+		by_coef: [],
+		implied: [],
+		level_n: [],
+		level_sum: [],
+		level_most: [],
+		level_touched: [],
+		learned: [],
+		glue: [],
+		used: [],
+		occ: [],
+		occ_k: [],
+		watch_from: 1048576,
+		wide: [],
+		next: [],
+		full: [],
+		epoch: 0,
+		watched: [],
+		watch_k: [],
+		watch_at: [],
+		watch_c: [],
+		nn_lit: [],
+		nn_k: [],
+		col_var: [],
+		col_low: [],
+		pos: [],
+		head: 0,
+		pending: [],
+		conflict: -1,
+		plan_k: [],
+		plan_in: [],
+		plan_vars: [],
+		plan_degree: 0,
+		plan_steps: [],
+		stats: SvPbStats {
+			constraints: 0,
+			propagations: 0,
+			conflicts: 0,
+			cuts: 0,
+			fallbacks: 0,
+			steps: 0,
+			clause_reasons: 0,
+			too_large: 0,
+			deleted: 0,
+			visits: 0,
+			reasons: 0,
+		},
+	}
+}
+
+/// The reason of a literal a constraint `k` implied is `sv_pb_reason() - k`.
+fn sv_pb_reason() -> i64 {
+	return -4294967296
+}
+
+/// The conflict `pb_propagate` answers in place of a clause where a cut is
+/// to be learned (`SvPb.conflict` the constraint): no clause index.
+fn sv_pb_lazy() -> i64 {
+	return 4611686018427387904
+}
+
+/// The largest coefficient or degree of a learned constraint, `2^30`: a sum
+/// of a constraint's coefficients stays within `i64`.
+fn sv_pb_most() -> i64 {
+	return 1073741824
+}
+
+/// The most resolution steps one cut takes before clause learning does it.
+fn sv_pb_steps() -> i64 {
+	return 400
+}
+
+impl SvSat {
+	/// Takes the rows `encoded.pb_lits` leaves to the core as constraints;
+	/// `cuts` makes conflicts learn cuts. Called once every clause is in.
+	fn pb_setup(ref mut self, encoded: ref SvEncoded, cuts: bool) {
+		// Rows that all went in as clauses (`pb_covered`) still leave the
+		// core the whole query.
+		self.pb.whole = encoded.pb_all
+		if encoded.pb_lits.len() == 0 {
+			return
+		}
+		let lits = self.var_count() * 2
+		for _ in 0..<lits {
+			self.pb.occ.push([])
+			self.pb.occ_k.push([])
+			self.pb.watch_k.push([])
+			self.pb.watch_at.push([])
+			self.pb.watch_c.push([])
+			self.pb.nn_lit.push(0)
+			self.pb.nn_k.push(0)
+		}
+		let mut x = 0
+		while x < encoded.order.len() {
+			let d = encoded.domains[x]
+			if encoded.order[x].len() == 1 && d.bounded() {
+				let o = encoded.order[x][0] as i64
+				self.pb.col_var.push(o)
+				self.pb.col_low.push(d.low)
+				// `z >= 0` is `low - x <= 0`, `1 - z >= 0` is `x - high <= 0`.
+				self.pb.nn_lit[2 * o + 1] = d.low_lit
+				self.pb.nn_k[2 * o + 1] = d.low_k
+				self.pb.nn_lit[2 * o] = d.high_lit
+				self.pb.nn_k[2 * o] = d.high_k
+			} else {
+				self.pb.col_var.push(-1)
+				self.pb.col_low.push(0)
+			}
+			x += 1
+		}
+		self.pb.on = true
+		self.pb.cuts = cuts
+		self.pb.whole = encoded.pb_all
+		let mut i = 0
+		while i < encoded.pb_lits.len() {
+			let l = encoded.pb_lits[i]
+			let s = encoded.pb_signs[i]
+			i += 1
+			let bound = self.book.lit_bound(l)
+			let made = if bound == null { null } else { self.pb_form((bound ?? continue).row, s) }
+			if made == null {
+				self.pb.whole = false
+				continue
+			}
+			let form = made ?? continue
+			let k = self.pb_add(SvSrc::Lit(l), s, form)
+			if k >= 0 {
+				// Decided before the other atoms: the columns' values.
+				let at = self.pb.start[k]
+				for j in 0..<self.pb.size[k] {
+					self.bump_var(sv_sat_var(self.pb.lits[at + j]))
+				}
+			}
+		}
+	}
+
+	/// `s·row <= 0` over the order literals; `null` where a column has none
+	/// or a step leaves `i64`.
+	fn pb_form(ref self, row: ref SvRow, s: i64) -> SvPbForm? {
+		let mut out = SvPbForm { lits: [], coefs: [], degree: 0 }
+		let mut c = row.constant.checked_mul(s) ?? return null
+		let mut above: i64 = 0
+		let mut i = 0
+		while i < row.cols.len() {
+			let x = row.cols[i] as i64
+			if x >= self.pb.col_var.len() || self.pb.col_var[x] < 0 {
+				return null
+			}
+			let o = self.pb.col_var[x] as u32
+			let k = row.ks[i].checked_mul(s) ?? return null
+			c = c.checked_add(k.checked_mul(self.pb.col_low[x]) ?? return null) ?? return null
+			if k < 0 {
+				out.lits.push(2 * o + 1)
+				out.coefs.push(k.checked_neg() ?? return null)
+			} else if k > 0 {
+				out.lits.push(2 * o)
+				out.coefs.push(k)
+				above = above.checked_add(k) ?? return null
+			}
+			i += 1
+		}
+		out.degree = c.checked_add(above) ?? return null
+		return out
+	}
+
+	/// Adds the constraint `form`, a bound of `sign·src`, its slack over the
+	/// trail up to `pb.head` (of a wide one: over the literals it watches,
+	/// none false), to be looked at before the trail; its number, or `-1`
+	/// where it always holds.
+	fn pb_add(ref mut self, src: SvSrc, sign: i64, form: SvPbForm) -> i64 {
+		if form.degree <= 0 {
+			return -1
+		}
+		// The places by coefficient, the largest first: `pb_imply` stops at
+		// the first one its slack covers.
+		let mut order: Vec[i64] = []
+		for i in 0..<form.lits.len() {
+			order.push(i)
+		}
+		order.sort_by_key(fn(i) { -form.coefs[i] })
+		self.pb.by_coef.extend(order)
+		let k = self.pb.start.len()
+		let wide = form.lits.len() > self.pb.watch_from
+		let mut slack = 0 - form.degree
+		let mut most: i64 = 0
+		for a in form.coefs {
+			if a > most {
+				most = a
+			}
+		}
+		self.pb.start.push(self.pb.lits.len())
+		self.pb.size.push(form.lits.len())
+		let mut i = 0
+		while i < form.lits.len() {
+			let l = form.lits[i]
+			let a = form.coefs[i]
+			i += 1
+			let at = self.pb.lits.len()
+			self.pb.lits.push(l)
+			self.pb.coefs.push(a)
+			if wide {
+				let watch = slack < most && self.pb_open(l)
+				self.pb.watched.push(watch)
+				if watch {
+					self.pb.watch_k[l as i64].push(k as u32)
+					self.pb.watch_at[l as i64].push(at)
+					self.pb.watch_c[l as i64].push(a)
+					slack += a
+				}
+				continue
+			}
+			self.pb.watched.push(false)
+			self.pb.occ[l as i64].push(k as u32)
+			self.pb.occ_k[l as i64].push(a)
+			if !(self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < self.pb.head) {
+				slack += a
+			}
+		}
+		self.pb.wide.push(wide)
+		self.pb.next.push(0)
+		self.pb.full.push(-1)
+		self.pb.degree.push(form.degree)
+		self.pb.slack.push(slack)
+		self.pb.most.push(most)
+		self.pb.src.push(src)
+		self.pb.sign.push(sign)
+		self.pb.learned.push(false)
+		self.pb.glue.push(0)
+		self.pb.used.push(false)
+		self.pb.pending.push(k)
+		self.pb.stats.constraints += 1
+		return k
+	}
+
+	/// Counts the trail into the slacks: the conflicting clause written for
+	/// the first constraint that conflicts, or `-1`.
+	fn pb_propagate(ref mut self) -> i64 {
+		while self.pb.pending.len() > 0 {
+			let k = self.pb.pending[self.pb.pending.len() - 1]
+			self.pb.pending.truncate(self.pb.pending.len() - 1)
+			if self.pb.wide[k] {
+				// A backjump since it was added may have opened literals
+				// it does not watch.
+				self.pb_watch_more(k)
+			}
+			if self.pb.slack[k] < 0 {
+				return self.pb_conflict(k)
+			}
+			self.pb_imply(k)
+		}
+		while self.pb.head < self.trail.len() {
+			let f = (self.trail[self.pb.head] ^ 1) as i64
+			self.pb.head += 1
+			let n = self.pb.occ[f].len()
+			self.pb.stats.visits += n
+			let mut found: i64 = -1
+			let mut i = 0
+			while i < n {
+				let k = self.pb.occ[f][i] as i64
+				self.pb.slack[k] -= self.pb.occ_k[f][i]
+				i += 1
+				if found < 0 {
+					if self.pb.slack[k] < 0 {
+						found = k
+					} else if self.pb.most[k] > self.pb.slack[k] {
+						self.pb_imply(k)
+					}
+				}
+			}
+			// The wide constraints watching `f`: each looks for other
+			// open literals to watch (`pb_open`) until its slack is back at its
+			// largest coefficient, and then lets `f` go; else it keeps every
+			// watch and implies or conflicts as a counted one does.
+			i = 0
+			while i < self.pb.watch_k[f].len() {
+				let k = self.pb.watch_k[f][i] as i64
+				self.pb.stats.visits += 1
+				self.pb.slack[k] -= self.pb.watch_c[f][i]
+				if found >= 0 || self.pb.slack[k] >= self.pb.most[k] {
+					i += 1
+					continue
+				}
+				self.pb_watch_more(k)
+				if self.pb.slack[k] >= self.pb.most[k] {
+					self.pb.watched[self.pb.watch_at[f][i]] = false
+					let last = self.pb.watch_k[f].len() - 1
+					self.pb.watch_k[f][i] = self.pb.watch_k[f][last]
+					self.pb.watch_at[f][i] = self.pb.watch_at[f][last]
+					self.pb.watch_c[f][i] = self.pb.watch_c[f][last]
+					self.pb.watch_k[f].truncate(last)
+					self.pb.watch_at[f].truncate(last)
+					self.pb.watch_c[f].truncate(last)
+					continue
+				}
+				i += 1
+				if self.pb.slack[k] < 0 {
+					found = k
+				} else {
+					self.pb_imply(k)
+				}
+			}
+			if found >= 0 {
+				return self.pb_conflict(found)
+			}
+		}
+		return -1
+	}
+
+	/// Watches open literals of wide constraint `k` it does not watch yet
+	/// until its slack is at its largest coefficient, or all of them.
+	fn pb_watch_more(ref mut self, k: i64) {
+		if self.pb.full[k] == self.pb.epoch {
+			return
+		}
+		let from = self.pb.start[k]
+		let n = self.pb.size[k]
+		let mut at = self.pb.next[k]
+		let mut j = 0
+		while j < n && self.pb.slack[k] < self.pb.most[k] {
+			let p = from + at
+			j += 1
+			at += 1
+			if at == n {
+				at = 0
+			}
+			let l = self.pb.lits[p]
+			if !self.pb.watched[p] && self.pb_open(l) {
+				self.pb.watched[p] = true
+				self.pb.watch_k[l as i64].push(k as u32)
+				self.pb.watch_at[l as i64].push(p)
+				self.pb.watch_c[l as i64].push(self.pb.coefs[p])
+				self.pb.slack[k] += self.pb.coefs[p]
+			}
+		}
+		self.pb.next[k] = at
+		if self.pb.slack[k] < self.pb.most[k] {
+			self.pb.full[k] = self.pb.epoch
+		}
+	}
+
+	/// Whether literal `l` still counts in a slack: not false, or false
+	/// further on the trail than the slacks have counted. A watch on one
+	/// false before stays until the backjump that frees it frees the
+	/// literal whose count let it be looked at.
+	fn pb_open(self, l: u32) -> bool {
+		return self.lit_value(l) >= 0 || self.pb.pos[sv_sat_var(l)] >= self.pb.head
+	}
+
+	/// Implies each open literal of constraint `k` whose coefficient is
+	/// above its slack.
+	fn pb_imply(ref mut self, k: i64) {
+		let slack = self.pb.slack[k]
+		if self.pb.most[k] <= slack {
+			return
+		}
+		let at = self.pb.start[k]
+		// The open places above the slack, read by coefficient until the
+		// slack covers one, then implied in the constraint's own order.
+		self.pb.implied.truncate(0)
+		let mut j = 0
+		while j < self.pb.size[k] {
+			let p = self.pb.by_coef[at + j]
+			j += 1
+			if self.pb.coefs[at + p] <= slack {
+				break
+			}
+			if self.lit_value(self.pb.lits[at + p]) == 0 {
+				self.pb.implied.push(p)
+			}
+		}
+		if self.pb.implied.len() > 1 {
+			self.pb.implied.sort()
+		}
+		let mut i = 0
+		while i < self.pb.implied.len() {
+			let l = self.pb.lits[at + self.pb.implied[i]]
+			i += 1
+			self.pb.stats.propagations += 1
+			if self.decision_level() == 0 {
+				let c = self.pb_clause(k, l, self.trail.len())
+				self.assign(l, c)
+			} else {
+				self.assign(l, sv_pb_reason() - k)
+			}
+		}
+	}
+
+	/// Constraint `k` conflicts: its clause, kept as the conflict.
+	/// A restart of a search that `sv_smt.nika` drives where the
+	/// constraints are the whole query: back to level zero, and the learned
+	/// clauses and reason clauses tidied there as `solve` does.
+	fn pb_restart(ref mut self) {
+		self.backjump(0)
+		self.stats.restarts += 1
+		if self.stats.conflicts >= self.next_reduce {
+			self.reduce()
+		} else if self.gauss.reasons.len() > self.gauss.keep_reasons {
+			self.xor_purge()
+			if self.wasted * 2 > self.arena.len() {
+				self.compact()
+			}
+			self.rewatch()
+		}
+	}
+
+	fn pb_conflict(ref mut self, k: i64) -> i64 {
+		self.pb.stats.conflicts += 1
+		self.pb.conflict = k
+		self.head = self.trail.len()
+		// A cut is learned from the constraint itself: its clause is made
+		// only where clause learning takes the conflict (`learn_conflict`).
+		if self.pb.cuts && self.decision_level() > 0 {
+			return sv_pb_lazy()
+		}
+		return self.pb_clause(k, 4294967295, self.trail.len())
+	}
+
+	/// Gives back the slack of every trail entry from `start` on that the
+	/// slacks counted.
+	fn pb_backjump(ref mut self, start: i64) {
+		self.pb.epoch += 1
+		let mut at = self.pb.head - 1
+		while at >= start {
+			let f = (self.trail[at] ^ 1) as i64
+			let n = self.pb.occ[f].len()
+			let mut i = 0
+			while i < n {
+				let k = self.pb.occ[f][i] as i64
+				self.pb.slack[k] += self.pb.occ_k[f][i]
+				i += 1
+			}
+			// A watch `pb_propagate` let go is no longer in the list, nor
+			// counted.
+			let w = self.pb.watch_k[f].len()
+			i = 0
+			while i < w {
+				let k = self.pb.watch_k[f][i] as i64
+				self.pb.slack[k] += self.pb.watch_c[f][i]
+				i += 1
+			}
+			at -= 1
+		}
+		if start < self.pb.head {
+			self.pb.head = start
+		}
+	}
+
+	/// Halves the learned cuts of glue above two that analysis did not read
+	/// since the last call, the worst glue (then the oldest) first, as
+	/// `reduce` does the learned clauses: each one's bound entry leaves the
+	/// book and the log (`Delete`), and the constraints left are numbered
+	/// again. At level zero only, where each literal a constraint implied
+	/// has a reason clause (`pb_imply`).
+	fn pb_reduce(ref mut self) {
+		if self.decision_level() > 0 {
+			return
+		}
+		let n = self.pb.start.len()
+		let mut keys: Vec[i64] = []
+		let mut learned = 0
+		for k in 0..<n {
+			if !self.pb.learned[k] {
+				continue
+			}
+			learned += 1
+			if self.pb.used[k] {
+				self.pb.used[k] = false
+				continue
+			}
+			keys.push(self.pb.glue[k] * 4294967296 + (4294967295 - k))
+		}
+		keys.sort()
+		let mut gone: Vec[bool] = []
+		for _ in 0..<n {
+			gone.push(false)
+		}
+		let mut going = learned / 2
+		let mut deleted = 0
+		let mut at = keys.len() - 1
+		while at >= 0 && going > 0 {
+			let key = keys[at]
+			at -= 1
+			if key / 4294967296 <= 2 {
+				break
+			}
+			let k = 4294967295 - key % 4294967296
+			gone[k] = true
+			going -= 1
+			deleted += 1
+			match self.pb.src[k] {
+				SvSrc::Fact(id) => {
+					self.book.bounds.remove(id)
+					self.book.log.delete(id)
+				},
+				SvSrc::Lit(_) => {},
+			}
+		}
+		if deleted == 0 {
+			return
+		}
+		self.pb.stats.deleted += deleted
+		let mut number: Vec[i64] = []
+		let mut start: Vec[i64] = []
+		let mut size: Vec[i64] = []
+		let mut degree: Vec[i64] = []
+		let mut slack: Vec[i64] = []
+		let mut most: Vec[i64] = []
+		let mut src: Vec[SvSrc] = []
+		let mut sign: Vec[i64] = []
+		let mut lits: Vec[u32] = []
+		let mut coefs: Vec[i64] = []
+		let mut by_coef: Vec[i64] = []
+		let mut watched: Vec[bool] = []
+		let mut wide: Vec[bool] = []
+		let mut next: Vec[i64] = []
+		let mut full: Vec[i64] = []
+		let mut learned_kept: Vec[bool] = []
+		let mut glue: Vec[i64] = []
+		let mut used: Vec[bool] = []
+		for k in 0..<n {
+			if gone[k] {
+				number.push(-1)
+				continue
+			}
+			number.push(start.len())
+			let from = self.pb.start[k]
+			start.push(lits.len())
+			for j in 0..<self.pb.size[k] {
+				lits.push(self.pb.lits[from + j])
+				coefs.push(self.pb.coefs[from + j])
+				by_coef.push(self.pb.by_coef[from + j])
+				watched.push(self.pb.watched[from + j])
+			}
+			wide.push(self.pb.wide[k])
+			next.push(self.pb.next[k])
+			full.push(self.pb.full[k])
+			size.push(self.pb.size[k])
+			degree.push(self.pb.degree[k])
+			slack.push(self.pb.slack[k])
+			most.push(self.pb.most[k])
+			src.push(self.pb.src[k].clone())
+			sign.push(self.pb.sign[k])
+			learned_kept.push(self.pb.learned[k])
+			glue.push(self.pb.glue[k])
+			used.push(self.pb.used[k])
+		}
+		self.pb.start = start
+		self.pb.size = size
+		self.pb.degree = degree
+		self.pb.slack = slack
+		self.pb.most = most
+		self.pb.src = src
+		self.pb.sign = sign
+		self.pb.lits = lits
+		self.pb.coefs = coefs
+		self.pb.by_coef = by_coef
+		self.pb.watched = watched
+		self.pb.wide = wide
+		self.pb.next = next
+		self.pb.full = full
+		self.pb.learned = learned_kept
+		self.pb.glue = glue
+		self.pb.used = used
+		for l in 0..<self.pb.occ.len() {
+			self.pb.occ[l].truncate(0)
+			self.pb.occ_k[l].truncate(0)
+			self.pb.watch_k[l].truncate(0)
+			self.pb.watch_at[l].truncate(0)
+			self.pb.watch_c[l].truncate(0)
+		}
+		// The slacks stay: a wide constraint keeps the literals it watches.
+		for k in 0..<self.pb.start.len() {
+			let from = self.pb.start[k]
+			for j in 0..<self.pb.size[k] {
+				let l = self.pb.lits[from + j] as i64
+				if !self.pb.wide[k] {
+					self.pb.occ[l].push(k as u32)
+					self.pb.occ_k[l].push(self.pb.coefs[from + j])
+				} else if self.pb.watched[from + j] {
+					self.pb.watch_k[l].push(k as u32)
+					self.pb.watch_at[l].push(from + j)
+					self.pb.watch_c[l].push(self.pb.coefs[from + j])
+				}
+			}
+		}
+		let mut pending: Vec[i64] = []
+		for k in self.pb.pending {
+			if number[k] >= 0 {
+				pending.push(number[k])
+			}
+		}
+		self.pb.pending = pending
+		self.pb.conflict = -1
+		for t in 0..<self.trail.len() {
+			let v = sv_sat_var(self.trail[t])
+			let r = self.reason[v]
+			if r <= sv_pb_reason() {
+				let m = number[sv_pb_reason() - r]
+				self.reason[v] = if m < 0 { -1 } else { sv_pb_reason() - m }
+			}
+		}
+	}
+
+	/// The clause of constraint `k` with literal `p` implied (or none,
+	/// `0xffffffff`, for its conflict) over the trail before place
+	/// `before`, as a Farkas lemma, put into the arena as an explanation;
+	/// its name, or `-1` where it is the empty clause (`refuted`).
+	fn pb_clause(ref mut self, k: i64, p: u32, before: i64) -> i64 {
+		self.pb.used[k] = true
+		let mut sources: Vec[SvSrc] = [self.pb.src[k].clone()]
+		let mut mults: Vec[i64] = [self.pb.sign[k]]
+		let at = self.pb.start[k]
+		let mut j = 0
+		while j < self.pb.size[k] {
+			let l = self.pb.lits[at + j]
+			let a = self.pb.coefs[at + j]
+			j += 1
+			if l == p || (self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < before) {
+				sources.push(SvSrc::Lit(l ^ 1))
+				mults.push(a)
+			} else {
+				let n = (l ^ 1) as i64
+				sources.push(SvSrc::Lit(self.pb.nn_lit[n]))
+				mults.push(self.pb.nn_k[n] * a)
+			}
+		}
+		let made = self.book.farkas(sources, mults)
+		if made == null {
+			panic("sv_pb: a constraint's clause is no Farkas lemma")
+		}
+		let clause = made ?? return -1
+		self.stats.learned += 1
+		if p != 4294967295 {
+			self.pb.stats.reasons += 1
+		}
+		let mut lits = clause.lits
+		if lits.len() == 0 {
+			self.refuted = true
+			return -1
+		}
+		if lits.len() == 1 {
+			lits.push(lits[0])
+		}
+		if p != 4294967295 {
+			// The implied literal first, as the watches expect.
+			let mut i = 0
+			while lits[i] != p {
+				i += 1
+			}
+			lits[i] = lits[0]
+			lits[0] = p
+		}
+		let name = self.attach(lits, clause.id, 0, false)
+		self.gauss.reasons.push(name)
+		return name as i64
+	}
+
+	/// The reason clause of variable `v`, which a constraint implied,
+	/// written now.
+	fn pb_reason(ref mut self, v: i64) -> i64 {
+		let k = sv_pb_reason() - self.reason[v]
+		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
+		let name = self.pb_clause(k, l, self.pb.pos[v])
+		self.reason[v] = name
+		return name
+	}
+
+	/// The reason clause of variable `v` read as the bound `Σ ℓ >= 1`
+	/// (`ClauseBound`), each literal guarded by its column's domain bound
+	/// `ℓ >= 0`; its bound entry, or `-1` where `v` is a decision or at level
+	/// zero, or a literal is no constraint's.
+	fn pb_clause_bound(ref mut self, v: i64) -> i64 {
+		let mut at = v
+		let mut c: i64 = -1
+		let mut lits: Vec[u32] = []
+		// A two-literal reason over the column of `at` alone links two
+		// atoms of one meaning (an order literal and the query's atom):
+		// over the columns it is `0 >= 0`, so the reason of the other
+		// literal's variable is read instead, a few links at most.
+		let mut hops = 0
+		while true {
+			c = self.reason[at]
+			if c == -1 || self.level[at] == 0 || c <= sv_pb_reason() {
+				return -1
+			}
+			if c < -1 {
+				// Implied by an XOR row: its clause is written now.
+				c = self.xor_reason(at)
+			}
+			let size = self.arena[c] as i64
+			lits = []
+			for k in 0..<size {
+				lits.push(self.arena[c + 3 + k])
+			}
+			if size != 2 || hops >= 4 {
+				break
+			}
+			let first = self.book.lit_bound(lits[0]) ?? return -1
+			let second = self.book.lit_bound(lits[1]) ?? return -1
+			if first.row.cols.len() != 1 || first.row.cols != second.row.cols {
+				break
+			}
+			let p = if sv_sat_var(lits[0]) == at { lits[1] } else { lits[0] }
+			at = sv_sat_var(p)
+			hops += 1
+		}
+		lits.sort()
+		lits.dedup()
+		// The literals false at level zero leave first, by reverse unit
+		// propagation over their units: a guard's or a row's atom, which a
+		// constraint's clause carries, is over no one two-valued column.
+		let mut kept: Vec[u32] = []
+		let mut hints: Vec[u32] = []
+		for l in lits {
+			let u = sv_sat_var(l)
+			if self.level[u] == 0 && self.lit_value(l) != 0 {
+				if self.lit_value(l) > 0 || self.unit[u] < 0 {
+					return -1
+				}
+				hints.push(self.unit[u] as u32)
+			} else {
+				kept.push(l)
+			}
+		}
+		let mut entry = self.clause_id(c)
+		if hints.len() > 0 {
+			hints.push(entry)
+			entry = self.book.log.learn(kept.clone(), hints)
+		}
+		lits = kept
+		let mut guards: Vec[SvSrc] = []
+		let mut ks: Vec[i64] = []
+		for l in lits {
+			// The guard `row_l - 1 <= 0`: an order literal's domain bound,
+			// else the domain bound of the one two-valued column of the
+			// literal's row, `x - high <= 0` where the row rises with `x`
+			// and `low - x <= 0` where it falls.
+			if (l as i64) < self.pb.nn_k.len() && self.pb.nn_k[l as i64] != 0 {
+				guards.push(SvSrc::Lit(self.pb.nn_lit[l as i64]))
+				ks.push(self.pb.nn_k[l as i64])
+				continue
+			}
+			let b = self.book.lit_bound(l) ?? return -1
+			if b.row.cols.len() != 1 {
+				return -1
+			}
+			let x = b.row.cols[0] as i64
+			if x >= self.pb.col_var.len() || self.pb.col_var[x] < 0 {
+				return -1
+			}
+			let o = self.pb.col_var[x]
+			let k = b.row.ks[0]
+			let n = if k > 0 { 2 * o } else { 2 * o + 1 }
+			let m = self.pb.nn_k[n].checked_mul(if k > 0 { k } else { 0 - k }) ?? return -1
+			if m == 0 {
+				return -1
+			}
+			guards.push(SvSrc::Lit(self.pb.nn_lit[n]))
+			ks.push(m)
+		}
+		let made = self.book.clause_bound(entry, lits, guards, ks) ?? return -1
+		return made as i64
+	}
+
+	/// The level bound `form` asserts a literal at once the levels above it
+	/// are undone, the lowest there is; `-1` where it asserts none yet, `-2`
+	/// where it does not conflict or conflicts below the current level.
+	fn pb_asserting(ref mut self, form: ref SvPbForm) -> i64 {
+		let mut slack = 0 - form.degree
+		let mut i = 0
+		while i < form.lits.len() {
+			let l = form.lits[i]
+			let a = form.coefs[i]
+			i += 1
+			if self.lit_value(l) < 0 {
+				self.pb_level_add(self.level[sv_sat_var(l)], a)
+			} else {
+				slack += a
+			}
+		}
+		return self.pb_level_best(slack)
+	}
+
+	/// Counts a false literal of coefficient `a` at level `at` into the
+	/// per-level sums `pb_level_best` reads.
+	fn pb_level_add(ref mut self, at: i64, a: i64) {
+		while self.pb.level_n.len() <= at {
+			self.pb.level_n.push(0)
+			self.pb.level_sum.push(0)
+			self.pb.level_most.push(0)
+		}
+		if self.pb.level_n[at] == 0 {
+			self.pb.level_touched.push(at)
+		}
+		self.pb.level_n[at] += 1
+		self.pb.level_sum[at] += a
+		if a > self.pb.level_most[at] {
+			self.pb.level_most[at] = a
+		}
+	}
+
+	/// The level bound of the constraint whose false literals
+	/// `pb_level_add` counted, its other literals summing to `slack` plus
+	/// its degree, as `pb_asserting` says; the sums are zero after.
+	fn pb_level_best(ref mut self, slack: i64) -> i64 {
+		let current = self.decision_level()
+		let mut best: i64 = -2
+		let counted = current < self.pb.level_n.len() && self.pb.level_n[current] > 0
+		if slack < 0 && counted {
+			// From the top level down: the false literals above each
+			// candidate level (a level with false literals, or level zero),
+			// their sum and their largest coefficient.
+			best = -1
+			let mut sum = self.pb.level_sum[current]
+			let mut most = self.pb.level_most[current]
+			let mut level = if current > 0 { current - 1 } else { 0 }
+			while true {
+				while level > 0 && self.pb.level_n[level] == 0 {
+					level -= 1
+				}
+				let left = slack + sum
+				if left >= 0 && most > left {
+					best = level
+				}
+				if level == 0 {
+					break
+				}
+				sum += self.pb.level_sum[level]
+				if self.pb.level_most[level] > most {
+					most = self.pb.level_most[level]
+				}
+				level -= 1
+			}
+		}
+		self.pb_level_reset()
+		return best
+	}
+
+	/// Zeroes the per-level sums `pb_level_add` touched.
+	fn pb_level_reset(ref mut self) {
+		for at in self.pb.level_touched {
+			self.pb.level_n[at] = 0
+			self.pb.level_sum[at] = 0
+			self.pb.level_most[at] = 0
+		}
+		self.pb.level_touched.clear()
+	}
+
+	/// Learns a cut from the conflict of constraint `k` (see the head),
+	/// jumps back and leaves the cut to assert; `false`, and the solver as
+	/// it was, where clause learning has to do it. The bound entries its
+	/// steps made, which nothing reads again, leave the book and the log
+	/// (`Delete`): only the cut's own stays. Where no cut is kept, the steps
+	/// leave the log too (`rewind`): no clause or bound rests on them, and
+	/// the checker replayed them for nothing, 60 % of the conflicts of 3COL
+	/// almost3reg-l030 falling back to clause learning (#4351).
+	fn pb_learn(ref mut self, k: i64) -> bool {
+		let first = self.book.log.entries
+		let mark = self.book.mark()
+		let cuts = self.pb.stats.cuts
+		let learned = self.pb_cut(k)
+		let mut keep: u32 = 4294967295
+		if self.pb.stats.cuts > cuts {
+			match self.pb.src[self.pb.src.len() - 1] {
+				SvSrc::Fact(id) => {
+					keep = id
+				},
+				SvSrc::Lit(_) => {},
+			}
+		}
+		if keep == 4294967295 {
+			self.book.rewind(mark)
+			return learned
+		}
+		let mut id = first
+		while id < self.book.log.entries {
+			if id != keep && self.book.bounds.contains_key(id) {
+				self.book.bounds.remove(id)
+				self.book.log.delete(id)
+			}
+			id += 1
+		}
+		return learned
+	}
+
+	/// `pb_learn` before its bound entries leave. The cut is planned over
+	/// the literals first (`pb_plan`), which writes no bound entry; only a
+	/// cut that is kept is then written, a bound entry a step, each one the
+	/// checker replays as before (ADR-270). Three conflicts in five of 3COL
+	/// almost3reg-l030 end at a clause's literal, and their steps were
+	/// written and rewound for nothing, two thirds of the entries `pb_cut`
+	/// made (#4351). With `through` a step reads a clause as a bound, which
+	/// the plan does not model: the cut is written as it goes
+	/// (`pb_cut_through`).
+	fn pb_cut(ref mut self, k: i64) -> bool {
+		self.pb.used[k] = true
+		let current = self.decision_level()
+		if current == 0 {
+			return false
+		}
+		if self.pb.through {
+			return self.pb_cut_through(k)
+		}
+		let jump = self.pb_plan(k)
+		if jump < 0 {
+			self.pb_plan_clear()
+			return false
+		}
+		let steps = self.pb.plan_steps.len() / 3
+		let mut form = self.pb_plan_form()
+		let mut id: u32 = 0
+		if steps > 0 {
+			id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]])
+				?? return self.pb_plan_drop()
+			let mut i = 0
+			while i < steps {
+				let r = self.pb.plan_steps[3 * i]
+				let t = self.pb.plan_steps[3 * i + 1]
+				let weight = self.pb.plan_steps[3 * i + 2]
+				i += 1
+				id = self.pb_cut_step(id, r, t, weight) ?? return self.pb_plan_drop()
+			}
+			// The bound written is the bound planned, or clause learning
+			// takes the conflict: an equality's `Round` is no rounding up.
+			let row = (self.book.bounds.get(id) ?? return self.pb_plan_drop()).row.clone()
+			let written = self.pb_form(row, 1) ?? return self.pb_plan_drop()
+			if !self.pb_plan_same(written) {
+				return self.pb_plan_drop()
+			}
+			form = written
+		}
+		self.pb_plan_clear()
+		self.pb.stats.steps += steps
+		self.pb_cut_end(k, steps > 0, id, form, jump)
+		return true
+	}
+
+	/// The cut's end: its literals' variables bumped, the jump back, and the
+	/// cut added where a step `resolved`, else the conflict constraint
+	/// itself left to assert.
+	fn pb_cut_end(ref mut self, k: i64, resolved: bool, id: u32, form: SvPbForm, jump: i64) {
+		let mut levels: Vec[i64] = []
+		for l in form.lits {
+			let v = sv_sat_var(l)
+			if self.lit_value(l) < 0 && self.level[v] > 0 {
+				self.bump_var(v)
+				levels.push(self.level[v])
+			}
+		}
+		levels.sort()
+		levels.dedup()
+		self.backjump(jump)
+		if resolved {
+			self.pb.stats.cuts += 1
+			let made = self.pb_add(SvSrc::Fact(id), 1, form)
+			if made >= 0 {
+				self.pb.learned[made] = true
+				self.pb.glue[made] = levels.len()
+			}
+		} else {
+			self.pb.pending.push(k)
+		}
+	}
+
+	/// A written cut that is not the planned one: no cut.
+	fn pb_plan_drop(ref mut self) -> bool {
+		self.pb_plan_clear()
+		return false
+	}
+
+	/// Plans the cut of the conflict of constraint `k` over the literals,
+	/// as `pb_cut_through` derives it without `through`, step for step: the
+	/// level it asserts a literal at, or `-1` where clause learning takes
+	/// the conflict. The cut is left in `plan_k`, its steps in `plan_steps`.
+	fn pb_plan(ref mut self, k: i64) -> i64 {
+		self.pb.plan_steps.clear()
+		self.pb.plan_degree = self.pb.degree[k]
+		let at = self.pb.start[k]
+		for j in 0..<self.pb.size[k] {
+			if !self.pb_plan_add(self.pb.lits[at + j], self.pb.coefs[at + j]) {
+				return -1
+			}
+		}
+		if !self.pb_plan_reduce() {
+			return -1
+		}
+		let mut steps = 0
+		while true {
+			if self.pb.plan_degree > sv_pb_most() {
+				self.pb.stats.too_large += 1
+				return -1
+			}
+			// One pass over the planned cut: the cancelled variables leave
+			// it, its false literals are counted per level for the level
+			// bound (`pb_asserting`), and the latest of them is the pivot.
+			let mut slack = 0 - self.pb.plan_degree
+			let mut t: i64 = -1
+			let mut weight: i64 = 0
+			let mut i = 0
+			let mut j = 0
+			while i < self.pb.plan_vars.len() {
+				let v = self.pb.plan_vars[i]
+				i += 1
+				let s = self.pb.plan_k[v]
+				if s == 0 {
+					self.pb.plan_in[v] = false
+					continue
+				}
+				self.pb.plan_vars[j] = v
+				j += 1
+				let l = if s > 0 { (2 * v) as u32 } else { (2 * v + 1) as u32 }
+				let a = if s > 0 { s } else { 0 - s }
+				if a > sv_pb_most() {
+					self.pb.stats.too_large += 1
+					self.pb_level_reset()
+					return -1
+				}
+				if self.lit_value(l) < 0 {
+					self.pb_level_add(self.level[v], a)
+					if self.pb.pos[v] >= t {
+						t = self.pb.pos[v]
+						weight = a
+					}
+				} else {
+					slack += a
+				}
+			}
+			self.pb.plan_vars.truncate(j)
+			let jump = self.pb_level_best(slack)
+			if jump >= 0 {
+				return jump
+			}
+			if jump == -2 {
+				return -1
+			}
+			if steps >= sv_pb_steps() {
+				self.pb.stats.too_large += 1
+				return -1
+			}
+			if t < 0 {
+				return -1
+			}
+			let p = self.trail[t]
+			let v = sv_sat_var(p)
+			if self.reason[v] > sv_pb_reason() {
+				self.pb.stats.clause_reasons += 1
+				return -1
+			}
+			let r = sv_pb_reason() - self.reason[v]
+			self.pb.used[r] = true
+			let side = self.pb_plan_reason(r, p, t) ?? return -1
+			let added = weight.checked_mul(side.degree) ?? return -1
+			self.pb.plan_degree = self.pb.plan_degree.checked_add(added) ?? return -1
+			for i in 0..<side.lits.len() {
+				let a = weight.checked_mul(side.coefs[i]) ?? return -1
+				if !self.pb_plan_add(side.lits[i], a) {
+					return -1
+				}
+			}
+			if !self.pb_plan_reduce() {
+				return -1
+			}
+			self.pb.plan_steps.push(r)
+			self.pb.plan_steps.push(t)
+			self.pb.plan_steps.push(weight)
+			self.bump_var(v)
+			steps += 1
+		}
+		return -1
+	}
+
+	/// The coefficient of literal `p` in constraint `r`, `0` where it has none.
+	fn pb_coef(ref self, r: i64, p: u32) -> i64 {
+		let at = self.pb.start[r]
+		let mut c: i64 = 0
+		for j in 0..<self.pb.size[r] {
+			if self.pb.lits[at + j] == p {
+				c = self.pb.coefs[at + j]
+			}
+		}
+		return c
+	}
+
+	/// The reason constraint `r` of `p`, at trail place `t`, as a step adds
+	/// it (`pb_cut_step`): itself where `p`'s coefficient `c` is one, else
+	/// weakened on each literal not false before `t` whose coefficient `c`
+	/// does not divide, raised on each false one to a multiple of `c`, and
+	/// divided by the gcd of its coefficients, the degree rounded up
+	/// (`Round`); `null` where a step leaves `i64`.
+	fn pb_plan_reason(ref self, r: i64, p: u32, t: i64) -> SvPbForm? {
+		let c = self.pb_coef(r, p)
+		let at = self.pb.start[r]
+		let mut out = SvPbForm { lits: [], coefs: [], degree: self.pb.degree[r] }
+		for j in 0..<self.pb.size[r] {
+			let l = self.pb.lits[at + j]
+			let a = self.pb.coefs[at + j]
+			if c == 1 || l == p || a % c == 0 {
+				out.lits.push(l)
+				out.coefs.push(a)
+			} else if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < t {
+				out.lits.push(l)
+				out.coefs.push(a.checked_add(c - a % c) ?? return null)
+			} else {
+				out.degree = out.degree.checked_sub(a) ?? return null
+			}
+		}
+		if c == 1 {
+			return out
+		}
+		let g = sv_content(out.coefs) ?? return null
+		if g > 1 {
+			let mut i = 0
+			while i < out.coefs.len() {
+				out.coefs[i] = out.coefs[i] / g
+				i += 1
+			}
+			out.degree = sv_ceil_div(out.degree, g) ?? return null
+		}
+		return out
+	}
+
+	/// Adds `a·l` to the planned cut, `a >= 0`: against the opposite
+	/// literal's coefficient `b` the smaller one leaves the degree, as
+	/// `a·ℓ + b·¬ℓ` is `(a - b)·ℓ + b`. `false` where it leaves `i64`.
+	fn pb_plan_add(ref mut self, l: u32, a: i64) -> bool {
+		let v = sv_sat_var(l)
+		while self.pb.plan_k.len() <= v {
+			self.pb.plan_k.push(0)
+			self.pb.plan_in.push(false)
+		}
+		if !self.pb.plan_in[v] {
+			self.pb.plan_in[v] = true
+			self.pb.plan_vars.push(v)
+		}
+		let s = self.pb.plan_k[v]
+		let n = if (l & 1) == 0 { s.checked_add(a) ?? return false } else {
+			s.checked_sub(a) ?? return false
+		}
+		let before = if s < 0 { 0 - s } else { s }
+		let after = if n < 0 { 0 - n } else { n }
+		let gone = (before.checked_add(a) ?? return false) - after
+		self.pb.plan_degree = self.pb.plan_degree.checked_sub(gone / 2) ?? return false
+		self.pb.plan_k[v] = n
+		return true
+	}
+
+	/// The planned cut divided by the gcd of its coefficients and its
+	/// degree, as a combination's bound entry is (`sv_row_reduced`); `false`
+	/// where the gcd is `2^63`.
+	fn pb_plan_reduce(ref mut self) -> bool {
+		let mut g: i64 = 0
+		for v in self.pb.plan_vars {
+			let s = self.pb.plan_k[v]
+			if s != 0 && !(g > 0 && s % g == 0) {
+				g = sv_gcd(g, s) ?? return false
+				if g == 1 {
+					return true
+				}
+			}
+		}
+		g = sv_gcd(g, self.pb.plan_degree) ?? return false
+		if g <= 1 {
+			return true
+		}
+		for v in self.pb.plan_vars {
+			self.pb.plan_k[v] = self.pb.plan_k[v] / g
+		}
+		self.pb.plan_degree = self.pb.plan_degree / g
+		return true
+	}
+
+	/// The planned cut as a constraint; the variables whose coefficient
+	/// cancelled leave `plan_vars`.
+	fn pb_plan_form(ref mut self) -> SvPbForm {
+		let mut out = SvPbForm { lits: [], coefs: [], degree: self.pb.plan_degree }
+		let mut i = 0
+		let mut j = 0
+		while i < self.pb.plan_vars.len() {
+			let v = self.pb.plan_vars[i]
+			i += 1
+			let s = self.pb.plan_k[v]
+			if s == 0 {
+				self.pb.plan_in[v] = false
+				continue
+			}
+			self.pb.plan_vars[j] = v
+			j += 1
+			if s > 0 {
+				out.lits.push((2 * v) as u32)
+				out.coefs.push(s)
+			} else {
+				out.lits.push((2 * v + 1) as u32)
+				out.coefs.push(0 - s)
+			}
+		}
+		self.pb.plan_vars.truncate(j)
+		return out
+	}
+
+	/// Whether `form` is the planned cut.
+	fn pb_plan_same(ref self, form: ref SvPbForm) -> bool {
+		if form.degree != self.pb.plan_degree {
+			return false
+		}
+		let mut n = 0
+		for v in self.pb.plan_vars {
+			if self.pb.plan_k[v] != 0 {
+				n += 1
+			}
+		}
+		if n != form.lits.len() {
+			return false
+		}
+		for i in 0..<form.lits.len() {
+			let l = form.lits[i]
+			let v = sv_sat_var(l)
+			if v >= self.pb.plan_k.len() {
+				return false
+			}
+			let want = if (l & 1) == 0 { form.coefs[i] } else { 0 - form.coefs[i] }
+			if self.pb.plan_k[v] != want {
+				return false
+			}
+		}
+		return true
+	}
+
+	/// Empties the planned cut.
+	fn pb_plan_clear(ref mut self) {
+		for v in self.pb.plan_vars {
+			self.pb.plan_k[v] = 0
+			self.pb.plan_in[v] = false
+		}
+		self.pb.plan_vars.clear()
+	}
+
+	/// Step `id` of a cut resolved with the reason constraint `r` of the
+	/// literal at trail place `t`, the bound's coefficient of its negation
+	/// `weight`, as bound entries; `null` where a step leaves `i64`.
+	fn pb_cut_step(ref mut self, id: u32, r: i64, t: i64, weight: i64) -> u32? {
+		let p = self.trail[t]
+		let c = self.pb_coef(r, p)
+		if c == 1 {
+			let m = weight.checked_mul(self.pb.sign[r]) ?? return null
+			return self.book.combine([SvSrc::Fact(id), self.pb.src[r].clone()], [1, m])
+		}
+		let at = self.pb.start[r]
+		let mut sources: Vec[SvSrc] = [self.pb.src[r].clone()]
+		let mut mults: Vec[i64] = [self.pb.sign[r]]
+		for j in 0..<self.pb.size[r] {
+			let l = self.pb.lits[at + j]
+			let a = self.pb.coefs[at + j]
+			if l == p || a % c == 0 {
+				continue
+			}
+			if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < t {
+				// Raised to a multiple of `c` by `ℓ >= 0`.
+				sources.push(SvSrc::Lit(self.pb.nn_lit[l as i64]))
+				mults.push(self.pb.nn_k[l as i64] * (c - a % c))
+			} else {
+				// Weakened away by `ℓ <= 1`.
+				let n = (l ^ 1) as i64
+				sources.push(SvSrc::Lit(self.pb.nn_lit[n]))
+				mults.push(self.pb.nn_k[n] * a)
+			}
+		}
+		let weak = self.book.combine(sources, mults) ?? return null
+		let divided = self.book.round(weak) ?? return null
+		return self.book.combine([SvSrc::Fact(id), SvSrc::Fact(divided)], [1, weight])
+	}
+
+	/// `pb_cut` with `through`, its steps written as it goes.
+	fn pb_cut_through(ref mut self, k: i64) -> bool {
+		let mut id = self.book.combine([self.pb.src[k].clone()], [self.pb.sign[k]]) ?? return false
+		let mut resolved = false
+		let mut steps = 0
+		let mut form = SvPbForm { lits: [], coefs: [], degree: 0 }
+		let mut jump: i64 = -1
+		while true {
+			let row = (self.book.bounds.get(id) ?? return false).row.clone()
+			form = self.pb_form(row, 1) ?? return false
+			// Coefficients past `sv_pb_most()` could carry a slack's sum out
+			// of `i64`: clause learning takes the conflict.
+			if form.degree > sv_pb_most() {
+				self.pb.stats.too_large += 1
+				return false
+			}
+			for a in form.coefs {
+				if a > sv_pb_most() {
+					self.pb.stats.too_large += 1
+					return false
+				}
+			}
+			jump = self.pb_asserting(form)
+			if jump >= 0 {
+				break
+			}
+			if jump == -2 {
+				return false
+			}
+			if steps >= sv_pb_steps() {
+				self.pb.stats.too_large += 1
+				return false
+			}
+			// The last falsified literal of the bound: of its false literals
+			// the one latest on the trail, read off `pb.pos`, not by a walk
+			// down the trail at every step (#4351).
+			let mut t: i64 = -1
+			let mut weight: i64 = 0
+			for i in 0..<form.lits.len() {
+				let l = form.lits[i]
+				if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] >= t {
+					t = self.pb.pos[sv_sat_var(l)]
+					weight = form.coefs[i]
+				}
+			}
+			if t < 0 {
+				return false
+			}
+			let p = self.trail[t]
+			let v = sv_sat_var(p)
+			if self.reason[v] > sv_pb_reason() {
+				// A clause's reason, read as the bound `Σ ℓ >= 1`.
+				let cb = self.pb_clause_bound(v)
+				if cb < 0 {
+					self.pb.stats.clause_reasons += 1
+					return false
+				}
+				id = self.book.combine([SvSrc::Fact(id), SvSrc::Fact(cb as u32)], [1, weight])
+					?? return false
+				self.bump_var(v)
+				steps += 1
+				resolved = true
+				continue
+			}
+			let r = sv_pb_reason() - self.reason[v]
+			self.pb.used[r] = true
+			id = self.pb_cut_step(id, r, t, weight) ?? return false
+			self.bump_var(v)
+			steps += 1
+			resolved = true
+		}
+		self.pb.stats.steps += steps
+		self.pb_cut_end(k, resolved, id, form, jump)
+		return true
+	}
+}

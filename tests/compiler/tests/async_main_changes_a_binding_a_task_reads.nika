@@ -1,0 +1,55 @@
+// A main-line change of a binding a task names, in the task's window, is
+// NK2104 naming the binding (ADR-async-v7 D8, Part I 8.1.2, #3026): an
+// assignment to a part of it, a `mut` method, a `mut` argument, a write to a
+// field the task does not read (the check is per binding), a move, and the
+// same beside a child task. Each was `rustc`'s borrow error, NK1343, before.
+struct Cfg { count: i64, items: Vec[i64] }
+
+fn total(c: Cfg) -> i64 {
+	let mut s = 0
+	for x in c.items { s = s + x }
+	return s
+}
+
+fn sum(items: Vec[i64]) -> i64 {
+	let mut s = 0
+	for x in items { s = s + x }
+	return s
+}
+
+fn bump(mut c: Cfg) {
+	c.count += 1
+}
+
+fn main() throws {
+	let mut cfg = Cfg { count: 1, items: [1, 2, 3] }
+	let mut all: Vec[Cfg] = []
+	async {
+		let t = async total(cfg)
+		cfg.count = 3
+		println(f"{t} {cfg.count}")
+	}
+	async {
+		let t = async total(cfg)
+		cfg.items.push(4)
+		println(f"{t}")
+	}
+	async {
+		let t = async total(cfg)
+		bump(cfg)
+		println(f"{t}")
+	}
+	async {
+		let t = async sum(cfg.items)
+		cfg.count = 4
+		println(f"{t}")
+	}
+	let h = async(handle) fn { let n = total(cfg) }
+	cfg.count = 5
+	h.join()
+	async {
+		let t = async total(cfg)
+		all.push(cfg)
+		println(f"{t} {all.len()}")
+	}
+}

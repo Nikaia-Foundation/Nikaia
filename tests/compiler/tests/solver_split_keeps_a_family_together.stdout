@@ -1,0 +1,11 @@
+exit 0
+train 3 big
+held 2 mid
+held 1 small
+exit 0
+held 3 big
+train 2 mid
+train 1 small
+exit 0
+train 2 one
+held 1 two

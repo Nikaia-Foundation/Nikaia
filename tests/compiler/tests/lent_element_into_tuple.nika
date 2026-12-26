@@ -1,0 +1,13 @@
+// A `for` over an owned list that is read after the loop lends its elements
+// (ADR-views-v5 D5, D34): one moved into a part of a tuple the list keeps is
+// refused as a push of it is (#909).
+fn main() throws {
+    let mut names: Vec[String] = []
+    names.push(f"a{1}")
+    let mut files: Vec[(String, i64)] = []
+    for name in names {
+        files.push((name, 1))
+    }
+    print(names.len())
+    print(files.len())
+}

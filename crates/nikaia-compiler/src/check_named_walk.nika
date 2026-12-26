@@ -1,0 +1,821 @@
+// crates/nikaia-compiler/src/check_named_walk.nika
+//
+// **A named list that is walked only once is not built** (ADR-chain-loop-v2
+// D1, #4770). `let ys = xs.iter().map(f).collect()` whose only use is one full
+// walk writes nothing where it stands, and the walk is written over the chain
+// itself.
+//
+// This file decides it, as a block's walk ends, and says so in three facts:
+// the `let` that is not written (`unbuilt_lets`), the `for` that walks the
+// chain (`unbuilt_loops`) and the chain that starts from it
+// (`unbuilt_chains`), each with the expression written in its place.
+//
+// **Whatever is not proved here is built as written.** The forms are a list of
+// what is known, never of what is refused:
+//
+// - the chain starts at the `iter` of a plain name of a list of values that
+//   copy, or at a range, and has only `map`, `filter` and `enumerate` steps;
+//   its lambdas hold arithmetic, comparisons, `if` and calls of number methods
+//   that stop for nothing but an overflow;
+// - the walk stands at the block's own level, behind no condition;
+// - between the two nothing leaves the block, and a list the chain reads is
+//   only counted, or read at an index where nothing can change it.
+
+use std::collections
+
+// What the statements from the `let` to the walk do with the names the chain
+// reads, and with the list's own.
+struct NamedLook {
+	list: String,
+	// The names no statement may touch but as `allowed` says.
+	strict: collections::BTreeSet[String],
+	// Those of them nothing can change, which an index may read.
+	fixed: collections::BTreeSet[String],
+	// How often the list is named, and how often a strict name is.
+	uses: i64,
+	seen: i64,
+	allowed: i64,
+	// A jump, a task, or a form whose names a walk of the tree does not see.
+	refused: bool,
+}
+
+// What the lambdas of a chain read.
+struct NamedReads {
+	outer: collections::BTreeSet[String],
+	bound: collections::BTreeSet[String],
+}
+
+impl CheckState {
+	/// **Each `let` of a chain's list in `block`**, asked as the block's walk
+	/// ends, the last one first: a walk inside a `let` that is not written
+	/// itself is no walk.
+	fn a_named_list_walked_once[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		block: ref Block,
+	) sync {
+		if self.reading_only || self.task_bindings.len() > 0 {
+			return
+		}
+		let mut at = block.stmts.len() as i64
+		while at > 0 {
+			at -= 1
+			let stmt = block.stmts[at]
+			match stmt.node {
+				Stmt::Let { names, shape, mutable, ty, value, .. } => {
+					if !mutable && names.len() == 1 && shape.len() == 0 {
+						let chain = a_collect_of_a_chain(world, value)
+						if chain != null
+							&& self.flow.listed_collects.contains(id_of(value) as i64) {
+							let start = stmt.span.start as i64
+							let typed = ty != null || self.facts.number_lets.contains_key(start)
+							self.a_named_list_at(
+								world,
+								host,
+								block,
+								at,
+								world.words.resolve(names[0]).clone(),
+								chain ?? return,
+								typed,
+							)
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+
+	// The `let` of `list` at `at`, over `chain`.
+	fn a_named_list_at[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		block: ref Block,
+		at: i64,
+		list: String,
+		chain: ref Expr,
+		typed: bool,
+	) sync {
+		let start = block.stmts[at].span.start as i64
+		// **What an earlier check of this block said is asked again.**
+		let before = self.facts.unbuilt_lets.remove(start) ?? -1
+		self.facts.unbuilt_loops.remove(before)
+		self.facts.unbuilt_chains.remove(before)
+		// The values it holds copy, and their type is known.
+		let held = self.binding(list) ?? return
+		if !named_walk_copying_list(held.ty) || named_walk_rebound(world, block, at, list) {
+			return
+		}
+		let mut reads = NamedReads {
+			outer: collections::BTreeSet(),
+			bound: collections::BTreeSet(),
+		}
+		if !self.a_named_chain_reads(world, chain, reads) || reads.outer.contains(list) {
+			return
+		}
+		// **The `let`'s type is not written with the walk**: the chain says it
+		// on its own.
+		if typed && !named_walk_typed_chain(world, chain) {
+			return
+		}
+		let mut look = NamedLook {
+			list: list.clone(),
+			strict: collections::BTreeSet(),
+			fixed: collections::BTreeSet(),
+			uses: 0,
+			seen: 0,
+			allowed: 0,
+			refused: false,
+		}
+		for name in reads.outer {
+			if named_walk_rebound(world, block, at, name) || !self.a_named_read_holds(name, look) {
+				return
+			}
+		}
+		let walk = named_walk_only(world, block, at, list)
+		if walk < 0 {
+			return
+		}
+		let mut next = at + 1
+		while next <= walk {
+			let stmt = block.stmts.get(next) ?? break
+			named_walk_look(world, host, stmt.node, next == walk, false, look)
+			next = next.wrapping_add(1)
+		}
+		if look.refused || look.uses != 1 || look.seen != look.allowed {
+			return
+		}
+		let written = block.stmts.get(walk) ?? return
+		self.a_named_walk_written(world, written, list, chain, start)
+	}
+
+	// **The walk**, a `for` or a chain a statement computes: where it is one,
+	// the facts that write it over `chain`.
+	fn a_named_walk_written(
+		ref mut self,
+		world: ref CheckWorld,
+		stmt: ref Spanned[Stmt],
+		list: String,
+		chain: ref Expr,
+		start: i64,
+	) sync {
+		// **A `let` that is not written holds no walk**: its chain stands
+		// elsewhere.
+		if self.facts.unbuilt_lets.contains_key(stmt.span.start as i64) {
+			return
+		}
+		match stmt.node {
+			Stmt::For { bindings, mutable, mut_names, iter, handler, .. } => {
+				if mutable || mut_names.iter().any(fn(one) { one }) || handler != null {
+					return
+				}
+				let name = world.words.resolve(bindings.get(0) ?? return).clone()
+				let direct = named_walk_is(world, iter, list)
+					|| named_walk_iter_of(world, iter, list)
+				// The elements copy, so parts of one come from the walk's own
+				// steps, `enumerate` among them.
+				if direct && bindings.len() != 1 {
+					return
+				}
+				if direct {
+					let key = id_of(iter) as i64
+					// Each element is read as the value it is.
+					if name != "_"
+						&& !self.facts.copied_loop_bindings.contains((key, name))
+						&& !self.facts.owned_loops.contains(stmt.span.start as i64)
+						&& !self.facts.copied_walks.contains(key) {
+						return
+					}
+					self.facts.method_callees.remove(id_of(chain) as i64)
+					self.facts.unbuilt_loops.insert(stmt.span.start as i64, chain.clone())
+				} else {
+					let given = self.a_named_spine(world, iter, list, chain) ?? return
+					self.facts.unbuilt_loops.insert(stmt.span.start as i64, given)
+				}
+				self.facts.unbuilt_lets.insert(start, stmt.span.start as i64)
+			},
+			Stmt::Let { value, .. } => self.a_named_consumer(world, value, list, chain, start),
+			Stmt::Assign { value, .. } => self.a_named_consumer(world, value, list, chain, start),
+			Stmt::Return(value) => {
+				if value != null {
+					self.a_named_consumer(world, value ?? return, list, chain, start)
+				}
+			},
+			Stmt::Expr(value) => self.a_named_consumer(world, value, list, chain, start),
+			else => {},
+		}
+	}
+
+	// **The chain over `list` somewhere in `expr`**, reached only through what
+	// is computed whenever `expr` is: no `&&`'s right side, no arm, no
+	// fallback.
+	fn a_named_consumer(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		list: String,
+		chain: ref Expr,
+		start: i64,
+	) sync {
+		match expr {
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = world.words.resolve(method)
+				if ["sum", "count", "fold", "min", "max", "collect"].contains(name) {
+					// **It is the sequence's own**, and its lambda settled.
+					let callee: String = (self.facts.method_callees[id_of(receiver) as i64] ?? "").clone()
+					let ends = callee.starts_with("Seq::")
+						&& (name != "collect" || self.flow.listed_collects.contains(id_of(expr) as i64))
+					if ends {
+						let spine = self.a_named_spine(world, receiver, list, chain)
+						match spine {
+							null => {},
+							over => {
+								let whole = named_walk_on(expr, over)
+								self.facts.unbuilt_chains.insert(id_of(expr) as i64, whole)
+								self.facts.unbuilt_lets.insert(start, id_of(expr) as i64)
+								return
+							},
+						}
+					}
+				}
+				self.a_named_consumer(world, receiver, list, chain, start)
+				for arg in args {
+					self.a_named_consumer(world, arg, list, chain, start)
+				}
+			},
+			Expr::Call { args, .. } => {
+				for arg in args {
+					self.a_named_consumer(world, arg, list, chain, start)
+				}
+			},
+			Expr::Binary { op, lhs, rhs, .. } => {
+				self.a_named_consumer(world, lhs, list, chain, start)
+				if op != BinaryOp::And && op != BinaryOp::Or {
+					self.a_named_consumer(world, rhs, list, chain, start)
+				}
+			},
+			Expr::Unary { expr, .. } => self.a_named_consumer(world, expr, list, chain, start),
+			Expr::Cast { expr, .. } => self.a_named_consumer(world, expr, list, chain, start),
+			Expr::If { cond, .. } => self.a_named_consumer(world, cond, list, chain, start),
+			else => {},
+		}
+	}
+
+	// **`list.iter()` and the steps after it, over `chain`**: every step
+	// keeps its own number, so what the checker said of it holds, and what it
+	// said of the first step's receiver is said of the chain's end.
+	fn a_named_spine(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		list: String,
+		chain: ref Expr,
+	) -> Expr? sync {
+		match expr {
+			Expr::MethodCall { receiver, method, .. } => {
+				if named_walk_iter_of(world, expr, list) {
+					let from = id_of(expr) as i64
+					let to = id_of(chain) as i64
+					// The elements are handed on as the values they are.
+					if !self.facts.copied_walks.contains(from) {
+						return null
+					}
+					let callee: String = (self.facts.method_callees[from] ?? return null).clone()
+					self.facts.method_callees.insert(to, callee)
+					let summed: String? = self.facts.summed.get(from)?.clone()
+					if summed != null {
+						self.facts.summed.insert(to, summed ?? "")
+					}
+					if self.facts.counted.contains(from) {
+						self.facts.counted.insert(to)
+					}
+					return chain.clone()
+				}
+				if !["map", "filter", "enumerate"].contains(world.words.resolve(method)) {
+					return null
+				}
+				let over = self.a_named_spine(world, receiver, list, chain) ?? return null
+				return named_walk_on(expr, over)
+			},
+			else => return null,
+		}
+	}
+
+	// **Whether a name the chain reads holds its value to the walk**, where
+	// `look` finds no statement that touches it: a value that copies, or a
+	// list of such values that is nobody else's view.
+	fn a_named_read_holds(ref self, name: String, mut look: NamedLook) -> bool sync {
+		let held = self.binding(name) ?? return false
+		let changes = held.written_mut || held.changing
+		if a_copy_by_value(held.ty) {
+			if changes {
+				look.strict.insert(name.clone())
+			}
+			return true
+		}
+		if !named_walk_copying_list(held.ty) {
+			return false
+		}
+		// **A view reads what another name may change**: only a parameter's
+		// is held by the caller for the whole call.
+		if !changes {
+			let settled = held.without_mut?.clone() ?? return false
+			let owner = match settled.kind {
+				CheckKind::Parameter => true,
+				CheckKind::Let => !held.ty.is_a_view() && !held.lent && held.view_of == "",
+				CheckKind::Immutable => !held.ty.is_a_view() && !held.lent && held.view_of == "",
+				else => false,
+			}
+			if !owner {
+				return false
+			}
+			look.fixed.insert(name.clone())
+		} else if held.ty.is_a_view() && !held.changing {
+			return false
+		}
+		look.strict.insert(name.clone())
+		return true
+	}
+
+	// **The names a chain reads**, into `reads`; `false` where a part of it is
+	// none this pass knows.
+	fn a_named_chain_reads(
+		ref self,
+		world: ref CheckWorld,
+		chain: ref Expr,
+		mut reads: NamedReads,
+	) -> bool sync {
+		match chain {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if config.len() > 0 {
+					return false
+				}
+				let name = world.words.resolve(method)
+				if name == "map" || name == "filter" {
+					return args.len() == 1
+						&& named_walk_steps_on(receiver)
+						&& self.a_named_chain_reads(world, receiver, reads)
+						&& self.a_named_lambda_reads(world, args[0], reads)
+				}
+				if name == "enumerate" {
+					return args.len() == 0
+						&& named_walk_steps_on(receiver)
+						&& self.a_named_chain_reads(world, receiver, reads)
+				}
+				let callee = self.facts.method_callees[id_of(receiver) as i64] ?? ""
+				if name != "iter"
+					|| args.len() > 0
+					|| callee != "Vec::iter" && callee != "Array::iter" {
+					return false
+				}
+				match receiver {
+					Expr::Variable(root, _) => {
+						reads.outer.insert(world.words.resolve(root).clone())
+						return true
+					},
+					else => return false,
+				}
+			},
+			Expr::Range { start, end, .. } => return named_walk_bound(world, start, reads)
+				&& named_walk_bound(world, end, reads),
+			else => return false,
+		}
+	}
+
+	fn a_named_lambda_reads(
+		ref self,
+		world: ref CheckWorld,
+		lambda: ref Expr,
+		mut reads: NamedReads,
+	) -> bool sync {
+		match lambda {
+			Expr::Closure { params, mutable, body, .. } => {
+				if mutable.len() > 0 {
+					return false
+				}
+				reads.bound = collections::BTreeSet()
+				for param in params {
+					if !self.a_named_bound(world.words.resolve(param).clone(), reads) {
+						return false
+					}
+				}
+				return self.a_named_block_reads(world, body, reads)
+			},
+			else => return false,
+		}
+	}
+
+	// A name a lambda binds; one that hides a name of the block is not told
+	// apart from it here.
+	fn a_named_bound(ref self, name: String, mut reads: NamedReads) -> bool sync {
+		if name != "_" && self.binding(name) != null {
+			return false
+		}
+		reads.bound.insert(name.clone())
+		return true
+	}
+
+	fn a_named_block_reads(
+		ref self,
+		world: ref CheckWorld,
+		block: ref Block,
+		mut reads: NamedReads,
+	) -> bool sync {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names, mutable, value, .. } => {
+					if mutable
+						|| names.len() != 1
+						|| !self.a_named_part_reads(world, value, reads)
+						|| !self.a_named_bound(world.words.resolve(names[0]).clone(), reads) {
+						return false
+					}
+				},
+				Stmt::Expr(value) => {
+					if !self.a_named_part_reads(world, value, reads) {
+						return false
+					}
+				},
+				else => return false,
+			}
+		}
+		return true
+	}
+
+	// **A part of a lambda that touches nothing, cannot fail and stops for
+	// nothing but an overflow** (D3): no index, no division by a value, no
+	// call of a declared function.
+	fn a_named_part_reads(
+		ref self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		mut reads: NamedReads,
+	) -> bool sync {
+		match expr {
+			Expr::LitInt { .. } => return true,
+			Expr::LitFloat(_, _) => return true,
+			Expr::LitBool(_, _) => return true,
+			Expr::LitChar(_, _) => return true,
+			Expr::Variable(name, _) => {
+				let read = world.words.resolve(name).clone()
+				if !reads.bound.contains(read) {
+					reads.outer.insert(read)
+				}
+				return true
+			},
+			Expr::Unary { expr, .. } => return self.a_named_part_reads(world, expr, reads),
+			Expr::Binary { op, lhs, rhs, .. } => {
+				if op == BinaryOp::Div || op == BinaryOp::Rem {
+					let divides = match rhs {
+						Expr::LitInt { value, negative, .. } => value > 0 && !negative,
+						else => false,
+					}
+					if !divides {
+						return false
+					}
+				}
+				return self.a_named_part_reads(world, lhs, reads)
+					&& self.a_named_part_reads(world, rhs, reads)
+			},
+			Expr::If { cond, then_branch, else_branch, .. } => {
+				let other = else_branch ?? return false
+				return self.a_named_part_reads(world, cond, reads)
+					&& self.a_named_block_reads(world, then_branch, reads)
+					&& self.a_named_block_reads(world, other, reads)
+			},
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				let callee: String = (self.facts.method_callees[id_of(receiver) as i64] ?? "").clone()
+				if config.len() > 0
+					|| !named_walk_steady(callee, world.words.resolve(method))
+					|| !self.a_named_part_reads(world, receiver, reads) {
+					return false
+				}
+				let known = resolve_method(world, callee) ?? return false
+				if check_not_pure_because(known.contract) != null {
+					return false
+				}
+				for arg in args {
+					if !self.a_named_part_reads(world, arg, reads) {
+						return false
+					}
+				}
+				return true
+			},
+			else => return false,
+		}
+	}
+}
+
+// A `map` or a `filter` of a sequence, not of the list: `xs.map(f)` takes the
+// list, and its own pass is D1's.
+fn named_walk_steps_on(receiver: ref Expr) -> bool {
+	return match receiver {
+		Expr::MethodCall { .. } => true,
+		Expr::Range { .. } => true,
+		else => false,
+	}
+}
+
+// A range's end: a number, a name, or the length of a named list.
+fn named_walk_bound(world: ref CheckWorld, expr: ref Expr, mut reads: NamedReads) -> bool sync {
+	match expr {
+		Expr::LitInt { .. } => return true,
+		Expr::Variable(name, _) => {
+			reads.outer.insert(world.words.resolve(name).clone())
+			return true
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if args.len() > 0 || world.words.resolve(method) != "len" {
+				return false
+			}
+			match receiver {
+				Expr::Variable(name, _) => {
+					reads.outer.insert(world.words.resolve(name).clone())
+					return true
+				},
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+}
+
+// **The methods a lambda may call**: a number's that stop for nothing but an
+// overflow, and a list's length.
+fn named_walk_steady(callee: String, method: String) -> bool {
+	let of = match callee.find("::") {
+		null => return false,
+		cut => callee.before(cut.start).clone(),
+	}
+	if of == "Vec" || of == "Array" {
+		return method == "len" || method == "is_empty"
+	}
+	if of == "f64" || of == "f32" {
+		return ["abs", "sqrt", "floor", "ceil", "round", "min", "max", "sin", "cos", "exp", "ln"].contains(method)
+	}
+	return a_number_name(of) && ["abs", "min", "max"].contains(method)
+}
+
+// A list of values that copy, each of a type that is settled.
+fn named_walk_copying_list(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => (name == "Vec" || name == "Array")
+			&& args.len() > 0
+			&& !args[0].is_open()
+			&& a_copy_by_value(args[0]),
+		else => false,
+	}
+}
+
+// **Whether the chain says its elements' type itself**: its last `map` ends in
+// a value a parameter's type settles. A bare literal takes the type the `let`
+// wrote.
+fn named_walk_typed_chain(world: ref CheckWorld, chain: ref Expr) -> bool sync {
+	match chain {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = world.words.resolve(method)
+			if name == "iter" {
+				return true
+			}
+			if !named_walk_typed_chain(world, receiver) {
+				return false
+			}
+			if name != "map" {
+				return true
+			}
+			let given = args.get(0) ?? return true
+			match given {
+				Expr::Closure { params, body, .. } => {
+					let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+					for param in params {
+						names.insert(world.words.resolve(param).clone())
+					}
+					if body.stmts.len() != 1 {
+						return false
+					}
+					match body.stmts[0].node {
+						Stmt::Expr(value) => return named_walk_typed_part(world, value, names),
+						else => return false,
+					}
+				},
+				else => return false,
+			}
+		},
+		else => return false,
+	}
+}
+
+fn named_walk_typed_part(
+	world: ref CheckWorld,
+	expr: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool sync {
+	return match expr {
+		Expr::Variable(name, _) => names.contains(world.words.resolve(name)),
+		Expr::Unary { expr, .. } => named_walk_typed_part(world, expr, names),
+		Expr::Binary { op, lhs, rhs, .. } => op.is_comparison()
+			|| op == BinaryOp::And
+			|| op == BinaryOp::Or
+			|| named_walk_typed_part(world, lhs, names)
+			|| op != BinaryOp::Shl
+			&& op != BinaryOp::Shr
+			&& named_walk_typed_part(world, rhs, names),
+		else => false,
+	}
+}
+
+// Whether a statement of `block` after `at` binds `name` again.
+fn named_walk_rebound(world: ref CheckWorld, block: ref Block, at: i64, name: String) -> bool sync {
+	let count = block.stmts.len() as i64
+	let mut next = at + 1
+	while next < count {
+		let again = match block.stmts[next].node {
+			Stmt::Let { names, .. } => names.iter().any(fn(one) {
+				world.words.resolve(one) == name
+			}),
+			Stmt::Comptime { name: one, .. } => world.words.resolve(one) == name,
+			else => false,
+		}
+		if again {
+			return true
+		}
+		next += 1
+	}
+	return false
+}
+
+// The one statement of `block` after `at` that names `list`; `-1` where none
+// or several do.
+fn named_walk_only(world: ref CheckWorld, block: ref Block, at: i64, list: String) -> i64 sync {
+	let count = block.stmts.len() as i64
+	let mut found = -1
+	let mut next = at + 1
+	while next < count {
+		if reread_stmt_mentions(world.words, block.stmts[next].node, list) {
+			if found >= 0 {
+				return -1
+			}
+			found = next
+		}
+		next += 1
+	}
+	return found
+}
+
+// `list`, by its name alone.
+fn named_walk_is(world: ref CheckWorld, expr: ref Expr, list: String) -> bool sync {
+	return match expr {
+		Expr::Variable(name, _) => world.words.resolve(name) == list,
+		else => false,
+	}
+}
+
+// `list.iter()`.
+fn named_walk_iter_of(world: ref CheckWorld, expr: ref Expr, list: String) -> bool sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, args, .. } => args.len() == 0
+			&& world.words.resolve(method) == "iter"
+			&& named_walk_is(world, receiver, list),
+		else => false,
+	}
+}
+
+// The call `expr`, on `over`.
+fn named_walk_on(expr: ref Expr, over: ref Expr) -> Expr {
+	return match expr {
+		Expr::MethodCall { method, types, args, config, id, .. } => Expr::MethodCall {
+			receiver: over.clone(),
+			method: method,
+			types: types.clone(),
+			args: args.clone(),
+			config: config.clone(),
+			id: id,
+		},
+		else => expr.clone(),
+	}
+}
+
+// **One statement from the `let` to the walk**, the blocks in it included.
+// `walk` is the walk's own, whose value a `return` may hand back; `turns` says
+// it stands in a loop between the two, which a `continue` stays in.
+fn named_walk_look[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	stmt: ref Stmt,
+	walk: bool,
+	turns: bool,
+	mut look: NamedLook,
+) sync {
+	let mut inside = turns
+	match stmt {
+		Stmt::Return(_) => if !walk {
+			look.refused = true
+		},
+		Stmt::Break => look.refused = true,
+		Stmt::Continue => if !turns {
+			look.refused = true
+		},
+		Stmt::For { .. } => inside = true,
+		Stmt::While { .. } => inside = true,
+		Stmt::Emit(_) => look.refused = true,
+		else => {},
+	}
+	for expr in check_visit_stmt(stmt) {
+		named_walk_look_at(world, host, expr, look)
+	}
+	for inner in check_visit_stmt_blocks(stmt) {
+		named_walk_look_in(world, host, inner, inside, look)
+	}
+}
+
+fn named_walk_look_in[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+	turns: bool,
+	mut look: NamedLook,
+) sync {
+	for stmt in block.stmts {
+		named_walk_look(world, host, stmt.node, false, turns, look)
+	}
+}
+
+// One expression, without what it holds; the holes of a text are its own.
+fn named_walk_look_at[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	mut look: NamedLook,
+) sync {
+	match expr {
+		Expr::Variable(name, _) => {
+			let read = world.words.resolve(name)
+			if read == look.list {
+				look.uses = look.uses.wrapping_add(1)
+			}
+			if look.strict.contains(read) {
+				look.seen = look.seen.wrapping_add(1)
+			}
+		},
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let name = world.words.resolve(method)
+			if args.len() == 0 && (name == "len" || name == "is_empty") {
+				match receiver {
+					Expr::Variable(of, _) => if look.strict.contains(world.words.resolve(of)) {
+						look.allowed = look.allowed.wrapping_add(1)
+					},
+					else => {},
+				}
+			}
+		},
+		Expr::Index { base, index, .. } => {
+			let one = match index {
+				Expr::Range { .. } => false,
+				else => true,
+			}
+			match base {
+				Expr::Variable(of, _) => if one && look.fixed.contains(world.words.resolve(of)) {
+					look.allowed = look.allowed.wrapping_add(1)
+				},
+				else => {},
+			}
+		},
+		// **A field written by its name alone reads the name**, which no
+		// node of the tree says.
+		Expr::StructLit { fields, .. } => if fields.iter().any(fn(field) { field.value == null }) {
+			look.refused = true
+		},
+		Expr::With { fields, .. } => if fields.iter().any(fn(field) { field.value == null }) {
+			look.refused = true
+		},
+		Expr::Closure { mutable, .. } => if mutable.len() > 0 {
+			look.refused = true
+		},
+		Expr::Return(_, _) => look.refused = true,
+		Expr::Break(_) => look.refused = true,
+		Expr::Continue(_) => look.refused = true,
+		Expr::Throw(_, _) => look.refused = true,
+		Expr::Try(_, _) => look.refused = true,
+		Expr::TryCatch { .. } => look.refused = true,
+		Expr::Spawn { .. } => look.refused = true,
+		Expr::Async(_, _, _, _, _) => look.refused = true,
+		Expr::AsyncGroup(_, _, _, _, _) => look.refused = true,
+		Expr::Select(_, _, _, _, _, _) => look.refused = true,
+		Expr::Dsl { .. } => look.refused = true,
+		Expr::Asm { .. } => look.refused = true,
+		Expr::Unsafe(_, _) => look.refused = true,
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in host.literal_holes(expr) {
+			for inner in check_visit_preorder(hole) {
+				named_walk_look_at(world, host, inner, look)
+			}
+			for block in check_visit_expr_blocks(hole) {
+				named_walk_look_in(world, host, block, false, look)
+			}
+		}
+	}
+}

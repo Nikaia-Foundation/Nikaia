@@ -1,0 +1,51 @@
+// **A label that views the input is not handed to a `@stream` entry's
+// repeated rule over a stream** (#3321, NK2309): over an `io::Stream` the
+// entry reads a block at a time, and `d:Dirs Run(d)*` keeps `d` from one
+// block to the next, so a `d` that views the input would outlive its block
+// (winnow-grammar ADR 27 §3). Nikaia refuses it at the walk, in its own words,
+// for a label of a struct that views the input and for a list of them; a
+// label of an owned type crosses (`counted`).
+
+use std::io
+
+struct Dirs {
+	name: String,
+}
+
+struct Dir {
+	name: String,
+}
+
+struct Ev {
+	n: i64,
+}
+
+grammar G {
+	@stream entry rule all -> Ev = d:Dirs Run(d)* eof
+	@stream entry rule docs -> Ev = ds:Dir* Doc(ds)* eof
+	@stream entry rule counted -> Ev = k:Count Run2(k)* eof
+	rule Dirs -> Dirs = "%" n:text("a") -> { Dirs { name: n } }
+	rule Dir -> Dir = "%" n:text("a") -> { Dir { name: n } }
+	rule Count -> i64 = "#" -> { 10 }
+	rule Run(d: Dirs) = "x" -> {
+		emit Ev { n: d.name.bytes.len() }
+	}
+	rule Doc(ds: Vec[Dir]) = "x" -> {
+		emit Ev { n: ds.len() }
+	}
+	rule Run2(k: i64) = "x" -> {
+		emit Ev { n: k }
+	}
+}
+
+fn main() throws {
+	for e in G::all(io::Stream::stdin()) {
+		println(e.n)
+	}
+	for e in G::docs(io::Stream::stdin()) {
+		println(e.n)
+	}
+	for e in G::counted(io::Stream::stdin()) {
+		println(e.n)
+	}
+}

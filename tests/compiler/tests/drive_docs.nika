@@ -1,0 +1,34 @@
+// scripts/drive.nika --docs-only (the paths on standard input, #2577):
+// the path rule of scripts/ci-changes.sh by
+// which the driver pushes unpushed documentation commits without the suite.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, paths: String) throws {
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--docs-only"]).dir(repo).stdin(process::Input::Text(paths)).run()
+    println(f"== {name}")
+    println(out.stdout.trim())
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    case(nikaia, repo, tmp, "docs", "docs/briefs/b1.md.report.md\nguide/intro.txt\nwebsite/index.html\nREADME.md\n")
+    case(nikaia, repo, tmp, "run-json", "docs/briefs/b1.md.report.md\ndocs/briefs/b1.md.run.json\n")
+    case(nikaia, repo, tmp, "trees", "CHANGELOG.md\ncrates/nikaia/README.md\ndocs/specification/part1.md\n")
+    case(nikaia, repo, tmp, "workflow", "docs/a.md\n.github/workflows/nikaia.yml\n")
+    case(nikaia, repo, tmp, "ci-changes", "docs/a.md\nscripts/ci-changes.sh\n")
+    case(nikaia, repo, tmp, "empty", "\n")
+}

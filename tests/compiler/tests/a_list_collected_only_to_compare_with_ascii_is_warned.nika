@@ -1,0 +1,79 @@
+// **`NK1372` on a list of scalars read only in comparisons with ASCII
+// characters** (#1932): `s.bytes` reads the same in place. The index starts
+// at 0, after an ASCII prefix test in the function, or as a parameter every
+// caller hands 0 or a value under such a test (the old number checks of the
+// yaml package).
+fn count_digits(s: String) -> i64 {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut n = 0
+    let mut i = 0
+    while i < cs.len() {
+        if cs[i] >= '0' && cs[i] <= '9' { n += 1 }
+        i += 1
+    }
+    return n
+}
+
+fn is_float(s: String) -> bool {
+    let cs: Vec[scalar] = s.scalars.collect()
+    let mut i = 0
+    if s.starts_with("-") || s.starts_with("+") {
+        i = 1
+    }
+    let mut digits = 0
+    while i < cs.len() && cs[i] >= '0' && cs[i] <= '9' {
+        digits += 1
+        i += 1
+    }
+    if i < cs.len() && cs[i] == '.' {
+        i += 1
+        while i < cs.len() && cs[i] >= '0' && cs[i] <= '9' {
+            digits += 1
+            i += 1
+        }
+    }
+    return digits > 0 && i == cs.len()
+}
+
+fn digits_in(s: String, from: i64, radix: i64) -> bool {
+    let cs: Vec[scalar] = s.scalars.collect()
+    if from >= cs.len() {
+        return false
+    }
+    let mut i = from
+    while i < cs.len() {
+        let c = cs[i]
+        let ok = if radix == 2 {
+            c == '0' || c == '1'
+        } else if radix == 16 {
+            (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')
+        } else {
+            c >= '0' && c <= '9'
+        }
+        if !ok {
+            return false
+        }
+        i += 1
+    }
+    return true
+}
+
+fn is_int(s: String) -> bool {
+    if s.starts_with("0x") {
+        return digits_in(s, 2, 16)
+    }
+    if s.starts_with("0b") {
+        return digits_in(s, 2, 2)
+    }
+    let from = if s.starts_with("-") || s.starts_with("+") { 1 } else { 0 }
+    return digits_in(s, from, 10)
+}
+
+fn main() throws {
+    println(count_digits("a1b22é"))
+    println(is_float("-1.5"))
+    println(is_float("1.5é"))
+    println(is_int("0x1f"))
+    println(is_int("+12"))
+    println(is_int("1é"))
+}

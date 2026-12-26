@@ -1,0 +1,27 @@
+// A literal of a type with a rule is proved where it is built (ADR-369 D2),
+// also inside a list, a tuple, another literal or a `with` (#3064).
+struct Slot {
+	len: i64,
+	name: Vec[i64],
+	assert(len >= 0 && len <= name.len()),
+}
+
+struct Outer {
+	s: Slot,
+	k: i64,
+}
+
+fn main() throws {
+	let v: Vec[i64] = [1, 2]
+	let all: Vec[Slot] = [Slot { len: 0, name: v.clone() }, Slot { len: 2, name: v.clone() }]
+	println(all.len())
+	let mut more: Vec[Slot] = [Slot { len: 0, name: v.clone() }]
+	println(more.len())
+	more = [Slot { len: 1, name: v.clone() }, Slot { len: 1, name: v.clone() }]
+	println(more.len())
+	let pair = (Slot { len: 1, name: v.clone() }, 7)
+	println(pair.1)
+	let o = Outer { s: Slot { len: 0, name: v.clone() }, k: 3 }
+	let p = o with { s: Slot { len: 2, name: v } }
+	println(p.k + p.s.len)
+}

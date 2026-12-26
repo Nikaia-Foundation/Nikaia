@@ -1,0 +1,22 @@
+// #2575, ADR-pointers-v1 D6: a pointer that stays in its place's scope
+// (a local struct, a local list, a value read through it) builds.
+use std::raw
+
+struct Holder {
+	at: raw::Pointer[i64],
+}
+
+fn sum(xs: Vec[i64]) -> i64 {
+	unsafe {
+		let p = raw::address(xs[0])
+		let h = Holder { at: p }
+		let mut local: Vec[raw::Pointer[i64]] = []
+		local.push(p)
+		return h.at.read() + p.offset(1).read()
+	}
+}
+
+fn main() throws {
+	let v: Vec[i64] = [1, 2]
+	println(f"{sum(v)}")
+}

@@ -1,0 +1,6 @@
+i64 8 8
+u8 1 1
+Slot 16 8
+Pair[i64, u8] 16 8
+Pair[i64, Slot] 24 8
+room 18

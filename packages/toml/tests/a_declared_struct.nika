@@ -1,0 +1,56 @@
+use std::collections
+use toml
+
+// `toml::read[File]` reads a document into the struct the program declares
+// (ADR-338 D2, ADR-grammar-typed-read-v2 D10, #4619), and refuses what the
+// struct does not say with the line and column.
+
+struct Head {
+	name: String,
+	version: String = "0.0.0",
+	authors: Vec[String]?,
+}
+
+struct Item {
+	name: String,
+	checksum: String?,
+}
+
+struct Target {
+	path: String,
+}
+
+struct File {
+	package: Head,
+	item: Vec[Item]?,
+	dependencies: collections::BTreeMap[String, Target]?,
+}
+
+fn show(text: String) throws {
+	let file = toml::read[File](text) catch {
+		for line in f"{error}".split("\n").take(1) {
+			println(f"error: {line}")
+		}
+		return
+	}
+	let mut out = f"{file.package.name} {file.package.version} {file.package.authors?.join("+") ?? "-"}"
+	for item in file.item ?? [] {
+		out += f" item:{item.name}={item.checksum ?? "-"}"
+	}
+	for (name, target) in file.dependencies ?? collections::BTreeMap() {
+		out += f" dep:{name}={target.path}"
+	}
+	println(out)
+}
+
+fn main() throws {
+	show("[package]\nname = \"base85n\"\n")
+	show("# a comment\n[package]\nname = 'x' # another\nversion = \"1\"\nauthors = [\n  \"a\",\n  \"b\",\n]\n")
+	show("package = { name = \"inline\" }\n[[item]]\nname = \"a\"\n[[item]]\nname = \"b\"\nchecksum = \"00\"\n")
+	show("[package]\nname = \"m\"\n[dependencies]\njson = { path = \"j\" }\n[dependencies.\"a b\"]\npath = \"q\"\n")
+	show("[package]\n")
+	show("[package]\nname = \"x\"\nname = \"y\"\n")
+	show("[package]\nname = \"x\"\nlicence = \"MIT\"\n")
+	show("[package]\nname = 3\n")
+	show("[[package]]\nname = \"x\"\n")
+}

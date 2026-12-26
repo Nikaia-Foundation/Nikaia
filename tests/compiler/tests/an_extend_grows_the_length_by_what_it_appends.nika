@@ -1,0 +1,38 @@
+// `out.extend(xs[a..<b])` grows the length the bounds walk knows by `b - a`,
+// as `b - a` pushes do; a list written out by its items and an
+// `Array[T, N]` by `N` (#3086). A write into what was just appended is then
+// proved.
+fn copy_and_mark(mut out: Vec[u8], data: Vec[u8], a: i64, b: i64) {
+    assert(0 <= a && a <= b && b <= data.len())
+    let at = out.len()
+    out.extend(data[a..<b])
+    for i in a..<b {
+        if data[i] == 0 {
+            out[at + i - a] = 1
+        }
+    }
+}
+
+fn written_out(mut out: Vec[u8], x: u8) {
+    let at = out.len()
+    out.extend([x, x, x])
+    out[at + 2] = 7
+}
+
+fn fixed(mut out: Vec[u8], four: Array[u8, 4]) {
+    let at = out.len()
+    out.extend(four)
+    out[at + 3] = 8
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = [9]
+    let d: Vec[u8] = [5, 0, 7, 0]
+    copy_and_mark(out, d, 1, 4)
+    println(f"{out.len()} {out[1]} {out[3]}")
+    written_out(out, 2)
+    println(f"{out.len()} {out[6]}")
+    let four: Array[u8, 4] = [1, 2, 3, 4]
+    fixed(out, four)
+    println(f"{out.len()} {out[10]}")
+}

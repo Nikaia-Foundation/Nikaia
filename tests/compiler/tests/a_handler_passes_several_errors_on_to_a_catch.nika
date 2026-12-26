@@ -1,0 +1,76 @@
+// Known defect: `throw error` over several caught errors fails the `catch` around it with one unnamed error (#3846)
+// What it passes on is each error that arrived (ADR-280 D11, D17), so the
+// `catch` around it tells them apart, and so does the walk of a lambda it
+// stands in; the error keeps the site it was raised at.
+struct Boom { n: i64 }
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+struct Bad { why: String }
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return f"bad {self.why}"
+    }
+}
+
+fn check(x: i64) throws {
+    if x == 2 {
+        throw Boom { n: x }
+    }
+}
+
+fn worse(x: i64) throws {
+    if x == 3 {
+        throw Bad { why: "three" }
+    }
+}
+
+fn told(x: i64) throws {
+    {
+        { check(x)
+        worse(x) } catch { throw error }
+        println(f"fine {x}")
+    } catch {
+        match error {
+            Boom { n } => println(f"told boom {n}"),
+            Bad { why } => println(f"told bad {why}"),
+            else => throw error,
+        }
+    }
+}
+
+fn walked() throws {
+    [1, 2, 3].iter().for_each(fn(x) { { check(x)
+    worse(x) } catch { throw error } })
+}
+
+fn main() throws {
+    told(1)
+    told(2)
+    told(3)
+    { { check(2)
+    worse(2) } catch { throw error }
+    println("no") } catch { println(error.full()) }
+    { { check(3)
+    worse(3) } catch { match error {
+        Boom => println("boom"),
+        else => throw error,
+    } }
+    println("no") } catch { println(error.message()) }
+    { check(2) catch { throw error }
+    println("no") } catch { println(error.full()) }
+    walked() catch { println(error.full()) }
+    [1, 2, 3].iter().for_each(fn(x) {
+        println(f"at {x}")
+        { check(x)
+        worse(x) } catch { match error {
+            Boom => println("boom"),
+            else => throw error,
+        } }
+    }) catch { println(error.message()) }
+}

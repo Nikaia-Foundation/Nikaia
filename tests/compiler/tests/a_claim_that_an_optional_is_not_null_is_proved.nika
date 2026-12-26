@@ -1,0 +1,11 @@
+// A comparison with `null` is one the prover reads: an optional that was given
+// a value is not `null` (#3866).
+fn kept(a: i64) -> i64? {
+	let g: i64? = a
+	assert(g != null || a == 7; message: "two")
+	return g
+}
+
+fn main() throws {
+	println(f"{kept(3) ?? 0}")
+}

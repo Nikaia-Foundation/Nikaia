@@ -1,0 +1,56 @@
+// #3683 (ADR-prover-found-facts-v1 D8): a function that returns `h & mask`
+// after `mask < 0` returned is at most `mask` and not below zero on every
+// path, so its caller indexes with it after `v.len() >= mask + 1`. A method
+// that masks by a field of `self` hands the same bound to its caller, with
+// the receiver put in. Without the guard the mask may be negative, and the
+// index keeps its check.
+struct Table {
+	mask: i64,
+	cells: Vec[i64],
+}
+
+fn slot_of(mask: i64, h: i64) -> i64 sync {
+	if mask < 0 {
+		return 0
+	}
+	return h & mask
+}
+
+fn at(v: Vec[i64], mask: i64, h: i64) -> i64 sync {
+	assert(v.len() >= mask + 1)
+	let i = slot_of(mask, h)
+	return v[i]
+}
+
+fn loose_slot(mask: i64, h: i64) -> i64 sync {
+	return h & mask
+}
+
+fn loose_at(v: Vec[i64], mask: i64, h: i64) -> i64 sync {
+	assert(v.len() >= mask + 1)
+	let i = loose_slot(mask, h)
+	return v[i]
+}
+
+impl Table {
+	fn slot(ref self, h: i64) -> i64 sync {
+		if self.mask < 0 {
+			return 0
+		}
+		return h & self.mask
+	}
+
+	fn get(ref self, h: i64) -> i64 sync {
+		if self.mask < 0 || self.mask > 1_000_000 {
+			return 0
+		}
+		assert(self.cells.len() >= self.mask + 1)
+		let i = self.slot(h)
+		return self.cells[i]
+	}
+}
+
+fn main() throws {
+	let table = Table { mask: 3, cells: [10, 11, 12, 13] }
+	println(f"{at([1, 2, 3, 4], 3, 6)} {loose_at([1, 2], 1, 5)} {table.get(7)}")
+}

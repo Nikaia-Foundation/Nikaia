@@ -1,0 +1,15 @@
+bounds in tests/a_field_written_past_an_element_breaks_its_rule.nika: 9 indexes, 4 proved; 3 operations, 2 proved
+    12  self.at += 1          proved
+    17  self.xs[self.at]      checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
+    27  self.xs[self.at]      checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
+    42  self.of[i]            checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    52  self.at += 1          proved
+    57  self.xs[self.at]      proved
+    64  self.rows[i].at -= 9  checked: it reads a field of a value that is not a name or a path of fields from one, of which the walk keeps no facts (#384)
+    64  self.rows[i]          proved
+    67  h.walks[i]            checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    69  h.twos[0]             checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    82  h.rows[0]             proved
+    86  h.walks[0]            proved
+  derived  back: 0 <= i, i <= self.rows.len(), i < self.rows.len(), proved at the calls on lines 83
+  derived  off: 0 <= i, proved at the calls on lines 85

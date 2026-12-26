@@ -1,0 +1,4 @@
+7  acc.lines += 1        proved
+8  acc.total += m.level  proved
+16  acc.down -= n         proved
+3 5 -9

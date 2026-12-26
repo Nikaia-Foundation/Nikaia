@@ -1,0 +1,15 @@
+// Known defect: n-body speed.nika counts 199.4 instructions a step against Rust #9's 196.4 (#3881)
+// A constant shuffle on float lanes rounds nothing: a lane of the result is
+// the bits of the lane it names (ADR-377 D16).
+use std::simd
+
+fn main() throws {
+	let a: simd::Fixed[f64, 4] = simd::Fixed::from([1.0, 2.0, 3.0, 4.0])
+	let b = a.shuffle(simd::Fixed::from([1, 0, 3, 2]))
+	println(f"{b.sum()}")
+
+	let x: simd::Fixed[f32, 4] = simd::Fixed::from([1.5, -0.0, 3.25, 4.0])
+	let y: simd::Fixed[f32, 4] = simd::Fixed::from([5.0, 6.5, -7.0, 8.0])
+	let w = x.shuffle_with(y, simd::Fixed::from([7, 1, 4, 2]))
+	println(f"{w.lane(0)} {w.lane(1)} {w.lane(2)} {w.lane(3)}")
+}

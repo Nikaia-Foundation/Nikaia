@@ -1,0 +1,46 @@
+error[NK1300]: `assert(buf.len() >= 3)` is not proved: nothing before it shows it.
+  --> tests/a_place_handed_to_address_mut_is_known_of_no_more.nika:8:2
+   |
+ 8 | 	assert(buf.len() >= 3)
+   |  ^^^^^^
+   |
+   = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+   = note: `nikaia check --asserts` lists every claim and why it is not proved.
+   = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(buf.len() >= 3)` is not proved: nothing before it shows it.
+   --> tests/a_place_handed_to_address_mut_is_known_of_no_more.nika:11:3
+    |
+ 11 | 		assert(buf.len() >= 3)
+    |   ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(buf.len() >= 3)` is not proved: nothing before it shows it.
+   --> tests/a_place_handed_to_address_mut_is_known_of_no_more.nika:17:2
+    |
+ 17 | 	assert(buf.len() >= 3)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(buf.len() >= 3)` is not proved: nothing before it shows it.
+   --> tests/a_place_handed_to_address_mut_is_known_of_no_more.nika:22:2
+    |
+ 22 | 	assert(buf.len() >= 3)
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `Vec::binary_search: self.is_sorted()` is not proved: nothing before the call shows it.
+   --> tests/a_place_handed_to_address_mut_is_known_of_no_more.nika:31:2
+    |
+ 31 | 	println(buf.binary_search(2)?.to_string() ?? "none")
+    |  ^^^^^^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+5 type errors

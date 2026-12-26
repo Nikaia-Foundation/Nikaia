@@ -1,0 +1,17 @@
+// ADR-text-representation-v2 D23, #3187: a published `String?` parameter
+// both kinds of text flow into is an `impl IntoEitherMaybe` below, so a
+// `null` handed to it is typed there; a bare `None` left rustc no type to
+// infer (NK1343).
+pub fn maybe(who: String?) -> int {
+	let mut all: Vec[String?] = []
+	all.push(who)
+	return (all[0] ?? "-").bytes.len()
+}
+
+pub fn both(line: String, n: i64) -> int {
+	return maybe(line.trim()) + maybe(f"{n}") + maybe(null)
+}
+
+fn main() throws {
+	println(f"{both(" abc ", 42)}")
+}

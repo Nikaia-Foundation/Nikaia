@@ -1,0 +1,15 @@
+// `xs.clone()` of `xs: Array[i64]` copies the run into a list, as of
+// `ref Array[i64]` (ADR-views-v5 D11, ADR-text-representation-v2 D9, #1472).
+fn copied(xs: Array[i64]) -> Vec[i64] {
+	return xs.clone()
+}
+
+fn copied_ref(xs: Array[i64]) -> Vec[i64] {
+	return xs.clone()
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(copied(xs).len())
+	println(copied_ref(xs).len())
+}

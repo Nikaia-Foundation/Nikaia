@@ -1,0 +1,17 @@
+// A list of plain values where a list of `T?` is wanted (#3518): no `Some`
+// can be written inside a place, so the call is refused, not lowered to Rust
+// rustc refuses (it was `NK1343`).
+struct C {
+	r: Vec[i64],
+}
+
+fn pick(fs: ref Vec[Vec[C?]], at: i64) -> i64 {
+	let function = fs[0]
+	let code = function[at] ?? return 0
+	return code.r.len() as i64
+}
+
+fn main() throws {
+	let fs = [[C { r: [1] }]]
+	println(pick(fs, 0))
+}

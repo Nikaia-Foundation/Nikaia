@@ -1,0 +1,190 @@
+name: Certificates
+
+# **The certificates of the proof book checked by Carcara, once a week on
+# `main`** (#4258, ADR-270 D5, D6; owner, 2026-12-24: once a week, before that
+# eight jobs of every CI run of a package). Carcara is the outside check of
+# our own checker: every build still checks each certificate it uses with the
+# small checker of `packages/logic` (ADR-270 D5), and no build needs Carcara.
+#
+# * **When**: Saturdays at 04:23 UTC, on `main`'s tip; GitHub starts the early
+#   schedules between about 09:00 and 11:00 UTC. Only when `main` moved since
+#   the last run that ran Carcara (`changed`). A dispatch by hand always runs:
+#   `gh workflow run certificates.yml --ref main`.
+# * **What**: the build of `suite.yml` alone (`build_only`), then 8 parts, 2
+#   at a time: every `R` and `S` certificate a build's question names.
+# * **Never in front of anything**: not a required check, started by neither
+#   a push nor `promote`. An invalid certificate means that our checker
+#   accepts what Carcara refuses, or that the export is wrong: looked at by
+#   hand, before anything else on the prover.
+on:
+  schedule:
+    - cron: "23 4 * * 6"
+  workflow_dispatch:
+
+concurrency:
+  group: certificates
+  cancel-in-progress: false
+
+jobs:
+  # **Only when `main` moved since Carcara last ran**: the newest finished run
+  # of this workflow in which all the parts ran the check to its end, green or
+  # red, against the commit this run would test. A run that found nothing new,
+  # was cancelled, had no build or lost a runner does not count.
+  changed:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      run: ${{ steps.compare.outputs.run }}
+    steps:
+      - name: Has main moved since Carcara last ran?
+        id: compare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          SHA: ${{ github.sha }}
+          # As many as `certificates` has parts.
+          PARTS: 8
+        run: |
+          if [ "$EVENT" = workflow_dispatch ]; then
+            echo "started by hand: runs on $SHA"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          runs=$(gh api "repos/$REPO/actions/workflows/certificates.yml/runs?branch=main&status=completed&per_page=50" \
+            --jq '.workflow_runs[] | select(.conclusion == "success" or .conclusion == "failure") | "\(.id) \(.head_sha)"')
+          last=""
+          while read -r id sha; do
+            [ -n "$id" ] || continue
+            ran=$(gh api "repos/$REPO/actions/runs/$id/jobs?per_page=100" \
+              --jq '[.jobs[] | select(any(.steps[]?; .name == "Check the certificates with Carcara" and (.conclusion == "success" or .conclusion == "failure")))] | length')
+            echo "run $id on $sha: $ran of $PARTS parts ran Carcara"
+            if [ "$ran" -eq "$PARTS" ]; then
+              last="$sha"
+              break
+            fi
+          done <<<"$runs"
+          if [ "$last" = "$SHA" ]; then
+            echo "main is still at $SHA, which Carcara checked last: nothing to do"
+            echo "run=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "main is at $SHA, Carcara last checked ${last:-nothing yet}"
+            echo "run=true" >>"$GITHUB_OUTPUT"
+          fi
+
+  build:
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/suite.yml
+    with:
+      arch: x64
+      runner: ubuntu-latest
+      build_only: true
+
+  # **The proof book's R and S certificates are checked by Carcara** (#4258,
+  # ADR-270 D5, D6): `packages/logic` is built with its questions dumped as
+  # SMT-LIB (`NIKAIA_DUMP_QUERIES`), at both settings, since its book holds
+  # the questions of `--bounds` too (a plain build reaches 13,996 of its
+  # 50,966 R/S keys, both 50,760); `tools/alethe` writes each proved entry's
+  # certificate as Alethe beside its question and has Carcara check it. Red
+  # on an invalid proof, and on an R/S entry it could not write. x86 only:
+  # the certificates do not depend on the architecture. The dump holds 344k
+  # questions, which one job checked in over 40 minutes and never finished
+  # (develop 0944923223): each of eight jobs dumps them (20 minutes) and
+  # checks every eighth (`NIKAIA_ALETHE_PART`).
+  certificates:
+    needs: [changed, build]
+    if: ${{ !cancelled() && needs.changed.outputs.run == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        part: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      CARCARA_VERSION: 1.2.0
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Restore the cargo registry
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-stable-
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build-x64
+          path: ${{ runner.temp }}
+
+      - name: Unpack the build
+        run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
+
+      # As in the suite's test shards: the rlibs link only with the rustc that
+      # wrote them.
+      - name: Use the rustc the build used
+        run: |
+          built="$(cat target/release/rustc-version)"
+          if [ "$(rustc -V)" != "$built" ]; then
+            version="$(echo "$built" | cut -d' ' -f2)"
+            rustup toolchain install "$version" --profile minimal
+            echo "RUSTUP_TOOLCHAIN=$version" >>"$GITHUB_ENV"
+            export RUSTUP_TOOLCHAIN="$version"
+          fi
+          baked="$(cat target/release/rustc-sysroot)"
+          if [ "$("$baked/bin/rustc" -V 2>/dev/null)" != "$built" ]; then
+            rm -rf "$baked"
+            ln -s "$(rustc --print sysroot)" "$baked"
+          fi
+          rustc -V
+
+      # Carcara, built once per version and runner image (the crate is
+      # `carcara`; `carcara-cli` does not exist on crates.io).
+      - name: Restore Carcara
+        id: carcara
+        uses: actions/cache@v4
+        with:
+          path: ~/.cargo/bin/carcara
+          key: carcara-${{ env.CARCARA_VERSION }}-${{ runner.os }}-x64
+
+      - name: Install Carcara
+        if: steps.carcara.outputs.cache-hit != 'true'
+        run: cargo install carcara --version "$CARCARA_VERSION" --locked
+
+      - name: Dump the logic package's questions
+        run: |
+          dump="$RUNNER_TEMP/questions"
+          mkdir -p "$dump"
+          echo "QUESTIONS=$dump" >>"$GITHUB_ENV"
+          cd packages/logic
+          NIKAIA_DUMP_QUERIES="$dump" ../../target/release/nikaia build
+          NIKAIA_DUMP_QUERIES="$dump" ../../target/release/nikaia build --bounds
+          find "$dump" -name '*.smt2' | wc -l
+
+      # `changed` finds the last real run by this step's name.
+      - name: Check the certificates with Carcara
+        run: |
+          set -o pipefail
+          carcara --version
+          env -u NIKAIA_DUMP_QUERIES NIKAIA_ALETHE_PART="${{ matrix.part }}/8" target/release/nikaia run --project tools/alethe -- "$QUESTIONS" packages/logic/nikaia.proofs | tee "$RUNNER_TEMP/alethe.out"
+          last="$(tail -1 "$RUNNER_TEMP/alethe.out")"
+          case "$last" in
+            *"invalid 0, not exported 0"*) ;;
+            *) echo "::error::$last"; exit 1 ;;
+          esac

@@ -1,0 +1,16 @@
+// NK2106's help for an optional part names the copy that is accepted (#2598):
+// `h.b?.clone()`, since `h.b.clone()` on a `Bytes?` is NK1125's.
+struct Holder { b: Bytes? }
+
+fn size(b: ref Bytes) -> i64 {
+	return b.len()
+}
+
+fn field(h: ref Holder) -> i64 {
+	return size(h.b ?? Bytes([]))
+}
+
+fn main() throws {
+	let h = Holder { b: null }
+	println(f"{field(h)}")
+}

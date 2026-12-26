@@ -1,0 +1,319 @@
+// packages/logic-sound/src/lg_sound.nika
+//
+// **What each step of the `R` / `S` certificate checker proves** (ADR-270
+// D30, #4263): one `lg_sound_<step>` per kind of step `logic`'s `lg_verify`
+// takes. Its first asserts say the checker accepts the step and its premises
+// hold under the assignment `a`, one `BigInt` per name; its last says what
+// the step derives holds under `a` (`logic`'s `logic_meaning.nika`). A step
+// derives a bound `Σ cᵢ·xᵢ + k <= 0`; where the prover shows the last assert
+// from the first, the step is sound over the integers. The claims it does
+// not show yet are listed by `nikaia check --asserts` and checked where the
+// tests below reach them (`unproved-claims = "warn"`, `nikaia.toml`). These
+// functions are never on the checker's path.
+
+use logic
+use std::bigint
+use std::collections
+
+/// `Tighten`: where `lin <= 0` holds under the integers `a`, so does
+/// `lin` divided by its coefficients' common factor with the constant
+/// rounded up.
+pub fn lg_sound_tighten(
+	lin: ref logic::LgLin,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(logic::lg_lin_holds(lin, a))
+	assert(logic::lg_lin_holds(logic::lg_tightened(lin), a))
+	return true
+}
+
+/// `Combine`: where `l <= 0` and `r <= 0` hold under `a`, both multipliers
+/// are positive and `by_l·l + by_r·r` is defined (no part overflows), the
+/// sum holds.
+pub fn lg_sound_combine(
+	l: ref logic::LgLin,
+	by_l: i64,
+	r: ref logic::LgLin,
+	by_r: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	let left = logic::lg_scale(l, by_l)
+	let right = logic::lg_scale(r, by_r)
+	assert(logic::lg_lin_holds(l, a))
+	assert(logic::lg_lin_holds(r, a))
+	assert(by_l > 0)
+	assert(by_r > 0)
+	assert(left != null)
+	assert(right != null)
+	let sum = logic::lg_add(left ?? return true, right ?? return true)
+	assert(sum != null)
+	let made = sum ?? return true
+	assert(logic::lg_lin_holds(made, a))
+	return true
+}
+
+/// The refutation's end: a bound with no terms and a positive constant
+/// holds under no assignment.
+pub fn lg_sound_contradiction(
+	lin: ref logic::LgLin,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(lin.terms.len() == 0)
+	assert(lin.constant > 0)
+	assert(!logic::lg_lin_holds(lin, a))
+	return true
+}
+
+/// `Refuted`: where `lg_replay` accepts `refutation` on `branch`, `branch`
+/// holds under no assignment. Proved from the three step claims by induction
+/// over the steps: every bound made holds where the branch does, and the
+/// last holds nowhere.
+pub fn lg_sound_refutation(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	refutation: ref logic::LgRefutation,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(logic::lg_replay(indexed, branch, refutation, 0) == null)
+	assert(!logic::lg_branch_holds(indexed, branch, a))
+	return true
+}
+
+/// Whether some alternative of disjunction `which`, absorbed into `branch`
+/// as `lg_follow` absorbs it, makes a branch that holds under `a`.
+pub fn lg_sound_some_case(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	which: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	if which < 0 || which >= indexed.ors.len() {
+		return false
+	}
+	for alternative in indexed.ors[which] {
+		let mut next = logic::LgChecking { held: branch.held.clone(), open: branch.open.clone() }
+		next.open.remove(which)
+		next.absorb(alternative)
+		if logic::lg_branch_holds(indexed, next, a) {
+			return true
+		}
+	}
+	return false
+}
+
+/// `Split`: where `branch` has disjunction `which` open and holds under `a`,
+/// one of the cases `lg_follow` follows holds under `a`, so refuting every
+/// case refutes the branch.
+pub fn lg_sound_split(
+	indexed: ref logic::LgIndexed,
+	branch: ref logic::LgChecking,
+	which: i64,
+	a: ref collections::BTreeMap[String, bigint::BigInt],
+) -> bool {
+	assert(branch.open.contains(which))
+	assert(logic::lg_branch_holds(indexed, branch, a))
+	assert(lg_sound_some_case(indexed, branch, which, a))
+	return true
+}
+
+// --- Tests: the steps of certificates `lg_check` answers and `lg_verify`
+// accepts, each claim called under the assignments of a small range where
+// its premises hold. A claim the prover does not prove is checked here
+// where it is reached (`warn`). ---
+
+/// A query read from `source`: its numbered atoms and disjunctions, and the
+/// certificate `lg_check` answers with, which `lg_verify` accepts.
+struct LgSoundTestQuery {
+	indexed: logic::LgIndexed,
+	certificate: logic::LgCertificate,
+}
+
+fn lg_sound_test_query(source: String) -> LgSoundTestQuery? {
+	let script = match logic::lg_smtlib_read(source) {
+		logic::LgRead::Script(script) => script,
+		logic::LgRead::Failed(_) => return null,
+	}
+	let mut arena = script.arena.clone()
+	let goal = arena.boolean(false)
+	let answer = logic::lg_check(arena, script.assertions, goal, logic::lg_budget())
+	let certificate = match answer {
+		logic::LgAnswer::Proved { certificate } => certificate,
+		else => return null,
+	}
+	if logic::lg_verify(arena, script.assertions, goal, certificate) != null {
+		return null
+	}
+	let indexed = logic::lg_indexed(arena, script.assertions, goal, logic::lg_why()) ?? return null
+	return LgSoundTestQuery { indexed: indexed, certificate: certificate }
+}
+
+/// Every name the atoms of `indexed` read, each set to `x`.
+fn lg_sound_test_a(
+	indexed: ref logic::LgIndexed,
+	x: i64,
+) -> collections::BTreeMap[String, bigint::BigInt] {
+	let mut a: collections::BTreeMap[String, bigint::BigInt] = collections::BTreeMap()
+	for lin in indexed.atoms {
+		for (name, _) in lin.terms {
+			a.insert(name.clone(), bigint::BigInt::of(x))
+		}
+	}
+	return a
+}
+
+fn lg_sound_test_range() -> Vec[i64] {
+	return [-6, -3, -1, 0, 1, 2, 3, 4, 5, 8]
+}
+
+/// Replays `refutation` as `lg_replay` does and calls each step's claim
+/// under every assignment of the range where its premises hold, the last
+/// bound's under all; how many claims of each kind it called: `Tighten`,
+/// `Combine`, the contradiction.
+fn lg_sound_test_steps(
+	indexed: ref logic::LgIndexed,
+	refutation: ref logic::LgRefutation,
+) -> String {
+	let mut made: Vec[logic::LgLin] = []
+	let mut tightened = 0
+	let mut combined = 0
+	let mut ended = 0
+	for step in refutation.steps {
+		match step.clone() {
+			logic::LgStep::Hypothesis(n) => made.push(indexed.atoms[n].clone()),
+			logic::LgStep::Tighten(from) => {
+				for x in lg_sound_test_range() {
+					let a = lg_sound_test_a(indexed, x)
+					if logic::lg_lin_holds(made[from], a) {
+						assert(lg_sound_tighten(made[from], a))
+						tightened += 1
+					}
+				}
+				made.push(logic::lg_tightened(made[from]))
+			},
+			logic::LgStep::Combine { left, by_left, right, by_right } => {
+				for x in lg_sound_test_range() {
+					let a = lg_sound_test_a(indexed, x)
+					if logic::lg_lin_holds(made[left], a) && logic::lg_lin_holds(made[right], a) {
+						assert(lg_sound_combine(made[left], by_left, made[right], by_right, a))
+						combined += 1
+					}
+				}
+				let l = logic::lg_scale(made[left], by_left) ?? return "overflow"
+				let r = logic::lg_scale(made[right], by_right) ?? return "overflow"
+				made.push(logic::lg_add(l, r) ?? return "overflow")
+			},
+		}
+	}
+	let last = made[made.len() - 1].clone()
+	for x in lg_sound_test_range() {
+		assert(lg_sound_contradiction(last, lg_sound_test_a(indexed, x)))
+		ended += 1
+	}
+	return f"t{tightened} c{combined} e{ended}"
+}
+
+/// The refutations of `certificate`, every case of every split.
+fn lg_sound_test_refutations(
+	certificate: ref logic::LgCertificate,
+	mut out: Vec[logic::LgRefutation],
+) {
+	match certificate {
+		logic::LgCertificate::Refuted(refutation) => out.push(refutation.clone()),
+		logic::LgCertificate::Split { cases, .. } => {
+			for case in cases {
+				lg_sound_test_refutations(case, out)
+			}
+		},
+	}
+}
+
+fn lg_sound_test_called(source: String) -> String {
+	let query = lg_sound_test_query(source) ?? return " not proved"
+	let mut refutations: Vec[logic::LgRefutation] = []
+	lg_sound_test_refutations(query.certificate, refutations)
+	let mut out = ""
+	for refutation in refutations {
+		out = out
+			+ f", {refutation.steps.len()} steps: {lg_sound_test_steps(query.indexed, refutation)}"
+	}
+	return out
+}
+
+// The script of `a_script_read_is_proved_and_verified`: `x > 3`, `x < 2`.
+fn lg_sound_test_combined() -> String {
+	return "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (> x 3))\n(assert (< x 2))\n(check-sat)\n"
+}
+
+// `2x >= 3` and `2x <= 3`: no integer between, which only `Tighten` sees.
+fn lg_sound_test_tightened() -> String {
+	return "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (>= (* 2 x) 3))\n(assert (<= (* 2 x) 3))\n(check-sat)\n"
+}
+
+// `x <= y`, `y <= 2`, `x >= 3`: a `Combine` whose premises can hold, then
+// the contradiction.
+fn lg_sound_test_chained() -> String {
+	return "(set-logic QF_LIA)\n(declare-const x Int)\n(declare-const y Int)\n(assert (<= x y))\n(assert (<= y 2))\n(assert (>= x 3))\n(check-sat)\n"
+}
+
+// `x < 0 or x > 5`, with `1 <= x <= 4`: a split, each case refuted.
+fn lg_sound_test_split() -> String {
+	return "(set-logic QF_LIA)\n(declare-const x Int)\n(assert (or (< x 0) (> x 5)))\n(assert (>= x 1))\n(assert (<= x 4))\n(check-sat)\n"
+}
+
+test "the step claims hold on the steps of accepted certificates" {
+	let mut out = ""
+	out = out + "combined" + lg_sound_test_called(lg_sound_test_combined()) + "\n"
+	out = out + "tightened" + lg_sound_test_called(lg_sound_test_tightened()) + "\n"
+	out = out + "chained" + lg_sound_test_called(lg_sound_test_chained()) + "\n"
+	out = out + "split" + lg_sound_test_called(lg_sound_test_split()) + "\n"
+	let expected = [
+		"combined, 3 steps: t0 c0 e10",
+		"tightened, 5 steps: t10 c0 e10",
+		"chained, 5 steps: t0 c4 e10",
+		"split, 3 steps: t0 c0 e10, 3 steps: t0 c0 e10",
+	]
+	assert(out == expected.join("\n") + "\n")
+}
+
+test "the refutation claim holds on the refuted branches" {
+	for source in [lg_sound_test_combined(), lg_sound_test_tightened(), lg_sound_test_chained()] {
+		let read = lg_sound_test_query(source)
+		assert(read != null)
+		let query = read ?? return
+		let mut branch = logic::LgChecking {
+			held: collections::BTreeSet(),
+			open: collections::BTreeSet(),
+		}
+		branch.absorb(query.indexed.top)
+		let mut refutations: Vec[logic::LgRefutation] = []
+		lg_sound_test_refutations(query.certificate, refutations)
+		for x in lg_sound_test_range() {
+			assert(lg_sound_refutation(
+				query.indexed,
+				branch,
+				refutations[0],
+				lg_sound_test_a(query.indexed, x),
+			))
+		}
+	}
+}
+
+test "the split claim holds where the open disjunction does" {
+	let read = lg_sound_test_query(lg_sound_test_split())
+	assert(read != null)
+	let query = read ?? return
+	let mut split = logic::LgChecking {
+		held: collections::BTreeSet(),
+		open: collections::BTreeSet(),
+	}
+	split.open.insert(0)
+	let mut called = 0
+	for x in lg_sound_test_range() {
+		let a = lg_sound_test_a(query.indexed, x)
+		if logic::lg_branch_holds(query.indexed, split, a) {
+			assert(lg_sound_split(query.indexed, split, 0, a))
+			called += 1
+		}
+	}
+	assert(called == 4)
+}

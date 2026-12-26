@@ -1,0 +1,36 @@
+// A panic in a task ends that task, at both settings, and the program goes on
+// (ADR-net-serve-v1 D12). What a panic leaves in a lock is never read again (ADR-327 D1,
+// D2): `crates/nikaia-std/src/lock.rs`'s tests.
+
+test "a task that panics ends alone and another finishes" {
+    let other = SharedMut(1)
+    async(detached) fn { panic("boom") }
+    let fine = async(detached) fn { other.update fn(mut v) { v += 1 } }
+    fine.join()
+    let total = other.get()
+    assert(total == 2)
+}
+
+// `join` on a task that panicked throws `task::Crashed`, with what the panic
+// said and where (ADR-328 D8); the joiner goes on.
+test "a crashed task is an error to its joiner" {
+    let t = async(detached) fn { panic("boom") }
+    let said = t.join() catch { f"{error.message}" }
+    let u = async(detached) fn { 41 + 1 }
+    let n = u.join()
+    assert(said == "boom")
+    assert(n == 42)
+}
+
+fn task_panics_checked(n: i64) -> i64 sync {
+    if n < 0 {
+        panic("a count below zero")
+    }
+    return n
+}
+
+// Stopping is not pausing (Part I 7.2): a `sync` function may panic.
+test "a sync function may panic" {
+    let n = task_panics_checked(3)
+    assert(n == 3)
+}

@@ -1,0 +1,37 @@
+// The parts of a `(A, B)?` parameter past a jump: a number among them is read
+// out of the lent tuple, text is a view of it.
+fn shown(n: i64, name: String, up: bool) -> String {
+	return f"{n} {name} {up}"
+}
+
+// A part that is a number is handed on as one, text as a view of it.
+fn read(whole: (i64, String, bool)?) -> String {
+	let (n, name, up) = whole ?? return "none"
+	return shown(n, name, up)
+}
+
+fn named(whole: (i64, String)?) -> String {
+	let got = whole ?? return "none"
+	let (n, name) = got
+	return shown(n, name, false)
+}
+
+fn added(pair: (i64, i64)?) -> i64 {
+	let (a, b) = pair ?? return -1
+	return a + b
+}
+
+fn taken(keep whole: (i64, String, bool)?) -> (bool, String) {
+	let (n, name, up) = whole ?? return (false, "none")
+	return (up && n > 0, name)
+}
+
+fn main() throws {
+	println(read((3, "a", true)))
+	println(read(null))
+	println(named((9, "c")))
+	println(added((2, 5)))
+	println(added(null))
+	let (up, name) = taken((4, "b", true))
+	println(f"{up} {name}")
+}

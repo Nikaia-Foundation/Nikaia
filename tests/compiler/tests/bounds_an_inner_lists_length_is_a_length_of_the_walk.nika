@@ -1,0 +1,76 @@
+// Known defect: The lowered propagate_clauses of packages/logic/src/sv_sat.nika reads each watch entry with Rust's bounds check (#4465)
+//
+// ADR-prover-walk-v1 D5 makes an element `xs[f]` (its index a name or a
+// literal) a name of the walk, and D3 makes the length of a name one:
+// `let n = xs[f].len()` and `i < n` prove `xs[f][i]`, while nothing may
+// change that length. A write into an inner list (`xs[f][j] = v`) keeps
+// every inner length; a `pop` of any inner list, a whole inner list written
+// or `f` moved does not, and those reads stay checked.
+pub struct S {
+	pub ws: Vec[Vec[u32]],
+}
+
+impl S {
+	pub fn walk(ref mut self) -> i64 sync {
+		let len = self.ws[0].len()
+		let mut i = 0
+		let mut j = 0
+		let mut t: i64 = 0
+		while i < len {
+			let w = self.ws[0][i]
+			i += 1
+			self.ws[0][j] = w
+			j += 1
+			t += w as i64
+		}
+		return t
+	}
+
+	pub fn popped(ref mut self, f: i64) -> i64 sync {
+		let len = self.ws[f].len()
+		let mut i = 0
+		let mut t: i64 = 0
+		while i < len {
+			let w = self.ws[f][i]
+			i += 1
+			self.ws[1].pop()
+			t += w as i64
+		}
+		return t
+	}
+}
+
+pub fn summed(mut ws: Vec[Vec[u32]], f: i64) -> i64 sync {
+	let len = ws[f].len()
+	let mut i = 0
+	let mut t: i64 = 0
+	while i < len {
+		let w = ws[f][i]
+		ws[f][i] = w + 1
+		i += 1
+		t += w as i64
+	}
+	return t
+}
+
+pub fn replaced(mut ws: Vec[Vec[u32]], f: i64) -> i64 sync {
+	let len = ws[f].len()
+	let mut i = 0
+	let mut t: i64 = 0
+	while i < len {
+		let w = ws[f][i]
+		ws[1] = []
+		i += 1
+		t += w as i64
+	}
+	return t
+}
+
+fn main() throws {
+	let mut s = S { ws: [[1, 2, 3], [4]] }
+	let a = s.walk()
+	let b = s.popped(0)
+	let c = summed([[1, 2], [3]], 0)
+	let d = replaced([[1, 2], [3]], 0)
+	println(f"{a} {b} {c} {d}")
+}

@@ -1,0 +1,74 @@
+no released.txt (1): STOP target/d/released.txt missing
+nothing due (0):
+  NO BUMP: no changelog line
+  HEAD: one (#1), develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+dry run (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED (dry run) one (#1): 1 entries
+  HEAD: one (#1), develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+prepared (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED 0.0.8 <sha>: 1 entries, #1
+  HEAD: 0.0.8: one (#1), develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+Release-Report: one.report.md <one>
+CHANGELOG.md
+docs/specification/10-nikaia-light.md
+docs/specification/20-nikaia-advance.md
+docs/specification/30-nikaia-tooling.md
+again (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED already: 0.0.8 <sha>
+  HEAD: 0.0.8: one (#1), develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+not landed yet (0):
+  LANDED none
+  HEAD: 0.0.8: one (#1), develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+after a repair (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED already: 0.0.8 <sha>, commits after it: 1
+  HEAD: a repair, develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+given back, built anew (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED 0.0.8 <sha>: 2 entries, #1 #2
+  HEAD: 0.0.8: Builders' changes, develop: base
+  released.txt: zero.report.md
+  uncommitted: 
+landed, not noted yet (0):
+  STOP stuck.report.md: Result: blocked
+  NO BUMP: no changelog line
+  HEAD: 0.0.8: Builders' changes, develop: 0.0.8: Builders' changes
+  released.txt: zero.report.md
+  uncommitted: 
+landed (0):
+  LANDED 2 reports
+  HEAD: 0.0.8: Builders' changes, develop: 0.0.8: Builders' changes
+  released.txt: zero.report.md one.report.md two.report.md
+  uncommitted: 
+not landed by its old commit (0):
+  LANDED none
+  HEAD: one, once more (#1), develop: 0.0.8: Builders' changes
+  released.txt: zero.report.md two.report.md
+  uncommitted: 
+worked again (0):
+  STOP stuck.report.md: Result: blocked
+  PREPARED 0.0.9 <sha>: 1 entries, #1
+  HEAD: 0.0.9: one, once more (#1), develop: 0.0.8: Builders' changes
+  released.txt: zero.report.md two.report.md
+  uncommitted: 
+not landed again (0):
+  LANDED none
+  HEAD: 0.0.9: one, once more (#1), develop: 0.0.8: Builders' changes
+  released.txt: zero.report.md two.report.md
+  uncommitted: 
+versions: 0.0.8: Builders' changes; two (#2); one (#1)

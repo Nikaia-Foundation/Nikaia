@@ -1,0 +1,64 @@
+// **A `par_iter` element over its budget is in the function's throw set**
+// (ADR-async-v7 D28, ADR-327 D13, #4639): a function that hands the walk's
+// failure on fails with `task::OverBudget` beside its other errors, whatever
+// the element builds (a tree a call returns, a list) and whichever step ends
+// the walk. Before, `main` failed with `io::IoError` alone, and `rustc`
+// refused the walk's `?`.
+use std::task
+
+enum Tree { Leaf, Node(Tree, Tree) }
+
+fn make(d: i64) -> Tree sync {
+	if d == 0 { return Tree::Leaf }
+	return Tree::Node(make(d - 1), make(d - 1))
+}
+
+fn check(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return check(left) + check(right) + 1 }
+	}
+}
+
+fn round(d: i64) -> i64 sync {
+	return check(make(d))
+}
+
+// 10^14 numbers do not fit an element's block.
+fn list(n: i64) -> i64 sync {
+	let mut v: Vec[i64] = []
+	v.resize(if n > 3 { 100000000000000 } else { n }, 0)
+	return v.len()
+}
+
+// It prints, so its set holds `io::IoError` too.
+fn handed_on(xs: ref Vec[i64]) -> i64 throws {
+	let ys: Vec[i64] = xs.par_iter().map(fn(one) { list(one) }).collect()
+	println("no element was over its budget")
+	return ys.len()
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2]
+	let kept: Vec[i64] = xs.par_iter().filter(fn(one) { round(one) > 3 }).collect()
+	println(f"filter: {kept.len()}")
+	xs.par_iter().for_each(fn(one) { let _n = round(one) })
+	println("for_each: done")
+	let sum = xs.par_iter().map(fn(one) { list(one) }).fold(
+		fn() { 0 },
+		fn(a, b) { a + b },
+		fn(a, b) { a + b },
+	)
+	println(f"fold: {sum}")
+	let step = xs.par_iter().map(fn(one) { round(one) })
+	let stepped: Vec[i64] = step.collect()
+	println(f"a bound step: {stepped[0]} {stepped[1]}")
+	let first = xs.par_iter(race: task::Race::FirstEnds).map(fn(one) { list(one) })
+	println(f"a race: {first > 0}")
+	println(f"handed on: {handed_on(xs)}")
+	let over = handed_on([1, 5]) catch {
+		println(f"handed on: {error}")
+		0
+	}
+	println(f"handed on: {over}")
+}

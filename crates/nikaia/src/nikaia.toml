@@ -1,0 +1,22 @@
+# The compiler's own crate as a Nikaia package (ADR-294 D23, #4182): the
+# slices moved out of its Rust are `.nika` beside it, lowered by `lower-std`
+# into `lowered/`, and call the Rust left here plainly (ADR-rust-boundary-1
+# D24), described in `../contracts/crate.contracts` (D25).
+[package]
+name = "nikaia"
+within = "std"
+described = "../contracts/crate.contracts"
+
+# `std` and the toolchain stay at `allow` while `warn` is the default
+# (ADR-prover-refusals-v1 D5), as the compiler's package does.
+[build]
+unproved-checks = "allow"
+
+[directories]
+"lowered" = "ignore"
+
+# The compiler package, already lowered into the `nikaia_compiler` crate this
+# one links: its names are read from its ledger and not lowered again
+# (ADR-toolchain-package-reach-v1 D1-D3).
+[dependencies]
+compiler = { path = "../../nikaia-compiler/src", crate = "nikaia_compiler" }

@@ -1,0 +1,1984 @@
+// crates/nikaia-compiler/src/check_core_leaves.nika
+//
+// **The leaves of the checker's core** (ADR-294, #125, #558, C-6, U-c1):
+// `a_field_of_a_borrowed_subject`, `a_field_of_a_lent_place_handed_back`,
+// `a_kept_lambda`, `literal_by_use`, `holes`, `lambda`, `returns` and
+// `an_assert`. The form is the pilot's (`check_core_pilot.nika`): a free
+// function over the state, the world and a host; the walk comes back through
+// the hubs `check_core_expr` and `host.block`.
+
+use std::collections
+
+/// The field of `self` that `value` reads, where it is `self.<field>`.
+fn check_core_field_of_self(world: ref CheckWorld, value: ref Expr) -> String? {
+	return match value {
+		Expr::Field { base, name, .. } => match base {
+			Expr::Variable(subject, _) => if world.words.resolve(subject) == "self" {
+				world.words.resolve(name).clone()
+			} else {
+				null
+			},
+			else => null,
+		},
+		else => null,
+	}
+}
+
+/// **`NK1131`: a field of `self` given away where the method only borrows
+/// `self`** (ADR-083 D2). Where it is handed back, a declared view is the
+/// third way out.
+fn check_core_a_field_of_a_borrowed_subject[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	what: String,
+) sync {
+	check_core_a_field_of_a_borrowed_subject_given(state, world, host, value, span, what, false)
+}
+
+/// The same, where `read` says the callee only reads what it is given: text
+/// it only reads is lent to it, not given away (ADR-text-representation-v2 D2, ADR-views-v5 D2, #936).
+fn check_core_a_field_of_a_borrowed_subject_given[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	what: String,
+	read: bool,
+) sync {
+	if !state.borrowing_self {
+		return
+	}
+	let field = check_core_field_of_self(world, value) ?? return
+	let ty = check_core_expr(state, world, host, value, span)
+	// **A type that copies is no piece taken out** (ADR-150, #2468): a
+	// `time::Duration`, which `std`'s ledger copies, as much as an `i64`.
+	let in_package = match ty {
+		Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
+		else => false,
+	}
+	if ty.is_unknown() || state.copied(world, ty) || in_package {
+		return
+	}
+	if read && is_text_type(ty) {
+		return
+	}
+	let notes: Vec[String] = [f"`self` and `mut self` borrow the value, and `{field}` is a `{ty.shown()}`. Giving it away would take a piece out of something this method doesn't own."]
+	let mut help: String = f"Write `self.{field}.clone()` for a copy, or take `keep self` if the method is meant to use up its value."
+	// **A view of `self` is handed back without a mark** (ADR-views-v5 D4,
+	// D7, #1403): `ref` left the language, so the help never offers one,
+	// which the next check would call redundant (`NK1261`).
+	if what == "handed back" {
+		help = f"Write `self.{field}.clone()` for a copy, or take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark."
+	}
+	// **`mut self` changes `self` in place** (ADR-views-v5 D3, #1208): it is
+	// not only borrowed, but it is still not this method's to give away.
+	let mut message: String = f"You can't give away `self.{field}` here: this method only borrows `self`."
+	if state.changing_self {
+		message = f"You can't give away `self.{field}` here: this method takes `mut self`, which changes `self` in place but doesn't own it."
+	}
+	state.findings.push(check_refusal("NK1131", span, message, notes, help))
+}
+
+/// **`NK1131` for a place that is lent here and is not `self`** (ADR-083,
+/// #576): a field of a `ref` parameter, of a `for` binding over a list or of a
+/// `let` over a place, handed back by value, where the function does not
+/// declare a view.
+///
+/// `known` is the value's type where it was asked already: the last value of
+/// a body is asked here once the body's null tests are gone (#1113).
+fn check_core_a_field_of_a_lent_place_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	known: ref Ty?,
+) sync {
+	let expected: Ty? = state.expected?.clone()
+	if expected != null {
+		let declared = expected ?? return
+		if declared.is_a_view() {
+			return
+		}
+	}
+	check_core_a_lent_place_given_away(state, world, host, value, span, true, true, known)
+}
+
+/// **Each arm of a choice handed back is asked as `return arm` is** (#1425):
+/// `pub fn pick(h: ref H, c: bool) -> String { if c { h.name } else {
+/// own(h.name) } }` keeps its text of its own at the published position
+/// (ADR-text-representation-v2 D22, D29), so the arm `h.name` gives away a field of a borrowed
+/// parameter: `NK1131`, as `if c { return h.name }` is (was an internal
+/// compiler error). A result both kinds flow into lends such an arm instead
+/// (`lent_arms_handed_back`), and a view takes it as it is.
+fn check_core_lent_places_in_arms_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if !is_a_choice(value) || state.flow.expected_either {
+		return
+	}
+	// Only a place read through a lent parameter or a borrowed `self`: an
+	// arm's other values may name what its pattern bound, which is out of
+	// scope here.
+	for leaf in state.value_leaves(world, value) {
+		if state.a_place_of_a_lent_parameter(world, leaf) {
+			let at = check_span_at(world, leaf, span)
+			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
+		}
+	}
+}
+
+/// **`NK1131` for a place that is lent here, passed to a parameter that owns
+/// its value** (#792): `k(v[0])` or `k(v[0].u)` out of `v: ref Vec[T]`.
+/// Text is `NK1102`'s, which says what it views.
+fn check_core_a_lent_place_passed[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	keeps: bool,
+	span: ref Span,
+) sync {
+	check_core_a_lent_place_given_away(state, world, host, value, span, false, keeps, null)
+}
+
+/// **A value that does not copy** (#1044): handing it away whole takes it
+/// out of its owner. A view, text (ADR-text-representation-v2) and a function value (Part I 5.4)
+/// are not such a value, nor a type that copies here or in the package.
+impl CheckState {
+	fn does_not_copy(ref self, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+		if ty.is_unknown() || copies_plainly(ty) || ty.is_a_view() || self.copied(world, ty) {
+			return false
+		}
+		return match ty {
+			Ty::Named { name, .. } => !self.copies_in_the_package.contains(name)
+				&& a_type_base(name) != "String"
+				&& a_type_base(name) != "str",
+			Ty::Fn { .. } => false,
+			else => true,
+		}
+	}
+}
+
+// The list or map a read as `view_of` holds it names (`path` of
+// `path.last()`, `m` of `m[k]`); `null` for a `for mut`'s list, which is a
+// dotted path with no call or brackets.
+fn check_core_leaves_list_of_a_read(read: String) -> String? sync {
+	let bracket = read.find("[")
+	if bracket != null {
+		let at = bracket ?? return null
+		return read.before(at.start).clone()
+	}
+	if !read.ends_with(")") {
+		return null
+	}
+	let open = read.find("(") ?? return null
+	let before = read.before(open.start).clone()
+	let dot = before.rfind(".") ?? return null
+	return before.before(dot.start).clone()
+}
+
+// `NK1131` for an element a list or a map keeps, given away whole by value
+// (#1044, Part III), or a field of one (#1057): `what` is the name, the read
+// or the field handed back, `read` the read as written, `copy` what the help
+// clones (`path.last()?` for the element, `s.inner` for a field of it).
+fn check_core_leaves_an_element_read_given_away(
+	mut state: CheckState,
+	what: String,
+	list: String,
+	read: String,
+	copy: String,
+	part: bool,
+	span: ref Span,
+) sync {
+	let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
+	let help: String = f"Write `{copy}.clone()` for a copy."
+	let whose: String = if part { f"part of an element of `{list}`" } else {
+		f"an element of `{list}`"
+	}
+	state.findings.push(check_refusal(
+		"NK1131",
+		span,
+		f"You can't give away `{what}` here: it is {whose}, which keeps it.",
+		notes,
+		help,
+	))
+}
+
+/// **An element of a list that is not lent here, handed back by value**
+/// (#3724, Part I 5.3): `return xs[1]` out of a local list, or out of a
+/// parameter the function only reads, where the result is no view of it.
+/// What a list keeps is lent, whether the list is owned or borrowed, and
+/// Nikaia never copies behind your back: `NK1131`, as `return xs.first()`
+/// and `keep(xs[1])` are (was an internal compiler error: a move out of a
+/// borrow). A `mut` parameter's element is `NK1131`'s already; an element
+/// that copies, an option of one included, is copied out.
+fn check_core_leaves_an_owned_element_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	base: ref Expr,
+	read: String,
+	list: String,
+	root: String,
+	span: ref Span,
+) sync {
+	if state.a_mut_parameter(world, root) {
+		return
+	}
+	// A list read out of a lock is stamped `Seen` (ADR-281 D26): its
+	// element is judged by the type under the stamp.
+	let ty = check_core_expr(state, world, host, value, span).unseen()
+	if !state.facts.list_indices.contains(id_of(base) as i64) {
+		return
+	}
+	// A cut of a `Bytes` is a `Bytes` of its own that holds the block
+	// (ADR-320 D7), no element of it.
+	if state.facts.bytes_cuts.contains(node_key(value)) {
+		return
+	}
+	let held: Ty = match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+	if ty.is_a_view() || !state.does_not_copy(world, held) {
+		return
+	}
+	// A type parameter has `clone` only where it is bounded `Clone`
+	// (`NK1126` otherwise), so the help names the bound it lacks.
+	let unbounded: String? = match held {
+		Ty::Named { name, args, .. } => {
+			let bounds = state.type_parameters.get(name)
+			if args.len() > 0 || bounds == null {
+				null
+			} else if (bounds ?? return).iter().any(fn(b) { b == "Clone" }) {
+				null
+			} else {
+				name.clone()
+			}
+		},
+		else => null,
+	}
+	if unbounded == null {
+		check_core_leaves_an_element_read_given_away(state, read, list, read, read, false, span)
+		return
+	}
+	let parameter = unbounded ?? return
+	let notes: Vec[String] = [f"`{read}` reads an element `{list}` keeps, and what `{list}` keeps is lent, whether `{list}` is owned here or borrowed. Giving it away by value would take it out of `{list}`, and Nikaia never copies behind your back."]
+	state.findings.push(check_refusal(
+		"NK1131",
+		span,
+		f"You can't give away `{read}` here: it is an element of `{list}`, which keeps it.",
+		notes,
+		f"Declare `{parameter}: Clone` and write `{read}.clone()` for a copy.",
+	))
+}
+
+fn check_core_a_lent_place_given_away[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	handed_back: bool,
+	keeps: bool,
+	known: ref Ty?,
+) sync {
+	// **An element read out of a lent list is a place of it too** (#738):
+	// `return v[0]` out of `v: ref Vec[String]`.
+	let mut element = false
+	// An element of a lent list, or a field of one (#3687).
+	let mut in_an_element = false
+	let mut path: String = ""
+	let mut root: String = ""
+	match value {
+		// **The whole element of a `for mut`** (ADR-views-v5 D28): a view of the
+		// list, which the loop only borrows.
+		Expr::Variable(name, _) => {
+			let written = world.words.resolve(name).clone()
+			let local = state.binding(written) ?? return
+			// **A `let mut` view given away whole** (ADR-views-v5 D21).
+			let a_let_view = local.view_of == "" && state.a_changing_view(written)
+			// **And a `mut` parameter, as D21 says** (ADR-views-v5 D3, D21,
+			// #3197): the value is the caller's, changed in place.
+			let a_mut_parameter = local.view_of == ""
+				&& !a_let_view
+				&& local.changing
+				&& written != "self"
+				&& !handed_back
+			if (local.view_of == "" && !a_let_view && !a_mut_parameter) || !keeps {
+				return
+			}
+			let ty = check_core_expr(state, world, host, value, span)
+			// **An element read bound past a jump is a view of it** (#1107):
+			// what it views is what would be given away.
+			let a_read_viewed = ty.is_a_view()
+				&& check_core_leaves_list_of_a_read(local.view_of) != null
+			if !state.does_not_copy(world, ty)
+				&& !(a_read_viewed && state.does_not_copy(world, ty.owned())) {
+					return
+				}
+			if a_mut_parameter {
+				check_core_a_mut_parameter_given_away(state, world, host, value, span, "passed")
+				return
+			}
+			if a_let_view {
+				let place = state.a_view_described(written)
+				let notes: Vec[String] = [f"`{written}` is {place}, and the place belongs to its owner: a change through `{written}` reaches it. Giving it away whole would take it out of something this function doesn't own."]
+				let help: String = f"Write `{written}.clone()` for a copy, or take the value out of its owner (`remove`)."
+				state.findings.push(check_refusal(
+					"NK1131",
+					span,
+					f"You can't give away `{written}` here: it is {place}, which is only borrowed.",
+					notes,
+					help,
+				))
+				return
+			}
+			let list = local.view_of
+			// **An element read by `first`, `last`, `get` or a map's
+			// brackets** (#1044): `view_of` holds the read as written.
+			let of = check_core_leaves_list_of_a_read(list)
+			if of != null {
+				check_core_leaves_an_element_read_given_away(
+					state,
+					written,
+					of ?? "",
+					list,
+					f"{list}?",
+					false,
+					span,
+				)
+				return
+			}
+			let notes: Vec[String] = [f"`{written}` is the element of `{list}` itself, and `{list}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own."]
+			let help: String = f"Write `{written}.clone()` for a copy, or take the elements out of `{list}` with `{list}.drain()`."
+			state.findings.push(check_refusal(
+				"NK1131",
+				span,
+				f"You can't give away `{written}` here: it is an element of `{list}`, which is only borrowed.",
+				notes,
+				help,
+			))
+			return
+		}
+		Expr::Field { base, name, .. } => {
+			let whole: String? = state.place_path(world, value)
+			if whole != null {
+				path = (whole ?? return).clone()
+				let at = path.find(".") ?? return
+				root = path.before(at.start).clone()
+				// **A field of a local bound to an element read** (#1057):
+				// `let s = path.last() ?? return null` then `return s.inner`.
+				if keeps {
+					let local = state.binding(root)
+					if local != null {
+						let read = (local ?? return).view_of.clone()
+						let of = check_core_leaves_list_of_a_read(read)
+						if of != null {
+							let ty = check_core_expr(state, world, host, value, span)
+							if state.does_not_copy(world, ty) {
+								check_core_leaves_an_element_read_given_away(
+									state,
+									path,
+									of ?? "",
+									read,
+									path,
+									true,
+									span,
+								)
+							}
+							return
+						}
+					}
+				}
+			} else {
+				// **A field of a list's element** (#792): `v[0].u`.
+				if handed_back {
+					return
+				}
+				match base {
+					Expr::Index { base: list, .. } => {
+						let over = state.place_path(world, list) ?? return
+						path = f"{over}[…].{world.words.resolve(name)}"
+						root = state.rooted_at(world, list) ?? return
+						in_an_element = true
+					}
+					else => return,
+				}
+			}
+		}
+		// **An element read by `first`, `last` or `get`, handed back
+		// directly** (#1044): `return path.last()`.
+		Expr::MethodCall { receiver, method, args, .. } => {
+			if !handed_back || !keeps {
+				return
+			}
+			let name = world.words.resolve(method).clone()
+			if name != "first" && name != "last" && name != "get" {
+				return
+			}
+			let held = dotted_path(world, receiver) ?? return
+			let mut shown: String = ""
+			if args.len() == 1 {
+				shown = match args[0] {
+					Expr::Variable(arg, _) => world.words.resolve(arg).clone(),
+					Expr::LitInt { value: at, negative, .. } => if negative { f"-{at}" } else {
+						f"{at}"
+					},
+					else => return,
+				}
+			} else if args.len() > 1 {
+				return
+			}
+			let ty = check_core_expr(state, world, host, value, span)
+			let key = state.facts.method_callees.get(id_of(receiver) as i64) ?? return
+			let a_list_end = (key == "Vec::first" || key == "Vec::last") && args.len() == 0
+			let a_get = (key == "Vec::get" || key == "BTreeMap::get" || key == "HashMap::get" || key == "collections::BTreeMap::get" || key == "collections::HashMap::get")
+				&& args.len() == 1
+			if !a_list_end && !a_get {
+				return
+			}
+			let held_ty: Ty = match ty {
+				Ty::Nullable(inner) => inner.clone(),
+				else => return,
+			}
+			if !state.does_not_copy(world, held_ty) {
+				return
+			}
+			let read = f"{held}.{name}({shown})"
+			check_core_leaves_an_element_read_given_away(
+				state,
+				read,
+				held,
+				read,
+				f"{read}?",
+				false,
+				span,
+			)
+			return
+		}
+		Expr::Index { base, index, .. } => {
+			let list = state.place_path(world, base) ?? return
+			path = f"{list}[…]"
+			root = state.rooted_at(world, base) ?? return
+			element = true
+			in_an_element = true
+			// A name no longer in scope (a tail read after its block ended) is
+			// not typed again here: it would read as undeclared (NK1117).
+			if handed_back && keeps && root != "self" && !state.lent_here(root)
+				&& state.binding(root) != null {
+				let at: String = match index {
+					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
+						f"{n}"
+					},
+					Expr::Variable(name, _) => world.words.resolve(name).clone(),
+					else => "…",
+				}
+				check_core_leaves_an_owned_element_handed_back(
+					state,
+					world,
+					host,
+					value,
+					base,
+					f"{list}[{at}]",
+					list,
+					root,
+					span,
+				)
+				return
+			}
+		}
+		else => return,
+	}
+	// **A part of a `mut` parameter handed back is given away** (ADR-views-v5
+	// D3, D33): the parameter is the caller's value, and once the function
+	// is left nothing gives the part back, so it is no part taken out.
+	if root == "self"
+		|| !(state.lent_here(root) || (handed_back && state.a_mut_parameter(world, root))) {
+			return
+		}
+	let ty: Ty = known?.clone() ?? check_core_expr(state, world, host, value, span)
+	if ty.is_unknown() || copies_plainly(ty) {
+		return
+	}
+	// **A function value read out of a loan is a copy** (Part I 5.4, #1035):
+	// it shares the one closure, so `return h.f` takes nothing away.
+	match ty {
+		Ty::Fn { .. } => return,
+		else => {},
+	}
+	// **A part of a `let mut` view is taken out**, to be given back
+	// (ADR-views-v5 D18): `NK2108` asks that it is.
+	if !handed_back && !element && state.a_part_taken_out(world, path, ty) != null {
+		return
+	}
+	if !handed_back {
+		// An option of a type that copies copies too.
+		let held: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		let in_package = match held {
+			Ty::Named { name, .. } => state.copies_in_the_package.contains(name),
+			else => false,
+		}
+		// **Text of an element handed to a keeper is no view** (#3687, Part
+		// I ownership): `s.push(path[0])` out of `path: ref Vec[String]`
+		// would take the element out of the list. Text a callee only reads
+		// is lent (ADR-text-representation-v2 D5), and a field of a borrowed
+		// `ref H` is `NK2106`'s.
+		let text = match held {
+			Ty::Named { name, .. } => (a_type_base(name) == "String" || a_type_base(name) == "str")
+				&& !(in_an_element && keeps),
+			else => false,
+		}
+		if text || ty.is_a_view() || held.is_a_view() || state.copied(world, held) || in_package {
+			return
+		}
+	}
+	// A map's read is `NK1102`'s, which says what it views. A list's element
+	// that is an option (`v[j]` out of `v: ref Vec[String?]`, #3741) is the
+	// list's as any element is.
+	let nullable = match ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	let a_list_element = match value {
+		Expr::Index { base, .. } => state.facts.list_indices.contains(id_of(base) as i64),
+		else => false,
+	}
+	if element && nullable && !a_list_element {
+		return
+	}
+	// An option of an element that copies is copied out.
+	if a_list_element && nullable {
+		let held: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		if !state.takes_away(world, held) || state.copied(world, held) {
+			return
+		}
+	}
+	// **`s.bytes` handed back is copied** (ADR-320 D11), not given away.
+	if state.a_text_bytes_view(world, value) {
+		return
+	}
+	// **A cut of a `Bytes` kept is a count on its owner** (ADR-373 D1, D4,
+	// #2214), or a copy where there is no owner to count: nothing is taken
+	// out of the borrowed `Bytes`.
+	if !handed_back && state.facts.bytes_cuts.contains(node_key(value)) {
+		return
+	}
+	let notes: Vec[String] = [f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{path}` is a `{ty.shown()}`. Giving it away would take a piece out of something this function doesn't own."]
+	// **The ways out in views-3's words** (ADR-views-v5 D2, D4, D8, #1403):
+	// a view handed back on every way out needs no mark, and a parameter
+	// that only reads is lent without `keep`; none of them writes `ref`.
+	let copy = check_core_clone_word(ty)
+	let mut help: String = f"Write `{path}{copy}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark."
+	// **A lambda's result is no view of its parameters** (#1872): only the
+	// copy is offered.
+	if handed_back && state.flow.lambda_returns.len() > 0 {
+		help = f"Write `{path}{copy}` for a copy: a lambda hands back a value of its own."
+	}
+	if !handed_back {
+		help = f"Write `{path}{copy}` to pass a copy, or take the parameter without `keep` if the function called only reads it."
+	}
+	state.findings.push(check_refusal(
+		"NK1131",
+		span,
+		f"You can't give away `{path}` here: `{root}` is only borrowed.",
+		notes,
+		help,
+	))
+}
+
+/// **A lambda where a function value is kept** is one shared closure below,
+/// and one that may pause hands back a boxed future. An element of a list is
+/// kept by the list (Part I 5.3), and a function of this program, named, is
+/// the closure that calls it: the call is typed here.
+fn check_core_a_kept_lambda[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let inner: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	match inner {
+		Ty::Named { name, args, .. } => {
+			if name == "Vec" || name == "List" || name == ARRAY {
+				match value {
+					Expr::ListLit { items, .. } => {
+						if args.len() > 0 {
+							for item in items {
+								check_core_a_kept_lambda(state, world, host, args[0], item, span)
+							}
+							return
+						}
+					}
+					else => {}
+				}
+			}
+		}
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			match value {
+				Expr::Closure { .. } => {
+					state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw))
+					state.a_kept_lambdas_result(id_of(value) as i64, result, !is_sync, can_throw)
+					state.a_kept_lambdas_lent(id_of(value) as i64, params)
+					state.a_lambda_hands_back_nothing(id_of(value) as i64, result)
+					state.a_lambdas_text_is_its_own(world, inner, value)
+					state.a_kept_lambdas_hulls(world, value)
+					state.a_kept_lambda_takes_these(
+						world,
+						value,
+						!is_sync,
+						"a function kept for later",
+						span,
+					)
+					let changed: String? = state.flow.lambda_outer_changes.remove(id_of(value) as i64)
+					if changed != null {
+						state.a_kept_lambda_changes_a_capture(
+							changed ?? "",
+							check_span_at(world, value, span),
+						)
+					}
+				}
+				Expr::Variable(name, _) => {
+					let named = world.words.resolve(name).clone()
+					if state.lookup(named) == null && world.own.functions.contains_key(named) {
+						check_core_a_kept_function(
+							state,
+							world,
+							host,
+							params,
+							is_sync,
+							can_throw,
+							false,
+							value,
+							span,
+						)
+						return
+					}
+					// **Its first read is a copy too** (#1031): it was still
+					// code run in place when the read was checked, so nothing
+					// marked it, and a second use would read a moved value.
+					if check_core_a_kept_let_lambda(state, world, host, want, params, named, span) {
+						state.facts.kept_fn_copies.insert(id_of(value) as i64)
+					}
+				}
+				// **A method of this program named by its path** (`P::add`,
+				// #601) is the closure that calls it, as a named function is.
+				Expr::Path(segments, _) => {
+					let mut names: Vec[String] = []
+					for segment in segments {
+						names.push(world.words.resolve(segment).clone())
+					}
+					let joined = names.join("::")
+					if world.own.functions.contains_key(joined) {
+						let contract = ledger_function(world, joined) ?? return
+						let signature = contract.signature ?? return
+						check_core_a_kept_function(
+							state,
+							world,
+							host,
+							params,
+							is_sync,
+							can_throw,
+							signature.takes_a_receiver(),
+							value,
+							span,
+						)
+					}
+				}
+				else => {}
+			}
+		}
+		else => {}
+	}
+}
+
+/// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
+/// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
+/// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
+/// place until now.
+fn check_core_a_kept_let_lambda[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	want: ref Ty,
+	params: ref Vec[Ty],
+	named: String,
+	span: ref Span,
+) -> bool sync {
+	let local = state.binding(named) ?? return false
+	let closure: Expr = (state.facts.let_lambdas.get(local.id) ?? return false).clone()
+	if !state.facts.kept_lambdas.contains_key(node_key(closure)) {
+		check_core_a_kept_lambda(state, world, host, want, closure, span)
+		state.facts.let_kept_lambdas.insert(node_key(closure))
+		if !state.facts.lambda_params_by_use.contains_key(node_key(closure)) {
+			state.facts.lambda_params_by_use.insert(node_key(closure), params.clone())
+		}
+	}
+	// A kept value now, not code run in place (#997).
+	return state.run_code.remove(named)
+}
+
+/// **A field's shorthand that names a lambda an untyped `let` bound**, in
+/// a field of code (`H { g }` of `struct H { f: fn(i64) -> i64 }`, #3248),
+/// keeps it as `H { g: g }` does.
+fn check_core_a_kept_shorthand[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	want: ref Ty,
+	named: String,
+	span: ref Span,
+) sync {
+	let inner: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	match inner {
+		Ty::Fn { params, .. } => {
+			let was_run = check_core_a_kept_let_lambda(
+				state,
+				world,
+				host,
+				want,
+				params,
+				named,
+				span,
+			)
+		},
+		else => {},
+	}
+}
+
+/// **A function of this program, named where a function value is kept**: the
+/// call it stands for (`CheckHost::kept_call`) is typed here, in a frame that
+/// binds the kept type's parameters, and recorded in `kept_functions` for the
+/// emitter. A method that takes a `self` (`receiver`) is called on the first.
+fn check_core_a_kept_function[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	params: ref Vec[Ty],
+	is_sync: bool,
+	can_throw: bool,
+	receiver: bool,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	state.facts.kept_functions.insert(
+		id_of(value) as i64,
+		(!is_sync, can_throw, params.len() as i64),
+	)
+	let (names, call) = host.kept_call(value, params.len() as i64, receiver)
+	let mut frame: Vec[CheckLocal] = []
+	let mut at = 0
+	for n in names {
+		if at < params.len() {
+			let id = state.a_new_binding()
+			// A `mut` parameter of the kept type (#1134) is the `&mut` the
+			// call lends on, as a lambda's `mut` parameter is.
+			let changed: Ty? = lent_mut(params[at])
+			let changes = changed != null
+			let mut local = CheckLocal::free(
+				world.words.resolve(n).clone(),
+				changed ?? params[at].clone(),
+				id,
+			)
+			local.changing = changes
+			frame.push(local)
+		}
+		at += 1
+	}
+	state.scope.push(frame)
+	// **Storing a function calls nothing** (ADR-351 D2): the call typed here
+	// runs when the value is called, so what it can fail with is the value's,
+	// not this function's, and no `catch` around it counts it.
+	let was_caught = state.flow.caught
+	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
+	let handed: CheckHanded? = state.handed_over?.clone()
+	state.flow.caught = true
+	state.flow.guarded = null
+	state.handed_over = null
+	check_core_expr(state, world, host, call, span)
+	state.flow.caught = was_caught
+	state.flow.guarded = enclosing
+	state.handed_over = handed
+	state.scope.pop()
+}
+
+/// **A literal takes the use's type, whichever literal it is**: an array where
+/// an `Array[T, N]` is wanted (ADR-152 D4), and text of its own where a
+/// `String` is (ADR-text-representation-v2 D4). One entry for every position that is a use.
+fn check_core_literal_by_use[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) -> Ty? sync {
+	check_core_a_kept_lambda(state, world, host, want, value, span)
+	return state.array_literal(world, found, want, value, span)
+		?? state.text_literal(world, want, value, true)
+		?? state.tuple_literal(world, found, want, value)
+		?? state.list_of_tuple_literals(world, found, want, value)
+		?? state.collect_by_use(world, found, want, value)
+		?? number_where_no_number_is(want, value)
+}
+
+/// Whether a type is a file's name (ADR-319 D4).
+fn check_core_is_a_path(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "fs::Path",
+		else => false,
+	}
+}
+
+/// The element a `<for>` binds over a collection whose type is `held`: a view
+/// of the element of a `Vec` or an `Array`.
+fn check_core_element_of(held: ref Ty?) -> Ty {
+	let ty = held ?? return Ty::Unknown
+	return match ty {
+		Ty::Named { name, args, .. } => if (name == "Vec" || name == "Array") && args.len() == 1 {
+			view_of_type(args[0])
+		} else {
+			Ty::Unknown
+		},
+		else => Ty::Unknown,
+	}
+}
+
+/// **Every expression a literal hides, walked where it stands.** The result is
+/// discarded: what the checker is here for is everything inside a hole. A
+/// template's `<for>` declares a name (ADR-017), bound in a frame around the
+/// holes inside it; the collection it walks is a hole of its own, walked first
+/// (#524).
+/// **An element of an empty list, printed** (ADR-135 D2, #3296): a hole
+/// that is the name a `for` over `let p = []` binds says nothing of what `p`
+/// holds, so its mark is put back after the read. The mark's key and entry,
+/// or `-1`; the list itself in a hole is `NK1201`'s.
+fn check_core_holes_an_empty_element(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	hole: ref Expr,
+) -> (i64, (String, Span)) sync {
+	let none = (-1, (String(), Span { start: 0, end: 0 }))
+	let name: String = match hole {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return none,
+	}
+	let at = check_core_expr_empty_list(state, name)
+	if at < 0 || state.flow.empty_maps.contains(at) {
+		return none
+	}
+	let held: (String, Span) = state.flow.empty_lists[at]?.clone() ?? return none
+	if held.0 == name || held.0.find(".") != null {
+		return none
+	}
+	return (at, held)
+}
+
+fn check_core_holes[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	literal: ref Expr,
+	span: ref Span,
+) sync {
+	let mut interpolated = false
+	let mut specs: Vec[String?] = []
+	match literal {
+		Expr::LitInterpolated { parts, .. } => {
+			interpolated = true
+			for part in parts {
+				match part {
+					FPart::Hole { spec, .. } => specs.push(spec?.clone()),
+					else => {},
+				}
+			}
+		}
+		else => {}
+	}
+	let walked = host.holes_read(literal)
+	let mut names: Vec[bool] = []
+	let mut seen: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let mut index = 0
+	// **Every hole text, with no spec and no bound name** (#2405): the
+	// literal compared with a text is checked in place.
+	let mut all_text = interpolated
+	// The types put in, for `check --walk`.
+	let mut parts_seen: Vec[String] = []
+	for spec in specs {
+		if spec != null {
+			all_text = false
+		}
+	}
+	for (hole, bound) in walked {
+		if !bound.is_empty() {
+			all_text = false
+		}
+		let mut frame: Vec[CheckLocal] = []
+		for (name, collection) in bound {
+			let trimmed = collection.trim()
+			let key: String = trimmed.clone()
+			let held: Ty? = seen[key]?.clone()
+			let element = check_core_element_of(held)
+			let id = state.a_new_binding()
+			frame.push(CheckLocal::free(name.clone(), element, id))
+		}
+		state.scope.push(frame)
+		let printed_element = check_core_holes_an_empty_element(state, world, hole)
+		let held = check_core_expr(state, world, host, hole, span)
+		if printed_element.0 >= 0 {
+			state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone())
+		}
+		match hole {
+			Expr::Variable(name, _) => {
+				seen.insert(world.words.resolve(name).clone(), held.clone())
+			}
+			else => {}
+		}
+		// A hole is formatted by reference (ADR-279 D5): a `??` that is the
+		// hole lends its left side, as a print call's argument does.
+		if interpolated {
+			state.a_pending_coalesce_is_lent(hole)
+			state.a_maybe_in_a_hole(held, span)
+		}
+		state.scope.pop()
+		if index < specs.len() {
+			state.a_collection_in_a_hole(world, hole, held, specs[index], span)
+		}
+		names.push(check_core_is_a_path(held))
+		if interpolated && state.facts.walk.on {
+			parts_seen.push(held.shown())
+		}
+		if !is_text_type(held.unseen()) {
+			all_text = false
+		}
+		index += 1
+	}
+	if all_text {
+		state.facts.text_formats.insert(id_of(literal) as i64)
+	}
+	if interpolated && state.facts.walk.on {
+		check_steps_worked_out(state, CheckCalc::Text(parts_seen))
+	}
+	// An `f"…"` with a file's name in it is joined in the platform's encoding
+	// (ADR-319 D4).
+	if interpolated && names.contains(true) {
+		state.facts.path_holes.insert(id_of(literal) as i64, names)
+	}
+}
+
+/// **A lambda whose parameters have types, because the callee said so**: the
+/// names are bound in order to what the signature hands the lambda. What it
+/// comes to is what its body comes to (ADR-collections-v4 D16), beside whether it paused
+/// (ADR-233 D1).
+fn check_core_lambda[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	params: ref Vec[winnow_grammar::Symbol],
+	mutable: ref Vec[winnow_grammar::Symbol],
+	body: ref Block,
+	given: ref Vec[Ty],
+	promised: ref CheckPromises,
+	span: ref Span,
+) -> (Ty, bool) sync {
+	let mut frame: Vec[CheckLocal] = []
+	let mut at = 0
+	for p in params {
+		let mut ty: Ty = Ty::Unknown
+		if at < given.len() {
+			ty = given[at].clone()
+		}
+		let local = state.lambda_parameter(world, p, mutable, ty, span)
+		if local.ty.is_open() {
+			state.flow.unknown_bound.insert(local.id)
+			if local.open_number == null {
+				state.flow.unknown_lambda_params.insert(local.id)
+			}
+		}
+		frame.push(local)
+		at += 1
+	}
+	// A lambda in its body is asked again where it is handed (#3335).
+	state.flow.at_a_std_lambda = false
+	let first = if frame.len() > 0 { frame[0].id } else { -1 }
+	let depth = state.scope.len() as i64
+	state.repeats.push(CheckRepeats::a_lambda(depth))
+	state.scope.push(frame)
+	// The other door into a lambda's body, with the same boundary as `expr`'s.
+	let saved = state.enter_boundary("lambda")
+	// The lambda this one is written in watches again once it is done.
+	let outer_handed: CheckHanded? = state.handed_over?.clone()
+	state.handed_over = CheckHanded {
+		pauses: false,
+		fails: false,
+		caught: false,
+		promised: promised.clone(),
+	}
+	let outer = check_core_lambda_enter(state)
+	let walked = check_core_block(state, world, host, body)
+	state.a_map_read_handed_back(world, walked, body)
+	check_core_lambda_parts_handed_back(state, world, host, body, span)
+	let tail = check_core_lambda_leave(state, outer, walked, body)
+	let seen: CheckHanded? = state.handed_over?.clone()
+	state.handed_over = outer_handed
+	state.leave_boundary(saved)
+	state.scope.pop()
+	state.repeats.pop()
+	state.flow.last_lambda_first = first
+	state.flow.last_lambda_fails = false
+	let mut paused = false
+	if seen != null {
+		let handed = seen ?? return (tail, false)
+		paused = handed.pauses
+		state.flow.last_lambda_fails = handed.fails
+		state.a_handler_that_does_more_than_the_type_allows(promised, handed, span)
+	}
+	return (tail, paused)
+}
+
+/// **`NK1131`: a lambda's last value hands back as its `return` does**
+/// ([ADR-collections-v4](../../../docs/specification/adr/adr-collections-v4.md) D42, #1872): it is
+/// the lambda's own result, so `fn(row) { row.name }` over a lent `row` takes
+/// the field out of a value the lambda does not own, as `return row.name`
+/// there does; the language below said *cannot move out of `row.name` which
+/// is behind a shared reference*. Read while the lambda's scope still stands.
+/// Text chosen in arms is the choice's own (ADR-text-representation-v2 D13), not given away.
+fn check_core_lambda_parts_handed_back[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	body: ref Block,
+	span: ref Span,
+) sync {
+	if a_body_never_ends(body) {
+		return
+	}
+	for value in block_tail(body) {
+		let chosen = is_a_choice(value) || check_arm_leaves_a_block(value)
+		for leaf in state.value_leaves(world, value) {
+			let at = check_span_at(world, leaf, span)
+			// An arm's other values may name what its pattern bound, which
+			// is out of scope here: only a place read through a lent
+			// parameter or a borrowed `self` is asked, as a named
+			// function's arms are (#1425).
+			if chosen {
+				if !state.a_place_of_a_lent_parameter(world, leaf) {
+					continue
+				}
+				let ty = check_core_expr(state, world, host, leaf, at)
+				if is_text_type(ty) {
+					continue
+				}
+			}
+			if check_core_lambda_lends_a_view(state, world, host, leaf, at) {
+				state.flow.lambda_lent_tail = true
+				continue
+			}
+			check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, at, "handed back")
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, at, null)
+		}
+	}
+}
+
+/// **A lambda hands back a view of what its parameter views** (#4365), as a
+/// named function declared `-> ref T` does from a `ref` parameter: where the
+/// chain it is written in is asked for views (`let ps: Vec[ref P] = ...`,
+/// `views_wanted`), a place of a lent parameter whose view is the one asked
+/// is lent, not given away (`NK1131`). The emitter writes its `&`.
+fn check_core_lambda_lends_a_view[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+) -> bool sync {
+	let inside = state.flow.lambda_views.len() as i64
+	if inside == 0 {
+		return false
+	}
+	let wanted: Ty = state.flow.lambda_views[inside - 1].clone()
+	if wanted.is_unknown() {
+		return false
+	}
+	// A place of a lent name bound outside the lambda's body: its own
+	// parameter or one it sees, not a name of a body that ends with it.
+	let a_place = match value {
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+	if !a_place {
+		return false
+	}
+	let root = state.rooted_at(world, value) ?? return false
+	let frame = state.frame_of(root)
+	if inside > state.flow.lambda_frames.len() as i64 {
+		return false
+	}
+	let outside = frame >= 0 && frame <= state.flow.lambda_frames[inside - 1]
+	if root == "self" || !outside || !state.lent_here(root) {
+		return false
+	}
+	let ty = check_core_expr(state, world, host, value, span)
+	if ty.is_unknown() || ty.is_a_view() || ty.as_a_view().text() != wanted.text() {
+		return false
+	}
+	// Text is a view wherever one suffices, and `ref String` is the C
+	// pointer only (ADR-text-representation-v2 D2): no view of text here.
+	if is_text_type(ty) {
+		return false
+	}
+	state.facts.lent_reads.insert(node_key(value))
+	return true
+}
+
+/// **Into a lambda's body** (#758): a `return` there is the lambda's, not
+/// the enclosing function's; what the function declares is set aside.
+fn check_core_lambda_enter(mut state: CheckState) -> Ty? sync {
+	let outer: Ty? = state.expected?.clone()
+	state.expected = null
+	state.flow.lambda_returns.push([])
+	// The view the chain asks of this lambda's result (#4365); a lambda in
+	// its body is asked nothing.
+	state.flow.lambda_views.push(state.flow.views_wanted?.clone() ?? Ty::Unknown)
+	state.flow.lambda_frames.push(state.scope.len() as i64 - 1)
+	state.flow.views_wanted = null
+	state.flow.lambda_lent_tail = false
+	return outer
+}
+
+/// **Out of a lambda's body** (#758): its result is read from its `return`s
+/// as well as from its last value, and they agree, as a named function's do
+/// (`NK1104`). A body that ends in a `return` comes to what that hands back.
+fn check_core_lambda_leave(
+	mut state: CheckState,
+	outer: ref Ty?,
+	walked: ref Ty,
+	body: ref Block,
+) -> Ty sync {
+	state.expected = outer?.clone()
+	let returns: Vec[CheckLambdaReturn] = state.flow.lambda_returns.pop() ?? []
+	// **A last value lent as the view asked is that view** (#4365).
+	let asked: Ty = state.flow.lambda_views.pop() ?? Ty::Unknown
+	let frame = state.flow.lambda_frames.pop()
+	state.flow.views_wanted = null
+	if !asked.is_unknown() {
+		state.flow.views_wanted = asked.clone()
+	}
+	let mut tail: Ty = walked.clone()
+	if state.flow.lambda_lent_tail {
+		tail = walked.as_a_view()
+	}
+	state.flow.lambda_lent_tail = false
+	state.flow.last_lambda_returns = returns.clone()
+	let mut ends_in_a_return = false
+	if body.stmts.len() > 0 {
+		ends_in_a_return = match body.stmts[body.stmts.len() - 1].node {
+			Stmt::Return(_) => true,
+			else => false,
+		}
+	}
+	let mut first: Ty? = null
+	let mut seen: Vec[Ty] = []
+	if !ends_in_a_return {
+		seen.push(tail.clone())
+	}
+	let mut result: Ty = tail.clone()
+	for one in returns {
+		if first == null && wholly_known(one.ty) {
+			first = one.ty.clone()
+		}
+		for other in seen {
+			if !check_core_lambda_results_agree(other, one.ty) {
+				let was = one.ty.text()
+				let wanted = other.text()
+				state.findings.push(check_refusal(
+					"NK1104",
+					one.at,
+					spoken_in(
+						f"You're returning `{was}`, but this lambda's other result is `{wanted}`.",
+						one.ty,
+						other,
+					),
+					["A lambda's `return`s and its last value are its result, so they are of one type."],
+					f"Make it a `{other.shown()}`, or the others a `{one.ty.shown()}`.",
+				))
+			}
+		}
+		seen.push(one.ty.clone())
+	}
+	if ends_in_a_return && first != null {
+		result = first ?? Ty::Unknown
+	} else if ends_in_a_return && returns.iter().any fn(one) { one.ty.is_open_integer() } {
+		// **A `return` of an open number** hands back that open number
+		// (Part I 2.2): `map(fn(x) { return x * 2 })` over open numbers.
+		result = Ty::OpenInteger
+	}
+	return check_core_lambda_some_at_plain_ends(
+		state,
+		returns,
+		ends_in_a_return,
+		tail,
+		body,
+		result,
+	)
+}
+
+/// **A lambda that hands back `null` somewhere hands back `T?` at each end**
+/// (Part I 2.3, ADR-collections-v4 D14), as a named function declared `-> T?` does: a
+/// plain last value or `return v` beside a `return null` is `Some`, so
+/// `filter_map(fn(x) { let v = x ?? return null; f"{v}!" })` comes to
+/// `String?`, not a bare `String`.
+fn check_core_lambda_some_at_plain_ends(
+	mut state: CheckState,
+	returns: ref Vec[CheckLambdaReturn],
+	ends_in_a_return: bool,
+	tail: ref Ty,
+	body: ref Block,
+	result: Ty,
+) -> Ty sync {
+	let mut nullable = false
+	let mut plain: Ty? = null
+	let tail_plain = !ends_in_a_return && !a_body_never_ends(body) && check_core_lambda_plain(tail)
+	if tail_plain {
+		plain = tail.clone()
+	} else if !ends_in_a_return && check_function_is_nullable(tail) {
+		nullable = true
+	}
+	for one in returns {
+		if check_function_is_nullable(one.ty) {
+			nullable = true
+		} else if plain == null && one.value.len() == 1 && check_core_lambda_plain(one.ty) {
+			plain = one.ty.clone()
+		}
+	}
+	let held: Ty = plain ?? return result
+	if !nullable {
+		return result
+	}
+	if tail_plain {
+		for value in block_tail(body) {
+			state.some_at_the_tails(value)
+		}
+	}
+	for one in returns {
+		if !check_function_is_nullable(one.ty) && check_core_lambda_plain(one.ty) {
+			for value in one.value {
+				state.some_at_the_tails(value)
+			}
+		}
+	}
+	return Ty::Nullable(held)
+}
+
+/// A value an end hands back that `Some` can hold: known, and neither a unit
+/// nor nullable already.
+fn check_core_lambda_plain(ty: ref Ty) -> bool {
+	return wholly_known(ty) && !check_core_lambda_a_unit(ty) && !check_function_is_nullable(ty)
+}
+
+/// Whether two results of one lambda are of one type: an unknown, a unit, a
+/// number or a nullable one agrees with what it can stand for.
+fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
+	let x = a.unseen()
+	let y = b.unseen()
+	if !wholly_known(x)
+		|| !wholly_known(y)
+		|| check_core_lambda_a_unit(x)
+		|| check_core_lambda_a_unit(y) {
+			return true
+		}
+	if integer_named(x) != null && integer_named(y) != null {
+		return true
+	}
+	let vx = view_of_type(check_core_lambda_held(x))
+	let vy = view_of_type(check_core_lambda_held(y))
+	return vx == vy
+}
+
+/// A unit, written either way.
+fn check_core_lambda_a_unit(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.len() == 0,
+		Ty::Named { name, args, .. } => name == "()" && args.len() == 0,
+		else => false,
+	}
+}
+
+/// Whether a value handed back is a part read in place: a field, or an
+/// element of a list (`self.slots[i]`, #3655), whose `T?` lent into a
+/// `ref T?` result is written `.as_ref()`. A map's read is the option of
+/// a view already.
+fn check_core_a_part_read(state: ref CheckState, value: ref Expr) -> bool {
+	return match value {
+		Expr::Field { .. } => true,
+		else => check_core_an_element_read(state, value),
+	}
+}
+
+/// Whether a part read in place is an element (#3655): its lend stays, as
+/// the `&` that cancels the element's `*`, and `.as_ref()` follows the
+/// reference to the element's option.
+fn check_core_an_element_read(state: ref CheckState, value: ref Expr) -> bool {
+	return match value {
+		Expr::Index { base, .. } => !state.facts.map_indices.contains(id_of(base) as i64),
+		else => false,
+	}
+}
+
+/// Whether a type is nullable.
+fn check_core_a_nullable(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+}
+
+/// **A `String?` handed back into a declared `ref String?`** (#1666): a map's
+/// read, its `get`, a `let` of either or a text field's option is the option
+/// of a view of the map's own text (`Option<&String>` below), and the result
+/// is the option of a text view (`Option<&str>`); the emitter writes the view
+/// of each, which is the same `Option<&str>` where it is one already.
+fn check_core_a_text_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool {
+	let wanted = match expected {
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, view } => view
+				&& args.is_empty()
+				&& (name == TEXT_VIEW || name == TEXT),
+			else => false,
+		},
+		else => false,
+	}
+	if !wanted {
+		return false
+	}
+	return match found {
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, .. } => args.is_empty() && (name == TEXT || name == TEXT_VIEW),
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// What a nullable type holds, or the type itself.
+fn check_core_lambda_held(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(inner) => inner.clone(),
+		else => ty.clone(),
+	}
+}
+
+/// **A value returned where no result is declared** (`NK1104`, #1040): a
+/// function or a grammar's rule without `-> T` hands back nothing, so a
+/// `return` with a value has nowhere to go. A value that is nothing, or one
+/// whose type is not known, passes.
+fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: ref Span) sync {
+	if state.flow.async_depth > 0 || found.is_unknown() || found.is_never() {
+		return
+	}
+	let nothing = match found {
+		Ty::Tuple(parts) => parts.len() == 0,
+		else => false,
+	}
+	if nothing {
+		return
+	}
+	let who = if state.inside_an_action != null { "rule" } else { "function" }
+	// `null` and `[]` do not say what they hold, so no type is named.
+	let known = wholly_known(found)
+	let what = if known { f"`{found.shown()}`" } else { "a value" }
+	let written = if known { f"`-> {found.shown()}`" } else { "`-> T`" }
+	state.findings.push(check_refusal(
+		"NK1104",
+		span,
+		f"You're returning {what}, but the {who} declares no result.",
+		[],
+		f"Declare what it hands back, {written}, or write `return` alone.",
+	))
+}
+
+/// **A `return`**: what it hands back is checked against what the function
+/// declares, after the refusals of giving away what is only borrowed
+/// (ADR-083), and a view of the subject is lent rather than given (D1).
+fn check_core_returns[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr?,
+	span: ref Span,
+	in_an_expression: bool,
+) sync {
+	// **No jump leaves an `async` form** (ADR-async-v7 D10); a lambda's
+	// `return`, `async fn { … }`'s included, ends the lambda.
+	if state.flow.async_depth > 0 {
+		state.a_return_out_of_an_async_form(span)
+	}
+	let mut lending = false
+	let mut closure = false
+	let mut refused = false
+	let mut lambda_view = false
+	if value != null {
+		let given = value ?? return
+		lending = state.hands_back_a_view_of_the_subject(world, given)
+		// **A result both kinds flow into takes a view** (ADR-text-representation-v2 D13, D15,
+		// #738): a `String` read through a borrowed parameter is lent into
+		// it, as the same value at the end of the function is.
+		if !lending
+			&& state.flow.expected_either
+			&& state.a_place_of_a_lent_parameter(world, given) {
+				let ty = check_core_expr(state, world, host, given, span)
+				lending = ty == a_string_type()
+			}
+		if lending {
+			state.facts.lent_returns.insert(span.start as i64)
+		}
+		match given {
+			Expr::Unary { op, expr, .. } => {
+				if op == UnaryOp::Ref && state.hands_back_a_view_of_the_subject(world, expr) {
+					state.the_caller_writes_no_reference(
+						given,
+						span,
+						"a place inside what this function borrows is handed back as a view of it",
+					)
+					refused = true
+				} else if state.a_way_out_writes_no_reference(given, span) {
+					// **Any other written `ref` at a `return`** (ADR-views-v5
+					// D4, #1484): refused, and its type is not asked again.
+					refused = true
+				}
+			}
+			Expr::Closure { .. } => {
+				closure = true
+			}
+			else => {}
+		}
+		// **A vector made for the result is of the result's type** (ADR-377
+		// D3), as a lambda handed back is.
+		if check_simd_wanted(world, given, state.expected) != null {
+			closure = true
+		}
+		// **A lambda's `return` of the view asked** (#4365) is lent.
+		if !lending && !refused && state.flow.lambda_returns.len() > 0 {
+			lambda_view = check_core_lambda_lends_a_view(state, world, host, given, span)
+		}
+		if !lending && !refused && !lambda_view {
+			check_core_a_field_of_a_borrowed_subject(state, world, host, given, span, "handed back")
+			// An element read bound past a jump is a view (#1107): its
+			// `NK1131` is the reason, not a second fault of its type.
+			let before = state.findings.len() as i64
+			check_core_a_field_of_a_lent_place_handed_back(state, world, host, given, span, null)
+			check_core_a_mut_parameter_given_away(state, world, host, given, span, "handed back")
+			refused = state.findings.len() as i64 > before
+		}
+	}
+	if closure {
+		state.flow.lambda_expected = state.expected?.clone()
+	}
+	// **A part of a place handed back is taken out of it** (#4969): the
+	// function's result owns what it hands back, unless it is a view.
+	let gives_out = state.flow.lambda_returns.len() == 0
+		&& !(state.expected?.is_a_view() ?? true)
+	if value != null && gives_out && !lending && !refused {
+		state.leaves_handed_back(world, value ?? return)
+	}
+	let mut found: Ty = Ty::Tuple([])
+	if value != null {
+		let given = value ?? return
+		found = check_core_expr(state, world, host, given, span)
+		if gives_out && !lending && !refused {
+			state.parts_handed_back(world, given, found, span)
+		}
+		// **A boxed field of a value of its own, handed back, leaves its
+		// box** (ADR-327 D16, #3855), as `??` takes it; a view lent back
+		// reads it through the box.
+		if !lending {
+			check_core_ops_a_boxed_move(state, world, given, found)
+		}
+		// **An element of a list this body made is lent** into a result the
+		// text pass made a view (#1368): its read is known once checked.
+		if !lending
+			&& state.a_made_element_lent(world, given, state.expected?.clone() ?? Ty::Unknown) {
+				lending = true
+				state.facts.lent_returns.insert(span.start as i64)
+			}
+		// **A `T?` lent into a `ref T?` result is the option of a view**
+		// (ADR-views-v5 D7, D8, #1486): `self.o.as_ref()`, not `&self.o`. A
+		// map read is the option of a view already.
+		if lending
+			&& check_core_a_part_read(state, given)
+			&& check_core_a_nullable(found)
+			&& !found.is_a_view()
+			&& check_core_a_nullable(state.expected?.clone() ?? Ty::Unknown) {
+				if !check_core_an_element_read(state, given) {
+					state.facts.lent_returns.remove(span.start as i64)
+				}
+				state.facts.lent_option_results.insert(node_key(given))
+			}
+		if !state.flow.expected_either
+			&& check_core_a_text_option_into_a_view(found, state.expected?.clone() ?? Ty::Unknown) {
+				state.facts.text_option_results.insert(node_key(given))
+			}
+	}
+	state.flow.lambda_expected = null
+	// **A lambda's `return` is the lambda's** (#758): recorded, and checked
+	// against its other results when the body is done.
+	let inside = state.flow.lambda_returns.len() as i64
+	if inside > 0 {
+		let mut written: Vec[Expr] = []
+		if value != null {
+			let given = value ?? return
+			written.push(given.clone())
+		}
+		if lambda_view {
+			found = found.as_a_view()
+		}
+		state.flow.lambda_returns[inside - 1].push(CheckLambdaReturn {
+			ty: found,
+			at: Span { start: span.start, end: span.end },
+			value: written,
+		})
+		return
+	}
+	// **A position handed back is of the function's text** (#743).
+	check_pos_returned(state, world, value, span)
+	let expected: Ty = match state.expected {
+		wanted => wanted.clone(),
+		null => {
+			check_core_returned_for_nothing(state, found, span)
+			return
+		},
+	}
+	// **A function that never comes back has no `return`** (ADR-never-v1
+	// D3, `NK1392`): a `return` comes back, with a value or without one.
+	if expected.is_never() {
+		state.findings.push(check_refusal(
+			"NK1392",
+			span,
+			"This function is declared `-> never`, so it can't `return`.",
+			["A function that says `-> never` never comes back to its caller; a `return` would (ADR-never-v1)."],
+			"Leave the function another way - `throw`, `panic(…)` or a call of another `never` function - or declare the type it hands back.",
+		))
+		return
+	}
+	if !lending && !refused && !expected.is_a_view() && value != null {
+		state.a_proved_base_given_back(world, value ?? return, found)
+	}
+	if !lending && !refused && value != null {
+		let given = value ?? return
+		if check_core_a_lent_tuple_handed_back(state, world, given, found, expected, span) {
+			return
+		}
+	}
+	let mut read_off_a_loan = false
+	if lending {
+		found = view_of_type(found)
+	} else if value != null {
+		let given = value ?? return
+		if state.a_get_off_a_lent_parameter(world, given) {
+			found = view_of_type(found)
+			read_off_a_loan = true
+		} else if state.a_from_call_of_a_parameter(world, given) {
+			// A view of what the result points into, returned as the direct
+			// call of a function `-> T from p` is: as `T` (ADR-views-v5 D14).
+			let owned = viewed_from_type(found)
+			if owned.len() == 1 {
+				found = owned[0].clone()
+			}
+		}
+	}
+	// **A `return` of a choice whose arms read through a borrowed parameter**
+	// is asked as the function's last value is (#808).
+	if !lending && value != null {
+		let given = value ?? return
+		if state.lent_arms_handed_back(world, given, check_function_is_nullable(expected)) {
+			found = view_of_type(found)
+		} else {
+			check_core_lent_places_in_arms_handed_back(state, world, host, given, span)
+		}
+	}
+	if value != null {
+		let given = value ?? return
+		// **`s.bytes` handed back is kept beyond the text** (ADR-320 D11).
+		// So are the bytes an arm of a choice hands back (#3581).
+		if !lending && !expected.is_a_view() {
+			for leaf in state.value_leaves(world, given) {
+				state.a_text_bytes_kept(world, leaf)
+			}
+		}
+		let want: Ty? = expected.clone()
+		state.constant_fits(world, given, want, span)
+		// **A walked empty list's element handed back** says what the list
+		// holds (ADR-135 D2, #3458).
+		check_core_stmt_an_empty_element_typed(state, world, given, expected)
+		if in_an_expression {
+			let how = check_widened_slot(state, world, host, found, expected, value, span)
+			if how != null {
+				let wrap = how ?? return
+				state.facts.wrapped.insert(id_of(given) as i64, wrap)
+			}
+		} else {
+			// **A read handed back as the view it is** keeps nothing of its
+			// own, so nothing is copied out (#1711).
+			if !read_off_a_loan {
+				state.a_map_read_kept(world, found, expected, given, span)
+			}
+			let how = check_widened_slot(state, world, host, found, expected, value, span)
+			if how != null {
+				let wrap = how ?? return
+				state.facts.nullable_sites.insert(span.start as i64, wrap)
+			}
+		}
+		let by_use = check_core_literal_by_use(state, world, host, found, expected, given, span)
+		if by_use != null {
+			found = by_use ?? Ty::Unknown
+		}
+	}
+	// **A `return` refused with NK1131 is not asked again** (#747): its
+	// type is the reason it was refused, not a second fault.
+	if refused {
+		return
+	}
+	let declares = if state.inside_an_action != null {
+		"the rule returns"
+	} else {
+		"the function is declared to return"
+	}
+	state.expect_kept_asked(
+		world,
+		found,
+		expected,
+		value,
+		"the function returns it, and the caller keeps it after the call ends",
+		span,
+		"returns",
+		fn(was, wanted) { f"You're returning `{was}`, but {declares} `{wanted}`." },
+	)
+}
+
+/// **A lent tuple handed back whole is a view of it** (ADR-views-v5 D1,
+/// #3566): a `for` over a borrowed list, an arm over its `get` or its
+/// element, a `let` over a place bind the tuple through the reference, as
+/// they bind a struct, and a tuple has no view type to say so (as
+/// `a_lent_tuple_kept` reads it). So the `NK1104` a struct's view draws is
+/// said here, in its words.
+fn check_core_a_lent_tuple_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	expected: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	let name = match given {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return false,
+	}
+	let lent = check_core_a_lent_tuple(state, world, name, found)
+		|| check_core_a_got_value(state, world, given, found)
+	if expected.is_a_view() || !lent {
+		return false
+	}
+	check_core_a_lent_value_handed_back(state, world, given, found, expected, span)
+	return true
+}
+
+/// **Whether a name is a tuple lent to this body** (#3566, #3978): bound
+/// through the reference, by a `let` over a place, an arm or a walk, of a
+/// tuple (or an option of one) that does not copy and holds no view part.
+/// A tuple whose parts are views already is said so by `expect_type`. An
+/// option of any value is one too (#3742): `let n = v[j]` over a `ref
+/// Vec[String?]` binds the option through the reference, and an option has
+/// no view type to say so either.
+fn check_core_a_lent_tuple(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: String,
+	found: ref Ty,
+) -> bool sync {
+	let a_tuple = match found {
+		Ty::Nullable(_) => true,
+		else => check_core_a_tuple_type(found),
+	}
+	if !a_tuple
+		|| holds_a_view(found)
+		|| !(state.lent_here(name) || state.a_tuple_a_walk_lends(name)) {
+			return false
+		}
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	// Text of its own in an option is bound through the reference too, as
+	// `return v[j]` gives it away (#3741): the option is no view of text.
+	let text_of_its_own = match found {
+		Ty::Nullable(inner) => inner == a_string_type(),
+		else => false,
+	}
+	return state.does_not_copy(world, held) || (text_of_its_own && state.takes_away(world, held))
+}
+
+/// **Whether a name is an arm's binding out of a `std` `get`** (#1562,
+/// #3979): `Some(e)` over the `Option<&T>` binds the `&T`, though its type
+/// here is the `T`, so handed back whole it is a view of the element, as
+/// the arm over `slots[0]` binds it. A value that copies is copied out.
+fn check_core_a_got_value(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+) -> bool sync {
+	if state.narrowing.got_refs.is_empty()
+		|| found.is_a_view()
+		|| holds_a_view(found)
+		|| !state.a_lent_arm_part(world, given) {
+			return false
+		}
+	let held: Ty = match found {
+		Ty::Nullable(inner) => inner.clone(),
+		else => found.clone(),
+	}
+	return state.does_not_copy(world, held)
+}
+
+/// Whether a type is a tuple of some parts.
+fn check_core_a_tuple_type(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.len() > 0,
+		else => false,
+	}
+}
+
+/// **A function's last value that is a lent tuple read** (#3978), or an
+/// arm's binding out of a `get` (#3979), as a
+/// `return` of it is (`check_core_a_lent_tuple_handed_back`): each value
+/// the last value can come to is asked, through the arms of a `match` or
+/// an `if`, by the reads found while their scopes stood.
+fn check_core_a_lent_value_last(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	expected: ref Ty,
+	span: ref Span,
+) -> bool sync {
+	if expected.is_a_view() || state.flow.lent_value_reads.is_empty() {
+		return false
+	}
+	for leaf in state.value_leaves(world, value) {
+		let read = state.flow.lent_value_reads.get(node_key(check_peeled(leaf))) ?? continue
+		let found = read.clone()
+		check_core_a_lent_value_handed_back(state, world, leaf, found, expected, span)
+		return true
+	}
+	return false
+}
+
+/// The `NK1104` of a lent value handed back whole, in the words of a
+/// struct's view.
+fn check_core_a_lent_value_handed_back(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Expr,
+	found: ref Ty,
+	expected: ref Ty,
+	span: ref Span,
+) sync {
+	let shown = found.shown()
+	let wanted = expected.shown()
+	let mut said: String = f"`{wanted}`"
+	let mut help: String = f"Make it {article_of(wanted)} `{wanted}`."
+	if shown == wanted {
+		said = f"{article_of(wanted)} `{wanted}` of its own"
+		help = f"Write `{check_core_clone_word(found)}` to turn this view into a value of its own."
+	}
+	state.findings.push(check_refusal(
+		"NK1104",
+		check_span_at(world, given, span),
+		f"You're returning a view of {article_of(shown)} `{shown}`, but the function is declared to return {said}.",
+		[],
+		help,
+	))
+}
+
+/// **The copy of a value of this type, as written after it**: `.clone()`,
+/// and `?.clone()` on an option (#3742), whose own members are not the
+/// value's (`NK1125`).
+fn check_core_clone_word(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Nullable(_) => "?.clone()",
+		else => ".clone()",
+	}
+}
+
+/// Whether an operand is a number literal, negated.
+fn check_core_a_number_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		else => false,
+	}
+}
+
+/// An operand of a claim as written, where it is not a literal: what a failed
+/// `assert` shows beside the claim.
+fn check_core_shown_operand(world: ref CheckWorld, operand: ref Expr) -> String? {
+	let literal: bool = match operand {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Unary { op, expr, .. } => op == UnaryOp::Neg && check_core_a_number_literal(expr),
+		else => false,
+	}
+	if literal {
+		return null
+	}
+	return written_expression(world.words, operand)
+}
+
+/// **`assert(condition; message: text)`** (ADR-269): one `bool` condition that
+/// changes nothing (`NK1194`), an optional text message, and the claim as
+/// written kept for the run. An `assume` (ADR-376 D1), as `assumed` says, is
+/// read the same way and kept as one.
+fn check_core_an_assert[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	span: ref Span,
+	assumed: bool,
+) -> Ty sync {
+	let unit = Ty::Named { name: "()", args: [], view: false }
+	if args.len() != 1 {
+		state.an_assert_of_another_shape(
+			f"`assert` claims one condition, and this hands it {args.len()}",
+			span,
+		)
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return unit
+	}
+	let condition = args[0]
+	state.stored_frames.push(CheckStoredCode::empty())
+	let found = check_core_expr(state, world, host, condition, span)
+	let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
+	let at = check_span_at(world, condition, span)
+	state.expect_bool(found, at, "An `assert` checks a `bool`.")
+	if is_a_literal_other_than(condition, "bool") {
+		state.an_assert_of_another_shape(
+			"An `assert` checks a `bool`, but this is a literal of another type.",
+			span,
+		)
+	}
+	let owned = Ty::Named { name: "String", args: [], view: false }
+	let viewed = Ty::Named { name: "str", args: [], view: true }
+	let mut message: i64 = -1
+	let mut index = 0
+	let mut before_call = false
+	for option in config {
+		let name = world.words.resolve(option.name).clone()
+		let given = check_core_expr(state, world, host, option.value, span)
+		// **A type's rule, given at an entry** (ADR-369 D3), or claimed
+		// before a call that may fail (D2, #3425): an option no program can
+		// write, which the compiler adds.
+		if name == "rule of the type" || name == "rule before a call" {
+			before_call = before_call || name == "rule before a call"
+			index += 1
+			continue
+		}
+		if name != "message" {
+			state.an_assert_of_another_shape(
+				f"`assert` has no option called `{name}`. Its only option is `message:`.",
+				span,
+			)
+			index += 1
+			continue
+		}
+		let not_text = is_a_literal_other_than(option.value, "text")
+			|| (!given.is_unknown()
+				&& !check_steps_fits(state, given, owned)
+				&& !check_steps_fits(state, given, viewed))
+		if not_text {
+			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
+			if !given.is_unknown() {
+				said = f"An `assert`'s `message:` has to be text, but this is `{given.shown()}`."
+			}
+			state.an_assert_of_another_shape(said, span)
+		}
+		message = index
+		index += 1
+	}
+	let mut not_pure = state.not_pure_in(world, host, frame, condition)
+	if not_pure.len() > 0 {
+		not_pure.push("An `assert` states something that's true. Its condition may not pause, fail, touch the outside world or change a value.")
+		state.findings.push(check_refusal(
+			"NK1194",
+			span,
+			"An `assert` condition can't change anything.",
+			not_pure,
+			"Compute the value first with `let`, then `assert` something about it.",
+		))
+	}
+	let mut left: String? = null
+	let mut right: String? = null
+	match condition {
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if check_core_ops_equality(op) || check_core_ops_ordering(op) {
+				left = check_core_shown_operand(world, lhs)
+				right = check_core_shown_operand(world, rhs)
+			}
+		}
+		else => {}
+	}
+	let mut word: String = "assert"
+	if assumed {
+		word = "assume"
+	}
+	let mut claimed: String = f"{word}({written_expression(world.words, condition)}"
+	if message >= 0 {
+		claimed = f"{claimed}; message: {written_expression(world.words, config[message].value)}"
+	}
+	claimed = f"{claimed})"
+	state.facts.claims.insert(
+		(span.start as i64, id_of(condition) as i64),
+		FactClaim {
+			held: null,
+			written: claimed,
+			left: left,
+			right: right,
+			assumed: assumed,
+			before_call: before_call,
+		},
+	)
+	return unit
+}

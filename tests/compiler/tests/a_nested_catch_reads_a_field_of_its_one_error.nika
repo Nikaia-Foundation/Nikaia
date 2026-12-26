@@ -1,0 +1,31 @@
+// #2952: a `catch` over a block whose failing calls throw one error type
+// gives `error` that type (Part I 7.1), but the handler was handed the box
+// the labelled block fails in, so a field read was rustc's "no field `code`
+// on type `Box<dyn std::error::Error>`" (NK1343). The box is opened as that
+// type first.
+struct Refused { code: i64 }
+
+impl Error for Refused {
+    fn message(self) -> String { return f"refused {self.code}" }
+}
+
+fn ask(n: i64) -> i64 throws {
+    if n > 0 {
+        throw Refused { code: n * 7 }
+    }
+    return n
+}
+
+fn main() throws {
+    let n = 1
+    let code = { ask(n) } catch { error.code }
+    println(f"{code}")
+    let twice = {
+        let a = ask(0)
+        ask(a + 2)
+    } catch {
+        println(f"{error.code}: {error}")
+        -1
+    }
+    println(f"{twice}")
+}

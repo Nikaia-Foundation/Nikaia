@@ -1,0 +1,42 @@
+// A task of `async(race)` (ADR-async-v7 D44) that assigns what a failing call
+// gives: the block of that one statement can fail, so the race carries the
+// failure out, and the value goes into the place (NK1343 before: the `?`
+// was missing and rustc saw a `Result` added to an `i64`).
+use std::time
+
+struct Boom {
+	n: i64,
+}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return f"boom {self.n}"
+	}
+}
+
+fn one(fail: bool) -> i64 throws {
+	if fail {
+		throw Boom { n: 7 }
+	}
+	return 1
+}
+
+fn add(fail: bool) -> i64 throws {
+	let mut total = 0
+	async(race) {
+		total += one(fail)
+		time::sleep(1000.millis())
+	}
+	return total
+}
+
+fn main() throws {
+	println(f"{add(false)}")
+	let failed = add(true) catch {
+		e => {
+			println(f"caught {e.message()}")
+			0
+		}
+	}
+	println(f"{failed}")
+}

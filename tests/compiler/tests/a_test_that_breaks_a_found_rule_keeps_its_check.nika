@@ -1,0 +1,40 @@
+/// A rule found between two private list fields holds only where no code
+/// can break it, a `test` block included (ADR-prover-loops-v1 D18, ADR-369
+/// D4): every method keeps `a` and `b` the same length, but the test below
+/// writes `a` alone, so `get`'s read of `b` at an index below `a.len()` keeps
+/// its check (`get` is `pub`, so no derived precondition proves it instead).
+/// A build leaves the test out and still proves with it.
+pub struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Pair {
+	fn add(ref mut self, x: i64) {
+		self.a.push(x)
+		self.b.push(x)
+	}
+
+	pub fn get(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.a.len() {
+			return 0
+		}
+		return self.b[i]
+	}
+}
+
+fn pair() -> Pair {
+	return Pair { a: [], b: [] }
+}
+
+fn main() throws {
+	let mut p = pair()
+	p.add(3)
+	println(f"{p.get(0)}")
+}
+
+test "writes a alone" {
+	let mut p = pair()
+	p.a = [1, 2, 3]
+	assert(p.a.len() == 3)
+}

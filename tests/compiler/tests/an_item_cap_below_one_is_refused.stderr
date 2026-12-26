@@ -1,0 +1,9 @@
+error[NK1400]: `item_cap: 1024 - 1024` caps every item of the stream at 0 bytes, and an item cap is at least 1.
+   --> tests/an_item_cap_below_one_is_refused.nika:12:2
+    |
+ 12 | 	for n in Words::items(io::Stream::stdin(); item_cap: 1024 - 1024) {
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An item longer than its cap stops the parse, so below 1 every item with a byte in it would.
+    = help: Give a cap of at least 1, `Words::items(input; item_cap: 512 * 1048576)`, or leave the option out for the default of 16 MiB.
+1 type error

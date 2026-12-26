@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<!--
+  The layout of every page but the home page.
+
+  It began as `jekyll-theme-primer`'s own `_layouts/default.html`. What it
+  adds: the bar across the top (`_includes/site-header.html`, which holds the
+  theme picker), the sidebar menu, and the footer. The `<head>` is shared with
+  the home page (`_layouts/home.html`) through `_includes/site-head.html`.
+  Overriding the layout is what puts the picker in the page rather than
+  injecting it from script, so a reader who has JavaScript switched off still
+  gets the theme their system asks for.
+-->
+<html lang="{{ site.lang | default: "en-US" }}">
+  <head>
+{% include site-head.html %}
+    {% include head-custom.html %}
+  </head>
+  <body>
+    {% include site-header.html %}
+
+    <div class="page">
+      <!--
+        The menu. Every entry comes from `_data/nav.json`, which
+        `scripts/site-prepare.py` writes from the files themselves on each
+        build: sixty decision records today and more next week, so a menu that
+        had to be edited by hand would be wrong before anyone noticed.
+
+        A `<details>` per section, open only on the section being read. That is
+        the whole mechanism — no script, so it works while the page is still
+        loading and with JavaScript switched off, and a keyboard reaches it the
+        way it reaches any disclosure.
+      -->
+      {%- comment -%}
+        The section the page belongs to, and only that one: the header is the
+        site's menu, this is the menu of the part being read. The research
+        pages are few and written by hand, so their section is listed here;
+        every other section comes from `_data/nav.json`. A page in no section
+        gets no sidebar.
+      {%- endcomment -%}
+      {%- assign nav_section = nil -%}
+      {%- for section in site.data.nav -%}
+        {%- for item in section.pages -%}
+          {%- if item.url == page.url -%}{%- assign nav_section = section -%}{%- endif -%}
+        {%- endfor -%}
+      {%- endfor -%}
+      {%- assign in_research = false -%}
+      {%- if page.url contains "/research/" -%}{%- assign in_research = true -%}{%- endif -%}
+      {%- if nav_section or in_research -%}
+      <nav class="site-nav" aria-label="This section">
+       <details class="site-nav-outer" open>
+        <!--
+          One line on a narrow screen and no control at all on a wide one,
+          where the stylesheet hides this summary and the sidebar is simply
+          there. It ships open, so that a reader with no script gets the menu;
+          `nav.js` closes it on the widths where it is a control.
+        -->
+        <summary>In this section: {% if in_research %}Research{% else %}{{ nav_section.title | escape }}{% endif %}</summary>
+        <div class="site-nav-body">
+          {%- comment -%}
+            The working papers of the project's own process are notes too, but
+            not for a reader of the site; they stay reachable by their address
+            and are left out of the menu.
+          {%- endcomment -%}
+          {%- assign internal_notes = "/docs/supervisor.html /docs/builder-facts.html /docs/consultant.html /docs/handoff.html /docs/tokensaverstrategy.html /docs/tokenspeed.html /docs/priorities.html /docs/long-jobs.html /docs/ci-cache.html /docs/speed.html /docs/writing-guide.html /docs/selfhosting-plan.html" | split: " " -%}
+          {%- comment -%} The section's name, on wide screens only: on a narrow one the line above already says it. {%- endcomment %}
+          <p class="site-nav-title">{% if in_research %}Research{% else %}{{ nav_section.title | escape }}{% endif %}</p>
+          <ul>
+          {%- if in_research -%}
+            {%- assign research_pages = "/research/|Research questions,/research/prover/|The prover,/research/prover/architecture.html|How the prover is built,/research/performance/|Performance with safety,/research/libraries/|Libraries written in Nikaia" | split: "," -%}
+            {%- for pair in research_pages -%}
+              {%- assign r = pair | split: "|" %}
+            <li><a href="{{ r[0] | relative_url }}"{% if r[0] == page.url %} aria-current="page"{% endif %}>{{ r[1] }}</a></li>
+            {%- endfor -%}
+          {%- else -%}
+            {%- for item in nav_section.pages -%}
+              {%- if internal_notes contains item.url and item.url != page.url -%}{%- continue -%}{%- endif %}
+            <li><a href="{{ item.url | relative_url }}"{% if item.url == page.url %} aria-current="page"{% endif %}>{{ item.title | escape }}</a></li>
+            {%- endfor -%}
+          {%- endif %}
+          </ul>
+        </div>
+       </details>
+      </nav>
+      {%- endif %}
+
+      <div class="container-lg px-3 my-5 markdown-body">
+      {{ content }}
+
+      {% assign mirrored_issue = false %}
+      {% if page.url == "/issues.html" or page.url contains "/issues/" %}
+        {% assign mirrored_issue = true %}
+      {% endif %}
+      {% if site.github.private != true and site.github.license and mirrored_issue != true %}
+      <div class="page-edit">This site is open source. {% github_edit_link "Improve this page" %}.</div>
+      {% endif %}
+      </div>
+    </div>
+    {% include site-footer.html %}
+    <script src="{{ "/assets/js/theme.js?v=" | append: site.github.build_revision | relative_url }}" defer></script>
+    <script src="{{ "/assets/js/nav.js?v=" | append: site.github.build_revision | relative_url }}" defer></script>
+    <!-- AnchorJS 4.1.0 (MIT), served from this site rather than a CDN: the page
+         loads nothing from another server. The hash is the one cdnjs published. -->
+    <script src="{{ "/assets/js/vendor/anchor.min.js" | relative_url }}" integrity="sha256-lZaRhKri35AyJSypXXs4o6OPFTbTmUoltBbDCbdzegg="></script>
+    <script>anchors.add();</script>
+  </body>
+</html>

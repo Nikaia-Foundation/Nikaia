@@ -1,0 +1,6 @@
+x -- hi there
+x -- -n hi there
+y -- hi there
+each refused: an argument of process::command that the program may read as an option: -x
+each of a literal refused: an argument of process::command that the program may read as an option: -x
+picked refused: an argument of process::command that the program may read as an option: -x

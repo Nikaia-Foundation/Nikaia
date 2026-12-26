@@ -1,0 +1,17 @@
+error[NK2732]: `process::run` is replaced by `process::command` (ADR-process-command-v1 D6).
+  --> tests/process_command_old_names_are_refused.nika:9:5
+   |
+ 9 |     let out = process::run("echo", ["hi"]; dir: ".")
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A program is started one way: `process::command(program, args)` makes the command as a value, its links (`dir`, `env`, `stdin`, `within`, ...) say how, and only the ending runs it.
+   = help: Write `process::command(PROGRAM, ARGS)`, a link for each option (`; dir: d` is `.dir(d)`), and `.run()` at the end.
+error[NK2732]: `process::spawn` is replaced by `process::command` (ADR-process-command-v1 D6).
+   --> tests/process_command_old_names_are_refused.nika:11:5
+    |
+ 11 |     let mut child = process::spawn("true", [])
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A program is started one way: `process::command(program, args)` makes the command as a value, its links (`dir`, `env`, `stdin`, `within`, ...) say how, and only the ending runs it.
+    = help: Write `process::command(PROGRAM, ARGS)`, a link for each option (`; dir: d` is `.dir(d)`), and `.spawn()` at the end.
+2 other errors

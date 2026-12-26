@@ -1,0 +1,1 @@
+tests/a_span_taken_below_zero_in_place_stops_on_its_line.nika:19: the program stopped: a span cannot be negative: 7s minus 8s

@@ -1,0 +1,5 @@
+bounds in tests/a_counter_set_back_to_its_start_is_bounded_by_the_turns.nika: 1 indexes, 1 proved; 3 operations, 3 proved
+    12  input[i]        proved
+    21  at_line += 1    proved
+    24  at_column += 1  proved
+    26  i += 1          proved

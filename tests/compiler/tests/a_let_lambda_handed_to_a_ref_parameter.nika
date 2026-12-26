@@ -1,0 +1,21 @@
+// #4704: a lambda bound to a name and handed to a `fn(ref T)` parameter names its
+// reference parameter below, or rustc infers one fixed lifetime for it.
+struct Item {
+	n: i64,
+}
+
+fn count(xs: ref Vec[Item], keeps: fn(ref Item) -> bool sync) -> i64 {
+	let mut n = 0
+	for x in xs {
+		if keeps(x) {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	let xs = [Item { n: 1 }, Item { n: 2 }]
+	let never = fn(e: ref Item) { false }
+	println(f"{count(xs, never)}")
+}

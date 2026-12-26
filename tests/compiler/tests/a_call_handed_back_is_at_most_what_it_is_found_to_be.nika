@@ -1,0 +1,42 @@
+// A call handed back is at most what it is found to be (#4841, ADR-prover-found-facts-v1 D8)
+fn down(depth: i64) -> i64 {
+	if depth <= 0 {
+		return 0
+	}
+	return down(depth - 1)
+}
+
+fn climbs(depth: i64) -> i64 {
+	if depth <= 0 {
+		return 1
+	}
+	return climbs(depth - 1)
+}
+
+fn read(xs: ref Vec[i64], d: i64) -> i64 {
+	if d < 0 || d >= xs.len() {
+		return 0
+	}
+	let low = down(d)
+	if low < 0 {
+		return 0
+	}
+	return xs[low]
+}
+
+// `climbs(0)` is 1, more than 0: the read stays checked.
+fn past(xs: ref Vec[i64], d: i64) -> i64 {
+	if d < 0 || d >= xs.len() {
+		return 0
+	}
+	let high = climbs(d)
+	if high < 0 {
+		return 0
+	}
+	return xs[high]
+}
+
+fn main() throws {
+	println(read([5, 6, 7], 2))
+	println(past([5, 6, 7], 2))
+}

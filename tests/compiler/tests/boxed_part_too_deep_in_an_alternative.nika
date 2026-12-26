@@ -1,0 +1,29 @@
+// #3247: an alternative of an `|` at the top of an arm's pattern looks one
+// level into a boxed part (ADR-246 D5 item 4); one that looks two levels deep
+// is still refused (D4), and so is an `|` below the top that looks into one.
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Mul(Expr, Expr),
+}
+
+fn left(e: Expr) -> Expr {
+	return match e {
+		Expr::Add(Expr::Add(Expr::Num(0), y), x) | Expr::Mul(x, y) => x,
+		else => e,
+	}
+}
+
+fn nested(e: Expr) -> Expr {
+	return match e {
+		Expr::Add(Expr::Add(Expr::Num(0), y) | Expr::Mul(y, _), x) => y,
+		else => e,
+	}
+}
+
+fn main() throws {
+	match nested(left(Expr::Num(1))) {
+		Expr::Num(n) => println(f"{n}"),
+		else => {},
+	}
+}

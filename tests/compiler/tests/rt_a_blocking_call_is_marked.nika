@@ -1,0 +1,31 @@
+// A blocking call is marked, and the mark changes nothing it returns
+// (ADR-blocking-calls-v1 D1, #4402): a call of an `extern` function, its
+// argument made in the call and bound before the mark, and `fs::exists`, each
+// with a task of the thread waiting beside it, print what they print
+// without one.
+use std::fs
+use std::time
+
+extern {
+	fn abs(x: i32) -> i32
+	fn usleep(us: u32) -> i32
+}
+
+fn later() -> i64 throws {
+	time::sleep(5.millis())
+	return 7
+}
+
+fn main() throws {
+	let task = async later()
+	let a: i32 = 3
+	let far = unsafe { abs(a - 10) }
+	println(f"abs {far}")
+	let slept = unsafe { usleep(1000) }
+	println(f"usleep {slept}")
+	let tmp = fs::scratch()
+	fs::write("here", tmp, "")
+	println(f"exists {fs::exists("here", tmp)}")
+	println(f"exists {fs::exists("gone", tmp)}")
+	println(f"task {task}")
+}

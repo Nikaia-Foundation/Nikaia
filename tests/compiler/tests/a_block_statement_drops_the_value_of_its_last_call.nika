@@ -1,0 +1,21 @@
+extern {
+	fn abs(n: i32) -> i32
+}
+
+fn three() -> i32 {
+	return 3
+}
+
+fn main() throws {
+	unsafe {
+		abs(-3)
+	}
+	{
+		three()
+	}
+	let n = unsafe { abs(-4) }
+	{
+		println(n)
+		three()
+	}
+}

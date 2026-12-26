@@ -1,0 +1,766 @@
+// crates/nikaia-compiler/src/check_calls.nika
+//
+// **What the checker reads off a callee's signature** - the arguments a call
+// passes, what the receiver's and the arguments' types bind the signature's
+// variables to, and what a sequence a call hands back is as a whole - moved
+// from the compiler's checker (ADR-294, #125).
+
+use std::collections
+
+/// The arguments a *call* passes: the parameters after a receiver.
+fn call_arguments(signature: ref Signature) -> Vec[(String, Ty)] {
+	let mut out: Vec[(String, Ty)] = []
+	let mut first = true
+	for (name, ty) in signature.params {
+		if first && name == "self" {
+			first = false
+			continue
+		}
+		first = false
+		out.push((name.clone(), ty.clone()))
+	}
+	return out
+}
+
+/// The types a call's arguments are expected to be, in order.
+fn expected_arguments(contract: ref FnContract) -> Vec[Ty] {
+	let mut out: Vec[Ty] = []
+	let signature = contract.signature ?? return out
+	for (_, ty) in call_arguments(signature) {
+		out.push(ty.clone())
+	}
+	return out
+}
+
+/// **What the receiver's actual type binds the signature's variables to**:
+/// the receiver is the first parameter where there is one, so this is one
+/// `bind` against one pattern (ADR-288).
+fn receiver_bindings(
+	contract: ref FnContract,
+	receiver: ref Ty,
+) -> collections::BTreeMap[String, Ty] {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let signature = contract.signature ?? return bound
+	if signature.params.len() > 0 && signature.params[0].0 == "self" {
+		bind(signature.params[0].1, receiver, bound)
+	}
+	return bound
+}
+
+/// What the arguments' actual types bind the signature's variables to.
+fn argument_bindings(
+	contract: ref FnContract,
+	found: ref Vec[Ty],
+) -> collections::BTreeMap[String, Ty] {
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let signature = contract.signature ?? return bound
+	let arguments = call_arguments(signature)
+	let mut at = 0
+	while at < arguments.len() && at < found.len() {
+		bind(arguments[at].1, found[at], bound)
+		at += 1
+	}
+	return bound
+}
+
+/// **A parameter named only in a bound's arguments is read off the `impl`**
+/// (ADR-generic-traits-v1 D5, D4; Part I 4.7): for `fn size[S: Store[T],
+/// T](s: S)` called as `size(shelf)`, the argument binds `S` to
+/// `Shelf[String]`, and the one `impl Store[T] for Shelf[T]` gives `T =
+/// String`. ADR-295 D2's structural walk on the `impl`'s head, once per
+/// bound, in bracket order, after the arguments have bound theirs: a bound
+/// whose parameter is still unbound, or a type with no such `impl`, binds
+/// nothing. The callee's bounds are read where it is declared, in this file
+/// or another of the program's.
+///
+/// **What it hands back is each bound the `impl` does not meet** (D6): a
+/// bound whose arguments, once bound, differ from what the type's one `impl`
+/// writes, as (parameter, trait, the bound's arguments, the `impl`'s).
+fn bindings_read_off_impls(
+	world: ref CheckWorld,
+	key: String,
+	mut bound: collections::BTreeMap[String, Ty],
+) -> Vec[(String, String, String, String)] {
+	let mut unmet: Vec[(String, String, String, String)] = []
+	let wanted = type_last_segment(key)
+	let owner: String = (key.strip_suffix(f"::{wanted}") ?? "").clone()
+	let declared = match owner == "" {
+		true => wanted,
+		false => f"{owner}::{wanted}",
+	}
+	match world.callees.get(declared) {
+		null => {
+			// Of the package's other files, from the index made once for all
+			// its file checks.
+			let package = world.package ?? return unmet
+			let callee = package.callees.get(declared) ?? return unmet
+			read_off_callee_in(world, world.package_files, callee, bound, unmet)
+		},
+		callee => read_off_callee_in(world, world.beside, callee, bound, unmet),
+	}
+	return unmet
+}
+
+// `read_off_callee` in the file `callee` stands in: `here`, else its place in
+// `files`, the list it was indexed over.
+fn read_off_callee_in(
+	world: ref CheckWorld,
+	files: ref Vec[ParsedView],
+	callee: ref CheckCallee,
+	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
+) {
+	if !callee.bounded {
+		return
+	}
+	if callee.file < 0 {
+		read_off_callee(world, world.here, callee, bound, unmet)
+	} else {
+		let view = files.get(callee.file) ?? return
+		read_off_callee(world, view, callee, bound, unmet)
+	}
+}
+
+/// **Where each callee of a file is declared, indexed once for its check**
+/// (#4452): by its key (`size`, or `Shelf::size` for a method of `impl
+/// Shelf`), the first declaration in `here`, then in each of `beside` in
+/// order, the same one whether or not its generics carry a bound. What
+/// `bindings_read_off_impls` looks a call's callee up in, where it walked
+/// every file's items by text for each call. A check handed the package's own
+/// index (`check_package_callees`) passes no `beside`.
+pub fn check_callees(
+	here: ref ParsedView,
+	beside: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, CheckCallee] {
+	let mut callees: collections::BTreeMap[String, CheckCallee] = collections::BTreeMap()
+	index_callees(here, -1, callees)
+	for (at, view) in beside.iter().enumerate() {
+		index_callees(view, at, callees)
+	}
+	return callees
+}
+
+/// **Where each callee of a package is declared, indexed once for all its
+/// file checks**: by the same key, the first of `files` that declares it, by
+/// its place there. A file asks its own index first, so what it declares
+/// itself still comes before the package's.
+pub fn check_package_callees(
+	files: ref Vec[ParsedView],
+) -> collections::BTreeMap[String, CheckCallee] {
+	let mut callees: collections::BTreeMap[String, CheckCallee] = collections::BTreeMap()
+	for (at, view) in files.iter().enumerate() {
+		index_callees(view, at, callees)
+	}
+	return callees
+}
+
+// The free functions and the `impl`s' methods `view` declares, each under
+// its key unless a file before it declared that key already.
+fn index_callees(
+	view: ref ParsedView,
+	file: i64,
+	mut callees: collections::BTreeMap[String, CheckCallee],
+) {
+	for (at, item) in view.items.iter().enumerate() {
+		match item.node {
+			Item::Fn { name, generics, .. } => {
+				let own = name ?? continue
+				let key = view.text(own)
+				if callees.get(key) == null {
+					callees.insert(
+						key,
+						CheckCallee {
+							file: file,
+							item: at,
+							method: -1,
+							bounded: carries_bounds(generics),
+						},
+					)
+				}
+			},
+			Item::Impl { target, methods, .. } => {
+				let owner = view.text(target.name)
+				for (m, method) in methods.iter().enumerate() {
+					match method.node {
+						Item::Fn { name, generics, .. } => {
+							let own = name ?? continue
+							let key = f"{owner}::{view.text(own)}"
+							if callees.get(key) == null {
+								callees.insert(
+									key,
+									CheckCallee {
+										file: file,
+										item: at,
+										method: m,
+										bounded: carries_bounds(generics),
+									},
+								)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+// Whether a generic of the declaration carries a bound: without one,
+// `read_off_bounds` reads nothing off an `impl`.
+fn carries_bounds(generics: ref Vec[GenericParam]) -> bool {
+	return generics.iter().any(fn(g) { !g.bounds.is_empty() })
+}
+
+// What each bound of the callee `view` declares where `callee` says binds,
+// read off its `impl`s into `bound` (`read_off_bounds`).
+fn read_off_callee(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	callee: ref CheckCallee,
+	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
+) {
+	let item = view.items.get(callee.item) ?? return
+	match item.node {
+		Item::Fn { generics, .. } => read_off_bounds(world, view, generics, bound, unmet),
+		Item::Impl { methods, .. } => {
+			let method = methods.get(callee.method) ?? return
+			match method.node {
+				Item::Fn { generics, .. } => read_off_bounds(world, view, generics, bound, unmet),
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+// Each bound with arguments, in bracket order: the `impl` of its trait for
+// the type its parameter is bound to gives the trait's arguments, which bind
+// the bound's own (a parameter the arguments bound keeps what they said).
+// Then each bound whose arguments, bound, are not the `impl`'s goes to
+// `unmet` (D6); one still naming an unbound parameter says nothing.
+fn read_off_bounds(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	mut bound: collections::BTreeMap[String, Ty],
+	mut unmet: Vec[(String, String, String, String)],
+) {
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		parameters.insert(view.text(g.name))
+	}
+	for g in generics {
+		let held: Ty = (bound[view.text(g.name)] ?? continue).clone()
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let given = impl_arguments(world, view.text(b), held) ?? continue
+			for (n, t) in g.bound_args[at].iter().enumerate() {
+				let one = given.get(n) ?? continue
+				if !one.is_unknown() {
+					let pattern = written_ty(view.words, view.aliases, t).parameterise(parameters)
+					bind(pattern, one, bound)
+				}
+			}
+		}
+	}
+	// **A projection is the type the `impl` fixes** (ADR-associated-types-v1
+	// D3): `S.Item` under `[S: Source]` is `i64` where `S`'s `impl Source`
+	// writes `type Item = i64`. A bound that fixes one by name (D4) is met
+	// only by an `impl` that fixes the same type.
+	for g in generics {
+		let own = view.text(g.name)
+		let held: Ty = (bound[own] ?? continue).clone()
+		for b in g.bounds {
+			let fixed = impl_fixed_types(world, view.text(b), held) ?? continue
+			for (name, ty) in fixed {
+				let projection = f"{own}.{name}"
+				if bound.get(projection) == null {
+					bound.insert(projection, ty.clone())
+				}
+			}
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			let fixes = g.fixes.get(at) ?? continue
+			if fixes.is_empty() {
+				continue
+			}
+			let fixed = impl_fixed_types(world, view.text(b), held) ?? continue
+			let mut wanted: Vec[String] = []
+			let mut given: Vec[String] = []
+			let mut differs = false
+			for f in fixes {
+				let name = view.text(f.name)
+				let one = substitute(
+					written_ty(view.words, view.aliases, f.ty).parameterise(parameters),
+					bound,
+				)
+				let written = fixed.iter().find(fn(p) { p.0 == name })?.1?.clone() ?? Ty::Unknown
+				if !written.is_unknown()
+					&& !one.is_unknown()
+					&& ty_shown(one) != ty_shown(written) {
+					differs = true
+				}
+				wanted.push(f"{name} = {ty_shown(one)}")
+				given.push(f"{name} = {ty_shown(written)}")
+			}
+			if differs {
+				unmet.push((own.clone(), view.text(b), wanted.join(", "), given.join(", ")))
+			}
+		}
+	}
+	for g in generics {
+		let held: Ty = (bound[view.text(g.name)] ?? continue).clone()
+		for (at, b) in g.bounds.iter().enumerate() {
+			let bound_args = g.bound_args.get(at) ?? continue
+			if bound_args.len() == 0 {
+				continue
+			}
+			let given = impl_arguments(world, view.text(b), held) ?? continue
+			let mut wanted: Vec[Ty] = []
+			// **An argument the impl's own brackets declare answers every
+			// argument** (ADR-rust-traits-v1 D4): `impl[T] Store[T] for
+			// Shelf` leaves `T` unbound, `?`, and meets `Store[Named]`.
+			let mut differs = false
+			for (n, t) in bound_args.iter().enumerate() {
+				let pattern = written_ty(view.words, view.aliases, t).parameterise(parameters)
+				let one = substitute(pattern, bound)
+				match given.get(n) {
+					null => differs = true,
+					had => {
+						if !had.is_unknown() && ty_shown(one) != ty_shown(had) {
+							differs = true
+						}
+					},
+				}
+				wanted.push(one)
+			}
+			if wanted.len() != given.len() {
+				differs = true
+			}
+			let wanted_text = shown_listed(wanted)
+			let given_text = shown_listed(given)
+			if differs
+				&& !wanted_text.contains("$")
+				&& !given_text.contains("$") {
+				unmet.push((view.text(g.name), view.text(b), wanted_text, given_text))
+			}
+		}
+	}
+}
+
+// The trait's arguments the `impl` of `trait_name` for `held`'s type writes,
+// with its own parameters bound from `held`: `[String]` for `Store` and
+// `Shelf[String]` under `impl Store[T] for Shelf[T]`. Null where no `impl`
+// with arguments stands for that type.
+fn impl_arguments(world: ref CheckWorld, trait_name: String, held: ref Ty) -> Vec[Ty]? {
+	let base = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	let here = impl_arguments_in(world.here, trait_name, base, held)
+	if here != null {
+		return here
+	}
+	for view in world.beside {
+		let found = impl_arguments_in(view, trait_name, base, held)
+		if found != null {
+			return found
+		}
+	}
+	// **A package's `impl`, as its ledger keys it** (D8):
+	// `Store[T] for StoreShelf[T]` under `Store for StoreShelf`.
+	let short = f"{type_last_segment(trait_name)} for {type_last_segment(base)}"
+	let written = world.own.impl_keys[short] ?? world.library.impl_keys[short] ?? return null
+	return impl_arguments_written(written, base, held)
+}
+
+/// **The associated types the `impl` of `trait_name` for `held`'s type
+/// fixes** (ADR-associated-types-v1 D2, D3), by name, with the `impl`'s own
+/// parameters bound from `held` and `Self` as `held`: `[("Item", i64)]` for
+/// `Source` and `Digits` under `impl Source for Digits { type Item = i64 }`.
+/// Null where no such `impl` stands, in this program or a package's ledger.
+fn impl_fixed_types(
+	world: ref CheckWorld,
+	trait_name: String,
+	held: ref Ty,
+) -> Vec[(String, Ty)]? {
+	let base = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	let here = impl_fixed_types_in(world.here, trait_name, base, held)
+	if here != null {
+		return here
+	}
+	for view in world.beside {
+		let found = impl_fixed_types_in(view, trait_name, base, held)
+		if found != null {
+			return found
+		}
+	}
+	let short = f"{type_last_segment(trait_name)} for {type_last_segment(base)}"
+	let written = world.own.impl_types[short] ?? world.library.impl_types[short] ?? return null
+	let mut out: Vec[(String, Ty)] = []
+	for (name, text) in written {
+		let ty = if text == "Self" { held.clone() } else { typed(text, collections::BTreeSet()) }
+		out.push((name.clone(), ty))
+	}
+	return out
+}
+
+// The same, in one file's `impl`s.
+fn impl_fixed_types_in(
+	view: ref ParsedView,
+	trait_name: String,
+	base: String,
+	held: ref Ty,
+) -> Vec[(String, Ty)]? {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name: written, target, types, generics, .. } => {
+				let named = written ?? continue
+				if type_last_segment(view.text(named)) != type_last_segment(trait_name) {
+					continue
+				}
+				let head = written_ty(view.words, view.aliases, target)
+				let head_base = match head {
+					Ty::Named { name, .. } => name.clone(),
+					else => continue,
+				}
+				if head_base != base {
+					continue
+				}
+				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+					view.words,
+					generics,
+					target,
+					collections::BTreeSet(),
+				).iter().cloned().collect()
+				let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+				bind(head.parameterise(parameters), held, slots)
+				let mut out: Vec[(String, Ty)] = []
+				for t in types {
+					let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() {
+						held.clone()
+					} else {
+						substitute(
+							written_ty(view.words, view.aliases, t.ty).parameterise(parameters),
+							slots,
+						)
+					}
+					out.push((view.text(t.name), ty))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+// The same, in one file's `impl`s.
+fn impl_arguments_in(
+	view: ref ParsedView,
+	trait_name: String,
+	base: String,
+	held: ref Ty,
+) -> Vec[Ty]? {
+	for item in view.items {
+		match item.node {
+			Item::Impl { trait_name: written, target, trait_args, generics, .. } => {
+				let named = written ?? continue
+				if trait_args.len() == 0 || view.text(named) != trait_name {
+					continue
+				}
+				let head = written_ty(view.words, view.aliases, target)
+				let head_base = match head {
+					Ty::Named { name, .. } => name.clone(),
+					else => continue,
+				}
+				if head_base != base {
+					continue
+				}
+				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+					view.words,
+					generics,
+					target,
+					collections::BTreeSet(),
+				).iter().cloned().collect()
+				let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+				bind(head.parameterise(parameters), held, slots)
+				let mut out: Vec[Ty] = []
+				for a in trait_args {
+					out.push(substitute(
+						written_ty(view.words, view.aliases, a).parameterise(parameters),
+						slots,
+					))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+// A ledger's `Store[T] for StoreShelf[T]` read back: the head's bare names
+// that are no offered type are the `impl`'s parameters, bound from `held`
+// under its own (qualified) name.
+fn impl_arguments_written(written: String, base: String, held: ref Ty) -> Vec[Ty]? {
+	// The impl's own brackets are parameters too (ADR-rust-traits-v1 D4).
+	let (own, key) = impl_key_brackets(written)
+	let (trait_part, head_part) = key.split_once(" for ") ?? return null
+	let head = typed(head_part, collections::BTreeSet())
+	let head_args = match head {
+		Ty::Named { args, .. } => args.clone(),
+		else => return null,
+	}
+	let mut parameters: collections::BTreeSet[String] = own.iter().cloned().collect()
+	for a in head_args {
+		match a {
+			Ty::Named { name, args, .. } => {
+				if args.len() == 0 && !name.contains("::") && !is_offered(name) {
+					parameters.insert(name.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	let pattern = Ty::Named { name: base.clone(), args: head_args, view: false }
+	let mut slots: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	bind(pattern.parameterise(parameters), held, slots)
+	let trait_ty = typed(trait_part, collections::BTreeSet())
+	return match trait_ty {
+		Ty::Named { args, .. } => args.iter().map(fn(a) {
+			substitute(a.parameterise(parameters), slots)
+		}).collect(),
+		else => null,
+	}
+}
+
+/// Whether a call's receiver is a sequence it walks, and so consumes.
+fn walks_by_value(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	if signature.params.len() == 0 {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Seq { .. } => true,
+		else => false,
+	}
+}
+
+/// **What a sequence a call hands back is as a whole** (ADR-collections-v4 D27): it
+/// ends from the back and knows its length only where every sequence it was
+/// made from does, and - for a callee that ends by length - only where they
+/// are all sized.
+fn shape_through(contract: ref FnContract, receiver: ref Ty, found: ref Vec[Ty], result: Ty) -> Ty {
+	let (item, is_sync, pauses, fails, resumes, parallel, written) = match result {
+		Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => (
+			item.clone(),
+			is_sync,
+			pauses,
+			fails.clone(),
+			resumes.clone(),
+			parallel,
+			shape,
+		),
+		else => return result,
+	}
+	let mut ends = true
+	let mut sized = true
+	let mut on_every_core = parallel
+	let mut timed = false
+	let mut one_at_a_time = false
+	let mut failing_items = false
+	let mut failing_set: Vec[String] = []
+	if contract.signature != null {
+		let signature = contract.signature?.clone() ?? Signature::empty()
+		if signature.params.len() > 0
+			&& signature.params[0].0 == "self"
+			&& a_sequence_type(signature.params[0].1) {
+			ends = ends && shape_ends(receiver)
+			sized = sized && shape_sized(receiver)
+			// **A walk made from a `Par` is a `Par`** (ADR-235 D1): `map`,
+			// `filter` and the rest are `Seq`'s entries, and what they hand
+			// back still runs on every core, so it has `Par`'s `fold`.
+			on_every_core = on_every_core || shape_parallel(receiver)
+			// **And a walk's deadline goes on to the step that ends it**
+			// (ADR-async-v7 D27).
+			timed = shape_timed(receiver)
+			// **So does `limit: 1`** (ADR-async-v7 D15, D26), from the walk
+			// the step is called on only.
+			one_at_a_time = shape_one_at_a_time(receiver)
+			// **And each element's failure goes on to the step that ends
+			// it** (#2736): a step over a walk of failing elements fails
+			// where that walk does.
+			failing_items = shape_failing_items(receiver)
+			failing_set = sequence_failures(receiver)
+		}
+		let arguments = call_arguments(signature)
+		let mut at = 0
+		while at < arguments.len() && at < found.len() {
+			if a_sequence_type(arguments[at].1) {
+				ends = ends && shape_ends(found[at])
+				sized = sized && shape_sized(found[at])
+				// **A walk handed to another carries its deadline into what
+				// they make** (`zip`, `chain`; ADR-async-v7 D27, #1423).
+				timed = timed || shape_timed(found[at])
+			}
+			at += 1
+		}
+	}
+	ends = ends && (!contract.ends_by_length || sized)
+	return Ty::Seq {
+		item: item,
+		is_sync: is_sync,
+		pauses: pauses,
+		fails: failures_joined(fails, failing_set),
+		resumes: resumes,
+		parallel: on_every_core,
+		shape: Shape {
+			ends: written.ends && ends,
+			sized: written.sized && sized,
+			replays: written.replays,
+			timed: written.timed || timed,
+			one_at_a_time: written.one_at_a_time || one_at_a_time,
+			failing_items: written.failing_items || failing_items,
+			lends: false,
+			raced: false,
+		},
+	}
+}
+
+/// **What a step of a walk fails with** (#2742): empty for what is no
+/// walk or cannot fail.
+fn sequence_failures(ty: ref Ty) -> Vec[String] {
+	return match ty {
+		Ty::Seq { fails, .. } => fails.clone(),
+		else => [],
+	}
+}
+
+/// Whether a step of a walk pauses: a stream's, which a step over it hands
+/// its failed items on through (#2929).
+fn shape_pauses(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { pauses, .. } => pauses,
+		else => false,
+	}
+}
+
+/// Whether each element of a walk carries its step's failure (#2736).
+fn shape_failing_items(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.failing_items,
+		else => false,
+	}
+}
+
+/// Whether a walk is a kept chain over a stream's lines that lends them
+/// (ADR-chain-loop-v2 D7, #2899).
+fn shape_lends(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.lends,
+		else => false,
+	}
+}
+
+/// Whether the step `key` hands a stream's lines on as they are: what a
+/// lending chain is made of (ADR-chain-loop-v2 D7).
+fn check_core_call_on_hands_on_lines(key: String) -> bool {
+	return key == "Seq::filter" || key == "Seq::take" || key == "Seq::skip" || key == "Seq::step_by"
+}
+
+fn shape_parallel(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { parallel, .. } => parallel,
+		else => false,
+	}
+}
+
+/// Whether a walk carries a deadline to the step that ends it (ADR-async-v7
+/// D27).
+/// **Whether a walk is a race** (`par_iter(race: p)`, ADR-async-v7 D48).
+fn shape_raced(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.raced,
+		else => false,
+	}
+}
+
+fn shape_timed(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.timed,
+		else => false,
+	}
+}
+
+/// Whether a walk's elements run one at a time, `par_iter(limit: 1)`
+/// (ADR-async-v7 D15).
+fn shape_one_at_a_time(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.one_at_a_time,
+		else => false,
+	}
+}
+
+fn shape_ends(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.ends,
+		else => false,
+	}
+}
+
+fn shape_sized(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Seq { shape, .. } => shape.sized,
+		else => false,
+	}
+}
+
+/// A step of a chain over a sequence that pauses: what it makes pauses too.
+fn a_paused_chain(key: String, on: ref Ty) -> bool {
+	let a_step = key == "Seq::map"
+		|| key == "Seq::cloned"
+		|| key == "Seq::filter"
+		|| key == "Seq::take"
+		|| key == "Seq::skip"
+		|| key == "Seq::step_by"
+		|| key == "Seq::zip"
+	return a_step && match on {
+		Ty::Seq { pauses, .. } => pauses,
+		else => false,
+	}
+}
+
+/// **A sequence made over one that pauses pauses**, fails where it does, and
+/// neither ends from the back nor knows its length.
+fn a_pausing_sequence(result: Ty, on: ref Ty) -> Ty {
+	let on_fails = sequence_failures(on)
+	return match result {
+		Ty::Seq { item, fails, resumes, parallel, shape, .. } => Ty::Seq {
+			item: item.clone(),
+			is_sync: false,
+			pauses: true,
+			fails: failures_joined(fails, on_fails),
+			resumes: resumes.clone(),
+			parallel: parallel,
+			shape: Shape {
+				ends: false,
+				sized: false,
+				replays: shape.replays,
+				timed: shape.timed,
+				one_at_a_time: shape.one_at_a_time,
+				failing_items: shape.failing_items,
+				lends: shape.lends,
+				raced: shape.raced,
+			},
+		},
+		else => result,
+	}
+}

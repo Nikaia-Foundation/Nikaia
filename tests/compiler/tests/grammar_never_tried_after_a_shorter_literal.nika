@@ -1,0 +1,17 @@
+// An alternative whose literal begins with an earlier one's last literal is
+// never tried (Part II 10.8, NK1386): `"<"` matches the start of `"<="`.
+
+grammar W {
+	entry rule w -> String =
+		"<" -> { "lt" }
+		| "<=" -> { "le" }
+}
+
+grammar After {
+	entry rule w -> String =
+		"x" "<" -> { "lt" }
+		| "x" "<=" "y" -> { "le" }
+}
+
+fn main() {
+}

@@ -1,0 +1,23 @@
+error[NK2305]: `tree` is changed here, but `seen` may point into its data and is used later.
+   --> tests/a_change_under_a_field_shorthand_lent_is_refused.nika:15:2
+    |
+ 14 | 	let seen = Seen { tree }
+    |      ---- `seen` keeps a view into `tree` here
+ 15 | 	tree.n = 5
+    |  ^^^^ `tree` changes here
+ 16 | 	println(seen.tree.n)
+    |          ---- `seen` is used here, after the change
+    |
+    = help: Use `seen` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `tree` is changed here, but `seen` may point into its data and is used later.
+   --> tests/a_change_under_a_field_shorthand_lent_is_refused.nika:22:2
+    |
+ 21 | 	let seen = Seen { tree: tree }
+    |      ---- `seen` keeps a view into `tree` here
+ 22 | 	tree.n = 5
+    |  ^^^^ `tree` changes here
+ 23 | 	println(seen.tree.n)
+    |          ---- `seen` is used here, after the change
+    |
+    = help: Use `seen` before this change, or put a copy of the text into it with `.clone()`.
+2 changes to data a view still to be used may point into

@@ -1,0 +1,401 @@
+# The bootstrap: the compiler in Nikaia
+
+The owner's decision (2026-10-28): self-hosting is finished as a **complete
+bootstrap**. At most two parallel move lanes, one lane for lowering defects,
+one for compiler bugs; parallelism that lowers quality is counterproductive,
+and token cost counts. This file is the plan; the plan rows are in
+`docs/selfhosting-plan.md`.
+
+**Paused for the specification (owner, 2026-11-03, #1214).** The bootstrap
+waits while the compiler catches up with the specification. Two language
+topics are built first: views as the specification now states them (#1213:
+`self`, `mut self`, `keep`, and `ref` leaving the language) and async as
+ADR-async-v7 states it (#983). Where the code these topics change is still Rust
+(the parser's grammar block, the runtime of `std`, parts of the compiler), the
+change is made in Rust, and the port picks it up later (#557, #125).
+
+The reason is what a reader of Nikaia can check. A specification is only a
+claim until a compiler does what it says. While the compiler still works the
+old way in places, the specification has to explain which parts are not real
+yet, and the ideas behind views and async remain an idea on paper. With the
+compiler close to the specification, every rule in it can be tried in a
+program, and the concepts are shown to work rather than asserted. A compiler
+written in Nikaia is worth more once the language it is written in is the
+language the specification describes; so the gap is closed first and the
+bootstrap resumes after.
+
+**The goal, as the owner set it (2026-10-28):**
+
+1. **The Nikaia compiler is written in Nikaia.** Glue that only makes sense in
+   Rust (bindings to Rust crates, the OS, the C library) stays Rust.
+2. **`crates/orchestrator` moves completely**, or each part that stays Rust has
+   a concrete reason (what Rust-only thing it needs, why `std` cannot offer it,
+   what adding it would cost). A missing `std` entry is no reason: it is work to
+   plan.
+3. **`crates/nikaia-std` is out of scope.** Nothing in it moves, not even the
+   logic that is neither glue nor a wrapper: moving single parts complicates
+   things for little gain. If `std` is ever taken up, then whole modules in one
+   piece.
+4. **The compiler's Nikaia leaves the `std` crate.** Its `.nika` stood in
+   `crates/nikaia-compiler/src` and read from outside as part of the standard
+   library; they move to `crates/nikaia-compiler/src` (R0, #921, ADR-294's new D21),
+   with the thin Rust adapter `crates/nikaia` beside it.
+
+Counts are code lines of `scripts/self_hosting.py` (no comments, no blanks);
+the current figure is the badge in `README.md`. `self_hosting.py` also counts
+the hand-written `crates/nikaia-compiler/src/lib.rs`.
+
+## 1. Definition of done
+
+**Stage 2 is reached, and held by CI, when the `bootstrap_compiler` job of
+`.github/workflows/nikaia.yml` passes a step named `Bootstrap (ADR-294 D5,
+Stage 2)` on a `develop` commit that `promote` brings to `main`.** That step
+runs, after `Build the workspace`:
+
+1. `NIKAIA_CACHE_DIR=$(mktemp -d) target/release/nikaia lower-std` (cold: no
+   cached file may stand in for a lowering), then
+   `git diff --exit-code -- crates/nikaia-compiler/src/lowered crates/nikaia-compiler/src/lowered.rs crates/nikaia-std/src/runtime`.
+   The binary was built from the committed lowered Rust plus the adapters, so
+   an empty diff is the fixpoint ADR-294 D5 names: the lowered compiler lowers
+   its own sources to byte-identical Rust. (A second generation needs no run:
+   identical sources build the identical compiler.) The existing test
+   `the_committed_rust_is_what_this_compiler_lowers`
+   (`crates/nikaia/tests/it/sysroot.rs`) already compares the same bytes; the
+   step adds the cold cache and the name.
+2. `target/release/nikaia run scripts/bootstrap.nika`, a new checker in
+   Nikaia (CLAUDE.md: tools in Nikaia): it reads `scripts/bootstrap-adapters.txt`
+   (the table below, one `file function max_lines reason` row each) and fails
+   if any hand-written `.rs` under `crates/nikaia/src` or
+   `crates/nikaia-compiler/src` (not `lowered/`) holds a function or a type not
+   on the list, or a file holds more code lines than its row allows, or
+   `crates/orchestrator` exists. Module declarations (`mod`,
+   `pub use nikaia_compiler::...`) are free. `std` is not scanned (point 3).
+
+So Stage 2 = Stage 1 (only the adapters below are Rust) + that step green.
+Stage 1 alone is what the second check proves; Stage 2 is the first.
+
+**Scope:** `crates/nikaia/src` (what ADR-294 D4 measures),
+`crates/nikaia-compiler/src`'s hand-written `lib.rs`, and `crates/orchestrator`
+(to zero: the crate is deleted, #923). Not in scope: `crates/nikaia-std` (point
+3; it gains only the new entries #920 and #922 the orchestrator needs, see
+D-7), `crates/unsafe/*` (ADR-218 D1, D4), and the Rust tests under `crates/nikaia/tests` (#821 goes on, not in
+this plan). The `#[cfg(test)]` modules inside the compiler and the
+orchestrator are in scope: each leaves with the code it tests, as a
+`tests/compiler` program where the moved code is not already covered, else
+deleted.
+
+**The adapters allowed to remain** (the fixed list; at most about 2,950 lines
+in all). Each is Rust only because a crate or an OS call stands behind it;
+everything it decides is a call into Nikaia.
+
+| File | What may stay | At most | Reason |
+| :--- | :--- | ---: | :--- |
+| `main.rs` | `Cli`, `Command`, `CacheAction`, `Verb` (the `clap` derives), `main` turning them into one call of a Nikaia entry per subcommand, `std::process::exit` | 200 | `clap` |
+| `parser.rs` (was `parser/mod.rs`) | the entry points `parse_to_ast`, `parse_expression_from` calling the lowered grammar; the conversion of a `winnow` error into the Nikaia `ParseError`; `Parsed`'s caches only if a tools file cannot hold a lock | 200 | `winnow`, `winnow-grammar` |
+| `ast/mod.rs` | `int_value`, `int_literal` | 70 | `i128` (ADR-294 D6) |
+| `manifest.rs` | `Manifest::read`/`parse`: `toml::Value` into the Nikaia manifest view; `rooted` (from `project.rs`); the same reading for `nikaia.lock` and `Cargo.lock` (from the orchestrator, #923) | 190 | `toml`; a TOML reader in Nikaia would be a grammar of 400-600 lines after #557, not part of this plan, and `std` gains no TOML module (point 3) |
+| `sysroot.rs` | `Sysroot::resolve`, `COMPILER_IDENTITY`, `rlib_cache` (`env!`), `rustc_cpus` (a `rustc` process), `in_parallel` (scoped threads with a 256 MB stack), `sha256_hex` until #922 step 1, `Phases` | 250 | `env!`, `std::thread` |
+| `comptime_run.rs`, `grammar_run.rs`, `build_time.rs`, `run_fast.rs` | compiling and running a generated program (`rustc`/`cargo` processes with environment and working directory), the `AHEAD` `thread_local` | 350 together | processes until #920; `thread_local` |
+| `project.rs` | the test binaries' spawns with stdin, working directory and exit status (until #920 step 2), `Sandbox`, `current_exe` | 250 | processes, temporary directories |
+| `contracts/mod.rs` | the trait impls `LedgerOps`, `SignatureOps`, `VariantOps`, `SyncOps` (one-line adapters), `std_ledger` (`OnceLock`), `toolchain` (`env!`) | 150 | Rust traits over `nikaia_std` types, `env!` |
+| `emit/mod.rs` | `Build` with `host_target`/`default_target`; the `rayon` fan-out in `with_contracts` | 150 | `impl Default` of a `nikaia_std` type (E12-4), `env!`, `rayon` |
+| `diagnostics/mod.rs` | the terminal and colour decision, the `serde_json` writer | 80 | `serde_json`, the terminal |
+| `describe.rs`, `cexport.rs`, `libraries.rs`, `assets.rs` | the `cargo`/`node-gyp`/`rustc` invocations, `sha2` digests | 150 together | processes, `sha2` |
+| `crates/nikaia-compiler/src/lib.rs` | `Span`'s `usize` doors, the generated parser's entry `file`, `impl Display for Ty`, the imports the lowered files need (`sysroot::HAND_WRITTEN`) | 150 | `usize` (ADR-294 D6), `winnow`, Rust traits |
+| any file | `anyhow` context at a crate boundary, `catch_unwind` | in the rows above | `anyhow` |
+
+A process the Nikaia `std::process` can start is not an adapter: it moves.
+`process::command` takes the links `dir`, `env`, `env_remove`, `env_clear` and
+`within` and captures both outputs, with stdin closed. What it cannot do yet
+is #920 (inherited streams, one stream captured and the other passed through,
+a stdin text); only those spawns are adapters, and each row says until when.
+A missing `std` entry met on the way is filed (`ready`) and its row's adapter
+is named in the issue, so the list shrinks rather than grows.
+
+### `nikaia-std`: out of scope, and why that is honest
+
+Nothing in `crates/nikaia-std` moves (point 3). `std` is the library every
+Nikaia program runs on: the types the emitter writes calls into
+(`nikaia_std::index::get`, `Bytes`, `Map`; Part I 6.5 excludes the lifetimes
+they are built of), the scheduler and locks below the language (Part II 12.2),
+the calls to the OS and to crates. Its Nikaia half (`text.nika`,
+`supervisor.nika`, `runtime/http1.nika`) stays where it is. The only `std`
+change is **new** thin entries over Rust that the orchestrator's
+move needs (#920 spawns, #922 sha256, environment, file locks, file times):
+glue by design, the kind point 1 keeps in Rust (D-7).
+
+### `crates/orchestrator`: moves completely, the crate is deleted (#923)
+
+1,228 code lines (812 more in tests). Its Nikaia goes into the compiler's
+package as `orchestrator_cache.nika` and `orchestrator_project.nika` (the
+prefix rule), after R0 in `crates/nikaia-compiler/src`; the Rust callers in
+`crates/nikaia` call `nikaia_compiler::orchestrator_*`. **No part has to stay
+Rust inside it.** What it needs that Nikaia cannot say is a `std` entry
+(#920, #922) or the compiler's `toml` adapter row; nothing is left for a crate.
+
+| Part (`crates/orchestrator/src/`) | Verdict | Needs first |
+| :--- | :--- | :--- |
+| `lib.rs:1-64` `Cli`, `LanguageFrontend`, `Orchestrator` | deleted: no caller | - |
+| `cache.rs:32-62` domains, `sha256_hex` | moves; the digest itself is `hash::sha256_hex` | #922 step 1 |
+| `cache.rs:64-154` `Choices` | moves | - |
+| `cache.rs:156-259` `UnitRecord`, `Lockfile` (`new`, `save` render TOML text in Nikaia, as `CargoProject::render` does) | moves; `load`'s TOML parse goes through `manifest.rs`'s `toml` row | - |
+| `cache.rs:261-418` `Key::build`, `Key::sysroot`, `KeyBuilder` | moves | #922 step 1 |
+| `cache.rs:420-614` `Artifacts`, `Store`, `Cache` (`lookup`, `record`, `save`) | moves; the store's JSON object of texts (`:559`, `:587`) is our own format, written and read in Nikaia (about 50 lines) | - |
+| `cache.rs:616-794` `Layout` (`user_cache_dir`, `where_tools_start`, `resolve`, `unit_name`), `limit`, `parse_size`, `show_size` | moves | #922 step 2 (`env::var`, `env::temp_dir`) |
+| `cache.rs:796-856` `HELD`, `ADDED`, `use_entry`, `hold`, `open_lock`, `settle` | moves; the two process-wide statics become a value the driver keeps and hands to `settle` | #922 step 3 (`fs::lock`) |
+| `cache.rs:858-960` `Pruned`, `prune`, `Entry`, `entries`, `size_of` | moves | #922 step 4 (`modified`) |
+| `cache.rs:962-973` `first_link` | moves | #922 step 4 (`links`, `file_id`) |
+| `cache.rs:975-1031` `cargo_holds`, `mod lock` | moves; `mod lock` *is* the `std` entry | #922 steps 3-4 |
+| `cache.rs:1033-1154` `clean`, `touch`, `sweep_programs`, `profile_dirs`, `used_at` | moves (`fs::remove`/`create_dir` take `recursive:`) | #922 step 4 |
+| `cache.rs:1156-1774` tests | `tests/compiler` programs where `it/cache.rs` does not cover them, else deleted | with O1 |
+| `project.rs:35-333` `Package`, `Profile`, `CrateKind`, `CargoProject`, `Workspace`, `string`, `key`, `write_if_changed` | moves | - |
+| `project.rs:335-460` `Cargo`, `toolchain_is_new_enough`, `toolchain_can_build_for`, `installed_rustc`, `rustc_version`, `version_parts` | moves (captured `rustc` runs with `dir:`); the once-per-process memo of `rustc_version` becomes the caller's | - |
+| `project.rs:461-560` `Cargo::run`, `Cargo::messages` | moves | #920 step 1 (inherited; stdout captured with stderr inherited) |
+| `project.rs:562-571` `cargo_binary` | moves | #922 step 2 |
+| `project.rs:573-724` `Invocation` (`parse`, `source_path`, `replace_source`, `dep_info`, `is_a_probe`, `run`) | moves | #920 steps 1-2 (`run`: inherited, stdin closed for a probe) |
+| `project.rs:726-770` `resolved_versions` | moves; the TOML parse of `Cargo.lock` through `manifest.rs`'s row | - |
+| `project.rs:772-813` `record_extra_dependencies`, `escape_make` | moves | - |
+| `project.rs:815-1230` tests | as `cache.rs`'s | with O2 |
+
+The one piece of the orchestrator's work that stays Rust anywhere is the TOML
+parse (about 40 lines in `manifest.rs`): the `toml` crate, a format the
+compiler reads but does not define; a Nikaia TOML grammar is 400-600 lines and
+waits for #557's grammar features, so it is filed separately if the owner
+wants it.
+
+
+### What remains Rust, in all
+
+Compiler adapters <= 2,950 (with `crates/nikaia-compiler/src/lib.rs`);
+orchestrator 0, the crate deleted; about 150 new lines of `std` glue (#920,
+#922). Out of scope and unchanged: `crates/nikaia-std` (12,088 hand-written
+code lines), `crates/unsafe` 2,515 (ADR-218). By `self_hosting.py`'s measure
+the compiler is then about **97 %** Nikaia (about 106,000 lines against at most
+2,950), every remaining Rust line on a list with its reason, and
+`scripts/bootstrap.nika` holds CI to the list.
+
+## 1b. What "in Nikaia" honestly means
+
+The compiler is Nikaia, in its own crate `crates/nikaia-compiler`, except a
+fixed list of adapters to Rust crates and to the OS in `crates/nikaia`. The
+orchestrator (caches, Cargo projects, the `rustc` wrapper) is Nikaia too. The
+standard library is not part of this claim: it is the layer under every Nikaia
+program (the types the compiler lowers to, the scheduler, the locks, the
+system calls), and self-hosted toolchains keep such a layer: GHC's runtime
+system is C, Go's runtime has assembly, Rust's `core` has compiler intrinsics.
+What makes it a bootstrap is the fixpoint (section 1), and that the compiler's
+remaining Rust is small, listed with a reason per row, and checked by CI.
+
+## 2. Order of the moves
+
+Order inside each lane: leaves of the Rust call graph first. Most of
+the remaining Rust is either a **driver** (the run of analyses, the project
+loop, `main`) or a **crossing**: a thin Rust function that turns `&Parsed` and
+`Ledger` into the Nikaia call (`contracts/order.rs` is 71 lines around
+`order.nika`'s 790). A crossing goes when its last Rust caller moves, so each
+slice takes a driver together with the crossings only it calls.
+
+**The parser.** `parser/mod.rs` holds the compiler's grammar as one
+`grammar!` block over `winnow-grammar` (about 390 rules) plus helpers. #557
+steps 1-3 (the grammar language features it needs) are done. The rest is
+ported to Nikaia (owner, 2026-11-02, #1188). The check whether the Rust
+block can call rules of the lowered Nikaia grammar answered no (it needs a
+sub-rule export in `winnow-grammar`), so the two grammars run side by side;
+first the helpers and the actions' logic move (about 680 lines);
+then the rules in chunks into `tools/parser_grammar.nika`, each compared on
+every `tests/compiler` and `tests/errors` program; the last commit removes
+the `grammar!` block and switches (#557 steps 4-5). Decided here (architect, within ADR-grammar-syntax-v1 and ADR-294 D7): the
+compiler's own grammar runs over the source as `Bytes`, so `span(p)` gives
+the `Span` of two `u32` the span table needs; the text form (`text::Match`,
+`text::Pos`) waits for #743 and is not on this path.
+
+**The `check/*` and `emit/*` cores** are the top of the analyses and come
+last in lane 2 by the call graph; their crossings fall away with them. The
+architect writes their briefs from the call graph at the time.
+
+## 3. The lanes
+
+### Checkouts and binaries
+
+| Checkout | Path | Branch | Lanes | `target/` |
+| :--- | :--- | :--- | :--- | :--- |
+| C1 | `/home/user/Nikaia` | `develop` | lane 1 (the driver, `scripts/drive.nika`); architect and supervisor docs edits (no builds) | yes |
+| C2 | `/home/user/nikaia-lane2` | detached `HEAD` | lane 2 | yes |
+| C3 | `/home/user/nikaia-fix` | detached `HEAD` | lowering lane and compiler lane, **one agent at a time** | yes |
+
+Why three: every move and every fix changes `tools/*.nika`, and `lower-std`
+lowers the whole package. A half-written `.nika` of one agent makes the next
+agent's `cargo build` or `lower-std` fail in a shared checkout, so two agents
+that build cannot share one. The worktrees are `git worktree add --detach
+<path> origin/develop` (CLAUDE.md forbids only a second checkout with `develop`
+checked out). Disk: 13 GB free at 11:30; deleting `target/debug` in C1
+(2.2 GB) and pruning `target/nikaia-project-tests` to `NIKAIA_CACHE_LIMIT=2G`
+(2.2 GB) leaves about 17 GB for two more `target/fast` of about 5 GB each.
+Worktrees build with incremental compilation on (`profile.fast` sets it):
+the 20-second rebuild after a one-file change rests on it, and turning it
+off (as this plan first said) made every build of `nikaia` a full one. Only
+a lane that finds less than 6 GB free sets `CARGO_INCREMENTAL=0`; one under
+4 GB stops and reports. (16 GB free at 12:15.) Three checkouts break CLAUDE.md's
+*at most two clones with `target/`*: owner decision D-1; without it C3's
+lanes run in C2 between lane 2's briefs and C3's work queues behind lane 2
+(see *Risks*).
+
+**The binary:** each checkout's `target/fast/nikaia` is used only by the agent
+in that checkout. Nobody runs another checkout's binary. The driver in C1
+runs `target/fast/nikaia` (`drive_exe`), which only lane 1's builder rebuilds,
+between briefs or in its own cycle; a probe by another agent
+copies a binary into its scratchpad first.
+
+### File ownership
+
+Every Rust file has one owning lane; a lane edits only its own.
+
+| Lane | Rust files owned (`crates/nikaia/src/`) | Nikaia files owned (`crates/nikaia-compiler/src/` after R0, `crates/nikaia-compiler/src/` before) |
+| :--- | :--- | :--- |
+| 1 (moves) | `project.rs`, `comptime_run.rs`, `build_time.rs`, `grammar_run.rs`, `run_fast.rs`, `sysroot.rs`, `modules.rs`, `manifest.rs`, `describe.rs`, `foreign.rs`, `libraries.rs`, `cexport.rs`, `assets.rs`, `specbook.rs`, `fmt.rs`, `main.rs`, `diagnostics/mod.rs` | the ones its running brief names (`project_*`, `comptime_*`, `sysroot_*`, `modules.nika`, `manifest.nika`, `describe.nika`, `foreign.nika`, `libraries.nika`, `cexport*.nika`, `assets.nika`, `specbook.nika`, `fmt.nika`, new files) |
+| 2 (moves) | `contracts/*`, `proofs.rs`, `prove.rs`, `bounds.rs`, `bounds_report.rs`, `fold.rs`, `fold_bound.rs`, `dsl.rs`, `check/*`, `emit/*`, `types.rs`, `traits.rs`, `ast/mod.rs`, every other file not named in this table; `parser/mod.rs` from #557 step 3 on; the five lowering files once the lowering lane hands them over | the ones its running brief names (`order`, `locks`, `sharing`, `maps`, `throws`, `touch`, `trust`, `sync`, `tether`, `keep*`, `ty`, `ledger_*`, `prove*`, `prover_*`, `bounds_*`, `fold*`, `dsl`, `parser_grammar`, new files) |
+| Lowering | `text_tiers.rs`, `view_changes.rs`, `type_rules.rs`, `one_variant.rs`, `views.rs` until it hands them to lane 2 | `emit_*` (not `emit_grammar`), `text_tiers`, `tiers`, `views`, `lends`, `type_rules`, `check_reads`, `check_facts`, `check_narrow` |
+| Compiler | `parser/mod.rs` until #557 step 3 is pushed | `check_grammar`, `emit_grammar`, `grammar_decode`, `parse_*`, `parser_leaves`, `node_numbers`, the `check_*` file its bug names |
+| Lane 1, after O1 is briefed | `crates/orchestrator/src/*` | `orchestrator_*` (new) |
+| C3, new `std` entries (#920, #922) | `crates/nikaia-std/src/{process,hash,fs,time}.rs`, a new `env.rs`, their entries in `std.contracts` and Part III | none |
+| R0 (#921), once, at a quiet moment | everything its brief names: no other brief runs | the whole package (a `git mv`) |
+| nobody | every other file of `crates/nikaia-std` (point 3) | - |
+
+**Each brief names its files under `Owns:`**, and the supervisor starts a
+brief only if its `Owns:` is disjoint from every running brief's. A fix that
+needs a file a move lane owns waits for that slice to land, or the
+supervisor reassigns the file for one brief. `docs/selfhosting-plan.md`,
+`docs/supervisor.md`, `docs/priorities.md` and `scripts/self_hosting.py` are
+edited in C1 only: lane 2 and the fix lanes put plan rows and new
+`self_hosting.py` rows into their report (`Body:`), and the supervisor or the
+architect writes them.
+
+### The rule for `lower-std` and the generated files
+
+`nikaia-compiler/src/lowered/*.rs` and `nikaia-compiler/src/lowered.rs` belong to no lane: they are the
+output of the compiler over the committed `.nika`, and CI's
+`the_committed_rust_is_what_this_compiler_lowers` makes every pushed commit
+hold the fixpoint. So:
+
+1. **Every lane runs `lower-std` in its own checkout and commits every
+   lowered file that changed**, its own and others'. A compiler change that
+   re-lowers another lane's file is committed with it; that is correct,
+   because in its checkout that file is exactly what `develop` holds.
+2. **Before each push a worktree lane rebases** (`git fetch origin develop &&
+   git rebase origin/develop`), rebuilds, runs `lower-std` once more, and, if
+   a lowered file changed, commits it as `lowered: regenerate after rebase`;
+   then `git push origin HEAD:develop`. Rejected: rebase again, at most three
+   times, then report `Pushed: rejected`.
+3. **A conflict in a generated file is never merged by hand**: `git checkout
+   --theirs -- <file>` (or `--ours`, either), finish the rebase, rebuild,
+   `lower-std`, commit the result. The `.nika` decides; the `.rs` follows.
+4. In C1 the driver's builder does not rebase (CLAUDE.md, shared checkout).
+   When its push is rejected, the supervisor rebases C1 between briefs and
+   applies 3. The other lanes push small and often, so C1 sees each of their
+   commits as one rebase step.
+5. The lowering and compiler lanes push a compiler change **together with**
+   its regenerated files, in one commit (no tree on `develop` where the
+   compiler and its output disagree).
+
+### The fix checkout's queue
+
+Priority in C3, one agent at a time: (1) #557 steps 1-3 (critical path);
+(2) a lowering defect that blocks a briefed slice; (3) #920 then #922, the
+`std` entries O1 and O2 wait for; (4) the lowering queue: #916 (absorbs
+#913, #914), #910, #907, #908, #915, #911, #917, #918, #899, #896; (5)
+compiler bugs that block a move: #909, #898, #900, #882. A bug that blocks
+nothing waits until the moves are done (the owner's *bugs before moving* default is
+set aside for the moves, as `docs/priorities.md` allows when the figures
+say so).
+
+### How the driver is kept off the lane briefs
+
+`scripts/batch.nika` takes briefs only from `docs/briefs/batch.txt`, in its
+order. The lane briefs are named `lane2-*`, `lane-lowering-*`,
+`lane-bugs-*`, `lane-std-*` (the #920/#922 entries) and are never written into `batch.txt` (nor is `r0-compiler-crate.md`); the supervisor starts
+them with `nikaia run scripts/agent.nika -- <brief>` from the copy of the
+binary in C1's scratch, the builder working in C2 or C3 as its brief says.
+
+### 3a. Throughput levers (proposals; the supervisor decides and briefs them)
+
+Where a move's time goes is estimated, not measured (L5). The figures below
+come from the run records (`docs/briefs/*.run.json`) and builder.md's own
+build costs.
+
+| Lever | The change | Expected saving |
+| :--- | :--- | :--- |
+| **L3 Larger slices: 400-600 lines, not 1,000** | The architect cuts 400-600 lines a brief (a driver with its crossings), `max_turns` 120, `budget_usd` 25. Not 1,000: a move of 170 lines already took 75 turns at 75k context (P3b); 1,000 lines would cross 120 turns and the 150k reset rule, and a red push then costs a whole day's slice. | The fixed cost a brief pays once (orientation, a cold `lower-std`, the `it` binary build, the guard set, clippy's own build in `target/debug`, pre-push, commit and push, the driver's turnaround) is estimated at 12-15 minutes. At 170 lines it is about half of the builder's time, at 500 about a quarter: **+40-60 % lines an hour**. |
+| **L4 Cheaper gates for a move** | (a) The guard set and the touched `it` tests run **once**, at the end, beside clippy (builder.md's *Clippy beside the last test run*), not after every cycle; cycles in between run only the probes and `nikaia test --project tests/compiler` on the moved subcommand's programs. (b) The brief names the touched tests (the architect greps them from the moved module), so the builder does not search. (c) A move that touches no `check_*`/`emit_*` file never runs `--both-settings` over `tests/compiler` (already the rule; state it in each brief). (d) Incremental builds on in every checkout (section 3). | (a) one `it` binary build and one guard run per brief instead of two to three: **5-10 minutes**; (b) 2-4 turns; (d) up to 50 seconds per build in C2/C3. |
+| **L5 Keep the transcripts** | Drop `--no-session-persistence` at `scripts/agent.nika:64`; delete transcripts older than three days at the start of each driver run. A transcript is a few MB. | Saves nothing by itself; without it `docs/tokenspeed.md` has no new rows and L3-L4 stay estimates. **Recommended: drop the flag.** |
+| L6 Briefs ahead | The architect's morning run leaves two cut briefs ready per lane, so neither the driver nor lane 2 waits for an architect run. | the wait between briefs; not measured |
+| L7 One cache limit | builder.md says `NIKAIA_CACHE_LIMIT=4G`, the owner's brief rule 2G: builder.md is corrected to 2G (a process defect at its source; the supervisor's file). | disk, not time |
+
+Two building lanes on four cores share the CPU: L3 and L4
+cut tool time and so scale; more lanes do not.
+
+## 4. Cost
+
+The cap is 1,000 USD a day; the plan stays far below it on purpose, since
+the binding limit is quality, not money. A run costs about 0.6-5.9 USD.
+
+| Lane | Runs a day | Per run (`budget_usd`) | A day, at most |
+| :--- | ---: | ---: | ---: |
+| Lane 1 (driver) | 4-6 | 25 | 80 USD |
+| Lane 2 | 4-6 | 25 | 80 USD |
+| C3 (lowering + compiler) | 5-8 | 20 | 80 USD |
+| Architect (re-plan, briefs) | 2-3 | - | 40 USD |
+| Main session (supervision, rebases, CI) | - | - | 60 USD |
+| **In all** | | | **340 USD**, reserve to 1,000 |
+
+**Stop rule, per lane.** A worktree lane goes back to serial (its next brief
+waits for lane 1's driver, in C1) when any of these holds within a day: two
+red `develop` runs caused by its commits; two conflicts the supervisor had to
+clean up by hand; its cost over twice its row above. Serial again for at
+least one day. If lane 1 itself stalls (two ESCALATEs in a day), lane 2
+becomes the only move lane until the cause is fixed.
+
+## 5. Risks and fallbacks
+
+* **Behind the plan.** Cut, in this order: (1) the fix queue's items (4) and
+  (5) that block no slice; (2) the `#[cfg(test)]` modules move as deletions
+  where `tests/compiler` already covers the code, and new Nikaia tests only
+  for what nothing covers; (3) style passes in moves (iterator house style,
+  doc comment rewrites) become a later issue; (4) the slices are made larger
+  (600-800 lines), the 30-minute limit of the driver permitting; never R0
+  and never the compiler's Stage 2; (5) only then a third move stream, which
+  needs the owner.
+* **Rebase churn in C1** (lowered files re-lowered by other lanes): the cost
+  shows in the supervisor's turns; if it exceeds two manual cleanups a day,
+  the stop rule applies to the lane that caused them.
+* **CPU**: four cores, and 77-93 % of a builder's time compiles or tests.
+  Two lanes building at once are estimated at 1.3x one lane, three at about
+  1.4x. If two lanes measure under 1.2x one, they do not pay: lane 2 then
+  takes only slices whose build is short, and the levers come before any
+  further lane.
+* **The new `std` entries** (#920, #922) are additions: nothing a program
+  already calls changes. A red test from one is reverted at once.
+* **R0 meets a half-written `.nika`** in the old directory: it runs only at a
+  quiet moment (no brief running in any checkout, all pushed); the other
+  checkouts rebase onto it before their next brief. A brief written before R0
+  names the old path: the supervisor runs it after a `sed` of the path.
+* **Disk**: three `target/`. A lane under 4 GB free deletes its `target/` and
+  stops; the supervisor prunes caches before restarting.
+* **CI time**: about 45 minutes a run, and one run per push. Not a blocker:
+  `promote` takes the newest green commit.
+* **`check/*` and `emit/*`** are the largest unknowns (the `Emitter` and the
+  `CheckHost`/`EmitHost` traits). The architect maps their call graph before
+  briefing them; if it is more than 2,000 lines of moves, lane 1 takes
+  `emit/*` after `main.rs`, and the owner hears about it.
+
+## 6. The owner's decisions
+
+* **D-1, a third checkout with `target/`:** granted (C1, C2, C3, section 3,
+  with the 4 GB stop rule).
+* **D-2, what "complete bootstrap" covers:** the compiler and
+  `crates/orchestrator` completely, the compiler's Nikaia in its own crate;
+  `crates/nikaia-std` out of scope (section 1).
+* **D-7, new `std` entries while nothing in it moves:** the orchestrator's
+  missing calls (a child with the terminal, sha256, environment variables, a
+  file lock, file times and identity) are added to `std` as thin new entries
+  (#920, #922); nothing existing changes.
+* **The parser** (`parser/mod.rs`): ported to Nikaia, helpers first (#1188, #557).

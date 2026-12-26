@@ -1,0 +1,26 @@
+// The 1BRC row loop cut at text positions (#2527, ADR-text-positions-v3 D3,
+// D8): each row's `;` and newline found with `find(...; from: p)`, the name
+// and the reading cut with `between`. The compiler follows every position to
+// `t`, so each cut lowers to `proven::text_cut`, the slice alone, without a
+// boundary check or a second UTF-8 check. Counted against `bytes.nika`,
+// `find.nika` and `base.nika` in `README.md`.
+use std::fs
+use std::cli
+
+fn main() throws {
+	let path = cli::args().nth(1) ?? "rows.txt"
+	let t = fs::read_to_string(path, fs::Root::Anywhere)
+	let mut names = 0
+	let mut temps = 0
+	let mut p = t.start()
+	while true {
+		let semi = t.find(";"; from: p) ?? break
+		let nl = t.find("\n"; from: semi.end) ?? break
+		let name = t.between(p, semi.start)
+		let reading = t.between(semi.end, nl.start)
+		names += name.bytes.len()
+		temps += reading.bytes.len()
+		p = nl.end
+	}
+	println(f"{names} {temps}")
+}

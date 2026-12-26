@@ -1,0 +1,38 @@
+// A seeded call handed on as an argument or a literal's field into what a
+// seeded function returns takes the function's hasher (#3778).
+
+use std::collections
+
+pub struct F {
+	pub m: collections::HashMap[String, String],
+}
+
+pub struct W {
+	pub f: F,
+	pub n: i64,
+}
+
+pub fn f_new() -> F {
+	return F { m: collections::HashMap() }
+}
+
+pub fn wrap(f: F) -> W {
+	return W { f: f, n: 1 }
+}
+
+pub fn handed() -> W {
+	return wrap(f_new())
+}
+
+pub fn nested() -> W {
+	return W { f: f_new(), n: 2 }
+}
+
+pub fn through() -> W {
+	let w = wrap(f_new())
+	return w
+}
+
+fn main() throws {
+	println(handed().n + nested().n + through().n)
+}

@@ -1,0 +1,21 @@
+// #3262 (ADR-prover-found-facts-v1 D6): `main` binds `r` to a literal and
+// hands it to `g` only inside a format hole. It is no builder, so its
+// literal, `cols` one long and `ks` three, counts against the length rules:
+// `Row` holds neither `len(cols) == len(ks)` nor `len(ks) == 2 * len(cols)`,
+// and `x.cols[2]` stays checked.
+pub struct Row {
+	pub cols: Vec[i64],
+	pub ks: Vec[i64],
+}
+
+pub fn g(x: ref Row, deep: bool) -> i64 sync {
+	if deep && x.ks.len() >= 3 {
+		return x.cols[2]
+	}
+	return x.ks.len()
+}
+
+fn main() throws {
+	let r = Row { cols: [1], ks: [3, 4, 5] }
+	println(f"{g(r, false)}")
+}

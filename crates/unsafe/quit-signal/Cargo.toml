@@ -1,0 +1,13 @@
+[package]
+name = "quit-signal"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "SIGQUIT (Ctrl+Break on Windows) wakes one waiting thread through a pipe, and a slot that holds a &'static reference a signal-time reader may load."
+publish = false
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[workspace]

@@ -1,0 +1,231 @@
+// packages/logic/src/sv_sampler.nika
+//
+// **Samplers** (ADR-solver-reformulation-v1 D5, #4020): one interface for
+// every engine that proposes assignments without proving anything - the
+// walk of `sv_walk.nika` now, later the Walsh-Fourier engine and an
+// annealer or a quantum backend fed through the PUBO/QUBO export.
+//
+// * **In**: a subproblem - the query's atoms and clauses, the columns a
+//   sampler may change (at most `n` of them, with their bounds), each
+//   column's value where it starts, and a budget.
+// * **Out**: candidate assignments, best first, each with its score (the
+//   clauses it leaves false) and each atom's truth there.
+// * **A candidate is a hint, never an answer** (D5, D1): one with every
+//   clause true is an answer only once `lg_consistent_answer` has evaluated
+//   the query under its values (`sv_strategy_model`); any other becomes
+//   phases and activity bumps of the CDCL(T) search (`SvHint`), and every
+//   hint the search takes is written to its log, from which a run replays
+//   without sampling (ADR-270 D4).
+
+use std::collections
+use std::text
+
+/// What a sampler is given beside the query.
+pub struct SvSubproblem {
+	/// The columns it may change, ascending.
+	cols: Vec[i64],
+	/// Per column of `cols`, its least and greatest value.
+	lo: Vec[i64],
+	hi: Vec[i64],
+	/// Every column's value at the start; a column outside `cols` keeps it.
+	start: Vec[i64],
+	/// The steps it may take: a walk's moves.
+	budget: i64,
+}
+
+/// One candidate assignment.
+pub struct SvCandidate {
+	/// Every column's value.
+	values: Vec[i64],
+	/// Each atom's truth (the phases a search may start from).
+	phases: Vec[bool],
+	/// The clauses it leaves false: `0` is a model, still to be evaluated.
+	score: i64,
+}
+
+/// What a sampler returned: its candidates, best first, whether the first
+/// leaves no clause false, and the steps it took.
+pub struct SvSampled {
+	candidates: Vec[SvCandidate],
+	found: bool,
+	steps: i64,
+}
+
+/// The subproblem of the walk: every column, from zero, `moves` moves.
+fn sv_subproblem_all(query: ref SvQuery, moves: i64) -> SvSubproblem {
+	let mut sub = SvSubproblem { cols: [], lo: [], hi: [], start: [], budget: moves }
+	let columns = query.columns as i64
+	for c in 0..<columns {
+		sub.cols.push(c)
+		sub.lo.push(i64::MIN)
+		sub.hi.push(i64::MAX)
+		sub.start.push(0)
+	}
+	return sub
+}
+
+/// The walk behind the interface: its run as one candidate - the values it
+/// ended at, the phases where it came closest, the fewest false clauses it
+/// saw. The walk starts every column at zero and bounds it by
+/// `params.bound`; it is unchanged (`sv_walk`).
+fn sv_sample_walk(
+	query: ref SvQuery,
+	carried: ref Vec[Vec[u32]],
+	params: ref SvWalkParams,
+	sub: ref SvSubproblem,
+) -> SvSampled {
+	let run = sv_walk(query, carried, params, sub.budget)
+	if run.moves == 0 && run.values.len() == 0 {
+		return SvSampled { candidates: [], found: false, steps: 0 }
+	}
+	let candidate = SvCandidate {
+		values: run.values.clone(),
+		phases: run.phases.clone(),
+		score: run.least,
+	}
+	return SvSampled { candidates: [candidate], found: run.found, steps: run.moves }
+}
+
+/// One hint to the CDCL(T) search (D5): at restart `restart` (`0` before
+/// the first decision), atom `var` either starts at `phase` or, where
+/// `bump`, gets an activity bump.
+pub struct SvHint {
+	restart: i64,
+	var: i64,
+	bump: bool,
+	phase: bool,
+}
+
+/// The hints of `sampled`: candidate `i` at restart `i`, each atom's truth
+/// there as its phase and, where `bumps`, a bump for each atom of a clause
+/// the candidate leaves false (the search decides those first).
+fn sv_hints(query: ref SvQuery, sampled: ref SvSampled, bumps: bool) -> Vec[SvHint] {
+	let mut hints: Vec[SvHint] = []
+	let mut i = 0
+	for candidate in sampled.candidates {
+		let mut v = 0
+		while v < candidate.phases.len() {
+			hints.push(SvHint { restart: i, var: v, bump: false, phase: candidate.phases[v] })
+			v += 1
+		}
+		if bumps {
+			let mut marked: Vec[bool] = []
+			for _ in 0..<candidate.phases.len() {
+				marked.push(false)
+			}
+			for clause in query.clauses {
+				if !sv_hint_false(clause, candidate.phases) {
+					continue
+				}
+				for l in clause {
+					let a = (l / 2) as i64
+					if a < marked.len() && !marked[a] {
+						marked[a] = true
+						hints.push(SvHint { restart: i, var: a, bump: true, phase: false })
+					}
+				}
+			}
+		}
+		i += 1
+	}
+	return hints
+}
+
+/// Whether every literal of `clause` is false under `phases` (an atom
+/// without a phase counts as true).
+fn sv_hint_false(clause: ref Vec[u32], phases: ref Vec[bool]) -> bool {
+	for l in clause {
+		let a = (l / 2) as i64
+		if a >= phases.len() || phases[a] == (l % 2 == 0) {
+			return false
+		}
+	}
+	return true
+}
+
+/// The hint log as text: `<restart>t<atom>` (phase true), `<restart>f<atom>`
+/// (phase false), `<restart>b<atom>` (bump), joined by `.`, so that it is
+/// one value of the `hints` setting (`sv_params_set`).
+fn sv_hints_text(hints: ref Vec[SvHint]) -> String {
+	let mut parts: Vec[String] = []
+	for h in hints {
+		let kind = if h.bump { "b" } else if h.phase { "t" } else { "f" }
+		parts.push(f"{h.restart}{kind}{h.var}")
+	}
+	return parts.join(".")
+}
+
+/// The hints of a log `sv_hints_text` wrote; `null` where it is not one.
+fn sv_hints_read(log: String) -> Vec[SvHint]? {
+	let mut hints: Vec[SvHint] = []
+	if log == "" {
+		return hints
+	}
+	for part in log.split(".") {
+		let mut hint = SvHint { restart: -1, var: -1, bump: false, phase: false }
+		for kind in ["t", "f", "b"] {
+			if hint.restart < 0 {
+				match part.split_once(kind) {
+					null => {},
+					(restart, var) => {
+						hint.restart = text::parse_i64(restart) ?? return null
+						hint.var = text::parse_i64(var) ?? return null
+						hint.bump = kind == "b"
+						hint.phase = kind == "t"
+					},
+				}
+			}
+		}
+		if hint.restart < 0 || hint.var < 0 {
+			return null
+		}
+		hints.push(hint)
+	}
+	return hints
+}
+
+/// Applies the hints of restart `restart` from `hints[at]` on (`hints` is
+/// ordered by restart) to the SAT core of `vars` atoms; the index after
+/// them, and how many took.
+fn sv_hints_apply(
+	mut sat: SvSat,
+	hints: ref Vec[SvHint],
+	at: i64,
+	restart: i64,
+	vars: i64,
+) -> (i64, i64) {
+	let mut i = at
+	let mut took = 0
+	while i < hints.len() && hints[i].restart <= restart {
+		let h = hints[i]
+		if h.restart == restart && h.var < vars {
+			if h.bump {
+				sat.bump_var(h.var)
+			} else {
+				sat.set_phase(h.var, h.phase)
+			}
+			took += 1
+		}
+		i += 1
+	}
+	return (i, took)
+}
+
+test "the hints of a candidate are its phases and bumps, and their log reads back" {
+	let q = SvQuery { atoms: [], clauses: [[0, 2], [1]], columns: 1, reals: [], xors: [], apps: [] }
+	let candidate = SvCandidate { values: [0], phases: [false, false], score: 1 }
+	let sampled = SvSampled { candidates: [candidate], found: false, steps: 1 }
+	let hints = sv_hints(q, sampled, true)
+	let log = sv_hints_text(hints)
+	let back = sv_hints_read(log) ?? []
+	let again = sv_hints_text(back)
+	assert(log == "0f0.0f1.0b0.0b1")
+	assert(again == log)
+	assert(sv_hints_read("0x1") == null)
+	assert((sv_hints_read("") ?? [SvHint {
+		restart: 1,
+		var: 1,
+		bump: true,
+		phase: true,
+	}]).len() == 0)
+}

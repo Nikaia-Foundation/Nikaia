@@ -1,0 +1,28 @@
+the group's statements run on
+task 1 failed
+  raised at thrown
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  task 7 failed
+    raised at work
+    started at thrown
+    arrived at thrown
+  and then:
+  task 8 failed
+    raised at work
+    started at thrown
+    arrived at thrown
+task 2 failed
+  raised at fails
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  task 9 failed
+    raised at work
+    started at called
+    arrived at called
+task 6 failed
+  raised at work
+  started at returned
+  arrived at returned
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+0 0 0

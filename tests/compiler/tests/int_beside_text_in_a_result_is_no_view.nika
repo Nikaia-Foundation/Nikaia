@@ -1,0 +1,38 @@
+// A number, a `scalar` or a list of numbers taken by value and put beside a
+// text into the result is no view of the parameter (#1215).
+struct Badge { owner: String, number: int }
+
+struct Mark { owner: String, sign: scalar }
+
+fn badge_for(name: String, n: int) -> Badge {
+	return Badge { owner: name, number: n }
+}
+
+fn mark_for(name: String, sign: scalar) -> Mark {
+	return Mark { owner: name, sign: sign }
+}
+
+fn numbered(name: String, n: int) -> (String, int) {
+	return (name, n)
+}
+
+fn perhaps(name: String, n: int?) -> (String, int?) {
+	return (name, n)
+}
+
+fn listed(name: String, all: Vec[int]) -> (String, Vec[int]) {
+	return (name, all)
+}
+
+fn main() throws {
+	let b = badge_for("grace".to_uppercase(), 3)
+	println(f"{b.owner} {b.number}")
+	let m = mark_for("ada".to_uppercase(), 'x')
+	println(f"{m.owner} {m.sign}")
+	let (name, n) = numbered("alan".to_uppercase(), 4)
+	println(f"{name} {n}")
+	let (who, some) = perhaps("mary".to_uppercase(), 5)
+	println(f"{who} {some ?? 0}")
+	let (owner, all) = listed("edsger".to_uppercase(), [1, 2, 3])
+	println(f"{owner} {all.len()}")
+}

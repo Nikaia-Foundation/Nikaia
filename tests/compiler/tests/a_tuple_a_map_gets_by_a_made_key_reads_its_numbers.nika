@@ -1,0 +1,25 @@
+// A pair a map's `get` hands back past a jump has its numbers read out of the
+// view, also where the key is made by a method call in the argument
+// (`m.get(parts.join("::"))`), which resolves after `get`.
+use std::collections
+
+struct Known {
+	methods: collections::BTreeMap[String, (i64, bool)],
+}
+
+fn look(known: Known, parts: Vec[String], want: i64) -> i64? {
+	let (count, flag) = known.methods.get(parts.join("::")) ?? return null
+	if count != want || !flag {
+		return null
+	}
+	return count
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
+	m.insert("a::b", (2, true))
+	let k = Known { methods: m }
+	let parts: Vec[String] = ["a", "b"]
+	println(f"{look(k, parts, 2) ?? -1}")
+	println(f"{look(k, ["a", "c"], 2) ?? -1}")
+}

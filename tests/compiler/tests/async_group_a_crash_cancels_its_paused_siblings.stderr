@@ -1,0 +1,1 @@
+tests/async_group_a_crash_cancels_its_paused_siblings.nika:20: a task stopped: after a pause

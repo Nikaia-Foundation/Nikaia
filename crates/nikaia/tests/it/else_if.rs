@@ -1,0 +1,136 @@
+//! `else if` ([ADR-132](../../../docs/specification/adr/adr-132.md)).
+//!
+//! `if a { … } else if b { … } else { … }` was a parse error — *expected `{`,
+//! found `if`* — and every language a reader comes from has it. The examples
+//! worked around it with sequential `if`s, which reads as three decisions where
+//! there is one.
+//!
+//! **Nothing is added to the language.** An `else if` is an `else` whose block
+//! holds exactly one `if`, with that block's braces left out, so the chain *is*
+//! an `if` inside an `if` and every rule of `if` holds at every link. `else if`
+//! is two words with whitespace between them, not a keyword.
+//!
+//! What a chain answers when it runs is `tests/language/src/else_if.nika`.
+
+use nikaia::testing::contracts::LedgerOps;
+#[allow(unused_imports)]
+use nikaia_std::block::names::{String, ToText, Vec, format, vec};
+use std::path::PathBuf;
+
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
+
+fn lowered(source: &str) -> Result<String, String> {
+    let parsed = parse_to_ast(source).map_err(|e| format!("{e:#}"))?;
+    emit_program(&parsed, Build::default())
+        .map(|it| it.rust)
+        .map_err(|e| format!("{e:#}"))
+}
+
+/// **A three-link chain stays flat** (D2). What it answers at every link is
+/// `else_if.nika`'s, because the only way to say the value held is to run the
+/// program.
+#[test]
+fn a_three_link_chain_stays_flat() {
+    let source = "fn grade(score: i64) -> String {\n\
+                  \x20   let g: String = if score >= 90 {\n\
+                  \x20       \"A\"\n\
+                  \x20   } else if score >= 80 {\n\
+                  \x20       \"B\"\n\
+                  \x20   } else if score >= 70 {\n\
+                  \x20       \"C\"\n\
+                  \x20   } else {\n\
+                  \x20       \"F\"\n\
+                  \x20   }\n\
+                  \x20   return g\n\
+                  }\n\
+                  fn main() {\n\
+                  \x20   println(f\"{grade(95)}{grade(85)}{grade(75)}{grade(10)}\")\n\
+                  }";
+    let rust = lowered(source).expect("it parses and lowers");
+
+    // **D2: Rust's own `else if`**, so the generated file reads as the source
+    // does. What this takes away is the chain's *depth*: three links nested
+    // three deep is a line the reader has to unwind.
+    assert!(
+        rust.contains("} else if score >= 80 {") || rust.contains("else if score >= 80"),
+        "the chain stays flat: {rust}"
+    );
+    assert!(!rust.contains("else { if "), "and is not nested: {rust}");
+}
+
+/// **An `else` whose block holds an `if` *and* other statements stays a block**
+/// (D2).
+///
+/// The half that says the flat form is a reading of what the author wrote rather
+/// than a rewrite of it: two statements cannot be an `else if`, and folding them
+/// into one would change what runs.
+#[test]
+fn an_else_block_with_more_than_an_if_stays_a_block() {
+    let rust = lowered(
+        "fn f(n: i64) -> i64 {\n\
+             if n > 0 {\n\
+                 return 1\n\
+             } else {\n\
+                 let m = n - 1\n\
+                 if m < 0 { return 2 }\n\
+             }\n\
+             return 3\n\
+         }\n\
+         fn main() { println(f\"{f(1)}\") }",
+    )
+    .expect("it lowers");
+    assert!(rust.contains("else {"), "{rust}");
+    assert!(!rust.contains("else if"), "{rust}");
+}
+
+/// **A `return` inside a link leaves the function** (D1), which is the rule of
+/// `if` the chain inherits rather than a rule of its own.
+///
+/// `examples/http`'s `File::content_type` is this shape: one decision by the
+/// file's extension. (`status_line` was, until it answered every status HTTP
+/// has and became a `match`, #4625.)
+#[test]
+fn the_http_examples_content_type_is_one_decision() {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/http/src/main.nika");
+    let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
+    assert!(
+        source.contains("} else if name.ends_with(\".css\") {"),
+        "the example is written as a chain"
+    );
+    let rust = lowered(&source).expect("the example lowers");
+    let line = rust
+        .lines()
+        .find(|l| l.contains("if name.ends_with(\".html\")"))
+        .expect("the decision is emitted");
+    assert_eq!(
+        line.matches("else if").count(),
+        7,
+        "seven links after the first `if`: {line}"
+    );
+    assert!(!line.contains("else { if "), "{line}");
+}
+
+/// **`else if` is two words and `elseif` is not one**, which a new alternative in
+/// the `else` rule could have blurred.
+///
+/// The grammar is scannerless, so a word it has no rule for is read as a **name**
+/// and a name on its own is a legal statement — which is why this is `NK1117` and
+/// not a parse error, and why it is worth pinning: an `elseif` that quietly
+/// became the keyword would be a second spelling nobody decided on.
+#[test]
+fn else_and_if_are_two_words() {
+    let source =
+        "fn f(n: i64) -> i64 { if n > 0 { return 1 }\nelseif\nn < 0\n{ return 2 }\nreturn 3 }";
+    let parsed = parse_to_ast(source).expect("it parses - `elseif` is a name");
+    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
+    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
+        .expect("std's ledger");
+    let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
+    assert!(
+        found
+            .iter()
+            .any(|f| f.code == "NK1117" && f.message.contains("elseif")),
+        "nothing declares `elseif`: {found:#?}"
+    );
+}

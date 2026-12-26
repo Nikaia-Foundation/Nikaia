@@ -1,0 +1,44 @@
+// A main-line change of a binding a task names is allowed once the main line
+// has waited for the task, also where the task is bound in a block inside its
+// group (ADR-async-v7 D8, #3028): its cell lives in the group's block (#2653),
+// before that inner block, and its body names nothing of that block, so it
+// borrows only what is declared before the cell. It was `rustc`'s borrow
+// error, NK1343, before: the body kept the cell's lifetime to the group's end.
+use std::time
+
+struct Cfg { count: i64, items: Vec[i64] }
+
+fn total(c: Cfg) -> i64 {
+	let mut s = 0
+	for x in c.items { s = s + x }
+	return s
+}
+
+fn slow_total(c: Cfg) -> i64 {
+	time::sleep(1.millis())
+	return total(c)
+}
+
+fn main() throws {
+	let mut cfg = Cfg { count: 1, items: [1, 2, 3] }
+	async {
+		if cfg.count > 0 {
+			let t = async total(cfg)
+			let n = cfg.count
+			println(f"{t} {n}")
+			cfg.count = 3
+		}
+		println(f"{cfg.count}")
+	}
+	async {
+		let first = async slow_total(cfg)
+		let z = cfg.count
+		if z > 0 {
+			let u = async slow_total(cfg)
+			let m = cfg.count
+			println(f"{u} {m} {first} {z}")
+			cfg.items.push(4)
+		}
+		println(f"{total(cfg)}")
+	}
+}

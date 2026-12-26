@@ -1,0 +1,9 @@
+error[NK1102]: `pick` expects `fs` to be a view of a `Vec[Vec[C?]]`, but you're passing `Vec[Vec[C]]`.
+   --> tests/a_list_widened_only_inside_is_refused.nika:16:15
+    |
+ 16 | 	println(pick(fs, 0))
+    |               ^^
+    |
+    = note: It's declared as `pick(fs: Vec[Vec[C?]], at: i64) -> i64`.
+    = help: Make it a view of a `Vec[Vec[C?]]` that something else keeps, or change the declaration to `Vec[Vec[C]]`.
+1 type error

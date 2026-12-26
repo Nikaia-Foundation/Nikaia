@@ -1,0 +1,37 @@
+// `sum`, `fold`, `any`, `all`, `find`, `max` and `min` after a step over
+// `io::lines()` are the loop the compiler writes, as `count` and `collect`
+// are (ADR-chain-loop-v2 D6, #2895): `sum`, `max` and `min` an accumulator,
+// `find` an early end. They were accepted by the checker and refused by
+// rustc. A chain kept in a name and walked later is walked the same way.
+// The first walk reads every line, so the ones after it find none. After a
+// step that pauses over a list, each is the same loop.
+use std::io
+use std::time
+
+fn slow(x: i64) -> i64 {
+    time::sleep(0.millis())
+    return x * 2
+}
+
+fn main() throws {
+    let total = io::lines().map(fn(l) { l.bytes.len() }).sum()
+    println(f"1 {total}")
+    println(f"2 {io::lines().map(fn(l) { l.bytes.len() }).fold(0, fn(a, n) { a + n })}")
+    println(f"3 {io::lines().map(fn(l) { l.bytes.len() }).any(fn(n) { n > 1 })}")
+    println(f"4 {io::lines().map(fn(l) { l.bytes.len() }).all(fn(n) { n > 1 })}")
+    println(f"5 {io::lines().map(fn(l) { l.bytes.len() }).find(fn(n) { n > 1 }) ?? -1}")
+    println(f"6 {io::lines().map(fn(l) { l.bytes.len() }).max() ?? -1}")
+    println(f"7 {io::lines().filter(fn(l) { !l.is_empty() }).min() ?? "none"}")
+    let k = io::lines().map(fn(l) { l.bytes.len() })
+    println(f"k {k.sum()}")
+    let m = io::lines().map(fn(l) { l.bytes.len() })
+    println(f"m {m.max() ?? -1}")
+    let xs: Vec[i64] = [3, 1, 4, 1, 5]
+    println(f"8 {xs.iter().map(fn(x) { slow(x) }).sum()}")
+    println(f"9 {xs.iter().map(fn(x) { slow(x) }).fold(0, fn(a, n) { a + n })}")
+    println(f"10 {xs.iter().map(fn(x) { slow(x) }).any(fn(n) { n > 9 })}")
+    println(f"11 {xs.iter().map(fn(x) { slow(x) }).all(fn(n) { n > 1 })}")
+    println(f"12 {xs.iter().map(fn(x) { slow(x) }).find(fn(n) { n > 5 }) ?? -1}")
+    println(f"13 {xs.iter().map(fn(x) { slow(x) }).max() ?? -1}")
+    println(f"14 {xs.iter().map(fn(x) { slow(x) }).min() ?? -1}")
+}

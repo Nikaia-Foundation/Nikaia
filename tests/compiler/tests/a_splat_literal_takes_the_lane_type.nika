@@ -1,0 +1,8 @@
+// **A whole number splatted is of the lane type before it is measured** (#3176).
+use std::simd
+fn take(x: u64) -> u64 { return x }
+fn main() throws {
+    let a = take(0x8080808080808080)
+    let v: simd::Fixed[u64, 4] = simd::splat(0x8080808080808080)
+    println(f"{a} {v.eq(v).any()}")
+}

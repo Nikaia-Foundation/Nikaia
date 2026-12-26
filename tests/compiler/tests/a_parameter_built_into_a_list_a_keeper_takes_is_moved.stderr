@@ -1,0 +1,10 @@
+error[NK2105]: You're using `work` again, but it was put into a list.
+   --> tests/a_parameter_built_into_a_list_a_keeper_takes_is_moved.nika:13:5
+    |
+ 13 |     println(work)
+    |     ^
+    |
+    = note: `work` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `work.clone()`.
+

@@ -1,0 +1,51 @@
+error[NK1116]: `2147483648` doesn't fit in an `i32`.
+  --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:8:2
+   |
+ 8 | 	return x % 2147483648
+   |  ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An `i32` holds -2147483648 to 2147483647.
+   = help: Use `i64` where the number needs more room.
+error[NK1116]: `2147483648` doesn't fit in an `i32`.
+   --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:12:2
+    |
+ 12 | 	return x % 2147483648
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i32` holds -2147483648 to 2147483647.
+    = help: Use `i64` where the number needs more room.
+error[NK1116]: `3000000000` doesn't fit in an `i32`.
+   --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:16:2
+    |
+ 16 | 	return x == 3000000000
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i32` holds -2147483648 to 2147483647.
+    = help: Use `i64` where the number needs more room.
+error[NK1116]: `2147483648` doesn't fit in an `i32`.
+   --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:20:2
+    |
+ 20 | 	return 2147483648 % x
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i32` holds -2147483648 to 2147483647.
+    = help: Use `i64` where the number needs more room.
+error[NK1116]: `2147483648` doesn't fit in an `i32`.
+   --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:26:3
+    |
+ 26 | 		x = (x * 1103515245 + 12345) % 2147483648
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i32` holds -2147483648 to 2147483647.
+    = note: `x` is an `i32` because of how it is used.
+    = help: Use `i64` where the number needs more room.
+error[NK1116]: `2147483648` doesn't fit in an `i32`.
+   --> tests/a_literal_beside_a_typed_operand_fits_its_type.nika:40:2
+    |
+ 40 | 	return x % 2147483648
+    |  ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i32` holds -2147483648 to 2147483647.
+    = note: `x` is an `i32` because of how it is used.
+    = help: Use `i64` where the number needs more room.
+6 type errors

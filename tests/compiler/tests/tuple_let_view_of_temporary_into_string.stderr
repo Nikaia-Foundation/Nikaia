@@ -1,0 +1,8 @@
+error[NK1105]: You're assigning a view of a `String` to something that holds a `String` of its own.
+  --> tests/tuple_let_view_of_temporary_into_string.nika:8:19
+   |
+ 8 |         trigger = after
+   |                   ^^^^^
+   |
+   = help: Write `.clone()` to turn this view into text of its own.
+1 type error

@@ -1,0 +1,74 @@
+// A `?? return`, `?? continue` or `?? break` inside a statement of a loop's
+// body left the loop without any invariant (ADR-prover-loops-v1 D4). What
+// leaves the function never reaches past the loop; a `break` or a `continue`
+// is an end of the turn of its own. Every claim below is proved.
+fn half(x: i64) -> i64? {
+	return if x % 2 == 0 { x / 2 } else { null }
+}
+
+fn q1(xs: ref Vec[i64]) -> i64? {
+	let mut a: Vec[i64] = []
+	let mut b: Vec[i64] = []
+	let mut i = 0
+	while i < xs.len() {
+		a.push(half(xs[i]) ?? return null)
+		b.push(1)
+		i += 1
+	}
+	assert(a.len() == b.len())
+	assert(i >= 0)
+	return i
+}
+
+fn q2(xs: ref Vec[i64]) -> i64? {
+	let mut i = 0
+	let mut n = 0
+	while i < xs.len() {
+		let h = half(xs[i]) ?? return null
+		n = n ^ h
+		i += 1
+	}
+	assert(i == xs.len())
+	return n
+}
+
+fn q3(xs: ref Vec[i64]) -> i64? {
+	let mut a: Vec[i64] = []
+	let mut b: Vec[i64] = []
+	for x in xs {
+		a.push(half(x) ?? continue)
+		b.push(1)
+	}
+	assert(a.len() == b.len())
+	return 1
+}
+
+fn q4(xs: ref Vec[i64]) -> i64? {
+	let mut a: Vec[i64] = []
+	let mut b: Vec[i64] = []
+	for x in xs {
+		b.push(1)
+		a.push(half(x) ?? break)
+	}
+	assert(a.len() <= b.len())
+	return 1
+}
+
+fn u5(xs: ref Vec[i64]) -> i64 {
+	let mut n = 0
+	for x in xs {
+		let mut j = 0
+		while j < 3 {
+			let h = half(j) ?? break
+			j += 1
+		}
+		n += 1
+	}
+	assert(n == xs.len())
+	return n
+}
+
+fn main() throws {
+	println(f"{q1([2, 4]) ?? -1} {q1([2, 3]) ?? -1} {q2([2, 4]) ?? -1}")
+	println(f"{q3([1, 2]) ?? -1} {q4([2, 1]) ?? -1} {u5([1, 2])}")
+}

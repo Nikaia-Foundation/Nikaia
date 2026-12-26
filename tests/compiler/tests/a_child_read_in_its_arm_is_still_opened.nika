@@ -1,0 +1,52 @@
+// #4763 (ADR-246 D2): a boxed part the arm reads besides moving it, in its
+// guard or in its body, is still opened; only one moved whole and read
+// nowhere else keeps its box. Each tree here is rebuilt right, and the
+// counts read the parts the arms opened.
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+fn size(t: ref Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, _, r) => 1 + size(l) + size(r),
+	}
+}
+
+fn grow(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		// The guard reads `l`, which is then moved.
+		Tree::Node(l, x, r) if size(l) > size(r) + 1 => Tree::Node(l, x, grow(r, k)),
+		// The body reads `r` before it moves it.
+		Tree::Node(l, x, r) => {
+			let n = size(r)
+			Tree::Node(grow(l, k + n), x, r)
+		},
+	}
+}
+
+// Both parts move through; `l` is read too, `r` is not.
+fn swap(t: Tree) -> Tree throws {
+	match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, x, r) => {
+			println(f"swap at {x} over {size(l)}")
+			Tree::Node(r, x, l)
+		},
+	}
+}
+
+fn main() throws {
+	let mut t = Tree::Leaf
+	for k in 0..<5 {
+		t = grow(t, k)
+	}
+	println(f"size {size(t)}")
+	let s = swap(t)
+	match s {
+		Tree::Node(l, x, r) => println(f"root {x}, left {size(l)}, right {size(r)}"),
+		Tree::Leaf => {},
+	}
+}

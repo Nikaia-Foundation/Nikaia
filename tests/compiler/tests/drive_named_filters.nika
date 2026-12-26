@@ -1,0 +1,33 @@
+// scripts/drive.nika --named-filters (the paths on standard input, #2577):
+// the tests named after the changed
+// scripts, which the driver runs before a suite goes to CI.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, paths: String) throws {
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--named-filters"]).dir(repo).stdin(process::Input::Text(paths)).run()
+    println(f"== {name}")
+    println(out.stdout.trim())
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    case(nikaia, repo, tmp, "drive", "scripts/drive.nika\ndocs/a.md\n")
+    case(nikaia, repo, tmp, "first-word", "scripts/agent-facts.nika\n")
+    case(nikaia, repo, tmp, "untested", "scripts/zz-nothing.nika\ncrates/nikaia/src/main.rs\n")
+    case(nikaia, repo, tmp, "nested", "scripts/sub/drive.nika\n")
+    case(nikaia, repo, tmp, "twice", "scripts/drive.nika\nscripts/drive.nika\n")
+}

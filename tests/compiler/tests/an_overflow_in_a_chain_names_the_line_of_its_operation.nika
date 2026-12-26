@@ -1,0 +1,60 @@
+// An overflow in a chain over a list stops the task and names the line of
+// the operation that overflowed (ADR-chain-loop-v2 D3, Part III A.2): the
+// `+` in the lambda of a `map`, and the `sum` that adds the elements. D3
+// lets the compiler carry the overflow to the chain's end; it does so only
+// where that is not slower (D5), and a chain `map`/`sum` over `i64` it is,
+// so this chain stops at the element (#595), and nothing after the chain
+// runs in the task that overflowed.
+
+fn numbers(n: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 1..<n + 1 {
+		xs.push(i)
+	}
+	return xs
+}
+
+fn added(xs: Vec[i64], big: i64) -> i64 throws {
+	let total = xs.iter().map(fn(x) {
+		x + big
+	}).sum()
+	println(f"never reached: {total}")
+	return total
+}
+
+fn summed(xs: Vec[i64], big: i64) -> i64 throws {
+	let total = xs.iter().map(fn(x) { x * big }).sum()
+	println(f"never reached: {total}")
+	return total
+}
+
+fn first() -> i64 throws {
+	let a = async added(numbers(4), i64::MAX - 2)
+	let b = async numbers(1).len()
+	return a + b
+}
+
+fn second() -> i64 throws {
+	let a = async summed(numbers(4), i64::MAX / 8)
+	let b = async numbers(1).len()
+	return a + b
+}
+
+fn main() throws {
+	println(f"in range: {numbers(4).iter().map(fn(x) { x + 1 }).sum()}")
+	let m = first() catch {
+		match error {
+			task::Crashed { .. } => println("the map's addition stopped its task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	let n = second() catch {
+		match error {
+			task::Crashed { .. } => println("the sum stopped its task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	println(f"after: {m} {n}")
+}

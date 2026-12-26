@@ -1,0 +1,17 @@
+error[NK1102]: This keeps a `String?` of its own, and a list's `first` or `last` is a view of what the list keeps.
+   --> tests/a_lists_read_kept_in_a_field_or_behind_null_is_refused_with_the_copy_to_write.nika:12:2
+    |
+ 12 | 	let k = Kept { s: ys.first() }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.first()?.clone()`.
+error[NK1102]: This keeps a `String?` of its own, and a list's `get` is a view of what the list keeps.
+   --> tests/a_lists_read_kept_in_a_field_or_behind_null_is_refused_with_the_copy_to_write.nika:15:2
+    |
+ 15 | 	let c: String? = xs.get(0) ?? null
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Nikaia never makes a copy behind your back, so the copy is written where it happens.
+    = help: Write `?.clone()` after the read: `xs.get(i)?.clone()`.
+2 type errors

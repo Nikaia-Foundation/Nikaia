@@ -1,0 +1,41 @@
+-- stdin = true, a claim as any other
+error[NK1300]: `assert(n > 0)` is not proved: nothing before it shows it.
+-- files = ["data"], a read under data/x
+sources the operator chose ([trust] in nikaia.toml):
+    files = ["data"]
+input provenance: trusted
+    fs::read_to_string is trusted (files: data)
+-- the ledger
+[fn."main"]
+trusted = ["[trust] files: data", "fs::read_to_string at p.nika:5 (files: data)"]
+-- files = ["data"], a read under data
+sources the operator chose ([trust] in nikaia.toml):
+    files = ["data"]
+input provenance: trusted
+    fs::read_to_string is trusted (files: data)
+-- files = ["data"], a read under database
+sources the operator chose ([trust] in nikaia.toml):
+    files = ["data"]
+input provenance: untrusted
+    fs::read_to_string is untrusted
+-- files = ["data"], a read under other
+sources the operator chose ([trust] in nikaia.toml):
+    files = ["data"]
+input provenance: untrusted
+    fs::read_to_string is untrusted
+-- files = ["data"], a read anywhere
+sources the operator chose ([trust] in nikaia.toml):
+    files = ["data"]
+input provenance: untrusted
+    fs::read_to_string is untrusted
+-- files = ["../x"]
+in TMP/nikaia.toml: `files` in `[trust]` lists `../x`, which is no directory a program can be held to: an entry is a path without a `..` component, relative to where the program runs or absolute.
+-- files = false
+in TMP/nikaia.toml: `files` in `[trust]` is `true` or a list of directories, as `files = ["data"]`, not `false`. A source not named in `[trust]` is untrusted; leave the key out rather than write `false`.
+-- an unknown key
+in TMP/nikaia.toml: `[trust]` has no key called `net`. The keys are: stdin, args, files.
+-- trusted: true at a call
+error[NK1109]: `io::read_to_string` has no option called `trusted`.
+   = help: Write `stdin = true` under `[trust]` in the program's nikaia.toml where the operator chooses this input (ADR-trust-v1 D4).
+-- a dependency's [trust]
+error[NK1202]: `n > 0` is a claim about data from outside the program.

@@ -1,0 +1,1055 @@
+// crates/nikaia-compiler/src/copy_run.nika
+//
+// **A copy no one can tell from the original is left out, and warned about**
+// (ADR-views-v5 D35, owner 2026-12-18, #4059). A copy of a run of a list,
+// `t[a..<b].clone()` or a function whose result is such a copy of a
+// parameter (`copies_run`, worked out here from its body), is read in place
+// where no program could tell: neither the copy nor the original changes
+// while both live, and the copy does not outlive the original. The checker
+// decides it per site, warns `NK2310` and records the site in
+// `run_views`; the emitter writes a view of the run for it.
+//
+// **In doubt, the copy stays**: the sites are decided from the statements
+// alone, as data.
+// * A copy handed straight to a parameter a function of the package only
+//   lends (not `mut`, not kept, not a source of its result), in a statement
+//   that names the original nowhere else.
+// * A copy bound by a `let` with no `mut` and no written type, read only (a
+//   lent argument as above, `.len()`, `.is_empty()`, and an element of a
+//   number where the copy is a call's), in the statements of its block up
+//   to its last read, which name the original nowhere.
+// A `t[a..<b].clone()` handed straight to a lent parameter is `NK1350`'s
+// (its help deletes the `.clone()`), and is not asked here.
+
+use std::collections
+use std::text
+
+/// **The parameters each function's result is a copy of a run of** (D35):
+/// `copies_run` of each function of the unit that takes no receiver.
+pub fn keeps_copies_run(mut ledger: Ledger, units: ref Vec[ParsedView]) {
+	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for view in units {
+		for item in view.items {
+			copy_run_of(view, item.node, ledger, found)
+		}
+	}
+	for (key, copies) in found {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.copies_run = copies.clone()
+	}
+}
+
+fn copy_run_of(
+	view: ref ParsedView,
+	item: ref Item,
+	ledger: ref Ledger,
+	mut found: collections::BTreeMap[String, Vec[String]],
+) {
+	match item {
+		Item::Fn { name, receiver, args, body, .. } => {
+			if receiver != null {
+				return
+			}
+			let key = view.text(name ?? return)
+			let contract = ledger.functions.get(key) ?? return
+			let signature = contract.signature ?? return
+			if !copy_run_a_list(signature.result ?? return) {
+				return
+			}
+			let mut lists: collections::BTreeSet[String] = collections::BTreeSet()
+			let mut params: collections::BTreeSet[String] = collections::BTreeSet()
+			for a in args {
+				let parameter = view.text(a.name)
+				if a.mutable || a.keep || contract.keeps.contains(parameter) {
+					continue
+				}
+				for (named, ty) in signature.params {
+					if named == parameter && copy_run_a_list(ty) {
+						lists.insert(parameter.clone())
+					}
+				}
+				params.insert(parameter)
+			}
+			let copy = copy_run_in(view.words, body, params, lists) ?? return
+			found.insert(key, [copy])
+		},
+		else => {},
+	}
+}
+
+/// A list or a view of one: `Vec[T]`, `Array[T]`.
+fn copy_run_a_list(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, .. } => (name == "Vec" || name == "Array") && args.len() == 1,
+		else => false,
+	}
+}
+
+/// `t,A,B,K` where `body` is one of the three forms of D35 over the list
+/// parameter `t`.
+fn copy_run_in(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	params: ref collections::BTreeSet[String],
+	lists: ref collections::BTreeSet[String],
+) -> String? sync {
+	let count = body.stmts.len() as i64
+	if count == 1 {
+		let back = copy_run_handed_back(body.stmts[0].node) ?? return null
+		return copy_run_a_clone(words, back, params, lists)
+	}
+	if count != 3 && count != 4 {
+		return null
+	}
+	let out = copy_run_empty_list(words, body.stmts[0].node)
+	if out == "" || params.contains(out) {
+		return null
+	}
+	let back = copy_run_handed_back(body.stmts[count - 1].node) ?? return null
+	if copy_run_variable(words, back) != out {
+		return null
+	}
+	if count == 3 {
+		match body.stmts[1].node {
+			Stmt::For { bindings, iter, body: inner, handler, .. } => {
+				if bindings.len() != 1 || handler != null || inner.stmts.len() != 1 {
+					return null
+				}
+				let i = words.resolve(bindings[0]).clone()
+				match iter {
+					Expr::Range { start, end, inclusive, .. } => {
+						let t = copy_run_push(words, inner.stmts[0].node, out, i)
+						if !lists.contains(t) || params.contains(i) {
+							return null
+						}
+						let a = copy_run_bound(words, start, params, t) ?? return null
+						let b = copy_run_bound(words, end, params, t) ?? return null
+						return copy_run_said(t, a, b, inclusive)
+					},
+					else => return null,
+				}
+			},
+			else => return null,
+		}
+	}
+	let i = copy_run_counter(words, body.stmts[1].node)
+	if i == "" || i == out || params.contains(i) {
+		return null
+	}
+	let a = match body.stmts[1].node {
+		Stmt::Let { value, .. } => value,
+		else => return null,
+	}
+	match body.stmts[2].node {
+		Stmt::While { cond, body: inner } => {
+			if inner.stmts.len() != 2 || !copy_run_steps(words, inner.stmts[1].node, i) {
+				return null
+			}
+			let t = copy_run_push(words, inner.stmts[0].node, out, i)
+			if !lists.contains(t) {
+				return null
+			}
+			match cond {
+				Expr::Binary { op, lhs, rhs, .. } => {
+					if copy_run_variable(words, lhs) != i {
+						return null
+					}
+					let inclusive = match op {
+						BinaryOp::Lt => false,
+						BinaryOp::Le => true,
+						else => return null,
+					}
+					let start = copy_run_bound(words, a, params, t) ?? return null
+					let end = copy_run_bound(words, rhs, params, t) ?? return null
+					return copy_run_said(t, start, end, inclusive)
+				},
+				else => return null,
+			}
+		},
+		else => return null,
+	}
+}
+
+fn copy_run_said(t: String, a: String, b: String, inclusive: bool) -> String sync {
+	let kind = if inclusive { "incl" } else { "" }
+	return f"{t},{a},{b},{kind}"
+}
+
+/// What a statement hands back: `return e`, or `e` as the body's tail.
+fn copy_run_handed_back(stmt: ref Stmt) -> Expr? sync {
+	return match stmt {
+		Stmt::Return(value) => value?.clone(),
+		Stmt::Expr(value) => value.clone(),
+		else => null,
+	}
+}
+
+/// `t[A..<B].clone()` over the list parameter `t`.
+fn copy_run_a_clone(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	params: ref collections::BTreeSet[String],
+	lists: ref collections::BTreeSet[String],
+) -> String? sync {
+	match value {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) != "clone" || !args.is_empty() || !config.is_empty() {
+				return null
+			}
+			match receiver {
+				Expr::Index { base, index, .. } => {
+					let t = copy_run_variable(words, base)
+					if !lists.contains(t) {
+						return null
+					}
+					match index {
+						Expr::Range { start, end, inclusive, .. } => {
+							let a = copy_run_bound(words, start, params, t) ?? return null
+							let b = copy_run_bound(words, end, params, t) ?? return null
+							return copy_run_said(t, a, b, inclusive)
+						},
+						else => return null,
+					}
+				},
+				else => return null,
+			}
+		},
+		else => return null,
+	}
+}
+
+/// `let mut out = []` (its type written or not): `out`, else "".
+fn copy_run_empty_list(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> String sync {
+	match stmt {
+		Stmt::Let { names, mutable, value, .. } => {
+			if names.len() != 1 || !mutable {
+				return ""
+			}
+			match value {
+				Expr::ListLit { items, .. } => {
+					if items.is_empty() {
+						return words.resolve(names[0]).clone()
+					}
+					return ""
+				},
+				else => return "",
+			}
+		},
+		else => return "",
+	}
+}
+
+/// `let mut i = …`: `i`, else "".
+fn copy_run_counter(words: ref winnow_grammar::InternerContext, stmt: ref Stmt) -> String sync {
+	return match stmt {
+		Stmt::Let { names, mutable, .. } => if names.len() == 1 && mutable {
+			words.resolve(names[0]).clone()
+		} else {
+			""
+		},
+		else => "",
+	}
+}
+
+/// `i += 1`.
+fn copy_run_steps(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	i: String,
+) -> bool sync {
+	match stmt {
+		Stmt::Assign { target, op, value } => {
+			if copy_run_variable(words, target) != i {
+				return false
+			}
+			let step = op ?? return false
+			match step {
+				BinaryOp::Add => {},
+				else => return false,
+			}
+			return match value {
+				Expr::LitInt { value: one, negative, .. } => one == 1 && !negative,
+				else => false,
+			}
+		},
+		else => return false,
+	}
+}
+
+/// `out.push(t[i])`: `t`, else "".
+fn copy_run_push(
+	words: ref winnow_grammar::InternerContext,
+	stmt: ref Stmt,
+	out: String,
+	i: String,
+) -> String sync {
+	match stmt {
+		Stmt::Expr(value) => {
+			match value {
+				Expr::MethodCall { receiver, method, args, config, .. } => {
+					if words.resolve(method) != "push"
+						|| args.len() != 1
+						|| !config.is_empty()
+						|| copy_run_variable(words, receiver) != out {
+						return ""
+					}
+					match args[0] {
+						Expr::Index { base, index, .. } => {
+							if copy_run_variable(words, index) != i {
+								return ""
+							}
+							return copy_run_variable(words, base)
+						},
+						else => return "",
+					}
+				},
+				else => return "",
+			}
+		},
+		else => return "",
+	}
+}
+
+/// An end of the run: `@p` for a parameter, `#n` for a whole number written
+/// out, `len` for `t.len()`.
+fn copy_run_bound(
+	words: ref winnow_grammar::InternerContext,
+	end: ref Expr,
+	params: ref collections::BTreeSet[String],
+	t: String,
+) -> String? sync {
+	match end {
+		Expr::Variable(name, _) => {
+			let p = words.resolve(name).clone()
+			if params.contains(p) && p != t {
+				return f"@{p}"
+			}
+			return null
+		},
+		Expr::LitInt { value, negative, .. } => {
+			if negative {
+				return null
+			}
+			return f"#{value}"
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) == "len"
+				&& args.is_empty()
+				&& config.is_empty()
+				&& copy_run_variable(words, receiver) == t {
+				return "len"
+			}
+			return null
+		},
+		else => return null,
+	}
+}
+
+/// The name a bare variable reads, else "".
+fn copy_run_variable(words: ref winnow_grammar::InternerContext, expr: ref Expr) -> String sync {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => "",
+	}
+}
+
+/// The function a call names: `f` or `m::f`.
+fn copy_run_function_key(
+	words: ref winnow_grammar::InternerContext,
+	func: ref Expr,
+) -> String sync {
+	match func {
+		Expr::Variable(name, _) => return words.resolve(name).clone(),
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for s in segments {
+				parts.push(words.resolve(s).clone())
+			}
+			return parts.join("::")
+		},
+		else => return "",
+	}
+}
+
+/// **Whether `contract` only lends its parameter `at`, a list**: a
+/// function's, not `mut`, not kept, no source of the result and read one
+/// call at a time.
+fn copy_run_lent_to(contract: ref FnContract, at: i64, given: i64) -> bool sync {
+	let signature = contract.signature ?? return false
+	if signature.takes_a_receiver() || given != signature.params.len() as i64 {
+		return false
+	}
+	if at < 0 || at >= signature.params.len() as i64 {
+		return false
+	}
+	let parameter = signature.params[at].0.clone()
+	if signature.mutable.contains(parameter)
+		|| contract.keeps.contains(parameter)
+		|| contract.borrows.contains(parameter)
+		|| contract.by_value.contains(parameter)
+		|| contract.at_once.contains(parameter)
+		|| contract.held_whole.contains(parameter) {
+		return false
+	}
+	return copy_run_a_list(signature.params[at].1)
+}
+
+/// A copy of a run, by its form: `clone` for `x[a..<b].clone()`, else
+/// `T,A,B,K` for a call of a function whose `copies_run` names a parameter
+/// (`run_views`). "" where `value` is neither.
+fn copy_run_site(world: ref CheckWorld, value: ref Expr) -> String sync {
+	match value {
+		Expr::Call { func, args, config, .. } => {
+			if !config.is_empty() {
+				return ""
+			}
+			let key = copy_run_function_key(world.words, func)
+			let contract = world.own.functions.get(key) ?? return ""
+			if contract.copies_run.len() != 1 {
+				return ""
+			}
+			let signature = contract.signature ?? return ""
+			if signature.takes_a_receiver() || args.len() != signature.params.len() {
+				return ""
+			}
+			let parts: Vec[String] = contract.copies_run[0].split(",").map(fn(p) {
+				p.clone()
+			}).collect()
+			if parts.len() != 4 {
+				return ""
+			}
+			let t = copy_run_param_at(signature, parts[0])
+			if t < 0 || copy_run_variable(world.words, args[t]) == "" {
+				return ""
+			}
+			let a = copy_run_end_at(signature, parts[1])
+			let b = copy_run_end_at(signature, parts[2])
+			if a == "" || b == "" {
+				return ""
+			}
+			return f"{t},{a},{b},{parts[3]}"
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if world.words.resolve(method) != "clone" || !args.is_empty() || !config.is_empty() {
+				return ""
+			}
+			match receiver {
+				Expr::Index { base, index, .. } => {
+					if copy_run_variable(world.words, base) == "" {
+						return ""
+					}
+					return match index {
+						Expr::Range { .. } => "clone",
+						else => "",
+					}
+				},
+				else => return "",
+			}
+		},
+		else => return "",
+	}
+}
+
+fn copy_run_param_at(signature: ref Signature, name: String) -> i64 sync {
+	let mut at = 0
+	for (named, _) in signature.params {
+		if named == name {
+			return at
+		}
+		at += 1
+	}
+	return -1
+}
+
+/// An end of `copies_run` as the call's: `a3`, `n5`, `len`; "" else.
+fn copy_run_end_at(signature: ref Signature, end: String) -> String sync {
+	if end == "len" {
+		return "len"
+	}
+	if end.starts_with("#") {
+		return f"n{end.strip_prefix("#") ?? ""}"
+	}
+	if end.starts_with("@") {
+		let at = copy_run_param_at(signature, end.strip_prefix("@") ?? "")
+		if at < 0 {
+			return ""
+		}
+		return f"a{at}"
+	}
+	return ""
+}
+
+/// The list a copy of a run copies from: the variable it names.
+fn copy_run_original(world: ref CheckWorld, value: ref Expr, site: String) -> String sync {
+	if site == "clone" {
+		match value {
+			Expr::MethodCall { receiver, .. } => {
+				match receiver {
+					Expr::Index { base, .. } => return copy_run_variable(world.words, base),
+					else => return "",
+				}
+			},
+			else => return "",
+		}
+	}
+	match value {
+		Expr::Call { args, .. } => {
+			let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
+			let t = text::parse_i64(parts[0]) ?? return ""
+			if t < 0 || t >= args.len() as i64 {
+				return ""
+			}
+			return copy_run_variable(world.words, args[t])
+		},
+		else => return "",
+	}
+}
+
+/// **How often `expr` names `x`**, counted where the walk knows the form; a
+/// form it does not walk counts 1000 where it names `x` at all.
+fn copy_run_mentions(world: ref CheckWorld, expr: ref Expr, x: String) -> i64 sync {
+	match expr {
+		Expr::Variable(name, _) => return if world.words.resolve(name) == x { 1 } else { 0 },
+		Expr::Call { func, args, config, .. } => {
+			let mut n = copy_run_mentions(world, func, x)
+			for arg in args {
+				n += copy_run_mentions(world, arg, x)
+			}
+			if !config.is_empty() {
+				n += copy_run_unwalked(world, expr, x)
+			}
+			return n
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			let mut n = copy_run_mentions(world, receiver, x)
+			for arg in args {
+				n += copy_run_mentions(world, arg, x)
+			}
+			if !config.is_empty() {
+				n += copy_run_unwalked(world, expr, x)
+			}
+			return n
+		},
+		Expr::Binary { lhs, rhs, .. } => return copy_run_mentions(world, lhs, x)
+			+ copy_run_mentions(world, rhs, x),
+		Expr::Unary { expr: inner, .. } => return copy_run_mentions(world, inner, x),
+		Expr::Cast { expr: inner, .. } => return copy_run_mentions(world, inner, x),
+		Expr::Field { base, .. } => return copy_run_mentions(world, base, x),
+		Expr::Index { base, index, .. } => return copy_run_mentions(world, base, x)
+			+ copy_run_mentions(world, index, x),
+		Expr::Range { start, end, .. } => return copy_run_mentions(world, start, x)
+			+ copy_run_mentions(world, end, x),
+		Expr::LitInt { .. } | Expr::LitStr { .. } | Expr::LitBool(_, _) | Expr::LitFloat(_, _) | Expr::LitChar(_, _) | Expr::LitNull(_) => return 0,
+		else => return copy_run_unwalked(world, expr, x),
+	}
+}
+
+fn copy_run_unwalked(world: ref CheckWorld, expr: ref Expr, x: String) -> i64 sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, world.words, named)
+	return if named.contains(x) { 1000 } else { 0 }
+}
+
+/// Whether a statement names `x`, its blocks included.
+fn copy_run_names(world: ref CheckWorld, stmt: ref Stmt, x: String) -> bool sync {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in_statement(stmt, world.words, named)
+	return named.contains(x)
+}
+
+/// **Whether every read of `c` in `expr` only reads it** (D35): handed to a
+/// parameter the callee lends, `c.len()`, `c.is_empty()`, and, where
+/// `elements` is set, `c[i]`. Any other mention of `c` is no.
+fn copy_run_only_read(
+	world: ref CheckWorld,
+	expr: ref Expr,
+	c: String,
+	elements: bool,
+) -> bool sync {
+	match expr {
+		Expr::Variable(name, _) => return world.words.resolve(name) != c,
+		Expr::Call { func, args, config, .. } => {
+			if !config.is_empty() || !copy_run_only_read(world, func, c, elements) {
+				return copy_run_unwalked(world, expr, c) == 0
+			}
+			let key = copy_run_function_key(world.words, func)
+			let mut at = 0
+			for arg in args {
+				if copy_run_variable(world.words, arg) == c {
+					let contract = world.own.functions.get(key) ?? return false
+					if !copy_run_lent_to(contract, at, args.len() as i64) {
+						return false
+					}
+				} else if !copy_run_only_read(world, arg, c, elements) {
+					return false
+				}
+				at += 1
+			}
+			return true
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if !config.is_empty() {
+				return copy_run_unwalked(world, expr, c) == 0
+			}
+			if copy_run_variable(world.words, receiver) == c {
+				let m = world.words.resolve(method)
+				if !args.is_empty() || (m != "len" && m != "is_empty") {
+					return false
+				}
+				return true
+			}
+			if !copy_run_only_read(world, receiver, c, elements) {
+				return false
+			}
+			for arg in args {
+				if !copy_run_only_read(world, arg, c, elements) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::Index { base, index, .. } => {
+			if copy_run_variable(world.words, base) == c {
+				return elements && copy_run_only_read(world, index, c, elements)
+			}
+			return copy_run_only_read(world, base, c, elements)
+				&& copy_run_only_read(world, index, c, elements)
+		},
+		Expr::Binary { lhs, rhs, .. } => return copy_run_only_read(world, lhs, c, elements)
+			&& copy_run_only_read(world, rhs, c, elements),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			if !copy_run_only_read(world, cond, c, elements)
+				|| !copy_run_block_only_reads(world, then_branch, c, elements) {
+				return false
+			}
+			return copy_run_block_only_reads(world, else_branch ?? return true, c, elements)
+		},
+		Expr::Unary { expr: inner, .. } => return copy_run_only_read(world, inner, c, elements),
+		Expr::Cast { expr: inner, .. } => return copy_run_only_read(world, inner, c, elements),
+		Expr::Field { base, .. } => {
+			if copy_run_variable(world.words, base) == c {
+				return false
+			}
+			return copy_run_only_read(world, base, c, elements)
+		},
+		else => return copy_run_unwalked(world, expr, c) == 0,
+	}
+}
+
+/// Whether a statement only reads `c` (`copy_run_only_read`), its blocks
+/// included.
+fn copy_run_stmt_only_reads(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	c: String,
+	elements: bool,
+) -> bool sync {
+	match stmt {
+		Stmt::Let { names, value, .. } => {
+			for name in names {
+				if world.words.resolve(name) == c {
+					return false
+				}
+			}
+			return copy_run_only_read(world, value, c, elements)
+		},
+		Stmt::Expr(value) => return copy_run_only_read(world, value, c, elements),
+		Stmt::Assign { target, value, .. } => return copy_run_mentions(world, target, c) == 0
+			&& copy_run_only_read(world, value, c, elements),
+		Stmt::While { cond, body } => return copy_run_only_read(world, cond, c, elements)
+			&& copy_run_block_only_reads(world, body, c, elements),
+		// A `for` over the copy itself may take its elements (D34): no.
+		Stmt::For { bindings, iter, body, handler, .. } => {
+			if handler != null || copy_run_variable(world.words, iter) == c {
+				return false
+			}
+			for name in bindings {
+				if world.words.resolve(name) == c {
+					return false
+				}
+			}
+			return copy_run_only_read(world, iter, c, elements)
+				&& copy_run_block_only_reads(world, body, c, elements)
+		},
+		else => return !copy_run_names(world, stmt, c),
+	}
+}
+
+fn copy_run_block_only_reads(
+	world: ref CheckWorld,
+	block: ref Block,
+	c: String,
+	elements: bool,
+) -> bool sync {
+	for inner in block.stmts {
+		match inner.node {
+			Stmt::Let { names, .. } => {
+				for name in names {
+					if world.words.resolve(name) == c {
+						return false
+					}
+				}
+			},
+			else => {},
+		}
+		if !copy_run_stmt_only_reads(world, inner.node, c, elements) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether a list of this element type hands out its elements as numbers.
+fn copy_run_number_elements(ty: ref Ty) -> bool sync {
+	match ty {
+		Ty::Named { args, .. } => {
+			if args.len() != 1 {
+				return false
+			}
+			return match args[0] {
+				Ty::Named { name, args: inner, .. } => inner.is_empty()
+					&& [
+						"u8",
+						"u16",
+						"u32",
+						"u64",
+						"i8",
+						"i16",
+						"i32",
+						"i64",
+						"f32",
+						"f64",
+						"bool",
+					].contains(name),
+				else => false,
+			}
+		},
+		else => return false,
+	}
+}
+
+impl CheckState {
+	/// **Each copy of a run in `block` no program could tell from its
+	/// original** (D35), asked as the block's walk ends: warned (`NK2310`)
+	/// and recorded in `run_views`.
+	fn copies_of_a_run(ref mut self, world: ref CheckWorld, block: ref Block) sync {
+		if self.reading_only {
+			return
+		}
+		let mut at = 0
+		for stmt in block.stmts {
+			self.copies_of_a_run_bound(world, block, at)
+			self.copies_of_a_run_handed(world, stmt.node, stmt.span)
+			at += 1
+		}
+	}
+
+	// `let c = <copy>`, then only reads of `c` and no mention of the original
+	// up to the last of them.
+	fn copies_of_a_run_bound(ref mut self, world: ref CheckWorld, block: ref Block, at: i64) sync {
+		let stmt = block.stmts[at]
+		let (c, value) = match stmt.node {
+			Stmt::Let { names, mutable, mut_names, ty, value, .. } => {
+				if names.len() != 1 || mutable || !mut_names.is_empty() || ty != null {
+					return
+				}
+				(world.words.resolve(names[0]).clone(), value.clone())
+			},
+			else => return,
+		}
+		let site = copy_run_site(world, value)
+		if site == "" {
+			return
+		}
+		let x = copy_run_original(world, value, site)
+		if x == "" || x == c {
+			return
+		}
+		let mut elements = false
+		if site != "clone" {
+			match value {
+				Expr::Call { func, .. } => {
+					let contract = world.own.functions.get(copy_run_function_key(world.words, func))
+						?? return
+					let signature = contract.signature ?? return
+					let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
+					let t = text::parse_i64(parts[0]) ?? return
+					elements = copy_run_number_elements(signature.params[t].1)
+				},
+				else => return,
+			}
+		}
+		let count = block.stmts.len() as i64
+		let mut last = -1
+		let mut later = at + 1
+		while later < count {
+			if copy_run_names(world, block.stmts[later].node, c) {
+				last = later
+			}
+			later += 1
+		}
+		if last < 0 {
+			return
+		}
+		later = at + 1
+		while later <= last {
+			let node = block.stmts[later].node
+			if copy_run_names(world, node, x)
+				|| !copy_run_stmt_only_reads(world, node, c, elements) {
+				return
+			}
+			later += 1
+		}
+		self.a_copy_of_a_run(world, value, site, x, stmt.span)
+	}
+
+	// A copy handed straight to a lent parameter, in a statement that names
+	// the original once.
+	fn copies_of_a_run_handed(
+		ref mut self,
+		world: ref CheckWorld,
+		stmt: ref Stmt,
+		span: ref Span,
+	) sync {
+		match stmt {
+			Stmt::Let { value, .. } => self.copies_of_a_run_in(world, stmt, value, span),
+			Stmt::Expr(value) => self.copies_of_a_run_in(world, stmt, value, span),
+			Stmt::Assign { value, .. } => self.copies_of_a_run_in(world, stmt, value, span),
+			Stmt::Return(value) => self.copies_of_a_run_in(world, stmt, value ?? return, span),
+			else => {},
+		}
+	}
+
+	fn copies_of_a_run_in(
+		ref mut self,
+		world: ref CheckWorld,
+		stmt: ref Stmt,
+		expr: ref Expr,
+		span: ref Span,
+	) sync {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				self.copies_of_a_run_in(world, stmt, func, span)
+				let key = copy_run_function_key(world.words, func)
+				let mut at = 0
+				for arg in args {
+					self.copies_of_a_run_in(world, stmt, arg, span)
+					let site = copy_run_site(world, arg)
+					if site != "" && site != "clone" {
+						let contract = world.own.functions.get(key)
+						if contract != null
+							&& copy_run_lent_to(contract ?? return, at, args.len() as i64) {
+							let x = copy_run_original(world, arg, site)
+							if x != ""
+								&& self.copies_of_a_run_named_once(world, stmt, arg, site, x) {
+								self.a_copy_of_a_run(world, arg, site, x, span)
+							}
+						}
+					}
+					at += 1
+				}
+			},
+			Expr::MethodCall { receiver, args, .. } => {
+				self.copies_of_a_run_in(world, stmt, receiver, span)
+				for arg in args {
+					self.copies_of_a_run_in(world, stmt, arg, span)
+				}
+			},
+			Expr::Binary { lhs, rhs, .. } => {
+				self.copies_of_a_run_in(world, stmt, lhs, span)
+				self.copies_of_a_run_in(world, stmt, rhs, span)
+			},
+			Expr::Unary { expr: inner, .. } => self.copies_of_a_run_in(world, stmt, inner, span),
+			Expr::Cast { expr: inner, .. } => self.copies_of_a_run_in(world, stmt, inner, span),
+			Expr::Field { base, .. } => self.copies_of_a_run_in(world, stmt, base, span),
+			else => {},
+		}
+	}
+
+	// The statement names `x` only in the copy, whose other arguments only
+	// read it (`x.len()`).
+	fn copies_of_a_run_named_once(
+		ref self,
+		world: ref CheckWorld,
+		stmt: ref Stmt,
+		copy: ref Expr,
+		site: String,
+		x: String,
+	) -> bool sync {
+		let n = match stmt {
+			Stmt::Let { names, value, .. } => {
+				for name in names {
+					if world.words.resolve(name) == x {
+						return false
+					}
+				}
+				copy_run_mentions(world, value, x)
+			},
+			Stmt::Expr(value) => copy_run_mentions(world, value, x),
+			Stmt::Assign { target, value, .. } => copy_run_mentions(world, target, x)
+				+ copy_run_mentions(world, value, x),
+			Stmt::Return(value) => copy_run_mentions(world, value ?? return false, x),
+			else => return false,
+		}
+		if n != copy_run_mentions(world, copy, x) {
+			return false
+		}
+		let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
+		let t = text::parse_i64(parts[0]) ?? return false
+		match copy {
+			Expr::Call { args, .. } => {
+				let mut at = 0
+				for arg in args {
+					if at != t && !copy_run_only_read(world, arg, x, false) {
+						return false
+					}
+					at += 1
+				}
+				return true
+			},
+			else => return false,
+		}
+	}
+
+	// `NK2310`, said once per site, and the site recorded for the emitter.
+	fn a_copy_of_a_run(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		site: String,
+		x: String,
+		span: ref Span,
+	) sync {
+		let at = check_span_at(world, value, span)
+		self.facts.run_views.insert(id_of(value) as i64, site.clone())
+		// A part's `.clone()` only read is `NK1350`'s already, whose help
+		// deletes the `.clone()`: one warning is enough.
+		if site == "clone" {
+			return
+		}
+		for said in self.findings {
+			if said.code == "NK2310" && said.span.start == at.start {
+				return
+			}
+		}
+		let shown = copy_run_view_written(world, value, site, x)
+		let mut warned = check_refusal(
+			"NK2310",
+			at,
+			f"This copies a run of `{x}` that no program could tell from `{x}` itself: the compiler leaves the copy out and reads `{x}` in place.",
+			[
+				f"Neither the copy nor `{x}` changes while both live, and the copy does not outlive `{x}` (ADR-views-v5 D35).",
+			],
+			f"Write the view, `{shown}`, which copies nothing; a parameter that takes it is declared `Array[T]`, which takes a part or a whole list alike, where a `Vec[T]` would refuse it.",
+		)
+		warned.severity = CheckSeverity::Warning
+		self.findings.push(warned)
+	}
+}
+
+/// The view a copy stands for, as the help writes it: `x[a..<b]`.
+fn copy_run_view_written(
+	world: ref CheckWorld,
+	value: ref Expr,
+	site: String,
+	x: String,
+) -> String sync {
+	match value {
+		Expr::MethodCall { receiver, .. } => return check_walked_written(receiver, world.words),
+		Expr::Call { args, .. } => {
+			let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
+			let a = copy_run_end_written(world, args, parts[1], x)
+			let b = copy_run_end_written(world, args, parts[2], x)
+			let range = if parts[3] == "incl" { ".." } else { "..<" }
+			return f"{x}[{a}{range}{b}]"
+		},
+		else => return x.clone(),
+	}
+}
+
+fn copy_run_end_written(
+	world: ref CheckWorld,
+	args: ref Vec[Expr],
+	end: String,
+	x: String,
+) -> String sync {
+	if end == "len" {
+		return f"{x}.len()"
+	}
+	if end.starts_with("n") {
+		return (end.strip_prefix("n") ?? "").clone()
+	}
+	let at = text::parse_i64(end.strip_prefix("a") ?? "") ?? return "…"
+	if at < 0 || at >= args.len() as i64 {
+		return "…"
+	}
+	return check_walked_written(args[at], world.words)
+}
+
+impl EmitState {
+	/// **A copy of a run the checker left out** (D35, `run_views`): a view of
+	/// the run, `x[a..<b]`, empty where the run ends before it starts, as the
+	/// loop that copied it would be.
+	fn emit_run_view[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		site: String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match node {
+			Expr::MethodCall { receiver, .. } => {
+				self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			},
+			Expr::Call { args, .. } => {
+				let parts: Vec[String] = site.split(",").map(fn(p) { p.clone() }).collect()
+				let t = text::parse_i64(parts[0]) ?? 0
+				out.push("{ let __nikaia_run_a: i64 = ")
+				self.emit_run_end(world, walk, out, host, args, t, parts[1], depth, flow, scope)
+				out.push("; let __nikaia_run_b: i64 = ")
+				self.emit_run_end(world, walk, out, host, args, t, parts[2], depth, flow, scope)
+				if parts[3] == "incl" {
+					out.push("; let __nikaia_run_b = __nikaia_run_b.saturating_add(1)")
+				}
+				out.push("; let __nikaia_run: &[_] = if __nikaia_run_a < __nikaia_run_b { &(")
+				self.emit_expr(world, walk, out, host, args[t], depth, flow, scope)
+				out.push(")[__nikaia_run_a as usize..__nikaia_run_b as usize] } else { &[] }; __nikaia_run }")
+			},
+			else => {},
+		}
+	}
+
+	fn emit_run_end[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		args: ref Vec[Expr],
+		t: i64,
+		end: String,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if end == "len" {
+			out.push("(")
+			self.emit_expr(world, walk, out, host, args[t], depth, flow, scope)
+			out.push(".len() as i64)")
+			return
+		}
+		if end.starts_with("n") {
+			out.push((end.strip_prefix("n") ?? "0").clone())
+			return
+		}
+		let at = text::parse_i64(end.strip_prefix("a") ?? "") ?? 0
+		out.push("(")
+		self.emit_expr(world, walk, out, host, args[at], depth, flow, scope)
+		out.push(")")
+	}
+}

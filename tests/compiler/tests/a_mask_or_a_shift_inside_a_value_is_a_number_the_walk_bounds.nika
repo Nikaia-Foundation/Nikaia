@@ -1,0 +1,46 @@
+// The bounds walk reads `x & c` as a number of its own in `0..=c` and an
+// unsigned `x >> k` as one below `2^(w - k)` (#3105): a cursor stepped by a
+// mask goes up, and a mask or a shift inside a value indexes inside. An
+// `if` whose other arm is `16`, under a condition the walk cannot decide,
+// stays checked.
+
+fn walk(codes: Vec[u64], out: Vec[u8]) -> i64 {
+    let mut w = 0
+    let mut sum = 0
+    for p in codes {
+        w += ((p & 2047) + 1) as i64
+        if w < out.len() {
+            sum += out[w] as i64
+        }
+    }
+    return sum
+}
+
+fn top(p: u64, xs: Vec[u8]) -> u8 {
+    if xs.len() < 16 {
+        return 0
+    }
+    let i = ((p >> 60) + 0) as i64
+    return xs[i]
+}
+
+fn low(p: u64, xs: Vec[u8]) -> u8 {
+    if xs.len() < 8 {
+        return 0
+    }
+    let i = ((p & 7) * 1) as i64
+    return xs[i]
+}
+
+fn joined(h: i64, a: Array[i64, 16]) -> i64 {
+    let i = if h > 3 { h & 7 } else { 15 }
+    let j = if h > 3 { h & 7 } else { 16 }
+    return a[i] + a[j]
+}
+
+fn main() throws {
+    let codes: Vec[u64] = [3, 5, 1]
+    let out: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    let a: Array[i64, 16] = [0; 16]
+    println(f"{walk(codes, out)} {top(77, out)} {low(77, out)} {joined(77, a)}")
+}

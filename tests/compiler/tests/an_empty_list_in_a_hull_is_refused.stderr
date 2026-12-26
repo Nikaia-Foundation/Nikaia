@@ -1,0 +1,41 @@
+error[NK1153]: `a` holds an empty list, and nothing says what it holds.
+  --> tests/an_empty_list_in_a_hull_is_refused.nika:4:5
+   |
+ 4 |     let a = Shared(Vec())
+   |     ^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An empty list gets its element type from how it's used, and it isn't used here.
+   = help: Write the type, `let a: Shared[Vec[i64]] = Shared([])`, or give the list a first element.
+error[NK1153]: `b` holds an empty list, and nothing says what it holds.
+  --> tests/an_empty_list_in_a_hull_is_refused.nika:9:5
+   |
+ 9 |     let b = Shared([])
+   |     ^^^^^^^^^^^^^^^^^^
+   |
+   = note: An empty list gets its element type from how it's used, and it isn't used here.
+   = help: Write the type, `let b: Shared[Vec[i64]] = Shared([])`, or give the list a first element.
+error[NK1153]: `_c` holds an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_in_a_hull_is_refused.nika:14:5
+    |
+ 14 |     let _c = Locked(Vec())
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let _c: Locked[Vec[i64]] = Locked([])`, or give the list a first element.
+error[NK1153]: `_d` holds an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_in_a_hull_is_refused.nika:18:5
+    |
+ 18 |     let _d = SharedMut([])
+    |     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type, `let _d: SharedMut[Vec[i64]] = SharedMut([])`, or give the list a first element.
+error[NK1153]: `e.0` holds an empty list, and nothing says what it holds.
+   --> tests/an_empty_list_in_a_hull_is_refused.nika:22:5
+    |
+ 22 |     let e = (Shared([]), 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An empty list gets its element type from how it's used, and it isn't used here.
+    = help: Write the type of `e` on its `let`, with `Shared[Vec[i64]]` (or the element type you mean) for `e.0`, or give the list a first element.
+5 type errors

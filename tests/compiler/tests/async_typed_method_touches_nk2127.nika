@@ -1,0 +1,18 @@
+// A method called beside a task is looked up by its receiver's type where
+// that is a `std` type (#3219): `Vec::len` touches nothing, so a statement
+// that prints `names.len()` draws no NK2127, though `cli::Args::len` touches
+// the arguments; printing `args.len()` still does (ADR-async-v7 D46).
+use std::cli
+
+fn count() -> i64 {
+	return 3
+}
+
+fn main() throws {
+	let names: Vec[String] = ["a", "b"]
+	let args = cli::args()
+	let seen = async count()
+	println(f"{names.len()}")
+	println(f"{args.len() >= 1}")
+	println(f"{seen}")
+}

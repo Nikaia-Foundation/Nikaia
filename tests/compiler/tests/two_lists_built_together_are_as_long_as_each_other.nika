@@ -1,0 +1,140 @@
+// A rule that two lists of a struct are as long as each other is proved where
+// a loop fills both under an `if`, where both are copied, and where one is
+// copied and the other mapped (#4693). The loop's step is another on each
+// path; every linear equality the steps keep is a candidate of the invariant,
+// so "twice as long" and "the two parts together" are proved as well.
+struct Row {
+	cols: Vec[u32],
+	ks: Vec[i64],
+	assert(cols.len() == ks.len()),
+}
+
+fn plain(row: ref Row) -> i64 {
+	let mut s = 0
+	for i in 0..<row.cols.len() {
+		s = s ^ row.ks[i]
+	}
+	return s
+}
+
+fn built(xs: ref Vec[i64]) -> Row {
+	let mut cols: Vec[u32] = []
+	let mut ks: Vec[i64] = []
+	for x in xs {
+		if x != 0 {
+			cols.push(1)
+			ks.push(x)
+		}
+	}
+	return Row { cols: cols, ks: ks }
+}
+
+fn cloned(row: ref Row) -> Row {
+	return Row { cols: row.cols.clone(), ks: row.ks.clone() }
+}
+
+fn mapped(row: ref Row) -> Row {
+	let mut ks: Vec[i64] = []
+	for k in row.ks {
+		ks.push(k ^ 1)
+	}
+	return Row { cols: row.cols.clone(), ks: ks }
+}
+
+fn merged(a: ref Row, b: ref Row) -> Row {
+	let mut cols: Vec[u32] = []
+	let mut ks: Vec[i64] = []
+	let mut i = 0
+	let mut j = 0
+	while i < a.cols.len() || j < b.cols.len() {
+		if j >= b.cols.len() || (i < a.cols.len() && a.cols[i] < b.cols[j]) {
+			cols.push(a.cols[i])
+			ks.push(a.ks[i])
+			i += 1
+		} else {
+			cols.push(b.cols[j])
+			ks.push(b.ks[j])
+			j += 1
+		}
+	}
+	return Row { cols: cols, ks: ks }
+}
+
+fn w1(xs: ref Vec[i64]) {
+	let mut a = 0
+	let mut b = 0
+	let mut i = 0
+	while i < xs.len() {
+		if xs[i] != 0 {
+			a += 1
+			b += 1
+		}
+		i += 1
+	}
+	assert(a == b)
+}
+
+fn w2(xs: ref Vec[i64], k: i64) {
+	let mut a = 0
+	let mut b = 0
+	for i in 0..<k {
+		if i % 2 == 0 {
+			a += 1
+			b += 1
+		}
+	}
+	assert(a == b)
+}
+
+fn w3(xs: ref Vec[i64], k: i64) {
+	let mut a = 0
+	let mut b = 0
+	let mut i = 0
+	while i < k {
+		if i == 5 {
+			a += 1
+			b += 1
+		} else {
+			a += 2
+			b += 2
+		}
+		i += 1
+	}
+	assert(a == b)
+}
+
+fn twice(xs: ref Vec[i64]) {
+	let mut a: Vec[i64] = []
+	let mut b: Vec[i64] = []
+	for x in xs {
+		if x > 0 {
+			a.push(x)
+			b.push(x)
+			b.push(x)
+		}
+	}
+	assert(b.len() == 2 * a.len())
+}
+
+fn parted(xs: ref Vec[i64]) {
+	let mut low: Vec[i64] = []
+	let mut high: Vec[i64] = []
+	for x in xs {
+		if x < 10 {
+			low.push(x)
+		} else {
+			high.push(x)
+		}
+	}
+	assert(low.len() + high.len() == xs.len())
+}
+
+fn main() throws {
+	let r = merged(cloned(built([1, 0, 2])), mapped(built([3])))
+	println(f"{r.cols.len()} {r.ks.len()} {plain(r)}")
+	w1([1, 0])
+	w2([1], 3)
+	w3([1], 7)
+	twice([1, -1])
+	parted([1, 20])
+}

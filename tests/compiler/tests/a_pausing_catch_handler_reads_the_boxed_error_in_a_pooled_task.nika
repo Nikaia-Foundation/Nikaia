@@ -1,0 +1,38 @@
+// **A pausing catch handler that reads the boxed error builds in a pooled
+// task** (#1725, ADR-net-serve-v1 D13): `error.message()` borrows the box before the
+// pause, and the task still goes to the pool: there is one build, every
+// task `Send` (ADR-threads-v3 D1).
+use std::time
+
+struct A {}
+impl Error for A { fn message(ref self) -> String { return "a" } }
+struct B {}
+impl Error for B { fn message(ref self) -> String { return "b" } }
+
+fn run(n: i64) -> i64 throws {
+	if n == 1 {
+		throw A {}
+	}
+	if n == 2 {
+		throw B {}
+	}
+	return n
+}
+
+fn w(n: i64) -> String throws {
+	let v = run(n) catch {
+		let m = error.message()
+		time::sleep(1.millis())
+		return m
+	}
+	return f"ok {v}"
+}
+
+fn main() throws {
+	let t1 = async(detached) fn { w(1) }
+	let t2 = async(detached) fn { w(2) }
+	let t3 = async(detached) fn { w(3) }
+	println(t1.join())
+	println(t2.join())
+	println(t3.join())
+}

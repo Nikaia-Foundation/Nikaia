@@ -1,0 +1,45 @@
+// An arm that `return`s a field that moves takes the part it bound (#4600)
+// ADR-views-v5 D1: `i => return i.value` hands the text out of the part, as
+// an arm that ends in `i.value` does.
+struct Inner { value: String, n: i64 }
+struct Outer { value: i64, inner: Inner? }
+
+fn made(n: i64) -> Outer {
+	let mut text = String()
+	text.push_str(f"made {n}")
+	return Outer { value: n, inner: Inner { value: text, n: n } }
+}
+
+fn in_a_block(o: Outer) -> String {
+	match o.inner { null => return "none", i => { return i.value } }
+}
+
+fn as_the_arm(o: Outer) -> String {
+	match o.inner { null => return "none", i => return i.value }
+}
+
+fn in_a_branch(o: Outer) -> String {
+	match o.inner {
+		null => {},
+		i => {
+			if i.n > 1 {
+				return i.value
+			}
+		},
+	}
+	return "small"
+}
+
+fn number(o: Outer) -> i64 {
+	match o.inner { null => return 0, i => { return i.n } }
+}
+
+fn main() throws {
+	println(in_a_block(made(1)))
+	println(as_the_arm(made(2)))
+	println(in_a_branch(made(1)))
+	println(in_a_branch(made(3)))
+	let o = made(4)
+	println(number(o))
+	println(number(o))
+}

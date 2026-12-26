@@ -1,0 +1,64 @@
+// **A lambda's body is the group of its bare `async e`** (ADR-async-v7 D9,
+// D20, #3052): with no `async { … }` around it, the body runs as one would,
+// waits for its tasks at its end, and so pauses, over `iter()` as over
+// `par_iter()`; so does a branch of a function. The emitter said *can't
+// translate `async e` yet where its group is a block inside the function*.
+use std::time
+
+fn sum_to(n: i64) -> i64 {
+	let mut s = 0
+	let mut i = 0
+	while i < n {
+		s += i
+		i += 1
+	}
+	return s
+}
+
+fn in_turn() -> i64 throws {
+	let xs = [1, 2, 3]
+	let ys: Vec[i64] = xs.iter().map(fn(x) { let a = async sum_to(x); let b = async sum_to(x + 1); a + b }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn in_par() -> i64 throws {
+	let xs = [1, 2, 3]
+	let ys: Vec[i64] = xs.par_iter().map(fn(x) { let a = async sum_to(x); let b = sum_to(x + 1); a + b }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn in_a_branch(c: bool) -> i64 throws {
+	let mut t = 0
+	if c {
+		let a = async sum_to(4)
+		let b = sum_to(5)
+		t = a + b
+	}
+	return t
+}
+
+fn in_a_pausing_function() -> i64 throws {
+	time::sleep(0.millis())
+	let xs = [1, 2, 3]
+	let ys: Vec[i64] = xs.iter().map(fn(x) { let a = async sum_to(x); let b = sum_to(x + 1); a + b }).collect()
+	let mut t = 0
+	for y in ys {
+		t += y
+	}
+	return t
+}
+
+fn main() throws {
+	println(f"in turn {in_turn()}")
+	println(f"in par {in_par()}")
+	println(f"in a branch {in_a_branch(true)}")
+	println(f"in a pausing function {in_a_pausing_function()}")
+}

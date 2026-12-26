@@ -1,0 +1,10 @@
+// A store changes its buffer, so the buffer must be one that may change
+// (ADR-377 D14).
+use std::simd
+
+fn main() throws {
+	let b: Vec[u8] = [0; 32]
+	let v: simd::Fixed[u8, 16] = simd::splat(7 as u8)
+	simd::store(b, 8, v)
+	println(f"{b[8]}")
+}

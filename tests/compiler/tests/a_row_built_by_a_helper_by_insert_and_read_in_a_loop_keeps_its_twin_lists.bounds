@@ -1,0 +1,29 @@
+bounds in tests/a_row_built_by_a_helper_by_insert_and_read_in_a_loop_keeps_its_twin_lists.nika: 12 indexes, 12 proved; 13 operations, 9 proved
+    19  x.cols[i]             proved
+    22  i += 1                proved
+    32  x.ks[at]              proved
+    38  g + k                 checked: a counter the loop on line 37 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    45  out.push(k * 2)       proved
+    45  k * 2                 checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    55  x.ks[i]               proved
+    57  x.cols[i]             proved
+    60  i += 1                proved
+    70  i += 1                proved
+    72  cols[at - 1]          proved
+    72  at - 1                proved
+    72  10 - i                proved
+    73  at -= 1               proved
+    75  10 - i                proved
+    91  t += row.ks[i].abs()  checked: a counter the loop on line 90 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    91  row.ks[i]             proved
+    92  i += 1                proved
+   102  self.rows[0]          proved
+   106  t += row.ks[i].abs()  checked: a counter the loop on line 105 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+   106  row.ks[i]             proved
+   107  i += 1                proved
+   117  table.rows[0]         proved
+   118  table.rows[1]         proved
+   119  table.rows[1]         proved
+  derived  first_weight: 0 < self.rows.len(), proved at the calls on lines 121
+  derived  original: 0 <= n, proved at the calls on lines 114
+  derived  reduced: cols.len() <= ks.len(), ks.len() <= cols.len(), proved at the calls on lines 62

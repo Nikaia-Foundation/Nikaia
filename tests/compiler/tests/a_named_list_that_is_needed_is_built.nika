@@ -1,0 +1,141 @@
+// **A named list that is needed is built** (ADR-chain-loop-v2 D1, #4770):
+// each case breaks one condition of the rule, and shows by what it prints, or
+// by the memory it asks for, that the list was made where the `let` stands.
+use std::mem
+
+struct TooBig { at: i64 }
+
+impl Error for TooBig {
+	fn message(ref self) -> String { return f"{self.at} is too big" }
+}
+
+fn numbers() -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 0..<4 { xs.push(i) }
+	return xs
+}
+
+fn walked_twice() throws {
+	let xs = numbers()
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let mut sum = 0
+	for y in ys { sum += y }
+	for y in ys { sum += y * 100 }
+	let after = mem::allocations()
+	println(f"walked twice: {sum}, {after - before}")
+}
+
+fn indexed() throws {
+	let xs = numbers()
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let mut sum = 0
+	for y in ys { sum += y }
+	let last = ys[3]
+	let after = mem::allocations()
+	println(f"indexed: {sum} {last}, {after - before}")
+}
+
+// Computed in the walk, the elements would be 101, 2, 3, 4 and 51.
+fn source_changed() throws {
+	let mut xs = numbers()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	xs[0] = 100
+	xs.push(50)
+	let mut sum = 0
+	for y in ys { sum += y }
+	println(f"source changed: {sum}")
+}
+
+fn captured_changed() throws {
+	let xs = numbers()
+	let mut k = 1
+	let ys = xs.iter().map(fn(x) { x * k }).collect()
+	k = 1000
+	let mut sum = 0
+	for y in ys { sum += y }
+	println(f"captured changed: {sum} {k}")
+}
+
+// `v` reads what `xs` holds.
+fn view_changed() throws {
+	let mut xs = numbers()
+	let v = xs[0..<2]
+	let ys = v.iter().map(fn(x) { x + 1 }).collect()
+	xs[0] = 100
+	let mut sum = 0
+	for y in ys { sum += y }
+	println(f"view changed: {sum}")
+}
+
+fn changed_in_the_walk() throws {
+	let mut xs = numbers()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	for y in ys { xs.push(y) }
+	println(f"changed in the walk: {xs.len()} {xs[7]}")
+}
+
+// Both lines of the lambda come before `between`.
+fn lambda_prints() throws {
+	let xs: Vec[i64] = [1, 2]
+	let ys = xs.iter().map(fn(x) {
+		println(f"made {x}")
+		x + 1
+	}).collect()
+	println("between")
+	for y in ys { println(f"walked {y}") }
+}
+
+fn checked(x: i64) -> i64 throws {
+	if x > 2 { throw TooBig { at: x } }
+	return x
+}
+
+// The failure comes before `not reached`.
+fn lambda_fails() throws {
+	let xs = numbers()
+	let ys = xs.iter().map(fn(x) { checked(x) }).collect()
+	println("not reached")
+	for y in ys { println(y) }
+}
+
+// One list for the three walks.
+fn in_an_outer_loop() throws {
+	let xs = numbers()
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let mut sum = 0
+	for _i in 0..<3 {
+		for y in ys { sum += y }
+	}
+	let after = mem::allocations()
+	println(f"in an outer loop: {sum}, {after - before}")
+}
+
+// A walk that is left is no full one.
+fn left_early() throws {
+	let xs = numbers()
+	let before = mem::allocations()
+	let ys = xs.iter().map(fn(x) { x + 1 }).collect()
+	let mut sum = 0
+	for y in ys {
+		if y > 2 { break }
+		sum += y
+	}
+	let after = mem::allocations()
+	println(f"left early: {sum}, {after - before}")
+}
+
+fn main() throws {
+	walked_twice()
+	indexed()
+	source_changed()
+	captured_changed()
+	view_changed()
+	changed_in_the_walk()
+	lambda_prints()
+	lambda_fails() catch { println(f"failed: {error.message()}") }
+	in_an_outer_loop()
+	left_early()
+}

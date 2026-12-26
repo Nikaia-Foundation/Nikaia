@@ -1,0 +1,37 @@
+// #1237: a `catch` on an `overlap` or an `async(race)` whose tasks fail in
+// two ways, with no sum for the pair, is handed the box, and `error.message()`
+// reads what it displays (Part I 7.1); it drew NK1343 in rustc before.
+struct Boom {}
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return "boom"
+    }
+}
+
+struct Bang {}
+
+impl Error for Bang {
+    fn message(ref self) -> String {
+        return "bang"
+    }
+}
+
+fn one() -> i64 throws {
+    throw Boom {}
+}
+
+fn two() -> i64 throws {
+    throw Bang {}
+}
+
+fn main() throws {
+    let g = async(race) {
+        one()
+        two()
+    } catch {
+        println(f"race caught: {error.message()}")
+        -1
+    }
+    println(f"g {g}")
+}

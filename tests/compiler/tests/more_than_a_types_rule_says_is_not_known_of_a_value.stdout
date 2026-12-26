@@ -1,0 +1,11 @@
+exit 1
+main.nika:12  assert(p.lo < p.hi)  refused, not proved: nothing before it shows it
+main.nika:16  assert(h.n >= 0)  refused, not proved: nothing before it shows it
+main.nika:17  assert(h.span.lo < h.span.hi)  refused, not proved: nothing before it shows it
+main.nika:26  assert(t.lo < t.hi)  refused, not proved: nothing before it shows it
+main.nika:32  assert(h <= 5)  refused, not proved: nothing before it shows it, and a claim about parameters is a precondition only at the top of the function's body
+main.nika:39  assert(s.hi == 9)  refused, not proved: nothing before it shows it
+main.nika:40  assert(s.lo == s.hi)  refused, not proved: nothing before it shows it
+main.nika:15  assert(h.span.lo <= h.span.hi)  proved
+main.nika:25  assert(s.span.lo <= s.span.hi)  proved
+main.nika:26  assert(t.lo <= t.hi)  proved

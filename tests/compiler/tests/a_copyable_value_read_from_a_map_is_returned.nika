@@ -1,0 +1,24 @@
+// A copyable enum read from a map and returned is copied out (#3737).
+use std::collections
+
+enum Start {
+	Consumes(i64),
+	Unknown,
+}
+
+fn lookup(memo: ref collections::HashMap[String, Start], key: String) -> Start {
+	match memo[key] {
+		known => return known
+		null => {}
+	}
+	return Start::Unknown
+}
+
+fn main() throws {
+	let mut memo: collections::HashMap[String, Start] = collections::HashMap()
+	memo.insert("a", Start::Consumes(3))
+	match lookup(memo, "a") {
+		Start::Consumes(n) => println(n)
+		Start::Unknown => println("unknown")
+	}
+}

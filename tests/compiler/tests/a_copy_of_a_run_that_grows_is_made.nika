@@ -1,0 +1,28 @@
+// A copy of a run that grows afterwards is made: the copy is the meaning,
+// and the original stays as it was. No NK2310 (ADR-views-v5 D35, #4059).
+
+fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	let mut i = a
+	while i < b {
+		out.push(t[i])
+		i += 1
+	}
+	return out
+}
+
+fn total(t: Vec[u8]) -> i64 {
+	let mut n = 0
+	for b in t {
+		n += b as i64
+	}
+	return n
+}
+
+fn main() throws {
+	let line: Vec[u8] = [1, 2, 3, 4, 5]
+	let mut out = sub(line, 0, 2)
+	out.push(7)
+	println(total(out))
+	println(total(line))
+}

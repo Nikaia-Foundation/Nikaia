@@ -1,0 +1,35 @@
+// A type with a cleanup named as a call's type argument is its value in a
+// `Cleaned`, as everywhere else (ADR-297 D1): `raw::alloc[Noted]` agrees with
+// `raw::PointerMut[Noted]`, and `none_of[Noted]()` with `Vec[Noted]`.
+use std::raw
+
+struct Noted {
+	name: String,
+}
+
+impl Cleanup for Noted {
+	fn cleanup(ref mut self) {
+		println(f"cleanup {self.name}") catch { }
+	}
+}
+
+fn none_of[T]() -> Vec[T] {
+	return []
+}
+
+fn drop_noted(p: raw::PointerMut[Noted]) {
+	unsafe { p.read() }
+}
+
+fn main() throws {
+	let mut noted = none_of[Noted]()
+	noted.push(Noted { name: "listed" })
+	println(f"{noted.len()}")
+	unsafe {
+		let p = raw::alloc[Noted](1) ?? return
+		p.write(Noted { name: "raw" })
+		drop_noted(p)
+		raw::free(p)
+	}
+	println("freed")
+}

@@ -1,0 +1,11 @@
+// NK1286 at the links of a `process::Command` (ADR-process-command-v1 D2,
+// ADR-243 D7): a literal environment entry no platform accepts is refused
+// where it is written, at `env`, `env_remove`, `envs` and `env_removes`.
+use std::process
+
+fn main() throws {
+	let a = process::command("true", []).env("A=B", "x").env("", "x").env("V", "a\0b").env("OK", "fine").run()
+	let b = process::command("true", []).env_remove("X=Y").env_remove("GONE").run()
+	let c = process::command("true", []).envs([("C=D", "x"), ("OK", "fine")]).env_removes(["", "FINE"]).run()
+	println(f"{a.ok} {b.ok} {c.ok}")
+}

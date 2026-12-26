@@ -1,0 +1,22 @@
+plain run: exit 0
+test result: ok. 1 passed; 0 failed
+known run: exit 0
+program "alone" (tests/known/alone.nika) ... ok
+program "broken" (tests/known/broken.nika) ... FAILED
+program "fixed" (tests/known/fixed.nika) ... ok
+known defects: 3 run, 2 now pass, 1 still fail
+  alone (#8)
+  fixed (#7)
+  broken (#7): standard output differs: line 1 expected `one`, got `two`
+  #8: no known defect left names it, the commit may say `Fixes #8`
+  #7: still named by broken in tests/known/, the commit says `Part of #7`
+tests: alone.nika alone.stdout fixed.nika fixed.stdout plain.nika plain.stdout
+tests/known: broken.nika broken.stdout
+after: exit 0
+test result: ok. 3 passed; 0 failed
+details: exit 0
+failures:
+--- program "broken" (tests/known/broken.nika)
+  broken (#7): standard output differs: line 1 expected `one`, got `two`
+filtered: exit 0
+no known defects: no name in tests/known/ holds any of the `--filter` texts nothing

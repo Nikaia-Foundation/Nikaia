@@ -1,0 +1,567 @@
+// packages/logic/src/logic_normal.nika
+//
+// **A query in normal form, and an answer as text** (ADR-270 D19): what a
+// `nikaia.proofs` entry is keyed by and what it holds. Moved from
+// `nikaia-logic`'s `normal` (ADR-294, #125).
+//
+// The key has to be the same for the same question, wherever it was asked and
+// whatever the program called its values, so the query is rewritten before it
+// is hashed: `>=` and `>` turned round into `<=` and `<`, the facts in a
+// canonical order with duplicates dropped, and the variables renamed `v0`,
+// `v1`, … by first occurrence. **The certificate is about the normal form**
+// (D19): the solver is asked the normal query, and a recorded entry is checked
+// against it (D20), so the order the frontend wrote its facts in is never part
+// of what is trusted.
+//
+// The order of facts is by their shape, the fact written with every variable as
+// `?`. Two facts of one shape keep the order they were asked in, so a query
+// whose only difference from another is the order of two facts of one shape
+// gets a key of its own. That costs one search, never a wrong answer.
+
+use std::collections
+use std::text
+
+/// A query rewritten into normal form, with the way back to its names.
+pub struct LgNormal {
+    pub arena: TermArena,
+    pub facts: Vec[i64],
+    pub goal: i64,
+    /// The program's name of `v{i}`, at `i`.
+    pub names: Vec[String],
+}
+
+/// A fact as it is sorted and kept: where its shape lies in the shapes of all
+/// facts and its variables' nodes in the list of them, and the term.
+struct LgOrdered {
+    shape_at: i64,
+    shape_end: i64,
+    vars_at: i64,
+    vars_end: i64,
+    fact: i64,
+}
+
+/// `query` in normal form.
+pub fn lg_normal_of(arena: ref TermArena, facts: ref Vec[i64], goal: i64) -> LgNormal sync {
+    // Read turned round (`lg_write` and `lg_copy` with `turn`), so that the
+    // shape a fact is sorted by is the shape it is written in; nothing of the
+    // arena is copied but the terms the normal form reaches.
+    // **Every fact's shape is written into one text** (#4256), and compared
+    // as its bytes: a text of its own per fact was an allocation a fact, and
+    // the facts of each question asked. The variables a shape leaves out are
+    // kept beside it: one shape with the same variables is one fact.
+    let mut shapes = String(capacity: 128 * (facts.len() + 1))
+    let mut vars: Vec[i64] = Vec(capacity: 4 * (facts.len() + 1))
+    let mut ordered: Vec[LgOrdered] = Vec(capacity: facts.len())
+    for fact in facts {
+        let shape_at = shapes.bytes.len()
+        let vars_at = vars.len()
+        lg_write(arena, fact, true, true, vars, shapes)
+        let one = LgOrdered { shape_at: shape_at, shape_end: shapes.bytes.len(), vars_at: vars_at, vars_end: vars.len(), fact: fact }
+        // Sorted by shape, stably: after every fact whose shape is not greater.
+        let mut at = ordered.len()
+        while at > 0 && shapes.bytes[one.shape_at..<one.shape_end] < shapes.bytes[ordered[at - 1].shape_at..<ordered[at - 1].shape_end] {
+            at -= 1
+        }
+        let mut seen = false
+        let mut same = at
+        while !seen && same > 0 && shapes.bytes[one.shape_at..<one.shape_end] == shapes.bytes[ordered[same - 1].shape_at..<ordered[same - 1].shape_end] {
+            same -= 1
+            seen = lg_same_vars(arena, vars, one, ordered[same])
+        }
+        if !seen {
+            ordered.insert(at, one)
+        }
+    }
+    let mut normal = LgNormal { arena: TermArena::empty(), facts: [], goal: 0, names: [] }
+    let mut renamed = LgRenamed { by_node: collections::BTreeMap(), named: collections::BTreeMap() }
+    for one in ordered {
+        let copied = lg_copy(normal, arena, one.fact, renamed, true)
+        normal.facts.push(copied)
+    }
+    normal.goal = lg_copy(normal, arena, goal, renamed, true)
+    return normal
+}
+
+/// Whether two facts of one shape read the same variables in the same places.
+fn lg_same_vars(arena: ref TermArena, vars: ref Vec[i64], a: ref LgOrdered, b: ref LgOrdered) -> bool {
+    let mut at = 0
+    while a.vars_at + at < a.vars_end && b.vars_at + at < b.vars_end {
+        let x = vars[a.vars_at + at]
+        let y = vars[b.vars_at + at]
+        if x != y && !lg_same_list(arena, x, y) {
+            return false
+        }
+        at += 1
+    }
+    return true
+}
+
+/// A term in prefix form, appended to `out`, each variable written by its
+/// name, or as `?`, its node appended to `vars`, where `shape` is asked for. With `turn`, `a >= b` is read
+/// as `b <= a` and `a > b` as `b < a`, down through `not`, `and` and `or`:
+/// one way of writing each comparison, so that the two spellings share a
+/// key. One buffer for the whole term, not a text per node (#727).
+fn lg_write(arena: ref TermArena, id: i64, shape: bool, turn: bool, mut vars: Vec[i64], mut out: String) {
+    let node = arena.nodes[id]
+    if turn {
+        match node {
+            SolverTerm::Ge(a, b) => return lg_write_binary("<=", arena, b, a, shape, vars, out),
+            SolverTerm::Gt(a, b) => return lg_write_binary("<", arena, b, a, shape, vars, out),
+            SolverTerm::Not(a) => {
+                out.push_str("(not ")
+                lg_write(arena, a, shape, true, vars, out)
+                out.push_str(")")
+                return
+            },
+            SolverTerm::And(parts) => return lg_write_joined("and", arena, parts, shape, true, vars, out),
+            SolverTerm::Or(parts) => return lg_write_joined("or", arena, parts, shape, true, vars, out),
+            else => {},
+        }
+    }
+    match node {
+        SolverTerm::Bool(b) => out.push_str(if b { "true" } else { "false" }),
+        SolverTerm::Int(n) => lg_write_int(n, out),
+        SolverTerm::Var(name) => {
+            if shape {
+                vars.push(id)
+                out.push_str("?")
+            } else {
+                out.push_str(name)
+            }
+        },
+        SolverTerm::Neg(a) => {
+            out.push_str("(- ")
+            lg_write(arena, a, shape, false, vars, out)
+            out.push_str(")")
+        },
+        SolverTerm::Not(a) => {
+            out.push_str("(not ")
+            lg_write(arena, a, shape, false, vars, out)
+            out.push_str(")")
+        },
+        SolverTerm::Add(a, b) => lg_write_binary("+", arena, a, b, shape, vars, out),
+        SolverTerm::Sub(a, b) => lg_write_binary("-", arena, a, b, shape, vars, out),
+        SolverTerm::Mul(a, b) => lg_write_binary("*", arena, a, b, shape, vars, out),
+        SolverTerm::Quot(a, k) => {
+            out.push_str("(quot ")
+            lg_write(arena, a, shape, false, vars, out)
+            out.push_str(" ")
+            lg_write_int(k, out)
+            out.push_str(")")
+        },
+        SolverTerm::Read(a, b) => lg_write_binary("select", arena, a, b, shape, vars, out),
+        SolverTerm::Le(a, b) => lg_write_binary("<=", arena, a, b, shape, vars, out),
+        SolverTerm::Lt(a, b) => lg_write_binary("<", arena, a, b, shape, vars, out),
+        SolverTerm::Ge(a, b) => lg_write_binary(">=", arena, a, b, shape, vars, out),
+        SolverTerm::Gt(a, b) => lg_write_binary(">", arena, a, b, shape, vars, out),
+        SolverTerm::Eq(a, b) => lg_write_binary("=", arena, a, b, shape, vars, out),
+        SolverTerm::Ne(a, b) => lg_write_binary("distinct", arena, a, b, shape, vars, out),
+        SolverTerm::And(parts) => lg_write_joined("and", arena, parts, shape, false, vars, out),
+        SolverTerm::Or(parts) => lg_write_joined("or", arena, parts, shape, false, vars, out),
+        SolverTerm::Other => out.push_str("false"),
+    }
+}
+
+/// `value` in decimal, appended to `out`: the text `f"{value}"` writes,
+/// without a text of its own or the formatter (#2696).
+pub fn lg_write_int(value: i64, mut out: String) {
+    if value < 0 {
+        out.push('-')
+    }
+    let mut digits: Array[u8, 20] = [0; 20]
+    let mut v = value
+    let mut n = 0
+    while n < 20 {
+        let d = v % 10
+        digits[n] = (if d < 0 { 0 - d } else { d }) as u8
+        n += 1
+        v = v / 10
+        if v == 0 {
+            break
+        }
+    }
+    while n > 0 {
+        n -= 1
+        out.push((48 + digits[n]) as char)
+    }
+}
+
+fn lg_write_binary(op: String, arena: ref TermArena, a: i64, b: i64, shape: bool, mut vars: Vec[i64], mut out: String) {
+    out.push_str("(")
+    out.push_str(op)
+    out.push_str(" ")
+    lg_write(arena, a, shape, false, vars, out)
+    out.push_str(" ")
+    lg_write(arena, b, shape, false, vars, out)
+    out.push_str(")")
+}
+
+fn lg_write_joined(op: String, arena: ref TermArena, parts: ref Vec[i64], shape: bool, turn: bool, mut vars: Vec[i64], mut out: String) {
+    out.push_str("(")
+    out.push_str(op)
+    out.push_str(" ")
+    let mut first = true
+    for part in parts {
+        if !first {
+            out.push_str(" ")
+        }
+        first = false
+        lg_write(arena, part, shape, turn, vars, out)
+    }
+    out.push_str(")")
+}
+
+/// **The variables a normal form has renamed so far, to the node made for
+/// each** (#4297): by the variable's node, or by its name where `from` has not
+/// numbered it (a node a builder appended, `TermArena::read_all`).
+struct LgRenamed {
+    by_node: collections::BTreeMap[i64, i64],
+    named: collections::BTreeMap[String, i64],
+}
+
+impl LgRenamed {
+    /// The node made for the name `name`, where it was met: `first` is the node
+    /// `from` keeps for it, -1 where it keeps none.
+    fn met(ref self, first: i64, name: String) -> i64 {
+        if first >= 0 {
+            return self.by_node.get(first) ?? -1
+        }
+        return self.named.get(name) ?? -1
+    }
+}
+
+/// A term of `from`, copied into the normal form with its variables renamed by
+/// first occurrence, read turned round where `turn` says so (`lg_write`).
+fn lg_copy(mut normal: LgNormal, from: ref TermArena, id: i64, mut renamed: LgRenamed, turn: bool) -> i64 {
+    let node = from.nodes[id]
+    if turn {
+        match node {
+            SolverTerm::Ge(a, b) => {
+                let x = lg_copy(normal, from, b, renamed, false)
+                let y = lg_copy(normal, from, a, renamed, false)
+                return normal.arena.le(x, y)
+            },
+            SolverTerm::Gt(a, b) => {
+                let x = lg_copy(normal, from, b, renamed, false)
+                let y = lg_copy(normal, from, a, renamed, false)
+                return normal.arena.lt(x, y)
+            },
+            SolverTerm::Not(a) => {
+                let x = lg_copy(normal, from, a, renamed, true)
+                return normal.arena.not(x)
+            },
+            SolverTerm::And(parts) => {
+                let mut made: Vec[i64] = []
+                for part in parts {
+                    made.push(lg_copy(normal, from, part, renamed, true))
+                }
+                return normal.arena.and(made)
+            },
+            SolverTerm::Or(parts) => {
+                let mut made: Vec[i64] = []
+                for part in parts {
+                    made.push(lg_copy(normal, from, part, renamed, true))
+                }
+                return normal.arena.or(made)
+            },
+            else => {},
+        }
+    }
+    return match node {
+        SolverTerm::Bool(b) => normal.arena.boolean(b),
+        SolverTerm::Int(n) => normal.arena.int(n),
+        SolverTerm::Other => normal.arena.boolean(false),
+        SolverTerm::Var(name) => {
+            // A name met before is the arena's already: no text made (#2382),
+            // and it is found by its node, not its text (#4297).
+            let known = renamed.by_node.get(id)
+            if known != null {
+                return known ?? -1
+            }
+            // Another node of the same name is known by the one `var` gives.
+            let number = from.variable_id(name) ?? -1
+            let first = if number >= 0 { from.variable_node(number) } else { -1 }
+            let met = renamed.met(first, name)
+            if met >= 0 {
+                renamed.by_node.insert(id, met)
+                return met
+            }
+            let mut fresh = String(capacity: 8)
+            fresh.push('v')
+            lg_write_int(normal.names.len(), fresh)
+            normal.names.push(name.clone())
+            let made = normal.arena.var(fresh)
+            renamed.by_node.insert(id, made)
+            if first >= 0 {
+                renamed.by_node.insert(first, made)
+            } else {
+                renamed.named.insert(name.clone(), made)
+            }
+            made
+        },
+        SolverTerm::Neg(a) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            normal.arena.neg(x)
+        },
+        SolverTerm::Not(a) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            normal.arena.not(x)
+        },
+        SolverTerm::Add(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.add(x, y)
+        },
+        SolverTerm::Sub(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.sub(x, y)
+        },
+        SolverTerm::Mul(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.mul(x, y)
+        },
+        SolverTerm::Quot(a, k) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            normal.arena.quot(x, k)
+        },
+        SolverTerm::Le(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.le(x, y)
+        },
+        SolverTerm::Lt(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.lt(x, y)
+        },
+        SolverTerm::Ge(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.ge(x, y)
+        },
+        SolverTerm::Gt(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.gt(x, y)
+        },
+        SolverTerm::Read(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.read(x, y)
+        },
+        SolverTerm::Eq(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.equal(x, y)
+        },
+        SolverTerm::Ne(a, b) => {
+            let x = lg_copy(normal, from, a, renamed, false)
+            let y = lg_copy(normal, from, b, renamed, false)
+            normal.arena.unequal(x, y)
+        },
+        SolverTerm::And(parts) => {
+            let mut made: Vec[i64] = []
+            for part in parts {
+                made.push(lg_copy(normal, from, part, renamed, false))
+            }
+            normal.arena.and(made)
+        },
+        SolverTerm::Or(parts) => {
+            let mut made: Vec[i64] = []
+            for part in parts {
+                made.push(lg_copy(normal, from, part, renamed, false))
+            }
+            normal.arena.or(made)
+        },
+    }
+}
+
+impl LgNormal {
+    /// The normal form written out: what the key is the hash of.
+    pub fn text(ref self) -> String sync {
+        let mut out = String(capacity: 128 * (self.facts.len() + 1))
+        let mut vars: Vec[i64] = []
+        for fact in self.facts {
+            lg_write(self.arena, fact, false, false, vars, out)
+            out.push_str("\n")
+        }
+        out.push_str("|- ")
+        lg_write(self.arena, self.goal, false, false, vars, out)
+        return out
+    }
+
+    /// A model of the normal form, in the program's names.
+    pub fn named(ref self, model: ref LgModel) -> LgModel sync {
+        let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
+        for (name, value) in model.values {
+            values.insert(self.original(name), value)
+        }
+        return LgModel { values: values }
+    }
+
+    fn original(ref self, name: String) -> String {
+        if name.starts_with("v") {
+            let digits = (name.strip_prefix("v") ?? "").clone()
+            let mut plain = !digits.is_empty()
+            for c in digits.scalars {
+                if c < '0' || c > '9' {
+                    plain = false
+                }
+            }
+            if plain {
+                let n = text::parse_i64(digits) ?? -1
+                if n >= 0 && n < self.names.len() {
+                    return self.names[n].clone()
+                }
+            }
+        }
+        return name.clone()
+    }
+}
+
+/// A certificate as one word of text: `R(h0,h2,c0:1:1:2,t3)` for a refutation,
+/// `S1[…|…]` for a split of the second disjunction.
+pub fn lg_certificate_text(certificate: ref LgCertificate) -> String sync {
+    return match certificate {
+        LgCertificate::Refuted(refutation) => {
+            let mut steps: Vec[String] = []
+            for step in refutation.steps {
+                steps.push(lg_step_text(step))
+            }
+            f"R({steps.join(",")})"
+        },
+        LgCertificate::Split { disjunction, cases } => {
+            let mut parts: Vec[String] = []
+            for one in cases {
+                parts.push(lg_certificate_text(one))
+            }
+            f"S{disjunction}[{parts.join("|")}]"
+        },
+    }
+}
+
+fn lg_step_text(step: ref LgStep) -> String {
+    return match step.clone() {
+        LgStep::Hypothesis(n) => f"h{n}",
+        LgStep::Tighten(n) => f"t{n}",
+        LgStep::Combine { left, by_left, right, by_right } => f"c{left}:{by_left}:{right}:{by_right}",
+    }
+}
+
+/// A certificate read and what is left of the text.
+struct LgParsed {
+    certificate: LgCertificate,
+    rest: String,
+}
+
+/// `lg_certificate_text` read back, or nothing for text it did not write.
+pub fn lg_certificate_of(text: String) -> LgCertificate? sync {
+    let parsed = lg_certificate_from(text) ?? return null
+    if parsed.rest.is_empty() {
+        return parsed.certificate.clone()
+    }
+    return null
+}
+
+fn lg_certificate_from(text: String) -> LgParsed? {
+    if text.starts_with("R(") {
+        let rest = (text.strip_prefix("R(") ?? "").clone()
+        let end = rest.find(")") ?? return null
+        let mut steps: Vec[LgStep] = []
+        let inside = rest.before(end.start).clone()
+        for word in inside.split(",") {
+            if word.is_empty() {
+                continue
+            }
+            steps.push(lg_step_of(word) ?? return null)
+        }
+        return LgParsed { certificate: LgCertificate::Refuted(LgRefutation { steps: steps }), rest: rest.after(end.end).clone() }
+    }
+    if !text.starts_with("S") {
+        return null
+    }
+    let rest = (text.strip_prefix("S") ?? "").clone()
+    let open = rest.find("[") ?? return null
+    let disjunction = lg_number(rest.before(open.start).clone()) ?? return null
+    let mut after = rest.after(open.end).clone()
+    let mut cases: Vec[LgCertificate] = []
+    while true {
+        let case = lg_certificate_from(after) ?? return null
+        cases.push(case.certificate.clone())
+        if case.rest.starts_with("|") {
+            after = (case.rest.strip_prefix("|") ?? "").clone()
+        } else {
+            if !case.rest.starts_with("]") {
+                return null
+            }
+            return LgParsed { certificate: LgCertificate::Split { disjunction: disjunction, cases: cases }, rest: (case.rest.strip_prefix("]") ?? "").clone() }
+        }
+    }
+}
+
+/// A number of `usize`'s kind: digits.
+fn lg_number(word: String) -> i64? {
+    let n = text::parse_i64(word) ?? return null
+    if n < 0 {
+        return null
+    }
+    return n
+}
+
+fn lg_step_of(word: String) -> LgStep? {
+    if word.starts_with("h") {
+        return LgStep::Hypothesis(lg_number((word.strip_prefix("h") ?? "").clone()) ?? return null)
+    }
+    if word.starts_with("t") {
+        return LgStep::Tighten(lg_number((word.strip_prefix("t") ?? "").clone()) ?? return null)
+    }
+    if !word.starts_with("c") {
+        return null
+    }
+    let body = (word.strip_prefix("c") ?? "").clone()
+    let parts: Vec[ref String] = body.split(":").collect()
+    if parts.len() != 4 {
+        return null
+    }
+    let left = lg_number(parts[0]) ?? return null
+    let by_left = text::parse_i64(parts[1]) ?? return null
+    let right = lg_number(parts[2]) ?? return null
+    let by_right = text::parse_i64(parts[3]) ?? return null
+    return LgStep::Combine { left: left, by_left: by_left, right: right, by_right: by_right }
+}
+
+/// A model as one word of text, `v0=3,v1=-2`, or `-` for one with no variables.
+pub fn lg_model_text(model: ref LgModel) -> String sync {
+    if model.values.len() == 0 {
+        return "-"
+    }
+    let mut values: Vec[String] = []
+    for (name, value) in model.values {
+        values.push(f"{name}={value}")
+    }
+    return values.join(",")
+}
+
+/// `lg_model_text` read back.
+pub fn lg_model_of(text: String) -> LgModel? sync {
+    let mut values: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    if text != "-" {
+        for pair in text.split(",") {
+            let at = pair.find("=") ?? return null
+            let name = pair.before(at.start).clone()
+            if name.is_empty() {
+                return null
+            }
+            for c in name.scalars {
+                if c.is_whitespace() {
+                    return null
+                }
+            }
+            let value = text::parse_i64(pair.after(at.end).clone()) ?? return null
+            values.insert(name, value)
+        }
+    }
+    return LgModel { values: values }
+}

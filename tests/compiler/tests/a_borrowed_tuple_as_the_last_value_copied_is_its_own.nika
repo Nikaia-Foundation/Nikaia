@@ -1,0 +1,35 @@
+// What a function's last value hands back when it is no view of a lent
+// tuple (#3978): a tuple parameter, a copy written with `.clone()` in an
+// arm and after a `let`, a tuple whose parts all copy, and a tuple made
+// here.
+fn own(t: (String, i64)) -> (String, i64) sync {
+	t
+}
+
+fn got(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	match pairs.get(0) {
+		null => null,
+		e => e.clone(),
+	}
+}
+
+fn placed(pairs: ref Vec[(String, i64)]) -> (String, i64) sync {
+	let e = pairs[0]
+	e.clone()
+}
+
+fn numbers(pairs: ref Vec[(i64, i64)]) -> (i64, i64) sync {
+	let e = pairs[0]
+	e
+}
+
+fn made(pairs: ref Vec[(String, i64)]) -> (String, i64) sync {
+	let e = (pairs[0].0.clone(), pairs[0].1 + 1)
+	e
+}
+
+fn main() throws {
+	let v: Vec[(String, i64)] = [("a", 1)]
+	let w: Vec[(i64, i64)] = [(2, 3)]
+	println(f"{own(("b", 2)).1} {got(v)?.1 ?? 0} {placed(v).1} {numbers(w).1} {made(v).1}")
+}

@@ -1,0 +1,39 @@
+// A `match` on a bool guards its arms as an `if` does, in the bounds walk and the prover (#3743)
+
+fn pick(wanted: Vec[String], at: i64) -> String {
+	let shown = match at >= 0 && at < wanted.len() {
+		true => wanted[at].clone(),
+		false => "nothing",
+	}
+	return shown
+}
+
+fn pick_if(wanted: Vec[String], at: i64) -> String {
+	if at >= 0 && at < wanted.len() {
+		return wanted[at].clone()
+	}
+	return "nothing"
+}
+
+fn pick_false(wanted: Vec[String], at: i64) -> String {
+	return match at < 0 || at >= wanted.len() {
+		true => "nothing",
+		false => wanted[at].clone(),
+	}
+}
+
+fn pick_else(wanted: Vec[String], at: i64) -> String {
+	return match at < 0 || at >= wanted.len() {
+		true => "nothing",
+		else => wanted[at].clone(),
+	}
+}
+
+fn main() throws {
+	let words = ["a", "b"]
+	println(pick(words, 0))
+	println(pick(words, 5))
+	println(pick_if(words, 1))
+	println(pick_false(words, 1))
+	println(pick_else(words, -1))
+}

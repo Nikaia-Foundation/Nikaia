@@ -1,0 +1,46 @@
+make[Slot[i64]](3) => the same tree
+make[(i64, String)](3) => the same tree
+make[(Slot[i64])](3) => the same tree
+make[a::b[c]](1) => the same tree
+id[i64?](null) => the same tree
+fs[i + 1](2) => the same tree
+fs[a, b](2) => the same tree
+fs[xs[a, b]](1) => the same tree
+fs[a[b][c]](1) => the same tree
+fs[a[b].c](1) => the same tree
+fs[(a[b], c[d], e)](1) => the same tree
+fs[a[b] ?? c](1) => the same tree
+fs[(a + b)](1) => the same tree
+q.a?.b(1)?.c.d.1 => the same tree
+q[..3][..<4][1..][2] => the same tree
+let a = 1; let b = 2; /* c */ g(); return 3 if a; return => the same tree
+let (a, (b, mut c)) = q => the same tree
+async(within: d, deferred) fn { a } => the same tree
+async(deferred, within: d, detached) fn { a } => the same tree
+async(race: p, limit: 2) { a() } => the same tree
+async(on: s, within: d) f() => the same tree
+async a() + async b() => the same tree
+a b => refused by both
+if a { b } c => refused by both
+async let a = 1 => refused by both
+async for x in y { } => refused by both
+async(limit: 2) g() => refused by both
+async(handle) f() => refused by both
+g(fn((a, mut b)) { a }) => refused by both
+let a = xs /* c
+ */ [0] => case.nika: the trees differ
+/// x
+	let a = 1 => case.nika: only the Nikaia grammar refuses it: refused: expected `}`; found unexpected token `/` at line 2, column 2
+@frame(boundary: "\n", unchecked) entry rule a[T](n: i64; c: X = 1) -> T # "l" = x:[ p ] y:q{1,} (a | b c)+ -> { 1 } => the same tree
+@stream entry rule b = c* => the same tree
+rule d = par_fold(a, b, c, d; e: 1) => the same tree
+rule e = match T::kind { A => x -> { 1 } | y B(q) => refuse("n") else => z -> { 2 } } => the same tree
+rule m = members[S](k, v[_], ","; null: a) if(a > 1, "w") => until(x; max: 3) raw_ident [ q ] paren( r ) -> { 1 } => the same tree
+pub rule a = b -> { 1 } => refused by both
+rule a = b { 1 } => refused by both
+fn a(ref s: Stmt, @grown ref n: i64) -> ref Array[u8]? of s len b(s, n) + 1 => the same tree
+fn a(size: ref i64) -> Vec[u8]? released by f grown by g len size => the same tree
+fn a() -> i64 len 3 => the same tree
+fn a(ref mut n: i64) => refused by both
+fn a() -> i64 grown by g released by f => refused by both
+fn a() -> i64 released f => refused by both

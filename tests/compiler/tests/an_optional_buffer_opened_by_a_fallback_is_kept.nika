@@ -1,0 +1,26 @@
+// A buffer a `??` opens out of an optional buffer a call hands back is the
+// call's text, kept where a view of it leaves (ADR-tether-v1 D9/D23, #3598).
+
+fn made(w: String) -> String? sync {
+	if w.bytes.len() > 2 {
+		return f"!<{w}>"
+	}
+	return null
+}
+
+fn either(w: String) -> String {
+	let t = made(w) ?? "?"
+	return t.strip_prefix("!") ?? "-"
+}
+
+fn first(w: String) -> String? {
+	let t = made(w) ?? return null
+	return t.strip_suffix(">")
+}
+
+fn main() throws {
+	for w in "!a;!bbb".split(";") {
+		println(either(w))
+		println(first(w) ?? "none")
+	}
+}

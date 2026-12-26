@@ -1,0 +1,145 @@
+// #2005, ADR-021 D14: the second store is keyed by the emitted Rust, so a
+// build by another compiler whose Rust for a crate came out the same reuses
+// what `rustc` wrote for it, and runs `rustc` once for both. Another
+// compiler is stood in for by rewriting the switches' last line (the
+// compiler's identity, ADR-002 D4) and dropping the Cargo-fresh record: the
+// crate is lowered again, to the same Rust. A changed byte of the Rust, a
+// changed argument and a changed `--extern` file are each a miss, and a
+// store that cannot be read or written is a build like any other (D12).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// What the store said for each crate since the last call, the crate's tag
+// (`_` and the project's digest, #495) left out, and the trace emptied.
+fn verdicts(trace: ref fs::Root) -> String throws {
+	let said = process::command(
+		"sh",
+		["-c", f"grep ' rustc ' {trace.path().to_text()} | sed -E 's/_[0-9a-f]{{16,}} / /'; rm -f {trace.path().to_text()}"],
+	).run().stdout.trim().clone()
+	return said.replace("\n", ", ")
+}
+
+// Another compiler, as far as the build can tell.
+fn another_compiler(p: ref fs::Root) throws {
+	process::command(
+		"sh",
+		[
+			"-c",
+			"sed -i '$ s/.*/another-compiler/' target/nikaia/gen/switches; find target -name cargo-fresh -delete",
+		],
+	).dir(p.path().to_text()).run()
+}
+
+// The Rust emitted for the package `name`, all of it.
+fn rust_of(p: ref fs::Root, name: String) -> String throws {
+	return process::command("sh", ["-c", f"cat target/nikaia/gen/{name}/*.rs"]).dir(p.path().to_text()).run().stdout
+}
+
+fn build(nikaia: String, p: ref fs::Root, cache: ref fs::Root, trace: ref fs::Root) -> String throws {
+	let built = process::command(
+		nikaia,
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).env("NIKAIA_WRAPPER_TRACE", trace.path().to_text()).run()
+	if built.code != 0 {
+		eprintln(built.stderr)
+	}
+	return f"built {built.code}"
+}
+
+fn ran(p: ref fs::Root, name: String) -> String throws {
+	return process::command(f"{p.path().to_text()}/target/nikaia/bin/{name}", []).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache")
+	let trace = tmp.join("trace")
+	let p = tmp.join("reuse")
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"reuse\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn main() throws {\n\tprintln(\"hi\")\n}\n",
+	)
+	println(f"first: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p, "reuse")}")
+	another_compiler(p)
+	println(f"same Rust, another compiler: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p, "reuse")}")
+	// A changed byte of the Rust.
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn main() throws {\n\tprintln(\"ho\")\n}\n",
+	)
+	println(f"changed Rust: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p, "reuse")}")
+	// A changed argument: the version is in `-C metadata` and `-C
+	// extra-filename`, and not in the Rust.
+	let before = rust_of(p, "reuse")
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"reuse\"\nversion = \"0.2.0\"\n",
+	)
+	another_compiler(p)
+	let built = build(nikaia, p, cache, trace)
+	println(f"changed argument: {built}; same Rust {rust_of(p, "reuse") == before}; {verdicts(trace)}; says {ran(p, "reuse")}")
+	// A changed `--extern` file: the library's body changed, the program's
+	// Rust did not.
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub fn word() -> i64 {\n\treturn 1\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::word())\n}\n",
+	)
+	let app = tmp.join("app")
+	println(f"with a library: {build(nikaia, app, cache, trace)}; {verdicts(trace)}; says {ran(app, "app")}")
+	let program = rust_of(app, "app")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub fn word() -> i64 {\n\treturn 2\n}\n",
+	)
+	let rebuilt = build(nikaia, app, cache, trace)
+	println(f"changed library: {rebuilt}; same program Rust {rust_of(app, "app") == program}; {verdicts(trace)}; says {ran(app, "app")}")
+	// A store that cannot be read or written: a file where its directory goes.
+	process::command("rm", ["-rf", f"{cache.path().to_text()}/rustc"]).run()
+	fs::write("rustc", cache, "not a directory\n")
+	fs::write(
+		"src/main.nika",
+		p,
+		"fn main() throws {\n\tprintln(\"without a store\")\n}\n",
+	)
+	println(f"unusable store: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p, "reuse")}")
+	another_compiler(p)
+	println(f"unusable store, another compiler: {build(nikaia, p, cache, trace)}; {verdicts(trace)}; says {ran(p, "reuse")}")
+}

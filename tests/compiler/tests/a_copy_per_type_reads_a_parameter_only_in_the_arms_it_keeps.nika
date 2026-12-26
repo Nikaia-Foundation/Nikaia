@@ -1,0 +1,27 @@
+// A copy per type reads a parameter only in the arms its type keeps: the
+// copy for a number drops the `Text` arm, the only one that reads `k`, and
+// rustc warned `Unused variable: k` though the program reads it
+// (ADR-type-kinds-v1 D10, #3570).
+
+fn size[K](k: K) -> i64 sync {
+	if K::name == "bool" {
+		return 7
+	}
+	return match K::kind {
+		Text => k.bytes.len(),
+		else => 0,
+	}
+}
+
+fn width[K](k: K) -> i64 sync {
+	let s = K::name.bytes.len()
+	return s + match K::kind {
+		Text => k.bytes.len(),
+		else => 0,
+	}
+}
+
+fn main() throws {
+	println(f"{size("ab")} {size(1)} {size(true)}")
+	println(f"{width("ab")} {width(1)}")
+}

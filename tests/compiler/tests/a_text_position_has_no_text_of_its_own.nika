@@ -1,0 +1,17 @@
+// A `text::Pos` has no text of its own: it is read as a number in a unit it
+// names, `p.bytes()` or `p.scalars()` (ADR-text-positions-v3 D11, #3486). An
+// `f"…"` hole of one, in a grammar's action or a function, and a print of one
+// are refused with NK1201 rather than handed to rustc.
+use std::text
+
+grammar H {
+	entry rule top -> i64 = p:here b:text("ab"+) -> { println(f"{p}") catch {}; b.bytes.len() as i64 }
+}
+
+fn main() throws {
+	println(H::top("abab"))
+	let s = "hello"
+	let q = s.end()
+	println(f"{q}")
+	println(q)
+}

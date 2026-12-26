@@ -1,0 +1,18 @@
+# The proof books' certificates checked by a checker this project did not
+# write (ADR-270 D5, D6, #4258): each `R` and `S` certificate of a book,
+# over the questions a build dumped (`NIKAIA_DUMP_QUERIES`), written as
+# Alethe by the package `logic` and checked by Carcara where it is on PATH.
+#
+#     nikaia run --project tools/alethe -- DUMPDIR BOOK
+[package]
+name = "alethe"
+version = "0.1.0"
+
+[dependencies]
+logic = { path = "../../packages/logic" }
+
+# The dump directory and the book are the ones named on its command line;
+# each proof is written beside its question in that directory.
+[allow]
+untrusted-paths-read = ["args", "file"]
+untrusted-paths-write = ["args", "file"]

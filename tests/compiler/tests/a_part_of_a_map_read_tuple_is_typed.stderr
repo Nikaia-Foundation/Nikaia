@@ -1,0 +1,8 @@
+error[NK1103]: This value is `String`, but the `let` declares `i64`.
+  --> tests/a_part_of_a_map_read_tuple_is_typed.nika:9:16
+   |
+ 9 | 		let n: i64 = of.clone()
+   |                ^^^^^^^^^^
+   |
+   = help: Make it an `i64`, or change the declaration to `String`.
+1 type error

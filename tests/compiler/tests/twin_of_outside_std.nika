@@ -1,0 +1,26 @@
+// ADR-text-representation-v2 D43 (#2837): `@twin_of` is `std`'s own; a
+// program that writes it, before a method or a function, is NK1235.
+struct Counter {
+    pub n: i64,
+}
+
+impl Counter {
+    pub fn add(self, by: i64) -> Counter sync {
+        return Counter { n: self.n + by }
+    }
+
+    @twin_of("add")
+    pub fn add_mine(keep self, by: i64) -> Counter sync {
+        return Counter { n: self.n + by }
+    }
+}
+
+@twin_of("main")
+fn helper() -> i64 sync {
+    return 1
+}
+
+fn main() throws {
+    print(Counter { n: 1 }.add(2).n)
+    print(helper())
+}

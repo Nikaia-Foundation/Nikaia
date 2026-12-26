@@ -1,0 +1,47 @@
+// Known defect: A `String` parameter moved into a field of a struct literal that stays in the function is refused as kept (#3930)
+// ADR-views-v5 D5: a struct literal built in a function lends what it is
+// given while the value stays in the function, and building it is not
+// keeping. `parse` is called only with a value its caller hands over, and
+// `parse_again`'s caller reads its argument again; neither keeps `text`.
+struct R {
+	t: String,
+	pos: i64,
+}
+
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn first(r: R) -> u8 {
+	return r.t.bytes[r.pos]
+}
+
+fn parse(text: String) -> u8 {
+	let r = R { t: text, pos: 0 }
+	return first(r)
+}
+
+pub fn parse_public(text: String) -> u8 {
+	let r = R { t: text, pos: 1 }
+	return first(r)
+}
+
+fn parse_again(text: String) -> u8 {
+	let r = R { t: text, pos: 2 }
+	return first(r)
+}
+
+fn made(from: String) -> String {
+	let mut t = String()
+	t.push_str(from)
+	return t
+}
+
+fn main() throws {
+	println(parse(made("abc")))
+	println(parse_public(made("abc")))
+	let t = made("abc")
+	println(parse_again(t))
+	println(t)
+	println(hold(made("kept")))
+}

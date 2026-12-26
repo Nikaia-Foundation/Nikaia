@@ -1,0 +1,35 @@
+// A map nothing writes into and nothing types is refused where a hull or a
+// tuple holds it, as one a name holds is (ADR-285 D43, #3774).
+use std::collections
+
+fn shared() throws {
+    let a = Shared(collections::HashMap())
+    println(f"{a.len()}")
+}
+
+fn locked() {
+    let _b = Locked(collections::BTreeMap())
+}
+
+fn paired() throws {
+    let c = (collections::HashMap(), 1)
+    println(f"{c.0.len()} {c.1}")
+}
+
+fn taken_apart() throws {
+    let (d, e) = (collections::HashMap(), 1)
+    println(f"{d.len()} {e}")
+}
+
+fn named() throws {
+    let f = collections::HashMap()
+    println(f"{f.len()}")
+}
+
+fn main() throws {
+    shared()
+    locked()
+    paired()
+    taken_apart()
+    named()
+}

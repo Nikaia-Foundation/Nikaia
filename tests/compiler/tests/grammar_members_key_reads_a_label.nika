@@ -1,0 +1,25 @@
+// The key rule of `members[S](key, value, sep)` may be a rule called with
+// values, and those values may read a label of the enclosing alternative
+// (Part II 10.8; ADR-grammar-typed-read-v2 D3): `members` is written as rules
+// of its own, and the values reach them as their parameters (#2602).
+struct Inner { a: i64, b: i64, }
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Block[T] eof -> { v }
+	rule Name -> String = s:text(L+) -> { s }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	rule Key(tag: String) -> String = t:Name "." k:Name "=" if(t == tag) -> { k }
+	rule Block[S: Struct] -> S = tag:Name ":" m:members[S](Key(tag), Value[_], ",") -> { m }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+fn main() throws {
+	let i: Inner = G::read[Inner]("x:x.b=2,x.a=1")
+	println(f"{i.a} {i.b}")
+	let j: Inner = G::read[Inner]("x:x.a=1,y.b=2") catch {
+		println("refused: y is not the tag")
+		return
+	}
+	println(f"{j.a} {j.b}")
+}

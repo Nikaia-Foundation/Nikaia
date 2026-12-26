@@ -1,0 +1,109 @@
+// ADR-327 D17 and D18: a `return` inside a `catch` is a result of the function
+// too. A tree built in the handler of a loop's `catch` leaves the loop's turn,
+// so it is built outside it, and its numbers are still there after other turns
+// have used the pages. A parameter's tree returned in a handler was not built
+// in the turn, so the function's result keeps its drop: the thread's bytes in
+// use (ADR-400 D2) are the same after the loop as before it.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, i64, Tree),
+}
+
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown {
+	fn next(mut self) -> i64? throws {
+		self.left -= 1
+		if self.left <= 0 {
+			throw Hiccup::Again
+		}
+		return self.left
+	}
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), 1, build(depth - 1))
+}
+
+fn hundreds(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(hundreds(depth - 1), 100, hundreds(depth - 1))
+}
+
+/// The handler runs in the turn of the step that failed, and returns.
+fn from_a_handler(depth: i64) -> Tree {
+	let steps = Countdown { left: 3 }
+	for step in steps {
+		if sum(build(depth)) < step { return Tree::Leaf }
+	} catch {
+		return build(depth)
+	}
+	return Tree::Leaf
+}
+
+fn checked(depth: i64) -> i64 sync throws {
+	if depth % 2 == 0 { throw Hiccup::Again }
+	return depth
+}
+
+/// The parameter's tree is one of the results.
+fn or_the_given(given: Tree, depth: i64) -> Tree sync {
+	let odd = checked(depth) catch { return given }
+	if odd < 0 { return Tree::Leaf }
+	return Tree::Node(Tree::Leaf, 1, Tree::Leaf)
+}
+
+/// The same with the call that can fail lent to a method's receiver.
+fn or_the_given_by_method(given: Tree, depth: i64) -> Tree sync {
+	let odd = (checked(depth) catch { return given }).abs()
+	if odd < 0 { return Tree::Leaf }
+	return Tree::Node(Tree::Leaf, 1, Tree::Leaf)
+}
+
+fn sum(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 0 }
+		Tree::Node(left, value, right) => { return sum(left) + value + sum(right) }
+	}
+}
+
+fn small() -> Tree sync {
+	return Tree::Node(Tree::Node(Tree::Leaf, 3, Tree::Leaf), 4, Tree::Leaf)
+}
+
+fn given_back() -> (i64, i64) {
+	let base = small()
+	let before = mem::usage()
+	let mut total = 0
+	for at in 0..<64 {
+		total = total + sum(or_the_given(base.clone(), at))
+		total = total + sum(or_the_given_by_method(base.clone(), at))
+	}
+	return (mem::usage() - before, total + sum(base))
+}
+
+fn main() throws {
+	let kept = from_a_handler(5)
+	let mut others = 0
+	for _ in 0..<3 {
+		others = others + sum(hundreds(7))
+	}
+	println(f"from a handler: {sum(kept)}, others: {others}")
+	let (held, total) = given_back()
+	println(f"given back: {total}, held after the loop: {held}")
+}

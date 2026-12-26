@@ -1,0 +1,92 @@
+// **A map built in the task's block grows there** (ADR-327 D19,
+// ADR-pointers-v1 D18, #3587): a map the checker places, made by its
+// constructor and staying in its function, is told its place at each
+// `insert`, `entry` and `extend`, a type of no size, so nothing of the place
+// is kept in the map. Grown past many pages it fits a task of 8 MiB and ends
+// a task of 64 KiB with `task::OverBudget`, in the block and in a loop's turn
+// alike. A map in a struct's field, and one handed on, were built outside
+// (D9): their growth asks the address, and they grow outside past the small
+// budget.
+use std::collections
+
+struct Small {}
+
+impl task::Admission for Small {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 65536 }
+	}
+}
+
+struct Roomy {}
+
+impl task::Admission for Roomy {
+	fn decide(mut self, _load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 8388608 }
+	}
+}
+
+fn grow(n: i64) -> i64 {
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	for i in 0..<n {
+		m.insert(i, i * 2)
+	}
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap(capacity: 64)
+	for i in 0..<n {
+		counts.entry(i % 5000).and_modify(fn(v) { v += 1 }).or_insert(1)
+	}
+	let mut more: collections::HashMap[i64, i64] = collections::HashMap()
+	more.extend([(1, 2), (3, 4)])
+	return m.len() + counts.len() + more.len()
+}
+
+fn turns(n: i64) -> i64 {
+	let mut sum = 0
+	for t in 0..<3 {
+		let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+		for i in 0..<n {
+			m.insert(i, t)
+		}
+		sum += m.len()
+	}
+	return sum
+}
+
+struct Held {
+	m: collections::HashMap[i64, i64],
+}
+
+fn held(n: i64) -> i64 {
+	let mut h = Held { m: collections::HashMap() }
+	for i in 0..<n {
+		h.m.insert(i, i)
+	}
+	let mut handed: collections::HashMap[i64, i64] = collections::HashMap()
+	for i in 0..<n {
+		handed.insert(i, i)
+	}
+	let kept = handed
+	return h.m.len() + kept.len()
+}
+
+fn main() throws {
+	let roomy = async(admission: Roomy {}) grow(100000) catch { -1 }
+	let small = async(admission: Small {}) grow(100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let turned = async(admission: Roomy {}) turns(100000) catch { -1 }
+	let turned_small = async(admission: Small {}) turns(100000) catch {
+		match error {
+			task::OverBudget => -2,
+			else => -1,
+		}
+	}
+	let outside = async(admission: Small {}) held(100000)
+	println(f"in the block, past many pages: {roomy}")
+	println(f"in the block, over budget is -2: {small}")
+	println(f"in each turn: {turned}")
+	println(f"in each turn, over budget is -2: {turned_small}")
+	println(f"a field and a map handed on, outside: {outside}")
+}

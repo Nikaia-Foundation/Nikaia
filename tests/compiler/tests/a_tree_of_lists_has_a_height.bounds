@@ -1,0 +1,6 @@
+bounds in tests/a_tree_of_lists_has_a_height.nika: 0 indexes, 0 proved; 1 operations, 1 proved
+    20  depth + 1  proved
+  derived  doubled: t.height <= 3, proved at the calls on lines 59, 77
+  derived  grown: t.height <= 3, proved at the calls on lines 78
+  derived  read: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 20, 75
+  derived  read: result.height <= 3 - depth where depth <= 3, result.height <= 7 - depth where depth <= 7, result.height <= 6 - depth

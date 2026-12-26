@@ -1,0 +1,9 @@
+error[NK1109]: `str::find` has no option called `bogus`.
+  --> tests/a_std_method_option_is_checked.nika:7:5
+   |
+ 7 |     let found = text.find("st"; bogus: 3)
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Its options are `from`.
+   = help: Use one of the options it has.
+1 type error

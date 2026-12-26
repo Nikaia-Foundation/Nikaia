@@ -1,0 +1,44 @@
+// A `join(within:)` that runs out throws `task::TimedOut`, which a `catch`
+// around the join takes; with `on_timeout: task::OnTimeout::Cancel` the task
+// is cancelled, which runs no fallback (ADR-async-v7 D17, D22, #2809). The
+// first join, a detached task whose fallback covers its body, was refused
+// with NK1343 (`From<task::TimedOut>` missing) before task::fell (#2794).
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn slow() -> i64 throws {
+	time::sleep(300.millis())
+	return fails(2)
+}
+
+fn main() throws {
+	let h = async(detached) fn { slow() } catch {
+		println("fallback")
+		0
+	}
+	let n = h.join(within: 20.millis(), on_timeout: task::OnTimeout::Cancel) catch { 1 }
+	println(f"{n}")
+	let c = async(handle) fn { slow() } catch {
+		println("child fallback")
+		0
+	}
+	let m = c.join(within: 20.millis(), on_timeout: task::OnTimeout::Cancel) catch {
+		println(f"join caught {error}")
+		2
+	}
+	println(f"{m}")
+}

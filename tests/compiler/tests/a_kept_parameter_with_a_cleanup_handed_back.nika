@@ -1,0 +1,42 @@
+use std::fs
+
+// #2877: a value whose cleanup may pause and fail, handed back by the
+// function that holds it, dies in the caller, not there (ADR-297 D2): a kept
+// parameter returned, or a `let` returned, from a function that is `sync`
+// and does not fail is neither NK2202 nor NK2605.
+struct Res {
+    name: String,
+}
+
+impl Cleanup for Res {
+    fn cleanup(ref mut self) throws {
+        fs::write(f"nk2877-{self.name}", fs::scratch(), "x")
+        println(f"cleaned {self.name}")
+    }
+}
+
+fn keep_it(keep r: Res) -> Res sync {
+    r
+}
+
+fn keep_return(keep r: Res) -> Res sync {
+    return r
+}
+
+fn made_here(name: String) -> Res sync {
+    let r = Res { name: name }
+    r
+}
+
+fn made_return(name: String) -> Res sync {
+    let r = Res { name: name }
+    return r
+}
+
+fn main() throws {
+    let a = keep_it(Res { name: "a" })
+    let b = keep_return(Res { name: "b" })
+    let c = made_here("c")
+    let d = made_return("d")
+    println(f"{a.name} {b.name} {c.name} {d.name}")
+}

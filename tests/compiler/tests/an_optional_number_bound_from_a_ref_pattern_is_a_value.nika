@@ -1,0 +1,27 @@
+// An `i64?` bound out of a `ref` enum pattern is the option, matched and
+// handed on as the value (#3736).
+enum P {
+	Bounded(i64, i64?),
+	Other,
+}
+
+fn show(p: ref P) -> String {
+	return match p {
+		P::Bounded(lo, hi) => match hi {
+			m => f"{lo},{m}"
+			null => f"{lo},"
+		}
+		P::Other => "-"
+	}
+}
+
+fn copy(p: ref P) -> P {
+	return match p {
+		P::Bounded(lo, hi) => P::Bounded(lo, hi)
+		P::Other => P::Other
+	}
+}
+
+fn main() throws {
+	println(show(copy(P::Bounded(1, 2))))
+}

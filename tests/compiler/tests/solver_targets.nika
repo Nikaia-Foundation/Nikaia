@@ -1,0 +1,44 @@
+// A target of `scripts/solver.nika` that does not exist stops it at once,
+// before the rod is built or any file answered (#2006): the probe
+// `compare --files target/smtlib/ qflra/sal/F.smt2` answered the whole
+// fetched set past twenty minutes, its directory a target of its own. The
+// refusal names the missing path and, where joining it to the argument
+// before it gives one that exists, that path. `oracle` checks its targets the same
+// way, but only after it finds z3, so it is left out here.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the one `nikaia test` started this program with
+// (`env::current_exe`, ADR-program-path-1 D3), which is no outside data
+// where it runs a program (ADR-397 D1). No path is guessed: without one the
+// test stops and says why.
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// The repository: a test program runs in its package's directory,
+// `tests/compiler` (#1398), two below the root; `.` where it is run from the
+// root. Literal paths, so nothing from outside names a file
+// (ADR-raw-sinks-1 D11).
+fn root() -> String throws {
+	return if fs::exists("scripts/gate.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	for args in [["compare", "--files", "tests/solver/", "smoke/sat-interval.smt2"], ["run", "--timeout", "5", "tests/solver/smoke", "tests/solver/no-such.smt2"]] {
+		let mut all: Vec[String] = ["run", "scripts/solver.nika", "--"]
+		for a in args { all.push(a.clone()) }
+		let out = process::command(nikaia, all).dir(repo).run()
+		println(f"solver.nika {args.join(" ")}: exit {out.code}")
+		println(f"stdout: {out.stdout.trim()}")
+		println(out.stderr.trim())
+	}
+}

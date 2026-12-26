@@ -1,0 +1,22 @@
+// #4582: a `??` whose fallback calls a function that pauses (one reading a
+// file) lowered to `index::or(value, || fallback().await)`, and rustc
+// refused the `.await` inside the closure (NK1343). The fallback runs only
+// where the left side is `null`, as a `match` arm.
+use std::fs
+
+fn held(path: String) -> String? {
+	let text = fs::read_to_string(path, fs::Root::Anywhere) catch { return null }
+	return text
+}
+
+fn walked() -> String {
+	let text = fs::read_to_string("/nonexistent/also", fs::Root::Anywhere) catch { "walked" }
+	return text
+}
+
+fn main() throws {
+	let first = held("/nonexistent/file") ?? walked()
+	println(first)
+	let second = held("/nonexistent/other") ?? f"{walked()} again"
+	println(second)
+}

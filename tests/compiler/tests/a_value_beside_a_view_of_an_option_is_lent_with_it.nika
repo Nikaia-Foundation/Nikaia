@@ -1,0 +1,47 @@
+// #574: `x ?? BinaryOp::Add` for an `x: ref BinaryOp?`, with a struct variant as the fallback.
+enum BinaryOp {
+    Add,
+    Sub,
+    Mul,
+    Pow(i64),
+}
+
+enum Shape {
+    Square(i64),
+    Rect { w: i64, h: i64 },
+}
+
+
+fn name(op: BinaryOp) -> String {
+    match op {
+        BinaryOp::Add => "add"
+        BinaryOp::Sub => "sub"
+        BinaryOp::Mul => "mul"
+        BinaryOp::Pow(_) => "pow"
+    }
+}
+
+fn pick(x: BinaryOp?) -> String {
+    let op = x ?? BinaryOp::Add
+    return name(op)
+}
+
+fn pick_const(x: BinaryOp?) -> String {
+    let op = x ?? BinaryOp::Mul
+    return name(op)
+}
+
+fn area(s: Shape?) -> i64 {
+    let shape = s ?? Shape::Rect { w: 2, h: 3 }
+    match shape {
+        Shape::Square(n) => n * n
+        Shape::Rect { w, h } => w * h
+    }
+}
+
+fn main() throws {
+    let some: BinaryOp? = BinaryOp::Sub
+    let none: BinaryOp? = null
+    let shape: Shape? = null
+    println(f"{pick(some)} {pick(none)} {pick_const(none)} {area(shape)}")
+}

@@ -1,0 +1,13 @@
+// A held line read after it is assigned to another held line, its own value (#3983)
+use std::io
+fn main() throws {
+	let first = io::read_line() ?? ""
+	let mut before: String = ""
+	let mut prev: String = ""
+	for line in io::lines() {
+		before = prev
+		println(f"{before}/{prev}")
+		prev = line
+	}
+	println(f"{before} {prev}")
+}

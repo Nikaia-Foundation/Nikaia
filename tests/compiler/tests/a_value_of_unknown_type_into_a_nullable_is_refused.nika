@@ -1,0 +1,23 @@
+// What is not known is not written (#1322, ADR-005 D7): a value does not go
+// into a `String?` with a form left to the language below to choose. `id(3)`
+// was such a value, of no type the compiler could tell (`NK1342`); it is an
+// integer, the literal's type through `T`, and is refused as the mismatch it
+// is, at an argument, a `let` read later and a `return`.
+fn id[T](x: T) -> T {
+	return x
+}
+
+fn takes(v: String?) -> String {
+	return v ?? "n"
+}
+
+fn handed() -> String? {
+	return id(3)
+}
+
+fn main() throws {
+	println(takes(id(3)))
+	let n = id(4)
+	println(takes(n))
+	println(handed() ?? "n")
+}

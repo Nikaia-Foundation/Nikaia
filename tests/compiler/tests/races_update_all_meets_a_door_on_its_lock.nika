@@ -1,0 +1,15 @@
+// A door over several locks is a door on each (ADR-288 D23: `access_all`
+// reads, `update_all` writes): written in a task, `update_all(left, right)`
+// meets a `set` of `left` in another, and so does `access_all`, which the
+// task walk took for a call that touches nothing.
+fn main() throws {
+	let left = SharedMut(1000)
+	let right = SharedMut(1000)
+	let l = async(handle) fn { update_all(left, right) fn(mut f, mut t) { f -= 1; t += 1 }; 1 }
+	let r = async(handle) fn { left.set(5); 1 }
+	println(f"{l.join() + r.join()}")
+
+	let a = async(handle) fn { access_all(left, right) fn(x, y) { x + y } }
+	let b = async(handle) fn { right.set(5); 1 }
+	println(f"{a.join() + b.join()}")
+}

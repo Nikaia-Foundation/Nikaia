@@ -1,0 +1,22 @@
+exit 1
+model drat files/a_right.cnf
+FAULT drat files/b_wrong.cnf: clause 2 is false
+FAULT drat files/c_both.cnf: the model holds 2 and -2
+proof drat files/d_proof.cnf
+FAULT drat files/e_missing.cnf: the checker rejects the proof
+open drat files/f_unknown.cnf: unknown
+drat: 6 files, 1 proofs accepted, 1 models hold, 1 not judged, 3 faults
+model veripb files/a_right.cnf
+FAULT veripb files/b_wrong.cnf: clause 2 is false
+FAULT veripb files/c_both.cnf: the model holds 2 and -2
+FAULT veripb files/d_proof.cnf: the checker rejects the proof
+FAULT veripb files/e_missing.cnf: the checker rejects the proof
+open veripb files/f_unknown.cnf: unknown
+veripb: 6 files, 0 proofs accepted, 1 models hold, 1 not judged, 4 faults
+model veripb-sym files/a_right.cnf
+FAULT veripb-sym files/b_wrong.cnf: clause 2 is false
+FAULT veripb-sym files/c_both.cnf: the model holds 2 and -2
+FAULT veripb-sym files/d_proof.cnf: the checker rejects the proof
+FAULT veripb-sym files/e_missing.cnf: the checker rejects the proof
+open veripb-sym files/f_unknown.cnf: unknown
+veripb-sym: 6 files, 0 proofs accepted, 1 models hold, 1 not judged, 4 faults

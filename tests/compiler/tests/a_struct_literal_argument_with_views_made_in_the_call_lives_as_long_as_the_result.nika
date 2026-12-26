@@ -1,0 +1,15 @@
+// Known defect: A struct literal argument made in the call that the result borrows is put into Keep or dropped (#3394)
+struct W { key: String }
+fn make(w: String) -> String {
+	let mut g = String()
+	g.push_str(w)
+	return g
+}
+fn again(n: W) -> String { return n.key.trim() }
+fn main() throws {
+	let line = make("a <b")
+	for w in line.split(" ") {
+		let a = again(W { key: w })
+		println(f"{a}")
+	}
+}

@@ -1,0 +1,5 @@
+--- made up
+m.rs declares `__NikaiaThrows_Own__task_TimedOut`, and no entry of std.contracts has the `throws_sum` that names it: add it to the function that fails in it, its members as that file spells them
+m.rs declares `__NikaiaThrows_Own__task_TimedOut`, and `sum_probes` of crates/nikaia-std/src/error.rs does not list it: add `probe::<crate::runtime::__NikaiaThrows_Own__task_TimedOut>()`
+--- the real ones
+sums read: true

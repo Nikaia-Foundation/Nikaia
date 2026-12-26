@@ -1,0 +1,32 @@
+// A name bound `let t: String = "…"` and put into a variant or a struct
+// written out in a call's option is text of its own, as it is at a
+// parameter (#2655): NK1106 offered this declaration, then refused it.
+enum Part {
+    Text(String),
+    Empty,
+}
+
+struct Wrap {
+    s: String,
+}
+
+fn shown(n: i64; part: Part = Part::Empty, wrap: Wrap? = null) -> String {
+    let mut out = String()
+    out.push_str(f"{n}")
+    match part {
+        Part::Text(s) => out.push_str(f" part {s}"),
+        Part::Empty => out.push_str(" empty"),
+    }
+    if wrap != null {
+        let w = wrap ?? return out
+        out.push_str(f" wrap {w.s}")
+    }
+    return out
+}
+
+fn main() throws {
+    let text: String = "a"
+    println(shown(1; part: Part::Text(text)))
+    let other: String = "b"
+    println(shown(2; wrap: Wrap { s: other }))
+}

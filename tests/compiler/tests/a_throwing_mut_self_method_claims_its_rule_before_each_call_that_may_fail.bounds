@@ -1,0 +1,10 @@
+bounds in tests/a_throwing_mut_self_method_claims_its_rule_before_each_call_that_may_fail.nika: 5 indexes, 5 proved; 1 operations, 0 proved
+    32  self.slots[3]      proved
+    32  self.slots[3] + y  checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    32  self.slots[3]      proved
+    40  self.slots[0]      proved
+    44  self.slots[3]      proved
+    54  r.slots[0]         proved
+  derived  add_last: 0 <= n, proved at the calls on lines 50, 51
+  derived  count_first: 0 < self.slots.len(), 0 <= n, n <= self.slots.len(), n < self.slots.len(), proved at the calls on lines 52
+  derived  fail: 0 <= n, proved at the calls on lines 31

@@ -1,0 +1,82 @@
+// #4783: a program that does not parse is refused in the same words by the
+// compiler's Rust grammar and the Nikaia grammar that takes its place
+// (`crates/nikaia-compiler/src/parser_grammar.nika`): the finding's code,
+// message, notes, help and place, which `nikaia grammars` compares. The files
+// are those these tests keep a refusal of, and `tests/errors`; one that parses
+// and is refused later is compared by its tree.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	for dir in ["tests/compiler/tests", "tests/errors"] {
+		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+		for entry in fs::read_dir(dir, fs::Root::Dir(repo.clone())) {
+			names.insert(entry.to_text())
+		}
+		// Of these tests, those with a refusal beside them.
+		let refusals = names.contains("EXPECTED.txt")
+		let mut args: Vec[String] = ["grammars"]
+		for name in names {
+			let stem = name.strip_suffix(".nika") ?? continue
+			if refusals || names.contains(f"{stem}.stderr") {
+				args.push(f"{dir}/{name}")
+			}
+		}
+		let out = process::command(nikaia, args).dir(repo).run()
+		// How many files there are is no matter of the grammars.
+		for line in out.stdout.lines() {
+			let at = line.find(" refused by both, ") ?? {
+				println(line)
+				continue
+			}
+			println(f"{dir}: {line.after(at.end)}")
+		}
+		print(out.stderr)
+	}
+
+	// Refusals no file above holds, each alone.
+	let tmp = fs::scratch()
+	let cases: Vec[String] = [
+		"fn main() {\n\tasync let x = f()\n}\n",
+		"fn main() {\n\tlet x = 1 let y = 2\n}\n",
+		"fn main() {\n\tprintln(\"a\"\n}\n",
+		"fn main() {\n\tlet = 1\n}\n",
+		"fn main() {\n\tprintln(1)\n",
+		"fn main() {\n\tif x {\n\t\tf()\n\t}}\n}\n",
+		"struct S {\n\ta i64,\n}\n",
+		"fn main() {\n\ta.\n}\n",
+		"fn main() {\n\tlet x = 1e+z\n}\n",
+		"fn main() {\n\tlet x = 99999999999999999999\n}\n",
+		"fn main() {\n\tlet x = 300000000000G\n}\n",
+		"fn main() {\n\tlet x: Vec[ = a\n}\n",
+		"fn main() {\n\ta[struct]\n}\n",
+		"fn main() {\n} // the last line, and no break after it",
+		"// only a comment, and no break after it",
+	]
+	let mut i = 0
+	for c in cases {
+		i += 1
+		fs::write(f"case{i}.nika", tmp, c)
+		let out = process::command(
+			nikaia,
+			["grammars", f"case{i}.nika"],
+		).dir(tmp.path().to_text()).run()
+		print(f"case{i}: {out.stdout}{out.stderr}")
+	}
+}

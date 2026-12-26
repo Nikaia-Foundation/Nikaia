@@ -1,0 +1,17 @@
+// A stream's line received on a channel without `??`, bound with a written
+// `String?`, is the `Held` it was sent as or nothing (#3050): `recv()` alone
+// hands back an optional item.
+use std::channel
+use std::io
+fn main() throws {
+    let (tx, rx) = channel::bounded(8)
+    async(detached) fn {
+        while true {
+            let got: String? = rx.recv()
+            if got == null { break }
+            println(got ?? "")
+        }
+        println("end")
+    }
+    for line in io::lines() { tx.send(line) }
+}

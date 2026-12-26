@@ -1,0 +1,35 @@
+// #4085: the SAT search keeps its proof log in flat storage (`SvSteps`)
+// and honours the log's step limit (`SvLog.limit`): a refutation found
+// within the limit is checked as before, one that would log more answers
+// `unknown (steps)`, never more memory.
+use logic
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+    let mut clauses: Vec[String] = []
+    for i in 0..<p {
+        let mut line = ""
+        for j in 0..<h {
+            line = line + f"{i * h + j + 1} "
+        }
+        clauses.push(line + "0")
+    }
+    for j in 0..<h {
+        for a in 0..<p {
+            for b in (a + 1)..<p {
+                clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+            }
+        }
+    }
+    return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+fn main() throws {
+    let hole = pigeons(6, 5)
+    println("pigeonhole 6-into-5, no limit: " + logic::sv_dimacs_line_limited(hole, 100000, 300, 5, 12, 0, true))
+    println("the same, at most 20000 steps: " + logic::sv_dimacs_line_limited(hole, 100000, 300, 5, 12, 20000, false))
+    println("the same, at most 100 steps: " + logic::sv_dimacs_line_limited(hole, 100000, 300, 5, 12, 100, true))
+    println("the rod's xor:rows=0,steps=100: " + logic::sv_line_stats(hole, "xor:rows=0,steps=100", false))
+    println("the rod's xor:rows=0,steps=20000: " + logic::sv_line_stats(hole, "xor:rows=0,steps=20000", false))
+    println("the rod's xor:steps=x: " + logic::sv_line_stats(hole, "xor:steps=x", false))
+}

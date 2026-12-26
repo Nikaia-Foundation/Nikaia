@@ -1,0 +1,12 @@
+// A mask by a value the build does not know bounds nothing (#3105): `p & m`
+// lies in `0..=m` only where `m` is a constant, so the claim stays refused.
+
+fn halved(p: u64, m: u64) -> u64 {
+    let len = (p & m) / 2
+    assert(len <= 1023)
+    return len
+}
+
+fn main() throws {
+    println(f"{halved(77, 2047)}")
+}

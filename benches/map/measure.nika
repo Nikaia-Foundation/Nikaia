@@ -1,0 +1,233 @@
+// What `std`'s map counts on hashbrown's table and on its own, the Nikaia
+// table of `crates/nikaia-std/src/runtime/table.nika` (#3754): the seven
+// workloads of `README.md` built twice, once against `std` as the working
+// tree has it (`map.rs` over the table) and once with `switch.patch`
+// reversed (`map.rs` over hashbrown's `HashTable`, as before the switch),
+// each counted with callgrind (docs/measuring.md), and the table printed.
+//
+//     nikaia run benches/map/measure.nika
+//     nikaia run benches/map/measure.nika -- knuc naive    some of them
+//
+// The workloads: `std_map.nika`'s `knuc`, `churn` and `brc`,
+// `examples/1brc.nika` and `benches/brc/naive.nika` on 1,000,000 rows of the
+// challenge's 413 stations, `benches/game` k-nucleotide on fasta's output at
+// 250000 and binary-trees at depth 16.
+//
+// Each `std` is a copy of the tracked files of `crates/`, `packages/`,
+// `Cargo.toml` and `Cargo.lock` as the working tree has them, under
+// `target/map-measure/`, handed to the build as `NIKAIA_SYSROOT` (its `crates/`); a
+// `table.nika` changed and lowered but not committed is measured. Every
+// program is built as `README.md`'s *Method* says: `opt-level = 3`, one
+// codegen unit, `incremental = false`, the default build and checks, run on
+// one thread with `io-method = "blocking"` (a program reading standard input
+// waits for ever under callgrind otherwise, #1874). Both outputs of a
+// workload must be the same, byte for byte, or the script stops.
+//
+// The inputs are the bench harnesses' own: `measurements-1000000.txt` of
+// `nikaia run benches/brc/brc.nika`, `k-nucleotide.input` of `nikaia run
+// benches/game/game.nika -- k-nucleotide`. `$NIKAIA` names the compiler, else
+// `target/fast/nikaia`.
+use std::cli
+use std::env
+use std::process
+use std::text
+
+fn sh(script: String) -> process::Output throws {
+	return process::command("bash", ["-c", f"\n{script}"]).run()
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed:\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+/// `body` written to `path`, through the shell, as every other file here.
+fn write(path: String, body: String) throws {
+	must(f"cat > {path} <<'MEASURE_EOF'\n{body}MEASURE_EOF", f"writing {path}")
+}
+
+/// One workload: the program, its arguments and the file on its standard
+/// input, empty for none.
+struct Workload {
+	name: String,
+	source: String,
+	args: String,
+	stdin: String,
+}
+
+fn workloads(repo: String) -> Vec[Workload] {
+	let fasta = f"{repo}/target/game-bench/out/k-nucleotide.input"
+	return [
+		Workload {
+			name: "std_map knuc",
+			source: "benches/map/std_map.nika",
+			args: "knuc",
+			stdin: "",
+		},
+		Workload {
+			name: "std_map churn",
+			source: "benches/map/std_map.nika",
+			args: "churn",
+			stdin: "",
+		},
+		Workload {
+			name: "std_map brc",
+			source: "benches/map/std_map.nika",
+			args: "brc",
+			stdin: "",
+		},
+		Workload {
+			name: "1brc",
+			source: "examples/1brc.nika",
+			args: "measurements-1000000.txt",
+			stdin: "",
+		},
+		Workload {
+			name: "naive",
+			source: "benches/brc/naive.nika",
+			args: "measurements-1000000.txt",
+			stdin: "",
+		},
+		Workload {
+			name: "k-nucleotide",
+			source: "benches/game/k-nucleotide/speed.nika",
+			args: "",
+			stdin: fasta,
+		},
+		Workload {
+			name: "binary-trees",
+			source: "benches/game/binary-trees/main.nika",
+			args: "16",
+			stdin: "",
+		},
+	]
+}
+
+/// The manifest every workload is built with (`README.md`, *Method*).
+fn manifest() -> String {
+	return "[package]
+name = \"bench\"
+version = \"0.1.0\"
+
+[build]
+optimization = \"skip-free-at-exit:on\"
+checks = \"proven-bounds-checks:remove,proven-overflow-checks:remove\"
+
+[build.x86_64-linux]
+opt-level = 3
+codegen-units = 1
+incremental = false
+
+[trust]
+args = true
+files = true
+stdin = true
+"
+}
+
+/// A copy of `std` as the working tree has it in `{work}/{side}`, with
+/// `switch.patch` reversed where `before`: `map.rs` over hashbrown again.
+/// The files get the time of the copy (`tar -m`): with the working tree's
+/// times, a file older than the build in a project's `target/` (one a
+/// variant measured before had changed) is not built again, and cargo
+/// counts the variant's `std` (#3915: `std_map.nika` brc found 9994
+/// stations of 10000 on the table side, the `std` of an `eq` that answered
+/// yes after the tag).
+fn sysroot(repo: String, work: String, side: String, before: bool) throws {
+	let dir = f"{work}/{side}"
+	must(
+		f"rm -rf {dir} && mkdir -p {dir} && cd {repo} && git ls-files -z crates packages Cargo.toml Cargo.lock | tar --null -T - -cf - | tar -x -m -C {dir}",
+		f"the copy of std for {side}",
+	)
+	// `patch`, not `git apply`: run in a directory below the repository's
+	// ignored `target/`, `git apply` skips every path and says nothing.
+	if before {
+		must(
+			f"patch -p1 --quiet --reverse -d {dir} < {repo}/benches/map/switch.patch",
+			"switch.patch",
+		)
+	}
+}
+
+/// `w` built against the `std` of `side` and counted: its instructions, its
+/// output left in `{work}/out/{side}.{name}`. The project is made again
+/// each time: its record of the last build (`cargo-fresh`) would hand back
+/// the program of a `std` that cargo, misled by a file's time, did not build
+/// again (#3915).
+fn count(nikaia: String, repo: String, work: String, side: String, w: Workload) -> i64 throws {
+	let tag = w.name.replace(" ", "-")
+	let proj = f"{work}/project-{side}"
+	let bin = f"{work}/bin/{side}.{tag}"
+	let log = f"{work}/out/{side}.{tag}"
+	must(
+		f"rm -rf {proj} && mkdir -p {proj}/src {work}/bin {work}/out && cp {repo}/{w.source} {proj}/src/main.nika",
+		"copy",
+	)
+	write(f"{proj}/nikaia.toml", manifest())
+	must(
+		f"cd {proj} && NIKAIA_SYSROOT={work}/{side}/crates {nikaia} build >{log}.build 2>&1 && cp target/nikaia/bin/bench {bin}",
+		f"nikaia build of {w.name} against {side} (log in {log}.build)",
+	)
+	let input = if !w.stdin.is_empty() { w.stdin.clone() } else { "/dev/null" }
+	must(
+		f"cd {work} && NIKAIA_RUNTIME_CONFIG={work}/runtime.toml timeout -s KILL 1800 valgrind --tool=callgrind --callgrind-out-file={log}.cg {bin} {w.args} <{input} >{log}.stdout 2>{log}.valgrind",
+		f"callgrind of {w.name} against {side} (log in {log}.valgrind)",
+	)
+	let r = sh(f"grep -m1 '^summary:' {log}.cg | cut -d' ' -f2")
+	return text::parse_i64(r.stdout.trim()) ?? 0
+}
+
+/// `after` against `before`, in tenths of a percent, signed.
+fn share(before: i64, after: i64) -> String {
+	if before == 0 {
+		return "?"
+	}
+	let tenths = ((after - before) * 1000 * 2 + before) / (before * 2)
+	let sign = if tenths > 0 { "+" } else if tenths < 0 { "-" } else { "" }
+	let n = if tenths < 0 { -tenths } else { tenths }
+	return f"{sign}{n / 10}.{n % 10} %"
+}
+
+fn main() throws {
+	let mut only: Vec[String] = []
+	for a in cli::args() {
+		only.push(a)
+	}
+	only.remove(0)
+	let repo = process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+	let nikaia = env::var("NIKAIA") ?? f"{repo}/target/fast/nikaia"
+	let work = f"{repo}/target/map-measure"
+	let brc = f"{repo}/target/brc-bench/measurements-1000000.txt"
+	let fasta = f"{repo}/target/game-bench/out/k-nucleotide.input"
+	must(
+		f"[ -s {brc} ] || {{ echo 'run: nikaia run benches/brc/brc.nika (writes {brc})'; exit 1; }}",
+		"the 1brc input",
+	)
+	must(
+		f"[ -s {fasta} ] || {{ echo 'run: nikaia run benches/game/game.nika -- k-nucleotide (writes {fasta})'; exit 1; }}",
+		"the k-nucleotide input",
+	)
+	must("command -v valgrind", "measure.nika needs valgrind (callgrind):")
+	sysroot(repo, work, "hashbrown", true)
+	sysroot(repo, work, "table", false)
+	must(f"cmp -s {brc} {work}/measurements-1000000.txt || cp {brc} {work}/", "the 1brc input")
+	write(f"{work}/runtime.toml", "user-pool = 1\nio-method = \"blocking\"\n")
+	println("| Workload | hashbrown | Nikaia table | |")
+	println("| :--- | ---: | ---: | ---: |")
+	for w in workloads(repo) {
+		let tag = w.name.replace(" ", "-")
+		if only.len() > 0 && !only.iter().any(fn (o) { w.name.contains(o) }) {
+			continue
+		}
+		let before = count(nikaia, repo, work, "hashbrown", w)
+		let after = count(nikaia, repo, work, "table", w)
+		must(
+			f"cmp {work}/out/hashbrown.{tag}.stdout {work}/out/table.{tag}.stdout",
+			f"the outputs of {w.name}",
+		)
+		println(f"| {w.name} | {before} | {after} | {share(before, after)} |")
+	}
+}

@@ -1,0 +1,13 @@
+// #990: `async e` has `e`'s value (ADR-async-v7 D6). An open number there, an
+// element of `[1, 2, 3]` or a literal, is typed by its uses as it is without
+// the `async`; it drew a false NK1245, "can't tell what type `…` is".
+fn main() throws {
+    let data = [1, 2, 3]
+    let first = async data[0]
+    let n = data.len()
+    println(f"{first + 1} {n}")
+    let i = 2
+    let last = async data[i]
+    let m = data.len()
+    println(f"{last} {m}")
+}

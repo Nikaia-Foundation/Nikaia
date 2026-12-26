@@ -1,0 +1,19 @@
+// A QF_BV script that adds two 20 000-bit variables, copied unchanged with
+// its licence line (CC BY 4.0, SMT-LIB release 2025, through vik's sample;
+// `tests/solver/SOURCES.md`), is read (#4485): its blasted ripple adder is a
+// chain of gates tens of thousands deep, and the reader walks it for the
+// variables its facts read on a stack of its own, where a call per gate
+// overflowed the thread's stack.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/bv_pspace_ndist_b_20000.smt2", root)
+	match logic::sv_smtlib_read(source) {
+		logic::LgRead::Script(s) => {
+			println(f"read nodes {s.arena.nodes.len()} assertions {s.assertions.len()}")
+		},
+		logic::LgRead::Failed(_) => println("not read"),
+	}
+}

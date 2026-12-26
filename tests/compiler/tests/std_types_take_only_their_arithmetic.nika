@@ -1,0 +1,15 @@
+// A `std` type takes only the arithmetic its ledger lists (`operators`, #2122):
+// an instant and a thread's id take no `+ 1`, a span is no factor of a span, and
+// none of them is negated, so each is NK1191, as on a `struct` of your own.
+use std::thread
+use std::time
+fn main() throws {
+	let a = time::now()
+	let b = a + 1
+	let c = thread::id() + 1
+	let d = 2.seconds() * 3.seconds()
+	let e = -(2.seconds())
+	let mut f = time::now()
+	f += 1
+	println(f"{b == a} {c == thread::id()} {d == e} {f == a}")
+}

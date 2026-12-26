@@ -1,0 +1,363 @@
+// crates/nikaia-std/src/runtime/grammar_ascii.nika
+//
+// **Scanning a run of ASCII bytes eight at a time** (#3933, step 1 of #3931):
+// winnow-grammar's `winnow-grammar-rt/src/ascii.rs`, item for item, in Nikaia.
+// Nothing calls it yet; the engine switches to it in step 5 of #3931.
+//
+// Text is valid UTF-8, and every byte of a multi-byte scalar has its high bit
+// set. An ASCII class therefore **cannot match a continuation byte**, so the
+// place where such a scan stops is always a boundary of the text, and the cut
+// it makes is valid UTF-8 by construction (ADR 24 §4 of winnow-grammar makes
+// the same argument for cutting frames). That lets the scan work on bytes and
+// leave decoding to whoever needs a `scalar`.
+//
+// Measured in winnow-grammar (`benches/deferred.rs`), a run of digits against
+// winnow's character-predicate `take_while`: 380 MiB/s against 438 at two
+// bytes, 1.08 GiB/s against 2.72 at twenty, 1.30 GiB/s against 10.7 at
+// 200 000. Never slower, and it grows with the run. Scanning the same class one
+// *byte* at a time reaches 2.67 GiB/s, so decoding was never the cost: the
+// order of magnitude comes from testing eight bytes in one comparison.
+//
+// **A run of nothing is answered before the word loop is entered**: testing
+// the first byte costs 6 instructions where the run is real and saves 22 where
+// it is not, and the implicit whitespace skip of a syntactic grammar makes an
+// empty run its most frequent call (17 % of the compiler parsing its own
+// examples, winnow-grammar's `TODO.md` §5).
+
+/// The high bit of every byte of a word.
+comptime HIGH: u64 = 0x8080_8080_8080_8080
+
+/// `b` in every byte of a word.
+@inline
+fn splat(b: u8) -> u64 sync {
+	return (b as u64) * 0x0101_0101_0101_0101
+}
+
+/// **A byte class as a few inclusive ASCII ranges.** Everything the built-ins
+/// need is a handful of ranges, and a range is what a word-at-a-time test can
+/// express: `lo <= b <= hi` for all eight bytes with two subtractions and a
+/// mask. The ranges are a view of constant data, as Rust's `&'static [(u8, u8)]`.
+pub struct AsciiClass {
+	ranges: ref Array[(u8, u8)],
+}
+
+/// `0-9`.
+pub comptime DIGIT: AsciiClass = AsciiClass { ranges: [(0x30, 0x39)] }
+
+/// `0-9`, `a-f`, `A-F`.
+pub comptime HEX_DIGIT: AsciiClass = AsciiClass {
+	ranges: [(0x30, 0x39), (0x61, 0x66), (0x41, 0x46)],
+}
+
+/// `0-7`.
+pub comptime OCT_DIGIT: AsciiClass = AsciiClass { ranges: [(0x30, 0x37)] }
+
+/// `0-1`.
+pub comptime BINARY_DIGIT: AsciiClass = AsciiClass { ranges: [(0x30, 0x31)] }
+
+/// `a-z`, `A-Z`.
+pub comptime ALPHA: AsciiClass = AsciiClass { ranges: [(0x61, 0x7a), (0x41, 0x5a)] }
+
+/// What `raw_ident` matches in its ASCII half; the rest is decoded, see
+/// `run_or_wide`.
+pub comptime IDENT: AsciiClass = AsciiClass {
+	ranges: [(0x30, 0x39), (0x61, 0x7a), (0x41, 0x5a), (0x5f, 0x5f)],
+}
+
+/// Tab and space.
+pub comptime SPACE: AsciiClass = AsciiClass { ranges: [(0x09, 0x09), (0x20, 0x20)] }
+
+/// Tab, line feed, vertical tab, form feed, carriage return and space.
+pub comptime MULTISPACE: AsciiClass = AsciiClass { ranges: [(0x09, 0x0d), (0x20, 0x20)] }
+
+impl AsciiClass {
+	/// Whether one byte is in the class: the definition the word test below is
+	/// checked against, exhaustively.
+	@inline
+	pub fn contains(ref self, b: u8) -> bool sync {
+		let mut i = 0
+		while i < self.ranges.len() {
+			let (lo, hi) = self.ranges[i]
+			if b >= lo && b <= hi {
+				return true
+			}
+			i += 1
+		}
+		return false
+	}
+
+	/// **For each byte of `w`, the high bit set where it is not in the class.**
+	///
+	/// The comparison has to be per byte, and a plain subtraction is not: a
+	/// borrow out of one byte lands in the next and answers for it. So the
+	/// borrow is stopped instead of guarded against. Clearing the high bit of
+	/// every byte leaves values below `0x80`; setting it again as a guard makes
+	/// each byte at least `0x80`, so subtracting any `n <= 0x80` never borrows
+	/// across the boundary, and the guard bit survives exactly where the byte
+	/// was `>= n`. A range is then `>= lo` and not `>= hi + 1`.
+	///
+	/// A byte that had its high bit set to begin with (the lead or a
+	/// continuation of a multi-byte scalar) is in no ASCII class, which is what
+	/// masking the result with `!w` says. In the class means in *any* range, so
+	/// the per-range masks are `or`ed and the answer inverted.
+	@inline
+	fn out_mask(ref self, w: u64) -> u64 sync {
+		let guarded = (w & !HIGH) | HIGH
+		let mut inside: u64 = 0
+		let mut i = 0
+		while i < self.ranges.len() {
+			let (lo, hi) = self.ranges[i]
+			let ge_lo = guarded.wrapping_sub(splat(lo)) & HIGH
+			let ge_next = guarded.wrapping_sub(splat(hi + 1)) & HIGH
+			inside |= ge_lo & !ge_next
+			i += 1
+		}
+		return !(inside & !w) & HIGH
+	}
+
+	/// **How many leading bytes of `b` are in the class.**
+	///
+	/// A run of nothing is the common case, and one byte test answers it: the
+	/// word loop pays its whole setup (eight bytes read, a mask built, a count
+	/// of trailing zeros divided) to report that the first byte is not in the
+	/// class. A run of one byte, the single blank between two tokens, is the
+	/// next most common, and one more test answers it too.
+	@inline
+	pub fn run(ref self, b: Bytes) -> i64 sync {
+		if b.is_empty() || !self.contains(b[0]) {
+			return 0
+		}
+		if b.len() == 1 || !self.contains(b[1]) {
+			return 1
+		}
+		return self.run_words(b)
+	}
+
+	/// The word scan behind `run`, for a run of two bytes or more. **Out of
+	/// line on purpose**: inlined into the whitespace skip of a fold, the five
+	/// 64-bit constants of `out_mask` are hoisted into callee-saved registers
+	/// and the fold's own position and length go to the stack, loaded again on
+	/// every item (winnow-grammar measured 9 % on its `cut_profile`).
+	@inline(never)
+	fn run_words(ref self, b: Bytes) -> i64 sync {
+		let mut n = 0
+		while n + 8 <= b.len() {
+			let out = self.out_mask(b.u64_le(n))
+			if out != 0 {
+				return n + (out.trailing_zeros() as i64) / 8
+			}
+			n += 8
+		}
+		while n < b.len() && self.contains(b[n]) {
+			n += 1
+		}
+		return n
+	}
+
+	/// **How many leading bytes of `b` are not in the class**: the complement
+	/// of `run`, with the same word test. A byte with its high bit set is in no
+	/// ASCII class, so the run goes through a multi-byte scalar whole, and where
+	/// it stops (before an ASCII byte, or at the end) is a boundary of a text.
+	@inline
+	pub fn run_not(ref self, b: Bytes) -> i64 sync {
+		if b.is_empty() || self.contains(b[0]) {
+			return 0
+		}
+		let mut n = 0
+		while n + 8 <= b.len() {
+			let inside = !self.out_mask(b.u64_le(n)) & HIGH
+			if inside != 0 {
+				return n + (inside.trailing_zeros() as i64) / 8
+			}
+			n += 8
+		}
+		while n < b.len() && !self.contains(b[n]) {
+			n += 1
+		}
+		return n
+	}
+
+	/// **`run`, continuing through scalars that are not ASCII where `wide`
+	/// accepts them**: where the decoding that was deferred happens, and only
+	/// there. `raw_ident` needs it: its class is Unicode alphanumeric, so
+	/// `über` is one identifier.
+	///
+	/// `n` is always a boundary of `s`: `run` moves only over ASCII bytes, and
+	/// the loop over a wide scalar by one scalar (ADR-text-positions-v3 D4), so
+	/// the move to `n` in bytes never lands inside one, and a scalar starts
+	/// there where `n` is short of the end.
+	@inline
+	pub fn run_or_wide(ref self, s: String, wide: fn(scalar) -> bool sync) -> i64 sync {
+		let b = s.bytes
+		let mut n = 0
+		while true {
+			n += self.run(b[n..<b.len()])
+			if n == b.len() || b[n] < 0x80 {
+				return n
+			}
+			let at = s.start().forward(bytes: n) ?? panic("a scan stops at a scalar boundary")
+			let c = s.after(at).scalars.next() ?? panic("a scalar starts short of the end")
+			if !wide(c) {
+				return n
+			}
+			n = (at.forward(scalars: 1) ?? s.end()).bytes()
+		}
+	}
+}
+
+/// The classes the tests walk, by name.
+fn ascii_classes() -> Vec[(String, AsciiClass)] sync {
+	return [
+		("digit", DIGIT),
+		("hex", HEX_DIGIT),
+		("oct", OCT_DIGIT),
+		("binary", BINARY_DIGIT),
+		("alpha", ALPHA),
+		("ident", IDENT),
+		("space", SPACE),
+		("multispace", MULTISPACE),
+	]
+}
+
+/// What `run` must agree with: the class, byte by byte.
+fn by_byte(class: ref AsciiClass, b: ref Vec[u8]) -> i64 sync {
+	return b.iter().take_while(fn(c) { return class.contains(c) }).count()
+}
+
+/// What `run_not` must agree with: the complement of the class, byte by byte.
+fn by_byte_not(class: ref AsciiClass, b: ref Vec[u8]) -> i64 sync {
+	return b.iter().take_while(fn(c) { return !class.contains(c) }).count()
+}
+
+/// The first byte `in` says of the class: a member, or one that is not.
+fn first_byte(class: ref AsciiClass, member: bool) -> u8 sync {
+	for b in 0..<256 {
+		if class.contains(b as u8) == member {
+			return b as u8
+		}
+	}
+	return panic("every class has members and leaves bytes out")
+}
+
+/// Whether `n` is a boundary of `s`: a move in bytes to it is no `null`.
+fn is_boundary(s: String, n: i64) -> bool sync {
+	return s.start().forward(bytes: n) != null
+}
+
+/// The word-at-a-time scan is right for the inputs one thinks of and wrong for
+/// one byte in 256 where it is wrong, so it is checked exhaustively: every
+/// class, every byte value, at every offset in a word and past it, planted in
+/// a run of members.
+test "the word scan agrees with the byte definition everywhere" {
+	for (name, class) in ascii_classes() {
+		let member = first_byte(class, true)
+		for offset in 0..<20 {
+			for byte in 0..<256 {
+				let mut buf: Vec[u8] = [member; 20]
+				buf[offset] = byte as u8
+				let scanned = class.run(Bytes(buf.clone()))
+				let defined = by_byte(class, buf)
+				assert(scanned == defined; message: f"{name}: byte {byte} at offset {offset}")
+			}
+		}
+	}
+}
+
+/// An input shorter than a word is scanned by the tail, and agrees.
+test "a short input is scanned by the tail and agrees" {
+	for (name, class) in ascii_classes() {
+		for len in 0..<9 {
+			for byte in 0..<256 {
+				let buf: Vec[u8] = [byte as u8; len]
+				let scanned = class.run(Bytes(buf.clone()))
+				let defined = by_byte(class, buf)
+				assert(scanned == defined; message: f"{name}: {len} x {byte}")
+			}
+		}
+	}
+}
+
+/// A continuation byte has its high bit set and is in no ASCII class, so a scan
+/// stops before a multi-byte scalar, never inside one.
+test "a class never stops inside a scalar" {
+	let s = "abc_123üöä€𝄞xyz"
+	for (name, class) in ascii_classes() {
+		let n = class.run(s.bytes)
+		assert(is_boundary(s, n); message: f"{name}: {n} is not a boundary")
+	}
+}
+
+/// `raw_ident`'s class is Unicode alphanumeric: the ASCII part is scanned by
+/// word and a scalar is decoded only at a byte that is not ASCII.
+test "the wide continuation decodes only where it must" {
+	let cases: Vec[(String, i64)] = [
+		("simple_name ", 11),
+		("über ", 5),
+		("a_über_b!", 9),
+		("東京 ", 6),
+		("!", 0),
+		("", 0),
+		("naïve-", 6),
+	]
+	for (input, expect) in cases {
+		let n = IDENT.run_or_wide(input, fn(c) { return c.is_alphanumeric() })
+		assert(n == expect; message: f"{input}: {n}")
+		assert(is_boundary(input, n))
+	}
+}
+
+/// The same definition written the obvious way, over a mix of scripts.
+test "the wide continuation agrees with a scalar walk" {
+	let inputs: Vec[String] = [
+		"abc",
+		"über_straße9",
+		"東京タワー",
+		"a1_ü2_東3!rest",
+		"€uro",
+		"_",
+		"𝄞note",
+	]
+	for input in inputs {
+		let taken: String = input.scalars.take_while(fn(c) {
+			return c.is_alphanumeric() || c == '_'
+		}).collect()
+		let n = IDENT.run_or_wide(input, fn(c) { return c.is_alphanumeric() })
+		assert(n == taken.bytes.len(); message: f"{input}: {n}")
+	}
+}
+
+/// The complement scan against the complement of the class, byte by byte:
+/// every byte at every offset of a run of non-members, and every short input.
+test "the complement scan agrees with the byte definition everywhere" {
+	for (name, class) in ascii_classes() {
+		let other = first_byte(class, false)
+		for offset in 0..<20 {
+			for byte in 0..<256 {
+				let mut buf: Vec[u8] = [other; 20]
+				buf[offset] = byte as u8
+				let scanned = class.run_not(Bytes(buf.clone()))
+				let defined = by_byte_not(class, buf)
+				assert(scanned == defined; message: f"{name}: byte {byte} at offset {offset}")
+			}
+		}
+		for len in 0..<9 {
+			for byte in 0..<256 {
+				let buf: Vec[u8] = [byte as u8; len]
+				let scanned = class.run_not(Bytes(buf.clone()))
+				let defined = by_byte_not(class, buf)
+				assert(scanned == defined; message: f"{name}: {len} x {byte}")
+			}
+		}
+	}
+}
+
+/// The complement goes through a multi-byte scalar whole.
+test "the complement never stops inside a scalar" {
+	let inputs: Vec[String] = ["Grüße 東京 1", "ü1", "東京", "a\u{10348}b7"]
+	for (name, class) in ascii_classes() {
+		for s in inputs {
+			let n = class.run_not(s.bytes)
+			assert(is_boundary(s, n); message: f"{name}: {s} at {n}")
+		}
+	}
+}

@@ -1,0 +1,52 @@
+/// A value a body reads out of a list holds the found rules of its type
+/// (#3974): `Row` keeps `cols` and `ks` of one length, so `row.ks[i]` under
+/// `i < row.cols.len()` is proved, whether `for` binds `row` over a list
+/// field or `let` binds one element of it.
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+}
+
+impl Row {
+	fn put(mut self, c: i64, k: i64) sync {
+		self.cols.push(c)
+		self.ks.push(k)
+	}
+}
+
+struct Table {
+	rows: Vec[Row],
+}
+
+impl Table {
+	fn total(self) -> i64 sync {
+		let mut sum = 0
+		for row in self.rows {
+			let mut i = 0
+			while i < row.cols.len() {
+				sum = sum + row.ks[i] % 1000
+				i += 1
+			}
+		}
+		return sum
+	}
+
+	fn first_k(self, r: i64) -> i64 sync {
+		if r < 0 || r >= self.rows.len() {
+			return 0
+		}
+		let row = self.rows[r]
+		if row.cols.is_empty() {
+			return 0
+		}
+		return row.ks[0]
+	}
+}
+
+fn main() throws {
+	let mut row = Row { cols: [], ks: [] }
+	row.put(1, 7)
+	row.put(2, 9)
+	let table = Table { rows: [row] }
+	println(f"{table.total()} {table.first_k(0)}")
+}

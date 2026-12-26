@@ -1,0 +1,8 @@
+warning[NK1350]: This `.clone()` is the last use of `rest`: it copies `rest` only to drop it.
+   --> tests/the_tools_package_allows_what_valid_nikaia_trips.nika:18:18
+    |
+ 18 |         out.push(rest.clone())
+    |                  ^^^^^^^^^^^^
+    |
+    = note: Nothing reads `rest` after it, so it can be handed over itself.
+    = help: Hand `rest` itself: write `rest` for `rest.clone()`.

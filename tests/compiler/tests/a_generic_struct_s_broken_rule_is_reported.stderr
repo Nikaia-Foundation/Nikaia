@@ -1,0 +1,10 @@
+error[NK1207]: `-1 >= 0` is false every time it is reached.
+   --> tests/a_generic_struct_s_broken_rule_is_reported.nika:12:9
+    |
+ 12 | 	return T { key: key, n: -1 }
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What is known before it rules the claim out: no value of its own; the claim is false as written.
+    = note: The claim says: the rule of `T`: a count is not negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false

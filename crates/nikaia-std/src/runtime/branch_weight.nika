@@ -1,0 +1,14 @@
+// crates/nikaia-std/src/runtime/branch_weight.nika
+//
+// **The rare side of a branch weight** (ADR-370 D3): `@likely(c)` and
+// `@unlikely(c)` lower to `core::hint::likely` and `core::hint::unlikely`
+// where the toolchain offers them as stable, and otherwise to a call of an
+// empty cold function on the side the weight says is rarely taken. This is
+// that function; the emitter writes `nikaia_std::runtime::cold_path()`.
+// `core::hint::cold_path` is stable only since Rust 1.95, above the floor
+// every generated crate declares (ADR-305), so the call is to this one.
+
+/// Does nothing; a call of it marks the side of a branch it stands on as
+/// rarely taken (ADR-370 D3).
+@cold
+pub fn cold_path() {}

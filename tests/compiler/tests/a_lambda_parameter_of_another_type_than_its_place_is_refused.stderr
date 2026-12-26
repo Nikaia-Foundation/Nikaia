@@ -1,0 +1,17 @@
+error[NK1102]: This lambda's `a` is written `String`, but the place it is handed to gives it `i64`.
+  --> tests/a_lambda_parameter_of_another_type_than_its_place_is_refused.nika:9:2
+   |
+ 9 | 	println(twice(fn(a: String) { 1 }))
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).
+   = help: Write `a: i64`, or leave the type out and let the place say it.
+error[NK1102]: This lambda's `a` is written `bool`, but the place it is handed to gives it `i64`.
+   --> tests/a_lambda_parameter_of_another_type_than_its_place_is_refused.nika:10:2
+    |
+ 10 | 	let k: fn(i64) -> i64 = fn(a: bool) { 2 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A lambda's written parameter type is checked against the function type of the place it goes to, as an argument is against its parameter (Part I 5.3).
+    = help: Write `a: i64`, or leave the type out and let the place say it.
+2 type errors

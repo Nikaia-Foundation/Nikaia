@@ -1,0 +1,16 @@
+/// Types declared in their own file, whose parts
+/// `views_beside_machine.nika` copies into a struct that holds a view
+/// (`tests/views_a_part_of_a_type_declared_beside_does_not_tie_it.nika`).
+pub struct ViewsBesideRule {
+	pub name: String,
+	pub label: String,
+}
+
+pub struct ViewsBesideGrammar {
+	pub rules: Vec[ViewsBesideRule],
+}
+
+pub enum ViewsBesidePat {
+	Cut,
+	Call(String, Vec[ViewsBesideRule]),
+}

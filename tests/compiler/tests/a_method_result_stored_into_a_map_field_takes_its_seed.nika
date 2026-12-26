@@ -1,0 +1,29 @@
+// A private method of a seeded impl whose result is stored into a field of
+// self takes the seed of that field (#3782).
+
+use std::collections
+
+pub struct C {
+	pub names: Vec[String],
+	pub index: collections::HashMap[String, i64],
+}
+
+impl C {
+	fn compute_index(ref self) -> collections::HashMap[String, i64] {
+		let mut out: collections::HashMap[String, i64] = collections::HashMap()
+		for n in self.names {
+			out.insert(n.clone(), n.bytes.len())
+		}
+		return out
+	}
+}
+
+pub fn c_new(names: Vec[String]) -> C {
+	let mut c = C { names: names, index: collections::HashMap() }
+	c.index = c.compute_index()
+	return c
+}
+
+fn main() throws {
+	println(c_new(["ab", "c"]).index.len())
+}

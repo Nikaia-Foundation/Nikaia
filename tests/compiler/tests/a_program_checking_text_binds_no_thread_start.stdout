@@ -1,0 +1,8 @@
+imports pthread_create: 0
+imports sched_getaffinity: 0
+small: text of 3 bytes
+small looks up pthread_create: 0
+large: text of 2097161 bytes
+large looks up pthread_create: 1
+broken: not valid UTF-8: broken:1 (byte 1499999)
+broken looks up pthread_create: 1

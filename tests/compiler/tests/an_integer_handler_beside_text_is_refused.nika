@@ -1,0 +1,26 @@
+// A catch handler whose match arm yields T for a call returning T? is not... (#3726)
+//
+// A `catch` block hands back a value of the type it guards (Part I 7.1,
+// NK1103): an integer written out is not text, so `-1` beside a `String` is
+// refused rather than handed to rustc.
+enum Bad {
+	Big,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "big"
+	}
+}
+
+fn make(n: i64) -> String throws {
+	if n > 1 {
+		throw Bad::Big
+	}
+	return "x"
+}
+
+fn main() throws {
+	let a = make(2) catch { -1 }
+	println(a)
+}

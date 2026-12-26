@@ -1,0 +1,9 @@
+error[NK2302]: `W::walk` stores a part of `n` into `out`, but `Walker::walk` does not say that `out` receives views of `n`.
+   --> tests/views_trait_mut_parameter_without_from_receives_no_views.nika:23:9
+    |
+ 23 |         out.push(Event { value: n.raw })
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `n`.
+    = help: Write `mut out: … from n` in `Walker::walk`, or store a copy with `.clone()`.
+1 view kept past the call that was given it

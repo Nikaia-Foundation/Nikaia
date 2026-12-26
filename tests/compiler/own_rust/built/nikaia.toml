@@ -1,0 +1,12 @@
+# The package of `tests/a_package_reads_a_build_constant_through_its_own_rust.nika`
+# (ADR-host-primitives-v1 D1): a value fixed when the crate is built is read
+# by one Rust accessor, `env!` inside, described in `contracts/crate.contracts`.
+[package]
+name = "built"
+version = "0.1.0"
+
+[build]
+artifact = "rust-library"
+
+[rust-library]
+root = "rust/lib.rs"

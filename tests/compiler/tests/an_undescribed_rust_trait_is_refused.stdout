@@ -1,0 +1,22 @@
+--- no such trait: exit 1
+error[NK2504]: `shapes::Volume` is a trait of `shapes` that its description does not hold.
+  --> src/main.nika:7:1
+   |
+ 7 | impl shapes::Volume for Square {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `contracts/shapes.contracts` describes `shapes`, but holds no `[trait."shapes::Volume"]` entry.
+   = note: Nikaia needs a Rust trait's parameters, supertraits and methods, each method with its signature, before an `impl` or a bound can name it.
+   = help: Run `nikaia describe shapes`, and add the trait's entry to `contracts/shapes.contracts` where the draft lacks it.
+1 Rust crate nothing describes
+--- no description: exit 1
+error[NK2504]: `shapes` has no description yet.
+  --> src/main.nika:7:1
+   |
+ 7 | impl shapes::Area for Square {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Nikaia needs to know what a Rust crate's functions do: whether they pause, can fail, reach locks, or move values between threads.
+   = note: `nikaia describe` drafts a description from the crate's `pub` signatures into `contracts/<crate>.contracts`, for you to review and commit like code.
+   = help: Run `nikaia describe shapes`.
+1 Rust crate nothing describes

@@ -1,0 +1,464 @@
+---
+layout: home
+title: Nikaia
+description: >-
+  A general-purpose programming language that is very safe, very fast and easy
+  to read, all three at once. The compiler proves what it can before a program
+  runs, the program becomes optimised machine code, and the code stays
+  concise.
+---
+<!--
+  The home page. The words are the README's "The idea" and "Hello, world",
+  the 1BRC study website/fast/against-tuned-rust.html (performance) and the figures of
+  docs/project_status_and_roadmap.md, shortened for a first screen; the numbers
+  are dated there and here, and change together; where the two disagree, those
+  pages are the ones to fix first and this page follows them. The hero
+  says what Nikaia is in one technical line (owner, 2026-11-08); why it exists
+  is the manifesto and good/why-now.html. "Safe, secure, reliable" shows safety as a whole, in five layers (while the
+  program runs, data from outside, parts that keep their promises, changes by
+  people and models, under load and failure); each layer is a section of
+  safe/index.html, and its topics have their own pages under safe/.
+-->
+
+<section class="hero">
+  <div class="hero-inner">
+    <div class="hero-text">
+      <p class="hero-eyebrow">The reliable programming language</p>
+      <h1>A statically typed, compiled, type-safe programming language <span>with easy verification.</span></h1>
+      <p class="hero-lead">
+        The compiler catches easy-to-miss mistakes before the program runs.
+      </p>
+      <div class="hero-actions">
+        <a class="button button-primary" href="{{ "/guide/getting-started.html" | relative_url }}">Get started</a>
+        <a class="button button-secondary" href="{{ "/guide/syntax.html" | relative_url }}">Tour the syntax</a>
+        <a class="button button-ghost" href="https://github.com/Nikaia-Foundation/Nikaia">View on GitHub</a>
+      </div>
+      <p class="hero-motto">Good wins.</p>
+    </div>
+    <div class="hero-art">
+      <img src="{{ "/assets/hero.jpg" | relative_url }}" alt="The Nikaia logo: a wing turning into a blue letter N" width="900" height="764">
+    </div>
+  </div>
+</section>
+
+<section class="home-thanks" aria-label="Thanks">
+  <div class="home-inner">
+    <p>
+      <strong>Thank you</strong>{% for t in site.data.thanks %} to <a href="{{ t.url }}">{{ t.name }}</a>{% if t.site %} (<a href="{{ t.site }}">{{ t.site_label }}</a>){% endif %} for {{ t.for }};{% endfor %}
+      to everyone who supports this project financially; and to everyone who is
+      patient with me and there for me. Nikaia would not exist without you.
+      <span class="home-thanks-sign">Keywan</span>
+    </p>
+  </div>
+</section>
+
+<!-- Nik, the mascot (owner, 2026-12-22), in mountains grown from the syntax
+     tree of a program (owner, 2026-12-24). The still picture is there at once;
+     assets/js/nik.js puts the 3D landscape in its place. -->
+<section class="nik" id="nik" aria-labelledby="nik-heading">
+  <div class="nik-stage">
+    <img class="nik-still nik-day" src="{{ "/assets/nik/still-day.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains" width="1600" height="900" loading="lazy">
+    <img class="nik-still nik-night" src="{{ "/assets/nik/still-night.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains at night" width="1600" height="900" loading="lazy">
+    <canvas tabindex="0" role="img" aria-label="Nik, a flying squirrel, wandering through snowy mountains. Drag or use the arrow keys to look around him, tap him or press Enter to get his attention."></canvas>
+    <div id="nik-tags" aria-hidden="true"></div>
+    <div class="nik-text">
+      <h2 id="nik-heading">Nik, the Nikaia mascot</h2>
+      <p>These mountains are a Nikaia program. Nik takes the way the checker takes.</p>
+    </div>
+    <div id="nik-load" role="status" hidden>
+      <p id="nik-message"></p>
+      <progress id="nik-bar" max="1" value="0" aria-label="Loading progress" hidden></progress>
+      <button id="nik-ask" type="button" hidden>Load the 3D mountains (0.5 MB)</button>
+    </div>
+  </div>
+  <div class="nik-desk">
+    <div id="nik-tools" role="group" aria-label="What to look at" hidden>
+      <button id="nik-go" type="button">Pause</button>
+      <button id="nik-far" type="button">Whole range</button>
+      <button id="nik-data" type="button">Follow the data</button>
+      <button id="nik-both" type="button">Side by side</button>
+      <button id="nik-cores" type="button">Three checkers</button>
+      <button id="nik-whole" type="button">The whole way</button>
+      <button id="nik-fast" type="button">Time lapse</button>
+      <button id="nik-sound" type="button" aria-pressed="false">Sound on</button>
+    </div>
+    <div id="nik-now" role="group" aria-label="What is being checked" hidden>
+      <div id="nik-team" role="group" aria-label="The checkers at work" hidden></div>
+      <div id="nik-walks" hidden>
+        <select id="nik-stage" aria-label="Which walk"></select>
+        <div id="nik-steps" aria-hidden="true"></div>
+        <p id="nik-about"></p>
+      </div>
+      <div class="nik-step">
+        <p id="nik-where"><span id="nik-fn"></span><span id="nik-count"></span></p>
+        <p id="nik-code"></p>
+        <p id="nik-type"></p>
+        <p id="nik-sum"></p>
+      </div>
+      <div id="nik-track"><i id="nik-done"></i></div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="safe">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Safe, secure, reliable</p>
+    <h2 class="home-heading">Safety as a whole.</h2>
+    <p class="safe-lead home-intro">A program fails in more than one way. Nikaia checks at compile time wherever it can, checks while the program runs where it cannot, and says for each check where it stops.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/#running" | relative_url }}">Errors that have to be handled</a></h3>
+        <p>A call that can fail is handled or passed on, or the program is not built. What a function can fail with is worked out from its body, so its signature says <code>throws</code> and not a list of every error. A task that can panic ends alone, and whoever waits for it handles the crash. A division by a constant zero is refused, and so is an index past the end, an overflow or a division by zero that the compiler can show happens.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">fn load() -&gt; String {
+    return fs::read_to_string("config.txt", fs::Root::Anywhere)
+}</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: This function can fail, because `fs::read_to_string` can fail.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/#running" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/#logic" | relative_url }}">Contracts kept at every call</a></h3>
+        <p>An <code>assert</code> at the start of a function is its contract: it says what every caller has to hand it. In this quicksort, <code>partition</code> and <code>sort</code> ask for a range that lies inside the list. The assert at the end of <code>partition</code> is its promise in return, that the pivot lands inside that range, and that is what lets <code>sort</code> go on with both halves. The compiler proves each assert, through loops and recursion, where other provers want the loop invariants written by hand, and a call that breaks a contract is refused. With these three asserts every index is proved in range, so none is checked when the program runs. Two tasks that change the same value are refused too.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">fn partition(mut a: Vec[int], lo: int, hi: int) -&gt; int {
+    assert(lo &gt;= 0 &amp;&amp; lo &lt;= hi &amp;&amp; hi &lt; a.len())
+    let pivot = a[hi]
+    let mut i = lo
+    for j in lo..&lt;hi {
+        if a[j] &lt; pivot {
+            let t = a[i]
+            a[i] = a[j]
+            a[j] = t
+            i += 1
+        }
+    }
+    a[hi] = a[i]
+    a[i] = pivot
+    assert(i &gt;= lo &amp;&amp; i &lt;= hi)    // the pivot lands inside the range
+    return i
+}
+
+fn sort(mut a: Vec[int], lo: int, hi: int) {
+    assert(lo &gt;= 0 &amp;&amp; hi &lt; a.len())
+    if lo &lt; hi {
+        let p = partition(a, lo, hi)
+        sort(a, lo, p - 1)
+        sort(a, p + 1, hi)
+    }
+}
+
+let mut v: Vec[int] = [5, 3, 9, 1, 4]
+sort(v, 0, v.len())</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code>  3 asserts proved, 9 indexes proved
+<span class="d-error">error</span><b>: This call breaks `sort`'s precondition `lo &gt;= 0 &amp;&amp; hi &lt; a.len()` every time it is reached.</b>
+  = note: Here `a.len()` is 5, `hi` is 5, `lo` is 0.</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/#logic" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/#outside" | relative_url }}">The compiler knows where the data comes from</a></h3>
+        <p>A claim about data from outside (a request, a file, standard input, the command line, the environment) waits for a guard where the data arrives, a path from outside stays in the directory the call names, text from outside reaches the log escaped, and formats are read by parsers built from a grammar. Where it reaches raw SQL, raw markup, a path or another program's arguments, the compiler asks for a guard that proves the sink's precondition and reports what it cannot prove (it warns by default today).</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let out = process::command("git", ["rev-parse", "HEAD"]).run()
+let n: int = out.stdout.bytes.len()
+assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `n == 41` is a claim about data from outside the program.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/#outside" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Checked on every build</span>
+        <h3><a href="{{ "/safe/#changes" | relative_url }}">Every change held to the rules</a></h3>
+        <p>Every change is checked against the rules the code states, whoever wrote it. A change that breaks one is refused, with what to write instead. A change to a rule itself shows in the diff and in the reports. A package runs no script while it is built, and code that runs at build time reads only the files it is allowed to and stops at its budget of steps and memory.</p>
+<div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-gutter">$</span> <b>nikaia build --asserts</b>
+  …/src/main.nika:10  assert(n == 41)  proved</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/#changes" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></h3>
+        <p>A task started with <code>async(within: d)</code> ends with <code>task::TimedOut</code> when its time runs out, and the compiler asks for the timeout to be handled. A fallback stands in where the value is needed. The check is that a timeout is handled, not that the time chosen is right.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let price = async(within: 100.millis()) lookup()
+    catch { "cached price" }</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/deadlines.html" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/stuck-tasks.html" | relative_url }}">Tasks that get stuck on a lock</a></h3>
+        <p>A task that pauses while it holds a lock is refused, since everyone who needs that value would wait too, and so is a lock taken while another is held. Whether a program can get stuck cannot be decided for every program, and where the analysis cannot tell, it does not claim the problem is solved.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">a.update fn(mut acc) {
+    acc.balance -= 30
+    time::sleep(5.millis())
+}</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `time::sleep` can pause, but you're holding a lock here.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/stuck-tasks.html" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a></h3>
+        <p>Every task gets a memory block of its own. A task that fills it ends with <code>task::OverBudget</code>, an error its caller handles like any other, and the tasks beside it run on. It is a protection while the program runs, not a proof, and memory a Rust crate or a C library keeps for itself is in no budget.</p>
+        <a class="safe-more" href="{{ "/safe/memory.html" | relative_url }}">Read more →</a>
+      </div>
+    </div>
+    <p class="safe-below"><a href="{{ "/safe/#load" | relative_url }}">Six more checks for a program under load and failure →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="fast">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Very fast</p>
+    <h2 class="home-heading">Less work than classic systems code.</h2>
+    <p class="safe-lead home-intro">A Nikaia program usually does less work than the same program in other systems languages, because the compiler knows more about it. It proves checks instead of making them. It sees the whole program, so it releases memory at known points and gives each task an allocator of its own. And <code>std</code> takes the fast path where it knows that is safe, such as a fast hash for input you declared trusted. Every step the compiler learns makes every program faster, with no change to its code.</p>
+    <p class="safe-lead home-intro">Nikaia is built by AI agents, and they work through the night, so the figures change every day. A workflow counts them once a day, and the <a href="{{ "/research/performance/" | relative_url }}">daily chart</a> shows where Nikaia does less work than the fastest published Rust and where Rust is still ahead.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Measured every day</span>
+        <h3><a href="{{ "/research/performance/" | relative_url }}">Watch Nikaia get faster</a></h3>
+        <p>Our prototype already does less work than the fastest published Rust on several benchmark problems. A workflow counts the instructions of each program once a day, and the chart shows how the figures move from one day to the next.</p>
+        <a class="safe-more" href="{{ "/research/performance/" | relative_url }}">See the daily figures →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Parallelism by configuration</span>
+        <h3><a href="{{ "/fast/#cores" | relative_url }}">One core or all of them</a></h3>
+        <p>How many threads run your code is one line, read when the program starts. One build serves every number, and the code does not change.</p>
+<div class="home-code markdown-body"><pre><code class="language-toml"># nikaia-runtime.toml
+user-pool = 1    # 0, the default: every core</code></pre></div>
+        <a class="safe-more" href="{{ "/fast/#cores" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Compile-time memory management</span>
+        <h3><a href="{{ "/fast/#memory" | relative_url }}">Memory released where the code shows it</a></h3>
+        <p>Memory is released at a point you can see in the code, without collector pauses.</p>
+<p class="safe-note">You write no <code>free</code> and no lifetimes. The compiler works out when memory can be released, and the release is a point you can see.</p>
+        <a class="safe-more" href="{{ "/fast/#memory" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">On by default</span>
+        <h3><a href="{{ "/fast/#checks" | relative_url }}">Runtime index and overflow checks removed where proved safe</a></h3>
+        <p>A runtime check stops the program in a controlled way when an index is out of range or a calculation overflows, instead of letting it run on in an undefined state that an attacker could exploit. Each check costs time, on every index and every calculation. The Nikaia compiler proves where a check cannot fail and leaves it out there. Where it cannot prove that, the check stays.</p>
+        <a class="safe-more" href="{{ "/fast/#checks" | relative_url }}">Read more →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="easy">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Easy to understand</p>
+    <h2 class="home-heading">Concise by design.</h2>
+    <p class="safe-lead home-intro">You write what should happen, and Nikaia works out the technical details other fast languages make you spell out. When something is wrong, it tells you in plain words what to change.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">No function colouring</span>
+        <h3><a href="{{ "/easy/#async" | relative_url }}">Waiting does not split your code in two</a></h3>
+        <p>A function that waits for a file or the network is called like any other. No library needs a waiting and a non-waiting version of the same function, and a wait added deep inside leaves every caller as it is. The program waits where it needs the value.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let a = async count_words(first)    // starts at once
+let b = async count_words(second)   // runs beside the first
+println("both counts have started")
+println(f"{a + b} words")           // waits for both</code></pre></div>
+        <a class="safe-more" href="{{ "/easy/#async" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Suggests the fix</span>
+        <h3><a href="{{ "/easy/#errors" | relative_url }}">Readable errors</a></h3>
+        <p>An error says what you wrote, why it cannot work and what to write instead.</p>
+<div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error[NK1139]</span><b>: You're changing `count`, but it wasn't declared as mutable.</b>
+<span class="d-help">help:</span> Add `mut` where it's declared: `let mut count`.</code></pre></div>
+        <a class="safe-more" href="{{ "/easy/#errors" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Built-in parser generator</span>
+        <h3><a href="{{ "/easy/#grammar" | relative_url }}">Parsers from a grammar you write</a></h3>
+        <p>Describe a format as a grammar and the compiler builds the parser.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">grammar Calc {
+    entry rule expr -&gt; int =
+        head:term tail:add_tail* { … }
+
+    rule add_tail -&gt; int =
+          "+" t:term { t }
+        | "-" t:term { -t }
+}</code></pre></div>
+        <a class="safe-more" href="{{ "/easy/#grammar" | relative_url }}">Read more →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="good">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Made for good</p>
+    <h2 class="home-heading">Why Nikaia exists.</h2>
+    <p class="safe-lead home-intro">Software that fails less hurts fewer people. Programs that do more with less hardware use less energy. And a language anyone can read lets more people build.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Every decision public</span>
+        <h3><a href="{{ "/good/#open" | relative_url }}">Built in the open</a></h3>
+        <p>The compiler is moving into Nikaia itself, and every design decision is argued in a public record.</p>
+<p class="safe-note">Each decision is argued in an ADR and accepted by a human. The compiler is being rewritten, part by part, in the language it compiles.</p>
+        <a class="safe-more" href="{{ "/good/#open" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-part">Current status</span>
+        <h3><a href="{{ "/good/#prealpha" | relative_url }}">Experimental: what to expect</a></h3>
+        <p>The compiler builds real programs today. A formatter (<code>nikaia fmt</code>) is there; a language server (<code>nikaia lsp</code>) shows the checker&rsquo;s messages in the editor; a Nikaia package is depended on by path or from a Git repository, crates.io serves Rust crates only, and Nikaia&rsquo;s own package registry is in progress: decided in <a href="{{ "/docs/specification/adr/adr-registry-1.html" | relative_url }}">ADR-registry-1</a>, its index file (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/4609">#4609</a>) waits for the <code>toml</code> package being built now.</p>
+<p class="safe-note">A calculator, a JSON parser, a log analyser, a small HTTP server and the One Billion Row Challenge build today.</p>
+        <a class="safe-more" href="{{ "/good/#prealpha" | relative_url }}">Read more →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">The manifesto</span>
+        <h3><a href="{{ "/good/#why" | relative_url }}">Why Nikaia exists</a></h3>
+        <p>Good and fast are not opposites. Nikaia is named for Nika, and <em>nik</em> means good.</p>
+<p class="safe-note">&ldquo;Good wins.&rdquo; Not over anyone. It denies that good and fast are opposites, and that being decent to the person writing the code has to be paid for at runtime.</p>
+        <a class="safe-more" href="{{ "/good/#why" | relative_url }}">Read more →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="fits">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Where it fits</p>
+    <h2 class="home-heading">What Nikaia is built for.</h2>
+    <div class="next">
+      <a class="next-card" href="{{ "/safe/" | relative_url }}">
+        <p class="fit-tag">Safety and robustness</p>
+        <h3>Where a failure is expensive</h3>
+        <p>Services that have to keep running and data that has to stay correct. The compiler
+        looks for an error nobody handles, a task nobody waits for and a call outside what a
+        function expects, and shows where its checks stop.</p></a>
+      <a class="next-card" href="{{ "/fast/" | relative_url }}">
+        <p class="fit-tag">Speed</p>
+        <h3>Where speed counts</h3>
+        <p>Data processing, batch jobs and code that runs long or often. Programs become
+        optimised machine code, release memory without collector pauses and can spread their
+        work over every core.</p></a>
+      <a class="next-card" href="{{ "/fast/#tuned" | relative_url }}">
+        <p class="fit-tag">Both at once</p>
+        <h3>Where both count</h3>
+        <p>Backends and web services under load, where a slow answer and a wrong one both cost
+        something. This is where Nikaia is at home.</p></a>
+      <a class="next-card" href="{{ "/fast/#memory" | relative_url }}">
+        <p class="fit-tag">Efficiency</p>
+        <h3>Where resources are scarce or expensive</h3>
+        <p>Cloud bills, small machines and energy. A program that does the same work with less
+        processor time and memory needs fewer servers, and memory is released at a point the
+        code shows, without a collector holding on to it.</p></a>
+      <a class="next-card" href="{{ "/manifesto.html#8-a-language-for-the-age-of-generated-code" | relative_url }}">
+        <p class="fit-tag">AI-generated code</p>
+        <h3>Where a model writes the code</h3>
+        <p>Generated code reads well, and its mistakes are often the ones review finds hardest.
+        The compiler checks for them before the program runs, and its messages say what to write
+        instead, so an agent can fix the code and build again.</p></a>
+      <a class="next-card" href="{{ "/safe/#conflicts" | relative_url }}">
+        <p class="fit-tag">Concurrency</p>
+        <h3>Where many tasks run at once</h3>
+        <p>Servers, pipelines and programs that wait on files and the network. The compiler
+        refuses two tasks that would change the same value at once, and a function that waits is
+        called like any other.</p></a>
+      <a class="next-card" href="{{ "/easy/#grammar" | relative_url }}">
+        <p class="fit-tag">For compiler builders</p>
+        <h3>Languages and formats</h3>
+        <p>Describe a language or a data format as a grammar and the compiler builds the parser.
+        Nikaia's own compiler is moving into Nikaia, so these tools are tried on a real
+        compiler.</p></a>
+      <a class="next-card" href="{{ "/easy/#async" | relative_url }}">
+        <p class="fit-tag">For libraries</p>
+        <h3>One version of each function</h3>
+        <p>A function that waits is called like any other, so a library offers one version of
+        each function for every caller. Contracts state what a function expects and promises,
+        and the compiler checks the calls where it can.</p></a>
+      <a class="next-card" href="{{ "/guide/getting-started.html" | relative_url }}">
+        <p class="fit-tag">For small tools</p>
+        <h3>Tools that grow</h3>
+        <p>A command-line tool starts with a few lines and builds to a fast program, and the
+        same code keeps working as the tool grows. This area is still young.</p></a>
+    </div>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="large">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Large programs</p>
+    <h2 class="home-heading">Tried on large programs.</h2>
+    <p class="safe-lead home-intro">The compiler and its prover are written in Nikaia, and the same checks run over them on every build. A defect they show there is fixed in the compiler.</p>
+    <div class="next">
+      <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}">
+        <p class="fit-tag">Self-hosting</p>
+        <h3>The compiler, in Nikaia</h3>
+        <p>92&nbsp;% of the toolchain, about 247,000 lines, is Nikaia code, and the compiler's
+        own package of 289 files is checked as one program. How often a check flags correct
+        code there is measured on that package.</p></a>
+      <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}#prover">
+        <p class="fit-tag">Prover and solver</p>
+        <h3>The prover, in Nikaia</h3>
+        <p>The prover that drops a bounds check it can show never fails, and the solvers it
+        asks, are more than 60,000 lines of Nikaia. Each answer comes with a certificate a small
+        checker replays.</p></a>
+      <a class="next-card" href="{{ "/good/large-programs.html" | relative_url }}#case-study">
+        <p class="fit-tag">Case study</p>
+        <h3>Build a large program with us</h3>
+        <p>We are looking for a few large projects written in Nikaia, and we will help build
+        them. Tell us why yours would make a good case study.</p></a>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="contribute">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Get involved</p>
+    <h2 class="home-heading">Build Nikaia with us.</h2>
+    <p class="safe-lead home-intro">Nikaia is built in the open, and there is room to help at every size, from a single fix to a whole issue or a part of the language you look after.</p>
+    <div class="next next-two">
+      <a class="next-card" href="https://github.com/Nikaia-Foundation/Nikaia/pulls">
+        <p class="fit-tag">Pull requests</p>
+        <h3>Send a change</h3>
+        <p>A clearer error message, a missing example, a test or a fix in the compiler. Open a
+        pull request on GitHub and it is reviewed there.</p></a>
+      <a class="next-card" href="https://github.com/Nikaia-Foundation/Nikaia/issues?q=is%3Aissue+is%3Aopen+label%3Aready">
+        <p class="fit-tag">Issues</p>
+        <h3>Fix an open issue</h3>
+        <p>Issues marked <code>ready</code> are decided and say what to build. Pick one, say in
+        the issue that you are on it, and send the fix.</p></a>
+      <a class="next-card" href="{{ "/foundation/" | relative_url }}">
+        <p class="fit-tag">Responsibility</p>
+        <h3>Take on a part of the project</h3>
+        <p>Look after an area of the language, such as concurrency, grammars or the standard
+        library, or take on a role in the governance of the Nikaia Foundation.</p></a>
+      <a class="next-card" href="https://discord.gg/CtnPEbPDWu">
+        <p class="fit-tag">Chat</p>
+        <h3>Talk with us on Discord</h3>
+        <p>Ask a question, share what you are building or discuss a design before you write
+        it up. The Nikaia Discord is open to everyone.</p></a>
+    </div>
+  </div>
+</section>
+
+<section class="home-section home-section-alt">
+  <div class="home-inner">
+    <h2 class="home-heading">Where to go next</h2>
+    <div class="next">
+      <a class="next-card" href="{{ "/guide/getting-started.html" | relative_url }}">
+        <h3>Getting started</h3><p>Install the compiler and run your first project.</p></a>
+      <a class="next-card" href="{{ "/guide/syntax.html" | relative_url }}">
+        <h3>A tour of the syntax</h3><p>The language on one page, for readers of other languages.</p></a>
+      <a class="next-card" href="{{ "/guide/contracts.html" | relative_url }}">
+        <h3>Contracts</h3><p>What the compiler proves about an <code>assert</code>, with its output.</p></a>
+      <a class="next-card" href="{{ "/manifesto.html" | relative_url }}">
+        <h3>Manifesto</h3><p>Why the project exists, and the reasoning behind it.</p></a>
+      <a class="next-card" href="{{ "/docs/specification/" | relative_url }}">
+        <h3>Specification</h3><p>The full rules, from variables to the concurrency model.</p></a>
+      <a class="next-card" href="{{ "/docs/specification/adr/" | relative_url }}">
+        <h3>Decisions</h3><p>Every design decision, with the evidence that settled it.</p></a>
+      <a class="next-card" href="https://github.com/Nikaia-Foundation/Nikaia">
+        <h3>GitHub</h3><p>The source code, the issues and the discussions.</p></a>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="stands">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Where it stands</p>
+    <h2 class="home-heading">Counted every day, by a program.</h2>
+    <!-- progress -->
+    <p>The daily count of the workflow <code>bench-history</code> could not be read when
+    this page was built, so it shows no figure. The counts are on the pages they come from:
+    <a href="{{ "/research/prover/" | relative_url }}">the prover</a>,
+    <a href="{{ "/research/performance/" | relative_url }}">performance</a> and
+    <a href="{{ "/good/built-in-the-open.html" | relative_url }}">built in the open</a>.</p>
+    <!-- /progress -->
+  </div>
+</section>

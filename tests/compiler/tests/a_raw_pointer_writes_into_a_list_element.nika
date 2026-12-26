@@ -1,0 +1,14 @@
+use std::raw
+
+fn fill(mut buf: Vec[u8]) {
+	unsafe {
+		let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+		p.offset(1).write(7)
+	}
+}
+
+fn main() throws {
+	let mut buf: Vec[u8] = [0, 0, 0]
+	fill(buf)
+	println(f"{buf[1]}")
+}

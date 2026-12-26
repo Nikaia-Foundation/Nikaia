@@ -1,0 +1,33 @@
+// A failure of a task started `on: s` arrives in the report of the tick it
+// ended in, and still reaches the group's receiver (ADR-steps-v1 D2,
+// async-v7 D21): the group's end throws it.
+
+use std::task
+
+struct Broken {
+	why: String,
+}
+
+impl Error for Broken {
+	fn message(self) -> String {
+		return f"broken: {self.why}"
+	}
+}
+
+fn run() throws {
+	let s = task::Steps()
+	async(on: s) {
+		task::yield()
+		throw Broken { why: "at the second tick" }
+	}
+	let first = s.tick()
+	let second = s.tick()
+	println(f"first: {first.failures.len()} failures")
+	println(f"second: {second.failures.len()} failures, {second.failures[0]}")
+}
+
+fn main() throws {
+	run() catch {
+		println(f"the group threw: {error}")
+	}
+}

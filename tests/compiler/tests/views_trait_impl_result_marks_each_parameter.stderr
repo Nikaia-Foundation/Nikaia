@@ -1,0 +1,37 @@
+error[NK2302]: `Holder.pick` implements a trait method that hands back views of `self` only, but this hands back a view of `other`'s data.
+   --> tests/views_trait_impl_result_marks_each_parameter.nika:12:20
+    |
+ 12 | 	fn pick(ref self, other: String) -> String {
+    |              ---- the trait names `self`
+    |                    ^^^^^ a view of `other` is handed back
+    |
+    = note: Whoever calls it through the trait reads the trait's declaration, which says `from self`.
+    = help: Hand back a view of what the trait names, or a copy with `.clone()`.
+error[NK2302]: `Holder.choose` implements a trait method that hands back views of `x` only, but this hands back a view of `y`'s data.
+   --> tests/views_trait_impl_result_marks_each_parameter.nika:21:23
+    |
+ 21 | 	fn choose(x: String, y: String) -> String {
+    |            - the trait names `x`
+    |                       ^ a view of `y` is handed back
+    |
+    = note: Whoever calls it through the trait reads the trait's declaration, which says `from x`.
+    = help: Hand back a view of what the trait names, or a copy with `.clone()`.
+error[NK2302]: `Holder.narrow` implements a trait method that hands back views of `self | x` only, but this hands back a view of `y`'s data.
+   --> tests/views_trait_impl_result_marks_each_parameter.nika:30:33
+    |
+ 30 | 	fn narrow(ref self, x: String, y: String) -> String from self | y {
+    |                ---- the trait names `self`
+    |                      - the trait names `x`
+    |                                 ^ a view of `y` is handed back
+    |
+    = note: Whoever calls it through the trait reads the trait's declaration, which says `from self | x`.
+    = help: Hand back a view of what the trait names, or a copy with `.clone()`.
+error[NK2302]: `Holder.owned` implements a trait method whose result is text of its own, but this hands back a view of `self`'s data.
+   --> tests/views_trait_impl_result_marks_each_parameter.nika:39:15
+    |
+ 39 | 	fn owned(ref self, x: String) -> String from self {
+    |               ^^^^ a view of `self` is handed back
+    |
+    = note: The trait's result writes no `from`, so whoever calls it through the trait gets a value of its own (ADR-views-v5 D14).
+    = help: Hand back a copy with `.clone()`, or write `from self` on the trait's result.
+4 views kept past the call that was given it

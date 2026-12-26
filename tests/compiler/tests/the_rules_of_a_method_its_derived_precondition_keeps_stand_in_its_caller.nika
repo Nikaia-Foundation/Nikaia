@@ -1,0 +1,65 @@
+// ADR-369 D4, ADR-prover-found-facts-v1 D11 (#2777): `heap_insert` keeps
+// every element of `heap` a position of `value` only with its derived
+// precondition `v < self.place.len()`, which is known only once every
+// caller is walked (callers before callees), after `pick`. `pick` is
+// walked again with the rules found then, so `heap_pop()`'s result is a
+// position of `value` there and `self.value[v]` is proved.
+pub struct H {
+	value: Vec[i64],
+	activity: Vec[i64],
+	heap: Vec[u32],
+	place: Vec[i64],
+	trail: Vec[u32],
+}
+
+pub fn h_new(vars: u32) -> H {
+	let mut s = H { value: [], activity: [], heap: [], place: [], trail: [] }
+	let mut v: u32 = 0
+	while v < vars {
+		s.value.push(0)
+		s.activity.push(0)
+		s.place.push(-1)
+		v += 1
+	}
+	return s
+}
+
+impl H {
+	pub fn pick(ref mut self) -> u32? {
+		while self.heap.len() > 0 {
+			let v = self.heap_pop()
+			if self.value[v as i64] == 0 {
+				return v
+			}
+		}
+		return null
+	}
+
+	pub fn undo(ref mut self, v: u32) {
+		if v as i64 < self.value.len() && self.place[v as i64] < 0 {
+			self.heap_insert(v)
+		}
+	}
+
+	fn heap_insert(ref mut self, v: u32) {
+		self.place[v as i64] = self.heap.len()
+		self.heap.push(v)
+	}
+
+	fn heap_pop(ref mut self) -> u32 {
+		let top = self.heap[0]
+		let last = self.heap.len() - 1
+		let moved = self.heap[last]
+		self.heap[0] = moved
+		self.place[moved as i64] = 0
+		self.heap.truncate(last)
+		self.place[top as i64] = -1
+		return top
+	}
+}
+
+fn main() throws {
+	let mut h = h_new(4)
+	h.undo(2)
+	println(f"{h.pick() ?? 9}")
+}

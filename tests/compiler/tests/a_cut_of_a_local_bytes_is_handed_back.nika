@@ -1,0 +1,21 @@
+// A cut of a `Bytes` is a `Bytes` of its own (ADR-320 D7), no element of it:
+// it is handed back out of a local one, by a range written in the brackets or
+// bound by a name (#3724).
+use std::fs
+
+fn written(root: ref fs::Root) -> Bytes throws {
+	let whole = fs::read("page", root)
+	return whole[7..<11]
+}
+
+fn named(root: ref fs::Root) -> Bytes throws {
+	let whole: Bytes = fs::read("page", root)
+	let place = 0..<4
+	return whole[place]
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	fs::write("page", root, "Oslo;3\nRome;9\n")
+	println(f"{written(root).text()} {named(root).text()}")
+}

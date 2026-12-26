@@ -1,0 +1,8 @@
+// A lazy step kept past the loop that made it takes a copy of the number
+// its lambda reads (#2933): each `filter` keeps its own `i`.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut ss = []
+	for i in 1..<3 { ss.push(xs.iter().filter(fn(x) { x >= i })) }
+	for s in ss.drain() { println(f"{s.count()}") }
+}

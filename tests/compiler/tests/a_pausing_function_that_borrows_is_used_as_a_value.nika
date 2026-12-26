@@ -1,0 +1,44 @@
+// **A function that pauses and reads its parameter through a view, used as a
+// value** (#4816): the closure around it awaits the call, since a future it
+// handed out would borrow the closure's own parameter. With and without an
+// option.
+use std::time
+
+fn wait(n: i64; by: i64 = 2) -> i64 {
+	time::sleep(1.millis())
+	return n + by
+}
+
+fn count(t: String) -> i64 {
+	time::sleep(1.millis())
+	return t.bytes.len()
+}
+
+fn count_more(t: String; by: i64 = 2) -> i64 {
+	time::sleep(1.millis())
+	return t.bytes.len() + by
+}
+
+fn apply(f: fn(i64) -> i64) -> i64 {
+	return f(100)
+}
+
+fn apply_text(f: fn(String) -> i64) -> i64 {
+	return f("abc")
+}
+
+struct Holder { f: fn(i64) -> i64 }
+
+fn main() throws {
+	println(apply(wait))
+	println(apply_text(count))
+	println(apply_text(count_more))
+	let w = wait
+	println(w(100))
+	let c = count
+	println(c("abc"))
+	let m = count_more
+	println(m("abc"))
+	let holder = Holder { f: wait }
+	println(holder.f(100))
+}

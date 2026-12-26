@@ -1,0 +1,61 @@
+// **Kani mode writes a function's contract** (#2725, ADR-proof-kani-v1
+// D3): each precondition the checker asks of `pick`'s callers, and each the
+// prover derived for `inc` from its calls (ADR-prover-found-facts-v1 D11),
+// becomes a `kani::requires`, `bounded`'s proved result a `kani::ensures`.
+// None of them writes through a parameter, so each has no frame and its
+// harness is a plain `kani::proof` that assumes the `requires` and asserts
+// the `ensures` on the result itself, and no harness takes another
+// function by its contract (ADR-proof-kani-v1 D6 amendment 1, #4359).
+// A claim with no Rust spelling (`halved`'s ensures, a division) is left
+// out, and a line says so.
+// `NIKAIA_KANI_WEAKEN=pick`, a test hook, drops `pick`'s `requires` and
+// its harness's assumptions, which `cargo kani` then refuses: the index is
+// no longer in range.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "fn pick(xs: Vec[i64], k: i64) -> i64 {\n\tassert(k >= 0 && k < xs.len())\n\treturn xs[k]\n}\n\nfn bounded(x: i64) -> i64 {\n\tassert(x >= 0 && x < 100)\n\tlet y = x + 1\n\tassert(y >= 1)\n\treturn y\n}\n\nfn inc(x: i64) -> i64 {\n\treturn x + 1\n}\n\nfn halved(x: i64) -> i64 {\n\tassert(x >= 0 && x < 100)\n\tlet y = x / 2 + 1\n\tassert(y <= x / 2 + 1)\n\treturn y\n}\n\nfn main() throws {\n\tlet xs = [1, 2, 3]\n\tprintln(f\"{pick(xs, 2)} {bounded(3)} {inc(4)} {halved(9)}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let lowered = process::command(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	print_contracts(fs::read_to_string("p.rs", tmp))
+	println("weakened:")
+	let weakened = process::command(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "w.rs"],
+	).dir(tmp.path().to_text()).env("NIKAIA_KANI_WEAKEN", "pick").run()
+	if !weakened.stdout.contains("Lowered p.nika") {
+		println(weakened.stderr)
+	}
+	print_contracts(fs::read_to_string("w.rs", tmp))
+}
+
+fn print_contracts(rust: String) throws {
+	for line in rust.lines() {
+		if line.contains("kani::requires")
+			|| line.contains("kani::ensures")
+			|| line.starts_with("#[kani::proof")
+			|| line.starts_with("#[kani::stub_verified")
+			|| line.contains("kani::assume(")
+			|| line.contains("assert!(")
+			|| line.starts_with("// no contract:") {
+			println(line)
+		}
+	}
+}

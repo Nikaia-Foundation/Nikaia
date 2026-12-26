@@ -1,0 +1,25 @@
+// The warning of an unused name says to read it, to remove it or to ignore
+// the value with `_`, and never to put an underscore in front of the name
+// (ADR-291 D26): `_n` is a name like any other. A view of a value with a
+// `Drop` keeps nothing, so its name is unused too.
+struct Guard {
+	name: String,
+}
+
+impl Drop for Guard {
+	fn drop(mut self) {
+		println(f"free {self.name}") catch {}
+	}
+}
+
+fn given(count: i64) -> i64 {
+	return 1
+}
+
+fn main() throws {
+	let n = 5
+	let (a, b) = (1, 2)
+	let guards = [Guard { name: "g" }]
+	let first = guards[0]
+	println(f"{given(3)} {b}")
+}

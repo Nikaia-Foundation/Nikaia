@@ -1,0 +1,29 @@
+// A pattern has the shape of what it names (Part I 3.4, NK1253, #3483):
+// a struct and a variant with named fields are matched field by field, a
+// positional variant by position. Each of the other shapes reached rustc.
+struct P {
+	a: i64,
+}
+
+enum E {
+	A(i64),
+	B { n: i64 },
+}
+
+fn main() throws {
+	let p = P { a: 3 }
+	let b = E::B { n: 2 }
+	let a = E::A(1)
+	match p {
+		P(x) => println(f"{x}"),
+		else => println("o"),
+	}
+	match b {
+		E::B(x) => println(f"{x}"),
+		else => println("o"),
+	}
+	match a {
+		E::A { n } => println(f"{n}"),
+		else => println("o"),
+	}
+}

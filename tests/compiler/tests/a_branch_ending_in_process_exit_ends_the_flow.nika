@@ -1,0 +1,12 @@
+use std::process
+fn eat(keep xs: Vec[i64]) -> Vec[i64] { return xs }
+fn main() throws {
+	let xs = [1, 2]
+	if xs.len() > 5 {
+		println(eat(xs).len())
+		process::exit(2)
+	}
+	let n = if xs.len() == 2 { 2 } else { process::exit(3) }
+	println(n)
+	println(eat(xs).len())
+}

@@ -1,0 +1,7 @@
+exit 1
+Error: `remove-bounds-checks` is now `proven-bounds-checks` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = "proven-bounds-checks:keep"` in `[build]`, or `--checks=proven-bounds-checks:keep`
+exit 1
+Error: `remove-overflow-checks` is now `proven-overflow-checks` under `checks`, and its levels are `remove` (the default) and `keep`: write `checks = "proven-overflow-checks:remove"` in `[build]`, or `--checks=proven-overflow-checks:remove`
+exit 1
+Error: `proven-bounds-checks` is `remove` or `keep`, not `off`. The level that keeps a proved check is now `keep`
+exit 0

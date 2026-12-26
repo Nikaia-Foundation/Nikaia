@@ -1,0 +1,27 @@
+warning[NK2127]: This statement isn't checked against the task it runs beside: what `get` touches isn't known.
+   --> tests/async_diamond_failure_reaches_first_mention.nika:48:2
+    |
+ 48 | 	println(f"g ran {ran.get()} times")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `get`, called in this statement, which runs beside a task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This statement isn't checked against the task it runs beside: what `get` touches isn't known.
+   --> tests/async_diamond_failure_reaches_first_mention.nika:60:2
+    |
+ 60 | 	println(f"g ran {ran.get()} times")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `get`, called in this statement, which runs beside a task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
+warning[NK2127]: This statement isn't checked against the task it runs beside: what `get` touches isn't known.
+   --> tests/async_diamond_failure_reaches_first_mention.nika:75:2
+    |
+ 75 | 	println(f"g ran {ran.get()} times")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
+    = note: What `get`, called in this statement, which runs beside a task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
+    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.

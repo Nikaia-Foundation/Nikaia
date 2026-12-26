@@ -1,0 +1,21 @@
+// scripts/pre-push.nika --cache-limit FREE HELD (MB): the limit its compiler
+// runs give the cache where the caller set none: 16G where the two come to
+// 40 GB, 8G from 24 GB on, else 2G.
+use std::env
+use std::process
+
+fn main() throws {
+	let exe = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let root = env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	let pairs = [
+		("40000", "3000"), ("40960", "0"), ("40959", "0"), ("15000", "25960"),
+		("20000", "4576"), ("20000", "4575"), ("", "x"),
+	]
+	for (free, held) in pairs {
+		let out = process::command(
+			exe,
+			["run", "scripts/pre-push.nika", "--", "--cache-limit", free.clone(), held.clone()],
+		).dir(root).run()
+		println(f"free {free}, held {held}: {out.stdout.trim()}")
+	}
+}

@@ -1,0 +1,40 @@
+// **A proven read of a lent fixed array reads through the reference it is
+// lowered as** (ADR-views-v5 D4, ADR-prover-checks-v2 D4, #3732): `t[3]` of a
+// lent `t: Array[String, 4]`, `&[String; 4]`, is `proven::read(&*t, 3)`;
+// `&t` was a `&&[String; 4]`, which rustc does not unsize to the `&[T]` the
+// read takes. The same for a `ref Array[u8, 32]` and a lent `Array[u8, 32]`.
+fn make(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn third(t: Array[String, 4]) -> i64 {
+	return t[3].bytes.len()
+}
+
+fn fifth(t: ref Array[u8, 32]) -> u8 {
+	return t[5]
+}
+
+fn ends(t: Array[u8, 32]) -> (u8, u8) {
+	let first = t[0]
+	return (first, t[31])
+}
+
+fn corner(t: Array[Array[u8, 8], 8]) -> u8 {
+	return t[1][2]
+}
+
+fn main() throws {
+	let t: Array[String, 4] = [make("a"), make("bb"), make("ccc"), make("dddd")]
+	println(third(t))
+	let mut b: Array[u8, 32] = [1; 32]
+	b[5] = 6
+	b[31] = 9
+	println(fifth(b))
+	let (first, last) = ends(b)
+	println(f"{first} {last}")
+	let g: Array[Array[u8, 8], 8] = [[4; 8]; 8]
+	println(corner(g))
+}

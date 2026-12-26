@@ -1,0 +1,36 @@
+// **An arm that cannot begin at the next byte is not tried** (#3192): a
+// choice tests the next byte against the bytes each arm can begin with
+// (winnow-grammar's `first_bytes`) and calls only the arms that can; an arm
+// whose first byte is not known (a predicate, `any`) is called as before. A
+// capture begins where its pattern does: `text(Tag)` with `!`, `text(Opt)
+// "b"` with `a` or `b`, since `Opt` may match nothing. What the choice parses
+// stays the same: each arm, the empty capture, the predicate arm after the
+// others, and the inputs no arm takes.
+grammar Nodes {
+	rule WS = "" -> { }
+	entry rule nodes -> String = ns:N+ eof -> { ns.join("|") }
+	rule N -> String =
+		"[" t:text(Word) "]" -> { f"seq {t}" }
+		| "{" t:text(Word) "}" -> { f"map {t}" }
+		| t:text(Tag) " " w:text(Word) -> { f"tagged {t} {w}" }
+		| t:text(Opt) "b" -> { f"opt '{t}'" }
+		| t:text(Word) -> { f"plain {t}" }
+		| " " -> { "_" }
+	rule Tag = "!<" Word ">" -> { } | "!" Word -> { }
+	rule Opt = "a"? -> { }
+	rule Word = Letter+ -> { }
+	rule Letter = x:any if(letter(x)) -> { }
+}
+
+fn letter(c: scalar) -> bool {
+	return c >= 'a' && c <= 'z'
+}
+
+fn main() throws {
+	println(Nodes::nodes("[ab] {cd}"))
+	println(Nodes::nodes("!x yz !<q> r"))
+	println(Nodes::nodes("b ab abc"))
+	println(Nodes::nodes("xyz q"))
+	println(Nodes::nodes("[ab}") catch { "refused" })
+	println(Nodes::nodes("?") catch { "refused" })
+}

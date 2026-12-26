@@ -1,0 +1,12 @@
+part cargo test --workspace: red late
+part packages/logic-sound: green
+part tests/compiler: red late
+build green
+lower-std green fixpoint
+fmt green
+clippy green
+pre-push green
+test red late tests/compiler: late
+guards green part of the test step (--all)
+Gate: red test
+exit 1

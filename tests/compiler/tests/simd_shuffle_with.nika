@@ -1,0 +1,30 @@
+// `a.shuffle_with(b, of)` builds a vector from the lanes of two, the constant
+// indices read against `a` and `b` written one after the other: `0..<N` a lane
+// of `a`, `N..<2N` one of `b` (ADR-377 D12); on float lanes too, as `shuffle`
+// (D16, #3059).
+use std::simd
+
+fn main() throws {
+    let a: simd::Fixed[u32, 4] = simd::Fixed::from([10, 11, 12, 13])
+    let b: simd::Fixed[u32, 4] = simd::Fixed::from([20, 21, 22, 23])
+    let w = a.shuffle_with(b, simd::Fixed::from([1, 2, 3, 4]))
+    println(f"{w.lane(0)} {w.lane(1)} {w.lane(2)} {w.lane(3)}")
+
+    // The `alignr` pattern: the last twelve bytes of one block and the first
+    // four of the next.
+    let x: simd::Fixed[u8, 16] = simd::Fixed::from([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15])
+    let y: simd::Fixed[u8, 16] = simd::Fixed::from([16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])
+    let window = x.shuffle_with(y, simd::Fixed::from([4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]))
+    let mut bytes: String = ""
+    for i in 0..<16 {
+        bytes = bytes + f"{window.lane(i)} "
+    }
+    println(bytes)
+
+    let d: simd::Fixed[f64, 4] = simd::Fixed::from([1.0, 2.0, 3.0, 4.0])
+    let e: simd::Fixed[f64, 4] = simd::Fixed::from([5.0, 6.0, 7.0, 8.0])
+    let f = d.shuffle_with(e, simd::Fixed::from([1, 0, 7, 6]))
+    println(f"{f.lane(0)} {f.lane(1)} {f.lane(2)} {f.lane(3)}")
+    let swapped = d.shuffle(simd::Fixed::from([1, 0, 3, 2]))
+    println(f"{swapped.lane(0)} {swapped.lane(1)} {swapped.lane(2)} {swapped.lane(3)}")
+}

@@ -1,0 +1,44 @@
+fn mapped(xs: &[i64]) -> i64 {
+    let mut m: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
+    m.insert(1, 2);
+    let big = m.len() > 1;
+    let mut n: i64 = 0;
+    n = (|| { let mut n = n;
+    #[cfg_attr(kani, kani::loop_invariant(…))]
+    for k in 0..xs.len() as i64 { if *unsafe { nikaia_std::proven::read(&xs, (k) as usize) } > 0 { n = unsafe { nikaia_std::proven::add::<i64>(n, 1) }; } }
+    n })();
+    if big { return n; }
+    n
+}
+fn early(xs: &[i64]) -> i64 {
+    let mut n: i64 = 0;
+    #[cfg_attr(kani, kani::loop_invariant(…))]
+    for k in 0..xs.len() as i64 {
+        if *unsafe { nikaia_std::proven::read(&xs, (k) as usize) } > 100 { return n; }
+        n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
+    }
+    n
+}
+fn counted(xs: &[i64]) -> i64 {
+    let mut i: i64 = 0;
+    let mut n: i64 = 0;
+    (i, n) = (|| { let mut i = i; let mut n = n;
+    #[cfg_attr(kani, kani::loop_invariant(…))]
+    while i < xs.len() as i64 {
+        let mut step: i64 = 1;
+        if *unsafe { nikaia_std::proven::read(&xs, (i) as usize) } > 0 { step = 2; }
+        n = n + step;
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    (i, n) })();
+    n
+}
+fn filled(xs: &mut Vec<i64>, k: i64) -> i64 {
+    let mut n: i64 = 0;
+    #[cfg_attr(kani, kani::loop_invariant(…))]
+    while n < k && n < 10 {
+        xs.push_in(n, nikaia_std::block::place::Outside);
+        n = unsafe { nikaia_std::proven::add::<i64>(n, 1) };
+    }
+    n
+}

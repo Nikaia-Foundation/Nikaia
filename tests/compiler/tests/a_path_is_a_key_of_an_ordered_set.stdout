@@ -1,0 +1,14 @@
+4
+a
+a//b
+a/c
+a.b
+4
+7: no path
+1: a/b one
+2: a//b two
+1: b one
+true
+false
+true
+2

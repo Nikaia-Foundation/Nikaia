@@ -1,0 +1,6 @@
+user-pool 1, exit 0:
+literal: false 3 3
+named: false 3 10
+user-pool 2, exit 0:
+literal: true 3 3
+named: true 3 10

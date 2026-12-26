@@ -1,0 +1,21 @@
+// The size bound of ADR-solver-bv-v1 D7 counts the gates a divider builds
+// (D3, D4): its multiplier in width `2w` has a row per live bit of the
+// divisor, so a division of 64-bit values zero-extended to 128 bits pays
+// for 64 rows, not 256, and one by a constant for its true bits. Six such
+// divisions fit under the bound and are answered.
+use logic
+
+fn main() throws {
+	let mut text = "(set-logic QF_BV)\n(set-info :status sat)\n(declare-const x (_ BitVec 64))\n(declare-const y (_ BitVec 64))\n"
+	text = text
+		+ "(assert (= (bvudiv ((_ zero_extend 64) x) ((_ zero_extend 64) y)) ((_ zero_extend 64) x)))\n(assert (distinct x (_ bv0 64)))\n"
+	for i in 0..<5 {
+		text = text + f"(declare-const z{i} (_ BitVec 64))\n"
+		text = text
+			+ f"(assert (= (bvudiv ((_ zero_extend 64) z{i}) ((_ zero_extend 64) (_ bv{i + 2} 64))) ((_ zero_extend 64) (_ bv7 64))))\n"
+	}
+	text = text + "(check-sat)\n"
+	println(f"six extended divisions: {logic::sv_line_stats(text, "new", false)}")
+	let wide = "(set-logic QF_BV)\n(declare-const x (_ BitVec 1000))\n(declare-const y (_ BitVec 1000))\n(assert (= (bvudiv x y) x))\n(check-sat)\n"
+	println(f"a division of 1 000 bits: {logic::sv_line_stats(wide, "new", false)}")
+}

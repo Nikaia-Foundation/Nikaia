@@ -1,0 +1,16 @@
+/// Types whose fields `src/fields_beside_caller.nika` reads from another file
+/// of the package (#585 item 2).
+pub struct FieldsInterner {
+	pub names: Vec[String],
+}
+
+impl FieldsInterner {
+	pub fn resolve(ref self, id: i64) -> String from self {
+		return self.names[id]
+	}
+}
+
+pub struct FieldsWorld {
+	pub words: FieldsInterner,
+	pub key: String,
+}

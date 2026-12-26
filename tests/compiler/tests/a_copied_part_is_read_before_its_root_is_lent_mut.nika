@@ -1,0 +1,82 @@
+// A place whose type copies by itself is read before the call lends its root
+// `mut`: a field, an element, a scalar at a type variable, an option, at a
+// function and at a method (ADR-294 D9.1, ADR-views-v5 D11, #4745). It was
+// rustc's NK1343.
+
+struct Rule {
+	n: i64,
+}
+
+struct Rules {
+	rules: Vec[Rule],
+	one: Rule,
+	maybe: Rule?,
+	table: Array[Rule, 2],
+	hits: i64,
+}
+
+impl Rules {
+	fn take(mut self, r: Rule) {
+		self.hits += r.n
+	}
+
+	fn again(mut self) {
+		use_rule(self.one, self)
+		self.take(self.rules[0])
+	}
+}
+
+fn use_rule(r: Rule, mut c: Rules) {
+	c.one = Rule { n: 100 }
+	c.hits += r.n
+}
+
+fn use_maybe(r: Rule?, mut c: Rules) {
+	c.maybe = null
+	c.hits += (r ?? Rule { n: 0 }).n
+}
+
+fn use_two(a: Rule, b: Rule, mut c: Rules) {
+	c.hits += a.n * b.n
+}
+
+fn any[T](_t: T, mut c: Rules) {
+	c.hits += 1000
+}
+
+fn add[T](_t: T, mut n: i64) {
+	n += 1
+}
+
+fn main() throws {
+	let mut c = Rules {
+		rules: [Rule { n: 3 }, Rule { n: 4 }],
+		one: Rule { n: 5 },
+		maybe: Rule { n: 6 },
+		table: [Rule { n: 7 }, Rule { n: 8 }],
+		hits: 0,
+	}
+	use_rule(c.rules[0], c)
+	println(c.hits)
+	c.one = Rule { n: 5 }
+	use_rule(c.one, c)
+	println(f"{c.hits} {c.one.n}")
+	for i in 0..<c.rules.len() {
+		use_rule(c.rules[i], c)
+	}
+	println(c.hits)
+	use_rule(c.table[1], c)
+	use_two(c.rules[0], c.table[0], c)
+	println(c.hits)
+	use_maybe(c.maybe, c)
+	println(f"{c.hits} {c.maybe == null}")
+	c.take(c.rules[1])
+	c.again()
+	println(c.hits)
+	any(c.hits, c)
+	any(if c.hits > 0 { c.hits } else { 1 }, c)
+	println(c.hits)
+	let mut n = 5
+	add(n, n)
+	println(n)
+}

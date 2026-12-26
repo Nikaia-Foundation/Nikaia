@@ -1,0 +1,17 @@
+error[NK1102]: `Par::fold` expects `step` to hand back `T`, or to change its first argument in place, but `look` does neither.
+   --> tests/a_fold_step_named_by_a_function_that_hands_back_nothing_is_refused.nika:14:48
+    |
+ 14 | 	let t = xs.par_iter().fold(fn { T { n: 0 } }, look, fn(a, b) { T { n: a.n + b.n } })
+    |                                                ^^^^
+    |
+    = note: A fold's step and merge either hand back the accumulator or change their first argument in place and hand back nothing; the result type says which (ADR-372 D9).
+    = help: Hand back the `T`, or take the first parameter as `mut`.
+error[NK1102]: `Par::fold` expects `step` to be `fn(keep $A, keep $T) -> $A`, but you're passing `fn(keep t: T, x: i64) sync throws`.
+   --> tests/a_fold_step_named_by_a_function_that_hands_back_nothing_is_refused.nika:14:48
+    |
+ 14 | 	let t = xs.par_iter().fold(fn { T { n: 0 } }, look, fn(a, b) { T { n: a.n + b.n } })
+    |                                                ^^^^
+    |
+    = note: It's declared as `Par::fold(self, init: fn() -> $A, step: fn(keep $A, keep $T) -> $A, merge: fn(keep $A, keep $A) -> $A; order: par::Order = par::Order::Kept, limit: i64? = null) -> $A`.
+    = help: Make it a `fn(keep $A, keep $T) -> $A`, or change the declaration to `fn(keep t: T, x: i64) sync throws`.
+2 type errors

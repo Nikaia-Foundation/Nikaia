@@ -1,0 +1,13 @@
+--- described: exit 0
+Checked src/main.nika
+--- moved: exit 1
+error[NK2505]: `shapes` has changed since its description was reviewed.
+  --> src/main.nika:7:1
+   |
+ 7 | impl shapes::Area for Square {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `contracts/shapes.contracts` describes an older version: `src/lib.rs` changed since.
+   = note: A description is written by a person, so it has to be reviewed again, not just regenerated.
+   = help: Run `nikaia describe shapes` and review the diff before committing it.
+1 description of a crate that has moved

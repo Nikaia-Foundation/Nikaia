@@ -1,0 +1,76 @@
+// ADR-369 D2 (#4620): the rule of a type the program declares is claimed after
+// every write to a field from outside the type's methods, as a dependency's
+// is. A write that breaks it is refused (NK1207), also a list grown on its own;
+// one that keeps it passes; one nothing shows is not proved (NK1300), and
+// checked when the program runs where the build says `unproved-claims =
+// "warn"`. A method of the type may break it until it leaves.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn case(what: String, manifest: String, body: String; bounds: bool = false) throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{root}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		f"[package]\nname = \"pk\"\nversion = \"0.1.0\"\n{manifest}",
+	)
+	fs::write(
+		"src/main.nika",
+		tmp,
+		f"struct Span2 {{\n\tlo: i64,\n\thi: i64,\n\tassert(lo <= hi)\n}}\n\nstruct Row {{\n\tcols: Vec[i64],\n\tks: Vec[i64],\n\tassert(cols.len() == ks.len())\n}}\n\nimpl Row {{\n\tfn put(mut self, c: i64, k: i64) {{\n\t\tself.cols.push(c)\n\t\tself.ks.push(k)\n\t}}\n}}\n\nstruct Few {{\n\txs: Vec[i64],\n\tassert(xs.len() >= 1)\n}}\n\n{body}",
+	)
+	let out = process::command(toolchain(), if bounds { ["check", "--bounds", "src/main.nika"] } else { ["run"] }).dir(root).run()
+	println(f"-- {what}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		let said = line.trim()
+		if said.starts_with("error")
+			|| said.starts_with("--> src")
+			|| said.starts_with("out ")
+			|| said.contains("the rule of")
+			|| said.contains(".ks[") {
+			println(said.replace(root, "TMP"))
+		}
+	}
+}
+
+fn main() throws {
+	case(
+		"a number written past the other",
+		"",
+		"fn main() throws {\n\tlet mut s = Span2 { lo: 1, hi: 2 }\n\ts.lo = 9\n\tprintln(f\"out {s.lo} {s.hi}\")\n}\n",
+	)
+	case(
+		"a list grown on its own",
+		"",
+		"fn main() throws {\n\tlet mut r = Row { cols: [1], ks: [2] }\n\tr.cols.push(5)\n\tprintln(f\"out {r.cols.len()} {r.ks.len()}\")\n}\n",
+	)
+	case(
+		"writes that keep the rule",
+		"",
+		"fn main() throws {\n\tlet mut s = Span2 { lo: 1, hi: 2 }\n\ts.hi = 9\n\tlet mut r = Row { cols: [1], ks: [2] }\n\tr.put(3, 4)\n\tlet mut f = Few { xs: [1] }\n\tf.xs.push(2)\n\tif s.hi > 3 {\n\t\tf.xs.push(3)\n\t}\n\tprintln(f\"out {s.lo} {s.hi} {r.cols.len()} {r.ks.len()} {f.xs.len()}\")\n}\n",
+	)
+	let unknown = "fn total(xs: ref Vec[i64]) -> i64 {\n\tlet mut t = 0\n\tfor x in xs {\n\t\tt = t.wrapping_add(x)\n\t}\n\treturn t\n}\n\nfn main() throws {\n\tlet mut s = Span2 { lo: 1, hi: 2 }\n\ts.lo = total([4, 5])\n\tprintln(f\"out {s.lo} {s.hi}\")\n}\n"
+	case("a value nothing shows", "", unknown)
+	case(
+		"the same, checked as it runs",
+		"\n[build]\nunproved-claims = \"warn\"\n",
+		unknown,
+	)
+	case(
+		"a read after a write that breaks the rule is not proved",
+		"\n[build]\nunproved-claims = \"warn\"\n",
+		"struct Held {\n\trow: Row,\n}\n\npub fn unmatched(mut h: Held, c: i64) -> i64 {\n\th.row.cols.push(c)\n\tlet mut t = 0\n\tfor i in 0..<h.row.cols.len() {\n\t\tt = t.wrapping_add(h.row.ks[i])\n\t}\n\treturn t\n}\n\nfn main() throws {}\n";
+		bounds: true,
+	)
+}

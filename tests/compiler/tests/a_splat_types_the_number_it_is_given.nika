@@ -1,0 +1,14 @@
+// A splat into lanes of a type a program writes is a use of the number
+// (ADR-285 D24, #4601), as `let x: u32 = k` is: `k` is a `u32` here, and the
+// `as u8` beside it is out of a `u32`.
+use std::simd
+
+fn main() throws {
+	for k in 0..<3 {
+		let u: simd::Fixed[u32, 4] = simd::splat(k * 6)
+		let b = k as u8
+		println(f"{u.lane(3)} {b}")
+	}
+	let big: simd::Fixed[u64, 2] = simd::splat(1 << 40)
+	println(f"{big.lane(1)}")
+}

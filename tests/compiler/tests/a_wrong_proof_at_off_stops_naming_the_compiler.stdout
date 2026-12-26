@@ -1,0 +1,5 @@
+as proved: exit 0: 3, exit 0: 6
+cache entries edited: true
+wrong read: exit 101: src/main.nika:5: the program stopped: the compiler proved this index inside the list and it does not hold: index out of bounds: the len is 3 but the index is 3 (a defect of the compiler, not of the program)
+wrong sum: exit 101: src/main.nika:12: the program stopped: the compiler proved this sum inside i64 and it does not hold: attempt to add with overflow (a defect of the compiler, not of the program)
+unproved: exit 101: src/main.nika:23: the program stopped: index out of bounds: the len is 3 but the index is 3

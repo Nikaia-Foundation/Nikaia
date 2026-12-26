@@ -1,0 +1,68 @@
+// crates/nikaia-std/src/runtime/stdout.nika
+//
+// **Standard output's buffering, the program's handle on it** (Part III 17,
+// [ADR-output-buffering-v1](../../../../docs/specification/adr/adr-output-buffering-v1.md)
+// D1, D2, #3056): `io::Buffering`, `io::stdout()` and its `buffering` and
+// `flush`. `src/io.rs` re-exports them as `nikaia_std::io::*`, as it does
+// `io::bytes`; `std.contracts` writes their entries by hand.
+//
+// The buffer itself is one per process, so it is the runtime's Rust and not
+// Nikaia (ADR-281 D32: no global mutable data): `io::out_flush` writes what it
+// holds and `io::out_set` stores the mode, each one platform step with no
+// choice in it (ADR-platform-layer-v1). The choices are here: that a change
+// of mode empties under the old one first, and what `Auto` means.
+
+use std::io
+
+/// **How standard output is buffered** (D1): `Auto`, by line at a terminal and
+/// by block elsewhere, decided at the first write; `Line`, emptied at every
+/// line end; `Block`, emptied when full and at the points of D3.
+pub enum Buffering {
+	Auto,
+	Line,
+	Block,
+}
+
+/// **The program's standard output** (`io::stdout()`), whose buffering a
+/// program chooses and whose buffer it can empty.
+pub struct Stdout {}
+
+impl Stdout {
+	/// **Sets the buffering** (D1): what is held is written first, under the
+	/// mode it was written in; a failure there is thrown.
+	pub fn buffering(ref self, mode: Buffering) sync throws {
+		io::out_flush()
+		io::out_set(line_mode(mode))
+	}
+
+	/// **Writes what is held now** (D2); a failure kept from a point that
+	/// was no call of the program (D6) is thrown here.
+	pub fn flush(ref self) sync throws {
+		io::out_flush()
+	}
+}
+
+/// **Standard output** (Part III 17).
+pub fn stdout() -> Stdout sync {
+	return Stdout {}
+}
+
+/// **The mode as the runtime's buffer stores it**: by line, by block, or
+/// `null` for `Auto`, which the next write decides.
+fn line_mode(mode: Buffering) -> bool? sync {
+	return match mode {
+		Buffering::Auto => null,
+		Buffering::Line => true,
+		Buffering::Block => false,
+	}
+}
+
+/// **Whether `mode` empties at every line end** (D1): `Auto` is by line
+/// exactly where standard output is a terminal.
+pub fn line_buffered(mode: Buffering, terminal: bool) -> bool sync {
+	return match mode {
+		Buffering::Auto => terminal,
+		Buffering::Line => true,
+		Buffering::Block => false,
+	}
+}

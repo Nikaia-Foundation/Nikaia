@@ -1,0 +1,12 @@
+error[NK2720]: These tasks can wait on each other in a circle: `main` waits on room in `jobs` while it holds `outbox`; task `worker` waits on room in `results` while it holds `inbox`.
+   --> tests/a_producer_and_collector_in_one_task_is_refused.nika:15:3
+    |
+ 11 | 			results.send(job * job)
+    |    ----------------------- task `worker` waits on room in `results` while it holds `inbox`
+    ...
+ 15 | 		jobs.send(n)
+    |   ^^^^^^^^^^^^ `main` waits on room in `jobs` while it holds `outbox`
+    |
+    = note: A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.
+    = help: Ways out: drop the end before the wait (move the wait after its last use); merge the channels into one channel of an enum; return the result through `join` instead of a channel; use `try_send` on one edge; start the work as a task of its own.
+1 other error

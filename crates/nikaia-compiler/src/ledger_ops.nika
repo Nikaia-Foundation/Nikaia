@@ -1,0 +1,475 @@
+// crates/nikaia-compiler/src/ledger_ops.nika
+//
+// **What a build does with a package's ledger as a whole** - the entries it
+// publishes, whether it may be believed against the sources it was derived
+// from, and taking it into the program's one ledger under the name a caller
+// writes - moved from the compiler's `contracts` module (ADR-294, #125).
+
+use std::collections
+
+/// This package's **own** entries: what it publishes, with everything that
+/// belongs to a package *it* depends on left out (ADR-286 D21). A transitive
+/// package is deliberately invisible, so absorbing `c::Id` under this
+/// package's name would make a type nothing declares and nobody can write.
+///
+/// `foreign` is the depending build's record of what words this package uses
+/// for packages of its own.
+pub fn published_entries(ledger: ref Ledger, foreign: ref collections::BTreeSet[String]) -> Ledger {
+	let mut out = ledger.clone()
+	out.functions.clear()
+	for (key, contract) in ledger.functions {
+		if !of_another(key, foreign) {
+			out.functions.insert(key.clone(), contract.clone())
+		}
+	}
+	out.types.clear()
+	for (key, contract) in ledger.types {
+		if !of_another(key, foreign) {
+			out.types.insert(key.clone(), contract.clone())
+		}
+	}
+	out.traits.clear()
+	for (key, methods) in ledger.traits {
+		if !of_another(key, foreign) {
+			out.traits.insert(key.clone(), methods.clone())
+		}
+	}
+	out.trait_params.clear()
+	for (key, params) in ledger.trait_params {
+		if !of_another(key, foreign) {
+			out.trait_params.insert(key.clone(), params.clone())
+		}
+	}
+	out.trait_types.clear()
+	for (key, types) in ledger.trait_types {
+		if !of_another(key, foreign) {
+			out.trait_types.insert(key.clone(), types.clone())
+		}
+	}
+	out.constants.clear()
+	for (key, ty) in ledger.constants {
+		if !of_another(key, foreign) {
+			out.constants.insert(key.clone(), ty.clone())
+		}
+	}
+	return out
+}
+
+fn of_another(key: String, foreign: ref collections::BTreeSet[String]) -> bool {
+	let parts: Vec[ref String] = key.splitn(2, "::").collect()
+	return parts.len() == 2 && foreign.contains(parts[0])
+}
+
+/// Whether a ledger may be **believed** for the sources given, and which units
+/// say otherwise (ADR-100 D3): empty means believe it. **A ledger with no
+/// `[sources]` at all is never believed against sources that exist** - reading
+/// *nothing was recorded* as *nothing changed* is the one polarity this must
+/// not get wrong (ADR-010 D1).
+pub fn stale_units(
+	ledger: ref Ledger,
+	sources: ref collections::BTreeMap[String, String],
+) -> Vec[String] {
+	let mut moved: collections::BTreeSet[String] = collections::BTreeSet()
+	for (unit, hash) in sources {
+		let recorded = ledger.sources[unit] ?? ""
+		if !ledger.sources.contains_key(unit) || recorded != hash {
+			moved.insert(unit.clone())
+		}
+	}
+	// A unit the ledger names and the package no longer has: what left took
+	// its entries with it.
+	for (unit, _) in ledger.sources {
+		if !sources.contains_key(unit) {
+			moved.insert(unit.clone())
+		}
+	}
+	let mut out: Vec[String] = []
+	for unit in moved {
+		out.push(unit.clone())
+	}
+	return out
+}
+
+/// **Every entry of `other`, under `module::`** - the keys qualified exactly
+/// the way a caller writes them, and the types inside each entry too: a
+/// module's own signature says `-> Conn` while its type is keyed `pool::Conn`,
+/// and they are one type with two spellings.
+///
+/// `renames` is a package's own word for a package this build has a word for
+/// too (ADR-286 D20), applied **after** qualifying: a name the package declares
+/// itself is its own and is never renamed.
+pub fn absorb_into(
+	mut ledger: Ledger,
+	module: String?,
+	renames: ref collections::BTreeMap[String, String],
+	other: ref Ledger,
+) {
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, _) in other.types {
+		declared.insert(name.clone())
+	}
+	// **And its traits**: a trait method's `self` is the trait, which a caller
+	// writes `module::Trait` too (`supervisor::Restart::decide`).
+	for (name, _) in other.traits {
+		declared.insert(name.clone())
+	}
+	let prefix = module?.clone() ?? ""
+	let qualified = module != null
+	// **What a function field's stored code reaches** (ADR-230 D1), under the
+	// name a caller writes the type with.
+	for (field, holds) in other.code_locks {
+		let (head, _) = field.split_once(".") ?? (field, "")
+		if qualified && declared.contains(head) {
+			ledger.code_locks.insert(f"{prefix}::{field}", holds)
+		} else {
+			ledger.code_locks.insert(field.clone(), holds)
+		}
+	}
+	for (field, set) in other.code_throws {
+		let (head, _) = field.split_once(".") ?? (field, "")
+		if qualified && declared.contains(head) {
+			ledger.code_throws.insert(f"{prefix}::{field}", set.clone())
+		} else {
+			ledger.code_throws.insert(field.clone(), set.clone())
+		}
+	}
+	// **This package's own word for itself is never renamed.**
+	let mut kept: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (from, to) in renames {
+		if !qualified || from != prefix {
+			kept.insert(from.clone(), to.clone())
+		}
+	}
+	for (name, contract) in other.functions {
+		let mut entry = contract.clone()
+		if entry.signature != null {
+			let mut signature = entry.signature?.clone() ?? Signature::empty()
+			let mut params: Vec[(String, Ty)] = []
+			for (param, ty) in signature.params {
+				params.push((param.clone(), qualified_ty(ty, prefix, qualified, declared, kept)))
+			}
+			signature.params = params
+			// **A bound naming the package's own trait is named as a caller
+			// writes it** (#3635): `text::decoded[R: Decode]` is
+			// `[R: text::Decode]` in `std.contracts`.
+			if qualified {
+				let mut bounds: Vec[(String, Vec[String])] = []
+				for (variable, traits) in signature.bounds {
+					let mut named: Vec[String] = []
+					for name in traits {
+						if declared.contains(name) {
+							named.push(f"{prefix}::{name}")
+						} else {
+							named.push(name.clone())
+						}
+					}
+					bounds.push((variable.clone(), named))
+				}
+				signature.bounds = bounds
+			}
+			let mut options: Vec[ConfigContract] = []
+			for option in signature.config {
+				let mut changed = option.clone()
+				changed.ty = qualified_ty(option.ty, prefix, qualified, declared, kept)
+				if qualified {
+					changed.default = qualified_default(option.default, prefix, declared)
+				}
+				options.push(changed)
+			}
+			signature.config = options
+			if signature.result != null {
+				let result = signature.result?.clone() ?? Ty::Unknown
+				signature.result = qualified_ty(result, prefix, qualified, declared, kept)
+			}
+			entry.signature = signature
+		}
+		// **An error type the package declares is named as a caller writes
+		// it** (`lib::Fault`), or `error.line` in a `catch` is a field of a
+		// type nothing can find.
+		if qualified {
+			let mut fails: Vec[String] = []
+			for kind in contract.fails_with {
+				if declared.contains(kind) {
+					fails.push(f"{prefix}::{kind}")
+				} else {
+					fails.push(kind.clone())
+				}
+			}
+			// Sorted again under the prefix, as a set of this package's
+			// own is: `lib::Fault` beside `io::IoError` is one sum, not
+			// two in other orders that no `?` converts between (#3007).
+			fails.sort()
+			entry.fails_with = fails
+		}
+		// **An owned version is its own package's to call** (ADR-views-v5 D36):
+		// what another package's ledger does not spell, no call reads here.
+		if qualified {
+			entry.rebuilds = []
+		}
+		ledger.functions.insert(key_under(name, prefix, qualified), entry)
+	}
+	for (name, contract) in other.types {
+		let mut entry = contract.clone()
+		let mut fields: Vec[FieldContract] = []
+		for field in contract.fields {
+			let mut changed = field.clone()
+			changed.ty = qualified_ty(field.ty, prefix, qualified, declared, kept)
+			// A field's default and its attributes name the package's types
+			// as an option's default does (ADR-331 D8).
+			if qualified {
+				changed.default = qualified_default(field.default, prefix, declared)
+				let mut attributes: Vec[String] = []
+				for attribute in field.attributes {
+					attributes.push(qualified_default(attribute, prefix, declared))
+				}
+				changed.attributes = attributes
+			}
+			fields.push(changed)
+		}
+		entry.fields = fields
+		// The type's and its variants' attributes, as its fields' are.
+		if qualified {
+			let mut attributes: Vec[String] = []
+			for attribute in contract.attributes {
+				attributes.push(qualified_default(attribute, prefix, declared))
+			}
+			entry.attributes = attributes
+		}
+		// **What a variant holds is named as a field's type is**: `Many(Vec[V])`
+		// of package `lib` is `Many(Vec[lib::V])` to a consumer, or a `show`
+		// over a `ref lib::V` is refused for the `ref V` it gets from a match.
+		let mut variants: Vec[VariantContract] = []
+		for variant in contract.variants {
+			let mut changed = variant.clone()
+			let mut holds: Vec[FieldContract] = []
+			for held in variant.holds {
+				let mut part = held.clone()
+				part.ty = qualified_ty(held.ty, prefix, qualified, declared, kept)
+				if qualified {
+					part.default = qualified_default(held.default, prefix, declared)
+				}
+				holds.push(part)
+			}
+			changed.holds = holds
+			if qualified {
+				let mut held: Vec[String] = []
+				for attribute in variant.attributes {
+					held.push(qualified_default(attribute, prefix, declared))
+				}
+				changed.attributes = held
+			}
+			variants.push(changed)
+		}
+		entry.variants = variants
+		ledger.types.insert(key_under(name, prefix, qualified), entry)
+	}
+	// A trait's implementations, under **both spellings, on both sides**:
+	// inside the package the `impl` is `Handler for Dog`, and to a consumer it
+	// is `pets::Handler for pets::Dog` (ADR-295 D1). An extra spelling can
+	// only make the check fail *open* (Part III C.4).
+	for (trait_name, types) in other.implementations {
+		let mut widened = types.clone()
+		if qualified {
+			for ty in types {
+				widened.insert(f"{prefix}::{ty}")
+			}
+		}
+		if qualified {
+			widen(ledger, f"{prefix}::{trait_name}", widened)
+		}
+		widen(ledger, trait_name.clone(), widened)
+	}
+	for (name, methods) in other.traits {
+		ledger.traits.insert(key_under(name, prefix, qualified), methods.clone())
+	}
+	// **A generic trait's parameters** (ADR-generic-traits-v1 D8), under the
+	// name a caller writes the trait with, and a bound naming the package's
+	// own trait named so too, as a signature's bound is above.
+	for (name, params) in other.trait_params {
+		let mut named: Vec[(String, Vec[String])] = []
+		for (param, bounds) in params {
+			let mut traits: Vec[String] = []
+			for bound in bounds {
+				if qualified && declared.contains(bound) {
+					traits.push(f"{prefix}::{bound}")
+				} else {
+					traits.push(bound.clone())
+				}
+			}
+			named.push((param.clone(), traits))
+		}
+		ledger.trait_params.insert(key_under(name, prefix, qualified), named)
+	}
+	// **A described Rust trait's supertraits** (ADR-rust-traits-v1 D1): its
+	// names are crate paths already, so only the key is put under `module::`.
+	for (name, supers) in other.trait_supers {
+		ledger.trait_supers.insert(key_under(name, prefix, qualified), supers.clone())
+	}
+	for (key, written) in other.impl_keys {
+		ledger.impl_keys.insert(key.clone(), written.clone())
+	}
+	// **A trait's associated types and an `impl`'s fixed ones**
+	// (ADR-associated-types-v1 D5), the trait under the name a caller writes.
+	for (name, types) in other.trait_types {
+		ledger.trait_types.insert(key_under(name, prefix, qualified), types.clone())
+	}
+	for (key, fixed) in other.impl_types {
+		ledger.impl_types.insert(key.clone(), fixed.clone())
+	}
+	// **And a described Rust trait's Rust bounds of them**
+	// (ADR-associated-types-v1 D6).
+	for (name, bounds) in other.trait_rust_types {
+		ledger.trait_rust_types.insert(key_under(name, prefix, qualified), bounds.clone())
+	}
+	// **Each `pub comptime`, its type named as a caller writes it** (Part I
+	// 9.2, #4366): `lib::LIMIT`.
+	for (name, ty) in other.constants {
+		ledger.constants.insert(
+			key_under(name, prefix, qualified),
+			qualified_ty(ty, prefix, qualified, declared, kept),
+		)
+	}
+}
+
+/// **The crate descriptions put into the library a program is checked
+/// against** (ADR-rust-boundary-1 D20): each function and type entry, and
+/// each described Rust trait with its parameters, supertraits and
+/// associated types (ADR-rust-traits-v1 D2, D3; ADR-associated-types-v1 D6),
+/// and each `impl` a description records with the types it fixes
+/// (ADR-rust-traits-v1 D5). What the library holds already wins: a
+/// described name never replaces `std`'s.
+pub fn described_into(mut library: Ledger, descriptions: ref Ledger) {
+	for (name, contract) in descriptions.functions {
+		if !library.functions.contains_key(name) {
+			library.functions.insert(name.clone(), contract.clone())
+		}
+	}
+	for (name, contract) in descriptions.types {
+		if !library.types.contains_key(name) {
+			library.types.insert(name.clone(), contract.clone())
+		}
+	}
+	for (name, methods) in descriptions.traits {
+		if !library.traits.contains_key(name) {
+			library.traits.insert(name.clone(), methods.clone())
+		}
+	}
+	for (name, params) in descriptions.trait_params {
+		if !library.trait_params.contains_key(name) {
+			library.trait_params.insert(name.clone(), params.clone())
+		}
+	}
+	for (name, supers) in descriptions.trait_supers {
+		if !library.trait_supers.contains_key(name) {
+			library.trait_supers.insert(name.clone(), supers.clone())
+		}
+	}
+	for (name, types) in descriptions.trait_types {
+		if !library.trait_types.contains_key(name) {
+			library.trait_types.insert(name.clone(), types.clone())
+		}
+	}
+	for (name, bounds) in descriptions.trait_rust_types {
+		if !library.trait_rust_types.contains_key(name) {
+			library.trait_rust_types.insert(name.clone(), bounds.clone())
+		}
+	}
+	for (key, fixed) in descriptions.impl_types {
+		if !library.impl_types.contains_key(key) {
+			library.impl_types.insert(key.clone(), fixed.clone())
+		}
+	}
+	// **A recorded Rust impl answers for its trait** (ADR-rust-traits-v1 D5):
+	// `[impl."shapes::Area for shapes::Circle"]` makes `shapes::Circle` meet
+	// a bound `[T: shapes::Area]`.
+	for (name, types) in descriptions.implementations {
+		widen(library, name.clone(), types)
+	}
+}
+
+fn widen(mut ledger: Ledger, name: String, types: ref collections::BTreeSet[String]) {
+	let mut all: collections::BTreeSet[String] = ledger.implementations[name]?.clone()
+		?? collections::BTreeSet()
+	all.extend(types.clone())
+	ledger.implementations.insert(name, all)
+}
+
+/// **A default's type names, under the name a caller writes them with**
+/// (ADR-option-default-v1 D3): `Point { x: 1, y: 2 }` in `geo`'s ledger is
+/// `geo::Point { x: 1, y: 2 }` to a consumer, as its option's type is
+/// `geo::Point`. A word the package declares as a type, outside a string and
+/// not already after a `::`, is the one that changes.
+fn qualified_default(
+	text: String,
+	prefix: String,
+	declared: ref collections::BTreeSet[String],
+) -> String {
+	let c: Vec[scalar] = text.scalars.collect()
+	let mut out: String = ""
+	let mut at = 0
+	let mut quoted = false
+	while at < c.len() {
+		let here = c[at]
+		if quoted {
+			out.push(here)
+			if here == '\\' && at + 1 < c.len() {
+				out.push(c[at + 1])
+				at += 2
+				continue
+			}
+			if here == '"' {
+				quoted = false
+			}
+			at += 1
+			continue
+		}
+		if here == '"' {
+			quoted = true
+			out.push(here)
+			at += 1
+			continue
+		}
+		if here.is_alphabetic() || here == '_' {
+			let start = at
+			let mut word: String = ""
+			while at < c.len() && (c[at].is_alphanumeric() || c[at] == '_') {
+				word.push(c[at])
+				at += 1
+			}
+			let after_path = start >= 2 && c[start - 1] == ':' && c[start - 2] == ':'
+			if !after_path && declared.contains(word) {
+				out.push_str(prefix)
+				out.push_str("::")
+			}
+			out.push_str(word)
+			continue
+		}
+		out.push(here)
+		at += 1
+	}
+	return out
+}
+
+fn key_under(name: String, prefix: String, qualified: bool) -> String {
+	if qualified {
+		return f"{prefix}::{name}"
+	}
+	return name.clone()
+}
+
+fn qualified_ty(
+	ty: ref Ty,
+	prefix: String,
+	qualified: bool,
+	declared: ref collections::BTreeSet[String],
+	renames: ref collections::BTreeMap[String, String],
+) -> Ty {
+	let mut out = ty.clone()
+	if qualified {
+		out = qualify(ty, prefix, declared)
+	}
+	if renames.len() > 0 {
+		out = renamed(out, renames)
+	}
+	return out
+}

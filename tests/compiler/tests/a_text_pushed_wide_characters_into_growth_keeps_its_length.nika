@@ -1,0 +1,28 @@
+// `String.push` of a character wider than a byte, and of any character
+// into a full text, goes out of line and hands back the new length
+// (task-block `Text::push_slow`, #3706): the length and the text after a
+// run of pushes that grow it from empty, mixing one-, two-, three- and
+// four-byte characters.
+fn main() throws {
+	let mut out = String()
+	let wide = "aé€😀"
+	for round in 0..<40 {
+		for c in wide.scalars {
+			out.push(c)
+		}
+		if round % 13 == 0 {
+			println(f"{round}: {out.bytes.len()} bytes")
+		}
+		if round < 2 {
+			println(out)
+		}
+	}
+	println(f"{out.bytes.len()} bytes")
+	let mut count = 0
+	for c in out.scalars {
+		if c == '😀' {
+			count += 1
+		}
+	}
+	println(f"{count} wide")
+}

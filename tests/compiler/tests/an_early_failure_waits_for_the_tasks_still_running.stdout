@@ -1,0 +1,30 @@
+a is missing
+  raised at load_later
+  started at tuple
+  arrived at tuple
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at tuple
+    arrived at tuple
+a is missing
+  raised at load_later
+  started at bindings
+  arrived at bindings
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at bindings
+    arrived at bindings
+a is missing
+  raised at load_later
+  started at earlier_binding
+  arrived at earlier_binding
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  b is broken
+    raised at load_later
+    started at earlier_binding
+    arrived at earlier_binding

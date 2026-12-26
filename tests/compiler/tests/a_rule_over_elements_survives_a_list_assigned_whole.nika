@@ -1,0 +1,345 @@
+// A found rule over a list's elements may break inside a body and is asked for
+// where the body is left (ADR-369 D4, #4802): each element of `pending` is a
+// position in `start`, although a method assigns both lists as a whole. Beside
+// each type whose rule holds stands one whose rule is false; its read keeps its
+// check.
+
+// Both lists emptied.
+struct Emptied {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Emptied {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		self.pending.truncate(self.pending.len() - 1)
+		return self.start[k]
+	}
+	pub fn clear(ref mut self) {
+		self.start = []
+		self.pending = []
+	}
+}
+
+// False: `start` is emptied, `pending` kept.
+struct Kept {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Kept {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		self.pending.truncate(self.pending.len() - 1)
+		return self.start[k]
+	}
+	pub fn clear(ref mut self) {
+		self.start = []
+	}
+}
+
+// Both lists built anew, the positions numbered again.
+struct Renumbered {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Renumbered {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		self.pending.truncate(self.pending.len() - 1)
+		return self.start[k]
+	}
+	pub fn drop_small(ref mut self) {
+		let mut number: Vec[i64] = []
+		let mut start: Vec[i64] = []
+		for k in 0..<self.start.len() {
+			if self.start[k] < 5 {
+				number.push(-1)
+				continue
+			}
+			number.push(start.len())
+			start.push(self.start[k])
+		}
+		let mut pending: Vec[i64] = []
+		for k in self.pending {
+			if number[k] >= 0 {
+				pending.push(number[k])
+			}
+		}
+		self.start = start
+		self.pending = pending
+	}
+}
+
+// The same with `start` assigned before the positions are read.
+struct Early {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Early {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		self.pending.truncate(self.pending.len() - 1)
+		return self.start[k]
+	}
+	pub fn drop_small(ref mut self) {
+		let mut number: Vec[i64] = []
+		let mut start: Vec[i64] = []
+		for k in 0..<self.start.len() {
+			if self.start[k] < 5 {
+				number.push(-1)
+				continue
+			}
+			number.push(start.len())
+			start.push(self.start[k])
+		}
+		self.start = start
+		let mut pending: Vec[i64] = []
+		for k in self.pending {
+			if number[k] >= 0 {
+				pending.push(number[k])
+			}
+		}
+		self.pending = pending
+	}
+}
+
+// False: the position is not tested, so `-1` may be handed on.
+struct Untested {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Untested {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		self.pending.truncate(self.pending.len() - 1)
+		return self.start[k]
+	}
+	pub fn drop_small(ref mut self) {
+		let mut number: Vec[i64] = []
+		let mut start: Vec[i64] = []
+		for k in 0..<self.start.len() {
+			if self.start[k] < 5 {
+				number.push(-1)
+				continue
+			}
+			number.push(start.len())
+			start.push(self.start[k])
+		}
+		let mut pending: Vec[i64] = []
+		for k in self.pending {
+			pending.push(number[k])
+		}
+		self.start = start
+		self.pending = pending
+	}
+}
+
+// False: the element pushed is `start.len()`, and `start` grows only sometimes.
+struct Sometimes {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Sometimes {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		if v > 3 {
+			self.start.push(v)
+		}
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		return self.start[k]
+	}
+	pub fn clear(ref mut self) {
+		self.start = []
+		self.pending = []
+	}
+}
+
+// False: no push to `start` after the element.
+struct Never {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Never {
+	pub fn add(ref mut self, v: i64) {
+		self.start.push(v)
+		self.pending.push(self.start.len())
+	}
+	pub fn next(ref mut self) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let k = self.pending[self.pending.len() - 1]
+		return self.start[k]
+	}
+	pub fn clear(ref mut self) {
+		self.start = []
+		self.pending = []
+	}
+}
+
+// False inside the body: the read stands where the rule is broken.
+struct Between {
+	start: Vec[i64],
+	pending: Vec[i64],
+}
+
+impl Between {
+	pub fn add(ref mut self, v: i64) {
+		self.pending.push(self.start.len())
+		self.start.push(v)
+	}
+	pub fn swap(ref mut self, start: Vec[i64]) -> i64 {
+		if self.pending.len() == 0 {
+			return 0
+		}
+		let before = self.start[self.pending[0]]
+		self.start = start
+		let k = self.pending[0]
+		let after = if k < 100 { 0 } else { self.start[k] }
+		self.pending = []
+		return before + after
+	}
+}
+
+// Of local lists alone.
+pub fn numbered(xs: ref Vec[i64]) -> i64 {
+	let mut start: Vec[i64] = []
+	let mut number: Vec[i64] = []
+	for x in xs {
+		if x < 5 {
+			number.push(-1)
+			continue
+		}
+		number.push(start.len())
+		start.push(x)
+	}
+	let mut last = 0
+	for n in number {
+		if n >= 0 {
+			last = start[n]
+		}
+	}
+	return last
+}
+
+// False: a `continue` between the two pushes.
+pub fn skipped(xs: ref Vec[i64]) -> i64 {
+	let mut start: Vec[i64] = []
+	let mut number: Vec[i64] = []
+	for x in xs {
+		number.push(start.len())
+		if x < 5 {
+			continue
+		}
+		start.push(x)
+	}
+	let mut last = 0
+	for n in number {
+		if n < xs.len() - 1 {
+			last = start[n]
+		}
+	}
+	return last
+}
+
+// False: the element is read between the two pushes.
+pub fn read_between(xs: ref Vec[i64]) -> i64 {
+	let mut start: Vec[i64] = []
+	let mut number: Vec[i64] = []
+	let mut last = 0
+	for x in xs {
+		number.push(start.len())
+		let n = number[number.len() - 1]
+		if x > 100 {
+			last = start[n]
+		}
+		start.push(x)
+	}
+	return last
+}
+
+fn main() throws {
+	let mut a = Emptied { start: [], pending: [] }
+	a.add(4)
+	a.clear()
+	a.add(5)
+	println(f"{a.next()} {a.next()}")
+	let mut b = Kept { start: [], pending: [] }
+	b.add(4)
+	b.clear()
+	b.add(5)
+	println(f"{b.next()}")
+	let mut c = Renumbered { start: [], pending: [] }
+	c.add(4)
+	c.add(5)
+	c.drop_small()
+	println(f"{c.next()} {c.next()}")
+	let mut d = Early { start: [], pending: [] }
+	d.add(4)
+	d.add(6)
+	d.drop_small()
+	println(f"{d.next()} {d.next()}")
+	let mut e = Untested { start: [], pending: [] }
+	e.add(7)
+	e.drop_small()
+	println(f"{e.next()}")
+	let mut f = Sometimes { start: [], pending: [] }
+	f.add(8)
+	println(f"{f.next()}")
+	f.clear()
+	let mut g = Never { start: [], pending: [] }
+	g.add(1)
+	g.clear()
+	println(f"{g.next()}")
+	let mut h = Between { start: [], pending: [] }
+	h.add(9)
+	println(f"{h.swap([])}")
+	println(f"{numbered([1, 7, 2, 8])} {skipped([1, 7])} {read_between([1, 2])}")
+}

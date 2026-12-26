@@ -1,0 +1,74 @@
+// **A place handed to `raw::address_mut` is known of no more** wherever the
+// hand-over stands (ADR-prover-walk-v1 D16, ADR-pointers-v1 D5, #3669): in a
+// lambda, from where it is made; in a branch or a loop's turn, past the
+// join, as a write to the place would be.
+use std::raw
+
+fn run(body: fn()) {
+	body()
+}
+
+fn lent(mut buf: Vec[u8]) {
+	assert(buf.len() >= 3)
+	run(fn() {
+		unsafe {
+			let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+			p.offset(1).write(7)
+		}
+	})
+	assert(buf.len() >= 3)
+}
+
+fn sorted(mut buf: Vec[u8]) throws {
+	buf.sort()
+	run(fn() {
+		unsafe {
+			let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+			p.offset(1).write(0)
+		}
+	})
+	println(buf.binary_search(2)?.to_string() ?? "none")
+}
+
+fn branch(mut buf: Vec[u8], c: bool) {
+	assert(buf.len() >= 3)
+	if c {
+		unsafe {
+			let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+			p.offset(1).write(7)
+		}
+	}
+	assert(buf.len() >= 3)
+}
+
+fn turns(mut buf: Vec[u8], k: i64) {
+	assert(buf.len() >= 3)
+	let mut i: i64 = 0
+	while i < k {
+		unsafe {
+			let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+			p.offset(1).write(7)
+		}
+		i += 1
+	}
+	assert(buf.len() >= 3)
+}
+
+fn each(mut buf: Vec[u8], xs: Vec[i64]) {
+	assert(buf.len() >= 3)
+	for x in xs {
+		unsafe {
+			let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+			p.offset(1).write(7)
+		}
+	}
+	assert(buf.len() >= 3)
+}
+
+fn main() throws {
+	lent([0, 0, 0])
+	sorted([0, 0, 0])
+	branch([0, 0, 0], true)
+	turns([0, 0, 0], 2)
+	each([0, 0, 0], [1])
+}

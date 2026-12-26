@@ -1,0 +1,65 @@
+// Known defect: A String parameter's view joined with ?? and stored reaches rustc (NK1343: s does not live long enough) (#3681)
+fn plain(s: String) -> String? sync {
+	return s.strip_prefix("!!")
+}
+
+fn trimmed(s: String) -> String sync {
+	return s.trim()
+}
+
+struct W {
+	v: String,
+}
+
+fn wrap(s: String) -> W sync {
+	return W { v: s.trim() }
+}
+
+// A text parameter a call's result views, stored in a list of the caller's:
+// the parameter is lent for as long as the list, as `s.trim()` is.
+fn joined_then_pushed(s: String, mut all: Vec[String]) sync {
+	let r = plain(s) ?? ""
+	all.push(r)
+}
+
+fn joined_in_the_push(s: String, mut all: Vec[String]) sync {
+	all.push(plain(s) ?? "")
+}
+
+fn pushed(s: String, mut all: Vec[String]) sync {
+	all.push(trimmed(s))
+}
+
+fn bound_then_pushed(s: String, mut all: Vec[String]) sync {
+	let r = trimmed(s)
+	all.push(r)
+}
+
+fn assigned(s: String, mut w: W) sync {
+	w.v = trimmed(s)
+}
+
+fn wrapped(s: String, mut all: Vec[W]) sync {
+	all.push(wrap(s))
+}
+
+fn text(t: String) -> String {
+	let mut g = String()
+	g.push_str(t)
+	return g
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	joined_then_pushed(text("!!a"), all)
+	joined_in_the_push(text("!!b"), all)
+	pushed(text(" c "), all)
+	bound_then_pushed(text(" d "), all)
+	println(f"{all.len()} {all[0]} {all[1]} {all[2]} {all[3]}")
+	let mut w = W { v: "" }
+	assigned(text(" e "), w)
+	println(w.v)
+	let mut ws: Vec[W] = []
+	wrapped(text(" f "), ws)
+	println(f"{ws.len()} {ws[0].v}")
+}

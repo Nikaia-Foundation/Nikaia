@@ -1,0 +1,62 @@
+== no work of its own
+exit 0, result: none
+the lane's HEAD stays, marked: nothing
+== work and no mark, green
+CHECK <issue 1> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 1>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+in <work>/target/check-tree
+marked commit holds HEAD: yes, develop: yes
+its message: checked lane <merge of issue 1> <beside 1>
+== develop has not moved since the mark
+exit 0, result: none
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== develop moved, red
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: red <merge of issue 2> lower-std tests
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== no verdict
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of issue 2> no verdict of the short checks (exit 0)
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== green, but a red status
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of issue 2> no verdict of the short checks (exit 1)
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== out of disk
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of issue 2> No space left on device
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== out of time
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <issue 2> stopped: over 0 minutes
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== its process is killed
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: incomplete <merge of issue 2> stopped: its process was killed
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== the check changes a file
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: red <merge of issue 2> files-changed-by-the-check M notes
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== the check changes a lock's toolchain and source
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: red <merge of issue 2> files-changed-by-the-check M lib/nikaia.lock
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 1> <beside 1>> checked/lane <merge of issue 1>
+== a claim whose process is gone
+CHECK <issue 2> incomplete, no mark: its process ended without a result
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 2>> checked/lane <merge of issue 2>
+== the check changes a lock's toolchain only
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: green <merge of issue 2>
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+== green, the mark's push refused
+CHECK <issue 2> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: unmarked <merge of issue 2> refused: checked-at/lane (pre-receive hook declined), checked/lane (pre-receive hook declined)
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>
+== a conflict with develop
+CHECK <issue 3> started: merged with develop, the short checks, docs/briefs/lane/check.log
+exit 0, result: conflict <issue 3> merging develop conflicts in notes
+the lane's HEAD stays, marked: checked-at/lane <checked lane <merge of issue 2> <beside 3>> checked/lane <merge of issue 2>

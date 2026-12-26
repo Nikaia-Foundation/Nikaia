@@ -1,0 +1,16 @@
+// **A field's bound is written where the field is**
+// (ADR-grammar-until-bound-v1): `until(t; max: n)` does not match where more
+// than `n` bytes come before `t`, and the choice tries its next alternative,
+// so the second one here is reached, not hidden (`NK1386`).
+grammar Fields {
+	entry rule fields -> Vec[String] = fs:field* -> { fs }
+	rule field -> String =
+		w:until(";"; max: 4) ";" -> { f"short {w}" }
+		| w:until(";") ";" -> { f"long {w.bytes.len()}" }
+}
+
+fn main() throws {
+	for field in Fields::fields("ab;abcd;abcde;;") {
+		println(field)
+	}
+}

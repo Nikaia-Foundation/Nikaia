@@ -1,0 +1,24 @@
+// After a cut `p => q`, a failure in `q` is the error where `q` stands, not
+// the farther try inside `p` that backtracked (#1413): the same behind a key,
+// in a list and after an alternative's own cut.
+grammar Tags {
+	rule WS = "" -> { }
+	entry rule value -> String = Word ": " t:Tag eof -> { t }
+	entry rule list -> i64 = ts:Entry+ eof -> { ts.len() }
+	entry rule marked -> String = "---" => " " t:Tag eof -> { t }
+	rule Entry -> String = "- " t:Tag "\n" -> { t }
+	rule Tag -> String = "!" s:Name => if(s == "ok", "a declared tag") -> { s }
+	rule Name -> String = s:text(Letter+ ("." "x")?) -> { s }
+	rule Letter -> i64 = c:any if(c >= 'a' && c <= 'z') -> { 1 }
+	rule Word -> String = s:text(Letter+) -> { s }
+}
+fn main() throws {
+	println(Tags::value("k: !ok"))
+	println(Tags::value("k: !foo.y") catch { f"value: {error}" })
+	let n = Tags::list("- !ok\n- !foo.y\n") catch {
+		println(f"list: {error}")
+		0
+	}
+	println(f"{n}")
+	println(Tags::marked("--- !foo.y") catch { f"marked: {error}" })
+}

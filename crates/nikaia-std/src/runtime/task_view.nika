@@ -1,0 +1,150 @@
+// crates/nikaia-std/src/runtime/task_view.nika
+//
+// **The dump of a program's tasks** (ADR-tasks-view-v1 D5), written in
+// Nikaia: `task_view.rs` reads the records the tasks keep (D2, D3) when
+// `SIGQUIT` arrives (D4) and hands them here; what is written is decided
+// here, a tree of the tasks under the task that started them, each running
+// or waiting, and where.
+
+/// **One task as the dump sees it**: its number, the number of the task
+/// that started it (0 for none), its function and where it started, how
+/// long it ran, and where it waits (`wait` empty while it runs): the place,
+/// the call waited in and how long.
+pub struct TaskSeen {
+	pub id: int,
+	pub parent: int,
+	pub function: String,
+	pub started: String,
+	pub ran_ms: int,
+	pub wait: String,
+	pub call: String,
+	pub waited_ms: int,
+}
+
+/// **What a wait is on**, by the call it waits in (D3): a timer, a channel,
+/// another task, a lock, input or output, or a call of the program's own.
+pub fn task_wait_kind(call: String) -> String sync {
+	if call.contains("sleep")
+		|| call.contains("timer")
+		|| call.contains("interval")
+		|| call.contains("deadline")
+		|| call.contains("tick") {
+			return "timer"
+		}
+	if call.contains("recv")
+		|| call.contains("send")
+		|| call.contains("channel")
+		|| call.contains("receive") {
+			return "channel"
+		}
+	if call.contains("join") || call.contains("finish") || call.contains("during") {
+		return "task"
+	}
+	if call.contains("lock") || call.contains("acquire") {
+		return "lock"
+	}
+	if call.contains("read")
+		|| call.contains("write")
+		|| call.contains("accept")
+		|| call.contains("connect")
+		|| call.contains("fs::")
+		|| call.contains("net::")
+		|| call.contains("process::")
+		|| call.contains("io::") {
+			return "I/O"
+		}
+	return "call"
+}
+
+/// A span in milliseconds as the dump writes it: `1.250 s`.
+fn task_span(ms: int) -> String sync {
+	let rest = ms % 1000
+	let mut part = f"{rest}"
+	while part.bytes.len() < 3 {
+		part = f"0{part}"
+	}
+	return f"{ms / 1000}.{part} s"
+}
+
+/// Whether a task numbered `id` is among `tasks`.
+fn task_known(tasks: ref Vec[TaskSeen], id: int) -> bool sync {
+	for task in tasks {
+		if task.id == id {
+			return true
+		}
+	}
+	return false
+}
+
+/// The lines of `task` and, under it, of the tasks it started.
+fn task_lines(tasks: ref Vec[TaskSeen], task: ref TaskSeen, indent: String) -> String sync {
+	// A task whose start has no place in the source (`main`'s, or one
+	// started before its body named it) says only when.
+	let at = if task.started == "" { "" } else { f" at {task.started}" }
+	let mut out = f"{indent}task {task.id} `{task.function}`, started{at}, {task_span(task.ran_ms)} ago\n"
+	if task.wait.is_empty() {
+		out = f"{out}{indent}  running\n"
+	} else {
+		out = f"{out}{indent}  waits at {task.wait} in `{task.call}` ({task_wait_kind(task.call)}) for {task_span(task.waited_ms)}\n"
+	}
+	let deeper = f"{indent}  "
+	for child in tasks {
+		if child.parent == task.id && child.id != task.id {
+			out = f"{out}{task_lines(tasks, child, deeper)}"
+		}
+	}
+	return out
+}
+
+/// **The dump** (D5): a line naming the process, then each task whose
+/// starter has ended at the top, the tasks it started under it.
+pub fn tasks_dump(tasks: ref Vec[TaskSeen], pid: int) -> String sync {
+	let mut out = f"tasks of process {pid}\n"
+	for task in tasks {
+		if !task_known(tasks, task.parent) {
+			out = f"{out}{task_lines(tasks, task, "")}"
+		}
+	}
+	return out
+}
+
+test "a waiting task stands under its starter" {
+	let tasks: Vec[TaskSeen] = [
+		TaskSeen {
+			id: 1,
+			parent: 0,
+			function: "main",
+			started: "w.nika:1",
+			ran_ms: 1500,
+			wait: "w.nika:9",
+			call: "task::ChildHandle::join",
+			waited_ms: 20,
+		},
+		TaskSeen {
+			id: 2,
+			parent: 1,
+			function: "waiter",
+			started: "w.nika:4",
+			ran_ms: 7,
+			wait: "w.nika:5",
+			call: "recv",
+			waited_ms: 7,
+		},
+		TaskSeen {
+			id: 3,
+			parent: 1,
+			function: "busy",
+			started: "w.nika:6",
+			ran_ms: 2,
+			wait: "",
+			call: "",
+			waited_ms: 0,
+		},
+	]
+	let dump = tasks_dump(tasks, 42)
+	assert(dump.contains("tasks of process 42\n"))
+	assert(dump.contains("task 1 `main`, started at w.nika:1, 1.500 s ago\n"))
+	assert(dump.contains("  task 2 `waiter`, started at w.nika:4, 0.007 s ago\n    waits at w.nika:5 in `recv` (channel) for 0.007 s\n"))
+	assert(dump.contains("  task 3 `busy`, started at w.nika:6, 0.002 s ago\n    running\n"))
+	assert(task_wait_kind("time::sleep") == "timer")
+}

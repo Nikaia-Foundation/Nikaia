@@ -1,0 +1,16 @@
+// A binding in a grammar named like a word the language below reserves
+// (`gen`, Edition 2024): the binding and the action's reads of it are escaped
+// alike, so the action reads what the binding holds.
+grammar G {
+	entry rule top -> String = gen:word "," type:word -> { f"{gen}+{type}" }
+	rule word -> String = t:text(letter+) -> { t.clone() }
+	rule letter = x:any if(x != ',') -> { }
+}
+
+fn main() throws {
+	let v = G::top("ab,cd") catch {
+		println(f"failed: {error}")
+		return
+	}
+	println(v)
+}

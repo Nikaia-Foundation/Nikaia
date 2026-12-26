@@ -1,0 +1,20 @@
+// Known defect: An element of a list of ordinals the walk built itself is not known to be non-negative (#3910)
+/// A `for` binding over a parameter's list reads each of its values, as
+/// `let i = into[k]` does (ADR-prover-found-facts-v1 D2, D11, #3910): every
+/// caller proves `0 <= into[..]`, so with the guard `i < args.len()`,
+/// `args[i]` is proved.
+fn handed(args: ref Vec[String], into: ref Vec[i64], mut out: Vec[String]) {
+	for i in into {
+		if i < args.len() {
+			out.push(args[i].clone())
+		}
+	}
+}
+
+fn main() throws {
+	let mut out: Vec[String] = []
+	let args = ["a", "b"]
+	let into: Vec[i64] = [1, 0, 5]
+	handed(args, into, out)
+	println(f"{out.len()}")
+}

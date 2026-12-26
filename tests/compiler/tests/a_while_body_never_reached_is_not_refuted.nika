@@ -1,0 +1,77 @@
+// A `while` loop whose body is never reached is not refuted by NK1207 (#3611)
+//
+// The counter starts at 0 and only grows, so the loop's invariant holds
+// `j >= 0`; what the walk knows without it, `j < xs.len()` with an empty
+// `xs`, rules out every index the body reads. The body is never reached,
+// so nothing is out of bounds and nothing is refused (ADR-269 D8).
+
+fn empty_sum() -> i64 {
+	let xs: Vec[i64] = []
+	let mut j = 0
+	let mut s = 0
+	while j < xs.len() {
+		s += xs[j]
+		j += 1
+	}
+	return s
+}
+
+fn one_step() -> i64 {
+	let xs: Vec[i64] = [38]
+	let mut j = 0
+	let mut s = 0
+	while j + 1 < xs.len() {
+		s += xs[j + 1] - xs[j]
+		j += 1
+	}
+	return s
+}
+
+fn short_by_one() -> i64 {
+	let xs: Vec[i64] = [38]
+	let mut j = 0
+	let mut s = 0
+	while j < xs.len() - 1 {
+		s += xs[j]
+		j += 1
+	}
+	return s
+}
+
+fn short_by_two() -> i64 {
+	let xs: Vec[i64] = [38, 4]
+	let mut j = 0
+	let mut s = 0
+	while j + 2 < xs.len() {
+		s += xs[j]
+		j += 1
+	}
+	return s
+}
+
+fn asserted() -> i64 {
+	let xs: Vec[i64] = []
+	let mut j = 0
+	let mut s = 0
+	while j < xs.len() {
+		assert(j >= 0)
+		s += 1
+		j += 1
+	}
+	return s
+}
+
+fn divided() -> i64 {
+	let xs: Vec[i64] = []
+	let mut j = 0
+	let mut s = 0
+	while j < xs.len() {
+		s += 100 / (j + 1)
+		j += 1
+	}
+	return s
+}
+
+fn main() throws {
+	println(f"{empty_sum()} {one_step()} {short_by_one()} {short_by_two()} {asserted()} {divided()}")
+}

@@ -1,0 +1,31 @@
+// `text.split(" ").next()` is `Seq::next` whatever `next` the program
+// declares (`Cursor::next` here, `VariantBesideStream::next` in the
+// package's library): its view of `text` is held by the list it is pushed
+// onto, as without a `next` of the program's (#3988)
+struct Cursor { at: i64 }
+
+impl Cursor {
+	pub fn next(mut self) -> String? {
+		self.at += 1
+		return null
+	}
+}
+
+fn main() throws {
+	let mut kept: Vec[String] = []
+	let mut inside = 0
+	for i in 0..<100 {
+		let text = "word" + f"{i}" + " rest"
+		let w = text.split(" ").next() ?? ""
+		kept.push(w)
+		if kept.len() > 8 { kept.remove(0) }
+		for k in kept { inside = inside + k.bytes.len() }
+	}
+	println(inside)
+	let mut n = 0
+	for w in kept { n = n + w.bytes.len() }
+	println(n)
+	let mut c = Cursor { at: 0 }
+	println(c.next() ?? "none")
+	println(c.at)
+}

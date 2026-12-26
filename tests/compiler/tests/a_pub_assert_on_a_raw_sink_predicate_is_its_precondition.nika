@@ -1,0 +1,22 @@
+// A `pub` function whose parameter reaches a raw sink states what the sink
+// needs with an `assert` on the sink's predicate where its body starts
+// (ADR-raw-sinks-1 D6, #2522): `card`'s `assert(html::is_plain(name))` is
+// its precondition, published as `requires`, so its body draws no `NK1308`
+// and each call is held to the sink. A literal is not data from outside
+// (D2), and a name from outside that `html::is_plain` checked where it
+// arrived is proved, so both calls build.
+use std::cli
+use std::html
+
+pub fn card(name: String) -> html::Raw throws {
+    assert(html::is_plain(name))
+    return html::Raw(f"<div>{name}</div>")
+}
+
+fn main() throws {
+    println(card("kept").as_str())
+    let name = cli::args().nth(1) ?? "given"
+    if html::is_plain(name) {
+        println(card(name).as_str())
+    }
+}

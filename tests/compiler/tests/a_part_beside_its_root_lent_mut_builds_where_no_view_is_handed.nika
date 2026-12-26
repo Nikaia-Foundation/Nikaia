@@ -1,0 +1,67 @@
+// What is no view of the place lent `mut` stays accepted beside it (#4745): a
+// field that holds a view already, a copy, a part of another field or of
+// another value, and a struct's own part where the struct holds a view.
+
+struct Line {
+	rest: String,
+	n: i64,
+	own: Count,
+}
+
+struct Count {
+	n: i64,
+}
+
+struct Doc {
+	name: String,
+	counts: Vec[Count],
+	hits: i64,
+}
+
+fn advance(rest: String, mut l: Line) {
+	l.n += rest.bytes.len()
+}
+
+fn text(t: String, mut d: Doc) {
+	d.hits += t.bytes.len()
+}
+
+fn count(c: Count, mut d: Doc) {
+	d.hits += c.n
+}
+
+fn grow(name: String, mut counts: Vec[Count]) {
+	counts.push(Count { n: name.bytes.len() })
+}
+
+fn any[T](_t: T, mut d: Doc) {
+	d.hits += 1
+}
+
+fn made() -> String {
+	let mut s = String()
+	s.push_str(" abc ")
+	return s
+}
+
+fn main() throws {
+	let t = made()
+	let mut l = Line { rest: t.trim(), n: 0, own: Count { n: 1 } }
+	advance(l.rest, l)
+	println(l.n)
+	let mut d = Doc { name: made(), counts: [Count { n: 2 }], hits: 0 }
+	let e = Doc { name: made(), counts: [Count { n: 7 }], hits: 0 }
+	text(d.name.clone(), d)
+	text(f"{d.name}!", d)
+	text(e.name, d)
+	count(e.counts[d.hits - d.hits], d)
+	any(if e.hits == 0 { d.hits } else { 1 }, d)
+	println(d.hits)
+	grow(d.name, d.counts)
+	println(d.counts.len())
+	let held = Line { rest: d.name.trim(), n: 4, own: Count { n: 9 } }
+	any(held.n, d)
+	let other = Line { rest: d.name.trim(), n: 4, own: Count { n: 9 } }
+	count(other.own, d)
+	println(d.hits)
+}

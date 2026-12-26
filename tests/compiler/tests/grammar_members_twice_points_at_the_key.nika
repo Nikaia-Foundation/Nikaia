@@ -1,0 +1,19 @@
+// A field given twice fails at the second key, not at the end of the list
+// (ADR-grammar-typed-read-v2 D5, #2625).
+struct P { a: String, b: String, }
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T: Struct] -> T = m:members[T](Key, Value[_], "\n") eof -> { m }
+	rule Ch -> i64 = x:any if(x != '\n' && x != '=') -> { 1 }
+	rule Key -> String = s:text(Ch+) "=" -> { s }
+	rule Value[T] -> T = match T::kind {
+		Text => s:text(Ch+) -> { s }
+	}
+}
+fn main() throws {
+	let p: P = G::read[P]("a=1\na=2\nb=3\nb=4") catch {
+		println(f"error: {error}")
+		return
+	}
+	println(p.a)
+}

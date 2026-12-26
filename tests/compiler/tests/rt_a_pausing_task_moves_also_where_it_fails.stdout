@@ -1,0 +1,13 @@
+lowered, exit 0: 5 moved
+user-pool 1, exit 0:
+throws, ok: false 2
+throws, failing: caught boom -3
+returns early: false early 5
+returns late: false late 1
+own group: false false false
+user-pool 2, exit 0:
+throws, ok: true 2
+throws, failing: caught boom -3
+returns early: true early 5
+returns late: true late 1
+own group: false true true

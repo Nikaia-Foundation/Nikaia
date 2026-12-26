@@ -1,0 +1,47 @@
+// **A `par_iter` step whose lambda pauses and throws keeps every failure,
+// with a step after it** (ADR-async-v7 D26, #2984): `take` and the other
+// steps after the fan hand each element on, value or failure, and
+// `par::kept_failures` throws the first in input order with the later ones
+// as its `secondary` list. A `filter` whose lambda throws does the same.
+// Before, `map(..).take(3).collect()` and a throwing `filter` were rustc
+// errors (NK1343).
+use std::time
+
+enum Bad { Neg(i64) }
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return match self {
+            Bad::Neg(n) => f"element {n} is negative",
+        }
+    }
+}
+
+fn sf(x: i64) -> i64 throws {
+    time::sleep(0.millis())
+    if x < 0 { throw Bad::Neg(x) }
+    return x * 2
+}
+
+fn keep(x: i64) -> bool throws {
+    return sf(x) > 4
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5]
+    let ys = xs.par_iter().map(fn(x) { sf(x) }).take(3).collect()
+    println(f"take {ys.len()} {ys[2]}")
+    let bad: Vec[i64] = [1, -2, 3, -4, 5]
+    let zs: Vec[i64] = bad.par_iter().map(fn(x) { sf(x) }).take(4).collect() catch {
+        println(error.full())
+        []
+    }
+    println(f"take with failures: {zs.len()} values")
+    let big: Vec[i64] = xs.par_iter().filter(fn(x) { keep(x) }).collect() catch { [] }
+    println(f"filter {big.len()} {big[0]}")
+    let none: Vec[i64] = bad.par_iter().filter(fn(x) { keep(x) }).take(5).collect() catch {
+        println(error.full())
+        []
+    }
+    println(f"filter with failures: {none.len()} values")
+}

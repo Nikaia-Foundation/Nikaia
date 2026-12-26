@@ -1,0 +1,33 @@
+bounds in tests/a_result_that_is_null_says_nothing_of_the_list.nika: 12 indexes, 6 proved; 20 operations, 8 proved
+    11  self.xs[i]                                proved
+    19  self.xs[self.xs.len() - 1]                checked: an index counted back from the list's end, with no fact that the list holds that many: a guard on its length would
+    19  self.xs.len() - 1                         proved
+    25  xs[i]                                     proved
+    33  xs[xs.len() - 1]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    33  xs.len() - 1                              proved
+    39  xs[xs.len() - 1]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    39  xs.len() - 1                              proved
+    46  xs[xs.len() - 1]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    46  xs.len() - 1                              proved
+    53  xs[xs.len() - 1]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    53  xs.len() - 1                              proved
+    58  xs[xs.len() - 1]                          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    59  xs.len() - 1                              proved
+    67  xs[at ?? 0] + xs[xs.len() - 1]            checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    67  xs[at ?? 0]                               proved
+    67  xs[xs.len() - 1]                          proved
+    67  xs.len() - 1                              proved
+    73  xs[k]                                     proved
+    80  xs[k]                                     proved
+    95  bound(xs) + chosen(xs, true) + assigned(xs) + copied(xs) + matched(xs)  checked: a call's result, which the walk knows nothing of (#382)
+    95  bound(xs) + chosen(xs, true) + assigned(xs) + copied(xs)  checked: a call's result, which the walk knows nothing of (#382)
+    95  bound(xs) + chosen(xs, true) + assigned(xs)  checked: a call's result, which the walk knows nothing of (#382)
+    95  bound(xs) + chosen(xs, true)              checked: a call's result, which the walk knows nothing of (#382)
+    96  there(xs) + later(xs) + or_first(xs)      checked: a call's result, which the walk knows nothing of (#382)
+    96  there(xs) + later(xs)                     checked: a call's result, which the walk knows nothing of (#382)
+    97  xs.len() - 3                              proved
+    98  there(none) + later(none) + or_first(none)  checked: a call's result, which the walk knows nothing of (#382)
+    98  there(none) + later(none)                 checked: a call's result, which the walk knows nothing of (#382)
+   100  chosen(none, true) + assigned(none) + copied(none) + matched(none)  checked: a call's result, which the walk knows nothing of (#382)
+   100  chosen(none, true) + assigned(none) + copied(none)  checked: a call's result, which the walk knows nothing of (#382)
+   100  chosen(none, true) + assigned(none)       checked: a call's result, which the walk knows nothing of (#382)

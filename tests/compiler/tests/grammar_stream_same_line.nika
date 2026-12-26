@@ -1,0 +1,18 @@
+// A `@stream` entry of a grammar that writes `same_line` is walked with the
+// whitespace record as the parse's state, as the in-memory entries are
+// (Part II 10.8, ADR-grammar-syntax-v1 D17, #2715): before the fix the walk
+// built a context without it and rustc refused the program (NK1343).
+
+struct Item { word: String }
+
+grammar Words {
+    @stream entry rule items -> Item = item*
+    rule item -> Item = w:text(alpha1) same_line ";" -> { Item { word: w.clone() } }
+        | w:text(alpha1) ";;" -> { Item { word: f"{w}!" } }
+}
+
+fn main() throws {
+    for it in Words::items("ab ; cd\n;; ef;") {
+        println(it.word)
+    }
+}

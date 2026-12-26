@@ -1,0 +1,55 @@
+// #1237: `async(race) { … }` races each statement as a task (ADR-async-v7
+// D44). The first task to end wins: a value is the block's value, and a
+// failure that ends first is the block's failure, which leaves it like any
+// failure that arrives. A `catch` on the block takes it there.
+use std::time
+
+struct Boom {
+    n: i64,
+}
+
+impl Error for Boom {
+    fn message(ref self) -> String {
+        return f"boom {self.n}"
+    }
+}
+
+fn slow(n: i64) -> i64 {
+    time::sleep(50.millis())
+    return n
+}
+
+fn fast(n: i64) -> i64 {
+    return n
+}
+
+fn fails(n: i64) -> i64 throws {
+    throw Boom { n: n }
+}
+
+fn failure_first() throws {
+    let x = async(race) {
+        slow(1)
+        fails(3)
+    }
+    println(f"never {x}")
+}
+
+fn main() throws {
+    let x = async(race) {
+        slow(1)
+        fast(2)
+    }
+    println(f"value {x}")
+    failure_first() catch {
+        println(f"left {error.message()}")
+    }
+    let caught = async(race) {
+        slow(4)
+        fails(5)
+    } catch {
+        println(f"caught {error.message()}")
+        -1
+    }
+    println(f"caught here {caught}")
+}

@@ -1,0 +1,14 @@
+--- src/main.nika
+--- src/a.nika
+9  xs[at]                               proved
+derived  ta: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
+--- src/b.nika
+9  xs[at]  proved
+derived  tb: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
+--- src/beside.nika
+2  xs[at]  proved
+derived  pick: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
+--- src/c.nika
+9  xs[at]  proved
+derived  tc: 0 <= at, at <= xs.len(), at < xs.len(), proved at the calls in the package's other files
+4 1 3

@@ -1,0 +1,12 @@
+the task broke
+  raised at work
+  started at waited
+  arrived at waited
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+-1
+the task broke
+  raised at work
+  started at waited_within
+  arrived at waited_within
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+-2

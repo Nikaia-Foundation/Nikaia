@@ -1,0 +1,184 @@
+//! A `let` takes one name, or a tuple of them nested as deep as it is written
+//! ([ADR-291](../../../docs/specification/adr/adr-291.md),
+//! [ADR-356](../../../docs/specification/adr/adr-356.md)).
+//!
+//! Part I 8.1.2 writes `let (user, rights, prefs) = overlap { … }` and Part II
+//! 12.5 writes `let (tx, rx) = channel::bounded(100)`. Neither parsed: Part I
+//! 2.1 introduces `let` with a name and says nothing about a pattern, so the
+//! specification used a form twice, for two different constructs, and defined
+//! it nowhere.
+//!
+//! **No variant**: a variant can fail to match, and that is `match`'s job.
+//!
+//! What the parts hold when it runs is `tests/language/src/tuple_let.nika`.
+
+use nikaia::testing::check;
+use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::emit::{Build, emit_program};
+use nikaia::testing::parser::parse_to_ast;
+#[allow(unused_imports)]
+use nikaia_std::block::names::{String, ToText, Vec, format, vec};
+
+fn findings(source: &str) -> Vec<check::Finding> {
+    let parsed = parse_to_ast(source).expect("the source parses");
+    let own = Ledger::infer(&parsed);
+    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new()).findings
+}
+
+fn lowered(source: &str) -> String {
+    let found = findings(source);
+    assert!(found.is_empty(), "a correct program: {found:#?}");
+    let parsed = parse_to_ast(source).expect("the source parses");
+    emit_program(&parsed, Build::default())
+        .expect("the source lowers")
+        .rust
+}
+
+/// **The whole shape, lowered** — taken apart by position. That the parts keep
+/// their types when it runs is `tests/language/src/tuple_let.nika`.
+#[test]
+fn a_tuple_of_names_binds_the_parts() {
+    let source = r#"
+fn pair() -> (i64, String) {
+    return (7, "seven")
+}
+
+fn main() throws {
+    let (n, word) = pair()
+    let (a, b, c) = (1, 2, 3)
+    println(f"{n} {word} {a} {b} {c}")
+}
+"#;
+    let rust = lowered(source);
+    assert!(rust.contains("let (n, word) = pair();"), "{rust}");
+    assert!(rust.contains("let (a, b, c) = "), "{rust}");
+}
+
+/// **The line Part I 8.1.2 writes**, which is one of the two sites this exists
+/// for, written as ADR-async-v7 D6 writes it: a tuple of `async e`, taken
+/// apart.
+#[test]
+fn part_one_eight_one_twos_own_line_is_a_program() {
+    let source = r#"
+fn one() -> i64 { return 1 }
+fn two() -> i64 { return 2 }
+
+fn main() throws {
+    let (a, b) = (async one(), async two())
+    println(f"{a} {b}")
+}
+"#;
+    assert!(findings(source).is_empty(), "{:#?}", findings(source));
+    assert!(lowered(source).contains("let (a, b) = "), "taken apart");
+}
+
+/// **A part's type comes from the value's**, where the value's is a tuple of
+/// the right width — so a part answers for itself afterwards.
+#[test]
+fn a_part_carries_the_type_it_was_taken_from() {
+    let source = r#"
+fn pair() -> (i64, String) {
+    return (7, "seven")
+}
+
+fn takes(n: i64) -> i64 { return n }
+
+fn main() throws {
+    let (n, word) = pair()
+    let m = takes(word)
+    println(f"{n} {m}")
+}
+"#;
+    let found = findings(source);
+    assert!(
+        found.iter().any(|f| f.code == "NK1102"),
+        "`word` is the `String` half, and `takes` wants an `i64`: {found:#?}"
+    );
+}
+
+/// **A written type is refused rather than ignored**: `let (a, b): T = …` would
+/// have to say which name `T` is about and nothing decides that. Ignoring it
+/// would take something the author wrote and drop it.
+#[test]
+fn a_tuple_let_takes_no_type() {
+    let found =
+        findings("fn main() throws {\n    let (a, b): i64 = (1, 2)\n    println(f\"{a}{b}\")\n}\n");
+    assert!(found.iter().any(|f| f.code == "NK1136"), "{found:#?}");
+}
+
+/// **A tuple inside a tuple is taken apart too** (ADR-356 D1): a `let` and a
+/// `for` head take one pattern, as deep as it is written, and lower to Rust's
+/// own nested tuple pattern.
+#[test]
+fn a_nested_tuple_is_taken_apart() {
+    let rust = lowered(
+        "fn main() throws {\n    let (a, (b, c)) = (1, (2, 3))\n    println(f\"{a}{b}{c}\")\n}\n",
+    );
+    assert!(rust.contains("let (a, (b, c)) ="), "{rust}");
+    let rust = lowered(
+        "fn main() throws {\n    let places = [(\"a\", (1, 2))]\n    for (name, (line, _)) in places {\n        println(f\"{name}{line}\")\n    }\n}\n",
+    );
+    assert!(rust.contains("for (name, (line, _)) in"), "{rust}");
+}
+
+/// **Each name takes the type of its own part**, at any depth.
+#[test]
+fn a_nested_part_carries_its_type() {
+    let source = "fn takes(n: i64) -> i64 { return n }\nfn main() throws {\n    let (a, (b, word)) = (1, (2, \"x\"))\n    println(f\"{takes(word)}{a}{b}\")\n}\n";
+    let found = findings(source);
+    assert!(found.iter().any(|f| f.code == "NK1102"), "{found:#?}");
+}
+
+/// **A variant in a head is refused, `NK1259`**, and the help names `match`
+/// (ADR-356 D2): it can fail to match, and a binding has no other branch.
+#[test]
+fn a_variant_in_a_head_is_refused() {
+    for source in [
+        "fn main() {\n    let o: i64? = 1\n    let Some(x) = o\n}\n",
+        "fn main() throws {\n    let xs: Vec[i64?] = [1]\n    for Some(x) in xs {\n        println(f\"{x}\")\n    }\n}\n",
+    ] {
+        let found = findings(source);
+        let refusal = found.iter().find(|f| f.code == "NK1259");
+        assert!(
+            refusal.is_some_and(|f| format!("{f:?}").contains("match")),
+            "{found:#?}"
+        );
+    }
+}
+
+/// **A written type on a nested destructure is still `NK1136`.**
+#[test]
+fn a_nested_tuple_let_takes_no_type() {
+    let found = findings("fn main() {\n    let (a, (b, c)): i64 = (1, (2, 3))\n}\n");
+    assert!(found.iter().any(|f| f.code == "NK1136"), "{found:#?}");
+}
+
+/// **And an ordinary bracket that fails to parse gets no such note**, which is
+/// what keeps the note from becoming noise on every unbalanced paren.
+#[test]
+fn an_unrelated_bracket_is_left_alone() {
+    let source = "fn main() throws {\n    let x = (1 +\n    println(\"x\")\n}\n";
+    let refused = parse_to_ast(source).expect_err("this does not parse either");
+    let said = rendered(&refused, source);
+    assert!(
+        !said.contains("A tuple inside a tuple can't be taken apart here"),
+        "{said}"
+    );
+}
+
+/// The whole refusal as a reader sees it: the headline, and the note and help
+/// the finding it carries holds.
+fn rendered(refused: &anyhow::Error, source: &str) -> String {
+    let finding = nikaia::testing::diagnostics::refused_finding(refused)
+        .unwrap_or_else(|| panic!("a parse error carries its finding: {refused:#}"));
+    nikaia::testing::diagnostics::render_finding(finding, "main.nika", source)
+}
+
+/// **One name still binds one name**, which is every `let` in the tree.
+#[test]
+fn the_single_name_form_is_untouched() {
+    let rust =
+        lowered("fn main() throws {\n    let mut x = 1\n    x += 1\n    println(f\"{x}\")\n}\n");
+    assert!(rust.contains("let mut x = 1;"), "{rust}");
+}

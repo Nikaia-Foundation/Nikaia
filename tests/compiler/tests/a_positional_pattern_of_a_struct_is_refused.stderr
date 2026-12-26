@@ -1,0 +1,9 @@
+error[NK1253]: `ParseError` names its fields, so its pattern is `ParseError { … }`, not `ParseError(…)`.
+   --> tests/a_positional_pattern_of_a_struct_is_refused.nika:15:15
+    |
+ 15 | 	f("x") catch {
+    |               ^
+    |
+    = note: A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4).
+    = help: Write `ParseError { .. }` and name the fields you need; over `error`, `ParseError => …` takes the whole error.
+1 type error

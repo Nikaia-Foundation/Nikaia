@@ -1,0 +1,22 @@
+// The text `text::escape_control` answers is a program's `String` wherever
+// one goes: a `let` returned, an argument, an element pushed (#3568).
+use std::text
+
+fn length(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+fn shown(s: String) -> String {
+	let t = text::escape_control(s.clone())
+	return t
+}
+
+fn main() throws {
+	let mut g = String()
+	g.push_str("a\tb")
+	println(length(text::escape_control(g)))
+	let mut kept: Vec[String] = []
+	kept.push(text::escape_control(g))
+	println(kept[0])
+	println(shown(g))
+}

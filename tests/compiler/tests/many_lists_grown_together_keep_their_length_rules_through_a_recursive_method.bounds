@@ -1,0 +1,30 @@
+bounds in tests/many_lists_grown_together_keep_their_length_rules_through_a_recursive_method.nika: 25 indexes, 25 proved; 4 operations, 4 proved
+    48  self.values[v]          proved
+    48  self.lower[v]           proved
+    49  self.values[v]          proved
+    49  self.lower[v]           proved
+    50  self.touched[v]         proved
+    52  self.values[v]          proved
+    52  self.upper[v]           proved
+    53  self.values[v]          proved
+    53  self.upper[v]           proved
+    54  self.touched[v]         proved
+    57  self.row_of[v]          proved
+    57  self.gcd_in[v]          proved
+    58  self.col_count[v] += 1  proved
+    58  self.col_count[v]       proved
+    59  depth + 1               proved
+    61  self.col_rows[v]        proved
+    61  self.var_col[v]         proved
+    62  self.bound_at[v]        proved
+    65  depth + 1               proved
+    73  t.upper[i]              proved
+    74  t.lower[i]              proved
+    75  t.values[i]             proved
+    75  t.row_of[i]             proved
+    75  t.var_col[i]            proved
+    75  t.col_count[i]          proved
+    75  t.col_rows[i]           proved
+    76  t.touched[i]            proved
+    76  t.gcd_in[i]             proved
+   101  a + b                   proved

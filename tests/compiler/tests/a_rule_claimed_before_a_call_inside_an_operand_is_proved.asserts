@@ -1,0 +1,17 @@
+asserts in tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika: 13 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 13 (proved 13, preconditions proved at every call 0); type rules 3 (written 1, found 2, not found 0)
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:13  assert(self.mask >= 0 && self.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:17  assert(self.mask >= 0 && self.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:24  assert(self.mask >= 0 && self.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:28  assert(self.mask >= 0 && self.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:39  assert(t.mask >= 0 && t.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:40  assert(t.mask >= 0 && t.mask < 1000)  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika  written  the rule of `T`: the mask is small: checked at 7 points
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:30  after a write to its fields  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:30  after a write to its fields  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:31  after a write to its fields  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:32  after a write to its fields  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:33  after a write to its fields  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:34  at a `return` of a method that changes it  proved
+    tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika:39  where a value of it is built  proved
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika  found  `T`: 0 <= mask - every literal builds it so, and every body that may write its fields keeps it: `sum`, `main`
+  tests/a_rule_claimed_before_a_call_inside_an_operand_is_proved.nika  found  `T`: slots ascends: slots[i] <= slots[i + 1] - every literal builds `slots` of at most one item, and every body that may write its fields keeps it: `sum`, `main`

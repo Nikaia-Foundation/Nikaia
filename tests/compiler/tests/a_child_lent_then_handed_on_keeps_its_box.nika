@@ -1,0 +1,45 @@
+// #4763 (ADR-246 D2, D3): a child lent to a call (`leaf(l)`) and then moved
+// into the rebuilt node or handed on stays shut: the lend reads through its
+// box (`boxed::peek`), only the call that takes it opens it. Inserting 1
+// under 3 under 5 asks for the two boxes of the new leaf and one for each
+// node rebuilt on the spine; the weighted sum shows each child in its place.
+use std::mem
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn leaf(t: Tree) -> bool {
+	return match t {
+		Tree::Leaf => true,
+		else => false,
+	}
+}
+
+fn ins(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => {
+			if k < x {
+				if leaf(l) { return Tree::Node(Tree::Node(Tree::Leaf, k, Tree::Leaf), x, r) }
+				return Tree::Node(ins(l, k), x, r)
+			}
+			if leaf(r) { return Tree::Node(l, x, Tree::Node(Tree::Leaf, k, Tree::Leaf)) }
+			return Tree::Node(l, x, ins(r, k))
+		},
+	}
+}
+
+fn sum(t: Tree) -> i64 {
+	return match t {
+		Tree::Node(l, x, r) => sum(l) * 3 + x + sum(r) * 7,
+		Tree::Leaf => 0,
+	}
+}
+
+fn main() throws {
+	let t = ins(ins(ins(Tree::Leaf, 5), 3), 8)
+	let before = mem::allocations()
+	let t2 = ins(t, 1)
+	let after = mem::allocations()
+	println(f"weighted sum {sum(t2)}")
+	println(f"allocations: {after - before}")
+}

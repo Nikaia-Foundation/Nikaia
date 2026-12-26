@@ -1,0 +1,71 @@
+// #534 for a package under the one tested: `nikaia test` in a package lowers
+// its own `test` blocks, not those of a package it depends on. Before, the
+// dependency was lowered with its `test` blocks as functions and its committed
+// `nikaia.contracts` took them in (`__nikaia_test_0`, and the dispatcher as
+// `main`), with their proofs: `nikaia test --project packages/logic-sound`
+// rewrote the books of `packages/logic`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn same(dir: ref fs::Root, file: String) -> String throws {
+	let ran = process::command("cmp", ["-s", file.clone(), f"own.{file}"]).dir(dir.path().to_text()).run()
+	return if ran.ok { "yes" } else { "no" }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", tmp.join("cache").path().to_text())]
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	).run()
+	let lib = tmp.join("lib")
+	let app = tmp.join("app")
+	fs::write(
+		"nikaia.toml",
+		lib,
+		"[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n",
+	)
+	fs::write(
+		"src/lib.nika",
+		lib,
+		"pub fn last(xs: Vec[i64]) -> i64 sync {\n\tif xs.len() == 0 {\n\t\treturn 0\n\t}\n\treturn xs[xs.len() - 1]\n}\n\ntest \"the last of two\" {\n\tlet xs = [1, 2]\n\tassert(xs[1] == 2)\n\tassert(last(xs) == 2)\n}\n",
+	)
+	fs::write(
+		"nikaia.toml",
+		app,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"src/main.nika",
+		app,
+		"use lib\n\nfn two() -> i64 sync {\n\treturn lib::last([1, 2])\n}\n\nfn main() throws {\n\tprintln(two())\n}\n\ntest \"two\" {\n\tassert(two() == 2)\n}\n",
+	)
+	let own = process::command(nikaia, ["build"]).dir(lib.path().to_text()).envs(env.clone()).run()
+	println(f"the package built: {own.code}")
+	let books = ["nikaia.contracts", "nikaia.proofs", "nikaia.lock"]
+	for book in books {
+		process::command("cp", [book.clone(), f"own.{book}"]).dir(lib.path().to_text()).run()
+	}
+	let tested = process::command(nikaia, ["test"]).dir(app.path().to_text()).envs(env.clone()).run()
+	println(f"the package over it tested: {tested.code}")
+	println(f"it ran its own test only: {tested.stdout.contains("1 passed") && !tested.stdout.contains("the last of two")}")
+	for book in books {
+		println(f"{book} as the package's own build wrote it: {same(lib, book.clone())}")
+	}
+	let locked = process::command(
+		nikaia,
+		["build", "--no-cache", "--locked"]).dir(lib.path().to_text()).envs(env).run()
+	println(f"the package --locked: {locked.code}")
+}

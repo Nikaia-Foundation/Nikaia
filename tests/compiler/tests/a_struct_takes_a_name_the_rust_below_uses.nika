@@ -1,0 +1,153 @@
+// A program's own type may have the name of a trait or a type the Rust below
+// uses: `Fn` for a function value, `AsRef` for text lent, `Into` for a
+// failure handed on, `Full` for `error.full()` (#1119). No ADR reserves them.
+struct Fn {
+	n: i64,
+}
+
+struct AsRef {
+	n: i64,
+}
+
+struct Into {
+	n: i64,
+}
+
+struct From {
+	n: i64,
+}
+
+struct Clone {
+	n: i64,
+}
+
+struct Default {
+	n: i64,
+}
+
+struct Drop {
+	n: i64,
+}
+
+struct ToOwned {
+	n: i64,
+}
+
+struct Full {
+	n: i64,
+}
+
+enum Iterator {
+	Up,
+	Down,
+}
+
+struct PartialEq {
+	n: i64,
+}
+
+struct FnMut {
+	n: i64,
+}
+
+struct Level {
+	name: String,
+	at: i64,
+}
+
+impl Eq for Level {
+	fn eq(ref self, other: ref Level) -> bool {
+		self.at == other.at
+	}
+}
+
+struct Empty {
+	what: String,
+}
+
+impl Error for Empty {
+	fn message(ref self) -> String {
+		f"empty {self.what}"
+	}
+}
+
+struct Late {
+	by: i64,
+}
+
+impl Error for Late {
+	fn message(ref self) -> String {
+		f"late by {self.by}"
+	}
+}
+
+struct Holder {
+	run: fn(i64) -> i64,
+}
+
+fn first(k: i64) -> i64 throws {
+	if k == 0 {
+		throw Empty { what: "first" }
+	}
+	k
+}
+
+fn second(k: i64) -> i64 throws {
+	if k == 1 {
+		throw Late { by: k }
+	}
+	first(k)
+}
+
+fn adds(n: i64) -> fn(i64) -> i64 {
+	return fn(x) { x + n }
+}
+
+fn each(items: ref Vec[i64], step: fn(i64)) {
+	for item in items {
+		step(item)
+	}
+}
+
+fn joined(parts: ref Vec[String]) -> String {
+	let mut out = String()
+	for part in parts {
+		out.push_str(part)
+	}
+	out
+}
+
+fn way(i: Iterator) -> i64 {
+	match i {
+		Iterator::Up => 1,
+		Iterator::Down => 0 - 1,
+	}
+}
+
+fn main() throws {
+	let h = Holder { run: fn(x) { x + 1 } }
+	let add = adds(3)
+	println(h.run(add(4)))
+	let mut sum = 0
+	each([1, 2, 3], fn(x) { sum += x })
+	println(sum)
+	let level = Shared(Level { name: "low", at: 1 })
+	println(level.name)
+	println(Level { name: "a", at: 2 } == Level { name: "b", at: 2 })
+	for k in 0..<3 {
+		let got = second(k) catch {
+			println(error.full())
+			0 - 1
+		}
+		println(got)
+	}
+	let mut names: Vec[String] = []
+	names.push(f"x{sum}")
+	names.push("y")
+	println(joined(names))
+	println([1, 2, 3].iter().map(fn(x) { x * 2 }).fold(0, fn(a, b) { a + b }))
+	println(way(Iterator::Up) + way(Iterator::Down))
+	println(Fn { n: 1 }.n + AsRef { n: 1 }.n + Into { n: 1 }.n + From { n: 1 }.n + Clone { n: 1 }.n)
+	println(Default { n: 1 }.n + Drop { n: 1 }.n + ToOwned { n: 1 }.n + Full { n: 1 }.n)
+	println(PartialEq { n: 1 }.n + FnMut { n: 1 }.n)
+}

@@ -1,0 +1,48 @@
+2 a
+2 b
+8 c
+9 5 2
+6
+the field `name` is missing at line 1, column 7
+exit 0
+running 1 test
+test "in a test" (src/main.nika:27) ... ok
+
+test result: ok. 1 passed; 0 failed
+exit 0
+error[NK1245]: The compiler can't tell what type `lib::read` is for here.
+  --> TMP/app/src/main.nika:4:15
+   |
+ 4 | 	let n: i64 = lib::read("4")
+   |               ^^^^^^^^^^^^^^
+   |
+   = note: `lib::read` hands its type to a grammar's rule, which is written once per type, so the call names the type (ADR-grammar-typed-read-v2 D11).
+   = help: Write the type in brackets: `lib::read[MyType](…)`.
+exit 1
+error[NK1230]: `lib::read` takes a type here, not a value.
+  --> TMP/app/src/main.nika:4:20
+   |
+ 4 | 	let n = lib::read[4]("4")
+   |                    ^
+   |
+   = note: `lib::read` is a rule that takes types, so the call writes types in its brackets (ADR-grammar-typed-read-v2 D1).
+   = help: Write the type: `lib::read[i64](…)`, not a value of it.
+exit 1
+error[NK1250]: `lib::J::read[f64]` can't read a `f64`: no arm of the `match` in `Value` takes `F64`.
+  --> TMP/app/src/main.nika:4:15
+   |
+ 4 | 	let n: f64 = lib::read[f64]("4")
+   |               ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `Value` chooses its pattern by `T::kind` (ADR-grammar-typed-read-v2 D6), reached by `lib::J::read[f64]` then `Value[f64]`.
+   = help: Add an arm for `F64` to the `match` in `Value`, or call it with a type an arm takes.
+exit 1
+error[NK1164]: `lib::one[i64]` needs a `Struct` here, but `i64` isn't one.
+  --> TMP/app/src/main.nika:4:10
+   |
+ 4 | 	let n = lib::one[i64]("4").len()
+   |          ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `[T: Struct]` asks what a type is, not what it does, so it's answered by the declaration, not an `impl`. `i64` is a built-in type, which is neither.
+   = help: Pass a type declared with `struct`, or remove the bound.
+exit 1

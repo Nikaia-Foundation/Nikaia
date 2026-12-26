@@ -1,0 +1,58 @@
+// The trivia of `crates/nikaia-compiler/src/parser_grammar.nika` (#557 step
+// 4c), read through its `tokens` scan: `//`, nested `/* */` (ADR-307 D1, D2),
+// `///` docs as a rule of their own (ADR-grammar-syntax-v1 D19), and the line
+// break `same_line` sees before a token (ADR-135 D3).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The text as one rule of the grammar reads it, by the compiler's own
+// `nikaia grammars --piece`.
+fn read(nikaia: String, tmp: ref fs::Root, piece: String, source: String) -> String throws {
+	fs::write("case.txt", tmp, source)
+	let args: Vec[String] = ["grammars", "--piece", piece.clone(), "case.txt"]
+	let out = process::command(nikaia, args).dir(tmp.path().to_text()).run()
+	return if out.code == 0 { out.stdout.trim_end().clone() } else { out.stderr }
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	let cases: Vec[String] = [
+		"a // to the end\nb",
+		"a //// four slashes are a comment\nb",
+		"a /* x /* nested */ still the outer */ b",
+		"a /* // a line comment inside\n */ b",
+		"a /** two stars */ /*! a bang */ b",
+		"\"/* in a string */\"",
+		"/// one\n// between\n\n///  two\nfn f",
+		"x /* never closed",
+		"x /* outer /* inner */ y",
+		"xs[0]",
+		"xs\n[0]",
+		"xs // a comment\n[0]",
+		"xs /* a comment */ [0]",
+		"xs /* across\n a line */ [0]",
+	]
+	let mut i = 0
+	for c in cases {
+		i += 1
+		println(f"== case{i}.txt")
+		println(read(nikaia, tmp, "tokens", c))
+	}
+	for p in ["tests/errors/A1.nika", "tests/compiler/tests/drive_docs.nika", "tests/compiler/tests/grammar_same_line.nika"] {
+		println(f"== {p.split("/").last() ?? p}")
+		println(read(nikaia, tmp, "count", fs::read_to_string(f"{p}", fs::Root::Dir(repo.clone()))))
+	}
+}

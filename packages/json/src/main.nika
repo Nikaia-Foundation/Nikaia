@@ -1,0 +1,586 @@
+use std::text
+
+// The official `json` package (ADR-344): JSON text into a `Value`.
+//
+//     use json
+//     let v = json::parse(text) catch { ... }
+//
+// A program takes it in by path: `json = { path = "../packages/json" }`.
+//
+// A number is kept as its text, exactly as written (`12.0`, `1e3`, `-0`, a
+// whole number outside `i64`): many writers put `12.0` where an integer is
+// meant, so the reader does not choose. `as_i64`, `as_u64` and `as_f64` convert
+// it when the caller names the type, and throw a `ConvertError` that says what
+// was asked for when the text does not fit. An object keeps its members in the order the text gives them, and a member
+// given twice stays twice. A failure is an `Error`: the line and the column
+// (from 1, in characters) where reading stopped, and the path of the value
+// being read there (`$.contacts[3].email`).
+
+pub enum Value {
+    Null,
+    Bool(bool),
+    Number(String),
+    Str(String),
+    Array(Vec[Value]),
+    Object(Vec[Member]),
+}
+
+pub struct Member {
+    pub key: String,
+    pub value: Value,
+}
+
+pub struct Error {
+    pub message: String,
+    pub line: i64,
+    pub column: i64,
+    pub path: String,
+}
+
+impl Error for Error {
+    fn message(self) -> String {
+        return f"{self.line}:{self.column}: {self.message} at {self.path}"
+    }
+}
+
+// A number asked for as a type it does not fit, or a value that is none.
+pub struct ConvertError {
+    pub message: String,
+}
+
+impl Error for ConvertError {
+    fn message(self) -> String {
+        return self.message.clone()
+    }
+}
+
+// The input text, held in a cursor and read in place through its bytes, and a
+// byte offset into them (#2072). Every byte the reader stops at is ASCII, so
+// a cut at two such offsets is a whole text, taken from the text itself
+// (ADR-text-positions-v3 D6, #3882).
+struct Reader {
+    c: text::Cursor,
+    pos: i64,
+}
+
+// The error where reading stopped. Its path starts empty: each `value` it
+// leaves puts its own step (`[3]`, `.email`) in front, and `parse` the `$`, so
+// the path text is made only when reading fails (#2071).
+fn fail(r: Reader, keep message: String) -> Error {
+    let mut line = 1
+    let mut column = 1
+    let mut i = 0
+    let bs = r.c.text().bytes
+    while i < r.pos && i < bs.len() {
+        let b = bs[i]
+        if b == '\n' {
+            line += 1
+            column = 1
+        } else if (b & 0xC0) != 0x80 {
+            // A scalar's first byte: the column counts scalars.
+            column += 1
+        }
+        i += 1
+    }
+    return Error { message: message, line: line, column: column, path: String() }
+}
+
+// `e` seen from one step further out: `step` in front of its path.
+fn within(keep e: Error, step: String) -> Error {
+    return Error { message: e.message, line: e.line, column: e.column, path: f"{step}{e.path}" }
+}
+
+fn at_end(r: Reader) -> bool {
+    return r.pos >= r.c.text().bytes.len()
+}
+
+// The byte at the position; NUL at the end (check `at_end` first where the
+// end is an error of its own).
+fn peek(r: Reader) -> u8 {
+    if r.pos < r.c.text().bytes.len() {
+        return r.c.text().bytes[r.pos]
+    }
+    return '\u{0}'
+}
+
+fn blanks(mut r: Reader) {
+    while r.pos < r.c.text().bytes.len() {
+        let c = r.c.text().bytes[r.pos]
+        if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
+            r.pos += 1
+        } else {
+            return
+        }
+    }
+}
+
+fn expect_word(mut r: Reader, word: String) throws {
+    for w in word.bytes {
+        if at_end(r) {
+            throw fail(r, f"expected `{word}`")
+        }
+        let c = peek(r)
+        if c != w {
+            throw fail(r, f"expected `{word}`")
+        }
+        r.pos += 1
+    }
+}
+
+fn hex4(mut r: Reader) -> i64 throws {
+    let mut n = 0
+    let mut k = 0
+    while k < 4 {
+        if at_end(r) {
+            throw fail(r, "unterminated string")
+        }
+        let c = peek(r)
+        let d = c as i64
+        let mut v = -1
+        if d >= 48 && d <= 57 {
+            v = d - 48
+        } else if d >= 65 && d <= 70 {
+            v = d - 55
+        } else if d >= 97 && d <= 102 {
+            v = d - 87
+        }
+        if v < 0 {
+            throw fail(r, "expected four hex digits after `\\u`")
+        }
+        n = n * 16 + v
+        r.pos += 1
+        k += 1
+    }
+    assert(n >= 0 && n <= 0xFFFF)
+    return n
+}
+
+// The input's text from byte `from` up to `to`, both offsets at ASCII bytes.
+fn cut(r: Reader, from: i64, to: i64) -> String {
+    // Both offsets are at ASCII bytes, so each is a position of the text: a
+    // move in bytes tests one byte, and the cut is a copy, not a second UTF-8
+    // check (ADR-text-positions-v3 D4, D8).
+    let t = r.c.text()
+    let start = t.start()
+    let a = start.forward(bytes: from) ?? return String()
+    let b = start.forward(bytes: to) ?? return String()
+    return t.between(a, b).clone()
+}
+
+// The string after its opening quote up to and including the closing one.
+// A run without escapes is taken as one cut of the input.
+fn string(mut r: Reader) -> String throws {
+    let mut out = String()
+    let mut run = r.pos
+    while true {
+        if at_end(r) {
+            throw fail(r, "unterminated string")
+        }
+        let c = peek(r)
+        if c == '"' {
+            if out.is_empty() {
+                out = cut(r, run, r.pos)
+            } else {
+                out.push_str(cut(r, run, r.pos))
+            }
+            r.pos += 1
+            return out
+        }
+        if c < 32 {
+            throw fail(r, "control character in string")
+        }
+        if c != '\\' {
+            // A byte of a longer scalar is 128 or more: never `"`, `\\`
+            // or a control character.
+            r.pos += 1
+            continue
+        }
+        out.push_str(cut(r, run, r.pos))
+        r.pos += 1
+        if at_end(r) {
+            throw fail(r, "unterminated string")
+        }
+        let e = peek(r)
+        if e == 'u' {
+            let start = r.pos - 1
+            r.pos += 1
+            let mut cp = hex4(r)
+            if cp >= 55296 && cp <= 56319 {
+                // A high surrogate needs `\uXXXX` with a low one right after.
+                let a = peek(r)
+                if a != '\\' {
+                    r.pos = start
+                    throw fail(r, "lone surrogate")
+                }
+                r.pos += 1
+                let b = peek(r)
+                if b != 'u' {
+                    r.pos = start
+                    throw fail(r, "lone surrogate")
+                }
+                r.pos += 1
+                let low = hex4(r)
+                if low < 56320 || low > 57343 {
+                    r.pos = start
+                    throw fail(r, "lone surrogate")
+                }
+                cp = 65536 + (cp - 55296) * 1024 + (low - 56320)
+            } else if cp >= 56320 && cp <= 57343 {
+                r.pos = start
+                throw fail(r, "lone surrogate")
+            }
+            out.push(scalar::from(cp))
+            run = r.pos
+            continue
+        }
+        if e == 'n' {
+            out.push('\n')
+        } else if e == 't' {
+            out.push('\t')
+        } else if e == 'r' {
+            out.push('\r')
+        } else if e == 'b' {
+            out.push('\u{8}')
+        } else if e == 'f' {
+            out.push('\u{c}')
+        } else if e == '"' || e == '\\' || e == '/' {
+            out.push(e as scalar)
+        } else {
+            throw fail(r, "unknown escape")
+        }
+        r.pos += 1
+        run = r.pos
+    }
+    return out
+}
+
+fn is_digit(c: u8) -> bool {
+    let d = c as i64
+    return d >= 48 && d <= 57
+}
+
+fn number(mut r: Reader) -> Value throws {
+    let start = r.pos
+    if peek(r) == '-' {
+        r.pos += 1
+    }
+    if peek(r) == '0' {
+        r.pos += 1
+    } else if is_digit(peek(r)) {
+        while is_digit(peek(r)) {
+            r.pos += 1
+        }
+    } else {
+        throw fail(r, "expected a digit")
+    }
+    if peek(r) == '.' {
+        r.pos += 1
+        if !is_digit(peek(r)) {
+            throw fail(r, "expected a digit after `.`")
+        }
+        while is_digit(peek(r)) {
+            r.pos += 1
+        }
+    }
+    if peek(r) == 'e' || peek(r) == 'E' {
+        r.pos += 1
+        if peek(r) == '+' || peek(r) == '-' {
+            r.pos += 1
+        }
+        if !is_digit(peek(r)) {
+            throw fail(r, "expected a digit in the exponent")
+        }
+        while is_digit(peek(r)) {
+            r.pos += 1
+        }
+    }
+    return Value::Number(cut(r, start, r.pos))
+}
+
+fn value(mut r: Reader, depth: i64) -> Value throws {
+    blanks(r)
+    if at_end(r) {
+        throw fail(r, "unexpected end of text")
+    }
+    let c = peek(r)
+    if depth > 512 {
+        throw fail(r, "nesting too deep")
+    }
+    if c == 'n' {
+        expect_word(r, "null")
+        return Value::Null
+    }
+    if c == 't' {
+        expect_word(r, "true")
+        return Value::Bool(true)
+    }
+    if c == 'f' {
+        expect_word(r, "false")
+        return Value::Bool(false)
+    }
+    if c == '"' {
+        r.pos += 1
+        return Value::Str(string(r))
+    }
+    if c == '[' {
+        r.pos += 1
+        let mut items: Vec[Value] = []
+        blanks(r)
+        if peek(r) == ']' {
+            r.pos += 1
+            return Value::Array(items)
+        }
+        while true {
+            let at = items.len()
+            let item = value(r, depth + 1) catch {
+                throw within(error, f"[{at}]")
+            }
+            items.push(item)
+            blanks(r)
+            if at_end(r) {
+                throw fail(r, "expected `,` or `]`")
+            }
+            let d = peek(r)
+            r.pos += 1
+            if d == ']' {
+                return Value::Array(items)
+            }
+            if d != ',' {
+                r.pos -= 1
+                throw fail(r, "expected `,` or `]`")
+            }
+        }
+    }
+    if c == '{' {
+        r.pos += 1
+        let mut members: Vec[Member] = []
+        blanks(r)
+        if peek(r) == '}' {
+            r.pos += 1
+            return Value::Object(members)
+        }
+        while true {
+            blanks(r)
+            if peek(r) != '"' {
+                throw fail(r, "expected a member name")
+            }
+            r.pos += 1
+            let key = string(r)
+            blanks(r)
+            if peek(r) != ':' {
+                throw within(fail(r, "expected `:`"), f".{key}")
+            }
+            r.pos += 1
+            let v = value(r, depth + 1) catch {
+                throw within(error, f".{key}")
+            }
+            members.push(Member { key: key, value: v })
+            blanks(r)
+            if at_end(r) {
+                throw fail(r, "expected `,` or `}`")
+            }
+            let d = peek(r)
+            r.pos += 1
+            if d == '}' {
+                return Value::Object(members)
+            }
+            if d != ',' {
+                r.pos -= 1
+                throw fail(r, "expected `,` or `}`")
+            }
+        }
+    }
+    if c == '-' || is_digit(c) {
+        return number(r)
+    }
+    throw fail(r, "unexpected character")
+}
+
+// The value `text` holds, or the `Error` where it is not JSON. Anything but
+// blanks after the value is an error.
+pub fn parse(text: String) -> Value sync throws {
+    let mut r = Reader { c: text::Cursor(text), pos: 0 }
+    let v = value(r, 0) catch {
+        throw within(error, "$")
+    }
+    blanks(r)
+    if r.pos < r.c.text().bytes.len() {
+        throw within(fail(r, "unexpected character after the value"), "$")
+    }
+    return v
+}
+
+fn kind_of(v: Value) -> String {
+    return match v {
+        Value::Null => "null"
+        Value::Bool(_) => "a bool"
+        Value::Number(_) => "a number"
+        Value::Str(_) => "a string"
+        Value::Array(_) => "an array"
+        Value::Object(_) => "an object"
+    }
+}
+
+fn number_text(v: Value, asked: String) -> String throws {
+    return match v {
+        Value::Number(t) => t.clone()
+        else => throw ConvertError { message: f"expected a number to read as {asked}, found {kind_of(v)}" }
+    }
+}
+
+// Whether `text` is a whole number written with a zero fraction (`12.0`, `-3.00`)
+// and no exponent; `whole` is then the part before the point.
+fn zero_fraction(text: String) -> String? {
+    let mut whole = String(capacity: text.bytes.len())
+    let mut seen = false
+    for c in text.scalars {
+        if c == 'e' || c == 'E' {
+            return null
+        }
+        if c == '.' {
+            seen = true
+            continue
+        }
+        if seen {
+            if c != '0' {
+                return null
+            }
+        } else {
+            whole.push(c)
+        }
+    }
+    return whole
+}
+
+// The number as an `i64`: `12`, `12.0` and `1e3` are 12 and 1000, `12.5` and a
+// number beyond `i64` are not.
+pub fn as_i64(v: Value) -> i64 sync throws {
+    let t = number_text(v, "an i64")
+    let direct = text::parse_i64(t)
+    if direct != null {
+        return direct ?? 0
+    }
+    let whole = zero_fraction(t)
+    if whole != null {
+        let n = text::parse_i64(whole ?? "")
+        if n != null {
+            return n ?? 0
+        }
+        throw ConvertError { message: f"`{t}` does not fit in an i64" }
+    }
+    let x = text::parse_f64(t) ?? 0.0
+    if x == x.trunc() && x.abs() < 9007199254740992.0 {
+        return x as i64
+    }
+    throw ConvertError { message: f"`{t}` is not a whole number that fits in an i64" }
+}
+
+// As `as_i64`, for a `u64`.
+pub fn as_u64(v: Value) -> u64 sync throws {
+    let t = number_text(v, "a u64")
+    let direct = text::parse_u64(t)
+    if direct != null {
+        return direct ?? 0
+    }
+    let whole = zero_fraction(t)
+    if whole != null {
+        let n = text::parse_u64(whole ?? "")
+        if n != null {
+            return n ?? 0
+        }
+        throw ConvertError { message: f"`{t}` does not fit in a u64" }
+    }
+    let x = text::parse_f64(t) ?? 0.0
+    if x == x.trunc() && x >= 0.0 && x < 9007199254740992.0 {
+        return x as u64
+    }
+    throw ConvertError { message: f"`{t}` is not a whole number that fits in a u64" }
+}
+
+// The number as an `f64`; one beyond the range of an `f64` (`1e999`) is not.
+pub fn as_f64(v: Value) -> f64 sync throws {
+    let t = number_text(v, "an f64")
+    let x = text::parse_f64(t) ?? 0.0
+    if x - x != 0.0 {
+        throw ConvertError { message: f"`{t}` does not fit in an f64" }
+    }
+    return x
+}
+
+// **The value as JSON text** (#1347): what `parse` reads back as the same
+// value. Members keep their order, a member given twice is written twice, a
+// number is written as the text it holds, and a string carries the escapes
+// RFC 8259 requires (`"`, `\` and the control characters below U+0020) and no
+// others. No blanks are written between tokens.
+pub fn to_string(v: ref Value) -> String sync {
+    let mut out = String()
+    write_value(v, out)
+    return out
+}
+
+fn write_value(v: ref Value, mut out: String) {
+    match v {
+        Value::Null => out.push_str("null")
+        Value::Bool(b) => out.push_str(if b { "true" } else { "false" })
+        Value::Number(t) => out.push_str(t)
+        Value::Str(s) => write_string(s, out)
+        Value::Array(items) => {
+            out.push('[')
+            let mut first = true
+            for item in items {
+                if !first {
+                    out.push(',')
+                }
+                first = false
+                write_value(item, out)
+            }
+            out.push(']')
+        }
+        Value::Object(members) => {
+            out.push('{')
+            let mut first = true
+            for m in members {
+                if !first {
+                    out.push(',')
+                }
+                first = false
+                write_string(m.key, out)
+                out.push(':')
+                write_value(m.value, out)
+            }
+            out.push('}')
+        }
+    }
+}
+
+// `s` as a JSON string: between quotes, `"` and `\` escaped, and each control
+// character below U+0020 as its short escape or as `\u00XX`.
+fn write_string(s: String, mut out: String) {
+    let digits: Array[scalar, 16] = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd', 'e', 'f']
+    out.push('"')
+    for c in s.scalars {
+        let code = c as i64
+        if c == '"' {
+            out.push_str("\\\"")
+        } else if c == '\\' {
+            out.push_str("\\\\")
+        } else if c == '\n' {
+            out.push_str("\\n")
+        } else if c == '\r' {
+            out.push_str("\\r")
+        } else if c == '\t' {
+            out.push_str("\\t")
+        } else if code == 8 {
+            out.push_str("\\b")
+        } else if code == 12 {
+            out.push_str("\\f")
+        } else if code < 32 {
+            out.push_str("\\u00")
+            out.push(digits[code / 16])
+            out.push(digits[code % 16])
+        } else {
+            out.push(c)
+        }
+    }
+    out.push('"')
+}

@@ -1,0 +1,25 @@
+// A `comptime` text computed by a call crosses to run time as a view of the
+// program's text, as a literal one does (Part II 10.2, #3922): reading it
+// inside a loop hands nothing over, and a set of text stores a copy.
+
+use std::collections
+
+comptime NAME = named("result")
+
+fn named(text: String) -> String {
+	return f"{text}.len()"
+}
+
+fn main() throws {
+	let mut i = 0
+	while i < 2 {
+		let counted = NAME
+		println(counted)
+		i += 1
+	}
+	let mut names = collections::BTreeSet()
+	for _ in 0..<3 {
+		names.insert(NAME)
+	}
+	println(f"{names.len()} {NAME.bytes.len()}")
+}

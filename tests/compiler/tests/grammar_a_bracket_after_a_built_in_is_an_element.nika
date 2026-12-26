@@ -1,0 +1,18 @@
+// **After a built-in rule, `[` begins a bracket element** (Part II 10.8,
+// #3967): a built-in takes no type arguments, so `raw_ident [ raw_ident ]`
+// is `raw_ident` and then `[ raw_ident ]`, not `raw_ident` with type
+// arguments. `dec[T](p)` keeps its type argument.
+grammar G {
+	rule WS = " "* -> { }
+	entry rule f -> i64 = n:count(raw_ident [ raw_ident ]) eof -> { n }
+	entry rule g -> String = a:raw_ident [ b:raw_ident ] eof -> { f"{a}/{b}" }
+	entry rule h -> String = a:string [ any ] eof -> { a }
+	entry rule d -> i64 = n:dec[i64](digit+) eof -> { n }
+}
+
+fn main() throws {
+	println(f"{G::f("x [y]") catch { -1 }}")
+	println(G::g("x [y]") catch { "fail" })
+	println(G::h("\"s\" [z]") catch { "fail" })
+	println(f"{G::d("42") catch { -1 }}")
+}

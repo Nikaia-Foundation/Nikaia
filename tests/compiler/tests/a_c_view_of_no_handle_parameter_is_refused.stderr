@@ -1,0 +1,9 @@
+error[NK1408]: `of column` names no handle parameter of `sqlite3_column_blob`: the memory is a view of the handle a parameter of the declaration lends.
+  --> tests/a_c_view_of_no_handle_parameter_is_refused.nika:8:2
+   |
+ 8 | 	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of column
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `ref Array[T]?` result is memory the library keeps for a handle: `of h` names the handle parameter it is a view of, and `len` how many elements it holds (ADR-c-boundary-v2 D15, D19).
+   = help: Write `-> ref Array[T]? of h len n` on `sqlite3_column_blob`, `h` one of its handle parameters, or hand back a `raw::Pointer[T]` where the memory is no handle's.
+1 type error

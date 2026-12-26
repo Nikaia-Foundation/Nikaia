@@ -1,0 +1,17 @@
+error[NK1108]: A condition has to be `true` or `false`, but this is `i64`.
+  --> tests/a_branch_weight_on_a_non_bool_is_refused.nika:5:13
+   |
+ 5 | 	if @likely(3) {
+   |             ^
+   |
+   = note: An `if` decides on a `bool`.
+   = help: Compare it to get a `bool`: `x != 0`, `text != ""`, `xs.len() > 0`.
+error[NK1102]: `@unlikely` expects `c` to be `bool`, but you're passing `i64`.
+  --> tests/a_branch_weight_on_a_non_bool_is_refused.nika:8:23
+   |
+ 8 | 	let flag = @unlikely(4)
+   |                       ^
+   |
+   = note: It's declared as `@unlikely(c: bool) -> bool`.
+   = help: Make it a `bool`, or change the declaration to `i64`.
+2 type errors

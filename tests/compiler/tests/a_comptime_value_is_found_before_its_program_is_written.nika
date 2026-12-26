@@ -1,0 +1,38 @@
+// #2149, ADR-321 D4: a `comptime` whose program's sources did not change
+// since it was last computed is read from the user's cache before its
+// build-time program is written. The key holds the program's sources, so a
+// change to the callee's body is a miss and gives the new value; a change to
+// a file the initialiser does not reach misses too and gives the same value.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn ran(nikaia: String, p: ref fs::Root) -> String throws {
+	let out = process::command(nikaia, ["run"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	return f"{out.stdout.trim()} (exit {out.code})"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let p = tmp.join("p")
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", p, "[package]\nname = \"side\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn square(n: i64) -> i64 sync {\n\treturn n * n\n}\n\ncomptime SIDE: i64 = square(12)\n\nfn main() throws {\n\tprintln(SIDE)\n}\n")
+	fs::write("src/other.nika", p, "pub fn unrelated() -> i64 {\n\treturn 1\n}\n")
+	println(f"first: {ran(nikaia, p)}")
+	println(f"again: {ran(nikaia, p)}")
+	process::command("sed", ["-i", "s/n \\* n/n * n + 1/", "src/main.nika"]).dir(p.path().to_text()).run()
+	println(f"callee changed: {ran(nikaia, p)}")
+	process::command("sed", ["-i", "s/return 1/return 2/", "src/other.nika"]).dir(p.path().to_text()).run()
+	println(f"other file changed: {ran(nikaia, p)}")
+}

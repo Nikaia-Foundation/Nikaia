@@ -1,0 +1,33 @@
+// #4715, ADR-prover-loops-v1 D19: `lower-std` takes the walks it kept only
+// where `crates/` is what the compiler was built from. The files that decide
+// it are listed twice, by `crates/nikaia/build.rs` and by
+// `walker_digest.nika`; where the two lists differ, no walker is named and
+// every walk is made again, which only costs time. So `lower-std` says it,
+// and this test holds the two together: on a copy of the `crates/` this
+// compiler was built from it says nothing, and with one Rust file changed it
+// does. A module that does not parse ends each run before anything is
+// lowered.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	fs::write(
+		"named.sh",
+		tmp,
+		"set -e\nN=$1; T=$2\ncd ../..\ntar cf - --exclude=target crates | tar xf - -C $T\necho 'fn (' >> $T/crates/nikaia-std/src/text.nika\nlow() {\n\tif NIKAIA_CACHE_DIR=$T/cache $N lower-std --sysroot $T/crates > $T/out 2>&1; then echo 'lowered, which it must not'; fi\n\tif grep -q 'bounds are walked' $T/out; then echo 'no walker named'; else echo 'the walker is named'; fi\n}\necho \"as built: $(low)\"\necho '// Changed.' >> $T/crates/nikaia/src/bounds.rs\necho \"a Rust file changed: $(low)\"\n",
+	)
+	let out = process::command("bash", [f"{at}/named.sh", toolchain(), at]).run()
+	print(out.stdout)
+	eprint(out.stderr)
+}

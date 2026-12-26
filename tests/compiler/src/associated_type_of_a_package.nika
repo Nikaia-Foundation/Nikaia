@@ -1,0 +1,27 @@
+/// A trait with an associated type and its `impl` of this package, for
+/// `tests/an_associated_type_is_in_the_ledger.nika` (ADR-associated-types-v1
+/// D5): the ledger carries the trait's `types` (`["Item"]`) and the type the
+/// `impl` fixes (`types = ["Item = i64"]`).
+pub trait Tally {
+	type Item
+	fn total(ref self) -> Self.Item
+}
+
+pub struct TallyMarks {
+	pub marks: Vec[i64],
+}
+
+impl Tally for TallyMarks {
+	type Item = i64
+	fn total(ref self) -> i64 {
+		let mut sum = 0
+		for m in self.marks {
+			sum += m
+		}
+		return sum
+	}
+}
+
+pub fn tally_marks() -> TallyMarks {
+	return TallyMarks { marks: [3, 4, 5] }
+}

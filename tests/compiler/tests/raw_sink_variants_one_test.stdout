@@ -1,0 +1,18 @@
+raw-sink-variants: 1 tests whose .stderr expects NK1308
+a_join_under_a_root_from_outside_stays_a_raw_sink: 4 NK1308
+  bound `dir.clone()` at line 13: 4 NK1308
+  helper `dir.clone()` at line 13: 4 NK1308
+  call `dir.clone()` at line 13: 4 NK1308
+  bound `dir.clone()` at line 15: 4 NK1308
+  helper `dir.clone()` at line 15: 4 NK1308
+  call `dir.clone()` at line 15: 4 NK1308
+  bound `dir` at line 17: 4 NK1308
+  helper `dir` at line 17: 4 NK1308
+  call `dir` at line 17: 4 NK1308
+  bound `key` at line 17: 4 NK1308
+  helper `key` at line 17: 4 NK1308
+  call `key` at line 17: 4 NK1308
+  guard on `key` at line 16 moved: to a copy 4 NK1308, to a literal 4
+13 variants: 13 kept NK1308, 0 lost it, 0 not checked
+found nothing
+exit 0

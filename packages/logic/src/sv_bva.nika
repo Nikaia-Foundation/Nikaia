@@ -1,0 +1,317 @@
+// packages/logic/src/sv_bva.nika
+//
+// **Bounded variable addition** (#4447; Manthey, Heule, Biere 2012,
+// SimpleBVA): where the clauses hold a product `(a_i ∨ R_k)` of literals
+// `a_1..a_m` and rests `R_1..R_n`, a fresh atom `x` replaces its `m·n`
+// clauses by the `m + n` clauses `(x ∨ R_k)` and `(¬x ∨ a_i)`. Each
+// resolvent on `x` is one of the clauses replaced, so the definition is a
+// `Define` step (ADR-solver-proof-rules-v1 D2) whose hints name them, and
+// the deletions of the replaced clauses follow it.
+//
+// **Finding a product**: from a literal `l`, the clauses with `l` are the
+// rests; for each, the clauses as long through its literal of fewest
+// occurrences that differ from it only in `l'` for `l` give the candidates,
+// and the `l'` most of the rests have is added where the reduction
+// `m·n - m - n` grows; the rests without it are dropped. The literals are
+// taken most occurrences first, and `l` again after a replacement. A clause
+// naming an atom twice, a tautology and a second copy of a clause take no
+// part. All of it spends `work` (clauses looked at) and stops at the budget.
+
+use std::collections
+
+/// One replacement: the fresh atom, its clauses (each its length, then its
+/// literals; the positive ones first), per resolvent the index of the
+/// clause that is it, and the indices of the clauses replaced. Indices
+/// count the query's clauses, then each replacement's in their order.
+pub struct SvBvaDef {
+	atom: u32,
+	flat: Vec[u32],
+	made: u32,
+	hints: Vec[i64],
+	replaced: Vec[i64],
+}
+
+/// What a run of BVA leaves: the clauses (the query's, then the
+/// replacements'), which are alive, and the replacements in order.
+pub struct SvBvaPlan {
+	clauses: Vec[Vec[u32]],
+	alive: Vec[bool],
+	defs: Vec[SvBvaDef],
+}
+
+/// A rest of the product: the clause with `l`, and per literal added after
+/// `l` the clause that has it in `l`'s place.
+struct SvBvaRest {
+	c: i64,
+	others: Vec[i64],
+}
+
+/// The state of a run: the clauses sorted, whether each takes part, the
+/// clauses per literal (dead ones dropped as they are met) and the live
+/// count per literal.
+struct SvBva {
+	plan: SvBvaPlan,
+	sorted: Vec[Vec[u32]],
+	usable: Vec[bool],
+	occurs: Vec[Vec[i64]],
+	count: Vec[i64],
+	work: i64,
+	budget: i64,
+}
+
+/// **BVA over `clauses`** of `atoms` atoms within `budget` work; the fresh
+/// atoms are `atoms`, `atoms + 1`, ... in the order of the replacements.
+pub fn sv_bva(clauses: ref Vec[Vec[u32]], atoms: i64, budget: i64) -> SvBvaPlan sync {
+	let mut b = SvBva {
+		plan: SvBvaPlan { clauses: [], alive: [], defs: [] },
+		sorted: [],
+		usable: [],
+		occurs: [],
+		count: [],
+		work: 0,
+		budget: budget,
+	}
+	while b.count.len() < 2 * atoms {
+		b.occurs.push([])
+		b.count.push(0)
+	}
+	let mut seen: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	for clause in clauses {
+		let mut s = clause.clone()
+		s.sort()
+		s.dedup()
+		let mut ok = s.len() == clause.len() && s.len() > 0 && !seen.contains(s)
+		let mut k = 1
+		while ok && k < s.len() {
+			ok = s[k - 1] / 2 != s[k] / 2
+			k += 1
+		}
+		if ok {
+			seen.insert(s.clone())
+		}
+		b.add(clause.clone(), s, ok)
+	}
+	if budget <= 0 {
+		return b.plan
+	}
+	let mut keys: Vec[i64] = []
+	let mut l = 0
+	while l < b.count.len() {
+		if b.count[l] >= 2 {
+			keys.push(b.count[l] * 4294967296 + l)
+		}
+		l += 1
+	}
+	keys.sort()
+	let mut todo: Vec[u32] = []
+	for key in keys {
+		todo.push((key % 4294967296) as u32)
+	}
+	while todo.len() > 0 && b.work < b.budget {
+		let lit = todo[todo.len() - 1]
+		todo.pop()
+		if b.shrink(lit, atoms) {
+			todo.push(lit)
+		}
+	}
+	return b.plan
+}
+
+impl SvBva {
+	/// Appends a clause, `sorted` its literals sorted, taking part where
+	/// `usable`.
+	fn add(ref mut self, clause: Vec[u32], sorted: Vec[u32], usable: bool) {
+		let at = self.plan.clauses.len()
+		if usable {
+			for l in sorted {
+				self.occurs[l as i64].push(at)
+				self.count[l as i64] += 1
+			}
+		}
+		self.plan.clauses.push(clause)
+		self.plan.alive.push(true)
+		self.sorted.push(sorted)
+		self.usable.push(usable)
+	}
+
+	/// The clauses alive and taking part with literal `l`.
+	fn live(ref mut self, l: u32) -> Vec[i64] {
+		let mut out: Vec[i64] = []
+		for c in self.occurs[l as i64] {
+			if self.plan.alive[c] {
+				out.push(c)
+			}
+		}
+		self.occurs[l as i64] = out.clone()
+		self.work += out.len()
+		return out
+	}
+
+	/// The literal `d` has where `c` has `l`, the rest the same, or
+	/// `SV_TRUE` where `d` is not such a clause.
+	fn differs(ref self, c: i64, d: i64, l: u32) -> u32 {
+		let x = self.sorted[c]
+		let y = self.sorted[d]
+		if x.len() != y.len() || c == d {
+			return SV_TRUE
+		}
+		let mut i = 0
+		let mut j = 0
+		let mut extra = SV_TRUE
+		while i < x.len() || j < y.len() {
+			if i < x.len() && j < y.len() && x[i] == y[j] {
+				i += 1
+				j += 1
+			} else if j >= y.len() || (i < x.len() && x[i] < y[j]) {
+				if x[i] != l {
+					return SV_TRUE
+				}
+				i += 1
+			} else {
+				if extra != SV_TRUE {
+					return SV_TRUE
+				}
+				extra = y[j]
+				j += 1
+			}
+		}
+		return extra
+	}
+
+	/// Looks for a product through `l` and replaces it where it shrinks the
+	/// clauses; whether it did. Not named `replace`: a method of that name that mutates
+	/// makes every `(x ?? "").replace(..)` of the compiler own its `x` (`only_reads_its_receiver`
+	/// looks methods up by name).
+	fn shrink(ref mut self, l: u32, atoms: i64) -> bool {
+		let mut rests: Vec[SvBvaRest] = []
+		for c in self.live(l) {
+			rests.push(SvBvaRest { c: c, others: [] })
+		}
+		let mut lits: Vec[u32] = [l]
+		let mut reduction = -1
+		while self.work < self.budget {
+			// Per candidate literal its group: the rests that have it, each
+			// with its clause.
+			let mut group_of: collections::BTreeMap[u32, i64] = collections::BTreeMap()
+			let mut extras: Vec[u32] = []
+			let mut groups: Vec[Vec[i64]] = []
+			let mut k = 0
+			while k < rests.len() {
+				let c = rests[k].c
+				let mut least = SV_TRUE
+				let mut fewest = 0
+				for m in self.sorted[c] {
+					if m != l && (least == SV_TRUE || self.count[m as i64] < fewest) {
+						least = m
+						fewest = self.count[m as i64]
+					}
+				}
+				if least == SV_TRUE {
+					k += 1
+					continue
+				}
+				for d in self.live(least) {
+					let extra = self.differs(c, d, l)
+					if extra == SV_TRUE || extra == (l ^ 1) || lits.contains(extra) {
+						continue
+					}
+					let g = group_of.get(extra) ?? -1
+					if g < 0 {
+						group_of.insert(extra, groups.len())
+						extras.push(extra)
+						groups.push([k, d])
+					} else if groups[g][groups[g].len() - 2] != k {
+						groups[g].push(k)
+						groups[g].push(d)
+					}
+				}
+				k += 1
+			}
+			let mut best = -1
+			let mut most = 0
+			let mut g = 0
+			while g < groups.len() {
+				if groups[g].len() / 2 > most {
+					best = g
+					most = groups[g].len() / 2
+				}
+				g += 1
+			}
+			let m = lits.len() + 1
+			let grown = m * most - m - most
+			if best < 0 || grown <= reduction {
+				break
+			}
+			let pairs = groups[best]
+			let mut kept: Vec[SvBvaRest] = []
+			let mut i = 0
+			while i < pairs.len() {
+				let mut rest = rests[pairs[i]].clone()
+				rest.others.push(pairs[i + 1])
+				kept.push(rest)
+				i += 2
+			}
+			rests = kept
+			lits.push(extras[best])
+			reduction = grown
+		}
+		if lits.len() < 2 || reduction <= 0 {
+			return false
+		}
+		self.define(l, lits, rests, atoms)
+		return true
+	}
+
+	/// Replaces the product of `lits` and `rests` by a fresh atom.
+	fn define(ref mut self, l: u32, lits: Vec[u32], rests: Vec[SvBvaRest], atoms: i64) {
+		let atom = (atoms + self.plan.defs.len()) as u32
+		self.occurs.push([])
+		self.occurs.push([])
+		self.count.push(0)
+		self.count.push(0)
+		let mut flat: Vec[u32] = []
+		let mut made: u32 = 0
+		let mut hints: Vec[i64] = []
+		let mut replaced: Vec[i64] = []
+		let mut news: Vec[Vec[u32]] = []
+		for rest in rests {
+			let mut clause: Vec[u32] = [2 * atom]
+			for m in self.sorted[rest.c] {
+				if m != l {
+					clause.push(m)
+				}
+			}
+			news.push(clause)
+			hints.push(rest.c)
+			hints.extend(rest.others.clone())
+			replaced.push(rest.c)
+			replaced.extend(rest.others.clone())
+		}
+		// `hints` per rest, per literal; the resolvents run per rest, then
+		// per literal, which is that order.
+		for lit in lits {
+			news.push([2 * atom + 1, lit])
+		}
+		for clause in news {
+			flat.push(clause.len() as u32)
+			flat.extend(clause.clone())
+			made += 1
+			let mut s = clause.clone()
+			s.sort()
+			self.add(clause.clone(), s, true)
+		}
+		for c in replaced {
+			self.plan.alive[c] = false
+			for m in self.sorted[c] {
+				self.count[m as i64] -= 1
+			}
+		}
+		self.plan.defs.push(SvBvaDef {
+			atom: atom,
+			flat: flat,
+			made: made,
+			hints: hints,
+			replaced: replaced,
+		})
+	}
+}

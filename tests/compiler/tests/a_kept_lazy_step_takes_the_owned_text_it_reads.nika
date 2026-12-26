@@ -1,0 +1,24 @@
+// A lazy step kept past the loop that made it takes the owned text its
+// lambda reads (#3999): moved in at its last read, cloned in where the text
+// is read again after the step, as `q` in the second loop and `t` are.
+fn main() throws {
+	let xs = [1, 2, 3]
+	let mut ss = []
+	for p in ["a", "bb"] {
+		let q = f"{p}"
+		ss.push(xs.iter().filter(fn(x) { x >= q.bytes.len() }))
+	}
+	for s in ss.drain() { println(f"{s.count()}") }
+	let mut ms = []
+	for p in ["c", "d"] {
+		let q = f"{p}"
+		ms.push(xs.iter().map(fn(x) { f"{q}{x}" }))
+		println(q)
+	}
+	for m in ms.drain() { println(m.collect().join(",")) }
+	let t = f"{xs.len()}"
+	let mut ks = []
+	for k in [1, 2] { ks.push(xs.iter().filter(fn(x) { x + k > t.bytes.len() })) }
+	for s in ks.drain() { println(f"{s.count()}") }
+	println(t)
+}

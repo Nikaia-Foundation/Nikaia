@@ -1,0 +1,27 @@
+// #819, as the fix for #1402 met it: an optional element of a list, bound by
+// a `let` past a `??` whose fallback is a block that ends in a jump, is a
+// view of the element, as past a bare `break` or `continue`; it was moved
+// out of the list, which rustc refused (E0507).
+use std::collections
+
+fn count(reports: ref Vec[collections::BTreeMap[String, i64]?]) -> i64 {
+	let mut n = 0
+	let mut complete = true
+	for k in 0..<reports.len() {
+		let report = reports[k] ?? {
+			complete = false
+			break
+		}
+		n += report.len()
+	}
+	return if complete { n } else { -n }
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert("a", 1)
+	m.insert("b", 2)
+	let all: Vec[collections::BTreeMap[String, i64]?] = [m.clone(), m.clone()]
+	let cut: Vec[collections::BTreeMap[String, i64]?] = [m, null]
+	println(f"{count(all)} {count(cut)}")
+}

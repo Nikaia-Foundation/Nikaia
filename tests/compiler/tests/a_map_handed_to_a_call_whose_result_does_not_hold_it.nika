@@ -1,0 +1,27 @@
+// A set handed to a seeded call whose result does not hold it keeps its own
+// hasher and is not tied to the result's seed (#3783).
+
+use std::collections
+
+pub struct F {
+	pub m: collections::HashMap[String, i64],
+}
+
+pub fn make(names: ref collections::HashSet[String]) -> F {
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	for n in names {
+		m.insert(n.clone(), n.bytes.len())
+	}
+	return F { m: m }
+}
+
+pub fn top() -> F {
+	let mut names: collections::HashSet[String] = collections::HashSet()
+	names.insert("ab")
+	let f = make(names)
+	return f
+}
+
+fn main() throws {
+	println(top().m.len())
+}

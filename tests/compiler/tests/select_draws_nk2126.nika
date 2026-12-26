@@ -1,0 +1,23 @@
+// #1237: `select` draws the warning `NK2126` (ADR-async-v7 D44): with the
+// edit to `async(race) { … }` where every arm is a call whose value the
+// block gives or drops, without one where an arm binds its value for a body
+// of its own. The program still runs as written.
+fn a() -> i64 {
+    return 1
+}
+
+fn b() -> i64 {
+    return 2
+}
+
+fn main() throws {
+    let x = select {
+        v = a() => { v }
+        w = b() => { w }
+    }
+    println(f"x {x}")
+    select {
+        v = a() => { println(f"a {v}") }
+        _ = b() => {}
+    }
+}

@@ -1,0 +1,42 @@
+// tools/self-hosting.nika (#3658) ports the rule of `scripts/self_hosting.py`:
+// on the checkout's own tree its share is the one the Python prints, the
+// figure of the `self-hosted` badge, and its row for the daily history
+// holds the Nikaia lines and all of them.
+use std::env
+use std::process
+use std::text
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain()
+	let ours = process::command(
+		nikaia,
+		["run", "tools/self-hosting.nika", "--", "--share"],
+	).dir(repo).run()
+	let python = process::command("python3", ["scripts/self_hosting.py", "--share"]).dir(repo).run()
+	if ours.ok && python.ok && ours.stdout == python.stdout && ours.stdout.ends_with(" %\n") {
+		println("the share is the badge's")
+	} else {
+		println(f"tools/self-hosting.nika: {ours.stdout.trim()} {ours.stderr.trim()}")
+		println(f"scripts/self_hosting.py: {python.stdout.trim()} {python.stderr.trim()}")
+	}
+	let row = process::command(nikaia, ["run", "tools/self-hosting.nika", "--", "--tsv"]).dir(repo).run()
+	let f: Vec[String] = row.stdout.trim().split("\t").collect()
+	if f.len() == 5 {
+		let nikaia_lines = text::parse_i64(f[3]) ?? 0
+		let all = text::parse_i64(f[4]) ?? 0
+		println(f"{f[0]} {f[1]} {f[2]}, more than none in Nikaia: {nikaia_lines > 0}, fewer than all: {nikaia_lines < all}")
+	} else {
+		println(f"not a row: {row.stdout.trim()} {row.stderr.trim()}")
+	}
+}

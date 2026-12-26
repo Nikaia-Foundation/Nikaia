@@ -1,0 +1,9 @@
+error[NK1102]: `hold` expects `b` to be `Bytes`, but you're passing `Vec[u8]`.
+   --> tests/a_kept_bytes_is_handed_a_vec_with_bytes_of_it.nika:10:7
+    |
+ 10 | 	hold(data, all)
+    |       ^^^^
+    |
+    = note: It's declared as `hold(b: Bytes, mut all: Vec[Bytes])`.
+    = help: This function keeps its `Bytes`, so a run of bytes is not lent to it: hand it over with `Bytes(v)`.
+1 type error

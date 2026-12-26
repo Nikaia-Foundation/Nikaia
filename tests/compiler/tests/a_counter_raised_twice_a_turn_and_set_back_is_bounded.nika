@@ -1,0 +1,47 @@
+// The same counter raised twice in a turn is bounded by twice the turns, and
+// one raised by a number nothing bounds keeps its check (#4881).
+
+pub fn twice(input: ref Bytes, line: i64, column: i64) -> i64 sync {
+	let n = input.len() as i64
+	let mut at_line = 1
+	let mut at_column = 1
+	let mut i = 0
+	while i < n {
+		let b = input[i]
+		let starts = b < 128 || b >= 192
+		if starts && at_line == line && at_column == column {
+			return i
+		}
+		if b == 10 {
+			if at_line == line {
+				return i
+			}
+			at_line += 1
+			at_column = 1
+		} else if starts {
+			at_column += 1
+			if b == 9 {
+				at_column += 1
+			}
+		}
+		i += 1
+	}
+	return at_column
+}
+
+pub fn by_a_step(input: ref Bytes, step: i64) -> i64 sync {
+	let mut at_column = 1
+	for b in input {
+		if b == 10 {
+			at_column = 1
+		} else {
+			at_column += step
+		}
+	}
+	return at_column
+}
+
+fn main() throws {
+	let text = "ab\nc\td"
+	println(f"{twice(text.bytes, 1, 2)} {twice(text.bytes, 2, 4)} {twice(text.bytes, 9, 9)} {by_a_step(text.bytes, 3)}")
+}

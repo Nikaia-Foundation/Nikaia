@@ -1,0 +1,32 @@
+// #4513: a map made with `HashMap(capacity: n)` and keyed by `u64` counts
+// through `entry().and_modify().or_insert()` without growing: room for every
+// key it meets is held ahead (Part I, *Room ahead is an option of the
+// constructor*), so its memory is asked for once. The counts are read before
+// and after and printed only after both, since printing may allocate (ADR-400
+// D1).
+use std::collections
+use std::mem
+
+fn keys() -> i64 sync {
+	return 1000
+}
+
+fn count(n: i64) -> collections::HashMap[u64, i64] sync {
+	let mut counts: collections::HashMap[u64, i64] = collections::HashMap(capacity: n)
+	for i in 0..<10 * n {
+		let key = (i % n) as u64
+		counts
+			.entry(key)
+			.and_modify fn (c) { c += 1 }
+			.or_insert(1)
+	}
+	return counts
+}
+
+fn main() throws {
+	let n = keys()
+	let before = mem::allocations()
+	let counts = count(n)
+	let after = mem::allocations()
+	println(f"{counts.len()} keys, key 7 seen {counts.get(7) ?? 0} times, one request: {after - before == 1}")
+}

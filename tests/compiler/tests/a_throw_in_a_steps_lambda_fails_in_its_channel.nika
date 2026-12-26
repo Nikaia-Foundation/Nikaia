@@ -1,0 +1,53 @@
+// **A `throw` written in the lambda of a `std` step fails in the lambda's own
+// channel** (ADR-280 D16, #2736): one type's envelope, a sum of two, and a
+// `par_iter` element's own error beside its `task::OverBudget` (ADR-async-v7
+// D28). Before, the value went into the box, and `rustc` refused it.
+struct Bad { n: i64 }
+
+impl Error for Bad { fn message(ref self) -> String { return f"bad {self.n}" } }
+
+struct Worse { n: i64 }
+
+impl Error for Worse { fn message(ref self) -> String { return f"worse {self.n}" } }
+
+fn list(n: i64) -> i64 sync {
+	let mut v: Vec[i64] = []
+	v.resize(n, 0)
+	return v.len()
+}
+
+fn one_type(xs: ref Vec[i64]) -> i64 throws {
+	let ys: Vec[i64] = xs.iter().map(fn(x) {
+		if x > 5 { throw Bad { n: x } }
+		x + 1
+	}).collect()
+	return ys.len()
+}
+
+fn two_types(xs: ref Vec[i64]) -> i64 throws {
+	let ys: Vec[i64] = xs.par_iter().map(fn(x) {
+		if x > 8 { throw Worse { n: x } }
+		if x > 5 { throw Bad { n: x } }
+		x + 1
+	}).collect()
+	return ys.len()
+}
+
+fn beside_a_budget(xs: ref Vec[i64]) -> i64 throws {
+	let ys: Vec[i64] = xs.par_iter().map(fn(x) {
+		if x > 5 { throw Bad { n: x } }
+		list(x)
+	}).collect()
+	return ys.len()
+}
+
+fn main() throws {
+	println(f"{one_type([1, 2])} {two_types([1, 2])} {beside_a_budget([1, 2])}")
+	let a = one_type([1, 6]) catch { println(f"{error}")
+		0 }
+	let b = two_types([1, 9]) catch { println(f"{error}")
+		0 }
+	let c = beside_a_budget([1, 7]) catch { println(f"{error}")
+		0 }
+	println(f"{a} {b} {c}")
+}

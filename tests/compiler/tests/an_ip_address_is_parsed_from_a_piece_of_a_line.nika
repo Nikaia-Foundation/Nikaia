@@ -1,0 +1,21 @@
+// **`net::IpAddr::parse` reads a piece of a `Bytes` line** (ADR-ip-address-v1
+// D2, #4097): the view `t[a..<b]` between the spaces, no text made first;
+// a piece that is no address is `null`.
+use std::net
+
+fn main() throws {
+	let t = Bytes("from 10.0.0.255 to fe80::1 via 300.1.1.1".bytes().collect())
+	let mut a = 0
+	while a < t.len() {
+		let mut b = a
+		while b < t.len() && t[b] != 32 {
+			b += 1
+		}
+		let found = net::IpAddr::parse(t[a..<b])
+		if found != null {
+			let at = found ?? return
+			println(f"{at}")
+		}
+		a = b + 1
+	}
+}

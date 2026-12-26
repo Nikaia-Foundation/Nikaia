@@ -1,0 +1,26 @@
+// A `catch` in statement position drops its handler's value. An operator
+// or a negative literal there is bound to `_`, so rustc writes no
+// `unused_must_use` warning on the build's standard error (#3145).
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+fn load(n: i64) -> i64 throws {
+	if n < 0 { throw Bad { why: "negative" } }
+	return n
+}
+
+fn main() throws {
+	let k = 2
+	load(-1) catch { -1 }
+	load(-1) catch { -1.5 }
+	load(-1) catch { -k }
+	load(-1) catch { k + 1 }
+	println("ok")
+}

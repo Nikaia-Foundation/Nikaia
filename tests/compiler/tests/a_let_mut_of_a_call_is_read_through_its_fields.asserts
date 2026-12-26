@@ -1,0 +1,57 @@
+asserts in tests/a_let_mut_of_a_call_is_read_through_its_fields.nika: 48 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 48 (proved 48, preconditions proved at every call 0); derived from the callers 2; type rules 6 (written 3, found 2, not found 1)
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:25  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:25  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:29  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:29  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:31  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:31  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:32  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:32  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:38  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:38  assert(self.items >= 0 && self.items <= self.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:40  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:40  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:42  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:42  assert(grown.items >= 0 && grown.items <= grown.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:64  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:68  assert(self.mask >= 0 && self.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:70  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:71  assert(grown.mask >= 0 && grown.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:98  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:98  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:99  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:99  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(t.mask >= 0 && t.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(t.items >= 0 && t.items <= t.mask + 1)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:101  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:102  assert(g.mask >= 0 && g.mask < 1099511627776)  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  derived  g_of: 0 <= mask, proved at the calls on lines 69
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  derived  made: 0 <= m, m < 1152921504606846976, proved at the calls on lines 30, 39
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  written  the rule of `T`: mask: checked at 8 points
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:19  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:21  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:27  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:33  at a `return` of a method that changes it  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:36  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:44  at a `return` of a method that changes it  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:47  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:97  where a value of it is built  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  written  the rule of `T`: items: checked at 8 points
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:19  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:21  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:27  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:33  at a `return` of a method that changes it  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:36  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:44  at a `return` of a method that changes it  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:47  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:97  where a value of it is built  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  written  the rule of `G`: mask: checked at 5 points
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:58  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:60  where a value of it is built  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:66  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:72  where a method that changes it ends  proved
+    tests/a_let_mut_of_a_call_is_read_through_its_fields.nika:100  where a value of it is built  proved
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  found  `H`: keys ascends: keys[i] <= keys[i + 1] - every literal builds `keys` of at most one item, and every body that may write its fields keeps it: `bump`, `grow`, `main`
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  found  `H`: every element of keys is in 0..<keys.len() - `keys` holds whole numbers and every literal builds it empty, and every body that may write its fields keeps it: `bump`, `grow`, `main`
+  tests/a_let_mut_of_a_call_is_read_through_its_fields.nika  not found  `T`: items <= mask - `grow` does not keep it, so what it would prove is checked

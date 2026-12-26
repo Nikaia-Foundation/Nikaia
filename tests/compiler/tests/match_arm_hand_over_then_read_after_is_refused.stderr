@@ -1,0 +1,10 @@
+error[NK2105]: You're using `name.text`, but `name` was bound to `made` by a `let`.
+   --> tests/match_arm_hand_over_then_read_after_is_refused.nika:12:2
+    |
+ 12 | 	return f"{made.text} {name.text}"
+    |  ^
+    |
+    = note: `name` is a `Name`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `name.clone()`.
+

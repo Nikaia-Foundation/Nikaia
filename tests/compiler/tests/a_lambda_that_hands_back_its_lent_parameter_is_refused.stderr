@@ -1,0 +1,9 @@
+error[NK1104]: This lambda returns a view of a `String`, but `fn(s: String) -> String` returns text of its own.
+   --> tests/a_lambda_that_hands_back_its_lent_parameter_is_refused.nika:11:24
+    |
+ 11 | 	println(apply(fn(s) { s }, g))
+    |                        ^
+    |
+    = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
+    = help: Hand back a copy with `.clone()`.
+1 type error

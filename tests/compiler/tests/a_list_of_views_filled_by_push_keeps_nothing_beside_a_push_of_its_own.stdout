@@ -1,0 +1,5 @@
+exit 0
+[fn."Tally::push"]
+[fn."Walker::leaves"]
+[fn."count"]
+[fn."main"]

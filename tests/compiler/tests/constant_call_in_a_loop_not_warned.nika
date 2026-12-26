@@ -1,0 +1,38 @@
+// **No `NK1395` where the call is not the same every time, or its result
+// does not cross to run time** (#3824): `parse(line)` reads a run-time
+// value, `greet` touches the console, and `shapes` hands back a list of an
+// enum whose variant owns a list, which no `comptime` can hold.
+enum Shape {
+	Dot,
+	Many(Vec[i64]),
+}
+
+fn parse(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for w in text.split(" ") {
+		out.push(w.clone())
+	}
+	return out
+}
+
+fn greet(name: String) -> i64 {
+	println(f"hello {name}") catch {}
+	return name.bytes.len()
+}
+
+fn shapes(n: i64) -> Vec[Shape] {
+	return [Shape::Dot, Shape::Many([n, n])]
+}
+
+fn main() throws {
+	let mut n = 0
+	let mut i = 0
+	while i < 2 {
+		let line = f"a b {i}"
+		n += parse(line).len()
+		n += greet("you")
+		n += shapes(2).len()
+		i += 1
+	}
+	println(f"{n}")
+}

@@ -1,0 +1,69 @@
+// scripts/commit.nika and the shared lowered index (#1709): a staged lowered
+// set whose `lowered.rs` is not listed is refused, a staged `lowered.rs` that
+// includes another agent's uncommitted lowered file is refused, and a staged
+// `LOWERED_DIGEST` computed on the shared tree is rewritten to the digest of
+// the set as committed, the one `lower-std` writes there.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn git(dir: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+    for a in args { all.push(a.clone()) }
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
+}
+
+fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
+    return out.stdout.trim().clone()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain(repo)
+    let d = "crates/nikaia-compiler/src"
+    let block = "\n/// **The digest of this lowered set** (#1610): every file `lower-std` wrote\n/// beside this index, and the index above this line. Compiled into the same\n/// crate as the code it names, it is the compiler's identity for its caches.\npub const LOWERED_DIGEST: &str = \""
+    git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{d}/lowered"]).run()
+    fs::write(f"{d}/lowered/a.rs", tmp, "fn a() {}\n")
+    fs::write(f"{d}/lowered.rs", tmp, "include!(\"lowered/a.rs\");\n" + block + "0\";\n")
+    git(tmp.path().to_text(), ["add", "."])
+    git(tmp.path().to_text(), ["commit", "-q", "-m", "base"])
+    // Another agent's uncommitted lowered file, which the tree's index includes;
+    // its lower-std wrote a digest of the tree, which holds that file.
+    fs::write(f"{d}/lowered/b.rs", tmp, "fn b() {}\n")
+    fs::write(f"{d}/lowered.rs", tmp, "include!(\"lowered/a.rs\");\ninclude!(\"lowered/b.rs\");\n" + block + "1\";\n")
+    // My own change to a lowered file.
+    fs::write(f"{d}/lowered/a.rs", tmp, "fn a() { mine() }\n")
+    // The lowered file without its index: refused.
+    fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
+    println(run_commit(nikaia, repo, tmp))
+    // The whole index, with the other agent's include: refused.
+    fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs {d}/lowered.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
+    println(run_commit(nikaia, repo, tmp))
+    git(tmp.path().to_text(), ["restore", "--staged", f"{d}/lowered.rs"])
+    // Only the digest hunk staged: committed with the digest of the set as committed.
+    fs::write("p.diff", tmp, f"--- a/{d}/lowered.rs\n+++ b/{d}/lowered.rs\n@@ -5 +5 @@\n-pub const LOWERED_DIGEST: &str = \"0\";\n+pub const LOWERED_DIGEST: &str = \"1\";\n")
+    git(tmp.path().to_text(), ["apply", "--cached", "p.diff"])
+    fs::write("X.md.report.md", tmp, f"Result: done\nFiles: {d}/lowered/a.rs\nPartial: {d}/lowered.rs\nCommit: mine\nChangelog: none\nPushed: none\n")
+    let out = run_commit(nikaia, repo, tmp)
+    // The digest `lower-std` writes on the committed tree, by sha256sum.
+    let script = f"cd {d} && {{ git show HEAD:./lowered.rs | head -n -5 | sha256sum | cut -c1-64; for p in lowered/a.rs; do echo $p; git show HEAD:./$p | sha256sum | cut -c1-64; done; }} | sha256sum | cut -c1-64"
+    let want = process::command("sh", ["-c", script]).dir(tmp.path().to_text()).run().stdout.trim().clone()
+    println(out.replace(want.clone(), "DIGEST").replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
+    println("committed:")
+    println(git(tmp.path().to_text(), ["show", f"HEAD:{d}/lowered.rs"]).replace(want, "DIGEST"))
+    println("left in the tree:")
+    println(git(tmp.path().to_text(), ["status", "--short"]))
+}

@@ -1,0 +1,27 @@
+// **One more than the greater of two recursive results** (ADR-prover-found-facts-v1 D8, #4791):
+// the calls written where the value is handed back, or named before.
+
+fn wide(depth: i64, n: i64) -> i64 {
+	if depth >= 9 || n <= 0 { return 0 }
+	return 1 + wide(depth + 1, n - 1).max(wide(depth + 1, n - 2))
+}
+
+fn named(depth: i64, n: i64) -> i64 {
+	if depth >= 9 || n <= 0 { return 1 }
+	let a = named(depth + 1, n - 1)
+	let b = named(depth + 1, n - 2)
+	return 1 + a.max(b)
+}
+
+fn asked(d: i64) -> i64 {
+	if d < 0 || d > 9 { return 0 }
+	let n = wide(d, 5)
+	assert(n <= 9 - d)
+	let m = named(d, 5)
+	assert(m + d <= 10)
+	return n * 10 + m
+}
+
+fn main() throws {
+	println(asked(2))
+}

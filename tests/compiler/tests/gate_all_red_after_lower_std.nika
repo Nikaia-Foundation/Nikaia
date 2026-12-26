@@ -1,0 +1,65 @@
+// scripts/gate.nika --all on a commit whose lowered file was forgotten: red
+// right after lower-std, with the file's name, and no test runs, also with
+// --keep-going and although the commits under test changed its `.nika`. A lock
+// is left to the driver's comparison at the end, and a tree with an edited
+// `.nika` is a builder's own re-lowering. `cargo` and the tree's `nikaia` are
+// stand-ins; what else asks for cargo gets the real one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(at: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(at).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+// One gate over a tree in which lower-std does WRITES.
+fn case(at: String, title: String, writes: String) throws {
+    println(f"== {title}")
+    let repo = root()
+    let path = env::var("PATH") ?? ""
+    fs::write("target/writes", fs::Root::Dir(at.clone()), writes)
+    let out = process::command(toolchain(repo), ["run", f"{repo}/scripts/gate.nika", "--", "--all", "--keep-going", "--base", "base"]).dir(at.clone()).env("PATH", f"{at}/bin:{path}").run()
+    for line in out.stdout.split("\n") {
+        if line != "" && !line.starts_with("part ") { println(line) }
+    }
+    println(f"exit {out.code}")
+    sh(at, "git checkout -q -- .")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    let real = sh(at, "command -v cargo")
+    sh(at, "mkdir -p bin target/fast crates/nikaia-compiler/src/lowered")
+    fs::write("bin/cargo", tmp, f"#!/bin/sh
+case \"$1 $2\" in
+'test --workspace'|'test --profile'|'fmt --all'|'clippy --all-targets'|'build --profile') exit 0;;
+esac
+exec {real} \"$@\"
+")
+    fs::write("target/fast/nikaia", tmp, "#!/bin/sh
+case \"$*\" in
+lower-std) . target/writes;;
+esac
+")
+    sh(at, "chmod +x bin/cargo target/fast/nikaia; git init -q; git config user.email t@example.com; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\n' > .git/info/exclude")
+    sh(at, "cd crates/nikaia-compiler/src; echo 1 > x.nika; echo 1 > lowered/x.rs; echo 1 > lowered.rs; echo 1 > nikaia.lock; git add .; git commit -q -m base; git branch base; echo 2 > x.nika; git commit -q -a -m 'x, its lowered file forgotten'")
+    let lowered = "echo 2 > crates/nikaia-compiler/src/lowered/x.rs\n"
+    case(at, "nothing rewritten", "")
+    case(at, "a forgotten lowered file", lowered)
+    case(at, "a lock only", "echo 2 > crates/nikaia-compiler/src/nikaia.lock\n")
+    sh(at, "echo 3 > crates/nikaia-compiler/src/x.nika")
+    case(at, "an edited .nika in the tree", lowered)
+}

@@ -1,0 +1,38 @@
+// A result's views are written in the ledger by path in Nikaia's spelling,
+// `returns = "left: from a, right: from b"` (Part III 13.5, ADR-views-v5
+// D10, #3071), never the older `ref(a)`; a caller in another package reads
+// each view's sources back and keeps its own texts alive for them.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"rust-library\"\n")
+    fs::write("lib/src/main.nika", tmp, "pub struct Pair { pub left: ref String, pub right: ref String }\n\npub fn pair(a: ref String, b: ref String) -> Pair {\n\treturn Pair { left: a, right: b }\n}\n\npub fn swapped(x: ref String, y: ref String) -> Pair {\n\tlet p = pair(x, y)\n\treturn Pair { left: p.right, right: p.left }\n}\n")
+    let built = process::command(toolchain(), ["build"]).dir(f"{tmp.path().to_text()}/lib").run()
+    println(f"lib built: exit {built.code}")
+    let ledger = fs::read_to_string("lib/nikaia.contracts", tmp)
+    for line in ledger.lines() {
+        if line.starts_with("returns") {
+            println(line)
+        }
+    }
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use lib\n\nfn main() throws {\n\tlet x = \"hello\"\n\tlet y = \"hi\"\n\tlet t = lib::swapped(x, y)\n\tprintln(f\"{t.left} {t.right}\")\n}\n")
+    let ran = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
+    println(f"app ran: exit {ran.code}")
+    print(ran.stdout)
+    for line in ran.stderr.lines() {
+        if line.starts_with("error") {
+            println(line)
+        }
+    }
+}

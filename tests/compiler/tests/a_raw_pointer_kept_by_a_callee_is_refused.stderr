@@ -1,0 +1,9 @@
+error[NK2307]: A raw pointer into `xs` is kept by `stash`, where it may outlive `xs`.
+   --> tests/a_raw_pointer_kept_by_a_callee_is_refused.nika:13:3
+    |
+ 13 | 		stash(raw::address(xs[0]), all)
+    |   ^^^^^ a raw pointer into `xs` is kept by `stash` here
+    |
+    = note: A pointer into a place does not leave the place's scope: it is not returned, kept, given to a task, handed to C or turned into an integer.
+    = help: Memory that must outlive `xs` is made with `raw::alloc` and given back with `raw::free`.
+1 other error

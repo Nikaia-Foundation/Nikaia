@@ -1,0 +1,32 @@
+// A field whose type holds no view is no view of what its value is built
+// from, though a sibling field of mixed text makes the struct hold a view:
+// `derived` and `clause` hand back no view of `e` or `lits` (#4262).
+struct Ruled {
+	got: Vec[Entry],
+	why: String,
+}
+
+enum Entry {
+	Clause(Vec[u32]),
+	Gone,
+}
+
+fn refused(why: String) -> Ruled {
+	return Ruled { got: [], why: why }
+}
+
+fn derived(e: Entry) -> Ruled {
+	return Ruled { got: [e], why: "" }
+}
+
+fn clause(lits: Vec[u32]) -> Ruled {
+	return Ruled { got: [Entry::Clause(lits)], why: "" }
+}
+
+fn main() throws {
+	let a = derived(Entry::Gone)
+	let b = clause([1, 2])
+	let n = a.got.len()
+	let c = refused(f"no {n}")
+	print(f"{a.got.len()} {b.got.len()} {c.why}")
+}

@@ -1,0 +1,13 @@
+[package]
+name = "wasm-bench-trees"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "bench_trees"
+path = "lib.rs"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+bumpalo = "3"

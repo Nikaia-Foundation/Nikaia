@@ -1,0 +1,26 @@
+// A walk of a list of literals collected through `cloned()` builds (#2982):
+// `cloned()` hands on text of its own (ADR-collections-v4 D11), so the list
+// keeps text of its own below, as `clone()` of it does: no `String` map,
+// list or set filled with `&'static str` items.
+use std::collections
+
+fn pairs() -> collections::HashMap[String, String] {
+	let ps: Vec[(String, String)] = [("a", "1"), ("b", "2"), ("c", "3")]
+	return ps.iter().cloned().collect()
+}
+
+fn main() throws {
+	let ps: Vec[(String, String)] = [("a", "1"), ("b", "2")]
+	let m: collections::HashMap[String, String] = ps.iter().cloned().collect()
+	println(f"{m.len()} {m["a"] ?? "-"}")
+	let ns: Vec[(String, i64)] = [("a", 1), ("b", 2)]
+	let n: collections::HashMap[String, i64] = ns.iter().cloned().collect()
+	println(f"{n.len()} {n["b"] ?? 0}")
+	let ws: Vec[String] = ["x", "y", "x"]
+	let v: Vec[String] = ws.iter().cloned().collect()
+	println(f"{v.len()} {v[1]}")
+	let s: collections::HashSet[String] = ws.iter().cloned().collect()
+	println(f"{s.len()}")
+	let short: Vec[String] = ws.iter().filter(fn(w) { w == "x" }).cloned().collect()
+	println(f"{short.len()} {pairs().len()}")
+}

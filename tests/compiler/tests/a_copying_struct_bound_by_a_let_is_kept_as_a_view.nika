@@ -1,0 +1,151 @@
+// Known defect: A struct that copies, read by index into a `let` and pushed into a list of views, is refused by rustc (#5120)
+struct One { n: i64 }
+
+struct Bag { items: Vec[ref One] }
+
+struct Holder { one: ref One }
+
+// The issue's program: the name is a view of the element (ADR-views-v5 D5).
+fn lasts(all: ref Vec[One]) -> Vec[ref One] {
+	let mut out: Vec[ref One] = []
+	let one = all[all.len() - 1]
+	out.push(one)
+	return out
+}
+
+// A field of a lent struct.
+fn field_of(holder: ref Pair) -> Vec[ref One] {
+	let mut out: Vec[ref One] = []
+	let one = holder.second
+	out.push(one)
+	return out
+}
+
+struct Pair { first: One, second: One }
+
+// An element a `for` binds.
+fn above(all: ref Vec[One], least: i64) -> Vec[ref One] {
+	let mut out: Vec[ref One] = []
+	for one in all {
+		if one.n > least {
+			out.push(one)
+		}
+	}
+	return out
+}
+
+// A second name for the view, and a list declared after both.
+fn renamed(all: ref Vec[One]) -> Vec[ref One] {
+	let one = all[1]
+	let two = one
+	let mut out: Vec[ref One] = []
+	out.push(two)
+	return out
+}
+
+// A list inside a struct, and one inside a list.
+fn bagged(all: ref Vec[One]) -> Bag {
+	let one = all[1]
+	let mut bag = Bag { items: [] }
+	bag.items.push(one)
+	return bag
+}
+
+fn nested(all: ref Vec[One]) -> Vec[Vec[ref One]] {
+	let mut out: Vec[Vec[ref One]] = [[]]
+	let one = all[1]
+	out[0].push(one)
+	return out
+}
+
+// A part of a tuple, and a field of a literal.
+fn paired(all: ref Vec[One]) -> Vec[(i64, ref One)] {
+	let mut out: Vec[(i64, ref One)] = []
+	let one = all[1]
+	out.push((5, one))
+	return out
+}
+
+fn held(all: ref Vec[One]) -> Holder {
+	let one = all[1]
+	return Holder { one: one }
+}
+
+// Handed back, alone, in a list, and through a call.
+fn alone(all: ref Vec[One]) -> ref One {
+	let one = all[1]
+	return one
+}
+
+fn listed(all: ref Vec[One]) -> Vec[ref One] {
+	let one = all[1]
+	return [one]
+}
+
+fn same(one: ref One) -> ref One {
+	return one
+}
+
+fn through(all: ref Vec[One]) -> ref One {
+	let one = all[1]
+	return same(one)
+}
+
+// One of two names, chosen by an `if` and by a `match`.
+fn either(all: ref Vec[One], first: bool) -> ref One {
+	let one = all[0]
+	let two = all[1]
+	return if first { one } else { two }
+}
+
+fn chosen(all: ref Vec[One], at: i64) -> Vec[ref One] {
+	let mut out: Vec[ref One] = []
+	let one = all[0]
+	let two = all[1]
+	out.push(match at {
+		0 => one,
+		else => two,
+	})
+	return out
+}
+
+// The view is copied where the value is wanted (ADR-387 D1).
+fn both(all: ref Vec[One]) -> i64 {
+	let mut views: Vec[ref One] = []
+	let mut values: Vec[One] = []
+	let one = all[1]
+	views.push(one)
+	values.push(one)
+	let mut own: One = one
+	own.n = 40
+	return views[0].n + values[0].n + own.n
+}
+
+// Kept as a value only, the name is the copy, and the list may change.
+fn swapped() -> i64 {
+	let mut from = [One { n: 1 }, One { n: 2 }]
+	let mut to: Vec[One] = []
+	let one = from[0]
+	from.pop()
+	to.push(one)
+	return to[0].n
+}
+
+fn main() throws {
+	let all = [One { n: 1 }, One { n: 2 }]
+	println(lasts(all)[0].n)
+	let pair = Pair { first: One { n: 3 }, second: One { n: 4 } }
+	println(f"{pair.first.n} {field_of(pair)[0].n}")
+	println(above(all, 1)[0].n)
+	println(renamed(all)[0].n)
+	println(bagged(all).items[0].n)
+	println(nested(all)[0][0].n)
+	println(paired(all)[0].1.n)
+	println(held(all).one.n)
+	println(alone(all).n)
+	println(listed(all)[0].n)
+	println(through(all).n)
+	println(f"{either(all, true).n} {chosen(all, 1)[0].n}")
+	println(both(all))
+	println(swapped())
+}

@@ -1,0 +1,19 @@
+// Tasks as arguments, operands and tuple parts start left to right, as written,
+// and the callee or the operator gets plain values (ADR-async-v7 D6, #988). The
+// tasks do not print: two tasks beside each other may not both write to stdout
+// (D7, #1227).
+
+fn load(n: i64) -> i64 {
+	return n * 2
+}
+
+fn add(x: i64, y: i64) -> i64 {
+	return x + y
+}
+
+fn main() throws {
+	let s = add(async load(1), async load(2))
+	let t = async load(3) + async load(4)
+	let (c, d) = (async load(5), async load(6))
+	println(f"{s} {t} {c} {d}")
+}

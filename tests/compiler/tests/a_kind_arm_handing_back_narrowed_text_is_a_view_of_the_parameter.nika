@@ -1,0 +1,22 @@
+// A kind arm handing back the narrowed text of a `ref K` parameter is a view
+// of it, as `key` of `key: ref String` is (ADR-type-kinds-v1 D10,
+// ADR-text-representation-v2 D2, #3986)
+
+fn text[K](key: ref K) -> String? sync {
+	return match K::kind {
+		Text => key,
+		else => null,
+	}
+}
+
+fn named[K](key: ref K) -> String sync {
+	return match K::kind {
+		Text => key,
+		else => "other",
+	}
+}
+
+fn main() throws {
+	println(f"{text("ab") ?? "-"} {text(1) ?? "-"}")
+	println(f"{named("cd")} {named(2)}")
+}

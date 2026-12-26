@@ -1,0 +1,87 @@
+// `admission:` on a form that starts one task (ADR-async-v7 D15, D18, D37,
+// #986): the task waits, unstarted, until its strategy admits it, and the
+// main line goes on; its value is waited for where it is read. A strategy
+// that admits at once starts the task where it is written. Each task returns
+// the moment it started, and the main line compares it with the moment it
+// went on, after the join, so no task writes what the main line writes
+// (#3146).
+use std::time
+
+struct Eager {}
+
+impl task::Admission for Eager {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 1, budget: 1048576 }
+	}
+}
+
+// Admits the task only the third time it is asked.
+struct Late {
+	asked: i64,
+}
+
+impl task::Admission for Late {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		self.asked += 1
+		if self.asked >= 3 {
+			return task::Decision { start: 1, budget: 1048576 }
+		}
+		return task::Decision { start: 0, budget: 1048576 }
+	}
+}
+
+struct Started {
+	n: i64,
+	at: i64,
+}
+
+fn at(t0: time::Instant) -> i64 {
+	return time::now().since(t0).in_nanos()
+}
+
+fn work(t0: time::Instant, n: i64) -> Started throws {
+	let started = at(t0)
+	time::sleep(1.millis())
+	return Started { n: n, at: started }
+}
+
+fn order(name: String, task: Started, went: i64) -> String {
+	if task.at < went {
+		return f"{name} started before the main line went on"
+	}
+	return f"{name} started after the main line went on"
+}
+
+// A function that never pauses: the strategy is asked, and the task runs
+// where it starts.
+fn plain(n: i64) -> i64 {
+	return n * 10
+}
+
+fn sum() -> i64 throws {
+	let a = async(admission: Late { asked: 0 }) plain(4)
+	let b = plain(0) + 1
+	return a + b
+}
+
+fn main() throws {
+	let t0 = time::now()
+	let a = async(admission: Eager {}) work(t0, 1)
+	let went_a = at(t0)
+	let b = async(admission: Late { asked: 0 }) work(t0, 2)
+	let went_b = at(t0)
+	time::sleep(1.millis())
+	println(order("eager", a, went_a))
+	println(order("late", b, went_b))
+	println(f"{a.n + b.n}")
+	let c = async(within: 5.seconds(), admission: Late { asked: 0 }) fn { work(t0, 3) }
+	let went_c = at(t0)
+	println(order("lambda", c, went_c))
+	println(f"{c.n}")
+	let h = async(handle, admission: Late { asked: 0 }) fn { work(t0, 4) }
+	let went_h = at(t0)
+	let joined = h.join()
+	println(order("handle", joined, went_h))
+	println(f"{joined.n}")
+	println(f"{sum()}")
+}

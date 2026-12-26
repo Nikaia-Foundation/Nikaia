@@ -1,0 +1,9 @@
+error[NK1105]: You're writing `Vec[i64]` into a cut of a list of `u8`.
+  --> tests/a_cut_written_with_items_of_another_type_is_nk1105.nika:6:5
+   |
+ 6 |     out[0..<2] = xs
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: A cut on the left of `=` is written into: the items of the right side are copied over the ones the cut names, and the list keeps its length (ADR-collections-v4 D44).
+   = help: Give it a list, an `Array[u8, N]` or a cut of either, of `u8`, as long as the cut; a `Bytes` cut goes into a list of `u8`.
+1 type error

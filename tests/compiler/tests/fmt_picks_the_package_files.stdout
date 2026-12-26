@@ -1,0 +1,9 @@
+the package:
+  src/main.nika
+  src/sub/b.nika
+  top.nika
+  exit 1
+a directory named:
+  inner/e.nika
+  inner/src/f.nika
+  exit 1

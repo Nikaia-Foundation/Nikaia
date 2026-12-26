@@ -1,0 +1,14 @@
+// A view cut out of a field of the `Output` an ending hands back lives as
+// long as the `let` that binds it (ADR-process-command-v1 D3): the `Output`
+// of `process::command(..).run()` is held for the statement, as the result
+// of a call is (#1894), so Rust does not drop it while the view is read.
+use std::process
+
+fn main() throws {
+	let lines = process::command("printf", ["a\nb\nc"]).run().stdout.trim().split("\n").collect()
+	println(lines.len())
+	let first: Vec[String] = process::command("printf", ["x y"]).dir(".").run().stdout.split(" ").collect()
+	println(first.len())
+	let text = process::command("echo", ["one two"]).run().stdout
+	println(text.trim())
+}

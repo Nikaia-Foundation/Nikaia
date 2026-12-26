@@ -1,0 +1,27 @@
+// The original changes while the copy lives: the copy is made, and reads
+// the copied values. No NK2310 (ADR-views-v5 D35, #4059).
+
+fn sub(t: Vec[u8], a: i64, b: i64) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	let mut i = a
+	while i < b {
+		out.push(t[i])
+		i += 1
+	}
+	return out
+}
+
+fn total(t: Vec[u8]) -> i64 {
+	let mut n = 0
+	for b in t {
+		n += b as i64
+	}
+	return n
+}
+
+fn main() throws {
+	let mut line: Vec[u8] = [1, 2, 3, 4, 5]
+	let c = sub(line, 1, 4)
+	line[2] = 9
+	println(total(c))
+}

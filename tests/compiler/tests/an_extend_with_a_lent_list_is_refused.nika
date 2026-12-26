@@ -1,0 +1,25 @@
+// #2701: `extend` keeps owned elements (ADR-collections-v4 D3), so a list
+// only lent here, or a cut of one, is refused with a help that names
+// `.clone()` (D4). Each shape reached rustc as NK1343 before.
+
+fn joined(path: ref Array[String]) -> String sync {
+	let mut shown: Vec[String] = []
+	shown.extend(path)
+	return shown.join(" > ")
+}
+
+fn listed(path: ref Vec[String]) -> String sync {
+	let mut shown: Vec[String] = []
+	shown.extend(path)
+	return shown.join(" > ")
+}
+
+fn main() throws {
+	let p: Vec[String] = [f"a{1}", "b"]
+	let mut shown: Vec[String] = []
+	shown.extend(p[..<1])
+	shown.push("x")
+	println(shown.join(" > "))
+	println(joined(p))
+	println(listed(p))
+}

@@ -1,0 +1,7 @@
+// A text literal after `??` beside the line `nth` of a kept chain over lines finds (#2975, Part I 3.5): the line is text of its own, and so is the literal.
+use std::io
+
+fn main() throws {
+	let u = io::lines().filter(fn(l) { l.bytes.len() > 1 })
+	println(f"{u.nth(1) ?? "none"}")
+}

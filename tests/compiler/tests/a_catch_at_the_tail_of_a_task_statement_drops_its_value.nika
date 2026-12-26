@@ -1,0 +1,58 @@
+// #3130: a task used as a statement drops its value at the group's end, as
+// a statement does (#885), so a `catch` at its body's tail whose fallback
+// ends in a statement is not asked for the guarded type: on a plain task,
+// a task whose tail is an `if` or a `match`, a task beside a used one, and
+// a detached task (prints nothing: it may not run before the process ends).
+struct Boom { code: i64 }
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return "boom"
+	}
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 2 {
+		throw Boom { code: n }
+	}
+	return n
+}
+
+fn note(s: String) {
+	println(s) catch {}
+}
+
+fn side() {}
+
+fn main() throws {
+	async {
+		async fn { fails(5) catch { note("task caught") } }
+		side()
+	}
+	async {
+		async fn {
+			if fails(1) == 1 {
+				fails(6) catch { note("if caught") }
+			} else {
+				fails(7) catch { note("else caught") }
+			}
+		}
+		side()
+	}
+	async {
+		async fn {
+			match fails(2) {
+				2 => fails(8) catch { note("arm caught") },
+				else => {},
+			}
+		}
+		side()
+	}
+	let v = async {
+		async fn { fails(9) catch { note("beside caught") } }
+		fails(2)
+	}
+	println(f"used {v}")
+	async(detached) fn { fails(1) catch { side() } }
+	side()
+}

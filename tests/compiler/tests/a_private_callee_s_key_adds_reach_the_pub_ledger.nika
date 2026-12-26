@@ -1,0 +1,41 @@
+// #3795, ADR-010 D9: a `pub` function that hands its map to a private one
+// carries the keys that one adds. `fill` writes a key read from outside, so
+// `pass`'s ledger entry says `keyed`, never `from()` (no key added), which
+// would be a trusted-key claim. Made `pub`, `fill` says it itself.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn ledger(nikaia: String, label: String, fill: String) throws {
+    let tmp = fs::scratch()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+    fs::create_dir("src", tmp)
+    let o = "{"
+    let c = "}"
+    let map = "mut m: collections::HashMap[String, i64]"
+    let source = f"use std::collections\nuse std::io\n\npub fn pass({map}) throws {o} fill(m) {c}\n\n{fill} fn fill({map}) throws {o}\n    let line = io::read_line()\n    m[line ?? \"\"] = 1\n{c}\n\nfn main() {o}{c}\n"
+    fs::write("src/main.nika", tmp, source)
+    let out = process::command(nikaia, ["build"]).dir(tmp.path().to_text()).run()
+    println(f"-- {label}")
+    let mut entry: String = ""
+    for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+        if line.starts_with("[fn.") {
+            entry = line.clone()
+        }
+        if line.starts_with("maps") {
+            println(f"{entry} {line}")
+        }
+    }
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    ledger(nikaia, "a private fill", "")
+    ledger(nikaia, "a pub fill", "pub")
+}

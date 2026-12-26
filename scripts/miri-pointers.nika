@@ -1,0 +1,212 @@
+// The test programs that hold a pointer operation, run as lowered Rust
+// under Miri with both of its aliasing models, Stacked Borrows and Tree
+// Borrows (ADR-pointers-v1 D11), as `scripts/check-unsafe-crates.sh` runs the
+// crates of ADR-218: Miri checks what raw memory leaves to the program (D7)
+// and this compiler's own lowering of a pointer (D4-D6).
+//
+//     nikaia run scripts/miri-pointers.nika -- [--filter TEXT]... [--list]
+//
+// A program of `tests/compiler/tests` is one of them when it says
+// `use std::raw`, runs (a `.stdout`, no `.stops`, no `.stdin`, a `.stderr`
+// only when empty) and stands alone: no `compiler_tests::` item, no child
+// process or socket, which Miri does not run. Each is lowered with the
+// compiler built here (`target/fast/nikaia`) into one binary of a
+// crate under `target/miri/crate`, beside `crates/nikaia-std` built without
+// its default features (the asynchronous ring and TLS, which a program here
+// does not reach and Miri does not model), and run with
+// `cargo +$NIGHTLY miri run` (NIGHTLY, as for the crates, default
+// `nightly`, with the `miri` component) twice, isolation off (the runtime
+// reads `/sys` and `/proc`); each run's output must be the test's
+// `.stdout`. Exits 1 when a run fails, Miri's report shown. A run Miri stops
+// at an operation it does not model (a C function without its shim, such as
+// `fdopen`) is listed as such and fails nothing: Miri says it is no bug.
+
+use std::cli
+use std::fs
+use std::process
+
+fn mp_usage() throws {
+	println("usage: nikaia run scripts/miri-pointers.nika -- [--filter TEXT]... [--list]")
+	process::exit(2)
+}
+
+fn mp_tests() -> String {
+	return "tests/compiler/tests"
+}
+
+// The text of FILE below the working directory, "" where it does not exist.
+fn mp_read(file: String) -> String throws {
+	let here = fs::Root::Dir(".")
+	if !fs::exists(file, here) { return "" }
+	return fs::read_to_string(file, here)
+}
+
+// Whether the test program NAME is one Miri runs (see the head).
+fn mp_chosen(name: String) -> bool throws {
+	let dir = mp_tests()
+	let here = fs::Root::Dir(".")
+	let src = mp_read(f"{dir}/{name}.nika")
+	let mut raw = false
+	for line in src.lines() {
+		let l = line.trim()
+		if l == "use std::raw" { raw = true }
+		if l == "use std::process" || l == "use std::net" { return false }
+	}
+	if !raw || src.contains("compiler_tests::") { return false }
+	if !fs::exists(f"{dir}/{name}.stdout", here) { return false }
+	if fs::exists(f"{dir}/{name}.stops", here) || fs::exists(f"{dir}/{name}.stdin", here) {
+		return false
+	}
+	return mp_read(f"{dir}/{name}.stderr").trim() == ""
+}
+
+// The crate the binaries are built in: `nikaia-std` by its path from
+// `target/miri/crate`, the versions of the repository's lock file.
+fn mp_manifest() -> String {
+	return "[package]
+name = \"miri-pointers\"
+version = \"0.1.0\"
+edition = \"2024\"
+publish = false
+
+[dependencies]
+nikaia-std = { path = \"../../../crates/nikaia-std\", default-features = false, features = [\"reentrancy-check\"] }
+
+[workspace]
+"
+}
+
+// The last LIMIT lines of TEXT, where a run ends with what went wrong.
+fn mp_tail(text: String, limit: i64) -> Vec[String] {
+	let lines: Vec[String] = text.lines().map(fn(l) { l.clone() }).collect()
+	let mut start = 0
+	if lines.len() > limit { start = lines.len() - limit }
+	let mut out: Vec[String] = []
+	let mut i = start
+	while i < lines.len() {
+		out.push(lines[i].clone())
+		i = i + 1
+	}
+	return out
+}
+
+// Miri's report in TEXT: LIMIT lines from its first `error`, past Cargo's
+// warnings about the crates; the last LIMIT lines where it has none.
+fn mp_report(text: String, limit: i64) -> Vec[String] {
+	let lines: Vec[String] = text.lines().map(fn(l) { l.clone() }).collect()
+	let mut out: Vec[String] = []
+	for line in lines {
+		if out.is_empty() && !line.starts_with("error") { continue }
+		if out.len() == limit { break }
+		out.push(line.clone())
+	}
+	if out.is_empty() { return mp_tail(text, limit) }
+	return out
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	let mut filters: Vec[String] = []
+	let mut list = false
+	let mut i = 1
+	while i < args.len() {
+		let a = args[i].clone()
+		if a == "--list" {
+			list = true
+		} else if a == "--filter" {
+			if i + 1 >= args.len() { mp_usage() }
+			filters.push(args[i + 1].clone())
+			i = i + 1
+		} else {
+			mp_usage()
+		}
+		i = i + 1
+	}
+	let here = fs::Root::Dir(".")
+	let dir = mp_tests()
+	let mut names: Vec[String] = []
+	for entry in fs::read_dir(dir, here) {
+		let text = entry.to_text()
+		let file = text.rsplit("/").next() ?? continue
+		let name: String = file.strip_suffix(".nika")?.clone() ?? continue
+		let mut wanted = filters.is_empty()
+		for f in filters {
+			if name.contains(f) { wanted = true }
+		}
+		if wanted && mp_chosen(name) { names.push(name) }
+	}
+	names.sort()
+	if list {
+		for name in names { println(name) }
+		return
+	}
+	if names.is_empty() {
+		println("no test program holds a pointer operation that runs")
+		process::exit(1)
+	}
+	process::command("rm", ["-rf", "target/miri/crate/src", "target/miri/programs"]).run()
+	process::command("mkdir", ["-p", "target/miri/crate/src/bin", "target/miri/programs"]).run()
+	fs::write("target/miri/crate/Cargo.toml", here, mp_manifest())
+	process::command("cp", ["Cargo.lock", "target/miri/crate/Cargo.lock"]).run()
+	let mut failed: Vec[String] = []
+	let mut lowered: Vec[String] = []
+	let mut untold: Vec[String] = []
+	for name in names {
+		// A copy outside the project, so it is lowered standalone and its
+		// ledger is written beside the copy, not into the tests.
+		let copy = f"target/miri/programs/{name}.nika"
+		fs::write(copy, here, mp_read(f"{dir}/{name}.nika"))
+		let out = process::command(
+			"target/fast/nikaia",
+			["lower", "-o", f"target/miri/crate/src/bin/{name}.rs", copy],
+		).run()
+		if out.code != 0 {
+			println(f"FAILED {name}: nikaia lower")
+			for l in mp_tail(out.stdout + out.stderr, 20) { println(f"  {l}") }
+			failed.push(f"{name} (lower)")
+		} else {
+			lowered.push(name.clone())
+		}
+	}
+	let models: Vec[(String, String)] = [("stacked", ""), ("tree", "-Zmiri-tree-borrows")]
+	for name in lowered {
+		let expected = mp_read(f"{dir}/{name}.stdout")
+		for (model, flags) in models {
+			let all = f"-Zmiri-disable-isolation {flags}"
+			let run = process::command(
+				"sh",
+				[
+					"-c",
+					f"MIRIFLAGS='{all}' cargo +${{NIGHTLY:-nightly}} miri run --quiet --manifest-path target/miri/crate/Cargo.toml --target-dir target/miri/target --bin {name}",
+				],
+			).run()
+			let unsupported = run.stderr.lines().find(fn(l) {
+				l.starts_with("error: unsupported operation")
+			})
+			if run.code == 0 && run.stdout == expected {
+				println(f"ok {name} ({model})")
+			} else if unsupported != null {
+				// Miri stopped at what it does not model (a C function it has
+				// no shim for): no verdict, and no failure; named, so a
+				// program that gets here is seen.
+				let line = unsupported ?? ""
+				println(f"unsupported {name} ({model}): {line}")
+				untold.push(f"{name} ({model})")
+			} else {
+				println(f"FAILED {name} ({model}): exit {run.code}")
+				if run.stdout != expected {
+					println("  the output is not the test's .stdout:")
+					for l in mp_tail(run.stdout, 10) { println(f"  | {l}") }
+				}
+				for l in mp_report(run.stderr, 30) { println(f"  {l}") }
+				failed.push(f"{name} ({model})")
+			}
+		}
+	}
+	println(
+		f"{names.len()} programs, {lowered.len() * 2} runs under Miri, {failed.len()} failed, {untold.len()} stopped at an operation Miri does not model",
+	)
+	for f in failed { println(f"  failed: {f}") }
+	if !failed.is_empty() { process::exit(1) }
+}

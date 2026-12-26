@@ -1,0 +1,16 @@
+// A statement `async e` in a loop's body starts one task per pass into the
+// `async { }` around the loop (ADR-async-v7 D49, #3508): the group waits for
+// all three at its end, and `done` follows them.
+
+fn work(n: i64) throws {
+	println(f"task {n}")
+}
+
+fn main() throws {
+	async {
+		for i in 0..<3 {
+			async work(i)
+		}
+	}
+	println("done")
+}

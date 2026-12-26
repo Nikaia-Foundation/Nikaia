@@ -1,0 +1,278 @@
+// crates/nikaia-compiler/src/emit_walk.nika
+//
+// **The walk the emitter asks of a tree**: every expression inside a block or
+// an expression, in the order the walk meets them, moved from `emit/mod.rs`
+// (ADR-294, #125, #558). The answer is a list of references into the tree, so
+// the Rust callers keep their closures and visit the list; the walk itself
+// calls no closure, which Nikaia cannot capture state in. Each walk fills one
+// list handed down (`_into`) rather than joining a new list per node; the
+// lowering lends that list for the call alone, with no keep (#3307).
+
+/// Every expression inside this block, in the order a walk meets them.
+pub fn visited_in_block(block: ref Block) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	visited_in_block_into(block, out)
+	return out
+}
+
+/// `visited_in_block`, pushed to the end of `out`: the walk fills one list
+/// handed down instead of joining a new list per node (#3307).
+fn visited_in_block_into(block: ref Block, mut out: Vec[ref Expr]) {
+	for stmt in block.stmts {
+		visited_in_stmt_into(stmt.node, out)
+	}
+}
+
+/// Every expression inside this statement, in the order a walk meets them.
+fn visited_in_stmt(stmt: ref Stmt) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	visited_in_stmt_into(stmt, out)
+	return out
+}
+
+fn visited_in_stmt_into(stmt: ref Stmt, mut out: Vec[ref Expr]) {
+	match stmt {
+		Stmt::Let { value, .. } => visited_in_expr_into(value, out),
+		Stmt::Comptime { value, .. } => visited_in_expr_into(value, out),
+		Stmt::Assign { target, value, .. } => {
+			visited_in_expr_into(target, out)
+			visited_in_expr_into(value, out)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			visited_in_expr_into(iter, out)
+			visited_in_block_into(body, out)
+			visited_in_maybe_block_into(handler, out)
+		},
+		Stmt::While { cond, body } => {
+			visited_in_expr_into(cond, out)
+			visited_in_block_into(body, out)
+		},
+		Stmt::Return(value) => visited_in_maybe_into(value, out),
+		Stmt::Break => {},
+		Stmt::Continue => {},
+		Stmt::Expr(inner) => visited_in_expr_into(inner, out),
+		Stmt::Emit(inner) => visited_in_expr_into(inner, out),
+	}
+}
+
+fn visited_in_maybe(expr: ref Expr?) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	visited_in_maybe_into(expr, out)
+	return out
+}
+
+fn visited_in_maybe_into(expr: ref Expr?, mut out: Vec[ref Expr]) {
+	visited_in_expr_into(expr ?? return, out)
+}
+
+fn visited_in_maybe_block(block: ref Block?) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	visited_in_maybe_block_into(block, out)
+	return out
+}
+
+fn visited_in_maybe_block_into(block: ref Block?, mut out: Vec[ref Expr]) {
+	visited_in_block_into(block ?? return, out)
+}
+
+fn visited_in_all_into(all: ref Vec[Expr], mut out: Vec[ref Expr]) {
+	for each in all {
+		visited_in_expr_into(each, out)
+	}
+}
+
+fn visited_in_config_into(config: ref Vec[ConfigArg], mut out: Vec[ref Expr]) {
+	for each in config {
+		visited_in_expr_into(each.value, out)
+	}
+}
+
+/// Every expression inside this one, this one included, in the order a walk
+/// meets them.
+fn visited_in_expr(expr: ref Expr) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	visited_in_expr_into(expr, out)
+	return out
+}
+
+fn visited_in_expr_into(expr: ref Expr, mut out: Vec[ref Expr]) {
+	out.push(expr)
+	match expr {
+		Expr::Block(block, _) => visited_in_block_into(block, out),
+		Expr::AsyncGroup(block, _, _, _, _) => visited_in_block_into(block, out),
+		// **A `select` arm, and each statement of `async(race)`, is an
+		// expression of the tree too** (ADR-055, ADR-async-v7 D44): a call
+		// that closes a pausing cycle there is boxed like one in a group.
+		Expr::Select(arms, _, _, _, _, _) => {
+			for arm in arms {
+				visited_in_expr_into(arm.value, out)
+				visited_in_block_into(arm.body, out)
+			}
+		},
+		Expr::Unsafe(block, _) => visited_in_block_into(block, out),
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			visited_in_expr_into(cond, out)
+			visited_in_block_into(then_branch, out)
+			visited_in_maybe_block_into(else_branch, out)
+		},
+		// **A named argument is an expression of the tree too** (Kap 5.1,
+		// #3671): a call after the `;` that can fail breaks out to the
+		// `catch` around the call like one in its positional arguments.
+		Expr::Call { func, args, config, .. } => {
+			visited_in_expr_into(func, out)
+			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
+		},
+		Expr::MethodCall { receiver, args, config, .. } => {
+			visited_in_expr_into(receiver, out)
+			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
+		},
+		Expr::SafeMethod { receiver, args, config, .. } => {
+			visited_in_expr_into(receiver, out)
+			visited_in_all_into(args, out)
+			visited_in_config_into(config, out)
+		},
+		Expr::Match { value, arms, .. } => {
+			visited_in_expr_into(value, out)
+			for arm in arms {
+				visited_in_expr_into(arm.body, out)
+			}
+		},
+		Expr::Tuple(parts, _) => visited_in_all_into(parts, out),
+		Expr::ListLit { items, .. } => visited_in_all_into(items, out),
+		Expr::ListRepeat { value, count, .. } => {
+			visited_in_expr_into(value, out)
+			visited_in_expr_into(count, out)
+		},
+		Expr::Field { base, .. } => visited_in_expr_into(base, out),
+		Expr::SafeField { base, .. } => visited_in_expr_into(base, out),
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				visited_in_maybe_into(field.value, out)
+			}
+		},
+		Expr::Closure { body, .. } => visited_in_block_into(body, out),
+		Expr::Unary { expr, .. } => visited_in_expr_into(expr, out),
+		Expr::Binary { lhs, rhs, .. } => {
+			visited_in_expr_into(lhs, out)
+			visited_in_expr_into(rhs, out)
+		},
+		Expr::Try(inner, _) => visited_in_expr_into(inner, out),
+		Expr::Async(inner, _, _, _, _) => visited_in_expr_into(inner, out),
+		Expr::Throw(inner, _) => visited_in_expr_into(inner, out),
+		Expr::Return(value, _) => visited_in_maybe_into(value, out),
+		Expr::Index { base, index, .. } => {
+			visited_in_expr_into(base, out)
+			visited_in_expr_into(index, out)
+		},
+		// **A range's ends are expressions of the tree** (#1863): `1..<last + 1`
+		// reads `last`, and a walk past them missed its derived claim.
+		Expr::Range { start, end, .. } => {
+			visited_in_expr_into(start, out)
+			visited_in_expr_into(end, out)
+		},
+		Expr::With { base, fields, .. } => {
+			visited_in_expr_into(base, out)
+			for field in fields {
+				visited_in_maybe_into(field.value, out)
+			}
+		},
+		Expr::Cast { expr, .. } => visited_in_expr_into(expr, out),
+		Expr::Coalesce { value, fallback, .. } => {
+			visited_in_expr_into(value, out)
+			visited_in_expr_into(fallback, out)
+		},
+		Expr::TryCatch { expr, handler, .. } => {
+			visited_in_expr_into(expr, out)
+			visited_in_block_into(handler, out)
+		},
+		Expr::Spawn { body, .. } => visited_in_expr_into(body, out),
+		// **A hole is an expression of the tree like any other** (ADR-309
+		// D1): `f"{schema(field.ty)}"` calls `schema`.
+		Expr::LitInterpolated { parts, .. } => {
+			for part in parts {
+				match part {
+					FPart::Hole { expr, .. } => visited_in_expr_into(expr, out),
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// Every hole of a template's segments with the loop bindings in force at it:
+/// the hole's text, and each `for` it stands in as the binding and the
+/// collection the binding walks.
+fn template_holes_bound(segments: ref Vec[Segment]) -> Vec[(String, Vec[(String, String)])] {
+	let mut holes: Vec[(String, Vec[(String, String)])] = []
+	let mut bound: Vec[(String, String)] = []
+	walk_template_holes(segments, bound, holes)
+	return holes
+}
+
+fn walk_template_holes(
+	segments: ref Vec[Segment],
+	mut bound: Vec[(String, String)],
+	mut out: Vec[(String, Vec[(String, String)])],
+) {
+	for segment in segments {
+		match segment {
+			Segment::Text(_) => {},
+			Segment::Hole { expr, .. } => out.push((expr.clone(), bound.clone())),
+			Segment::For { binding, collection, body } => {
+				// The collection is captured from the enclosing scope with `:`
+				// (ADR-grammar-build-time-v1 D11), and it is a name this program wrote - so it is
+				// read *outside* the binding, which is where it lives.
+				out.push((collection.clone(), bound.clone()))
+				bound.push((binding.clone(), collection.clone()))
+				walk_template_holes(body, bound, out)
+				bound.pop()
+			},
+		}
+	}
+}
+
+/// **Every `for` loop with one name inside this block**, nested ones and
+/// those in a block of an expression among them, in no particular order: the
+/// node of what it walks and the name it binds (#2417).
+pub fn loops_in_block(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
+	let mut out: Vec[(u32, winnow_grammar::Symbol)] = loop_heads(block)
+	for each in visited_in_block(block) {
+		match each {
+			Expr::Block(inner, _) => out.extend(loop_heads(inner)),
+			Expr::AsyncGroup(inner, _, _, _, _) => out.extend(loop_heads(inner)),
+			Expr::Unsafe(inner, _) => out.extend(loop_heads(inner)),
+			Expr::If { then_branch, else_branch, .. } => {
+				out.extend(loop_heads(then_branch))
+				match else_branch {
+					inner => out.extend(loop_heads(inner)),
+					null => {},
+				}
+			},
+			Expr::Closure { body, .. } => out.extend(loop_heads(body)),
+			Expr::TryCatch { handler, .. } => out.extend(loop_heads(handler)),
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The `for` loops among a block's statements and in the bodies of its loops.
+fn loop_heads(block: ref Block) -> Vec[(u32, winnow_grammar::Symbol)] {
+	let mut out: Vec[(u32, winnow_grammar::Symbol)] = []
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::For { bindings, iter, body, .. } => {
+				if bindings.len() == 1 {
+					out.push((id_of(iter), bindings[0]))
+				}
+				out.extend(loop_heads(body))
+			},
+			Stmt::While { body, .. } => out.extend(loop_heads(body)),
+			else => {},
+		}
+	}
+	return out
+}

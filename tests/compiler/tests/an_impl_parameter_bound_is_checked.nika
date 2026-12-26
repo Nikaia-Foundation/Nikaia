@@ -1,0 +1,25 @@
+// A bound in an impl's brackets is checked where the impl is used, as a
+// function's is (ADR-rust-traits-v1 D4, ADR-295 D16, #4108): `Plain`
+// is no `Show`.
+trait Show {
+	fn show(ref self) -> String
+}
+trait Store[T] {
+	fn put(ref mut self, item: T)
+}
+struct Shelf {
+	n: i64,
+}
+struct Plain {
+	v: i64,
+}
+impl[T: Show] Store[T] for Shelf {
+	fn put(ref mut self, item: T) {
+		self.n += item.show().bytes.len()
+	}
+}
+fn main() throws {
+	let mut s = Shelf { n: 0 }
+	s.put(Plain { v: 1 })
+	println(s.n)
+}

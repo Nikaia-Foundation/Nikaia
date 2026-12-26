@@ -1,0 +1,29 @@
+// A function written over `time::Clock` takes both clocks (ADR-steps-v1 D7):
+// the real clock's `now` moves on its own, a stepper's game clock only with
+// `advance` (D6), and a tick of a stepper with no task runs nothing (D2).
+
+use std::task
+use std::time
+
+fn reading[C: time::Clock](c: C) -> time::Duration {
+	return c.now()
+}
+
+fn waited[C: time::Clock](c: C) -> time::Duration {
+	let before = c.now()
+	c.sleep(5.millis())
+	return c.now().saturating_sub(before)
+}
+
+fn main() throws {
+	let real = time::Real()
+	println(f"real clock started: {reading(real) >= 0.millis()}")
+	println(f"real clock slept: {waited(real) >= 5.millis()}")
+	let s = task::Steps()
+	println(f"game clock at start: {reading(s.clock()) == 0.millis()}")
+	s.advance(250.millis())
+	s.advance(250.millis())
+	println(f"game clock after two advances: {reading(s.clock()) == 500.millis()}")
+	let report = s.tick()
+	println(f"empty tick: ran {report.ran}, ended {report.ended}, waiting {report.waiting}, failures {report.failures.len()}")
+}

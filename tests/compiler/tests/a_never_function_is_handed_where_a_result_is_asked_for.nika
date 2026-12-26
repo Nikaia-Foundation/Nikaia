@@ -1,0 +1,50 @@
+// A function declared `-> never` fits a function type that asks for a
+// result (ADR-never-v1 D9): never fits every type, as a jump's does.
+struct Missing {
+    what: String,
+}
+
+impl Error for Missing {
+    fn message(self) -> String {
+        return f"{self.what} is missing"
+    }
+}
+
+fn stop(what: String) -> never {
+    panic(f"{what} is missing")
+}
+
+fn missing(what: String) -> never throws {
+    throw Missing { what: f"{what}" }
+}
+
+fn pick(n: i64, on_missing: fn(String) -> i64) -> i64 {
+    if n > 0 {
+        return n
+    }
+    return on_missing("n")
+}
+
+fn read(n: i64, on_missing: fn(String) -> i64 throws) -> i64 throws {
+    if n > 0 {
+        return n * 10
+    }
+    return on_missing("n")
+}
+
+fn read_or(n: i64, on_missing: fn(String) -> never throws) -> i64 throws {
+    if n > 0 {
+        return n * 100
+    }
+    on_missing("n")
+}
+
+fn main() throws {
+    println(pick(3, stop))
+    println(read(2, missing))
+    let r = read(0, missing) catch { -1 }
+    println(r)
+    println(read_or(1, missing))
+    let s = read_or(0, missing) catch { -2 }
+    println(s)
+}

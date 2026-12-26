@@ -1,0 +1,4 @@
+struct S {
+    name: ref String
+    temp: i32
+}

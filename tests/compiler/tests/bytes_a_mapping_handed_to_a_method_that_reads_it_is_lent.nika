@@ -1,0 +1,46 @@
+// A mapping handed to a method that only reads its `Bytes` is lent as it is
+// (ADR-373 D3, ADR-views-v5 D1), as it is to a function: the method took a
+// `&[u8]` and the call wrote the mapping at a count, which rustc refused. A
+// method that keeps the bytes takes the mapping at a count.
+use std::fs
+
+struct Reader {
+	n: i64,
+	kept: Bytes,
+}
+
+trait Counts {
+	fn count(mut self, b: Bytes)
+}
+
+impl Reader {
+	fn scan(mut self, b: Bytes) {
+		self.n += b.len()
+	}
+
+	fn keep(mut self, b: Bytes) {
+		self.kept = b
+	}
+}
+
+impl Counts for Reader {
+	fn count(mut self, b: Bytes) {
+		self.n += b.len()
+	}
+}
+
+fn size(b: Bytes) -> i64 {
+	return b.len()
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	fs::write("rows", root, "Oslo;3\n")
+	let b = fs::map("rows", root)
+	let mut r = Reader { n: 0, kept: Bytes([]) }
+	r.scan(b)
+	r.count(b)
+	println(f"{r.n} {size(b)}")
+	r.keep(b)
+	println(f"{r.kept.len()} {r.kept[0..<4].text()}")
+}

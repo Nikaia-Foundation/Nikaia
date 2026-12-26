@@ -1,0 +1,24 @@
+// A path of fields from a `mut` parameter is a name of the prover where
+// the body never changes it (ADR-prover-walk-v1 D3, #2816): `p.n` of `mut
+// p: P` holds its entry value throughout when nothing writes `p.n` or `p`,
+// hands either on or calls a method on them, so the guard proves the claim
+// as it does for `p: P`. Writing `p.m` beside it changes nothing of `p.n`.
+// It was NK1300 "`p` is not a whole number the prover reads".
+struct P {
+	n: i64,
+	m: i64,
+}
+
+fn g(mut p: P) -> i64 {
+	if p.n > 0 {
+		assert(p.n > 0)
+	}
+	p.m = 3
+	return p.n + p.m
+}
+
+fn main() throws {
+	let mut p = P { n: 1, m: 0 }
+	println(g(p))
+	println(p.m)
+}

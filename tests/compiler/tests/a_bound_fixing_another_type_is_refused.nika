@@ -1,0 +1,27 @@
+// A bound that fixes an associated type is met only by an impl that fixes
+// the same type (ADR-associated-types-v1 D4, #4113): `Words` fixes
+// `String`, so `doubled(Words…)` is `NK1164`.
+
+trait Source {
+	type Item
+	fn first(ref self) -> Self.Item
+}
+
+struct Words {
+	w: String,
+}
+
+impl Source for Words {
+	type Item = String
+	fn first(ref self) -> String {
+		return self.w.clone()
+	}
+}
+
+fn doubled[S: Source[Item = i64]](s: ref S) -> i64 {
+	return s.first() * 2
+}
+
+fn main() throws {
+	println(doubled(Words { w: "a" }))
+}

@@ -1,0 +1,837 @@
+// crates/nikaia-std/src/runtime/hash.nika
+//
+// **The hash a map gets when nobody outside the program chose its keys**
+// (ADR-010 D5, ADR-316 D5), written in Nikaia: the Fx step a number takes,
+// the rotation that finishes it, and the byte hash that folds a text into
+// one word first. `src/hash.rs` keeps `FxHasher`, the shell Rust's `Hasher`
+// trait asks for, and calls these.
+//
+// `hash_bytes` and what it calls are `rustc-hash` 2.1.1's (`src/lib.rs`),
+// MIT or Apache-2.0, by Orson Peters; the 64-bit half only, since
+// `nikaia-std` targets 64-bit. Copied rather than depended on: it sits on the
+// hot path of every program that aggregates anything, and a program whose
+// hash function comes from a crate it did not choose is a program whose
+// iteration order and worst case can change under it.
+
+use std::collections
+use std::target
+use std::hash
+
+/// The constant `rustc`'s hash multiplies by: the 64-bit odd number closest
+/// to `2^64 / φ`, so that the multiply spreads a change in any bit across the
+/// whole word.
+comptime SEED: u64 = 0x517c_c1b7_2722_0a95
+
+// Digits of pi.
+comptime SEED1: u64 = 0x243f_6a88_85a3_08d3
+comptime SEED2: u64 = 0x1319_8a2e_0370_7344
+comptime PREVENT_TRIVIAL_ZERO_COLLAPSE: u64 = 0xa409_3822_299f_31d0
+
+/// **One Fx step**: `word` folded into the state `hash`. One multiply and one
+/// rotate; every write folds into the same state, so the order of the parts
+/// of a compound key matters, which is what a hash of a tuple has to promise.
+@inline
+pub fn fx_add(hash: u64, word: u64) -> u64 sync {
+    return (hash.rotate_left(5) ^ word).wrapping_mul(SEED)
+}
+
+/// **The hash a state gives**: the multiply leaves the most entropy in the
+/// top bits, but a table picks the bucket from the bottom ones; the rotation
+/// brings the top down, as `rustc-hash` 2 does, so keys on a power-of-two
+/// stride (`i * 1024`, `i << 32`) do not crowd into a few buckets.
+@inline
+pub fn fx_finish(hash: u64) -> u64 sync {
+    return hash.rotate_left(26)
+}
+
+/// The full 64 x 64 -> 128 product, its halves xor-ed: the middle bits, which
+/// move most with a small change in either input, end up everywhere.
+@inline
+fn multiply_mix(x: u64, y: u64) -> u64 sync {
+    let (low, high) = x.widening_mul(y)
+    return low ^ high
+}
+
+/// **Any number of bytes as one word.** Up to 16 bytes, the key is read as
+/// its first and its last 8 (or 4) bytes, which overlap where the key is
+/// shorter than both: one branch on the length's class rather than one per
+/// piece of the tail. Longer keys are read 16 bytes a step, and the last 16
+/// overlap the step before. The length is xor-ed in at the end, so two
+/// lengths of one overlapping pattern do not collide.
+///
+/// **Out of line on purpose** (#695): a map's `entry` with this inlined into
+/// it is too big for LLVM to inline into a fold's loop, and whether it was
+/// inlined depended on how the codegen units were cut. Kept a call, the
+/// table's `entry` is inlined, for the cost of one call a key.
+@inline(never)
+pub fn hash_bytes(bytes: Bytes) -> u64 sync {
+    if bytes.len() <= 16 {
+        return hash_short(bytes)
+    }
+    return hash_long(bytes)
+}
+
+/// `hash_bytes` of up to 16 bytes, inline: the first and the last word.
+@inline(always)
+pub fn hash_short(bytes: Bytes) -> u64 sync {
+    let (_, first, last) = text_words(bytes)
+    return short_mix(bytes.len(), first, last)
+}
+
+/// **The classes of a text key's length** (#3346), which `text_words` tells
+/// apart: what it read, and so how a stored key is compared with it.
+/// Nothing: the empty key.
+pub comptime TEXT_EMPTY: i64 = 0
+/// One to three bytes: the first; the last and the middle.
+pub comptime TEXT_BYTES: i64 = 1
+/// Four to seven bytes: the first and the last four.
+pub comptime TEXT_HALVES: i64 = 4
+/// Eight to sixteen bytes: the first and the last eight.
+pub comptime TEXT_WORDS: i64 = 8
+/// More than sixteen bytes: nothing read; hashed by `hash_long`, compared in
+/// full by `same_long`.
+pub comptime TEXT_LONG: i64 = 17
+
+/// **A text key's length class and its two words**, the one branch on its
+/// length a map's lookup takes (#3346): `hash_short` mixes the words, and the
+/// map compares each stored key with the same words (`same_text`), so the
+/// lookup neither decides the class twice nor reads the key twice. The words
+/// overlap where the key is shorter than both; a key of one to three bytes
+/// gives its first byte, and its last and middle byte as one word, which
+/// cover all of it.
+@inline(always)
+pub fn text_words(bytes: Bytes) -> (i64, u64, u64) sync {
+    let len = bytes.len()
+    if len > 16 {
+        return (TEXT_LONG, 0, 0)
+    }
+    if len >= 8 {
+        return (TEXT_WORDS, bytes.u64_le(0), bytes.u64_le(len - 8))
+    }
+    if len >= 4 {
+        return (TEXT_HALVES, bytes.u32_le(0) as u64, bytes.u32_le(len - 4) as u64)
+    }
+    if len > 0 {
+        return (TEXT_BYTES, bytes[0] as u64, ((bytes[len - 1] as u64) << 8) | (bytes[len / 2] as u64))
+    }
+    return (TEXT_EMPTY, 0, 0)
+}
+
+/// **`hash_short` of a key of `len` bytes whose words `text_words` gave**:
+/// the map's hash of a short text or byte-run key under the fast hasher
+/// (`map.rs`), worked out from what the compare reads too (#3346). The map
+/// reads every such key it stores the same way, so this is the whole hash:
+/// no Fx round after it, and no `0xff` or length before it.
+@inline(always)
+pub fn short_mix(len: i64, first: u64, last: u64) -> u64 sync {
+    return multiply_mix(SEED1 ^ first, SEED2 ^ last) ^ (len as u64)
+}
+
+/// **Whether `stored` is the key of `len` bytes whose class and words
+/// `text_words` gave**, for a key of up to 16 bytes: its length, then the
+/// same words read from it. `class` is a constant at each call (the map has
+/// one search per class), so what is left is one compare of the length and
+/// two of words. The reads are proved by the query's length, not the stored
+/// key's, which is the same here: the query's is the same at every key a
+/// probe compares, so the check folds where the caller knows it (its class
+/// says so) and leaves the probe loop where it does not (#3754: `n < 8` cost
+/// `benches/brc/naive.nika` 3.4 M instructions, a compare a row).
+@inline(always)
+pub fn same_text(class: i64, stored: Bytes, len: i64, first: u64, last: u64) -> bool sync {
+    let n = stored.len()
+    if n != len {
+        return false
+    }
+    if class == TEXT_WORDS {
+        if len < 8 {
+            return false
+        }
+        return ((stored.u64_le(0) ^ first) | (stored.u64_le(n - 8) ^ last)) == 0
+    }
+    if class == TEXT_HALVES {
+        if len < 4 {
+            return false
+        }
+        return (((stored.u32_le(0) as u64) ^ first) | ((stored.u32_le(n - 4) as u64) ^ last)) == 0
+    }
+    if class == TEXT_BYTES {
+        if len < 1 {
+            return false
+        }
+        let tail = ((stored[n - 1] as u64) << 8) | (stored[n / 2] as u64)
+        return (((stored[0] as u64) ^ first) | (tail ^ last)) == 0
+    }
+    return n == 0
+}
+
+/// **Whether `stored` is `query`, a key of more than 16 bytes**: the lengths,
+/// then the words. The call checks the lengths itself: a stored key the
+/// probe compares against has the query's tag, and almost always is the
+/// query, so a length check before the call would only be paid twice.
+@inline(always)
+pub fn same_long(query: Bytes, stored: Bytes) -> bool sync {
+    return long_eq(query, stored)
+}
+
+/// Whether `b` is `a`: the lengths, then word by word, the last word
+/// overlapping the one before. A run of fewer than 8 bytes is never one of
+/// these keys; the check proves the reads.
+@inline(never)
+fn long_eq(a: Bytes, b: Bytes) -> bool sync {
+    let n = a.len()
+    if b.len() != n || n < 8 {
+        return false
+    }
+    let mut at = 0
+    while at + 8 < n {
+        if a.u64_le(at) != b.u64_le(at) {
+            return false
+        }
+        at += 8
+    }
+    return a.u64_le(n - 8) == b.u64_le(n - 8)
+}
+
+/// `hash_bytes` of more than 16 bytes.
+@inline(never)
+pub fn hash_long(bytes: Bytes) -> u64 sync {
+    return long_mix(bytes)
+}
+
+/// `hash_long`'s work, inline in it, so a long hash is one call, not two.
+@inline(always)
+fn long_mix(bytes: Bytes) -> u64 sync {
+    let len = bytes.len()
+    let mut s0 = SEED1
+    let mut s1 = SEED2
+    let mut off = 0
+    while off < len - 16 {
+        let x = bytes.u64_le(off)
+        let y = bytes.u64_le(off + 8)
+        // Two independent streams, s0 and s1, so the loop unrolls; the
+        // constant keeps a run of zeros from collapsing the state.
+        let t = multiply_mix(s0 ^ x, PREVENT_TRIVIAL_ZERO_COLLAPSE ^ y)
+        s0 = s1
+        s1 = t
+        off += 16
+    }
+    s0 ^= bytes.u64_le(len - 16)
+    s1 ^= bytes.u64_le(len - 8)
+    return multiply_mix(s0, s1) ^ (len as u64)
+}
+
+/// **Not a text or a byte run**: the class `key_words` gives a key the map
+/// does not read itself, which it hashes and compares by its own `Hash` and
+/// `==`.
+pub comptime TEXT_NONE: i64 = -1
+
+/// **Whether a map reads keys of type `K` itself** (ADR-type-kinds-v1 D11,
+/// #3546): text and byte runs, whose bytes it hashes and compares; a key of
+/// any other type is hashed and compared by its own `Hash` and `==`. A kind
+/// test, so a constant once the language below has folded it.
+@inline(always)
+pub fn reads_key[K]() -> bool sync {
+    return match K::kind {
+        Text => true,
+        Bytes => true,
+        else => false,
+    }
+}
+
+/// **Whether a vacant entry's insert of a key of type `K` is inlined**
+/// (`MapTable::insert_here`) rather than called (`MapTable::insert`): where
+/// the map does not read the key itself. A text key's lookup is large
+/// already, and the second probe inlined beside it made the loop around
+/// `entry(k).and_modify(..).or_insert(..)` spill its values
+/// (`benches/brc/naive.nika`, #3754); a word key's loop stays small, and
+/// there the call cost more than it kept out (#3905).
+@inline(always)
+pub fn insert_inlined[K]() -> bool sync {
+    return !reads_key[K]()
+}
+
+/// **A key's length class, its length and its two words** (`text_words`),
+/// where a map reads its type; `TEXT_NONE` for every other type. A lookup
+/// asks this once and serves the hash and every compare with it (#3346).
+@inline(always)
+pub fn key_words[K](key: ref K) -> (i64, i64, u64, u64) sync {
+    return match K::kind {
+        Text => {
+            let (class, first, last) = text_words(key.bytes)
+            (class, key.bytes.len(), first, last)
+        },
+        Bytes => {
+            let (class, first, last) = text_words(key)
+            (class, key.len(), first, last)
+        },
+        else => (TEXT_NONE, 0, 0, 0),
+    }
+}
+
+/// **A stored key's hash** (#3541): with the fast hasher (`fast`) and a key
+/// the map reads, `hash_bytes` of its bytes alone, which is what `short_mix`
+/// and `hash_long` give a lookup of it; `keyed`, the hasher's own, otherwise.
+@inline(always)
+pub fn key_hash[K](key: ref K, fast: bool, keyed: fn() -> u64 sync) -> u64 sync {
+    if !fast {
+        return keyed()
+    }
+    return match K::kind {
+        Text => hash_bytes(key.bytes),
+        Bytes => hash_bytes(key),
+        else => keyed(),
+    }
+}
+
+/// `hash_long` of a key of more than 16 bytes a map reads; 0 for any other.
+@inline(always)
+pub fn key_hash_long[K](key: ref K) -> u64 sync {
+    return match K::kind {
+        Text => hash_long(key.bytes),
+        Bytes => hash_long(key),
+        else => 0,
+    }
+}
+
+/// **Whether `stored` is the key of up to 16 bytes whose class, length and
+/// words `key_words` gave** (`same_text`): never for a type a map does not
+/// read.
+@inline(always)
+pub fn same_key[K](stored: ref K, class: i64, len: i64, first: u64, last: u64) -> bool sync {
+    return match K::kind {
+        Text => same_text(class, stored.bytes, len, first, last),
+        Bytes => same_text(class, stored, len, first, last),
+        else => false,
+    }
+}
+
+/// **Whether `stored` is `query`, a key of more than 16 bytes** (`same_long`):
+/// never for a type a map does not read.
+@inline(always)
+pub fn same_long_key[K](query: ref K, stored: ref K) -> bool sync {
+    return match K::kind {
+        Text => same_long(query.bytes, stored.bytes),
+        Bytes => same_long(query, stored),
+        else => false,
+    }
+}
+
+/// What the fast hasher gives a run of bytes written alone: one step from a
+/// zero state, then the finish.
+fn hash_of(bytes: Bytes) -> u64 sync {
+    return fx_finish(fx_add(0, hash_bytes(bytes)))
+}
+
+/// The bytes `at(i)` gives for `i` from 0 up to `len`.
+fn key_of(len: i64, step: i64, plus: i64) -> Bytes sync {
+    let mut v: Vec[u8] = []
+    for i in 0..<len {
+        v.push(((i * step) % 251 + plus) as u8)
+    }
+    return Bytes(v)
+}
+
+/// A hash is only useful if the same key hashes the same way every time, in
+/// the same process and the next one: that is what "fixed seed" means, and
+/// the whole difference from the map `std` gives by default.
+/// `key_of(len, 1, 1)` with the byte at `at` changed.
+fn key_changed(len: i64, at: i64) -> Bytes sync {
+    let mut v: Vec[u8] = []
+    for i in 0..<len {
+        let b = (i % 251 + 1) as u8
+        v.push(if i == at { b ^ 0x40 } else { b })
+    }
+    return Bytes(v)
+}
+
+/// **The map's one branch on a text key's length** (#3346) gives what the two
+/// it replaced gave: the hash `hash_bytes` gives, and a compare that holds for
+/// the key itself and fails for a key one byte different, at every position,
+/// and for a key one byte longer or shorter, in every length class.
+test "a text key's words give its hash and its compare" {
+    for len in 0..<40 {
+        let key = key_of(len, 1, 1)
+        let (class, first, last) = text_words(key)
+        let longer = key_of(len + 1, 1, 1)
+        if len > 16 {
+            assert(class == TEXT_LONG)
+            assert(hash_bytes(key) == hash_long(key))
+            assert(same_long(key, key_of(len, 1, 1)))
+            assert(!same_long(key, longer))
+            assert(!same_long(longer, key))
+            for at in 0..<len {
+                assert(!same_long(key, key_changed(len, at)))
+            }
+        } else {
+            assert(short_mix(len, first, last) == hash_bytes(key))
+            assert(same_text(class, key_of(len, 1, 1), len, first, last))
+            assert(!same_text(class, longer, len, first, last))
+            for shorter in 0..<len {
+                assert(!same_text(class, key_of(shorter, 1, 1), len, first, last))
+            }
+            for at in 0..<len {
+                assert(!same_text(class, key_changed(len, at), len, first, last))
+            }
+        }
+    }
+    assert(text_words(key_of(0, 1, 1)).0 == TEXT_EMPTY)
+    assert(text_words(key_of(3, 1, 1)).0 == TEXT_BYTES)
+    assert(text_words(key_of(4, 1, 1)).0 == TEXT_HALVES)
+    assert(text_words(key_of(7, 1, 1)).0 == TEXT_HALVES)
+    assert(text_words(key_of(8, 1, 1)).0 == TEXT_WORDS)
+    assert(text_words(key_of(16, 1, 1)).0 == TEXT_WORDS)
+}
+
+test "the same key hashes the same way" {
+    let a = hash_of("Hamburg".bytes)
+    let b = hash_of("Hamburg".bytes)
+    let c = hash_of("Bulawayo".bytes)
+    assert(a == b)
+    assert(a != c)
+}
+
+/// Order matters inside a key: `ab` is not `ba`, and a compound key's parts
+/// do not commute.
+test "the order of the bytes matters" {
+    let ab = hash_of("ab".bytes)
+    let ba = hash_of("ba".bytes)
+    assert(ab != ba)
+    let first = fx_finish(fx_add(fx_add(0, 1), 2))
+    let second = fx_finish(fx_add(fx_add(0, 2), 1))
+    assert(first != second)
+}
+
+/// Every length is reached: a key one byte longer hashes differently, across
+/// the short reads (1-3, 4-7, 8-16 bytes) and the 16-byte steps. The empty
+/// key and the single zero byte differ too, since the length is mixed in. Not
+/// injectivity: a 64-bit hash that is not cryptographic does not promise
+/// that, and a map compares keys in full (ADR-010 D5).
+test "every length is covered" {
+    let mut seen: collections::HashSet[u64] = collections::HashSet()
+    for len in 0..<80 {
+        let h = hash_of(key_of(len, 1, 1))
+        assert(!seen.contains(h))
+        seen.insert(h)
+    }
+    let empty = hash_of(key_of(0, 0, 0))
+    let zero = hash_of(key_of(1, 0, 0))
+    assert(empty != zero)
+}
+
+/// The overlapping reads see one pattern at two lengths, and still tell them
+/// apart: a run of one byte, every length up to 40.
+test "a repeated byte at every length differs" {
+    let mut seen: collections::HashSet[u64] = collections::HashSet()
+    for len in 0..<40 {
+        let h = hash_of(key_of(len, 0, 97))
+        assert(!seen.contains(h))
+        seen.insert(h)
+    }
+}
+
+/// The copy answers as `rustc-hash` 2.1.1 does: these words are what its
+/// byte hash gave the key `i * 37 % 256` at each length, read back out of its
+/// hasher through the inverse of the multiplier when the copy was Rust.
+test "hash_bytes is the one copied" {
+    let lengths = [0, 1, 3, 4, 7, 8, 15, 16, 17, 32, 79]
+    let words: Vec[u64] = [
+        0xbc13_060e_2d1a_ac79, 0xbc13_060e_2d1a_ac78, 0x7907_257e_7982_d7b3,
+        0xdd42_8ff6_73d7_3be6, 0x31fd_7a2f_9c27_9090, 0x6fbd_92db_d304_a19d,
+        0x0fba_6b57_719a_2fdb, 0x0ea1_43f4_f7e7_b76e, 0x05e6_5923_b738_829e,
+        0xa5f6_abb6_dff7_158b, 0xa5dc_8ee4_1925_c59a,
+    ]
+    for k in 0..<lengths.len() {
+        let mut v: Vec[u8] = []
+        for i in 0..<lengths[k] {
+            v.push((i * 37 % 256) as u8)
+        }
+        let got = hash_bytes(Bytes(v))
+        assert(got == words[k])
+    }
+}
+
+/// Integer keys on a power-of-two stride spread over the buckets a
+/// 4096-bucket table picks from the low 12 bits: 2941 of them for `i * 1024`
+/// and 1985 for `i << 32` (random keys reach about 2589), where without the
+/// rotation in `fx_finish` they share 4 and 1. Keyed again, they hash the
+/// same way.
+test "strided integers spread over the low bits" {
+    let mut times: collections::HashSet[u64] = collections::HashSet()
+    let mut shifted: collections::HashSet[u64] = collections::HashSet()
+    for i in 0..<4096 {
+        let n = i as u64
+        let a = fx_finish(fx_add(0, n * 1024))
+        let b = fx_finish(fx_add(0, n << 32))
+        assert(a == fx_finish(fx_add(0, n * 1024)))
+        assert(b == fx_finish(fx_add(0, n << 32)))
+        times.insert(a & 0xfff)
+        shifted.insert(b & 0xfff)
+    }
+    assert(times.len() >= 4096 / 4)
+    assert(shifted.len() >= 4096 / 4)
+}
+
+/// The keys of a real aggregation, spread over a table of the size one would
+/// have: no bucket of 1024 may hold a tenth of 413 station names.
+test "it spreads the keys of an aggregation" {
+    let mut counts: Vec[i64] = []
+    for _ in 0..<1024 {
+        counts.push(0)
+    }
+    for i in 0..<413 {
+        let key = if i < 10 {
+            f"Station00{i}"
+        } else if i < 100 {
+            f"Station0{i}"
+        } else {
+            f"Station{i}"
+        }
+        let at = (hash_of(key.bytes) % 1024) as i64
+        counts[at] += 1
+    }
+    let mut worst = 0
+    for c in counts {
+        if c > worst {
+            worst = c
+        }
+    }
+    assert(worst < 413 / 10)
+}
+
+// --- SHA-256 (#2957) ---
+
+/// **The SHA-256 digest of `data`** (FIPS 180-4), its 32 bytes: the padding,
+/// then the compression of each 64-byte block, in hardware where the build's
+/// CPU level has the SHA extensions (`hash::sha256_block_hardware`, a platform
+/// primitive, ADR-platform-layer-v1) and in the 64 rounds below elsewhere.
+pub fn sha256(data: ref Vec[u8]) -> Vec[u8] {
+    // Which rounds every block takes, asked once: the SHA instructions where
+    // the CPU level this program is built for has them (ADR-371 D2, D6). `std`
+    // is lowered once for every level, so the question is asked of the build
+    // (`cfg`), not in a `comptime`, and the compiler of the program folds it.
+    let hardware = target::has(target::Instruction::Sha256)
+    let mut h: Vec[u32] = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]
+    let n = data.len()
+    let full = n / 64
+    for b in 0..<full {
+        sha256_compress(h, data, b * 64, hardware)
+    }
+    // The padding: a 1 bit, zeros, the length in bits as a big-endian u64.
+    let mut tail: Vec[u8] = []
+    for i in full * 64..<n {
+        tail.push(data[i])
+    }
+    tail.push(0x80)
+    while tail.len() % 64 != 56 {
+        tail.push(0)
+    }
+    let bits = (n as u64).wrapping_mul(8)
+    for i in 0..<8 {
+        tail.push(((bits >> (56 - 8 * (i as u64))) & 255) as u8)
+    }
+    let mut off = 0
+    while off + 64 <= tail.len() {
+        sha256_compress(h, tail, off, hardware)
+        off += 64
+    }
+    let mut out: Vec[u8] = []
+    for x in h {
+        out.push(((x >> 24) & 255) as u8)
+        out.push(((x >> 16) & 255) as u8)
+        out.push(((x >> 8) & 255) as u8)
+        out.push((x & 255) as u8)
+    }
+    return out
+}
+
+// The big-endian word at `p`.
+fn sha256_be32(data: ref Vec[u8], p: i64) -> u32 {
+    assert(p >= 0 && p + 4 <= data.len())
+    return ((data[p] as u32) << 24) | ((data[p + 1] as u32) << 16) | ((data[p + 2] as u32) << 8) | (data[p + 3] as u32)
+}
+
+// SHA-256's compression function over the 64 bytes at `off` (FIPS 180-4 6.2.2),
+// written out round by round: the schedule's sixteen words live in sixteen
+// names, each word computed in the round that first reads it, and the eight
+// working words change roles from round to round instead of being copied.
+fn sha256_compress(mut h: Vec[u32], data: ref Vec[u8], off: i64, hardware: bool) {
+    if h.len() != 8 || off < 0 || off + 64 > data.len() {
+        return
+    }
+    if hardware {
+        hash::sha256_block_hardware(h, data, off)
+        return
+    }
+    let mut m0 = sha256_be32(data, off + 0)
+    let mut m1 = sha256_be32(data, off + 4)
+    let mut m2 = sha256_be32(data, off + 8)
+    let mut m3 = sha256_be32(data, off + 12)
+    let mut m4 = sha256_be32(data, off + 16)
+    let mut m5 = sha256_be32(data, off + 20)
+    let mut m6 = sha256_be32(data, off + 24)
+    let mut m7 = sha256_be32(data, off + 28)
+    let mut m8 = sha256_be32(data, off + 32)
+    let mut m9 = sha256_be32(data, off + 36)
+    let mut m10 = sha256_be32(data, off + 40)
+    let mut m11 = sha256_be32(data, off + 44)
+    let mut m12 = sha256_be32(data, off + 48)
+    let mut m13 = sha256_be32(data, off + 52)
+    let mut m14 = sha256_be32(data, off + 56)
+    let mut m15 = sha256_be32(data, off + 60)
+    let mut a = h[0]
+    let mut b = h[1]
+    let mut c = h[2]
+    let mut d = h[3]
+    let mut e = h[4]
+    let mut f = h[5]
+    let mut g = h[6]
+    let mut hh = h[7]
+    let t0 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x428a2f98).wrapping_add(m0)
+    d = d.wrapping_add(t0)
+    hh = t0.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    let t1 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x71374491).wrapping_add(m1)
+    c = c.wrapping_add(t1)
+    g = t1.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    let t2 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xb5c0fbcf).wrapping_add(m2)
+    b = b.wrapping_add(t2)
+    f = t2.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    let t3 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xe9b5dba5).wrapping_add(m3)
+    a = a.wrapping_add(t3)
+    e = t3.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    let t4 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x3956c25b).wrapping_add(m4)
+    hh = hh.wrapping_add(t4)
+    d = t4.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    let t5 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x59f111f1).wrapping_add(m5)
+    g = g.wrapping_add(t5)
+    c = t5.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    let t6 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x923f82a4).wrapping_add(m6)
+    f = f.wrapping_add(t6)
+    b = t6.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    let t7 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xab1c5ed5).wrapping_add(m7)
+    e = e.wrapping_add(t7)
+    a = t7.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    let t8 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xd807aa98).wrapping_add(m8)
+    d = d.wrapping_add(t8)
+    hh = t8.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    let t9 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x12835b01).wrapping_add(m9)
+    c = c.wrapping_add(t9)
+    g = t9.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    let t10 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x243185be).wrapping_add(m10)
+    b = b.wrapping_add(t10)
+    f = t10.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    let t11 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x550c7dc3).wrapping_add(m11)
+    a = a.wrapping_add(t11)
+    e = t11.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    let t12 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x72be5d74).wrapping_add(m12)
+    hh = hh.wrapping_add(t12)
+    d = t12.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    let t13 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x80deb1fe).wrapping_add(m13)
+    g = g.wrapping_add(t13)
+    c = t13.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    let t14 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x9bdc06a7).wrapping_add(m14)
+    f = f.wrapping_add(t14)
+    b = t14.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    let t15 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xc19bf174).wrapping_add(m15)
+    e = e.wrapping_add(t15)
+    a = t15.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t16 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xe49b69c1).wrapping_add(m0)
+    d = d.wrapping_add(t16)
+    hh = t16.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t17 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xefbe4786).wrapping_add(m1)
+    c = c.wrapping_add(t17)
+    g = t17.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t18 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x0fc19dc6).wrapping_add(m2)
+    b = b.wrapping_add(t18)
+    f = t18.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t19 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x240ca1cc).wrapping_add(m3)
+    a = a.wrapping_add(t19)
+    e = t19.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t20 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x2de92c6f).wrapping_add(m4)
+    hh = hh.wrapping_add(t20)
+    d = t20.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t21 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x4a7484aa).wrapping_add(m5)
+    g = g.wrapping_add(t21)
+    c = t21.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t22 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x5cb0a9dc).wrapping_add(m6)
+    f = f.wrapping_add(t22)
+    b = t22.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t23 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x76f988da).wrapping_add(m7)
+    e = e.wrapping_add(t23)
+    a = t23.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t24 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x983e5152).wrapping_add(m8)
+    d = d.wrapping_add(t24)
+    hh = t24.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t25 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xa831c66d).wrapping_add(m9)
+    c = c.wrapping_add(t25)
+    g = t25.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t26 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xb00327c8).wrapping_add(m10)
+    b = b.wrapping_add(t26)
+    f = t26.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t27 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xbf597fc7).wrapping_add(m11)
+    a = a.wrapping_add(t27)
+    e = t27.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t28 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0xc6e00bf3).wrapping_add(m12)
+    hh = hh.wrapping_add(t28)
+    d = t28.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t29 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xd5a79147).wrapping_add(m13)
+    g = g.wrapping_add(t29)
+    c = t29.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t30 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x06ca6351).wrapping_add(m14)
+    f = f.wrapping_add(t30)
+    b = t30.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t31 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x14292967).wrapping_add(m15)
+    e = e.wrapping_add(t31)
+    a = t31.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t32 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x27b70a85).wrapping_add(m0)
+    d = d.wrapping_add(t32)
+    hh = t32.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t33 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x2e1b2138).wrapping_add(m1)
+    c = c.wrapping_add(t33)
+    g = t33.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t34 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x4d2c6dfc).wrapping_add(m2)
+    b = b.wrapping_add(t34)
+    f = t34.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t35 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x53380d13).wrapping_add(m3)
+    a = a.wrapping_add(t35)
+    e = t35.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t36 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x650a7354).wrapping_add(m4)
+    hh = hh.wrapping_add(t36)
+    d = t36.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t37 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x766a0abb).wrapping_add(m5)
+    g = g.wrapping_add(t37)
+    c = t37.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t38 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x81c2c92e).wrapping_add(m6)
+    f = f.wrapping_add(t38)
+    b = t38.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t39 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x92722c85).wrapping_add(m7)
+    e = e.wrapping_add(t39)
+    a = t39.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t40 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0xa2bfe8a1).wrapping_add(m8)
+    d = d.wrapping_add(t40)
+    hh = t40.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t41 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0xa81a664b).wrapping_add(m9)
+    c = c.wrapping_add(t41)
+    g = t41.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t42 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0xc24b8b70).wrapping_add(m10)
+    b = b.wrapping_add(t42)
+    f = t42.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t43 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0xc76c51a3).wrapping_add(m11)
+    a = a.wrapping_add(t43)
+    e = t43.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t44 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0xd192e819).wrapping_add(m12)
+    hh = hh.wrapping_add(t44)
+    d = t44.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t45 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xd6990624).wrapping_add(m13)
+    g = g.wrapping_add(t45)
+    c = t45.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t46 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0xf40e3585).wrapping_add(m14)
+    f = f.wrapping_add(t46)
+    b = t46.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t47 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x106aa070).wrapping_add(m15)
+    e = e.wrapping_add(t47)
+    a = t47.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m0 = m0.wrapping_add(m1.rotate_right(7) ^ m1.rotate_right(18) ^ (m1 >> 3)).wrapping_add(m9).wrapping_add(m14.rotate_right(17) ^ m14.rotate_right(19) ^ (m14 >> 10))
+    let t48 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x19a4c116).wrapping_add(m0)
+    d = d.wrapping_add(t48)
+    hh = t48.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m1 = m1.wrapping_add(m2.rotate_right(7) ^ m2.rotate_right(18) ^ (m2 >> 3)).wrapping_add(m10).wrapping_add(m15.rotate_right(17) ^ m15.rotate_right(19) ^ (m15 >> 10))
+    let t49 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x1e376c08).wrapping_add(m1)
+    c = c.wrapping_add(t49)
+    g = t49.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m2 = m2.wrapping_add(m3.rotate_right(7) ^ m3.rotate_right(18) ^ (m3 >> 3)).wrapping_add(m11).wrapping_add(m0.rotate_right(17) ^ m0.rotate_right(19) ^ (m0 >> 10))
+    let t50 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x2748774c).wrapping_add(m2)
+    b = b.wrapping_add(t50)
+    f = t50.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m3 = m3.wrapping_add(m4.rotate_right(7) ^ m4.rotate_right(18) ^ (m4 >> 3)).wrapping_add(m12).wrapping_add(m1.rotate_right(17) ^ m1.rotate_right(19) ^ (m1 >> 10))
+    let t51 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x34b0bcb5).wrapping_add(m3)
+    a = a.wrapping_add(t51)
+    e = t51.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m4 = m4.wrapping_add(m5.rotate_right(7) ^ m5.rotate_right(18) ^ (m5 >> 3)).wrapping_add(m13).wrapping_add(m2.rotate_right(17) ^ m2.rotate_right(19) ^ (m2 >> 10))
+    let t52 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x391c0cb3).wrapping_add(m4)
+    hh = hh.wrapping_add(t52)
+    d = t52.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m5 = m5.wrapping_add(m6.rotate_right(7) ^ m6.rotate_right(18) ^ (m6 >> 3)).wrapping_add(m14).wrapping_add(m3.rotate_right(17) ^ m3.rotate_right(19) ^ (m3 >> 10))
+    let t53 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0x4ed8aa4a).wrapping_add(m5)
+    g = g.wrapping_add(t53)
+    c = t53.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m6 = m6.wrapping_add(m7.rotate_right(7) ^ m7.rotate_right(18) ^ (m7 >> 3)).wrapping_add(m15).wrapping_add(m4.rotate_right(17) ^ m4.rotate_right(19) ^ (m4 >> 10))
+    let t54 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0x5b9cca4f).wrapping_add(m6)
+    f = f.wrapping_add(t54)
+    b = t54.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m7 = m7.wrapping_add(m8.rotate_right(7) ^ m8.rotate_right(18) ^ (m8 >> 3)).wrapping_add(m0).wrapping_add(m5.rotate_right(17) ^ m5.rotate_right(19) ^ (m5 >> 10))
+    let t55 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0x682e6ff3).wrapping_add(m7)
+    e = e.wrapping_add(t55)
+    a = t55.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    m8 = m8.wrapping_add(m9.rotate_right(7) ^ m9.rotate_right(18) ^ (m9 >> 3)).wrapping_add(m1).wrapping_add(m6.rotate_right(17) ^ m6.rotate_right(19) ^ (m6 >> 10))
+    let t56 = hh.wrapping_add(e.rotate_right(6) ^ e.rotate_right(11) ^ e.rotate_right(25)).wrapping_add((e & f) ^ (!e & g)).wrapping_add(0x748f82ee).wrapping_add(m8)
+    d = d.wrapping_add(t56)
+    hh = t56.wrapping_add(a.rotate_right(2) ^ a.rotate_right(13) ^ a.rotate_right(22)).wrapping_add((a & b) ^ (a & c) ^ (b & c))
+    m9 = m9.wrapping_add(m10.rotate_right(7) ^ m10.rotate_right(18) ^ (m10 >> 3)).wrapping_add(m2).wrapping_add(m7.rotate_right(17) ^ m7.rotate_right(19) ^ (m7 >> 10))
+    let t57 = g.wrapping_add(d.rotate_right(6) ^ d.rotate_right(11) ^ d.rotate_right(25)).wrapping_add((d & e) ^ (!d & f)).wrapping_add(0x78a5636f).wrapping_add(m9)
+    c = c.wrapping_add(t57)
+    g = t57.wrapping_add(hh.rotate_right(2) ^ hh.rotate_right(13) ^ hh.rotate_right(22)).wrapping_add((hh & a) ^ (hh & b) ^ (a & b))
+    m10 = m10.wrapping_add(m11.rotate_right(7) ^ m11.rotate_right(18) ^ (m11 >> 3)).wrapping_add(m3).wrapping_add(m8.rotate_right(17) ^ m8.rotate_right(19) ^ (m8 >> 10))
+    let t58 = f.wrapping_add(c.rotate_right(6) ^ c.rotate_right(11) ^ c.rotate_right(25)).wrapping_add((c & d) ^ (!c & e)).wrapping_add(0x84c87814).wrapping_add(m10)
+    b = b.wrapping_add(t58)
+    f = t58.wrapping_add(g.rotate_right(2) ^ g.rotate_right(13) ^ g.rotate_right(22)).wrapping_add((g & hh) ^ (g & a) ^ (hh & a))
+    m11 = m11.wrapping_add(m12.rotate_right(7) ^ m12.rotate_right(18) ^ (m12 >> 3)).wrapping_add(m4).wrapping_add(m9.rotate_right(17) ^ m9.rotate_right(19) ^ (m9 >> 10))
+    let t59 = e.wrapping_add(b.rotate_right(6) ^ b.rotate_right(11) ^ b.rotate_right(25)).wrapping_add((b & c) ^ (!b & d)).wrapping_add(0x8cc70208).wrapping_add(m11)
+    a = a.wrapping_add(t59)
+    e = t59.wrapping_add(f.rotate_right(2) ^ f.rotate_right(13) ^ f.rotate_right(22)).wrapping_add((f & g) ^ (f & hh) ^ (g & hh))
+    m12 = m12.wrapping_add(m13.rotate_right(7) ^ m13.rotate_right(18) ^ (m13 >> 3)).wrapping_add(m5).wrapping_add(m10.rotate_right(17) ^ m10.rotate_right(19) ^ (m10 >> 10))
+    let t60 = d.wrapping_add(a.rotate_right(6) ^ a.rotate_right(11) ^ a.rotate_right(25)).wrapping_add((a & b) ^ (!a & c)).wrapping_add(0x90befffa).wrapping_add(m12)
+    hh = hh.wrapping_add(t60)
+    d = t60.wrapping_add(e.rotate_right(2) ^ e.rotate_right(13) ^ e.rotate_right(22)).wrapping_add((e & f) ^ (e & g) ^ (f & g))
+    m13 = m13.wrapping_add(m14.rotate_right(7) ^ m14.rotate_right(18) ^ (m14 >> 3)).wrapping_add(m6).wrapping_add(m11.rotate_right(17) ^ m11.rotate_right(19) ^ (m11 >> 10))
+    let t61 = c.wrapping_add(hh.rotate_right(6) ^ hh.rotate_right(11) ^ hh.rotate_right(25)).wrapping_add((hh & a) ^ (!hh & b)).wrapping_add(0xa4506ceb).wrapping_add(m13)
+    g = g.wrapping_add(t61)
+    c = t61.wrapping_add(d.rotate_right(2) ^ d.rotate_right(13) ^ d.rotate_right(22)).wrapping_add((d & e) ^ (d & f) ^ (e & f))
+    m14 = m14.wrapping_add(m15.rotate_right(7) ^ m15.rotate_right(18) ^ (m15 >> 3)).wrapping_add(m7).wrapping_add(m12.rotate_right(17) ^ m12.rotate_right(19) ^ (m12 >> 10))
+    let t62 = b.wrapping_add(g.rotate_right(6) ^ g.rotate_right(11) ^ g.rotate_right(25)).wrapping_add((g & hh) ^ (!g & a)).wrapping_add(0xbef9a3f7).wrapping_add(m14)
+    f = f.wrapping_add(t62)
+    b = t62.wrapping_add(c.rotate_right(2) ^ c.rotate_right(13) ^ c.rotate_right(22)).wrapping_add((c & d) ^ (c & e) ^ (d & e))
+    m15 = m15.wrapping_add(m0.rotate_right(7) ^ m0.rotate_right(18) ^ (m0 >> 3)).wrapping_add(m8).wrapping_add(m13.rotate_right(17) ^ m13.rotate_right(19) ^ (m13 >> 10))
+    let t63 = a.wrapping_add(f.rotate_right(6) ^ f.rotate_right(11) ^ f.rotate_right(25)).wrapping_add((f & g) ^ (!f & hh)).wrapping_add(0xc67178f2).wrapping_add(m15)
+    e = e.wrapping_add(t63)
+    a = t63.wrapping_add(b.rotate_right(2) ^ b.rotate_right(13) ^ b.rotate_right(22)).wrapping_add((b & c) ^ (b & d) ^ (c & d))
+    h[0] = h[0].wrapping_add(a)
+    h[1] = h[1].wrapping_add(b)
+    h[2] = h[2].wrapping_add(c)
+    h[3] = h[3].wrapping_add(d)
+    h[4] = h[4].wrapping_add(e)
+    h[5] = h[5].wrapping_add(f)
+    h[6] = h[6].wrapping_add(g)
+    h[7] = h[7].wrapping_add(hh)
+}

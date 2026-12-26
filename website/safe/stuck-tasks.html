@@ -1,0 +1,69 @@
+---
+layout: home
+title: Tasks that get stuck
+description: >-
+  Tasks wait for each other forever, or one holds up everyone.
+---
+<!--
+  Level 3: the topic in full. It links on to the specification, the decisions and
+  the issues. Every program and message here was run with a built compiler or is
+  taken from a file in the repository.
+-->
+
+<section class="home-section" id="check">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/safe/#stuck" | relative_url }}">Safe, secure, reliable</a></p>
+    <h1 class="home-heading">Tasks that get stuck</h1>
+    <div class="limit-class">
+        <dl class="limit-steps">
+          <dt>The problem</dt>
+          <dd><strong><strong>Sometimes tasks wait for each other forever.</strong></strong></dd>
+          <dt>An example</dt>
+          <dd>Two account transfers each hold a lock the other needs. Neither can continue.</dd>
+          <dt>What Nikaia checks</dt>
+          <dd>A task that pauses while it holds a lock is rejected, since everyone who needs that value would wait too. So is a lock taken while another is held, written in the block, reached through a chain of calls, or in a task the block waits for. For several locks at once, <code>update_all</code> takes them in one fixed order, so two transfers cannot hold one each and wait for the other.</dd>
+          <dt>The limit</dt>
+          <dd>Where a call's code is not known, such as a function handed in as a parameter, the compiler cannot tell whether it takes a lock and does not refuse it; the check while the program runs covers that case. And not every possible deadlock can be ruled out in every situation; where the analysis cannot decide, it does not claim the problem is solved.</dd>
+        </dl>
+
+        <details class="limit-details home-code markdown-body" open>
+          <summary>Show the program and what Nikaia says</summary>
+<pre><code class="language-nika">use std::time
+
+struct Account {
+    balance: int,
+}
+
+fn main() throws {
+    let a = SharedMut(Account { balance: 100 })
+    a.update fn(mut acc) {
+        acc.balance -= 30
+        time::sleep(5.millis())
+    }
+}
+</code></pre>
+<pre class="diagnostic"><code><span class="d-gutter">$</span> <b>nikaia check main.nika</b>
+<span class="d-error">error[NK2202]</span><b>: `time::sleep` can pause, but you're holding a lock here.</b>
+<span class="d-gutter">   --&gt;</span> main.nika:11:9
+<span class="d-gutter">    |</span>
+<span class="d-gutter"> 11 |</span>         time::sleep(5.millis())
+<span class="d-gutter">    |</span>         <span class="d-error">^^^^^^^^^^^^^^^^^^^^^^^</span>
+<span class="d-gutter">    |</span>
+<span class="d-gutter">    =</span> <span class="d-note">note:</span> While the lock is held, every other task that needs the value waits, so a pause here makes all of them wait too.
+<span class="d-gutter">    =</span> <span class="d-help">help:</span> Call `time::sleep` before taking the lock and pass its value in, or after it with what the block returned.</code></pre>
+<p>Moving money between two accounts takes both locks at once, always in the same order:</p>
+<pre><code class="language-nika">update_all(a, b) fn(mut from, mut to) {
+    from.balance -= 30
+    to.balance += 30
+}
+</code></pre>
+        </details>
+      </div>
+    <div class="safe-reading">
+      <h2>Go deeper</h2>
+      <ul><li><a href="{{ "/docs/specification/adr/adr-281.html" | relative_url }}">ADR-281: locks without deadlocks</a></li><li><a href="{{ "/docs/specification/20-nikaia-advance.html" | relative_url }}">Specification, Part II 12.3: atomic composition</a></li><li><a href="https://github.com/Nikaia-Foundation/Nikaia/issues/677">Issue #677: a lock inside a lock is refused</a></li></ul>
+    </div>
+    <p class="safe-others">More under Safe, secure, reliable: <a href="{{ "/safe/conflicting-actions.html" | relative_url }}">Two tasks changing the same value</a><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a><a href="{{ "/safe/unhandled-errors.html" | relative_url }}">Errors that go unhandled</a><a href="{{ "/safe/broken-promises.html" | relative_url }}">Calls that break a function's contract</a><a href="{{ "/safe/outside-data.html" | relative_url }}">Data from outside</a><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></p>
+  </div>
+</section>
+

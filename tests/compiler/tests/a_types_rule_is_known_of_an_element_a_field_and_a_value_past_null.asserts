@@ -1,0 +1,35 @@
+asserts in tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika: 31 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 31 (proved 31, preconditions proved at every call 0); derived from the callers 2; type rules 1 (written 1, found 0, not found 0)
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:17  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:18  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:23  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:24  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:31  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:31  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:38  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:38  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:40  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:40  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:54  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:54  assert(s.lo <= s.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:56  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:56  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:58  assert(t.lo <= t.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:58  assert(t.lo <= t.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:63  assert(o.lo <= o.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:63  assert(o.lo <= o.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:66  assert(p.lo <= p.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:66  assert(p.lo <= p.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:70  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:71  assert(h.span.lo <= h.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:87  assert(l.span.lo <= l.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:87  assert(l.span.lo <= l.span.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:96  assert(o.lo <= o.hi)  proved
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika  derived  indexed: 0 <= i, proved at the calls on lines 108
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika  derived  indexed_field: 0 <= i, i <= hs.len(), i < hs.len(), proved at the calls on lines 109
+  tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika  written  the rule of `Span2`: checked at 6 points
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:45  where a value of it is built  proved
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:49  where a value of it is built  proved
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:96  where a value of it is built  proved
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:104  where a value of it is built  proved
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:106  where a value of it is built  proved
+    tests/a_types_rule_is_known_of_an_element_a_field_and_a_value_past_null.nika:108  where a value of it is built  proved

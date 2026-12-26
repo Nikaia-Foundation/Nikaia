@@ -1,0 +1,67 @@
+// ADR-static-link-v1 D2, D3 (#4581): a C library without its static archive
+// links the whole program dynamically, and the build warns (`NK1266`) with the
+// package, the library and the archive; so does one whose static list
+// `pkg-config` cannot give. `[build] link = "dynamic"` says the same link is
+// meant, and nothing is warned about. Once the archive is there the program is
+// static, and an archive replaced later is linked again. The library is made
+// here, so no machine has its archive.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn sh(dir: String, line: String) throws {
+	let ran = process::command("sh", ["-c", line]).dir(dir).run()
+	if !ran.ok {
+		println(ran.stderr)
+	}
+}
+
+fn built(dir: String, what: String) throws {
+	let build = process::command(toolchain(), ["build"]).dir(dir).envs([("PKG_CONFIG_PATH", f"{dir}/c"), ("LD_LIBRARY_PATH", f"{dir}/c")]).run()
+	println(f"{what}: built {build.ok}")
+	for line in build.stderr.lines() {
+		if line.contains("NK1266") || line.contains("= help") || !build.ok {
+			println(line)
+		}
+	}
+	let ran = process::command(f"{dir}/target/nikaia/bin/app", []).dir(dir).envs([("LD_LIBRARY_PATH", f"{dir}/c")]).run()
+	print(ran.stdout)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	fs::create_dir("src", tmp)
+	fs::create_dir("c", tmp)
+	fs::write("c/a.c", tmp, "int nikaia_answer(void) { return ANSWER; }\n")
+	let pc = f"Name: nikaia_answer\nDescription: a test\nVersion: 1\nLibs: -L{dir}/c -lnikaia_answer\n"
+	fs::write("c/nikaia_answer.pc", tmp, pc.clone())
+	sh(dir, "cc -shared -fPIC -DANSWER=1 c/a.c -o c/libnikaia_answer.so")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"use std::fs\n\nextern(library: \"nikaia_answer\") {\n\tfn nikaia_answer() -> i32\n}\n\nfn main() throws {\n\tlet maps = fs::read_to_string(\"/proc/self/maps\", fs::Root::Anywhere)\n\tlet answer = unsafe { nikaia_answer() }\n\tlet c = maps.contains(\"libc.so\")\n\tprintln(f\"answer {answer}, maps libc.so: {c}\")\n}\n",
+	)
+	let manifest = "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[library.nikaia_answer]\npkg-config = \"nikaia_answer\"\n"
+	fs::write("nikaia.toml", tmp, manifest)
+	built(dir, "no archive")
+	fs::write("nikaia.toml", tmp, manifest + "\n[build]\nlink = \"dynamic\"\n")
+	built(dir, "link = dynamic")
+	fs::write("nikaia.toml", tmp, manifest)
+	fs::write("c/nikaia_answer.pc", tmp, f"{pc}Libs.private: -Wl,--as-needed\n")
+	built(dir, "a static list outside the flags taken")
+	fs::write("c/nikaia_answer.pc", tmp, pc)
+	for answer in [2, 3] {
+		sh(
+			dir,
+			f"rm -f c/libnikaia_answer.a; cc -c -fPIC -DANSWER={answer} c/a.c -o c/a.o && ar rcs c/libnikaia_answer.a c/a.o",
+		)
+		built(dir, f"archive {answer}")
+	}
+}

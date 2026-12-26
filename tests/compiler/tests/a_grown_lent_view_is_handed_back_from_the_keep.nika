@@ -1,0 +1,19 @@
+// Known defect: A let mut local holding a lent view, grown by an f-string, whose view is handed back reaches rustc (NK1343) (#3632)
+fn core_suffix(s: String, p: String) -> String? sync {
+	let mut full = s
+	if !p.is_empty() {
+		full = f"{p}{full}"
+	}
+	return full.strip_prefix("!!")
+}
+
+fn named_kind(s: ref String, p: String) -> i64 sync {
+	return match core_suffix(s, p) ?? "" {
+		"int" => 1
+		else => 0
+	}
+}
+
+fn main() throws {
+	println(f"{named_kind("!!int", "")} {named_kind("int", "!!")}")
+}

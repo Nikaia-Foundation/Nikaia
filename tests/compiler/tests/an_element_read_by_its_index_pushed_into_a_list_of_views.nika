@@ -1,0 +1,33 @@
+// An element read by its index and put into a list of views is kept as a view
+// of it, as a field is (ADR-views-v5 D5, #577): of a lent list and of an own
+// one, by `push` and by `insert`.
+struct Name { text: String, at: i64 }
+
+fn long(names: ref Vec[Name], mut out: Vec[ref Name]) {
+	for at in 0..<names.len() {
+		if names[at].at > 1 {
+			out.push(names[at])
+		}
+	}
+	if names.len() > 0 {
+		out.insert(0, names[0])
+	}
+}
+
+fn main() throws {
+	let names = [
+		Name { text: "a", at: 1 },
+		Name { text: "b", at: 2 },
+		Name { text: "c", at: 3 },
+	]
+	let mut out: Vec[ref Name] = []
+	long(names, out)
+	out.push(names[1])
+	for one in out {
+		println(f"{one.text} {one.at}")
+	}
+	let numbers = [4, 5, 6]
+	let mut copied: Vec[i64] = []
+	copied.push(numbers[2])
+	println(copied[0])
+}

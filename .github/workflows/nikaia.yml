@@ -1,0 +1,430 @@
+name: Nikaia
+
+# **Once per change, not twice.** A push to a pull request's branch used to
+# start the workflow as a `push` and again as a `pull_request`, the same
+# commit twice. Pull requests run as `pull_request`; `develop` run
+# on their push; everything runs weekly and by hand.
+#
+# **`develop` is where every change lands at once; `main` is what was tested**
+# (#437). A push to `develop` runs the compiler's checks, and when every job
+# passed, `promote` moves `stage` forward to that commit and starts
+# `stage.yml`: the heavy checks (the unsafe crates with Miri, Kani's proofs,
+# the ARM tests), each only where the changes since `main` need it, and on
+# green `stage.yml` moves `main` there. `develop`'s answer does not wait for
+# them. A run whose commit a newer
+# develop commit already contains does nothing when it starts (`changes`): the
+# newer run tests its changes too, and the runners stay free for that one.
+#
+# **The driver's suite is the run of its push to `develop`** (owner,
+# 2026-12-01): `scripts/drive.nika` runs its short checks, pushes onto a green
+# `develop` and follows this workflow's run of that push; red, the lane that
+# pushed repairs it while the others wait. From 2026-11-01 it pushed to a
+# `ci/<lane>` branch first and to `develop` on green; such a run still counts
+# (`changes`, *Tested on a ci/ branch*: the develop run then goes straight to
+# `promote`), and the `ci/**` trigger stays for a test run by hand.
+#
+# **`ci/integrator` lands by itself** (owner, 2026-12-24): the integrator
+# pushes a whole package there, version and `CHANGELOG.md` included. When every
+# job passed, `promote` fast-forwards `develop` to exactly that commit, then
+# `stage` as after a push to `develop`, and closes the issues its commits
+# finish. The package is tested once: a push made with the workflow's token
+# starts no second run on `develop`. If `develop` moved meanwhile, nothing
+# lands and the run is red: merge it in and push again. Any other `ci/<name>`
+# branch is a trial run and lands nothing.
+on:
+  push:
+    branches: [develop, "ci/**"]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+# A newer push to the same pull request makes the older run's answer moot.
+# A push to develop gets a group of its own (its run id): in one shared group a
+# *pending* run is cancelled by the next pending one even with
+# cancel-in-progress off (GitHub keeps one running and one pending run per
+# group), so most develop commits never got an answer. `promote` only moves
+# main forward (it skips a commit main already contains), so runs finishing
+# out of order are safe. A `ci/` branch is one driver lane's: its newer push
+# makes the older run moot, as on a pull request.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || (github.event_name == 'push' && !startsWith(github.ref, 'refs/heads/ci/') && github.run_id) || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || startsWith(github.ref, 'refs/heads/ci/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Which of the slower jobs this change needs (`scripts/ci-changes.sh` says
+  # why for each). The compiler's own job always runs.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      unsafe: ${{ steps.tested.outputs.unsafe || steps.decide.outputs.unsafe }}
+      floor: ${{ steps.tested.outputs.floor || steps.decide.outputs.floor }}
+      arm64: ${{ steps.tested.outputs.arm64 || steps.decide.outputs.arm64 }}
+      docs: ${{ steps.tested.outputs.docs || steps.decide.outputs.docs }}
+      examples: ${{ steps.tested.outputs.examples || steps.decide.outputs.examples }}
+      # A documentation-only change this run tests (not one tested before).
+      docs_checked: ${{ steps.decide.outputs.docs }}
+      superseded: ${{ steps.tested.outputs.superseded }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # One line per run: the supervisor counts the CPU models the pool gives.
+      - name: Runner CPU
+        run: echo "runner-cpu $(rustc --print target-cpus | grep native) nproc=$(nproc)"
+
+      # A develop commit the driver's suite already ran green on a `ci/` branch
+      # (header) is not tested again: every build and test job is off and
+      # `promote` moves main onto it. A superseded commit is skipped the same
+      # way, but `promote` leaves main to the newer run.
+      - name: Tested on a ci/ branch or superseded
+        id: tested
+        if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$GITHUB_SHA&status=success&per_page=50" \
+            --jq '[.workflow_runs[] | select(.name == "Nikaia" and (.head_branch | startswith("ci/")))] | length' || echo 0)
+          # A newer develop commit already contains this one: its run tests
+          # all of this one's changes, so this run does nothing and leaves
+          # main to that run (no runners spent on an answer that is moot).
+          git fetch -q origin develop
+          if [ "$(git rev-parse origin/develop)" != "$GITHUB_SHA" ] && git merge-base --is-ancestor "$GITHUB_SHA" origin/develop; then
+            echo "$GITHUB_SHA is superseded by $(git rev-parse origin/develop): its run tests this one's changes"
+            echo "superseded=true" >>"$GITHUB_OUTPUT"
+            n=1
+          fi
+          if [ "${n:-0}" -gt 0 ]; then
+            echo "$GITHUB_SHA ran green on a ci/ branch or is superseded: not tested again"
+            for k in unsafe floor arm64 examples; do echo "$k=false" >>"$GITHUB_OUTPUT"; done
+            echo "docs=true" >>"$GITHUB_OUTPUT"
+            echo "done=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide
+        id: decide
+        if: steps.tested.outputs.done != 'true'
+        run: sh scripts/ci-changes.sh
+        env:
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+
+      # A documentation-only change skips the build and test jobs; these cheap
+      # checks still run for it (the full ones run again in bootstrap_compiler).
+      # Its ADR citations are checked in `examples`, which builds the compiler.
+      - name: Cheap checks (documentation-only change)
+        if: steps.decide.outputs.docs == 'true'
+        run: |
+          python3 scripts/badges.py --check
+
+  # The oldest Rust Nikaia claims (ADR-305), with the whole suite run on it:
+  # the compiler, `std`, and every program the tests emit. The channel for
+  # building stays `rust-toolchain.toml`'s (ADR-001 D1); this checks the claim.
+  #
+  # On every push to main and weekly; on a pull request only where a floor is
+  # declared or can move (a manifest, the lock file, the toolchain).
+  #
+  # **Switched off until Nikaia is stable** (owner's decision, 2026-10-08): the
+  # suite runs on the current Rust only. The floor is a goal again later; until
+  # then the job only held every push's answer up and spent runner hours.
+  # To switch it back on, restore the `if:` below and its place in `promote`.
+  rust_floor:
+    needs: changes
+    if: false && needs.changes.outputs.floor == 'true'
+    runs-on: ubuntu-latest
+    # A hang is a failure, in an hour and a half (see `suite`).
+    timeout-minutes: 90
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Cache cargo registry and the floor's build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/floor
+            target/floor-unsafe
+          key: ${{ runner.os }}-cargo-floor-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-floor-
+
+      - name: Run the suite on the floor
+        run: sh scripts/check-floor.sh
+
+  # **A documentation-only change** builds the compiler for the checks written
+  # in Nikaia: its ADR citations (`scripts/check-adr-refs.nika`, #2263) and,
+  # where it edits an example (`scripts/ci-changes.sh`, `examples`), every
+  # `nika` example of website/ and guide/ through `nikaia check` and `nikaia
+  # lower`, compared with tests/page-examples/EXPECTED.txt. No `rustc` runs on
+  # the examples, so after the build it takes about a minute.
+  examples:
+    needs: changes
+    if: needs.changes.outputs.docs_checked == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Cache cargo registry and build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-stable-
+
+      - name: Build the compiler
+        run: cargo build --release -p nikaia
+
+      - name: Check ADR citations resolve
+        run: ./target/release/nikaia run scripts/check-adr-refs.nika
+
+      - name: The examples of the website and the guide
+        if: needs.changes.outputs.examples == 'true'
+        run: |
+          export PATH="$PWD/target/release:$PATH"
+          cd tests/page-examples && nikaia test --run-all
+
+  # **The one name that says the whole run is green**: `develop`'s ruleset asks
+  # for this check, so a changed shard name does not change the ruleset. It
+  # always runs: a job that is skipped counts as passed for a required check.
+  tested:
+    needs: [changes, lint, suite, suite_arm64, examples]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Every job of this run passed or was not needed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          CHANGES: ${{ needs.changes.result }}
+        run: |
+          echo "changes lint suite suite_arm64 examples: $RESULTS"
+          [ "$CHANGES" = success ] || exit 1
+          for r in $RESULTS; do
+            case $r in success | skipped) ;; *) exit 1 ;; esac
+          done
+
+  # **`stage` moves only to a commit `develop` tested** (#437). Every job
+  # above ran or was not needed, and none failed: `stage` is fast-forwarded to
+  # this run's commit - never to `develop`'s tip, which may have moved on
+  # during the run and is promoted by its own run - and `stage.yml` is started
+  # on it; that run moves `main` on, deploys the website and closes the
+  # issues. A commit `stage` already has is left alone. A push that is not a
+  # fast-forward is refused, so a commit that landed on `stage` some other way
+  # stops the promotion until `develop` has it. A run of `ci/integrator` moves
+  # `develop` to its commit first (header).
+  promote:
+    needs: [changes, lint, suite, suite_arm64, examples, tested]
+    if: >-
+      always() && github.event_name == 'push'
+      && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/ci/integrator')
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && needs.changes.outputs.superseded != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Never forced: a `develop` that moved on during the run holds commits
+      # this run did not test together with the package.
+      - name: Land the package on develop
+        id: land
+        if: github.ref == 'refs/heads/ci/integrator'
+        run: |
+          git fetch origin develop
+          old=$(git rev-parse origin/develop)
+          if git merge-base --is-ancestor "$GITHUB_SHA" "$old"; then
+            echo "develop already has $GITHUB_SHA"
+            exit 0
+          fi
+          if ! git merge-base --is-ancestor "$old" "$GITHUB_SHA"; then
+            echo "::error::develop moved to $old during the run: nothing landed. Merge develop into the package and push it to ci/integrator again."
+            exit 1
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/develop"
+          echo "old=$old" >> "$GITHUB_OUTPUT"
+
+      # **Once, while `main` lacks `stage.yml`**: GitHub dispatches only a
+      # workflow the default branch holds, so this run promotes as before
+      # (`main`, website, fixed issues), points `stage` at the same commit and
+      # starts `stage.yml` on `main`, which checks everything without promoting.
+      - name: Bring stage.yml onto main
+        id: boot
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin main
+          if git cat-file -e origin/main:.github/workflows/stage.yml 2>/dev/null; then exit 0; fi
+          echo "done=true" >> "$GITHUB_OUTPUT"
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            old=$(git rev-parse origin/main)
+            git push origin "${GITHUB_SHA}:refs/heads/main"
+            gh workflow run website.yml --ref main
+            python3 scripts/fixed-issues.py "$old" "$GITHUB_SHA" |
+            while read -r number sha; do
+              if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
+                gh issue close "$number" --reason completed \
+                  --comment "Fixed by $sha, now on \`main\` (promoted after CI passed)."
+              fi
+            done
+          fi
+          git push origin "${GITHUB_SHA}:refs/heads/stage"
+          gh workflow run stage.yml --ref main
+
+      - name: Fast-forward stage to the tested commit
+        id: ff
+        if: steps.boot.outputs.done != 'true'
+        run: |
+          git fetch origin stage || true
+          if git rev-parse -q --verify origin/stage >/dev/null && git merge-base --is-ancestor "$GITHUB_SHA" origin/stage; then
+            echo "stage already has $GITHUB_SHA"
+          else
+            git push origin "${GITHUB_SHA}:refs/heads/stage"
+            echo "moved=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The push above starts no workflow (GITHUB_TOKEN), so the stage's run is
+      # started by hand-off; workflow_dispatch is allowed with that token.
+      - name: Start the heavy checks on stage
+        if: steps.ff.outputs.moved == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run stage.yml --ref stage
+
+      # Issues close once their commit is on `develop` (owner, 2026-11-21); a
+      # push of the driver closes them itself, this landing has no driver.
+      # `stage.yml` closes at `main` what this step missed.
+      - name: Close the issues the package finishes
+        if: steps.land.outputs.old != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OLD: ${{ steps.land.outputs.old }}
+        run: |
+          python3 scripts/fixed-issues.py "$OLD" "$GITHUB_SHA" |
+          while read -r number sha; do
+            if [ "$(gh issue view "$number" --json state --jq .state)" = OPEN ]; then
+              gh issue close "$number" --reason completed \
+                --comment "Fixed by $sha, now on \`develop\` (landed after CI passed)."
+              gh issue edit "$number" --remove-label wip || true
+            fi
+          done
+
+  # The cheap checks, beside the suite's `build` rather than in front of the tests:
+  # formatting, badges and clippy need no release build.
+  lint:
+    needs: changes
+    if: needs.changes.outputs.docs != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Cache cargo registry and the clippy build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-clippy-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-cargo-clippy-
+
+      - name: Check formatting
+        run: cargo fmt --all --check
+
+      # The ADR citations (`scripts/check-adr-refs.nika`) need the compiler:
+      # the suite's `ledgers` shard checks them.
+
+      # The README's badges are drawn from the specification's version line
+      # and the self-hosting count; a hand-edited SVG drifts.
+      - name: Check the README's badges are current
+        run: python3 scripts/badges.py --check
+
+      - name: No clippy warnings
+        run: cargo clippy --all-targets -- -D warnings
+
+      # `std` builds for WebAssembly (ADR-037 D1, #4146): a 64-bit assumption
+      # (a shift past 31, a size claim in bytes, a Unix-only call) is caught
+      # where it is written. Without `async-io` (sockets and the file ring are
+      # not there); `getrandom` 0.3 (winnow-grammar, lasso, ahash) needs its
+      # backend named (#276), and the flag reaches only the wasm build.
+      - name: std checks for wasm32-unknown-unknown
+        env:
+          CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS: --cfg getrandom_backend="custom"
+        run: |
+          rustup target add wasm32-unknown-unknown
+          cargo check -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown
+
+  # **The suite: build once per architecture, test in shards, sweep**
+  # (`suite.yml`, one definition for both). x86-64 on every code change;
+  # 64-bit ARM tests on a pull request or `ci/` push only where the runtime,
+  # an `unsafe` crate or a dependency changed (`scripts/ci-changes.sh`); for
+  # `develop` they run on `stage` (`stage.yml`), weekly too. The
+  # ARM leg builds its own binaries - those of x86 cannot run there - and
+  # nothing else twice.
+  #
+  # **A hang is a failure, and says so in an hour and a half** rather than at
+  # GitHub's six (every job's `timeout-minutes`): on `main` the runs queued
+  # behind one another, so a job that hung held every later push's answer for
+  # six hours, and the run waiting behind it was cancelled by the next - the
+  # arm64 hang of 0.0.252 to 0.0.258 was hidden that way (ADR-121 §5).
+  suite:
+    needs: changes
+    if: needs.changes.outputs.docs != 'true'
+    # `actions: write`: the suite drops the cache entries it replaced.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/suite.yml
+    with:
+      arch: x64
+      runner: ubuntu-latest
+
+  # The ARM leg runs on every push but a docs-only one: its build counts the
+  # performance gate (owner, 2026-12-02); its tests and shards only where
+  # `arm64` says the change can differ there, and never on `develop` or the
+  # weekly run: there `stage.yml` runs them, after `develop`'s answer.
+  suite_arm64:
+    needs: changes
+    if: needs.changes.outputs.docs != 'true'
+    # `actions: write`: the suite drops the cache entries it replaced.
+    permissions:
+      contents: read
+      actions: write
+    uses: ./.github/workflows/suite.yml
+    with:
+      arch: arm64
+      runner: ubuntu-24.04-arm
+      tests: ${{ needs.changes.outputs.arm64 == 'true' && github.ref != 'refs/heads/develop' && github.event_name != 'schedule' }}
+      # At most 8 arm64 shards at once (#3223): its 15 shards (about 59
+      # job-minutes) still end before the x86 leg, and the 16 x86 shards and
+      # their support jobs find free slots in the account's 20 instead of
+      # queueing behind arm64, which is built first.
+      shards_at_once: 8

@@ -1,0 +1,249 @@
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:39:2
+    |
+ 39 | 	let mut x1: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:40:2
+    |
+ 40 | 	let mut x2: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:41:2
+    |
+ 41 | 	let mut x3: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:42:2
+    |
+ 42 | 	let mut x4: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:43:2
+    |
+ 43 | 	let mut x5: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:44:2
+    |
+ 44 | 	let mut x6: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:45:2
+    |
+ 45 | 	let mut x7: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a `let` written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:46:2
+    |
+ 46 | 	let mut x8: ref String = a
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref` where the value is text of its own, and leave the type out where it is a view.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:68:7
+    |
+ 68 | fn g1(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:71:7
+    |
+ 71 | fn g2(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:74:7
+    |
+ 74 | fn g3(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:77:7
+    |
+ 77 | fn g4(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:80:7
+    |
+ 80 | fn g5(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:83:7
+    |
+ 83 | fn g6(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:86:7
+    |
+ 86 | fn g7(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:89:7
+    |
+ 89 | fn g8(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:92:7
+    |
+ 92 | fn g9(a: ref String, b: ref String) -> ref String {
+    |       ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:95:8
+    |
+ 95 | fn g10(a: ref String, b: ref String) -> ref String {
+    |        ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+   --> tests/views_result_source_dangle.nika:98:8
+    |
+ 98 | fn g11(a: ref String, b: ref String) -> ref String {
+    |        ^ written `ref String`
+    |
+    = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+    = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a parameter written `ref String` says what `String` already says.
+    --> tests/views_result_source_dangle.nika:101:8
+     |
+ 101 | fn g12(a: ref String, b: ref String) -> ref String {
+     |        ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a result written `ref String` says what `String` already says.
+    --> tests/views_result_source_dangle.nika:101:1
+     |
+ 101 | fn g12(a: ref String, b: ref String) -> ref String {
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+warning[NK1261]: `ref` is redundant here: a field written `ref String` says what `String` already says.
+    --> tests/views_result_source_dangle.nika:106:14
+     |
+ 106 | struct Txt { n: ref String }
+     |              ^ written `ref String`
+     |
+     = note: Text is a view wherever a view suffices, and the ledger records whether a published parameter is lent or kept and what a result points into (ADR-text-representation-v2 D2). Only an `extern "C"` declaration and a `pub extern fn` write `ref String`, as the pointer C expects.
+     = help: Write `String` without `ref`.
+error[NK2305]: `b1` is changed here, but `r1` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:122:2
+     |
+ 121 | 	let r1 = push_local(a, b1)
+     |      -- `r1` is made here by `push_local`
+ 122 | 	b1.push_str("!")
+     |  ^^ `b1` changes here
+ 123 | 	println(r1)
+     |          -- `r1` is used here, after the change
+     |
+     = note: `push_local` may hand back what it was given as `b`.
+     = help: Use `r1` before this change, or take a copy of it with `r1.clone()` before the change.
+error[NK2305]: `b2` is changed here, but `r2` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:126:2
+     |
+ 125 | 	let r2 = insert_local(a, b2)
+     |      -- `r2` is made here by `insert_local`
+ 126 | 	b2.push_str("!")
+     |  ^^ `b2` changes here
+ 127 | 	println(r2)
+     |          -- `r2` is used here, after the change
+     |
+     = note: `insert_local` may hand back what it was given as `b`.
+     = help: Use `r2` before this change, or take a copy of it with `r2.clone()` before the change.
+error[NK2305]: `b3` is changed here, but `r3` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:130:2
+     |
+ 129 | 	let r3 = through_mut(a, b3)
+     |      -- `r3` is made here by `through_mut`
+ 130 | 	b3.push_str("!")
+     |  ^^ `b3` changes here
+ 131 | 	println(r3)
+     |          -- `r3` is used here, after the change
+     |
+     = note: `through_mut` may hand back what it was given as `b`.
+     = help: Use `r3` before this change, or take a copy of it with `r3.clone()` before the change.
+error[NK2305]: `b4` is changed here, but `r4` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:134:2
+     |
+ 133 | 	let r4 = chain(a, b4)
+     |      -- `r4` is made here by `chain`
+ 134 | 	b4.push_str("!")
+     |  ^^ `b4` changes here
+ 135 | 	println(r4)
+     |          -- `r4` is used here, after the change
+     |
+     = note: `chain` may hand back what it was given as `b`.
+     = help: Use `r4` before this change, or take a copy of it with `r4.clone()` before the change.
+error[NK2305]: `b5` is changed here, but `r5` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:138:2
+     |
+ 137 | 	let r5 = calls(a, b5)
+     |      -- `r5` is made here by `calls`
+ 138 | 	b5.push_str("!")
+     |  ^^ `b5` changes here
+ 139 | 	println(r5)
+     |          -- `r5` is used here, after the change
+     |
+     = note: `calls` may hand back what it was given as `b`.
+     = help: Use `r5` before this change, or take a copy of it with `r5.clone()` before the change.
+error[NK2305]: `b6` is changed here, but `r6` may point into its data and is used later.
+    --> tests/views_result_source_dangle.nika:142:2
+     |
+ 141 | 	let r6 = hidden(Num { n: 1 }, a, b6)
+     |      -- `r6` is made here by `hidden`
+ 142 | 	b6.push_str("!")
+     |  ^^ `b6` changes here
+ 143 | 	println(r6)
+     |          -- `r6` is used here, after the change
+     |
+     = note: `hidden` may hand back what it was given as `b`.
+     = help: Use `r6` before this change, or take a copy of it with `r6.clone()` before the change.
+6 changes to data a view still to be used may point into

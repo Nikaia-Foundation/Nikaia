@@ -1,0 +1,29 @@
+no `Shared` value here, so there is nothing to choose.
+
+Boxes of recursive types (ADR-327 D16):
+    chain: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain_twice: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain_twice: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain_twice: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain_twice: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    chain_twice: `Cell` in the turn: its result ends with a loop turn at every call (ADR-327 D18)
+    replaced: `Cell` outside: `head` is moved or handed on as a value
+    replaced: `Cell` outside: it is stored into a place
+    taken_apart: `List::Cell` outside: `head` is moved or handed on as a value
+    taken_apart: `List::Cell` outside: it is stored into a place
+    left_early: `Cell` outside: `head` is moved or handed on as a value
+    left_early: `Cell` in the block: its result stays in the task at every call (ADR-327 D17)
+    left_early: `Cell` outside: it is stored into a place
+    changed: `Cell` outside: it is stored into a place
+    changed_between: `Cell` outside: `head` is handed to a call by value
+    changed_between: `Cell` outside: it is stored into a place
+    stored: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    stored: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    pushed: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    pushed: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    sent: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    sent: `Cell` outside: it is returned, and a call in `main` lets it leave the task (ADR-327 D17)
+    main: `Cell` outside: it is moved into a value
+    main: `one` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)
+    main: `two` is not dropped box by box: it is only lent, and the turn's end gives it back whole (ADR-327 D18)

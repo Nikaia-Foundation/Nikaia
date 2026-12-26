@@ -1,0 +1,31 @@
+// #3495: each runtime thread fills its own buffer of standard output
+// (ADR-output-buffering-v1 D5.5), and a task's text goes out before its end
+// is published (D3.6): a group task's before the group ends, a joined task's
+// before the join returns, a pausing task's before it resumes on another
+// worker (D3.7), a detached task's before its join and an unjoined one's
+// before the program ends, a `par_iter` element's before the walk's result.
+// The same lines in the same order at a pool of two threads and of one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("ordered.nika", tmp, "use std::time\n\nfn nap() {\n\ttime::sleep(5.millis())\n}\n\nfn main() throws {\n\tasync {\n\t\tasync fn { println(\"group task\") }\n\t\tasync fn { nap() }\n\t}\n\tprintln(\"after the group\")\n\tlet h = async(handle) fn { println(\"handle task\") }\n\th.join()\n\tprintln(\"after the join\")\n\tlet p = async(handle) fn {\n\t\tprintln(\"before the pause\")\n\t\tnap()\n\t\tprintln(\"after the pause\")\n\t}\n\tp.join()\n\tprintln(\"after the pausing task\")\n\tlet d = async(detached) fn {\n\t\tnap()\n\t\tprintln(\"detached task\")\n\t}\n\td.join()\n\tprintln(\"after the detached task\")\n\tasync fn {\n\t\tnap()\n\t\tprintln(\"unjoined task\")\n\t}\n\tprintln(\"end of main\")\n}\n")
+	fs::write("walk.nika", tmp, "fn twice(x: i64) -> i64 {\n\tprintln(\"element\") catch { }\n\treturn x * 2\n}\n\nfn main() throws {\n\tprintln(\"before the walk\")\n\tlet xs = [1, 2, 3, 4, 5, 6, 7, 8]\n\tlet sum = xs.par_iter().map(twice).sum()\n\tprintln(f\"after the walk {sum}\")\n}\n")
+	for threads in ["2", "1"] {
+		fs::write("runtime.toml", tmp, f"user-pool = {threads}\n")
+		let env = [("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/runtime.toml"), ("RAYON_NUM_THREADS", threads.clone())]
+		let ordered = process::command(toolchain(), ["run", "ordered.nika"]).dir(tmp.path().to_text()).envs(env.clone()).run()
+		println(f"{threads} threads, exit {ordered.code}:")
+		print(ordered.stdout)
+		let walk = process::command(toolchain(), ["run", "walk.nika"]).dir(tmp.path().to_text()).envs(env).run()
+		print(walk.stdout)
+	}
+}

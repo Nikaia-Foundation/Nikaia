@@ -1,0 +1,9 @@
+error[NK1312]: The field `y` of `Point` is never read, and nothing fills it.
+   --> tests/grammar_members_a_field_never_read.nika:13:38
+    |
+ 13 | 	entry rule read -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> { m }
+    |                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `wire_name` names it `null`, so no member is read into it.
+    = help: Give `y` a default, make it a `T?`, or give it a name.
+1 type error

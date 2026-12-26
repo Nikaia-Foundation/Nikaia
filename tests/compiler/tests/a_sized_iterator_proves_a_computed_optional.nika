@@ -1,0 +1,29 @@
+// **A `sized` `next` that hands back a computed optional proves its claims**
+// (ADR-iterator-v2 D6, #3870): `got` is `null` exactly where `self.left` was
+// 0, which the prover reads from its `if`, so `null` comes only at `len()`
+// 0 and an element leaves `len()` one less.
+struct Countdown {
+	left: i64,
+	assert(left >= 0)
+}
+
+impl Iterator for Countdown sized {
+	fn next(mut self) -> i64? {
+		let got: i64? = if self.left == 0 { null } else { self.left - 1 }
+		if got != null {
+			self.left -= 1
+		}
+		return got
+	}
+
+	fn len(self) -> i64 {
+		self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 3 }
+	for n in c {
+		println(n)
+	}
+}

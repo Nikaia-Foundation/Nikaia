@@ -1,0 +1,55 @@
+// A result from a lent list of structs that hold text of either kind and one
+// such struct handed over (ADR-views-v5 D16): the signature names one lifetime
+// over both and the result, `fn added<'a>(ps: &[P<'a>], one: P<'a>) ->
+// Vec<P<'a>>`; elided, rustc refused it with "missing lifetime specifier".
+struct Program {
+	name: String,
+	bin: String,
+}
+
+fn plain(label: String) -> Program {
+	return Program { name: label, bin: f"{label}.bin" }
+}
+
+fn off(label: String) -> Program {
+	return Program { name: f"{label}, off", bin: f"{label}.bin" }
+}
+
+// The list lent, the struct handed over.
+fn added(programs: Vec[Program], one: Program) -> Vec[Program] {
+	let mut out = programs.clone()
+	out.insert(1, one)
+	return out
+}
+
+// Both handed over, one of them in a list.
+fn pushed(programs: Vec[Program], one: Program) -> Vec[Program] {
+	let mut out = programs
+	out.push(one)
+	return out
+}
+
+struct Shelf {
+	n: i64,
+}
+
+impl Shelf {
+	// A method's result from both, not from `self`.
+	fn beside(self, programs: Vec[Program], one: Program) -> Vec[Program] {
+		let mut out = programs.clone()
+		out.push(one)
+		return out
+	}
+}
+
+fn main() throws {
+	let all = [plain("a"), plain("b")]
+	for p in added(all, off("c")) {
+		println(f"{p.name} {p.bin}")
+	}
+	println(all.len())
+	println(Shelf { n: 1 }.beside(all, off("e")).len())
+	for p in pushed(all, off("d")) {
+		println(p.name)
+	}
+}

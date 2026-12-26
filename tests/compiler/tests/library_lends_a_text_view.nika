@@ -1,0 +1,41 @@
+// A view of a `String` handed to a library function whose contract lends the
+// parameter is lent as it is (ADR-views-v5 D2, #3973): `text::escape_control`
+// says `s: borrowed`, so neither a parameter, a `for` element nor a field of a
+// view needs a copy of its own.
+use std::text
+
+struct Named {
+	name: String,
+}
+
+fn shown(s: String) -> String {
+	return text::escape_control(s)
+}
+
+fn each(lines: Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in lines {
+		out.push(text::escape_control(line))
+	}
+	return out
+}
+
+fn of(n: Named) -> String {
+	return text::escape_control(n.name)
+}
+
+fn twice(s: String) -> String {
+	let a = text::escape_control(s)
+	let b = text::escape_control(s)
+	return f"{a} {b} {s.bytes.len()}"
+}
+
+fn main() throws {
+	println(shown("a\tb"))
+	println(each(["c\nd", "e"]).join(" "))
+	println(of(Named { name: "f\tg" }))
+	println(twice("h\ti"))
+	let own = "j\tk"
+	println(text::escape_control(own))
+	println(own.bytes.len())
+}

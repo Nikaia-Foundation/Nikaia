@@ -1,0 +1,8 @@
+warning[NK1334]: `line` is marked `keep`, but `moved` never keeps it.
+  --> tests/a_move_while_a_cut_is_read_lends_the_text.nika:8:10
+   |
+ 8 | fn moved(keep line: String) -> String {
+   |          ^^^^^^^^^^^^^^^^^
+   |
+   = note: A parameter the body only reads or changes is lent (ADR-views-v5 D2).
+   = help: Remove `keep` before `line`.

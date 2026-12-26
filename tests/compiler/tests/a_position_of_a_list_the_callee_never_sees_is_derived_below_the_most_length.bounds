@@ -1,0 +1,4 @@
+bounds in tests/a_position_of_a_list_the_callee_never_sees_is_derived_below_the_most_length.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+    11  index + 1  proved
+    18  n += 1     proved
+  derived  keeps: 0 <= index, index < 1152921504606846976, proved at the calls on lines 17

@@ -1,0 +1,35 @@
+// An if or a match joining text made here and a lent view keeps only the made text, and a view of it is handed back (#3633)
+fn core_suffix(s: String, p: String) -> String? sync {
+	let full = if !p.is_empty() { f"{p}{s}" } else { s }
+	return full.strip_prefix("!!")
+}
+
+fn named_kind(s: String, p: String) -> i64 sync {
+	return match core_suffix(s, p) ?? "" {
+		"int" => 1
+		else => 0
+	}
+}
+
+fn main() throws {
+	println(f"{named_kind("!!int", "")} {named_kind("int", "!!")}")
+	println(f"[{others("!!int ", "")}] [{others(" int", "!!")}]")
+}
+
+fn core_matched(s: String, p: String) -> String? sync {
+	let full = match p.bytes.len() {
+		0 => s
+		else => f"{p}{s}"
+	}
+	return full.strip_prefix("!!")
+}
+
+fn core_trimmed(s: String, p: String) -> String? sync {
+	let v = s.trim()
+	let full = if !p.is_empty() { f"{p}{v}" } else { v }
+	return full.strip_prefix("!!")
+}
+
+fn others(s: String, p: String) -> String sync {
+	return f"{core_matched(s, p) ?? "-"} {core_trimmed(s, p) ?? "-"}"
+}

@@ -1,0 +1,45 @@
+// `Vec()` and a hull over an empty list take their element type from the
+// first use that says one, after a read that says none (ADR-135 D2, #3774).
+fn count(xs: Shared[Vec[i64]]) -> i64 {
+    xs.len() as i64
+}
+
+fn main() throws {
+    let mut a = Vec()
+    println(f"{a.len()}")
+    a.push(1)
+    println(f"{a.len()}")
+
+    let mut b = Vec(capacity: 4)
+    if b.is_empty() {
+        b = ["one", "two"]
+    }
+    println(f"{b.len()}")
+
+    let c = Shared(Vec())
+    println(f"{c.len()}")
+    println(f"{count(c)}")
+
+    let d = Shared([])
+    let e: Shared[Vec[i64]] = d
+    println(f"{e.len()}")
+
+    let f = Locked([])
+    f.update fn(mut v) { v.push(1) }
+
+    let g = Vec()
+    for x in g {
+        let y: i64 = x
+        println(f"{y}")
+    }
+
+    let h = Shared([])
+    for x in h {
+        let y: i64 = x
+        println(f"{y}")
+    }
+
+    let p = (Vec(), 1)
+    let q: Vec[i64] = p.0
+    println(f"{q.len()} {p.1}")
+}

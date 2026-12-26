@@ -1,0 +1,122 @@
+// The census of the bounds walk's goals (#4014): sums a saved
+// `--bounds-trace all` report, whose `census:` row under each goal says the
+// cheapest form of facts that proves it (asked again with only the facts of
+// that form and the cheaper ones), or, for an open goal, each name no fact
+// speaks of with its kind and whether it is read by the part left open.
+//
+//     nikaia check --bounds --bounds-trace all FILE > REPORT
+//     nikaia lower-std --bounds --bounds-trace NAME.nika:all > REPORT
+//     nikaia run tools/bounds-census.nika -- REPORT...
+//
+// Several reports (one per file of a package) are summed. It prints two
+// tables: the goals proved by each cheapest form, and the open
+// goals by the kind of name nothing is known of (a goal counted once per
+// kind, its names counted each, and those the open part reads). A goal the
+// walk asked again on a later pass (a loop walked twice) is counted once,
+// with its last row.
+
+use std::cli
+use std::collections
+use std::fs
+use std::path
+
+// `text` padded on the right to `width` columns.
+fn left(text: String, width: i64) -> String {
+	if text.bytes.len() >= width { return text }
+	return f"{text}{" ".repeat(width - text.bytes.len())}"
+}
+
+// `text` right-aligned in `width` columns.
+fn right(text: String, width: i64) -> String {
+	if text.bytes.len() >= width { return text }
+	return f"{" ".repeat(width - text.bytes.len())}{text}"
+}
+
+fn bump(mut counts: collections::BTreeMap[String, i64], key: String, by: i64) {
+	let before = counts.get(key) ?? 0
+	counts.insert(key, before + by)
+}
+
+// The forms in the order `bounding_fact_form` ranks them, cheapest first,
+// then the rows that name none.
+fn forms() -> Vec[String] {
+	return ["no fact", "interval", "difference", "octagon", "two names with factors", "linear", "not linear", "with || or !=", "not by these facts alone"]
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() < 2 {
+		eprintln("usage: nikaia run tools/bounds-census.nika -- REPORT...")
+		return
+	}
+	// The last census row of each goal, by report, file, trace block and goal.
+	let mut rows: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for name in args[1..] {
+		// A report lies below the working directory.
+		if !path::is_below(name) {
+			eprintln(f"refused: {name} is not a relative path below the working directory")
+			return
+		}
+		let report = fs::read_to_string(name, fs::Root::Dir("."))
+		let mut file = name.clone()
+		let mut block = ""
+		let mut goal = ""
+		for line in report.lines() {
+			if line.starts_with("bounds in ") {
+				let (head, _) = line.split_once(": ") ?? (line, "")
+				file = (head.strip_prefix("bounds in ") ?? head).clone()
+			} else if line.starts_with("bounds trace ") {
+				block = line
+			} else if line.starts_with("  goal ") {
+				goal = line
+			} else if line.starts_with("    census: ") {
+				rows.insert(
+					f"{name}\t{file}\t{block}\t{goal}",
+					line.strip_prefix("    census: ") ?? line,
+				)
+			}
+		}
+	}
+	let mut proved: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut goals: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut names: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut reaching: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut proved_all = 0
+	let mut open_all = 0
+	for (_, row) in rows {
+		if row.starts_with("proved") {
+			proved_all += 1
+			let (said, _) = row.split_once(";") ?? (row, "")
+			let form = said.strip_prefix("proved by ") ?? (said.strip_prefix("proved, ") ?? said)
+			bump(proved, form, 1)
+			continue
+		}
+		open_all += 1
+		let rest = row.strip_prefix("open; ") ?? ""
+		if rest == "every name known" || rest.is_empty() {
+			bump(goals, "(every name known)", 1)
+			continue
+		}
+		let mut kinds: collections::BTreeSet[String] = collections::BTreeSet()
+		for entry in rest.split("; ") {
+			let (_, said) = entry.rsplit_once(": ") ?? continue
+			let (kind, reach) = said.split_once(", ") ?? (said, "")
+			bump(names, kind, 1)
+			if reach == "reaches the open part" { bump(reaching, kind, 1) }
+			if !kinds.contains(kind) { kinds.insert(kind) }
+		}
+		for kind in kinds { bump(goals, kind, 1) }
+	}
+	println(f"goals proved: {proved_all}, by the cheapest form of facts that proves them")
+	for form in forms() {
+		let n = proved.get(form) ?? 0
+		if n > 0 { println(f"  {left(form, 26)}{right(f"{n}", 7)}") }
+	}
+	println(f"goals open: {open_all}, by the kind of name no fact speaks of (goals, names, names the open part reads)")
+	for (kind, n) in goals {
+		let all = names.get(kind) ?? 0
+		let reach = reaching.get(kind) ?? 0
+		println(f"  {left(kind, 26)}{right(f"{n}", 7)}{right(f"{all}", 7)}{right(f"{reach}", 7)}")
+	}
+}

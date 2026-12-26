@@ -1,0 +1,10 @@
+warning[NK1308]: `files` reaches the arguments of `process::command`, each of which the program may read as an option, through `stage`, and it comes from outside the program.
+   --> tests/a_text_pushed_later_in_a_loop_reaches_a_programs_arguments.nika:19:3
+    |
+ 19 | 		stage(files)
+    |   ^^^^^^^^^^^^
+    |
+    = note: `files` comes from `process::Command::run`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A program reads an argument that starts with `-` as an option, and a Windows program one that starts with `/`, and a list filled from outside may hold one: `-rf`, `--checkpoint-action=exec=sh`, `/G:secrets.txt`. A literal `"--"` in it ends only the `-` options.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Push into `files` only values checked where they arrive, `if !process::is_operand(name) { process::exit(2) }`, which refuses a leading `-` and `/`, or files as `"./" + name` or as the paths of a root they are joined under (`root.join(name).path().to_text()`). If the program means to pass options from outside, `untrusted-option = true` under `[allow]` in the manifest builds it.

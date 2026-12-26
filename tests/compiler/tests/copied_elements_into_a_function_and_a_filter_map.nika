@@ -1,0 +1,7 @@
+fn half(n: i64) -> i64 { return n / 2 }
+fn main() throws {
+	let xs = [1, 4, 6].iter().map(half).collect()
+	println(f"{xs.len()} {xs[1]} {xs[2] - 1}")
+	let ys = [1, 4, 6].iter().filter_map(fn(n) { if n > 1 { n / 2 } else { null } }).collect()
+	println(f"{ys.len()} {ys[0]} {ys[1]}")
+}

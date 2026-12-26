@@ -1,0 +1,32 @@
+// #2150: the build-time program of a package's `comptime` that calls a
+// function of its other file is lowered with the trust of the pass its D2
+// rule ran over both files, not a third one. A fresh number in an unrelated
+// function makes the value a miss in the user cache (#2149), so the program
+// is written each run.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let fresh = process::command("date", ["+%s%N"]).run().stdout.trim().clone()
+	let p = tmp.join("p")
+	process::command("mkdir", ["-p", f"{p.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", p, "[package]\nname = \"two\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "comptime TOTAL: i64 = triple(14)\n\nfn main() throws {\n\tprintln(TOTAL)\n}\n")
+	let tail = "\n}\n"
+	let head = "pub fn triple(n: i64) -> i64 sync {\n\treturn n * 3\n}\n\npub fn fresh() -> i64 {\n\treturn "
+	fs::write("src/other.nika", p, f"{head}{fresh}{tail}")
+	let out = process::command(nikaia, ["run"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	println(f"{out.stdout.trim()} (exit {out.code})")
+}

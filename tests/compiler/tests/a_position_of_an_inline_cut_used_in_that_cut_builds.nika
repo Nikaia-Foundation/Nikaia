@@ -1,0 +1,9 @@
+// A position of a cut written inline is cut in that same cut, written again,
+// and kept there by the cut's own check (ADR-text-positions-v3 D5, #3936).
+fn main() throws {
+    let s = "ab\ncd"
+    let at = s.start().forward(bytes: 1) ?? s.start()
+    let m = s.after(at).find("\n") ?? return
+    println(s.after(at).before(m.start))
+    println(s.before(at).rfind("a")?.end?.bytes() ?? 0)
+}

@@ -1,0 +1,142 @@
+// A method that assigns its lists as wholes (`self.size = size`) is asked
+// where it is left whether they are of one length still (ADR-369 D4, #4737);
+// a rule over the elements of such a list is not found.
+
+// Renewed: both lists built alike.
+struct Renewed {
+	all: Vec[i64],
+	size: Vec[i64],
+	big: Vec[bool],
+}
+
+impl Renewed {
+	fn add(ref mut self, xs: ref Vec[i64]) {
+		for x in xs {
+			self.all.push(x)
+		}
+		self.size.push(xs.len())
+		if xs.len() > 1 {
+			self.big.push(true)
+		} else {
+			self.big.push(false)
+		}
+	}
+	fn less(ref mut self, n: i64) {
+		let mut size: Vec[i64] = []
+		let mut big: Vec[bool] = []
+		for k in 0..<self.size.len() {
+			if k == n {
+				continue
+			}
+			size.push(self.size[k])
+			big.push(true)
+		}
+		self.size = size
+		self.big = big
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.size.len() {
+			return 0
+		}
+		return if self.big[i] { self.size[i] } else { 1 }
+	}
+}
+
+// Longer: one list built one longer.
+struct Longer {
+	all: Vec[i64],
+	size: Vec[i64],
+	big: Vec[bool],
+}
+
+impl Longer {
+	fn add(ref mut self, xs: ref Vec[i64]) {
+		for x in xs {
+			self.all.push(x)
+		}
+		self.size.push(xs.len())
+		if xs.len() > 1 {
+			self.big.push(true)
+		} else {
+			self.big.push(false)
+		}
+	}
+	fn less(ref mut self, n: i64) {
+		let mut size: Vec[i64] = []
+		let mut big: Vec[bool] = []
+		for k in 0..<self.size.len() {
+			if k == n {
+				continue
+			}
+			size.push(self.size[k])
+			big.push(true)
+		}
+		size.push(1)
+		self.size = size
+		self.big = big
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.size.len() {
+			return 0
+		}
+		return if self.big[i] { self.size[i] } else { 1 }
+	}
+}
+
+// Left: left between the two assignments.
+struct Left {
+	all: Vec[i64],
+	size: Vec[i64],
+	big: Vec[bool],
+}
+
+impl Left {
+	fn add(ref mut self, xs: ref Vec[i64]) {
+		for x in xs {
+			self.all.push(x)
+		}
+		self.size.push(xs.len())
+		if xs.len() > 1 {
+			self.big.push(true)
+		} else {
+			self.big.push(false)
+		}
+	}
+	fn less(ref mut self, n: i64) {
+		let mut size: Vec[i64] = []
+		let mut big: Vec[bool] = []
+		for k in 0..<self.size.len() {
+			if k == n {
+				continue
+			}
+			size.push(self.size[k])
+			big.push(true)
+		}
+		self.size = size
+		if n == 3 {
+			return
+		}
+		self.big = big
+	}
+	fn read(ref self, i: i64) -> i64 {
+		if i < 0 || i >= self.size.len() {
+			return 0
+		}
+		return if self.big[i] { self.size[i] } else { 1 }
+	}
+}
+
+fn main() throws {
+	let mut renewed = Renewed { all: [], size: [], big: [] }
+	renewed.add([1, 2])
+	renewed.less(4)
+	println(f"{renewed.read(0)}")
+	let mut longer = Longer { all: [], size: [], big: [] }
+	longer.add([1, 2])
+	longer.less(4)
+	println(f"{longer.read(0)}")
+	let mut left = Left { all: [], size: [], big: [] }
+	left.add([1, 2])
+	left.less(4)
+	println(f"{left.read(0)}")
+}

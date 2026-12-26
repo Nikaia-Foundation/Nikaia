@@ -1,0 +1,28 @@
+// An action whose body only throws refuses what its alternative matched
+// (Part II 10.8; #3573): past a commit point the refusal is the parse's
+// error, and the action has no value after its `throw`, so the build warns
+// of no unreachable code (an empty `.stderr` says so).
+struct Refused {
+	what: String,
+}
+
+impl Error for Refused {
+	fn message(ref self) -> String {
+		return f"`{self.what}` is refused here"
+	}
+}
+
+grammar G {
+	rule Word -> String = s:text(alpha1) -> { s.clone() }
+	entry rule item -> String = "+" w:Word -> { w } | "-" w:Word => -> { throw Refused { what: w.clone() } }
+}
+
+fn main() throws {
+	for input in ["+yes", "-no"] {
+		let v = G::item(input) catch {
+			println(f"{input}: {error}")
+			""
+		}
+		println(f"{input} = {v}")
+	}
+}

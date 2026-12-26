@@ -1,0 +1,6 @@
+// A task that writes part of a line beside one that writes whole lines to the
+// same stream still meets it: NK2104 (ADR-races-v1 D1, #3359).
+fn main() throws {
+	async fn { print("x") }
+	async fn { println("y") }
+}

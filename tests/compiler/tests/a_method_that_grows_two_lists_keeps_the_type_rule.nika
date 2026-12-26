@@ -1,0 +1,93 @@
+// A type's written rule over the lengths of two of its lists (ADR-369 D2):
+// a method that pushes to both, clears both or gives both a new list keeps
+// it, and so does a value built with two empty lists that have room.
+
+struct Row {
+	cols: Vec[i64],
+	ks: Vec[i64],
+	assert(cols.len() == ks.len()),
+}
+
+impl Row {
+	fn put(ref mut self, c: i64, k: i64) sync {
+		self.cols.push(c)
+		self.ks.push(k)
+	}
+
+	fn empty_it(ref mut self) sync {
+		self.cols.clear()
+		self.ks.clear()
+	}
+
+	fn start_with(ref mut self, c: i64, k: i64) sync {
+		self.cols = [c]
+		self.ks = [k]
+	}
+
+	fn put_some(ref mut self, c: i64, k: i64) sync {
+		if k != 0 {
+			self.cols.push(c)
+			self.ks.push(k)
+		}
+	}
+
+	fn put_after_asking(ref mut self, c: i64, k: i64) sync {
+		if self.width() > 100 {
+			self.ks.clear()
+			self.cols.clear()
+			return
+		}
+		self.cols.push(c)
+		self.ks.push(k)
+	}
+
+	fn put_all(ref mut self, n: i64) sync {
+		for i in 0..<n {
+			self.cols.push(i)
+			self.ks.push(1)
+		}
+	}
+
+	fn put_each(ref mut self, n: i64) sync {
+		let mut i = 0
+		while i < n {
+			self.put(i, 2)
+			i += 1
+		}
+	}
+
+	fn width(ref self) -> i64 sync {
+		return self.cols.len()
+	}
+}
+
+fn with_room(n: i64) -> Row sync {
+	return Row { cols: Vec(capacity: n), ks: Vec(capacity: n) }
+}
+
+fn sum(r: ref Row) -> i64 sync {
+	let mut i = 0
+	let mut s = 0
+	while i < r.cols.len() {
+		s = s.wrapping_add(r.ks[i].wrapping_mul(r.cols[i]))
+		i += 1
+	}
+	return s
+}
+
+fn main() throws {
+	let mut r = with_room(4)
+	r.put(1, 10)
+	r.put_some(2, 20)
+	r.put_some(3, 0)
+	r.put_after_asking(4, 5)
+	println(f"{sum(r)}")
+	r.empty_it()
+	println(f"{sum(r)}")
+	r.start_with(7, 6)
+	println(f"{sum(r)}")
+	r.put_all(4)
+	println(f"{sum(r)}")
+	r.put_each(3)
+	println(f"{sum(r)}")
+}

@@ -1,0 +1,10 @@
+error[NK2106]: `allow.packages` is given to `??`, but `allow` is only borrowed here.
+   --> tests/an_optional_map_field_of_a_let_over_a_place_is_copied_with_a_question_mark.nika:13:3
+    |
+ 13 | 		for (k, v) in allow.packages ?? collections::BTreeMap() { println(f"{k}={v}") }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `allow` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: Nikaia never makes a copy behind your back.
+    = help: Hand over a copy: `allow.packages?.clone()`.
+

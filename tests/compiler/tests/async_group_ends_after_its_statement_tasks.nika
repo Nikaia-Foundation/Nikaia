@@ -1,0 +1,21 @@
+// Two statement tasks of an `async { … }` both end before the line after it
+// (ADR-async-v7 D9, #988); their values are dropped.
+
+fn work(n: i64) -> i64 throws {
+	println(f"task {n}")
+	return n
+}
+
+// Only one task of a group may write to stdout (ADR-async-v7 D7, #1227).
+fn quiet(n: i64) -> i64 {
+	return n
+}
+
+fn main() throws {
+	let n = async {
+		async work(1)
+		async quiet(2)
+		3
+	}
+	println(f"after the group: {n}")
+}

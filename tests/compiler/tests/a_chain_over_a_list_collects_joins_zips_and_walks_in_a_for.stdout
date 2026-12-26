@@ -1,0 +1,47 @@
+10 2 20
+6 5
+3 3 5
+2 zzz
+a,bb,ccc,dddd
+1-2-3-4
+3 6 9
+
+22
+18
+90
+3
+3 9
+3
+60
+4
+2
+3
+4 bb
+21
+2
+12
+108
+109
+110
+0 a
+1 bb
+2 ccc
+3 dddd
+1 a
+3 ccc
+4 dddd
+even 2 a
+even 4 bb
+even 6 ccc
+even 8 dddd
+stride 1
+stride 5
+stride 9
+taken 3
+taken 4
+taken 5
+made 15
+made 18
+made 21
+made 24
+14

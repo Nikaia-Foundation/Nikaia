@@ -1,0 +1,83 @@
+// A `Vec[String]?` is followed to the items it holds, as a `Vec[String]` is
+// (ADR-text-representation-v2 D12, #2623): views, literals and text of its own
+// go into a result, a field, a parameter and a grammar rule, and come out past
+// a `??`, a `match` and a loop.
+use std::collections
+use std::process
+
+grammar Items {
+	entry rule read -> Vec[String]? = v:List -> { v }
+	rule List -> Vec[String] = "[" xs:Item* "]" -> { xs }
+	rule Item -> String = w:until(";"; max: 20) ";" -> { w }
+}
+
+struct Opts {
+	args: Vec[String]?,
+}
+
+fn parts(t: String) -> Vec[String] {
+	return t.split(",").collect()
+}
+
+fn some_parts(t: String) -> Vec[String]? {
+	let v = parts(t)
+	return v
+}
+
+fn literals(t: String) -> Vec[String]? {
+	if t.is_empty() {
+		return null
+	}
+	return ["a", "b", "c"]
+}
+
+fn trimmed(t: String) -> collections::BTreeMap[String, i64]? {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m.insert(t.trim(), 1)
+	return m
+}
+
+fn both(flag: bool, t: String) -> Vec[String]? {
+	if flag {
+		return t.split(",").collect()
+	}
+	let mut v = []
+	v.push(f"own{1}")
+	v.push("lit")
+	return v
+}
+
+fn count(v: Vec[String]) -> i64 {
+	return v.len()
+}
+
+fn count_some(v: Vec[String]?) -> i64 {
+	return v?.len() ?? 0
+}
+
+fn main() throws {
+	let t = "x,y"
+	println(f"{some_parts(t)?.len() ?? 0}")
+	println(f"{literals(t)?.len() ?? 0} {literals("")?.len() ?? 0} {trimmed(t)?.len() ?? 0}")
+	println(f"{Items::read("[ab;cd;]")?.len() ?? 0}")
+
+	let v = some_parts(t) ?? return
+	println(count(v))
+	match some_parts(t) {
+		null => println("none"),
+		w => println(count(w)),
+	}
+	let mut own = some_parts(t) ?? []
+	own.push(f"z{1}")
+	println(count(own))
+	println(f"{count_some(null)} {count_some(some_parts(t))} {count_some([f"a{1}"])}")
+	for p in some_parts(t) ?? [] {
+		println(p)
+	}
+	for flag in [true, false] {
+		println((both(flag, t) ?? []).join("+"))
+	}
+
+	let o = Opts { args: ["hi"] }
+	print(process::command("echo", o.args ?? []).run().stdout)
+}

@@ -1,0 +1,9 @@
+error[NK1164]: `doubled` needs a `Source[Item = i64]` here, but `Words` is a `Source[Item = String]`.
+   --> tests/a_bound_fixing_another_type_is_refused.nika:26:2
+    |
+ 26 | 	println(doubled(Words { w: "a" }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `doubled` declares `[S: Source[Item = i64]]`, and a type implements a trait once: the `impl` of `Source` for `Words` writes `[Item = String]`, not `[Item = i64]`.
+    = help: Pass a type whose `impl` writes `Source[Item = i64]`, or bound by `Source[Item = String]`.
+1 type error

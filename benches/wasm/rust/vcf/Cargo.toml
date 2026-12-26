@@ -1,0 +1,13 @@
+[package]
+name = "wasm-bench-vcf"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "bench_vcf"
+path = "lib.rs"
+crate-type = ["cdylib", "staticlib"]
+
+[dependencies]
+memchr = "2"

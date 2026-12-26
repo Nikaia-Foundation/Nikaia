@@ -1,0 +1,9 @@
+// A rule declared `-> Bytes` hands back the view `bytes(…)` binds: no copy is asked for (#4526)
+grammar G {
+    rule n -> Bytes = s:bytes(until(";")) -> { s }
+    entry rule top -> i64 = x:n ";" -> { x.len() }
+}
+fn main() throws {
+    let r = G::top("abc;") catch { -1 }
+    println(f"{r}")
+}

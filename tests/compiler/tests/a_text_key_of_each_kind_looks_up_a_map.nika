@@ -1,0 +1,66 @@
+use std::collections
+
+fn make(s: String) -> String {
+    let mut o = String()
+    o.push_str(s)
+    o
+}
+
+// A text key of each kind looks up a map of text as the `str` it holds (#3773): an item a walk
+// lends, a view cut from a line, a mixed text, and a block's own text.
+fn lent_items(m: ref collections::HashMap[String, i64], keys: ref Vec[String]) -> i64 {
+    let mut found = 0
+    for k in keys {
+        found = found + (m.get(k) ?? 0)
+    }
+    found
+}
+
+fn cut_views(m: ref collections::BTreeMap[String, i64], line: String) -> i64 {
+    let mut found = 0
+    for k in line.split(",") {
+        if m.contains_key(k) {
+            found = found + 1
+        }
+    }
+    found
+}
+
+fn mixed(keys: Vec[String], more: Vec[String]) -> i64 {
+    let mut m: collections::HashMap[String, i64] = collections::HashMap()
+    for k in keys {
+        let n = k.split(":").last() ?? continue
+        m.insert(n, 1)
+    }
+    let mut found = 0
+    for k in more {
+        let x = k.clone()
+        if m.contains_key(x) {
+            found = found + 1
+        }
+        m.insert(x, 2)
+    }
+    found
+}
+
+fn enumerated(m: ref collections::HashMap[String, i64], keys: ref Vec[String]) -> i64 {
+    let mut found = 0
+    for (i, k) in keys.iter().enumerate() {
+        found = found + i * (m.get(k) ?? 0)
+    }
+    found
+}
+
+fn main() throws {
+    let mut m: collections::HashMap[String, i64] = collections::HashMap()
+    m.insert(make("a"), 1)
+    m.insert(make("b"), 2)
+    let mut b: collections::BTreeMap[String, i64] = collections::BTreeMap()
+    b.insert(make("x"), 1)
+    b.insert(make("y"), 2)
+    let keys = [make("a"), make("b"), make("c")]
+    println(f"{lent_items(m, keys)}")
+    println(f"{cut_views(b, make("x,z,y"))}")
+    println(f"{mixed([make("a:b"), make("c:d")], [make("d"), make("e"), make("e")])}")
+    println(f"{enumerated(m, keys)}")
+}

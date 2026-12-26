@@ -1,0 +1,6 @@
+valid define: accepted
+define on a used atom: rejected at step 7: define: atom 3 is not fresh: the next atom is 4
+define whose resolvent the hint does not hold: rejected at step 7: define: resolvent 1: hint 0 holds literal 0, which the resolvent does not
+define whose hint is no entry: rejected at step 7: define: resolvent 0: hint 99 is no earlier entry
+product 4 by 5 without bva: unsat, definitions -1
+product 4 by 5 with bva: unsat, definitions 1, clauses replaced 20, clauses added 9

@@ -1,0 +1,7 @@
+bytes 0 7 7 0
+store 4 3 2 1 5 13 10
+load  16909060 5 6 168496141
+be    1 2 3 4 5 10 13
+swap  true true
+lanes 0 9 9 9 9
+fill  3 3 0

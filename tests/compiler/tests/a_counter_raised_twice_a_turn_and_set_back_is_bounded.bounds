@@ -1,0 +1,7 @@
+bounds in tests/a_counter_raised_twice_a_turn_and_set_back_is_bounded.nika: 1 indexes, 1 proved; 5 operations, 4 proved
+    10  input[i]           proved
+    19  at_line += 1       proved
+    22  at_column += 1     proved
+    24  at_column += 1     proved
+    27  i += 1             proved
+    38  at_column += step  checked: a counter the loop on line 34 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)

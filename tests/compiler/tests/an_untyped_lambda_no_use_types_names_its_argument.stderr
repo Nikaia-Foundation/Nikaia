@@ -1,0 +1,10 @@
+error[NK1245]: The compiler can't tell what type `a` is.
+  --> tests/an_untyped_lambda_no_use_types_names_its_argument.nika:6:5
+   |
+ 6 |     let h = fn(a) { a + 1 }
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `a` is an argument of the lambda `h`, and no use of `h` says its type: it is never handed to a parameter or a field of a function type (Part I 5.3).
+   = note: What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.
+   = help: Hand `h` to a parameter or a field that declares its type, such as `fn(i64) -> i64`.
+1 type error

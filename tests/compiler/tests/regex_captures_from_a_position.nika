@@ -1,0 +1,23 @@
+// `re.captures(s; from: p)` (ADR-regex-v2 D3, ADR-text-positions-v3 D2, #673):
+// the groups of the first match at or after a position of `s`, each group's
+// positions those of `s`, so a scan over a multibyte text goes on from the
+// end of the previous match.
+use std::regex
+
+fn main() throws {
+    let s = "ä=1; ö=22; €=333"
+    let pair = regex::dynamic("(\\w+)=(\\d+)")
+    let mut at = s.start()
+    while true {
+        let c = pair.captures(s; from: at) ?? break
+        let whole = c.group(0) ?? return
+        let key = c.group(1) ?? return
+        let value = c.group(2) ?? return
+        println(f"{key.text()} {value.text()} [{s.before(key.start)}] [{s.after(value.end)}]")
+        at = whole.end
+    }
+    let euro = regex::dynamic("(€)=(\\d)")
+    let c = euro.captures(s) ?? return
+    println((c.group(2) ?? return).text())
+    println(f"{pair.captures(s; from: s.end()) == null}")
+}

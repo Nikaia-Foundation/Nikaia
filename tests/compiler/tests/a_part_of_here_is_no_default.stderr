@@ -1,0 +1,25 @@
+error[NK1127]: The default of the field `at` can't hold `meta::here()`.
+  --> tests/a_part_of_here_is_no_default.nika:8:23
+   |
+ 8 |     at: meta::Place = meta::here(),
+   |                       ^^^^^^^^^^^^
+   |
+   = note: `meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.
+   = help: Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `at` in the literal.
+error[NK1127]: The default of `line` can't hold `meta::here()` as a part.
+   --> tests/a_part_of_here_is_no_default.nika:11:34
+    |
+ 11 | fn log(text: String; line: i64 = meta::here().line, shown: String = f"{meta::here().line}") -> String {
+    |                                  ^^^^^^^^^^^^^^^^^
+    |
+    = note: `meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.
+    = help: Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `line` from it in the body.
+error[NK1127]: The default of `shown` can't hold `meta::here()` as a part.
+   --> tests/a_part_of_here_is_no_default.nika:11:69
+    |
+ 11 | fn log(text: String; line: i64 = meta::here().line, shown: String = f"{meta::here().line}") -> String {
+    |                                                                     ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.
+    = help: Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `shown` from it in the body.
+3 type errors

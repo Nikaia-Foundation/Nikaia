@@ -1,0 +1,14 @@
+// A `Shared` made of a number literal, handed to a lent `i64` parameter, is
+// copied out of its handle (Part I 6.2, #3333): the checker types the open
+// number as the parameter's word, and the program never reaches rustc with a
+// `Shared` where an `i64` is asked for (the fix for #3334).
+
+fn peek(c: i64) -> bool {
+	return c >= 0
+}
+
+fn main() throws {
+	let c = Shared(7)
+	let a = peek(c)
+	println(f"{a} {c}")
+}

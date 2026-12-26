@@ -1,0 +1,181 @@
+// crates/nikaia-compiler/src/project_write.nika
+//
+// **The ledger and the proofs written, or under `--locked` compared**, for
+// the compiler's `project::write_ledger` and `project::write_proofs`. Moved
+// from Rust (ADR-294, #125, C1). Writing a file whole, and only where it
+// changed, stays Rust (`comptime_run::write_if_changed`), handed in as
+// `whole`, as `proofs_book_write` takes it.
+
+use std::fs
+
+/// Why a write stops.
+pub enum ProjectWriteRefusal {
+	/// A statement about the build, in the words the compiler reports.
+	Refused(String),
+	/// A failure that is no statement about the program (a file that could
+	/// not be read or written).
+	Failed(String),
+}
+
+impl Error for ProjectWriteRefusal {
+	fn message(ref self) -> String {
+		return match self {
+			ProjectWriteRefusal::Refused(why) => why.clone(),
+			ProjectWriteRefusal::Failed(why) => why.clone(),
+		}
+	}
+}
+
+/// Write the ledger, or - under `--locked` - check that it did not need
+/// writing.
+///
+/// The determinism guarantee (13.5) is what lets this compare bytes rather than
+/// meanings: the same sources and the same compiler produce the same file, so a
+/// difference is a change in a contract and never in the formatting.
+pub fn project_write_ledger(
+	path: ref fs::Path,
+	ledger: String,
+	locked: bool,
+	whole: fn(ref fs::Path, ref String) -> String? sync,
+) throws {
+	if !locked {
+		// **Written whole, and only where it changed**: builds side by side
+		// read a package's ledger (the programs `nikaia test` builds on its
+		// workers all depend on the one package), and a build that read it
+		// while another was rewriting it read half a ledger and refused
+		// sound code.
+		let failed = whole(path, ledger) ?? return
+		throw ProjectWriteRefusal::Failed(failed)
+	}
+
+	let committed = fs::read_to_string(path, fs::Root::Anywhere) catch {
+		throw ProjectWriteRefusal::Failed(f"{project_check_locked_ledger_missing(path.display())}: {error}")
+	}
+
+	if committed != ledger {
+		throw ProjectWriteRefusal::Refused(project_check_locked_ledger_changed(
+			path.display(),
+			changed_lines(ledger, committed).join("\n"),
+		))
+	}
+}
+
+/// **Whether `root` holds what a build of this book leaves**, so that the
+/// cache's entry for the lowering can be recorded under the key that names
+/// the file (#2446): its own build's exact file, or for a dependency a file
+/// that holds every entry it asked (#4401, [`project_write_proofs`]).
+pub fn project_write_settled(book: ref ProofsBook, root: ref fs::Path, dependency: bool) -> bool {
+	if dependency {
+		return book.searched == 0 && proofs_book_covered(book, root)
+	}
+	return proofs_book_as_recorded(book, root)
+}
+
+/// **Write `nikaia.proofs`, or - under `--locked` - check that it did not
+/// need to change** ([ADR-270](../../docs/specification/adr/adr-270.md) D21,
+/// D22): every question the build asked has an entry that checks, and every
+/// entry is one a question asked, so the file cannot rot. Nothing to do where
+/// the lowering asked nothing - a cache hit, a file outside a project.
+///
+/// **A dependency's book is a cache to this build** (#4401): a package built
+/// as another's dependency is lowered at `allow` (Part III,
+/// `unproved-checks`) and asks fewer questions than its own build, so the
+/// file its own build wrote holds entries this build did not ask. Such a
+/// build checks only that the file holds every entry it asked
+/// ([`proofs_book_covered`]), and where it lacks one writes what it holds
+/// with this build's entries added: it never drops one. Its own build keeps
+/// the file exact.
+pub fn project_write_proofs(
+	root: ref fs::Path,
+	book: ref ProofsBook,
+	locked: bool,
+	dependency: bool,
+	whole: fn(ref fs::Path, ref String) -> String? sync,
+) throws {
+	if dependency {
+		if book.searched > 0 || !proofs_book_covered(book, root) {
+			if locked {
+				throw ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book))
+			}
+			let failed = proofs_book_write(project_write_union(book, root), root, whole) ?? return
+			throw ProjectWriteRefusal::Failed(f"writing {root.join(PROOFS_FILE).display()}: {failed}")
+		}
+		return
+	}
+	if !locked {
+		let failed = proofs_book_write(book, root, whole) ?? return
+		throw ProjectWriteRefusal::Failed(f"writing {root.join(PROOFS_FILE).display()}: {failed}")
+	}
+	if book.searched > 0 || !proofs_book_as_recorded(book, root) {
+		throw ProjectWriteRefusal::Failed(project_write_locked_refusal(root, book))
+	}
+}
+
+/// **The book under `root` with the entries `book` asked added** (#4401):
+/// every entry, invariant and trace the file holds stays, and one this build
+/// asked takes this build's answer.
+fn project_write_union(book: ref ProofsBook, root: ref fs::Path) -> ProofsBook {
+	let held = proofs_book_read(root)
+	let mut union = proofs_book_empty()
+	union.root = root.clone()
+	for (key, entry) in held.entries.iter() {
+		union.entries.insert(key.clone(), entry.clone())
+		union.asked.insert(key.clone())
+	}
+	for (place, parts) in held.invariants.iter() {
+		union.invariants.insert(place.clone(), parts.clone())
+		union.used.insert(place.clone())
+	}
+	for trace in held.traces.iter() {
+		union.traced.insert(trace.clone())
+	}
+	for (key, entry) in book.entries.iter() {
+		if book.asked.contains(key) {
+			union.entries.insert(key.clone(), entry.clone())
+			union.asked.insert(key.clone())
+		}
+	}
+	for (place, parts) in book.invariants.iter() {
+		if book.used.contains(place) {
+			union.invariants.insert(place.clone(), parts.clone())
+			union.used.insert(place.clone())
+		}
+	}
+	for trace in book.traced.iter() {
+		union.traced.insert(trace.clone())
+	}
+	return union
+}
+
+/// **What a `--locked` build says of the questions its book holds no entry
+/// for** (D19 as amended on #2977, D22), or nothing where it holds one for
+/// each. A `--locked` build searches nothing, so such a question is not
+/// proved: a check it refuses names this beside its errors, which may be
+/// only that.
+pub fn project_write_locked_missing(root: ref fs::Path, book: ref ProofsBook) -> String? {
+	if !book.locked || book.searched == 0 {
+		return null
+	}
+	return project_write_locked_refusal(root, book)
+}
+
+/// The `--locked` refusal of `nikaia.proofs` (D22): why, and where the
+/// questions without an entry were asked.
+fn project_write_locked_refusal(root: ref fs::Path, book: ref ProofsBook) -> String {
+	let mut places: String = book.searched_at.iter().take(PROJECT_WRITE_SHOWN).map(fn(place) {
+		f"\n  asked at {proofs_shown(place, root)}"
+	}).collect()
+	if book.searched_at.len() > PROJECT_WRITE_SHOWN {
+		places.push_str(f"\n  and at {book.searched_at.len() - PROJECT_WRITE_SHOWN} other places")
+	}
+	let why = match book.searched {
+		0 => "it holds entries no question asked",
+		1 => "1 question has no entry that checks",
+		n => f"{n} questions have no entry that checks",
+	}
+	return project_check_locked_proofs(root.join(PROOFS_FILE).display(), why, places, PROOFS_FILE)
+}
+
+// **Where the questions were asked** (D22), the first few: the file
+// and the function, so the change that asked them can be found.
+comptime PROJECT_WRITE_SHOWN: i64 = 5

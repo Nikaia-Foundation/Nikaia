@@ -1,0 +1,188 @@
+//! A refusal from the **lowering** names the line it is about
+//! ([ADR-171](../../../docs/specification/adr/adr-171.md)).
+//!
+//! [Part III C.2](../../../docs/specification/30-nikaia-tooling.md) asks every
+//! diagnostic for a headline, the line with a caret under it, the reason and a
+//! concrete way out — and every `NK…` code gives all four. A refusal the
+//! **lowering** makes gave the first and the last and nothing in between: it
+//! was text, with no position at all, so a reader was told what was wrong and
+//! never where.
+//!
+//! The byte was there the whole time. `Flow::statement` carries it for the type
+//! checker's sake ([ADR-288](../../../docs/specification/adr/adr-288.md)), and
+//! it is the same number.
+
+#[allow(unused_imports)]
+use nikaia_std::block::names::{String, ToText, Vec, format, vec};
+use std::path::PathBuf;
+use std::process::Command;
+
+fn nikaia(source: &str, name: &str) -> String {
+    let dir = std::env::temp_dir().join(format!("nikaia-refusal-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("a directory to work in");
+    let file = dir.join(format!("{name}.nika"));
+    std::fs::write(&file, source).expect("write the source");
+    let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
+        .arg("lower")
+        .arg(&file)
+        .arg("--no-cache")
+        .output()
+        .expect("the compiler runs");
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(!out.status.success(), "this source is refused");
+    String::from_utf8_lossy(&out.stderr)
+}
+
+fn a_file(name: &str) -> PathBuf {
+    PathBuf::from(format!("{name}.nika"))
+}
+
+/// **A lambda that pauses where it runs on several cores** — `NK2209`
+/// ([ADR-235](../../../docs/specification/adr/adr-235.md) D2; a `fold`'s,
+/// since a `map`'s may pause, ADR-async-v7 D24, D29), and the case
+/// that sent this looking, because the refusal it replaced named a callee and
+/// no place.
+#[test]
+fn a_pausing_lambda_is_refused_on_its_line() {
+    let said = nikaia(
+        "use std::fs\n\
+         \n\
+         fn main() throws {\n\
+         \x20   let names = Vec()\n\
+         \x20   let sizes = names.par_iter().fold(fn { 0 }, fn(acc, n) { acc + (fs::read_to_string(n, fs::Root::Anywhere) catch { \"\" }).len() }, fn(a, b) { a + b })\n\
+         \x20   println(f\"{sizes}\")\n\
+         }\n",
+        "pausing",
+    );
+    assert!(said.contains("NK2209"), "{said}");
+    assert!(said.contains("can pause"), "{said}");
+    // The line, and the caret under the call inside the lambda.
+    assert!(said.contains(":5:"), "the line it is about:\n{said}");
+    assert!(said.contains("-->"), "{said}");
+    assert!(said.contains('^'), "a caret under it:\n{said}");
+    assert!(
+        said.contains(&*a_file("pausing").display().to_text()),
+        "and the file:\n{said}"
+    );
+}
+
+/// **A refusal from a helper that never saw a file** gets the statement's
+/// place, which is [ADR-171](../../../docs/specification/adr/adr-171.md) D1
+/// one step out.
+///
+/// `emit::interpolation` works on the **text** of a string literal: it knows an
+/// `{` was never closed and cannot know where the string is. The caller is
+/// emitting a statement and knows exactly where, so the handover happens there
+/// — written once rather than at each call.
+#[test]
+fn a_malformed_literal_is_refused_on_its_line() {
+    let said = nikaia(
+        "fn main() throws {\n\
+         \x20   let n = 1\n\
+         \x20   println(f\"unclosed {n\")\n\
+         }\n",
+        "unclosed-hole",
+    );
+    assert!(
+        said.contains("A `{` in this string is never closed"),
+        "{said}"
+    );
+    assert!(said.contains(":3:"), "the line it is about:\n{said}");
+    assert!(said.contains('^'), "{said}");
+}
+
+/// **And the ones with no place stay without one**, which is the scope rather
+/// than a gap: a switch's value is about a manifest key and a whole build, and
+/// a line number would be an invention.
+#[test]
+fn a_refusal_about_no_statement_has_no_line() {
+    let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
+        .args(["lower", "/dev/null", "--target", "vielleicht"])
+        .output()
+        .expect("the compiler runs");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{said}");
+    assert!(
+        said.contains("There's no target called `vielleicht`."),
+        "{said}"
+    );
+    assert!(
+        !said.contains("-->"),
+        "no place is invented for it:\n{said}"
+    );
+}
+
+/// **An item's refusal, which [ADR-171](../../../docs/specification/adr/adr-171.md)
+/// §4 left open as *a different walk*** — and which turned out not to be one:
+/// the emitter's item arm is handed the item's span already, for the source
+/// map's sake.
+#[test]
+fn an_items_refusal_names_the_item() {
+    let said = nikaia(
+        "extern \"stdcall\" {\n\
+         \x20   fn getpid() -> i64 sync\n\
+         }\n\
+         \n\
+         fn main() throws { println(f\"{unsafe { getpid() }}\") }\n",
+        "unknown-abi",
+    );
+    assert!(said.contains("`extern` takes no convention"), "{said}");
+    assert!(
+        said.contains(":1:"),
+        "the line the `extern` stands on:\n{said}"
+    );
+    assert!(said.contains('^'), "{said}");
+}
+
+/// **A grammar entry that names no rule.** `Tiny::two(…)` is the shape
+/// [ADR-grammar-syntax-v1](../../../docs/specification/adr/adr-grammar-syntax-v1.md) D6 introduced, and its
+/// two refusals — no such rule, and a rule that is not `pub` — were text.
+#[test]
+fn a_grammar_entry_that_is_not_there_names_its_line() {
+    let source = "grammar Tiny {\n\
+                  \x20   rule NUM -> i64 = n:dec[i64](digit+) -> { n }\n\
+                  \x20   entry rule one -> i64 = n:NUM -> { n }\n\
+                  }\n\
+                  \n\
+                  fn main() throws {\n\
+                  \x20   let n = Tiny::{RULE}(\"7\")\n\
+                  \x20   println(f\"{n}\")\n\
+                  }\n";
+    let missing = nikaia(&source.replace("{RULE}", "two"), "no-such-rule");
+    assert!(said_about(&missing, "has no entry called `two`", 7));
+
+    let private = nikaia(&source.replace("{RULE}", "NUM"), "rule-not-pub");
+    assert!(said_about(
+        &private,
+        "`NUM` in grammar `Tiny` isn't an entry, so the program can't call it.",
+        7
+    ));
+}
+
+/// **A `dsl` whose target is no grammar this compiler has**, which is the
+/// template's own family — and with it the five refusals inside `template.rs`,
+/// which work on text and never saw a file. One handover covers all of them.
+#[test]
+fn a_template_refusal_names_its_statement() {
+    let said = nikaia(
+        "fn main() throws {\n\
+         \x20   let page = dsl markdown {\n\
+         \x20       # Title\n\
+         \x20   } eod\n\
+         \x20   println(page)\n\
+         }\n",
+        "no-such-dsl",
+    );
+    assert!(said_about(
+        &said,
+        "`markdown` isn't a language the compiler knows",
+        2
+    ));
+}
+
+fn said_about(said: &str, message: &str, line: usize) -> bool {
+    assert!(said.contains(message), "{said}");
+    assert!(said.contains(&*format!(":{line}:")), "line {line}:\n{said}");
+    assert!(said.contains('^'), "a caret:\n{said}");
+    true
+}

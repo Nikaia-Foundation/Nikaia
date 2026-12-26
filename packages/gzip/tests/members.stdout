@@ -1,0 +1,34 @@
+gzip, gzip, gzip
+chr1	596853	.	A	G
+chr1	519501	.	T	T
+chr3	398055	.	C	A
+chr2	29724	.	T	T
+chr3	799308	.	A	T
+chr2	756589	.	C	A
+chr2	32075	.	A	A
+chr3	567712	.	A	T
+chr3	227120	.	T	A
+chr3	232460	.	T	T
+chr3	244406	.	G	C
+chr3	229408	.	T	G
+chr1	436396	.	A	C
+chr3	758790	.	G	A
+chr3	348856	.	T	C
+chr2	297962	.	T	T
+chr3	894737	.	A	T
+chr1	779858	.	T	T
+chr3	181411	.	G	G
+chr1	460284	.	A	C
+chr3	880753	.	T	G
+chr2	768360	.	A	T
+chr1	323516	.	T	C
+chr1	526635	.	C	A
+a
+fixed: 17
+dynamic: 430
+stored: 80
+long codes: 1596
+zeros: 1000000
+header: 1
+several members: 2107
+and zero bytes after them: 2107

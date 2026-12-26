@@ -1,0 +1,25 @@
+// A move of a text position cannot panic in any unit (ADR-text-positions-v3
+// D4, D5, D8; #2663): the checker accepts `forward` and `back` only at a
+// position it followed to its text, so the walk's cut at it is a boundary.
+// Their ledger says `panics = false`, and `both` starts tasks that only move
+// positions without `throws` (ADR-async-v7 D35).
+
+fn moved(t: String, a: i64) -> i64 {
+	let p = t.start().forward(bytes: a) ?? return 0
+	let q = p.forward(scalars: 1) ?? return 1
+	let r = q.forward(graphemes: 1) ?? return 2
+	let s = r.back(scalars: 1) ?? return 3
+	let u = s.back(graphemes: 1) ?? return 4
+	let v = u.back(bytes: 1) ?? return 5
+	return 6
+}
+
+fn both(t: String) -> i64 {
+	let a = async moved(t, 1)
+	let b = async moved(t, 9)
+	return a + b
+}
+
+fn main() throws {
+	println(f"{both("abcd")}")
+}

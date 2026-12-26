@@ -1,0 +1,74 @@
+// scripts/gate.nika --all on a run that takes long: each test's line is in its
+// log under target/ while the tests still run, and each finished part of the
+// test step prints its own line, so a run that is cut off says how far it got.
+// `cargo` and the tree's `nikaia` are stand-ins that look for their own line in
+// the log before they end; what else asks for cargo gets the real one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn git(at: String, args: Vec[String]) throws {
+    let mut all: Vec[String] = ["-c", "user.name=t", "-c", "user.email=t@example.com"]
+    for a in args { all.push(a.clone()) }
+    process::command("git", all).dir(at).run()
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let at = tmp.path().to_text()
+    let repo = root()
+    let real = process::command("sh", ["-c", "command -v cargo"]).run().stdout.trim().clone()
+    process::command("mkdir", ["-p", f"{at}/bin", f"{at}/target/fast", f"{at}/crates/nikaia-compiler/src/lowered"]).run()
+    fs::write("crates/nikaia-compiler/src/lowered.rs", tmp, "")
+    let seen = "seen() { i=0; while [ $i -lt 100 ]; do grep -q \"$1\" \"$2\" 2>/dev/null && return 0; sleep 0.1; i=$((i+1)); done; return 1; }"
+    fs::write("bin/cargo", tmp, f"#!/bin/sh
+{seen}
+case \"$1 $2\" in
+'test --workspace')
+	echo 'test early ... ok'
+	if seen 'test early ... ok' target/gate-tests-cargo.log; then echo 'test late ... FAILED'; else echo 'test unseen ... FAILED'; fi
+	exit 101;;
+'test --profile'|'fmt --all'|'clippy --all-targets'|'build --profile') exit 0;;
+esac
+exec {real} \"$@\"
+")
+    fs::write("target/fast/nikaia", tmp, f"#!/bin/sh
+{seen}
+case \"$*\" in
+*tests/compiler)
+	echo 'program \"early\" (parallel) ... ok'
+	if seen '\"early\"' target/gate-tests-compiler.log; then echo 'program \"late\" (parallel) ... FAILED'; else echo 'program \"unseen\" (parallel) ... FAILED'; fi
+	exit 1;;
+*packages/logic-sound)
+	echo 'sound early'
+	seen 'sound early' target/gate-tests-logic-sound.log;;
+esac
+")
+    process::command("chmod", ["+x", f"{at}/bin/cargo", f"{at}/target/fast/nikaia"]).run()
+    git(at, ["init", "-q"])
+    git(at, ["add", "crates"])
+    git(at, ["commit", "-q", "-m", "base"])
+    git(at, ["branch", "base"])
+    let path = env::var("PATH") ?? ""
+    let out = process::command(toolchain(repo), ["run", f"{repo}/scripts/gate.nika", "--", "--all", "--keep-going", "--base", "base"]).dir(at).env("PATH", f"{at}/bin:{path}").run()
+    // The first two parts run side by side and end in either order.
+    let mut parts: Vec[String] = []
+    let mut steps: Vec[String] = []
+    for line in out.stdout.split("\n") {
+        if line.starts_with("part ") { parts.push(line.clone()) } else if line != "" { steps.push(line.clone()) }
+    }
+    parts.sort()
+    for line in parts { println(line) }
+    for line in steps { println(line) }
+    println(f"exit {out.code}")
+}

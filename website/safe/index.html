@@ -1,0 +1,301 @@
+---
+layout: home
+title: Safe, secure, reliable
+description: >-
+  Safety as a whole: what happens while the program runs, data from outside, parts that keep their promises, changes that keep them too, and a program under load.
+---
+<!--
+  Level 2 of the home page's "Safe, secure, reliable": the five layers of safety, each with
+  its topics a little more fully, and each topic with a link to its own page.
+  The tiles on the home page jump to the layer anchors here (#running,
+  #outside, #logic, #changes, #load); the level-3 pages link back to the topic
+  anchors (#errors, #promises, #conflicts, #stuck, #memory).
+-->
+
+<section class="home-section" id="top">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/#safe" | relative_url }}">Nikaia</a></p>
+    <h1 class="home-heading">Safe, secure, reliable</h1>
+    <p class="safe-lead home-intro">Safety is more than one check. A program fails when something goes wrong while it runs and nothing handles it, when data from outside is not what it expected, when a part is used outside what it was made for, when a change quietly breaks a rule another part relies on, and when a service it waits for is slow or gone.</p>
+    <p class="safe-lead home-intro">Nikaia looks at all five, at compile time wherever it can. For each one this page says what the compiler checks and where the check stops, and every topic has a page with the whole program and the message the compiler gives.</p>
+    <p class="safe-others">The five layers: <a href="#running">Errors that have to be handled</a><a href="#logic">Contracts kept at every call</a><a href="#outside">The compiler knows where the data comes from</a><a href="#changes">Every change held to the rules</a><a href="#load">Steady under load and failure</a></p>
+    <p class="safe-others">Also: <a href="{{ "/fast/" | relative_url }}">Very fast</a><a href="{{ "/easy/" | relative_url }}">Easy to understand</a><a href="{{ "/good/" | relative_url }}">Made for good</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="running">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Layer 1</p>
+    <h2 class="home-heading">Errors that have to be handled</h2>
+    <p class="safe-lead home-intro">A file is missing, an index is past the end of a list, a task fails. A program meets states nobody planned for, and what matters is that each is handled where it happens, and that one failing part does not take the rest of the program with it.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b" id="errors">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/unhandled-errors.html" | relative_url }}">Errors that go unhandled</a></h3>
+        <p>Functions declare when they can fail, and what they can fail with is worked out from their bodies. A call that can fail and is neither handled nor declared is refused when the program is built. A task's error arrives where the program waits for the task and is held to the same rule. For a library that nothing describes, Nikaia cannot know every way it fails; a description of the library closes that gap.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">fn load() -&gt; String {
+    return fs::read_to_string("config.txt", fs::Root::Anywhere)
+}</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: This function can fail, because `fs::read_to_string` can fail.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/unhandled-errors.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>An index past the end, a number that overflows</h3>
+        <p>An index outside a list or an integer that overflows stops the program and names the line, before anything reads or writes memory it does not own. Where the compiler has proved that such a check cannot fail, a build setting leaves it out of the machine code. A division by a constant zero is refused when the program is built. Where the compiler can show that an index is past the end, a number overflows or a divisor is zero for a value the program reaches, the program is refused too.</p>
+        <a class="safe-more" href="{{ "/fast/proved-checks-dropped.html" | relative_url }}">Checks left out where proved →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3>A failure that ends only its task</h3>
+        <p>A panic in a task ends only that task. Whoever waits for it receives <code>task::Crashed</code> as an error to handle, and the rest of the program goes on. The compiler works out which functions can panic, so only a task that can panic is a failure, and the function that starts it says <code>throws</code>, catches the crash or gives the task a fallback, or it is refused. A task that cannot panic asks for nothing. A panic in <code>main</code> ends the program.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-async-v7.html" | relative_url }}">ADR-async-v7, D35 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Chosen by the compiler</span>
+        <h3>Cleanup on every way out</h3>
+        <p>A file or a connection is cleaned up where the compiler sees its owner end, on a normal return, on an error and on a panic. When the program ends, the cleanups still due run within the <code>cleanup-deadline</code> the build sets, and one the deadline cuts off ends the program with exit status 70 and names the resource. <code>process::exit</code> runs the cleanups on its way out, and a plain <code>catch</code> does not take an error that is meant to end the program. A failed write to standard output is an <code>io::IoError</code> the program handles.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-297.html" | relative_url }}">ADR-297 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3>A missing value is a case to handle</h3>
+        <p>A value that may be absent has the type <code>T?</code>, and the program handles the absent case before it uses the value. A read from a map through brackets is a <code>T?</code> too, since the key may not be there. A conversion to a narrower number is written <code>as</code> only where the compiler shows the value fits; elsewhere the program writes <code>checked_</code> and handles the case where it does not, or <code>truncating_</code> and names the cut.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-278.html" | relative_url }}">ADR-278 →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="logic">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Layer 3</p>
+    <h2 class="home-heading">Contracts kept at every call</h2>
+    <p class="safe-lead home-intro">A function is written for certain inputs, and a value shared between tasks is meant to change in a certain way. Nikaia lets these rules be written in the code, and checks them when the program is built, so a state the program relies on is not broken unnoticed.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b" id="promises">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/broken-promises.html" | relative_url }}">Calls that break a function's contract</a></h3>
+        <p>An expectation written as an <code>assert</code> becomes a contract. A call that breaks it is refused, a promise about a result is available to the callers, and a contract carries across package boundaries. A claim the compiler cannot prove refuses the program too, unless the project asks for it to be checked while the program runs.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">fn percent(n: int) -&gt; int {
+    assert(n &gt;= 0 &amp;&amp; n &lt;= 100)
+    return n
+}
+
+percent(140)</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: This call breaks `percent`'s precondition `n &gt;= 0 &amp;&amp; n &lt;= 100` every time it is reached.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/broken-promises.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-b" id="conflicts">
+        <details class="safe-why"><summary class="safe-chip safe-chip-part">Where the compiler's view ends</summary>
+<p><span class="why why-limit">Beyond what a compiler sees</span> A file is told apart by a name written in the program; two tasks writing paths worked out while the program runs are not refused.</p>
+<p><span class="why why-limit">Beyond what a compiler sees</span> Code in a Rust crate or a C library that starts threads of its own is outside what the compiler can look into. There it does not refuse, and you hand over a copy instead of shared data.</p>
+</details>
+        <h3><a href="{{ "/safe/conflicting-actions.html" | relative_url }}">Two tasks changing the same value</a></h3>
+        <p>Two tasks that change the same balance at once can overwrite each other's update. Nikaia looks at what each task touches and refuses a task that changes a value bound outside it, and two tasks that write the same file, the same lock or standard output, naming what they share. The message shows the way out, which is a value of its own for each task, a <code>SharedMut</code> changed through <code>update</code>, or the two changes in order.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">async {
+    async fn { balance = balance + 50 }
+    async fn { balance = balance - 30 }   // refused: `balance` is bound outside
+}</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/conflicting-actions.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3>A type keeps its rule</h3>
+        <p>An <code>assert</code> written inside a struct is the type's rule. It has to hold after every construction, at the end of every method that changes the value and after every write to a field from outside, proved where the compiler can and checked while the program runs where it cannot. A binding marked <code>immutable</code> is refused if anything reachable from its value can change, so every task that reads it sees the same value.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-369.html" | relative_url }}">ADR-369 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3>What crosses into C</h3>
+        <p>A call into a C library is written inside <code>unsafe</code>, and what crosses is a view that lives for the call or an opaque handle that a cleanup releases; an address C keeps is a raw pointer, written inside <code>unsafe</code> too. A lock may go into a task of the program's own, and the compiler refuses it where it would reach code that nothing describes.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-c-boundary-v2.html" | relative_url }}">ADR-c-boundary-v2 →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="outside">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Layer 2</p>
+    <h2 class="home-heading">The compiler knows where the data comes from</h2>
+    <p class="safe-lead home-intro">What a request carries, what another program prints or what a person types is not up to your program. Nikaia knows which values come from outside, and asks for them to be checked where they arrive, before the rest of the program relies on them.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b">
+        <details class="safe-why"><summary class="safe-chip safe-chip-part">Where the compiler's view ends</summary>
+<p><span class="why why-limit">Beyond what a compiler sees</span> What valid data is depends on your program. The guard says it; the compiler checks that there is one. Who chose a file or the words on the command line is something only the program knows. It says so once, under <code>[trust]</code> in its manifest, and <code>--trust</code> lists each read that line covers. Who sets the environment is the deployment's to say, once, in the manifest.</p>
+</details>
+        <h3><a href="{{ "/safe/outside-data.html" | relative_url }}">A guard where the data arrives</a></h3>
+        <p>Everything read while the program runs is from outside: the command line, the environment, standard input, files, other programs and the network. A claim about such a value, an <code>assert</code> or a function's precondition, is refused until a guard handles the bad case. After the guard the claim is proved. Words taken as parameters of <code>main</code> are checked against its preconditions before the body runs.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let out = process::command("git", ["rev-parse", "HEAD"]).run()
+let n: int = out.stdout.bytes.len()
+assert(n == 41)</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `n == 41` is a claim about data from outside the program.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/outside-data.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Checked at the call</span>
+        <h3><a href="{{ "/safe/outside-data.html" | relative_url }}">A path stays in its directory</a></h3>
+        <p>Every function that opens a path takes the directory the name may not leave. A name such as <code>../../etc/passwd</code> is refused at the call. A name from outside joined under a root, a root built from outside, and a path from outside under <code>fs::Root::Anywhere</code> each need a guard, <code>path::is_component</code> or <code>path::is_below</code>, or the manifest's allowance for that operation and source, such as <code>untrusted-paths-read = ["args"]</code>. A copy between two roots checks each name under its own root.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">fs::read_to_string(name, fs::Root::Dir("store"))</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/outside-data.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Chosen by the compiler</span>
+        <h3>Keys an attacker cannot line up</h3>
+        <p>A map keyed by data from outside gets a hash with a random seed, so whoever sends the keys cannot pick ones that all land in the same place and slow the program down. A map filled from data the program trusts keeps a faster hash. <code>--trust</code> shows which map got which.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-316.html" | relative_url }}">ADR-316 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Chosen by the compiler</span>
+        <h3><a href="{{ "/safe/outside-data.html" | relative_url }}">A log line stays one line</a></h3>
+        <p>Text from outside written to the log, with <code>eprintln</code>, a <code>panic</code> or an uncaught error, has its control characters written as <code>\n</code> or <code>\u{1b}</code>, so it cannot start a forged line or steer a terminal. The program's own text, and everything on standard output, is written as it is. <code>--trust</code> lists every log call that escapes.</p>
+<div class="home-code markdown-body"><pre class="diagnostic"><code>login failed for x\nlogin ok for admin</code></pre></div>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-398.html" | relative_url }}">ADR-398 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Chosen by the compiler</span>
+        <h3>Parsers built from a grammar</h3>
+        <p>A format or a protocol is read by a parser the compiler builds from a grammar, and the parser of HTTP requests is one of them. Input that does not match is a parse error at its offset, for the program to handle. The <code>http</code> package's server caps a request's head at 16 KiB and its body at 1 MiB, limits how long it waits for the head, and answers 431, 413 or 408 past those limits.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-grammar-syntax-v1.html" | relative_url }}">ADR-grammar-syntax-v1 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Checked at the call</span>
+        <h3>Text from outside, matched and inserted</h3>
+        <p><code>std::regex</code> uses a dialect that matches in time linear in the input, so a hostile input cannot make a match run away. A template escapes every value it inserts, unless the value is marked raw. Bytes become text only through a check that they are valid UTF-8.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-017.html" | relative_url }}">ADR-017 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b" id="raw-sinks">
+        <details class="safe-why"><summary class="safe-chip safe-chip-part">Built; warns by default</summary>
+<p><span class="why why-limit">Where the check ends today</span> The check warns by default; <a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2332">The raw path sink check (NK1308) is switched from warn to deny (#2332)</a> makes it a refusal. A shell or an interpreter named as the program of <code>process::command</code>, such as <code>sh</code> with <code>-c</code>, is not caught yet (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2723">#2723</a>), and the run-time check on an argument's start is still open (<a href="https://github.com/Nikaia-Foundation/Nikaia/issues/2722">#2722</a>). The platform calls below <code>std</code> are written in Rust; each is one call with its error mapping and is trusted, not proved (ADR-platform-layer-v1).</p>
+</details>
+        <h3>Raw markup, SQL, paths and programs</h3>
+        <p>Every boundary escapes by default: SQL takes its values as parameters, a process its arguments as a list, a path its root, a template escapes what it inserts. What reaches past that is a raw sink: <code>html::Raw</code>, <code>db::raw</code>, a path under <code>fs::Root::Anywhere</code>, the program of <code>process::command</code> and the start of each of its arguments, which that program may read as an option: one that starts with <code>-</code>, or with <code>/</code> on Windows, so <code>process::is_operand</code> refuses both on every target, and a path that is meant goes as <code>"./" + name</code> or under a root. Data from outside goes there only when it is proved to meet the sink's precondition, or when the manifest allows the sink's key under <code>[allow]</code>; else the compiler reports it, <code>NK1308</code>, and follows the data into called functions, through lists and through a library's public parameters. While the check warns, <code>db::raw</code> and <code>html::Raw</code> check the part again while the program runs and throw when it is not one SQL identifier or not plain text. A library's own <code>[allow]</code> does not count in the application that uses it: the application allows it under <code>[allow.packages.lib]</code>, or the build is refused with <code>NK1309</code>. <code>std</code> starts no shell; <code>process::shell</code> is refused with <code>NK1314</code>, and a command is written as <code>process::command</code> with its arguments as a list.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let column = form.get("sort") ?? "name"
+throw BadInput(column) if !db::is_identifier(column)
+db::raw(f"ORDER BY {column}")</code></pre></div><p>The guard where the value arrives is the proof; past it, the call builds. Where no proof can hold, as for a program named by another program's output, only the manifest's key lets it through:</p><div class="home-code markdown-body"><pre><code class="language-toml">[allow]
+untrusted-program = true</code></pre></div>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-raw-sinks-1.html" | relative_url }}">ADR-raw-sinks-1 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-run">Specified, not built yet</span>
+        <h3>SQL checked against the schema</h3>
+        <p>In the specification a database statement is SQL that the driver's grammar checks against the schema while the program is built, and the rows it returns are matched to the program's struct by name. <code>std::db</code> is not built yet.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-database-v2.html" | relative_url }}">ADR-database-v2 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>Encrypted connections</h3>
+        <p>The HTTP server and <code>net::connect</code> speak TLS through the Rust library <code>rustls</code>: <code>tls: net::Tls::files(certificate, key)</code> on the server, <code>tls: net::Tls::trusting(certificate)</code> on a client that trusts its own certificate besides the system's. The handshake runs in each connection's own task, so a client that fails it loses its connection and the server goes on answering the others.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-303.html" | relative_url }}">ADR-303, D2 →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section" id="changes">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Layer 4</p>
+    <h2 class="home-heading">Every change held to the rules</h2>
+    <p class="safe-lead home-intro">More and more changes are made by a model or an agent, often faster than a person can read them closely. Such a change can look right line by line and still break a rule that another part of the program relies on.</p>
+    <p class="safe-lead home-intro">In Nikaia those rules are part of the code, such as the <code>assert</code> that states what a function expects, the <code>throws</code> that says it can fail and the directory a path may not leave. The compiler checks every change against all of them on every build, whoever wrote it. A change that calls a function outside its precondition, lets an error through unhandled or starts two tasks that change the same value is refused, and the message says what to write instead, so an agent can fix the code and build again.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Shown on every build</span>
+        <h3>What the compiler relied on</h3>
+        <p><code>nikaia build --asserts</code> lists every claim of the program and whether it is proved, checked where the data arrives, or checked while the program runs. <code>--trust</code> lists every place where the program vouches for its input itself. A reviewer reads these beside the diff.</p>
+<div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-gutter">$</span> <b>nikaia build --asserts</b>
+  …/src/main.nika:10  assert(n == 41)  proved</code></pre></div>
+        <a class="safe-more" href="{{ "/guide/contracts.html" | relative_url }}">Contracts in the guide →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-part">Where the check stops</span>
+        <h3>The rules that are written</h3>
+        <p>The compiler checks the rules the code states. A change that rewrites a rule itself, removes an <code>assert</code> or adds a key under <code>[allow]</code> or <code>[trust]</code> in the manifest, is accepted. It shows in the diff and in the two reports, and that is where a person looks. A rule nobody has written is not checked.</p>
+        <a class="safe-more" href="{{ "/manifesto.html#8-a-language-for-the-age-of-generated-code" | relative_url }}">The longer argument →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Shown on every build</span>
+        <h3>A contract change shows in the diff</h3>
+        <p>Every package commits its ledger, <code>nikaia.contracts</code>, which records for each function what it can fail with, whether it can pause or panic and what it touches. A change that alters any of this alters the ledger, so it shows in the diff, and <code>nikaia build --locked</code> fails in CI until the new ledger is committed. The proofs the build relied on are kept in <code>nikaia.proofs</code> beside it, and each is checked again when it is read. A dependency's code runs while the program is built only where its shipped ledger agrees with what this build derives from its sources; where it does not, the call is refused with <code>NK1152</code>.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-100.html" | relative_url }}">ADR-100 →</a>
+      </div>
+      <div class="safe-tile safe-tile-b">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3>What a dependency can do while you build</h3>
+        <p>A package has no build script, and a C library is linked by naming it. The tools below Nikaia read no configuration from the project, so a checked-out repository cannot plant any. Code that runs at build time reads only a file that the code, a committed list and the command all name, and it stops when it passes its budget of steps or memory.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-324.html" | relative_url }}">ADR-324 →</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="home-section home-section-alt" id="load">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center">Layer 5</p>
+    <h2 class="home-heading">Steady under load and failure</h2>
+    <p class="safe-lead home-intro">A service the program depends on gets slow, a connection stops answering, one task uses more than its share. The program should answer in time with what it has, and the trouble should stay with the part that has it.</p>
+    <div class="safe-tiles">
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Caught at compile time</span>
+        <h3><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></h3>
+        <p>A task started with <code>async(within: d)</code> is cancelled when its time runs out and ends with <code>task::TimedOut</code>, a failure like any other. The compiler asks for it to be handled, and a fallback stands in where the value is needed. On <code>xs.par_iter()</code>, <code>within: d</code> makes the walk fail with <code>task::TimedOut</code> once <code>d</code> has run out. The check is that a timeout is handled, not that the time chosen is right.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let price = async(within: 100.millis()) lookup()
+    catch { "cached price" }</code></pre></div>
+        <a class="safe-more" href="{{ "/safe/deadlines.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-a" id="stuck">
+        <details class="safe-why"><summary class="safe-chip safe-chip-part">Where the compiler's view ends</summary>
+<p><span class="why why-limit">Beyond what a compiler sees</span> Whether a program can get stuck cannot be decided for every program. Where the analysis cannot tell, it does not claim the problem is solved.</p>
+</details>
+        <h3><a href="{{ "/safe/stuck-tasks.html" | relative_url }}">Tasks that get stuck</a></h3>
+        <p>A task that pauses while it holds a lock is refused, since everyone who needs that value would wait too, and so is a lock taken while another is held, written in the block or reached through a call. For several locks at once, <code>update_all</code> takes them in one fixed order, so two transfers cannot hold one each and wait for the other.</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">a.update fn(mut acc) {
+    acc.balance -= 30
+    time::sleep(5.millis())
+}</code></pre></div><div class="home-code markdown-body"><pre class="diagnostic"><code><span class="d-error">error</span><b>: `time::sleep` can pause, but you're holding a lock here.</b></code></pre></div>
+        <a class="safe-more" href="{{ "/safe/stuck-tasks.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-a" id="memory">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a></h3>
+        <p>Every task gets a memory block of its own. A task that fills it ends with <code>task::OverBudget</code>, and the rest of the program runs on. It is a protection while the program runs, not a proof, and memory a Rust crate or a C library keeps for itself is in no budget.</p>
+        <p class="safe-note">A strategy of the runtime sizes each block from the memory the system reports and the tasks running, and a package may offer another. A value a task hands on counts against whoever receives it.</p>
+        <a class="safe-more" href="{{ "/safe/memory.html" | relative_url }}">In depth →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>State a crash left behind</h3>
+        <p>When a task panics while it is changing a shared value, the value is marked poisoned, and another task that opens it gets a panic of its own instead of a value changed halfway. A value made with <code>SharedMut::supervised</code> says how to build it, and is built again instead. An <code>update</code> of a number, or a door that only reads, works on a copy or changes nothing, so a panic there poisons nothing.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-327.html" | relative_url }}">ADR-327 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>Restarting what failed</h3>
+        <p><code>supervisor::run</code> starts a list of children and restarts one that crashes, by a strategy that restarts the child alone, all the children, or the child and those after it. One failing part is started again instead of taking the service down.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-328.html" | relative_url }}">ADR-328 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>A producer that runs ahead</h3>
+        <p>A channel made with <code>channel::bounded(n)</code> holds at most <code>n</code> values, and <code>send</code> pauses while it is full. A producer that runs ahead of its consumer waits for it instead of filling memory.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-328.html" | relative_url }}">ADR-328 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>How many tasks run at once</h3>
+        <p><code>async(limit: n) { … }</code> lets at most <code>n</code> of its tasks run at once, and the others wait, unstarted, in the order they are written. <code>admission:</code> names the strategy that decides when the next one starts, and on a form that starts one task, when that task starts. A <code>limit:</code> on a form that starts one task is refused before the program runs. The same options work on <code>xs.par_iter()</code>.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-async-v7.html" | relative_url }}">ADR-async-v7, D15 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>A request whose handler fails</h3>
+        <p><code>net::serve</code> runs each connection in a task of its own, so a client that sends nothing holds up only its own connection. The HTTP server answers <code>500</code> to a request whose handler panics and goes on serving the others.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-net-serve-v1.html" | relative_url }}">ADR-net-serve-v1 →</a>
+      </div>
+      <div class="safe-tile safe-tile-a">
+        <span class="safe-chip safe-chip-build">Checked while the program runs</span>
+        <h3>Clients that send slowly</h3>
+        <p>The HTTP server gives a request's head ten seconds from its first byte, however the client splits it, and asks a body to arrive at 500 bytes a second once two seconds have passed. A client that falls behind gets 408 and its connection closes. Between requests a connection stays open for 75 seconds, and a quiet one is closed after that. Each limit is an option of <code>http::listen</code>, and each read waits with <code>read(within:)</code>, so no task waits on a timer.</p>
+        <a class="safe-more" href="{{ "/docs/specification/adr/adr-http-server-v1.html" | relative_url }}">ADR-http-server-v1, D5-D7 →</a>
+      </div>
+    </div>
+  </div>
+</section>

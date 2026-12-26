@@ -1,0 +1,78 @@
+=== A1
+A `,` is missing before `temp`. (line 2, column 21)
+
+=== A2
+A `,` is missing before `b`. (line 1, column 12)
+
+=== A3
+This `{` is never closed. (line 1, column 8)
+
+=== A4
+This `[` is never closed. (line 2, column 14)
+
+=== A5
+There are two commas here. (line 2, column 12)
+
+=== B1
+`=` has nothing after it. (line 3, column 11)
+
+=== B2
+`+` has nothing on its right. (line 2, column 15)
+
+=== B3
+`if` needs a condition before its `{`. (line 2, column 5)
+
+=== B4
+Expected `)` here, but found `*`. (line 2, column 18)
+
+=== B5
+Expected type here, but found `=`. (line 2, column 12)
+
+=== C1
+Expected `:` here, but found `ref`. (line 2, column 10)
+
+=== C2
+An action stands after an arrow: write `pattern -> { action }`. (line 2, column 30)
+
+=== C3
+Expected `)` here, but found `{`. (line 1, column 10)
+
+=== C4
+`let` names what it binds, but `5` is a value. (line 2, column 9)
+
+=== C5
+An `impl` holds methods, and a `struct` can't be declared inside one. (line 2, column 5)
+
+=== D1
+A single `/` is division, and nothing stands before it to divide. (line 3, column 1)
+
+=== D2
+`=` gives a name a value; a condition compares with `==`. (line 2, column 10)
+
+=== D3
+A pattern can't contain `->` except in front of its action. (line 2, column 28)
+
+=== E1
+Expected `}` here, but found `{`. (line 2, column 32)
+
+=== E2
+(parses)
+
+=== E3
+`par_fold` takes four arguments. (line 2, column 43)
+
+=== F1
+This string is never closed. (line 2, column 13)
+
+=== F2
+Didn't expect `}` here. (line 3, column 1)
+
+=== F3
+This `{` is never closed. (line 1, column 11)
+
+=== G1
+`“` isn't a quote the language reads. (line 2, column 13)
+
+=== G2
+(parses)
+

@@ -1,0 +1,124 @@
+// ADR-pointers-v1 D8, ADR-c-boundary-v2 D4, #3868: what the compiler cannot
+// see is fail-closed in the ledger. A C declaration gets `locks` may; a body
+// that reads or writes through memory from `raw::alloc` (or C, or
+// `raw::from_address`) touches everything and may take a lock, and so do its
+// callers. A body whose pointers all point into its own places keeps the
+// entry its body gives: it touches nothing and takes no lock.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+// Each named entry's `locks` and `touches` lines, `-` where it has none.
+fn columns(ledger: String, names: ref Vec[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for name in names {
+		let head = f"[fn.\"{name}\"]"
+		let mut inside = false
+		let mut locks: String = "-"
+		let mut touches: String = "-"
+		for line in ledger.lines() {
+			if line.starts_with("[") {
+				inside = line == head
+			} else if inside && line.starts_with("locks = ") {
+				locks = line.clone()
+			} else if inside && line.starts_with("touches = ") {
+				touches = line.clone()
+			}
+		}
+		out.push(f"{name}: {locks}, {touches}")
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{root}/p/src"]).run()
+	fs::write("p/nikaia.toml", tmp, "[package]\nname = \"p\"\nversion = \"0.1.0\"\n")
+	fs::write("p/src/main.nika", tmp, "use std::raw
+
+extern {
+    fn abs(n: i32) -> i32
+}
+
+fn from_c(n: i32) -> i32 {
+    return unsafe {
+        abs(n)
+    }
+}
+
+fn on_the_heap() -> i64 {
+    let p = unsafe {
+        raw::alloc[i64](1)
+    } ?? return 0
+    let n = unsafe {
+        p.write(41)
+        let n = p.read()
+        raw::free(p)
+        n
+    }
+    return n + 1
+}
+
+fn calls_the_heap() -> i64 {
+    return on_the_heap()
+}
+
+fn through(p: raw::Pointer[i64]) -> i64 {
+    return unsafe {
+        p.read()
+    }
+}
+
+fn own_place() -> i64 {
+    let mut xs: Vec[i64] = [1, 2, 3]
+    let p = unsafe {
+        raw::address_mut(xs[1])
+    }
+    unsafe {
+        p.write(5)
+    }
+    let q = unsafe {
+        p.offset(1).reading()
+    }
+    let r = unsafe {
+        q.read()
+    }
+    return r + xs[1]
+}
+
+fn main() {
+    println(from_c(-3)) catch {}
+    println(calls_the_heap()) catch {}
+    println(own_place()) catch {}
+    let x: i64 = 7
+    let p = unsafe {
+        let at = raw::address(x)
+        at
+    }
+    println(through(p)) catch {}
+}
+")
+	let lowered = process::command(toolchain(), ["lower", "src/main.nika"]).dir(f"{root}/p").run()
+	if !lowered.ok {
+		println(lowered.stderr.replace(root, "TMP"))
+	}
+	let ledger = fs::read_to_string("p/src/nikaia.contracts", tmp)
+	let names: Vec[String] = [
+		"abs",
+		"from_c",
+		"on_the_heap",
+		"calls_the_heap",
+		"through",
+		"own_place",
+	]
+	for line in columns(ledger, names) {
+		println(line)
+	}
+}

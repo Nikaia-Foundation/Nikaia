@@ -1,0 +1,29 @@
+[package]
+name = "checked-text"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "Bytes checked as UTF-8 once - in parallel chunks for large inputs - and handed out as text without checking again; optionally a mapped file."
+publish = false
+
+[features]
+default = []
+# Check a large input in chunks on threads of its own, whose functions are
+# looked up with `dlsym` when such an input first comes, never bound at start.
+threads = []
+# Map a file, as bytes to be checked as text on demand.
+map = ["dep:memmap2"]
+# Check with SIMD (`simdutf8`): the same answer, verdict and offset, as the
+# standard library's check, several times faster on text that is not all ASCII.
+simd = ["dep:simdutf8"]
+
+[dependencies]
+memmap2 = { version = "0.9", optional = true }
+simdutf8 = { version = "0.1", optional = true }
+
+# `cfg(kani)` holds under `cargo kani`, which proves `src/proofs.rs`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[workspace]

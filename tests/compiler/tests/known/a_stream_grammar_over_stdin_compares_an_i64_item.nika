@@ -1,0 +1,20 @@
+// Known defect: Comparing an i64 item of a @stream grammar over io::Stream is an internal compiler error (rustc gets &i64) (#4280)
+//
+// Over a `String` or a `Bytes` the same entry builds; over standard input
+// the item reaches the loop as a reference and `v < 2` is refused by rustc.
+use std::io
+
+grammar G {
+	@stream entry rule lines -> i64 = L*
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn main() throws {
+	let mut big = 0
+	for v in G::lines(io::Stream::stdin()) {
+		if v < 2 {
+			big += 1
+		}
+	}
+	println(big)
+}

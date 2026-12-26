@@ -1,0 +1,40 @@
+// scripts/analysis_scale.nika (#1625): a `lower-std --findings` report of a
+// package of two files with known warnings, and a third file refused, is
+// summed by code and by file against the files' lines, and the sample takes
+// the same sites on every run (`--per-code 1` keeps one of NK1111's two).
+use std::env
+use std::fs
+use std::process
+
+// The checkout: the working directory, or (under `nikaia test`, which runs a
+// test in a directory of its own) the one `nikaia` was started in.
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The toolchain that runs this test (CI builds target/release only); if the
+// test was started otherwise, the first built one in the checkout.
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain(repo)
+    fs::write("a.nika", tmp, "fn a() {\n}\n\nfn b() {\n}\n")
+    fs::write("b.nika", tmp, "fn c() {\n}\n")
+    fs::write("c.nika", tmp, "fn d(\n")
+    let report = f"findings in {tmp.path().to_text()}/a.nika: 2\n  {tmp.path().to_text()}/a.nika:1  NK1111  a value is copied | twice\n  {tmp.path().to_text()}/a.nika:4  NK2211  a task waits\nfindings in {tmp.path().to_text()}/b.nika: 1\n  {tmp.path().to_text()}/b.nika:2  NK1111  a value is copied\nrefused: {tmp.path().to_text()}/c.nika\n"
+    fs::write("report.txt", tmp, report)
+    let runs: Vec[Vec[String]] = [["report.txt"], ["report.txt", "--per-code", "1", "--seed", "7"]]
+    for words in runs {
+        let mut argv: Vec[String] = ["run", f"{repo}/scripts/analysis_scale.nika", "--"]
+        for w in words { argv.push(w.clone()) }
+        let out = process::command(nikaia, argv).dir(tmp.path().to_text()).run()
+        println(f"exit {out.code}")
+        print(out.stdout.replace(tmp.path().to_text(), "T"))
+    }
+}

@@ -1,0 +1,10 @@
+tasks of process PID
+task 1 `main`
+  waits at TMP/src/main.nika:19 in `time::sleep` (timer)
+  task 2 `waiter`
+    waits at TMP/src/main.nika:5 in `channel::Receiver::recv` (channel)
+  task 3 `sleeper`
+    waits at TMP/src/main.nika:10 in `time::sleep` (timer)
+1 2
+exit 0
+nikaia: the program's tasks

@@ -1,0 +1,102 @@
+// A failure of a plain (not pausing) call on a group's main line waits for
+// the group's statement tasks still running, and their failures are joined
+// to it with `and then:` (ADR-async-v7 D21, "Early exit waits; it does not
+// cancel", #3440): a function, a method, a failing lambda's `collect` and a
+// call in a loop. Before, only a paused call waited (#3267), and the plain
+// call's `?` left with the task dropped at its pause. A caught failure does
+// not leave, so the group ends with the task's own failure.
+
+use std::time
+
+enum LoadError {
+	Missing(String),
+	Broken(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		match self {
+			LoadError::Missing(w) => { return f"{w} is missing" }
+			LoadError::Broken(w) => { return f"{w} is broken" }
+		}
+	}
+}
+
+fn load_later(which: String, wait: i64) -> String throws {
+	time::sleep(wait.millis())
+	if which == "a" { throw LoadError::Missing(which) }
+	throw LoadError::Broken(which)
+}
+
+fn sync_fail(w: String) -> String throws {
+	if w == "a" { throw LoadError::Missing(w) }
+	return w
+}
+
+struct Loader {
+	n: i64,
+}
+
+impl Loader {
+	fn fail(ref self, w: String) -> String throws {
+		if w == "a" { throw LoadError::Missing(w) }
+		return w
+	}
+}
+
+fn a_call() -> String throws {
+	async {
+		async load_later("b", 50)
+		let x = sync_fail("a")
+		println(x)
+	}
+	return ""
+}
+
+fn b_method() -> String throws {
+	let l = Loader { n: 1 }
+	async {
+		async load_later("b", 50)
+		let x = l.fail("a")
+		println(x)
+	}
+	return ""
+}
+
+fn d_lambda() -> String throws {
+	async {
+		async load_later("b", 50)
+		let ws = ["z", "a"]
+		let xs: Vec[String] = ws.iter().map(fn(w) { sync_fail(w.clone()) }).collect()
+		println(xs.len())
+	}
+	return ""
+}
+
+fn e_caught() -> String throws {
+	async {
+		async load_later("b", 50)
+		let x = sync_fail("a") catch { "c" }
+		println(x)
+	}
+	return ""
+}
+
+fn f_loop() -> String throws {
+	async {
+		async load_later("b", 50)
+		for w in ["z", "a"] {
+			let x = sync_fail(w.clone())
+			println(x)
+		}
+	}
+	return ""
+}
+
+fn main() throws {
+	println(a_call() catch { error.full() })
+	println(b_method() catch { error.full() })
+	println(d_lambda() catch { error.full() })
+	println(e_caught() catch { error.full() })
+	println(f_loop() catch { error.full() })
+}

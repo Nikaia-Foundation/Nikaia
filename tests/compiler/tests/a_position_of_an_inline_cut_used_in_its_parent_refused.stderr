@@ -1,0 +1,33 @@
+error[NK1214]: `s` is cut at `e`, a position of a text chosen at run time.
+  --> tests/a_position_of_an_inline_cut_used_in_its_parent_refused.nika:8:5
+   |
+ 8 |     println(s.before(e))
+   |     ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
+   = help: Take the position from `s` itself: `s.start()`, `s.end()`, or a match of `s.find(…)`.
+error[NK1214]: `s` is cut at `m.start`, a position of `s.after(at)`, another text.
+   --> tests/a_position_of_an_inline_cut_used_in_its_parent_refused.nika:10:5
+    |
+ 10 |     println(s.before(m.start))
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
+    = help: Take the position from `s` itself: `s.start()`, `s.end()`, or a match of `s.find(…)`.
+error[NK1214]: `s.after(at)` is cut at `f`, a position of `s`, another text.
+   --> tests/a_position_of_an_inline_cut_used_in_its_parent_refused.nika:12:5
+    |
+ 12 |     println(s.after(at).before(f))
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position is a boundary in exactly one text, the one it was taken from; in another it may fall inside a scalar, or read the wrong place (ADR-text-positions-v3 D5).
+    = help: Take the position from `s.after(at)` itself: `s.after(at).start()`, `s.after(at).end()`, or a match of `s.after(at).find(…)`.
+error[NK1214]: `g` moves forward, but it is a position of `s.after(at)`, a cut written inline that no name holds: a position moves only in the text it was taken from.
+   --> tests/a_position_of_an_inline_cut_used_in_its_parent_refused.nika:14:5
+    |
+ 14 |     println((g.forward(bytes: 1) ?? g).bytes())
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A position is a byte offset below the language: a move is handed the text the position came from, which the compiler follows through names and branches (ADR-text-positions-v3 D4, D5).
+    = help: Take the position from the text the move walks: `t.start()`, `t.end()` or a match of `t.find(…)`, bound by a `let` in this function; a scanner that keeps its place holds a `text::Cursor`.
+4 type errors

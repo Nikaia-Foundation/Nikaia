@@ -1,0 +1,23 @@
+// A `text::Match` parameter cut in its text (#3166): `m.end` is a position,
+// a byte offset that points into nothing (ADR-text-positions-v3 D1), so the
+// cut is a view of `t` alone (D3, D10), not of `m`, which the call takes by
+// value.
+use std::text
+
+fn after_match(t: String, m: text::Match) -> String {
+	return t.after(m.end)
+}
+
+fn inside(t: String, m: text::Match) -> String {
+	return t.between(m.start, m.end)
+}
+
+fn main() throws {
+	let t = "ab,cd"
+	println(after_match(t, t.find(",") ?? return))
+	let mut u = String()
+	u.push_str("key=value")
+	let m = u.find("=") ?? return
+	println(after_match(u, m))
+	println(inside(u, m))
+}

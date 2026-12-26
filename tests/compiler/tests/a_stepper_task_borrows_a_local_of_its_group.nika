@@ -1,0 +1,18 @@
+// A task started `on: s` borrows the locals of its group, as any child task
+// does (ADR-steps-v1 D1, async-v7 D2): the group's end ticks it to its end
+// while they still live (D8).
+
+use std::task
+
+fn main() throws {
+	let s = task::Steps()
+	let words = ["one", "two", "three"]
+	let greeting = f"counted {words.len()}"
+	async(on: s) {
+		for w in words {
+			println(w)
+			task::yield()
+		}
+		println(greeting)
+	}
+}

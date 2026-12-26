@@ -1,0 +1,967 @@
+// crates/nikaia-compiler/src/emit_core_types.nika
+//
+// **How the emitter writes a type** (ADR-294, #125, #558, E9 unit U1a): the
+// type group of `emit/mod.rs` - `ty`, `ty_counted`, the tethered wrapper, the
+// pointer an `extern` parameter takes and the small words that depend on the
+// build's target (ADR-threads-v3 D7). Methods of `EmitState`; the build's settings arrive
+// as `crossings` (`Build::crossings_are_possible`) and `overlaps`
+// (`Build::overlaps_user_code`), the walk as `mut walk`. Nothing here calls back
+// into the Rust emitter, so there is no `EmitHost` in the signatures.
+
+/// The queues a settle point drains: on a target with threads only the one
+/// whose work may cross threads, so the settle point may too (ADR-297 D2).
+fn emit_settle_kind(overlaps: bool) -> String {
+	if overlaps {
+		return "nikaia_std::cleanup::Sent"
+	}
+	return "nikaia_std::cleanup::Local"
+}
+
+/// The wrapper a value with a cleanup is held in: the one whose parked work
+/// may move with its task where tasks run on threads (ADR-297 D1).
+fn emit_cleaned(overlaps: bool) -> String {
+	if overlaps {
+		return "nikaia_std::cleanup::CleanedSend"
+	}
+	return "nikaia_std::cleanup::Cleaned"
+}
+
+/// The future a kept function that may pause hands back: one that crosses
+/// threads where tasks run on them.
+fn emit_boxed_future(overlaps: bool) -> String {
+	if overlaps {
+		return "nikaia_std::func::SendBoxed"
+	}
+	return "nikaia_std::func::Boxed"
+}
+
+/// The same future, over a lifetime it may borrow for: `BoxedIn<'call, T>`
+/// in a kept type, `as BoxedIn<'_, _>` where a closure is made.
+fn emit_boxed_future_in(overlaps: bool) -> String {
+	if overlaps {
+		return "nikaia_std::func::SendBoxedIn"
+	}
+	return "nikaia_std::func::BoxedIn"
+}
+
+/// **A turn of a loop is a step of a build-time run** (ADR-321 D7): the count,
+/// in front of whatever else a loop's body opens with.
+fn emit_counted_turn(counts_steps: bool, opening: String?) -> String? {
+	if !counts_steps {
+		return opening
+	}
+	let step: String = "nikaia_std::build_time::step();"
+	if opening != null {
+		let rest = opening ?? ""
+		return f"{step} {rest}"
+	}
+	return step
+}
+
+/// **Whether a written type borrows, past the kept code it holds** (#2670):
+/// a `nikaia_std::func::Kept<dyn ..>` is owned and `'static`, so the
+/// references in its own signature (`for<'call> Fn(&'call str)`) lend the
+/// outer code nothing; counting them gave a kept fn that takes kept code a
+/// second, shadowing `for<'call>`.
+fn lends_outside_kept(written: String) -> bool {
+	let opener = "nikaia_std::func::Kept<"
+	let mut rest: String = written.clone()
+	while true {
+		let at = rest.find(opener) ?? return rest.contains("&") || rest.contains("'_")
+		let before = rest.before(at.start)
+		if before.contains("&") || before.contains("'_") {
+			return true
+		}
+		let mut depth = 1
+		let mut prev = ' '
+		let mut tail = String()
+		for c in rest.after(at.end).scalars {
+			if depth == 0 {
+				tail.push(c)
+			} else if c == '<' {
+				depth += 1
+			} else if c == '>' && prev != '-' {
+				depth -= 1
+			}
+			prev = c
+		}
+		rest = tail
+	}
+}
+
+impl EmitState {
+	/// **A loop's turn that keeps values in the region opens with a mark**
+	/// (ADR-327 D18, #3551): a `block::Turn` bound first in the body, so it
+	/// is dropped after every value of the turn, and goes back to the mark
+	/// on every way out (`continue`, `break`, `return`, a throw). `opened` is
+	/// the loop's start, as `check_core_place_in_turn` keys it.
+	fn turn_opened(ref self, opened: i64, opening: String?) -> String? {
+		if !self.facts.turn_loops.contains(opened) {
+			return opening
+		}
+		let guard: String = "let _nikaia_turn = nikaia_std::block::Turn::start();"
+		return match opening {
+			null => guard,
+			given => f"{guard} {given}",
+		}
+	}
+
+	/// Which shape a declared parameter takes at the C boundary, or `null`
+	/// where it is an ordinary value (ADR-c-boundary-v2 D5, D7).
+	fn pointer_for(
+		ref self,
+		world: ref EmitWorld,
+		callee: String,
+		ty: ref Type,
+	) -> EmitPointer? {
+		let name = world.words.resolve(ty.name)
+		if self.opaque_handles.contains_key(name) && !ty.is_view && !ty.is_slice {
+			let release = self.opaque_handles.get(name) ?? ""
+			return EmitPointer::Handle { give: release == callee }
+		}
+		if self.writes_a_run(world, ty) {
+			return EmitPointer::Run { mutable: ty.is_mut }
+		}
+		return emit_pointer_for(ty)
+	}
+
+	/// A type, with the atomic floor for any `Shared` inside it.
+	pub fn emit_core_ty(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Type,
+		lifetimes: EmitLifetimes,
+	) -> String {
+		return self.emit_core_ty_counted(
+			world,
+			walk,
+			crossings,
+			overlaps,
+			ty,
+			lifetimes,
+			Count::Atomic,
+		)
+	}
+
+	/// The same, where the count a `Shared` in this position was given is
+	/// known. The count rides down through the arguments.
+	fn emit_core_ty_counted(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Type,
+		lifetimes: EmitLifetimes,
+		count: Count,
+	) -> String {
+		let written = world.words.resolve(ty.name).clone()
+		// **`int` is an `i64` in memory until a narrowing is built** (ADR-285
+		// D37): the representation is the compiler's, and today it is this one.
+		let mut name = if written == "int" { "i64" } else { written }
+		// **A projection is Rust's qualified path** (ADR-associated-types-v1
+		// D7): `S.Item` is `<S as Source>::Item`, `Self.Item` is `Self::Item`.
+		if name.contains(".") && ty.generics.is_empty() && !ty.is_tuple && ty.code == null {
+			name = walk.projections[name]?.clone() ?? name.replace(".", "::")
+		}
+		// **`never` is a type with no value below** (ADR-never-v1): Rust's
+		// `!` stands only as a plain result, not in a `Result` or a function
+		// type (`nikaia_std::never`).
+		if name == "never" && !ty.is_tuple && ty.code == null && ty.generics.is_empty() {
+			name = "nikaia_std::Never"
+		}
+		return self.emit_core_ty_named(world, walk, crossings, overlaps, ty, name, lifetimes, count)
+	}
+
+	/// **A part of a code type is written as a value, not a parameter**
+	/// (#1120): the parameters and result of `fn(A, fn() -> R) -> R` are what
+	/// the code is handed, so an inner function is kept code
+	/// (`Kept<dyn Fn() -> R>`), never a nested `impl Fn` rustc refuses
+	/// (E0666); the outer parameter keeps its `impl Fn`.
+	fn emit_code_part(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Type,
+		lifetimes: EmitLifetimes,
+		count: Count,
+	) -> String {
+		let inside = walk.in_parameter
+		walk.in_parameter = false
+		// **A `mut` parameter of a function type is lent `&mut`** (#1134):
+		// `fn(mut S)` is written `Fn(&mut S)`.
+		if ty.is_mut && !ty.is_view && !ty.is_slice {
+			let mut item = ty.clone()
+			item.is_mut = false
+			let inner = self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				item,
+				lifetimes,
+				count,
+			)
+			walk.in_parameter = inside
+			let reference = lifetimes.reference()
+			return f"{reference}mut {inner}"
+		}
+		let written = self.emit_core_ty_counted(
+			world,
+			walk,
+			crossings,
+			overlaps,
+			ty,
+			lifetimes,
+			count,
+		)
+		walk.in_parameter = inside
+		return written
+	}
+
+	/// **A parameter of a `fn` type the checker read, written as
+	/// `emit_core_ty_named` writes the declared one** (#5119): `_` where the
+	/// checker's type has no written form.
+	fn emit_code_part_read(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Ty,
+	) -> String {
+		let part = emit_type_read(world.words, ty) ?? return "_"
+		return a_list_read_as_a_slice(self.emit_code_part(
+			world,
+			walk,
+			crossings,
+			overlaps,
+			part,
+			EmitLifetimes::Elided,
+			Count::Atomic,
+		))
+	}
+
+	/// The type, written under the name `name` instead of the one it carries:
+	/// a specialised copy writes the type its parameter stands for (ADR-304 D6)
+	/// without a new type being made to hold it.
+	fn emit_core_ty_named(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Type,
+		name: String,
+		lifetimes: EmitLifetimes,
+		count: Count,
+	) -> String {
+		let mut out: String = ""
+
+		// **A function type that writes `from` is written as the views it
+		// names** (ADR-views-v5 D14, `code_as_read`): `fn(s: String) -> String
+		// from s` is `Fn(&str) -> &str`, and a plain text parameter is lent
+		// without one (D2, #1254): `fn(s: String) -> i64` is `Fn(&str) -> i64`.
+		if code_lends_unmarked(world.words, ty) {
+			return self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				code_as_read(world.words, ty),
+				name,
+				lifetimes,
+				count,
+			)
+		}
+
+		// A function inside a container is a value the container holds
+		// (Part I 5.3), so it is kept, even in a parameter the body only runs.
+		if ty.code == null && (ty.is_tuple || ty.generics.len() > 0) && walk.in_parameter {
+			walk.in_parameter = false
+			let written = self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty,
+				name,
+				lifetimes,
+				count,
+			)
+			walk.in_parameter = true
+			return written
+		}
+
+		// `(A, B)` in both languages, and the parts are the arguments.
+		if ty.is_tuple {
+			let mut parts: Vec[String] = []
+			for part in ty.generics {
+				parts.push(self.emit_core_ty_counted(
+					world,
+					walk,
+					crossings,
+					overlaps,
+					part,
+					lifetimes,
+					count,
+				))
+			}
+			// `(A, B)?` is an `Option<(A, B)>` (ADR-364), and a view of one
+			// an `Option<&(A, B)>`, as a lent `T?` is (#1256).
+			if ty.is_nullable && ty.is_view {
+				return f"{self.rust_option()}<{lifetimes.reference()}({parts.join(", ")})>"
+			}
+			if ty.is_nullable {
+				return f"{self.rust_option()}<({parts.join(", ")})>"
+			}
+			return f"({parts.join(", ")})"
+		}
+
+		// The parameter stands for the type, while a copy is written
+		// (ADR-304 D6). The walk's cell is let go before the recursion.
+		let parameter = (walk.specialising?.first ?? "").clone()
+		if walk.specialising != null
+			&& ty.generics.len() == 0
+			&& ty.code == null
+			&& name == parameter
+			&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
+			let on = (walk.specialising?.second ?? "").clone()
+			// **A copy for a type with parts writes it whole** (ADR-type-kinds-v1
+			// D10): `Vec[i64]` is `Vec<i64>`, `i64?` an option of it.
+			if on.contains("[") || on.contains("?") || on.contains("(") {
+				return self.copy_type_spelled(parse(on))
+			}
+			let held = walk.specialising?.clone()
+			walk.specialising = null
+			let written = self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty,
+				on,
+				lifetimes,
+				count,
+			)
+			walk.specialising = held
+			return written
+		}
+
+		// **Optional code is kept** (#1117): an option holds its function as
+		// a container does, so `(fn(A) -> R)?` is an
+		// `Option<Kept<dyn Fn(A) -> R>>`, in a parameter too. A parameter
+		// that only runs it takes code that borrows, as `impl Fn` does:
+		// `dyn Fn(A) -> R + '_`.
+		if ty.code != null && ty.is_nullable {
+			let mut inner: Type = ty.clone()
+			inner.is_nullable = false
+			let runs = walk.in_parameter && walk.code_parameter_runs
+			walk.in_parameter = false
+			// **Optional code the callee only runs is lent for the call**
+			// (#1117): it borrows what the caller has, `+ '_`, and crosses no
+			// thread, as `impl Fn` does not.
+			let written = self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps && !runs,
+				inner,
+				name,
+				lifetimes,
+				count,
+			)
+			if runs && written.ends_with(">") {
+				let open: String = (written.strip_suffix(">") ?? "").clone()
+				return f"{self.rust_option()}<{open} + '_>>"
+			}
+			return f"{self.rust_option()}<{written}>"
+		}
+		// A parameter that is code (ADR-277 D6, D11, D13).
+		if ty.code != null {
+			let code = ty.code ?? return ""
+			let mut params: Vec[String] = []
+			for part in ty.generics {
+				params.push(a_list_read_as_a_slice(self.emit_code_part(
+					world,
+					walk,
+					crossings,
+					overlaps,
+					part,
+					lifetimes,
+					count,
+				)))
+			}
+			let mut outcome: String = "()"
+			if code.result != null {
+				let result = code.result ?? return ""
+				// **A list handed back as a view is a slice**, as the
+				// function's own result is (#1016).
+				let inner = a_list_read_as_a_slice(self.emit_code_part(
+					world,
+					walk,
+					crossings,
+					overlaps,
+					result,
+					lifetimes,
+					count,
+				))
+				if code.can_throw {
+					outcome = f"{self.rust_result()}<{inner}, std::boxed::Box<dyn std::error::Error>>"
+				} else {
+					outcome = inner
+				}
+			} else if code.can_throw {
+				outcome = f"{self.rust_result()}<(), std::boxed::Box<dyn std::error::Error>>"
+			}
+			let runs = walk.in_parameter && walk.code_parameter_runs
+			// **A view handed back from two views or none says which it is
+			// in one lifetime** (#703): the language below elides the result's
+			// lifetime only from exactly one lent parameter, so
+			// `fn(ref String, ref String) -> ref String` is written
+			// `for<'call> Fn(&'call str, &'call str) -> &'call str`. Where the
+			// result is a view, the code may hand back either; the caller's
+			// result lives as long as the shorter of the two. Code that may
+			// pause and is run says it the same way (#1048): `impl
+			// for<'call> AsyncFn(..) -> &'call str`.
+			if code.result != null {
+				let result = code.result ?? return ""
+				let mut lent = 0
+				for part in ty.generics {
+					let written = self.emit_code_part(
+						world,
+						walk,
+						crossings,
+						overlaps,
+						part,
+						EmitLifetimes::Elided,
+						count,
+					)
+					if lends_outside_kept(written) {
+						lent += 1
+					}
+				}
+				let back = self.emit_code_part(
+					world,
+					walk,
+					crossings,
+					overlaps,
+					result,
+					EmitLifetimes::Elided,
+					count,
+				)
+				if lent > 1 && lends_outside_kept(back) {
+					let mut called: Vec[String] = []
+					for part in ty.generics {
+						called.push(a_list_read_as_a_slice(self.emit_code_part(
+							world,
+							walk,
+							crossings,
+							overlaps,
+							part,
+							EmitLifetimes::Call,
+							count,
+						)))
+					}
+					let inner = a_list_read_as_a_slice(self.emit_code_part(
+						world,
+						walk,
+						crossings,
+						overlaps,
+						result,
+						EmitLifetimes::Call,
+						count,
+					))
+					let mut each = inner.clone()
+					if code.can_throw {
+						each = f"{self.rust_result()}<{inner}, std::boxed::Box<dyn std::error::Error>>"
+					}
+					if runs {
+						if code.is_sync {
+							return f"impl for<'call> ::core::ops::Fn({called.join(", ")}) -> {each}"
+						}
+						return f"impl for<'call> ::core::ops::AsyncFn({called.join(", ")}) -> {each}"
+					}
+					if code.is_sync {
+						let mut crossing: String = ""
+						if overlaps {
+							crossing = " + std::marker::Send + std::marker::Sync"
+						}
+						return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {each}{crossing}>"
+					}
+					// Kept code that may pause hands back the call's view
+					// from a future that lives as long as the call (#1061).
+					let mut crossing: String = ""
+					if overlaps {
+						crossing = " + std::marker::Send + std::marker::Sync"
+					}
+					let future = emit_boxed_future_in(overlaps)
+					return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {future}<'call, {each}>{crossing}>"
+				}
+			}
+			if !runs {
+				let mut crossing: String = ""
+				if overlaps {
+					crossing = " + std::marker::Send + std::marker::Sync"
+				}
+				// What a kept function is handed is borrowed for the call
+				// alone: its parameters' references are elided.
+				let mut elided: Vec[String] = []
+				let mut lent = false
+				for part in ty.generics {
+					let written = a_list_read_as_a_slice(self.emit_code_part(
+						world,
+						walk,
+						crossings,
+						overlaps,
+						part,
+						EmitLifetimes::Elided,
+						count,
+					))
+					if lends_outside_kept(written) {
+						lent = true
+					}
+					elided.push(written)
+				}
+				if !code.is_sync && lent {
+					// **A future that may pause borrows what the call lent
+					// it**, for as long as the call: `for<'call>`, and the
+					// future lives `'call`.
+					let mut called: Vec[String] = []
+					for part in ty.generics {
+						called.push(a_list_read_as_a_slice(self.emit_code_part(
+							world,
+							walk,
+							crossings,
+							overlaps,
+							part,
+							EmitLifetimes::Call,
+							count,
+						)))
+					}
+					let future = emit_boxed_future_in(overlaps)
+					return f"nikaia_std::func::Kept<dyn for<'call> ::core::ops::Fn({called.join(", ")}) -> {future}<'call, {outcome}>{crossing}>"
+				}
+				if !code.is_sync {
+					let future = emit_boxed_future(overlaps)
+					outcome = f"{future}<{outcome}>"
+				}
+				let (written, over) = emit_code_over_one(elided)
+				return f"nikaia_std::func::Kept<dyn {over}::core::ops::Fn({written.join(", ")}) -> {outcome}{crossing}>"
+			}
+			let (written, over) = emit_code_over_one(params)
+			if code.is_sync {
+				let mut shape: String = f" -> {outcome}"
+				if code.result == null && !code.can_throw {
+					shape = ""
+				}
+				return f"impl {over}::core::ops::Fn({written.join(", ")}){shape}"
+			}
+			if walk.code_parameter_runs {
+				return f"impl {over}::core::ops::AsyncFn({written.join(", ")}) -> {outcome}"
+			}
+			return f"impl {over}::core::ops::Fn({written.join(", ")}) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {outcome}>>>"
+		}
+
+		// `Seen[T]` is erased (ADR-281 D22): only with its argument.
+		if name == "Seen" && ty.generics.len() == 1 {
+			let mut inner: Type = ty.generics[0].clone()
+			inner.is_nullable = ty.is_nullable || inner.is_nullable
+			inner.is_view = ty.is_view || inner.is_view
+			return self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				inner,
+				lifetimes,
+				count,
+			)
+		}
+
+		// `T?` is an `Option<T>` (Part I 2.3): the `?` is peeled and the rest
+		// renders the type it is nullable of.
+		if ty.is_nullable {
+			let mut inner: Type = ty.clone()
+			inner.is_nullable = false
+			let written = self.emit_core_ty_named(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				inner,
+				name,
+				lifetimes,
+				count,
+			)
+			return f"{self.rust_option()}<{written}>"
+		}
+
+		// `ref Array[T]` is a run of elements somebody else keeps (ADR-184 D3).
+		if self.writes_a_run(world, ty) {
+			let mut element: String = "u8"
+			if ty.generics.len() > 0 {
+				element = self.emit_core_ty_counted(
+					world,
+					walk,
+					crossings,
+					overlaps,
+					ty.generics[0],
+					lifetimes,
+					count,
+				)
+			}
+			let reference = lifetimes.reference()
+			return f"{reference}[{element}]"
+		}
+
+		// Text both kinds of which flow into a position (ADR-text-representation-v2 D14).
+		if ty.either {
+			let params = lifetimes.params()
+			return f"nikaia_std::either_text::EitherText<{params}>"
+		}
+		// A view of the program's own static text borrows nothing (ADR-text-representation-v2
+		// D29).
+		if ty.is_view && ty.lasting && name == "String" && ty.generics.len() == 0 {
+			return "&'static str"
+		}
+		// A view is a borrow of the parser's input (ADR-tether-v1).
+		if ty.is_view {
+			out.push_str(lifetimes.reference())
+		}
+		// A view of a file's name is a `&std::path::Path` (ADR-319 D2).
+		if ty.is_view && name == "fs::Path" && ty.generics.len() == 0 {
+			out.push_str("std::path::Path")
+			return out
+		}
+		// A view of text is a `&str` (ADR-184 D2).
+		if ty.is_view && name == "String" && ty.generics.len() == 0 {
+			// Held, where the keeper drops entries (ADR-tether-v1 D12).
+			if walk.holding != null {
+				return self.held_type(walk)
+			}
+			out.push_str("str")
+			return out
+		}
+		// **A view of bytes is a run of them** (ADR-373 D4, #700), as a view
+		// of text is a `&str`: a text's `s.bytes`, a cut of a `Bytes` and a
+		// `Bytes` by `Deref` all reach it, and a map keyed by such views holds
+		// the cuts as they are.
+		if ty.is_view && name == "Bytes" && ty.generics.len() == 0 && walk.holding == null {
+			out.push_str("[u8]")
+			return out
+		}
+		// `SharedMut[T]` is one name and two hulls (ADR-281 D1).
+		if name == "SharedMut" && ty.generics.len() > 0 {
+			let shared = self.written_name(world, crossings, walk.trusting, "Shared", count)
+			let locked = self.written_name(world, crossings, walk.trusting, "Locked", count)
+			let held = self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty.generics[0],
+				lifetimes,
+				count,
+			)
+			out.push_str(f"{shared}<{locked}<{held}>>")
+			return out
+		}
+		// **`std`'s `Wide[T]` is the native type of twice the width** (Part
+		// I 2.2, #2619, `emit_core_wide.nika`), unless the program declares
+		// its own `Wide`.
+		if name == "Wide"
+			&& ty.generics.len() == 1
+			&& !self.structs.contains("Wide")
+			&& !self.structs_beside.contains("Wide") {
+			let element = world.words.resolve(ty.generics[0].name).clone()
+			let (wide, _, bits) = emit_wide_native(if element == "int" { "i64" } else {
+				element
+			})
+			if bits != 0 {
+				out.push_str(wide)
+				return out
+			}
+		}
+		// **`simd::Mask[T]`** compares two `Lanes[T]`, whose count is the
+		// build's (ADR-377 D1, D5).
+		if name == "simd::Mask" && ty.generics.len() == 1 {
+			let lane = self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty.generics[0],
+				lifetimes,
+				count,
+			)
+			out.push_str(f"simd::LanesMask<{lane}>")
+			return out
+		}
+		// `Array[T, N]` is `[T; N]` (ADR-152 D1, D2).
+		if name == "Array" && ty.generics.len() == 2 && ty.generics[1].count != null {
+			let n = ty.generics[1].count ?? 0
+			let element = self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty.generics[0],
+				lifetimes,
+				count,
+			)
+			out.push_str(f"[{element}; {n}]")
+			return out
+		}
+		// A struct of views in a keeper that drops entries is held (ADR-tether-v1 D14).
+		if walk.holding != null && self.borrowing.contains(name) && ty.generics.len() == 0 {
+			let width = walk.holding ?? 0
+			let escaped = escaped_name(name)
+			out.push_str(f"nikaia_std::tether::Holding<__Views_{escaped}, {width}>")
+			return out
+		}
+		out.push_str(self.written_name(world, crossings, walk.trusting, name, count))
+
+		let mut params: Vec[String] = []
+		// A struct that holds a view carries the input lifetime with it.
+		if self.borrowing.contains(name) || self.tethered.contains(name) {
+			params.push(self.lifetime_args(name, lifetimes.params()))
+		} else if emit_is_named(lifetimes) && std_view_name(name) && !self.structs.contains(name) {
+			// **A field of `std`'s view of a text names the struct's
+			// lifetime** (#3888): `text::Cursor` is `Cursor<'s>` below.
+			params.push(lifetimes.params())
+		}
+		for part in ty.generics {
+			params.push(self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				part,
+				lifetimes,
+				count,
+			))
+		}
+		if params.len() > 0 {
+			out.push_str(f"<{params.join(", ")}>")
+		}
+		// A type with a cleanup that can pause is its value in a `Cleaned`
+		// (ADR-297 D1). **A view of one views the `Cleaned`** (#2867): the
+		// value lives in its wrapper, so `ref Res` is `&Cleaned<Res>`.
+		if self.cleaned_types.contains(name) {
+			let wrapper = emit_cleaned(overlaps)
+			if ty.is_view {
+				let reference = lifetimes.reference()
+				let held = out.strip_prefix(reference) ?? ""
+				return f"{reference}{wrapper}<{held}>"
+			}
+			return f"{wrapper}<{out}>"
+		}
+		return out
+	}
+
+	/// The `Views` type one tethered binding is held by (ADR-tether-v1 D11, ADR-218
+	/// D4), declared once per type: the value over any lifetime, and
+	/// `shorten`, which `rustc` only accepts where the type is covariant.
+	fn emit_core_tether_wrapper(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		crossings: bool,
+		overlaps: bool,
+		ty: ref Type,
+	) -> String {
+		let any = self.emit_core_ty(world, walk, crossings, overlaps, ty, EmitLifetimes::Named)
+		let long = self.emit_core_ty(world, walk, crossings, overlaps, ty, EmitLifetimes::Long)
+		let shortened = self.emit_core_ty(
+			world,
+			walk,
+			crossings,
+			overlaps,
+			ty,
+			EmitLifetimes::Shortened,
+		)
+		let needle = f"type Of<'a> = {any};"
+		let mut found: i64 = -1
+		for at in 0..<walk.wrappers.len() {
+			if found < 0 && walk.wrappers[at].contains(ref needle) {
+				found = at
+			}
+		}
+		if found >= 0 {
+			return f"__Tethered{found}"
+		}
+		let n = walk.wrappers.len()
+		let text = f"/// A value that carries the keep its views point into (ADR-tether-v1 D11), as a `Holding` over it.\n#[allow(non_camel_case_types)]\nenum __Tethered{n} {{}}\n\nimpl nikaia_std::tether::Views for __Tethered{n} {{\n    type Of<'a> = {any};\n    fn shorten<'long: 's, 's>(x: &'s {long}) -> &'s {shortened} {{\n        x\n    }}\n}}\n"
+		walk.wrappers.push(text)
+		return f"__Tethered{n}"
+	}
+}
+
+impl EmitState {
+	/// **The type a copy is made for, as the language below writes it**
+	/// (ADR-type-kinds-v1 D10): the copy of a function whose value takes an
+	/// arm's type writes its type in the parameter's place, read back from
+	/// the copy's name for it (`check_reflect_plain`).
+	fn copy_type_spelled(ref self, ty: ref Ty) -> String {
+		let mut texts: Vec[String] = []
+		return self.copy_type_within(ty, false, texts)
+	}
+
+	/// **The type a lent parameter of a copy is written as** (ADR-type-kinds-v1
+	/// D10): `copy_type_spelled`, and where a field a walk reads holds views
+	/// (`copies_view_text`), each text inside is a type parameter, declared
+	/// into `texts`: `&Vec<__Text0>` takes the `Vec<&str>` one struct's field
+	/// is and the `Vec<String>` another's is (ADR-text-representation-v2 D1).
+	/// Text that is the whole type is lent as `&str`, whatever it is.
+	fn copy_type_lent(ref self, ty: ref Ty, mut texts: Vec[String]) -> String {
+		let whole = match ty {
+			Ty::Named { args, .. } => args.len() == 0,
+			else => false,
+		}
+		return self.copy_type_within(ty, !whole && self.copies_view_text(), texts)
+	}
+
+	/// Whether a field of a struct a walk reads holds, inside its type, text
+	/// that is not of its own: a view, or either kind.
+	fn copies_view_text(ref self) -> bool {
+		for (owner, fields) in self.facts.type_fields {
+			let mixed = self.own_contracts.types.get(owner)?.mixed?.clone() ?? []
+			for field in fields {
+				let inside = match field.ty {
+					Ty::Named { args, .. } => args.len() > 0,
+					Ty::Nullable(_) => true,
+					Ty::Tuple(_) => true,
+					else => false,
+				}
+				if inside && (holds_a_view(field.ty) || mixed.contains(field.name)) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+
+	/// The type as written, its texts each a parameter of `texts` where they
+	/// are `open`.
+	fn copy_type_within(ref self, ty: ref Ty, open: bool, mut texts: Vec[String]) -> String {
+		return match ty {
+			Ty::Nullable(inner) => f"{self.rust_option()}<{self.copy_type_within(inner, open, texts)}>",
+			Ty::Tuple(parts) => {
+				let mut spelled: Vec[String] = []
+				for part in parts {
+					spelled.push(self.copy_type_within(part, open, texts))
+				}
+				if spelled.len() == 1 {
+					f"({spelled[0]},)"
+				} else {
+					f"({spelled.join(", ")})"
+				}
+			},
+			Ty::Named { name, args, .. } => {
+				if open && args.len() == 0 && (name == "String" || name == "str") {
+					let text = f"__Text{texts.len()}"
+					texts.push(text.clone())
+					return text
+				}
+				let mut spelled: Vec[String] = []
+				for part in args {
+					spelled.push(self.copy_type_within(part, open, texts))
+				}
+				if name == ARRAY && spelled.len() == 2 {
+					return f"[{spelled[0]}; {spelled[1]}]"
+				}
+				let mut head: String = match name {
+					"scalar" => "char",
+					"str" => "String",
+					else => name.clone(),
+				}
+				if ["HashMap", "HashSet", "BTreeMap", "BTreeSet"].contains(name) {
+					head = f"collections::{self.map_name(false, name)}"
+				}
+				if spelled.len() == 0 {
+					return head
+				}
+				f"{head}<{spelled.join(", ")}>"
+			},
+			Ty::Count(n) => f"{n}",
+			else => "_",
+		}
+	}
+}
+
+/// The checker's type as a program writes it, its names interned into the
+/// file's table; `_` for a part nothing is said of, and none for a type
+/// without a written form (a sequence, an open number).
+fn emit_type_read(words: ref winnow_grammar::InternerContext, ty: ref Ty) -> Type? {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			let written: String = match name {
+				"str" => "String",
+				"List" => "Vec",
+				else => name.clone(),
+			}
+			let parts = emit_types_read(words, args) ?? return null
+			grammar_types_named(words.intern_string(written), parts) with { is_view: view }
+		},
+		Ty::Tuple(items) => {
+			let parts = emit_types_read(words, items) ?? return null
+			grammar_types_named(words.intern_string("tuple"), parts) with { is_tuple: true }
+		},
+		Ty::Nullable(inner) => {
+			let part = emit_type_read(words, inner) ?? return null
+			part with { is_nullable: true }
+		},
+		Ty::Pointed { item, slice, mutable } => {
+			let part = emit_type_read(words, item) ?? return null
+			if !slice {
+				return part with { is_mut: mutable }
+			}
+			// `ref Array[T]?` and `ref Array[T?]` are read as one type.
+			if part.is_nullable {
+				return null
+			}
+			grammar_types_named(words.intern_string(ARRAY), [part]) with { is_view: true }
+		},
+		Ty::Count(n) => {
+			grammar_types_named(words.intern_string(f"{n}"), []) with { count: n }
+		},
+		// A parameter of it the code is lent is a view here already
+		// (`code_as_read`), so every one is written as it stands.
+		Ty::Fn { params, result, is_sync, can_throw, .. } => {
+			let parts = emit_types_read(words, params) ?? return null
+			let mut back: Type? = null
+			if result != null {
+				back = emit_type_read(words, result ?? return null) ?? return null
+			}
+			grammar_types_named(words.intern_string("fn"), parts) with {
+				code: Code {
+					result: back,
+					is_sync: is_sync,
+					can_throw: can_throw,
+					param_names: params.iter().map(fn(_) { null }).collect(),
+					result_from: [],
+					param_keeps: params.iter().map(fn(_) { true }).collect(),
+				},
+			}
+		},
+		Ty::Unknown => grammar_types_named(words.intern_string("_"), []),
+		Ty::Var { view, .. } => {
+			grammar_types_named(words.intern_string("_"), []) with { is_view: view }
+		},
+		else => null,
+	}
+}
+
+fn emit_types_read(words: ref winnow_grammar::InternerContext, parts: ref Vec[Ty]) -> Vec[Type]? {
+	let mut out: Vec[Type] = []
+	for part in parts {
+		out.push(emit_type_read(words, part) ?? return null)
+	}
+	return out
+}

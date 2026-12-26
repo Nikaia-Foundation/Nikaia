@@ -1,0 +1,224 @@
+// **A result points into what its ways out reach** (ADR-views-v5 D8, D25;
+// #580, #585): a function with several views is judged by its body, not by
+// its signature. Each shape here is accepted, compiles in rustc (Part III
+// C.1) and runs. Moved from `tests/it/result_source.rs`.
+use std::collections
+
+// Every way out hands back `a`, or a view cut from it.
+fn pick(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 3 {
+		return a
+	}
+	return a.trim()
+}
+
+// The receiver is a source, and an index reads only its base.
+struct World { names: Vec[String], key: String }
+struct Checker { at: i64 }
+impl Checker {
+	fn label(ref self, world: ref World) -> ref String {
+		return world.names[self.at]
+	}
+}
+
+// #585 item 4: a std entry whose result is typed by the receiver's type
+// parameter points into the receiver alone, whatever the key was.
+struct Cache { cache: collections::HashMap[String, String] }
+impl Cache {
+	fn lookup(ref self, world: ref World) -> ref String {
+		return self.cache.get(world.key) ?? "none"
+	}
+}
+
+// A loop over `a.split(..)`, with `return null` as the other way out.
+fn first_long(a: ref String, b: ref String) -> ref String? {
+	for w in a.split(" ") {
+		if w.bytes.len() > 3 {
+			return w
+		}
+	}
+	return null
+}
+
+// A struct literal pointing into one parameter, beside a `ref self` read
+// for a scalar.
+struct Reading { name: ref String, temp: i32 }
+struct Factory { n: i32 }
+impl Factory {
+	fn make(ref self, name: ref String) -> Reading {
+		return Reading { name: name, temp: self.n }
+	}
+}
+
+// A literal outlives everything.
+fn name_or_none(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 3 {
+		return a
+	}
+	return "none"
+}
+
+// Only literals: the result points into no parameter.
+fn kind(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > b.bytes.len() {
+		return "long"
+	}
+	return "short"
+}
+
+// The least fixpoint from no parameter gives `a`.
+fn skip(a: ref String, b: ref String, n: i64) -> ref String {
+	if n == 0 {
+		return a
+	}
+	return skip(a.trim(), b, n - 1)
+}
+
+// A call to a function whose result points into its first argument.
+fn first(a: ref String, b: ref String) -> ref String {
+	return a
+}
+fn wrap(x: ref String, y: ref String) -> ref String {
+	return first(x, y)
+}
+
+// Parameters written `String` that are only read count like any other.
+fn first_of(a: String, b: String) -> ref String {
+	return a
+}
+
+// A copy reaches no parameter.
+fn first_copy(a: ref String, b: ref String) -> ref String {
+	let c = b.clone()
+	return a
+}
+
+// A method hands back its parameter, not its receiver.
+struct Summary { label: ref String }
+impl Summary {
+	fn pick(ref self, name: ref String) -> ref String sync {
+		return name
+	}
+}
+
+// Two parameters on the ways out: the result points into both (D8).
+fn longest(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() >= b.bytes.len() {
+		return a
+	}
+	return b
+}
+fn last_piece(a: ref String, b: ref String) -> ref String {
+	let mut best = a
+	for w in b.split(" ") {
+		best = w
+	}
+	return best
+}
+fn either_of(opt_a: ref String?, b: ref String) -> ref String {
+	return opt_a ?? b
+}
+struct Pair { l: ref String }
+fn pick_l(a: ref String, b: ref String) -> ref String {
+	if a.bytes.len() > 2 {
+		return a
+	}
+	let p = Pair { l: b }
+	return p.l
+}
+fn either(x: ref String, y: ref String) -> ref String {
+	if x.bytes.len() > y.bytes.len() {
+		return x
+	}
+	return y
+}
+fn through(a: ref String, b: ref String) -> ref String {
+	return either(a, b)
+}
+fn swap(a: ref String, b: ref String, n: i64) -> ref String {
+	if n == 0 {
+		return a
+	}
+	return swap(b, a, n - 1)
+}
+struct Both { l: ref String, r: ref String }
+fn both(a: ref String, b: ref String) -> Both {
+	return Both { l: a, r: b }
+}
+
+// A method's parameter it does not keep is lent, as a free function's is
+// (ADR-views-v5 D1).
+struct S { name: String }
+impl S {
+	fn get(ref self, b: String) -> ref String {
+		if b.bytes.len() > 9 {
+			return self.name
+		}
+		return b
+	}
+}
+fn get(s: ref S, b: String) -> ref String {
+	if b.bytes.len() > 9 {
+		return s.name
+	}
+	return b
+}
+
+// The buffer of a struct parameter is the source.
+struct Txt { n: ref String }
+fn mk(x: ref String) -> Txt {
+	return Txt { n: x }
+}
+fn name_of(t: ref Txt) -> ref String {
+	return t.n
+}
+fn via_txt(b: ref String) -> ref String {
+	let t = mk(b)
+	return name_of(t)
+}
+
+// A caller may change what the result does not point into.
+fn pick_a(a: ref String, b: ref String) -> ref String {
+	if b.bytes.len() > 100 {
+		return a
+	}
+	return a.trim()
+}
+
+fn main() throws {
+	let x = " abcd "
+	let y = "zz"
+	println(f"[{pick(x, y)}]")
+	let world = World { names: ["n0", "n1"], key: "k" }
+	println(Checker { at: 1 }.label(world))
+	let mut cache = Cache { cache: collections::HashMap() }
+	println(cache.lookup(world))
+	cache.cache.insert("k", "v")
+	println(cache.lookup(world))
+	println(first_long("a long word", y) ?? "null")
+	println(Factory { n: 21 }.make("temp").name)
+	println(name_or_none("ab", y))
+	println(kind(x, y))
+	println(f"[{skip(x, y, 2)}]")
+	println(wrap("w", y))
+	println(first_of("f", y))
+	println(first_copy("c", y))
+	println(Summary { label: "s" }.pick("p"))
+	println(longest("lo", "longer"))
+	println(last_piece("a", "b c d"))
+	println(either_of(null, "eo"))
+	println(pick_l("x", "bl"))
+	println(through("t", "th"))
+	println(swap("s1", "s2", 1))
+	let pair = both("l", "r")
+	println(f"{pair.l}{pair.r}")
+	let s = S { name: "named" }
+	println(s.get("short"))
+	println(get(s, "a long text here"))
+	println(via_txt("txt"))
+	let mut z = f"c"
+	let r = pick_a(f" ab ", z)
+	z = f"dd"
+	println(r)
+	println(z)
+}

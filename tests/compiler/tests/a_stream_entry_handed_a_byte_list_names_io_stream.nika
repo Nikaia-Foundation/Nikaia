@@ -1,0 +1,19 @@
+// An `@stream` entry handed a `Vec[u8]` is `NK1282` (ADR-grammar-input-v1 D1),
+// and the refusal names `io::Stream` beside `String` and `Bytes`, since a
+// `@stream` entry also reads a stream (ADR-stream-buffers-v1 D1, #3432).
+
+struct Item {
+	word: String,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = w:until(";") ";" -> { Item { word: w.clone() } }
+}
+
+fn main() throws {
+	let raw: Vec[u8] = [120, 59]
+	for it in Words::items(raw) {
+		println(it.word)
+	}
+}

@@ -1,0 +1,15 @@
+fn longest(a: String, b: String) -> String {
+    if a.bytes.len() >= b.bytes.len() {
+        return a
+    }
+    return b
+}
+
+fn main() throws {
+    let x = "ab"
+    let mut y = "short"
+    let r = longest(x, y)
+    y = "re"
+    y.push_str("placed")
+    println(f"{r} {y}")
+}

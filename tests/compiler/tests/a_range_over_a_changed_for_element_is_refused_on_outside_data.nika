@@ -1,0 +1,25 @@
+// A `for mut` element changed in the body keeps no length for the prover:
+// `f.lines.clear()` empties the list the range was taken from, so
+// `f.lines[i]` on outside data is refused (ADR-prover-refusals-v1 D6, D9; #1624).
+use std::process
+
+struct F {
+    lines: Vec[String],
+}
+
+fn fields(mut files: Vec[F]) -> i64 {
+    let mut n = 0
+    for mut f in files {
+        for i in 0..<f.lines.len() {
+            f.lines.clear()
+            n += f.lines[i].bytes.len()
+        }
+    }
+    return n
+}
+
+fn main() throws {
+    let text = process::command("echo", ["ab cde"]).run().stdout
+    let mut files = [F { lines: text.split(" ").collect() }]
+    println(fields(files))
+}

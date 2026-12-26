@@ -1,0 +1,7 @@
+bounds in tests/a_found_rule_bounds_a_list_below_twice_another_length.nika: 3 indexes, 3 proved; 1 operations, 1 proved
+    11  2 * self.value.len()  proved
+    17  self.value[l / 2]     proved
+    22  self.lits[0]          proved
+    31  s.value[1]            proved
+  derived  add: 0 <= l, proved at the calls on lines 29
+  derived  assign: 0 <= l, l < 2 * self.value.len(), proved at the calls on lines 22

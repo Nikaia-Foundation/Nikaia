@@ -1,0 +1,20 @@
+// Known defect: A text kept only in the `catch` at a loop's end is taken to be lent (NK1105): passes walk the body and not the handler (#5127)
+use std::io
+
+struct Head {
+	name: String,
+}
+
+fn renamed(mut h: Head, more: String) {
+	for line in io::lines() {
+		h.name = line.clone()
+	} catch {
+		else => { h.name = more }
+	}
+}
+
+fn main() throws {
+	let mut h = Head { name: "a".to_uppercase() }
+	renamed(h, "c".to_uppercase())
+	println(h.name)
+}

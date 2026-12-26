@@ -1,0 +1,26 @@
+fn need(n: i64) -> i64 {
+	assert(n >= 1)
+	return n
+}
+fn apply(f: fn(i64) -> i64, v: i64) -> i64 {
+	return f(v)
+}
+struct Box {
+	v: i64,
+}
+impl Box {
+	fn run(ref self, f: fn(i64) -> i64) -> i64 {
+		return f(self.v)
+	}
+}
+fn main() throws {
+	println(apply(fn(x) {
+		if x >= 1 { return need(x) }
+		return 0
+	}, 3))
+	let b = Box { v: 4 }
+	println(b.run(fn(y) {
+		if y >= 1 { return need(y) }
+		return 0
+	}))
+}

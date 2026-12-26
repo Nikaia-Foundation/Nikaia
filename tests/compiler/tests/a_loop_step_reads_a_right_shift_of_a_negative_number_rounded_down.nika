@@ -1,0 +1,65 @@
+// A loop's step that reads a right shift keeps the loop's invariant (#3057,
+// built under #3105 in "A mask or a shift inside a value is a bounded number
+// of its own"). The loop walk reads `a >> k` as the floored quotient, as the
+// bounds walk does: a fresh `q` with `2^k·q <= a <= 2^k·q + 2^k - 1`, for
+// every sign. With `d` in `-2..=-1`, `d >> 1` is `-1`, so `pos` stays at 0
+// and `pos <= 0` holds at every head; a truncating reading (`d / 2`, which is
+// 0 for `d == -1`) would step `pos` to 1 and leave the claim unproved.
+
+fn floored(turns: i64, d: i64) -> i64 {
+	if d < -2 || d > -1 {
+		return 0
+	}
+	let mut pos = 0
+	let mut n = 0
+	while n < turns {
+		assert(pos <= 0)
+		pos = pos + 1 + (d >> 1)
+		n += 1
+	}
+	return pos
+}
+
+// A negative operand in a `while true` step: `d >> 1` lies in `-4..=-1`, so
+// `pos` grows by at least 5 and stays at least 0.
+fn stepped(stop: i64, d: i64) -> i64 {
+	if stop <= 0 || d < -7 || d > -1 {
+		return 0
+	}
+	let mut pos = 0
+	while true {
+		assert(pos >= 0)
+		pos = pos + 9 + (d >> 1)
+		if pos >= stop {
+			break
+		}
+	}
+	return pos
+}
+
+// The issue's probe: the step reads a shift of a known number.
+fn walk(stop: i64) -> i64 {
+	if stop == 0 {
+		return 0
+	}
+	assert(stop > 0)
+	let mut pos = 0
+	while true {
+		let sep = pos + 5
+		assert(pos >= 0)
+		let dot = 5
+		pos = sep + 4 + (dot >> 3)
+		if pos >= stop {
+			break
+		}
+	}
+	return pos
+}
+
+fn main() throws {
+	println(floored(5, -1))
+	println(floored(5, -2))
+	println(stepped(100, -3))
+	println(stepped(100, -7))
+	println(walk(100))
+}

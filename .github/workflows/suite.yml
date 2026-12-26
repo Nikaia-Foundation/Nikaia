@@ -1,0 +1,1247 @@
+name: Suite
+
+# **The suite of one architecture: build once, test in shards, sweep**
+# (#437, the owner's goal of 2026-11-14: a run in minutes). `nikaia.yml` calls
+# it once for x86-64 and, where `scripts/ci-changes.sh` says so, once for
+# 64-bit ARM, with the same jobs, the same shards and the same scripts: one
+# definition, so the two cannot drift. Each architecture builds once - its
+# binaries cannot run on the other - and its shards reuse that build.
+#
+# 64-bit ARM (aarch64 Linux: Graviton, Ampere, a Raspberry Pi 4/5, Apple
+# silicon under Linux): nothing in the tree names the architecture - no
+# `asm!`, no `target_arch`, and the triple the `target` switch names is never
+# handed to `rustc` - so a build there is a native build, and its leg is what
+# says it stays one. The `unsafe` crates' tests run there too (`unsafe_native`):
+# atomics and memory ordering are where a weaker memory model than x86's would
+# show. Their lints and Miri run once, on x86 (`unsafe_crates` in stage.yml).
+#
+# What does not depend on the architecture runs on x86 only: the samples, the
+# page examples and the ledgers (shard `ledgers`), and the sweep's allow-list check
+# reads file names, once, for the x86 leg.
+on:
+  workflow_call:
+    inputs:
+      arch:
+        description: "x64 or arm64: names the artifacts and the cache"
+        required: true
+        type: string
+      runner:
+        description: "the runner label of that architecture"
+        required: true
+        type: string
+      tests:
+        description: "false: the ARM leg only counts the performance gate, no test build and no shards"
+        required: false
+        type: boolean
+        default: true
+      shards_at_once:
+        description: "max-parallel of the test matrix: how many of its jobs run at once (default: no cap below the account's 20 jobs)"
+        required: false
+        type: number
+        default: 20
+      checks:
+        description: "`--checks` words for the programs of tests/compiler (`main-checks.yml`: the proofs checked at `keep`); empty for every other run"
+        required: false
+        type: string
+        default: ""
+      build_only:
+        description: "true: build and pack, no test shard (`kani.yml` and `certificates.yml` run their own jobs on the packed build)"
+        required: false
+        type: boolean
+        default: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # **Build once, test in parallel** (the owner's goal, 2026-11-14: a run in
+  # minutes, not 40-70). The full suite was one `cargo test` on four threads:
+  # the 2885 short tests were done after 27 minutes, and twelve whole-tree
+  # tests held the step to 43 - the compiler's test package at both settings
+  # alone took 38 minutes. Now `build` compiles the workspace and every test
+  # binary once and hands `target/release` on as an artifact; each `test`
+  # shard runs its part of the binaries directly (no second `cargo`, which
+  # would rebuild every workspace crate after a fresh checkout) and sweeps
+  # the programs its tests accepted; `sweep` checks the allow-list against
+  # the dumps of all shards.
+  #
+  # One toolchain per leg (ADR-001 D1): `rust-toolchain.toml` names it and
+  # `rustup show` installs it. The build records its `rustc -V` in the
+  # artifact and every test shard runs that exact version (#2116): runners
+  # of one run may carry images with different stables.
+  #
+  # **The performance gate counts on ARM** (owner, 2026-12-02): the ARM
+  # runner (Neoverse-N2) has the hardware counter, the x86 runners do not.
+  # It is the job `perf` beside the shards (#3158); only with `tests: false`
+  # it stays at the end of this job, then named `build and perf`. Both names
+  # end in `perf`, which `drive_ci_perf` reads the `PERF` lines from.
+  build:
+    name: ${{ inputs.arch == 'arm64' && !inputs.tests && 'build and perf' || 'build' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    outputs:
+      packed: ${{ steps.packed.outputs.packed }}
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      # **The newest stable, not the image's** (cache misses of 2026-12-03):
+      # `rustup show` keeps whatever stable the image carries, and while a
+      # new image rolls out the runners alternate between two (run
+      # 47139982156 on 1.100.1, the next, 47145240661, on 1.100.0). The
+      # incremental tree is keyed on `rustc -V` (#2614), so each switch
+      # found no tree and compiled cold (5:38 against 1:03). Updating the
+      # channel makes every build use the same stable; a shard on an older
+      # image installs the build's version below (#2116).
+      - name: Install the toolchain the repository names
+        run: |
+          rustup update stable --no-self-update
+          rustup show
+
+      # The runner's `rustc -V` as a key part, named before the first cache
+      # is restored: the build below and the program std are keyed on it.
+      # Every source is older than the mark, every unit Cargo builds in this
+      # run newer ("Keep only the std of this run" below).
+      - name: Name the rustc of this runner
+        id: rlib-key
+        run: |
+          echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+          touch "$RUNNER_TEMP/checked-out"
+
+      # **Nothing built twice, across runs either.** The build is
+      # incremental and its state is cached per commit: the next run restores
+      # the newest one and rustc recompiles only what changed (measured
+      # 2026-11-20, run 44726537733: arm64 with no cache 4:53; x86 with the cache of a
+      # commit 207 files back, 23 of 196 targets compiled, `std` once,
+      # 1:56). The sources unchanged since the cached commit are dated back
+      # first, or the checkout's fresh mtimes rebuild every crate (#2403).
+      # A cache keyed on `Cargo.lock` alone hit exactly
+      # and was never saved again, so our own crates were rebuilt every time.
+      # **One rustc per tree** (#2614): the key holds `rustc -V`, as the
+      # program std's does. `rust-toolchain.toml` says `stable`, so its hash
+      # does not move when the runner images change rustc; on 2026-11-20
+      # they alternated between 1.99.1 and 1.100.0, one tree took both
+      # builds and grew from 2612 MB (run 44726537733) to 7004 MB (run
+      # 44814968025), restored and saved on every push. A new rustc now
+      # starts a fresh tree; no restore key falls back across versions.
+      - name: Restore the build of an earlier commit
+        if: inputs.tests || inputs.arch == 'arm64'
+        id: incr
+        uses: actions/cache/restore@v4
+        with:
+          # The save's path list ("Save the build for the next commit"):
+          # with another list the version differs and nothing hits.
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
+          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+            ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-
+
+      # **Unchanged sources are dated back before the build** (#2403). Cargo
+      # holds a path crate fresh only while no source is newer than its
+      # dep-info, and the checkout writes every file at checkout time, so a
+      # warm cache rebuilt every workspace crate (3:08 with no crate changed,
+      # run 44711416045). The restored tree is the build of the commit the
+      # matched key ends in: every file that commit and this one share gets
+      # 2000-01-01, older than any build output; a file changed since keeps
+      # the checkout time and is rebuilt. Not every file to 2000: a changed
+      # one would then look older than its stale output. Only that commit is
+      # fetched, by sha, at depth 1: two trees are all `git diff` needs.
+      - name: Date the sources the restored build was made from
+        if: (inputs.tests || inputs.arch == 'arm64') && steps.incr.outputs.cache-matched-key != ''
+        env:
+          KEY: ${{ steps.incr.outputs.cache-matched-key }}
+        run: |
+          base=${KEY##*-}
+          if ! [[ $base =~ ^[0-9a-f]{40}$ ]]; then
+            echo "no commit in the matched key $KEY: nothing dated"; exit 0
+          fi
+          if [ "$base" != "$GITHUB_SHA" ] && ! git fetch -q --depth=1 origin "$base"; then
+            echo "commit $base of the cache is gone: nothing dated, all rebuilt"; exit 0
+          fi
+          git diff --name-only --no-renames "$base" "$GITHUB_SHA" >"$RUNNER_TEMP/changed"
+          echo "changed since the cached commit $base: $(wc -l <"$RUNNER_TEMP/changed") files"
+          git ls-files -z | grep -zvxFf "$RUNNER_TEMP/changed" |
+            xargs -0 -r touch -d '2000-01-01 00:00:00 UTC'
+
+      # Every test binary and the directory cargo would run it in (its
+      # package's), one per line: what the shards run. **Each crate is
+      # compiled once** (#2083): the unit tests, the integration tests and the
+      # binaries they start are built in one cargo run, at release, and share
+      # every library. Only the `cfg(test)` copies of the crates that still
+      # have unit tests come on top; `std` has none (`test = false`, #2082),
+      # nor has `nikaia`, whose unit tests are `units::` of `it`,
+      # and `--tests` builds exactly the targets with `test = true` (`--lib`
+      # would build `std`'s harness all the same). Before, the unit
+      # tests were built at `dev` beside it, so every library they needed was
+      # compiled twice.
+      - name: Build the tests
+        if: inputs.tests
+        env:
+          CARGO_INCREMENTAL: 1
+        run: |
+          set -o pipefail
+          mkdir -p target/release
+          list() {
+            jq -r 'select(.reason == "compiler-artifact" and .profile.test == true and .executable != null)
+                   | "\(.executable)\t\(.manifest_path | sub("/Cargo.toml$"; ""))"'
+          }
+          cargo test --workspace --release --no-run --tests --message-format=json >"$RUNNER_TEMP/build.json"
+          list <"$RUNNER_TEMP/build.json" | sort -u >target/release/test-binaries.tsv
+          cat target/release/test-binaries.tsv
+          # What was compiled, not taken fresh from the cache (#2403): with
+          # no crate changed, only the crates' names that a change reaches.
+          jq -r 'select(.reason == "compiler-artifact" and .fresh == false) | .target.name' "$RUNNER_TEMP/build.json" |
+            sort | uniq -c | sort -rn >"$RUNNER_TEMP/compiled"
+          echo "compiled: $(wc -l <"$RUNNER_TEMP/compiled") targets, fresh: $(jq -s '[.[] | select(.reason == "compiler-artifact" and .fresh)] | length' "$RUNNER_TEMP/build.json")"
+          head -40 "$RUNNER_TEMP/compiled"
+
+      # What the test run did not need (the bench binaries): only links.
+      - name: Build the rest of the workspace
+        if: inputs.tests
+        env:
+          CARGO_INCREMENTAL: 1
+        run: cargo build --workspace --release
+
+      # The tree the next commit restores is final here: nothing below
+      # writes into `target/release` (the solver build below writes only
+      # `target/nikaia-project-tests`, `target/solver-rod` and
+      # `target/shards`, which the build's cache leaves out). Only the newest
+      # incremental session of each crate is kept; rustc would otherwise
+      # carry every earlier one along. The rustc the build used is written
+      # here, not in "Pack the build", so the save started below does not
+      # read a directory that still changes.
+      - name: Keep the newest incremental session
+        if: inputs.tests
+        run: |
+          # `target/debug` is no longer built (#2083); a cache from before
+          # still holds one.
+          rm -rf target/debug
+          for d in target/release/incremental/*/; do
+            ls -dt "$d"s-*/ 2>/dev/null | tail -n +2 | while read -r old; do
+              rm -rf "$old" "${old%/}.lock"
+            done
+          done
+          rustc -V >target/release/rustc-version
+          rustc --print sysroot >target/release/rustc-sysroot
+          du -sh target ~/.cargo/registry || true
+
+      # **The saves run in the background of the steps that still run**
+      # (#3241). The shards wait for the whole job (`needs` is per job, not
+      # per step), and the saves after the artifact held every shard back by
+      # about 22 s on x86 (run 47483558739). `actions/cache/save` cannot run
+      # beside a step, so a detached `node` saves with the same
+      # `@actions/cache` the action uses (same key, same version: the
+      # restores below find the entries), started from `github-script`,
+      # whose environment holds the cache service's token; the token never
+      # reaches `$GITHUB_ENV`. Each save writes `NAME.log` and, when it
+      # ends, `NAME.done`; "Wait for the background saves" prints them.
+      # **The big caches are saved on `ci/integrator` and `stage` only**
+      # (#2087, #795; owner, 2026-12-24): every other branch restores, never
+      # saves. Each package is tested on `ci/integrator` and lands on
+      # `develop` without a second run, so an entry of `develop` would serve
+      # nobody, while a package restores what the last package's run saved
+      # (a branch restores only its own and the default branch's entries).
+      # `stage` (stage.yml) runs the ARM tests and keeps its own. The
+      # repository holds 10 GB and evicts the least recently used: the x64
+      # set is about 4.5 GB, `stage`'s ARM set 4.3 GB, the ARM build of
+      # build-and-perf 0.75 GB (measured 2026-12-24), so no third branch fits.
+      - name: Write the background saver
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
+        run: |
+          d="$RUNNER_TEMP/cache-saver"
+          mkdir -p "$d"
+          cat >"$d/save.js" <<'EOF'
+          const cache = require('@actions/cache');
+          const [key, ...paths] = process.argv.slice(2);
+          cache.saveCache(paths, key).then(
+            (id) => console.log(id === -1 ? `not saved: ${key} (the lines above say why)` : `saved ${key}`),
+            (e) => { console.log(`::warning::save of ${key} failed: ${e.message}`); process.exitCode = 1; });
+          EOF
+          # Started by the `github-script` steps below, with their environment.
+          cat >"$d/start.js" <<'EOF'
+          module.exports = (core) => {
+            const fs = require('fs');
+            const d = `${process.env.RUNNER_TEMP}/cache-saver`;
+            const { SAVE_NAME: name, SAVE_KEY: key } = process.env;
+            const paths = process.env.SAVE_PATHS.split('\n').map((p) => p.trim()).filter((p) => p);
+            const log = fs.openSync(`${d}/${name}.log`, 'a');
+            require('child_process').spawn('bash', [`${d}/saver.sh`, name, key, ...paths],
+              { detached: true, stdio: ['ignore', log, log], cwd: process.env.GITHUB_WORKSPACE }).unref();
+            core.info(`saving ${key} in the background`);
+          };
+          EOF
+          cat >"$d/saver.sh" <<'EOF'
+          d="$RUNNER_TEMP/cache-saver"; name=$1; shift
+          trap 'echo $? >"$d/$name.done"' EXIT
+          # One install for all saves; the second waits for the first.
+          (flock 9; [ -d "$d/node_modules/@actions/cache" ] ||
+            npm install --prefix "$d" --no-save --no-audit --no-fund --silent @actions/cache@4) 9>"$d/install.lock" || exit 1
+          start=$(date +%s)
+          node "$d/save.js" "$@"
+          s=$?; echo "took $(( $(date +%s) - start )) s"; exit $s
+          EOF
+
+      # The registry alone, for the shards' "Restore the cargo registry"
+      # (#2092): a cache hits only with the same path list, and nothing saved
+      # this one, so every shard missed. Once per `Cargo.lock`; a key that
+      # exists already is not written again. Filled by the builds above.
+      - name: Save the cargo registry for the shards, in the background
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: registry
+          SAVE_KEY: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          SAVE_PATHS: |
+            ~/.cargo/registry
+            ~/.cargo/git
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
+      # **One rustc per tree** and **one entry per tree** (above and at
+      # "Drop the build of the earlier commit"). The path list leaves out
+      # what the solver build below writes while this save reads `target`;
+      # restores use the same list, or they miss (the cache's version is
+      # the hash of the path list). It overlaps the solver build, about
+      # 100 s, instead of following the artifact.
+      - name: Save the build for the next commit, in the background
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: build
+          SAVE_KEY: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          SAVE_PATHS: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
+      # **The solver program is built once per run and arch, here** (#2087),
+      # not in every `compiler-*` shard that has a test running
+      # `scripts/solver.nika` (each had one: about 100 s, per
+      # arch). `scripts/solver.nika -- build` keeps the binary in
+      # `target/solver-rod/<key>/` (#2023), the key the program's files and
+      # the bytes of the `nikaia` that builds it; the tar below carries both
+      # the binary and this `nikaia`, and the shards' solver tests find it and build
+      # nothing - against the program this run's compiler built (#2075).
+      # Built before the tests at all (#2023): the first test to run it paid
+      # the build inside its 300 s, which `solver_sample` overran.
+      # Here and not in a job of its own: a matrix shares its `needs`, so all
+      # eighteen shards would wait for such a job, not only the nine.
+      # It builds with the shards' program `std` (same key, restored, and
+      # saved below with the other trees) and a rustc store of its own
+      # (ADR-021 D14); both live in `target/nikaia-project-tests`, removed
+      # again before the build is saved. The wrapper's trace says per crate
+      # whether rustc ran or its outputs were reused from the store.
+      # **No near tree in the build job** (red run 49643949544): a tree
+      # restored from an older key kept units this run did not build; the
+      # step "Keep only the std of this run" removed those of the unsafe
+      # crates (tether, ...) but not the run bundle built on them, and the
+      # tree was saved under the new key. Every shard then hit exactly,
+      # dated the sources back and linked a bundle whose crates were gone
+      # ("can't find crate for `tether`"). Built from nothing, a saved tree
+      # holds only what this run built. `rlib2-` leaves that tree behind.
+      - name: Restore the program std
+        if: inputs.tests
+        id: rlib
+        uses: actions/cache/restore@v4
+        with:
+          path: target/nikaia-project-tests/rlib
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
+
+      - name: Restore the solver's rustc store
+        if: inputs.tests
+        id: solver-store
+        uses: actions/cache/restore@v4
+        with:
+          path: target/nikaia-project-tests/rustc
+          key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-
+
+      # As in the shards: on an exact hit the sources are dated back, so
+      # Cargo builds no `std` crate. After the workspace's build, which this
+      # does not touch.
+      - name: Date the std sources before the restored tree
+        if: inputs.tests && steps.rlib.outputs.cache-hit == 'true'
+        run: |
+          git ls-files -z -- crates/nikaia-std crates/unsafe |
+            xargs -0 touch -d '2000-01-01 00:00:00 UTC'
+
+      # A solver that does not build fails its tests in the shards, which
+      # then build it themselves and say why; it does not hold back the
+      # other shards.
+      # Named by its absolute path (#1949): the build runs this script again
+      # in its slot by `env::current_main`, an absolute path, and the path
+      # shown is part of the program's Rust (ADR-300 D9); run as
+      # `scripts/solver.nika` it was lowered twice, about 3.5 s.
+      # Beside it, the scripts every compiler shard ran itself before
+      # (#3158): `drive.nika`, which the 44 drive tests start, cost a shard
+      # 7 to 219 s on its first start (runs 47454230445, 47450750473), and
+      # `shards.nika -- pick` about 18 s; built once here, they reach the
+      # shards in the packed run cache. So does `tools/bench-history.nika`,
+      # which four bench_history tests start by its absolute path: after the
+      # tool changed they built it cold, in parallel and in both settings,
+      # in 190 to 405 s, and bench_history_marks ran past its 300 s (run
+      # 49121039028). Without arguments it only prints its usage.
+      - name: Build the solver program
+        if: inputs.tests
+        continue-on-error: true
+        run: |
+          trace="$RUNNER_TEMP/solver-trace"
+          mkdir -p target/shards
+          ls tests/compiler/tests/*.nika >target/shards/all
+          export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/drive.nika -- --named-filters </dev/null >/dev/null || true) &
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run scripts/shards.nika -- pick 0 1 target/shards/all >/dev/null || true) &
+          (env -u CARGO_TARGET_DIR ./target/release/nikaia run "$PWD/tools/bench-history.nika" </dev/null >/dev/null 2>&1 || true) &
+          env -u CARGO_TARGET_DIR NIKAIA_WRAPPER_TRACE="$trace" \
+            ./target/release/nikaia run "$PWD/scripts/solver.nika" -- build
+          wait
+          echo "rustc per crate (ran: compiled; reused: from the store):"
+          sort "$trace" 2>/dev/null | uniq -c || true
+
+      # **The program std is built once per run and arch, here** (#2613),
+      # not in every shard. A tree per build setting (`Sysroot::rlib_cache`):
+      # the solver above built the plain one; the tests build four more, a
+      # program with `task-view = "yes"` (task_view_dumps_each_wait_on_sigquit)
+      # and `--cpu` x86-64-v2, -v3 and -v4 where the runner has the level
+      # (target_has_answers_each_named_level_at_build_time,
+      # simd_f64_lanes_answer_their_scalars_at_every_level; x86-64 is the
+      # plain tree). Before, each shard compiled the trees of its own tests
+      # and only compiler-0's were saved: on a push that changed std, std
+      # was compiled in the build and again in every x86 shard (run
+      # 49328237859). A test with a new setting builds its tree in its
+      # shard, which says so ("The program std came from the build job").
+      - name: Build the program std of every tree the tests use
+        if: ${{ inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        continue-on-error: true
+        run: |
+          export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
+          nikaia="$PWD/target/release/nikaia"
+          cpu=$(cat /proc/cpuinfo)
+          warm() {
+            p="$RUNNER_TEMP/std-tree-$1"
+            mkdir -p "$p/src"
+            printf '[package]\nname = "tree"\nversion = "0.1.0"\n%s' "$2" >"$p/nikaia.toml"
+            printf 'fn main() throws {\n    println("built")\n}\n' >"$p/src/main.nika"
+            (cd "$p" && env -u CARGO_TARGET_DIR "$nikaia" run $3 </dev/null) >"$p.log" 2>&1 ||
+              { echo "::warning::the std tree $1 did not build"; cat "$p.log"; }
+          }
+          warm task-view $'\n[build]\ntask-view = "yes"\n' "" &
+          if [ "$(uname -m)" = x86_64 ]; then
+            for pair in x86-64-v2:sse4_2 x86-64-v3:avx2 x86-64-v4:avx512f; do
+              case "$cpu" in *" ${pair#*:}"*) warm "${pair%:*}" "" "--cpu=${pair%:*}" & ;; esac
+            done
+          fi
+          wait
+          du -sh target/nikaia-project-tests/rlib/* || true
+
+      # **Saved once per key, here, before the shards start** (#2613): a key
+      # is written once (an exact hit saves nothing), and the shards wait for
+      # this job, whose last steps wait for the background saves. Before the
+      # save, what must not travel: the programs' artifacts (tens of MB
+      # each, by their project tag, as `cache::sweep_programs` removes them),
+      # and each unit of a path crate this run did not build. Such a unit
+      # was built from other sources; once the sources are dated back on an
+      # exact hit, Cargo would take it as fresh. Without its fingerprint
+      # Cargo rebuilds it. Older keys are evicted by GitHub's own rule (least
+      # recently used past the repository's 10 GB, or unused for 7 days);
+      # the size of a saved tree is printed here.
+      - name: Keep only the std of this run
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        run: |
+          names=$(for m in crates/nikaia-std/Cargo.toml crates/unsafe/*/Cargo.toml; do
+            sed -n 's/^name = "\(.*\)"$/\1/p;T;q' "$m"; done)
+          for tree in target/nikaia-project-tests/rlib/*/; do
+            for record in "$tree".nikaia-projects/*; do
+              [ -f "$record" ] || continue
+              tag=$(basename "$record")
+              find "$tree" -mindepth 2 -maxdepth 4 \( -name "*_$tag*" -o -name "*-$tag*" \) -prune -exec rm -rf {} +
+            done
+            rm -rf "$tree.nikaia-projects"
+            find "$tree" -mindepth 4 -maxdepth 5 -path '*/.fingerprint/*/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
+              while read -r stamp; do
+                unit=$(dirname "$stamp")
+                name=$(basename "$unit")
+                case " $(echo $names) " in *" ${name%-*} "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
+              done
+            # Cargo 1.100's layout (#2136): a unit is `build/<crate>/<hash>/`,
+            # its fingerprint and its `out/` in it.
+            find "$tree" -mindepth 6 -maxdepth 7 -path '*/build/*/*/fingerprint/invoked.timestamp' ! -newer "$RUNNER_TEMP/checked-out" |
+              while read -r stamp; do
+                unit=$(dirname "$(dirname "$stamp")")
+                name=$(basename "$(dirname "$unit")")
+                case " $(echo $names) " in *" $name "*) rm -rf "$unit" && echo "not saved, built from other sources: $unit" ;; esac
+              done
+          done
+          du -sh target/nikaia-project-tests/rlib/* || true
+
+      # In the background of the packing and the upload, as the store below;
+      # the rlibs are not in the artifact, the shards restore them.
+      - name: Save the program std, in the background
+        if: ${{ !cancelled() && inputs.tests && steps.rlib.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: rlib
+          SAVE_KEY: ${{ steps.rlib.outputs.cache-primary-key }}
+          SAVE_PATHS: target/nikaia-project-tests/rlib
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
+      # Saved where the build is (#2087). In the background of the
+      # packing and the upload (#3241); the store is not in the artifact.
+      - name: Save the solver's rustc store, in the background
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        uses: actions/github-script@v7
+        env:
+          SAVE_NAME: solver-store
+          SAVE_KEY: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+          SAVE_PATHS: target/nikaia-project-tests/rustc
+        with:
+          script: require(`${process.env.RUNNER_TEMP}/cache-saver/start.js`)(core)
+
+      # The compiler, `std`'s rlibs (the tests hand emitted programs to rustc
+      # with `--extern` into `deps/`) and the test binaries; not cargo's
+      # bookkeeping. Every shard runs on the same path, so the paths compiled
+      # into the binaries (`CARGO_BIN_EXE_nikaia`, the checkout) hold there.
+      # With them the run cache of the scripts built above, not the rlibs
+      # and the rustc store the shards restore themselves (#3158).
+      - name: Pack the build
+        if: inputs.tests
+        run: |
+          tar --exclude=target/release/incremental --exclude=target/release/.fingerprint -I 'zstd -T0 -1' \
+            --exclude=target/nikaia-project-tests/rlib --exclude=target/nikaia-project-tests/rustc \
+            -cf "$RUNNER_TEMP/release.tar.zst" target/release \
+            $(ls -d target/solver-rod target/nikaia-project-tests 2>/dev/null)
+
+      - uses: actions/upload-artifact@v4
+        if: inputs.tests
+        with:
+          name: release-build-${{ inputs.arch }}
+          path: ${{ runner.temp }}/release.tar.zst
+          # `kani.yml` takes 12 hours and more: a shard run again the next day
+          # still finds the build.
+          retention-days: ${{ inputs.build_only && 3 || 1 }}
+          compression-level: 0
+
+      # The shards wait for the whole job (`needs` is per job, not per step:
+      # run 47193203994 started them when the last save ended); this output
+      # lets them run when a step after the artifact fails.
+      - name: The build is packed
+        id: packed
+        if: inputs.tests
+        run: echo "packed=true" >>"$GITHUB_OUTPUT"
+
+      # What the background saves printed; each ended before the drops
+      # below look for its entry. Usually done long before: the build's
+      # save overlaps the solver build. A save that failed is a warning, as
+      # `actions/cache/save` makes it, never a red job.
+      - name: Wait for the background saves
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        timeout-minutes: 15
+        run: |
+          d="$RUNNER_TEMP/cache-saver"
+          for log in "$d"/*.log; do
+            [ -e "$log" ] || continue
+            name=$(basename "$log" .log)
+            start=$(date +%s)
+            until [ -e "$d/$name.done" ]; do sleep 1; done
+            echo "::group::$name (waited $(( $(date +%s) - start )) s, exit $(cat "$d/$name.done"))"
+            cat "$log"
+            echo "::endgroup::"
+          done
+
+      - name: Drop the solver's store of the earlier run
+        if: ${{ !cancelled() && inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage') }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.solver-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-solver-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # **One build entry per tree, not one per commit** (owner, 2026-12-03):
+      # each commit saved its own ~870 MB (x86, as much again on ARM), and
+      # GitHub evicts by age once the repository holds 10 GB, so a few
+      # commits pushed out the entries the next ones would restore. The entry
+      # this job restored from is replaced by the one just saved and dropped.
+      - name: Drop the build of the earlier commit
+        if: inputs.tests && (github.ref == 'refs/heads/ci/integrator' || github.ref == 'refs/heads/stage')
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.incr.outputs.cache-matched-key }}
+          new: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+      # **The performance gate** (#2811, owner 2026-12-02): every row of
+      # `benches/perf.baseline` the basis `perf-aarch64` reads - the three
+      # compile rows and the six Nikaia programs - counted with
+      # `perf stat -e instructions:u`, natively, by the compiler the build
+      # above made (`--release`, incremental, as `fast`): the baseline's build
+      # lines find it fresh, nothing is built twice. Its partition into 256
+      # codegen units moves the compile rows a little from build to build;
+      # the owner accepts that (2026-12-02) over a second build in one unit.
+      # A row over its tolerance, or whose output changed, fails this job and
+      # so the suite. The Rust references are counted on `callgrind-x86_64`
+      # only (their x86 SIMD does not build here). Here only with
+      # `tests: false` (no shards to hold up): the gate builds the compiler
+      # itself from the restored build. Otherwise in the job `perf` below.
+      - name: Install perf
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled()
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=1
+          perf stat -x, -e instructions:u true
+
+      - name: Count the baseline (perfgate)
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled()
+        # Incremental only on the compiler's build, as the suite's: in the
+        # step's env it would reach the programs' std builds too.
+        env:
+          PERFGATE_METHOD: perf
+        run: |
+          CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
+          target/release/nikaia run scripts/perfgate.nika
+
+      # **`ci/integrator` keeps its ARM build warm without the ARM tests**:
+      # they run on `stage` (stage.yml), so there this build-and-perf job is
+      # the only ARM job, and without a save here every package would build
+      # cold. Saved after the count (nothing in the job waits for
+      # it), pruned as "Keep the newest incremental session" does, and the
+      # entry restored from is dropped as below.
+      - name: Keep the newest incremental session (build and perf)
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
+        run: |
+          rm -rf target/debug
+          for d in target/release/incremental/*/; do
+            ls -dt "$d"s-*/ 2>/dev/null | tail -n +2 | while read -r old; do
+              rm -rf "$old" "${old%/}.lock"
+            done
+          done
+          rustc -V >target/release/rustc-version
+          rustc --print sysroot >target/release/rustc-sysroot
+
+      - name: Save the build for the next commit (build and perf)
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
+        uses: actions/cache/save@v4
+        with:
+          # The restore's path list, or the version differs and nothing hits.
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
+          key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+      - name: Drop the build of the earlier commit (build and perf)
+        if: inputs.arch == 'arm64' && !inputs.tests && !cancelled() && github.ref == 'refs/heads/ci/integrator'
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.incr.outputs.cache-matched-key }}
+          new: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+
+  # **The performance gate beside the shards** (#3158). At the end of
+  # `build` it held every ARM shard back by its 105 s (perf installed 23 s,
+  # counted 82 s, run 47193203994): `needs` waits for the whole job. Here it
+  # restores the build `build` just saved for this commit (on `ci/integrator`; elsewhere
+  # the newest earlier one, as `build` does) and dates the sources back, so the
+  # baseline's `cargo build` lines find the compiler fresh. Not from the
+  # artifact: it leaves out cargo's bookkeeping, and cargo would compile
+  # everything again. Not on `stage` (`stage.yml`): `ci/integrator` counted
+  # that commit already.
+  perf:
+    needs: build
+    if: inputs.arch == 'arm64' && inputs.tests && !cancelled() && needs.build.result == 'success' && github.ref != 'refs/heads/stage'
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: |
+          rustup update stable --no-self-update
+          rustup show
+
+      - name: Name the rustc of this runner
+        id: rlib-key
+        run: echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+
+      - name: Restore the build of this commit
+        id: incr
+        uses: actions/cache/restore@v4
+        with:
+          # The save's path list ("Save the build for the next commit"):
+          # with another list the version differs and nothing hits.
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target/*
+            !target/nikaia-project-tests
+            !target/solver-rod
+            !target/shards
+          key: ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}-
+            ${{ runner.os }}-ARM64-cargo-incr-${{ steps.rlib-key.outputs.rustc }}-
+
+      # As in `build` (#2403): unchanged sources older than their outputs.
+      - name: Date the sources the restored build was made from
+        if: steps.incr.outputs.cache-matched-key != ''
+        env:
+          KEY: ${{ steps.incr.outputs.cache-matched-key }}
+        run: |
+          base=${KEY##*-}
+          if ! [[ $base =~ ^[0-9a-f]{40}$ ]]; then
+            echo "no commit in the matched key $KEY: nothing dated"; exit 0
+          fi
+          if [ "$base" != "$GITHUB_SHA" ] && ! git fetch -q --depth=1 origin "$base"; then
+            echo "commit $base of the cache is gone: nothing dated, all rebuilt"; exit 0
+          fi
+          git diff --name-only --no-renames "$base" "$GITHUB_SHA" >"$RUNNER_TEMP/changed"
+          echo "changed since the cached commit $base: $(wc -l <"$RUNNER_TEMP/changed") files"
+          git ls-files -z | grep -zvxFf "$RUNNER_TEMP/changed" |
+            xargs -0 -r touch -d '2000-01-01 00:00:00 UTC'
+
+      - name: Install perf
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q linux-tools-common "linux-tools-$(uname -r)"
+          sudo sysctl -w kernel.perf_event_paranoid=1
+          perf stat -x, -e instructions:u true
+
+      - name: Count the baseline (perfgate)
+        env:
+          PERFGATE_METHOD: perf
+        run: |
+          CARGO_INCREMENTAL=1 cargo build --quiet --release -p nikaia
+          target/release/nikaia run scripts/perfgate.nika
+
+  # The `unsafe` crates' own tests on ARM, natively, beside the build (the
+  # memory-model check; lints and Miri run on x86 in nikaia.yml).
+  unsafe_native:
+    if: inputs.arch == 'arm64' && inputs.tests
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      - name: Test the unsafe crates
+        run: |
+          for dir in crates/unsafe/*/; do
+            echo "::group::$dir"
+            (cd "$dir" && cargo test --quiet --all-features)
+            echo "::endgroup::"
+          done
+
+  # **The suite, in shards that run at once.** `it-K` is every K-th short
+  # test of the `it` binary (round-robin over the sorted names, so each module
+  # spreads over all three), `it-0` also every other test binary; `heavy-*`
+  # are the whole-tree tests, two or three to a runner where they fit beside
+  # each other; `compiler-K` is the K-th part of the programs of
+  # `tests/compiler`, dealt by their measured times (`scripts/shards.nika`,
+  # `.github/test-durations-<arch>.tsv`, #2477, one file per architecture
+  # since #3158; the short tests of `it` print no
+  # time, so they stay round-robin), at both settings - the test `the_compiler_test_package_passes_at_both_settings`
+  # runs that package in one go and is skipped in the `it` shards for it.
+  # A new whole-tree test that makes an `it` shard slow belongs in `HEAVY`.
+  test:
+    needs: build
+    if: ${{ !cancelled() && !inputs.build_only && needs.build.outputs.packed == 'true' }}
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      # **The critical leg gets the free slots** (#3223, run 47483558739):
+      # the account runs 20 jobs at once, and the leg built first (arm64,
+      # 4.7 min) took them all, so the x86 shards, created at 6.1 min, queued
+      # up to 3.6 min behind them, though x86 is the critical path (ends at
+      # 15.9 min) and arm64 had more than 5 min of slack (ends at 10.4).
+      # `nikaia.yml` caps the arm64 leg (`shards_at_once`); x86 stays uncapped.
+      max-parallel: ${{ inputs.shards_at_once }}
+      matrix:
+        shard:
+          - it-0
+          - it-1
+          - it-2
+          - heavy-map-trust-http
+          - heavy-sysroot-cores
+          - heavy-sysroot-pair
+          - heavy-corpus
+          - compiler-0
+          - compiler-1
+          - compiler-2
+          - compiler-3
+          - compiler-4
+          - compiler-5
+          - compiler-6
+          - compiler-7
+          - compiler-8
+          - ledgers
+        # **The one-thread lowering runs weekly and by hand only** (CI speed):
+        # it is the whole tools package again on one core, the longest shard
+        # of a push (7 min), and `heavy-sysroot-pair` lowers the same package
+        # on every core against the committed bytes on every push, with a
+        # different interleaving of files on threads each time.
+        exclude:
+          - shard: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'none' || 'heavy-sysroot-cores' }}
+          # The samples, the page examples and the ledgers do not depend on
+          # the architecture: x86 only.
+          - shard: ${{ inputs.arch == 'arm64' && 'ledgers' || 'none' }}
+    env:
+      SHARD: ${{ matrix.shard }}
+      IT_SHARDS: 3
+      COMPILER_SHARDS: 9
+      # The whole-tree tests of `it`, by shard; every one is skipped in `it-K`.
+      # The http example's test (31 s) shares the map-trust test's runner
+      # (126 s): alone it was a runner for 30 s, and the two together end
+      # before the `compiler-*` shards (run 47124759146, x86, #2477).
+      HEAVY_MAP_TRUST_HTTP: >-
+        map_trust::the_real_tools_package_lowers_the_same_read_backwards
+        project::the_http_package_serves_its_example
+      HEAVY_SYSROOT_CORES: sysroot::the_tools_lower_the_same_on_one_thread_as_on_every_core
+      HEAVY_SYSROOT_PAIR: >-
+        sysroot::the_committed_rust_is_what_this_compiler_lowers
+      HEAVY_CORPUS: >-
+        sequences::the_corpus_has_no_more_unanswered_method_calls_than_it_had
+        language::the_build_time_package_passes_its_own_tests
+      HEAVY_ELSEWHERE: nikaia_test::the_compiler_test_package_passes_at_both_settings
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Install the toolchain the repository names
+        run: rustup show
+
+      # The crates.io sources the tests' own Cargo builds read offline (a
+      # test that builds a Rust library resolves `winnow`'s dependencies).
+      - name: Restore the cargo registry
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-${{ hashFiles('**/Cargo.lock', 'rust-toolchain.toml') }}
+          restore-keys: ${{ runner.os }}-${{ inputs.arch == 'arm64' && 'ARM64-' || '' }}cargo-stable-
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-build-${{ inputs.arch }}
+          path: ${{ runner.temp }}
+
+      - name: Unpack the build
+        run: tar -I zstd -xf "$RUNNER_TEMP/release.tar.zst"
+
+      # The rlibs in `deps/` link only with the rustc that wrote them
+      # (E0514 otherwise, #2116): this shard's image may carry another stable.
+      - name: Use the rustc the build used
+        run: |
+          built="$(cat target/release/rustc-version)"
+          if [ "$(rustc -V)" != "$built" ]; then
+            version="$(echo "$built" | cut -d' ' -f2)"
+            rustup toolchain install "$version" --profile minimal --component rustfmt,clippy
+            echo "RUSTUP_TOOLCHAIN=$version" >>"$GITHUB_ENV"
+            export RUSTUP_TOOLCHAIN="$version"
+          fi
+          if [ "$(rustc -V)" != "$built" ]; then
+            echo "::error::the build used $built, this shard has $(rustc -V)"
+            exit 1
+          fi
+          # The tests hand emitted programs to the `rustc` path the build
+          # script baked in (cargo's resolved one, the `stable-*` directory),
+          # not to PATH: where that directory holds another version, point it
+          # at the one the build used (#2116).
+          baked="$(cat target/release/rustc-sysroot)"
+          if [ "$("$baked/bin/rustc" -V 2>/dev/null)" != "$built" ]; then
+            rm -rf "$baked"
+            ln -s "$(rustc --print sysroot)" "$baked"
+            "$baked/bin/rustc" -V
+          fi
+          rustc -V
+
+      # How long each program of `tests/compiler` took last time: `nikaia
+      # test` starts the longest first (#1600). Restored from the newest run
+      # of this shard, saved as this run's after the tests.
+      - name: Restore the test times
+        if: startsWith(matrix.shard, 'compiler-')
+        uses: actions/cache/restore@v4
+        with:
+          path: target/nikaia-project-tests/test-times
+          key: test-times-${{ inputs.arch }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: test-times-${{ inputs.arch }}-${{ matrix.shard }}-
+
+      # **The program `std` is built once per std, not once per shard and run**
+      # (#1956). The rlib tree a test program links (`$NIKAIA_CACHE_DIR/rlib`,
+      # `Sysroot::rlib_cache`: about 70 crates, rustls, ring, regex_automata)
+      # is named by the toolchain, target and codegen, not by the compiler,
+      # so a tree of an earlier commit serves this one. The key hashes what a
+      # program's `std` compiles: its sources and those of its path crates;
+      # the compiler's Nikaia is a crate of its own (`crates/nikaia-compiler`,
+      # #3660), so a push that changes only the compiler hits exactly.
+      # A near tree (another std) is restored too: Cargo rebuilds only the
+      # path crates, never the registry ones. `heavy-map-trust-http`
+      # restores it too: its http test builds `examples/hello-http`, which links this `std`,
+      # and built cold that took 33 s of the test's 34 (20 s per test at
+      # most, owner 2026-12-03).
+      - name: Name the program std
+        id: rlib-key
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http'
+        run: |
+          echo "rustc=$(rustc --version | tr -c 'A-Za-z0-9.\n' '-')" >>"$GITHUB_OUTPUT"
+          # Every source is older than this; every unit Cargo builds in this
+          # run is newer ("The program std came from the build job" below).
+          touch "$RUNNER_TEMP/checked-out"
+
+      - name: Restore the program std
+        id: rlib
+        if: startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http'
+        uses: actions/cache/restore@v4
+        with:
+          path: target/nikaia-project-tests/rlib
+          key: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ hashFiles('crates/nikaia-std/**', 'crates/unsafe/**', 'Cargo.lock') }}
+          restore-keys: rlib2-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-
+
+      # **What `rustc` wrote for a crate is kept by the crate's emitted Rust**
+      # (#2005, ADR-021 D14): `$NIKAIA_CACHE_DIR/rustc/<key>`, the key the
+      # Rust, the arguments, the `--extern` files and `rustc -vV`. A push that
+      # changes the compiler but not the Rust of a test program reuses its
+      # rlib and binary instead of running `rustc` again. Kept per shard (each
+      # builds its own programs), the newest store of an earlier run restored;
+      # the builds prune it with the rest of the cache, used longest ago
+      # first (D12.5), and "Keep only the std" touches only `rlib`.
+      - name: Restore the rustc store
+        if: startsWith(matrix.shard, 'compiler-')
+        id: rustc-store
+        uses: actions/cache/restore@v4
+        with:
+          path: target/nikaia-project-tests/rustc
+          key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-
+
+      # Cargo judges a path crate by mtimes, and the checkout made every
+      # source newer than the restored tree. On an exact hit the sources are
+      # the bytes the tree was built from (the key), so they are dated back
+      # and Cargo builds no `std` crate. A near tree keeps the new dates and
+      # its path crates are rebuilt.
+      - name: Date the std sources before the restored tree
+        if: steps.rlib.outputs.cache-hit == 'true'
+        run: |
+          git ls-files -z -- crates/nikaia-std crates/unsafe |
+            xargs -0 touch -d '2000-01-01 00:00:00 UTC'
+
+      # The browser tests (wasm_library_*_in_a_browser, #4461) open their
+      # page in headless Chromium through Playwright; the hosted runners have
+      # node but not the `playwright` package or its browser, and a test that
+      # prints its skip line fails against its `.stdout`. Installed in every
+      # `compiler-*` shard: the shards are cut by test time, so any of them
+      # can hold the two programs. TypeScript is installed beside it: the
+      # wasm_library_js_* tests check the `.d.ts` with `tsc --strict` (#4239),
+      # and the runners have no `tsc`.
+      - name: Install Playwright, its Chromium and TypeScript
+        if: startsWith(matrix.shard, 'compiler-')
+        run: |
+          npm install --global --no-fund --no-audit playwright@1.63.0 typescript@6.0.2
+          echo "NODE_PATH=$(npm root --global)" >> "$GITHUB_ENV"
+          npx --yes playwright@1.63.0 install --with-deps --only-shell chromium
+
+      # Each one-file program a checker test accepts is written to the dump
+      # this shard sweeps (#705).
+      - name: Test
+        if: matrix.shard != 'ledgers'
+        env:
+          NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
+          CHECKS: ${{ inputs.checks }}
+          # The limit is the machine's (`project_tests_time_limit`): a hosted
+          # runner is up to twice as slow from one run to the next, and a
+          # program that builds a package with `nikaia run` at `user-pool = 1`
+          # (the alethe tool's test, 300 s on run 51307545962 where it took
+          # 100 s before) ran into the default 300 s.
+          NIKAIA_TEST_TIME_LIMIT: 600
+        run: |
+          set -o pipefail
+          # With rustup's homes and toolchain fixed, as its proxy sets them
+          # under `cargo test` (a test that moves HOME still finds `cargo`,
+          # `rustc` and the registry). No LD_LIBRARY_PATH: a program a test
+          # builds with `nikaia run` finds the toolchain's `std` by the path
+          # written into it (#281, #1584).
+          export RUSTUP_HOME="${RUSTUP_HOME:-$HOME/.rustup}" CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
+          export RUSTUP_TOOLCHAIN="$(rustup show active-toolchain | cut -d' ' -f1)"
+          # One cache for the whole shard: the tests that name none would
+          # otherwise build the `std` rlibs, the build-time parsers and the
+          # comptime bundles a second time, in `~/.cache/nikaia`, beside the
+          # ones the other tests build in this directory (#1600).
+          export NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests"
+          it=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)
+          itdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)
+          heavy="$HEAVY_MAP_TRUST_HTTP $HEAVY_SYSROOT_CORES $HEAVY_SYSROOT_PAIR $HEAVY_CORPUS $HEAVY_ELSEWHERE"
+          run_it() { (cd "$itdir" && "$it" --exact "$@"); }
+          case "$SHARD" in
+          it-*)
+            k=${SHARD#it-}
+            (cd "$itdir" && "$it" --list --format terse) | sed -n 's/: test$//p' | sort >"$RUNNER_TEMP/all"
+            printf '%s\n' $heavy | sort >"$RUNNER_TEMP/heavy"
+            comm -23 "$RUNNER_TEMP/all" "$RUNNER_TEMP/heavy" |
+              awk -v k="$k" -v n="$IT_SHARDS" 'NR % n == k' >"$RUNNER_TEMP/mine"
+            echo "$(wc -l <"$RUNNER_TEMP/mine") of $(wc -l <"$RUNNER_TEMP/all") tests of it"
+            status=0
+            xargs -a "$RUNNER_TEMP/mine" -d '\n' sh -c 'd=$0 b=$1; shift; cd "$d" && exec "$b" --exact "$@"' "$itdir" "$it" 2>&1 |
+              tee "$RUNNER_TEMP/test.log" || status=1
+            if [ "$k" = 0 ]; then
+              while IFS="$(printf '\t')" read -r bin dir; do
+                [ "$bin" = "$it" ] && continue
+                echo "::group::$bin"
+                (cd "$dir" && "$bin") 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+                echo "::endgroup::"
+              done <target/release/test-binaries.tsv
+              # The `test` blocks of the compiler's `.nika` files, compiled
+              # into `nikaia` rather than into a `cfg(test)` copy of
+              # `nikaia-std` (#2082).
+              echo "::group::nikaia test --std"
+              ./target/release/nikaia test --std 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+              echo "::endgroup::"
+              # The soundness claims of logic's `st:` checker, built at warn
+              # outside the compiler (ADR-270 D30, #4310).
+              echo "::group::nikaia test --project packages/logic-sound"
+              ./target/release/nikaia test --run-all --project packages/logic-sound 2>&1 | tee -a "$RUNNER_TEMP/test.log" || status=1
+              echo "::endgroup::"
+            fi
+            exit $status
+            ;;
+          heavy-*)
+            var=HEAVY_$(echo "${SHARD#heavy-}" | tr 'a-z-' 'A-Z_')
+            eval "names=\$$var"
+            run_it $names 2>&1 | tee "$RUNNER_TEMP/test.log"
+            ;;
+          compiler-*)
+            k=${SHARD#compiler-}
+            # Dealt by the times `.github/test-durations-<arch>.tsv` holds,
+            # longest first onto the shard with the least so far; a program
+            # it does not know goes round-robin by name (#2477). A file per
+            # architecture: some programs take ten times as long on one
+            # (#3158).
+            mkdir -p target/shards
+            ls tests/compiler/tests/*.nika | sed 's|.*/||; s|\.nika$||' >target/shards/all
+            ./target/release/nikaia run scripts/shards.nika -- pick --arch "${{ inputs.arch }}" "$k" "$COMPILER_SHARDS" target/shards/all >target/shards/mine || exit 1
+            # No filter would run the whole package.
+            [ -s target/shards/mine ] || { echo "::error::no program dealt to $SHARD"; exit 1; }
+            echo "$(wc -l <target/shards/mine) of $(wc -l <target/shards/all) programs of tests/compiler"
+            filters=$(awk '{printf " --filter %s", $0}' target/shards/mine)
+            # As the test `the_compiler_test_package_passes_at_both_settings` runs it.
+            # No dump: `nikaia test` builds every one of these programs with rustc
+            # itself, so the accepted-sweep would only check and prove them again.
+            # **The daily run on `main` checks the proofs** (ADR-proof-kani-v1
+            # D7, `main-checks.yml`): at `keep` every check the prover proved
+            # runs and names the proof where it fails (ADR-prover-checks-v2
+            # D14). Every other run hands no words, so its programs build at
+            # their own settings.
+            # `--run-all`: the suite runs every program, and takes nothing from
+            # what a program did when it last passed (#5402).
+            checks=""
+            [ -n "$CHECKS" ] && checks="--checks=$CHECKS"
+            env -u CARGO_TARGET_DIR -u RUST_BACKTRACE -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_DIR="$PWD/target/nikaia-project-tests" \
+              ./target/release/nikaia test $checks --run-all --both-settings --project tests/compiler $filters 2>&1 |
+              tee "$RUNNER_TEMP/test.log"
+            ;;
+          esac
+
+      # **Each program's time, into the log** (#2477): `nikaia run
+      # scripts/shards.nika -- record --arch ARCH LOG...` reads these lines
+      # from the logs of one architecture's shards and rewrites
+      # `.github/test-durations-ARCH.tsv`, which deals the
+      # `compiler-*` shards. Only the programs this shard ran: the restored
+      # times file also holds those an earlier dealing gave it.
+      - name: Print the test times
+        if: always() && startsWith(matrix.shard, 'compiler-')
+        run: |
+          [ -s target/shards/mine ] || exit 0
+          cat target/nikaia-project-tests/test-times/*tests-compiler 2>/dev/null |
+            awk -F'\t' 'NR == FNR {mine[$1]; next} ($1 in mine) {print "test-time\t" $1 "\t" $2}' target/shards/mine - || true
+
+      - name: Save the test times
+        if: always() && startsWith(matrix.shard, 'compiler-')
+        uses: actions/cache/save@v4
+        with:
+          path: target/nikaia-project-tests/test-times
+          key: test-times-${{ inputs.arch }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # Saved where the build is (#2087), on `ci/integrator` for x64 only: the
+      # ARM shards run there only when a workflow changed, and their 3 GB would
+      # evict the rest. The test times stay per run and branch: a few KB per
+      # shard.
+      - name: Save the rustc store
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && ((github.ref == 'refs/heads/ci/integrator' && inputs.arch == 'x64') || github.ref == 'refs/heads/stage') }}
+        uses: actions/cache/save@v4
+        with:
+          path: target/nikaia-project-tests/rustc
+          key: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Drop the rustc store of the earlier run
+        if: ${{ !cancelled() && startsWith(matrix.shard, 'compiler-') && ((github.ref == 'refs/heads/ci/integrator' && inputs.arch == 'x64') || github.ref == 'refs/heads/stage') }}
+        uses: ./.github/actions/drop-cache
+        with:
+          old: ${{ steps.rustc-store.outputs.cache-matched-key }}
+          new: rustc-${{ inputs.arch }}-${{ runner.os }}-${{ steps.rlib-key.outputs.rustc }}-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+
+      # **The program std came from the build job** (#2613): on an exact hit
+      # no shard compiles a path crate of `std`. A unit newer than the
+      # checkout was compiled here: a tree the build job's "Build the program
+      # std of every tree the tests use" does not build yet (a test with a
+      # new build setting), or a near tree on a branch, which saves nothing.
+      - name: The program std came from the build job
+        if: ${{ !cancelled() && (startsWith(matrix.shard, 'compiler-') || matrix.shard == 'heavy-map-trust-http') && steps.rlib.outputs.cache-hit == 'true' }}
+        run: |
+          built=$(find target/nikaia-project-tests/rlib -mindepth 4 -maxdepth 7 -name invoked.timestamp -newer "$RUNNER_TEMP/checked-out" 2>/dev/null |
+            grep -E '/(\.fingerprint/nikaia-std-|build/nikaia-std/)' || true)
+          if [ -n "$built" ]; then
+            echo "::warning::this shard compiled nikaia-std; the build job builds no tree of this setting (#2613):"
+            echo "$built"
+          else
+            echo "no nikaia-std compiled here"
+          fi
+
+      - name: Name the failing tests
+        if: failure()
+        run: |
+          grep -E '^test .* FAILED|\.\.\. FAILED' "$RUNNER_TEMP/test.log" | sed 's/^/::error::/' | head -50 || true
+          awk '/^failures:$/{f=1;next} /^test result/{f=0} f&&/^    /{print "::error::failed: "$1}' "$RUNNER_TEMP/test.log" | sort -u | head -50 || true
+
+      # What were the bootstrap job's last steps; they need the compiler only,
+      # so they are a shard of their own beside the tests (CI speed: on it-1
+      # they made it one of the longest shards).
+      # `nikaia bind java` (ADR-284 D34, #1337) is written against Java 22's
+      # java.lang.foreign; the runner's default JDK may be older.
+      - name: JDK 22 for the Java binding
+        if: matrix.shard == 'ledgers'
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '22'
+
+      - name: The Java binding prints what use.c prints
+        if: matrix.shard == 'ledgers'
+        run: ./target/release/nikaia run scripts/java_binding.nika
+
+      - name: The samples, the page examples and the ledgers
+        if: matrix.shard == 'ledgers'
+        env:
+          NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
+        run: |
+          export PATH="$PWD/target/release:$PATH"
+          for sample in tests/samples/*.nika; do
+            echo "::group::$sample"
+            nikaia interpret "$sample"
+            echo "::endgroup::"
+          done
+          (cd tests/page-examples && nikaia test --run-all)
+          # A decision is only citable if its number is stable, so a dangling
+          # `ADR-023 D7` is as much a defect as a dangling link.
+          env -u NIKAIA_DUMP_ACCEPTED nikaia run scripts/check-adr-refs.nika
+          # The ledgers of tests/compiler are committed like a lockfile
+          # (ADR-268 D2, D6): a change to its src/ that leaves them stale fails.
+          (cd tests/compiler && nikaia build --locked)
+          # So are those of every example and package with one, built on a
+          # clean target where no warm cache hides a new proof question (#1591).
+          # Their bounds walks' work goes into the work gate's log (#2897).
+          env -u NIKAIA_DUMP_ACCEPTED NIKAIA_WORK_LOG="$PWD/target/work.log" nikaia run scripts/ledgers.nika -- --check --exe "$PWD/target/release/nikaia"
+
+      # The ratchet of the unproved checks of std and the toolchain (#4102,
+      # ADR-prover-refusals-v1 D5): they are lowered at `allow`, so lower-std
+      # names none; this check counts them by kind against each package's
+      # `nikaia.unproved` and fails when a count grows.
+      - name: The unproved checks of std and the toolchain do not grow
+        if: matrix.shard == 'ledgers'
+        run: ./target/release/nikaia run scripts/unproved.nika -- --check
+
+      # The accepted-programs sweep (#705) of this shard's own dump, right
+      # after its tests: no job waits for the slowest shard to sweep them all.
+      - name: Accepted-programs sweep of this shard (accepted-sweep)
+        if: success() || failure()
+        env:
+          NIKAIA_DUMP_ACCEPTED: ${{ runner.temp }}/accepted
+          NIKAIA_SWEEP_PART: '1'
+          NIKAIA_WORK_LOG: ${{ github.workspace }}/target/work.log
+        run: |
+          set -o pipefail
+          mkdir -p "$NIKAIA_DUMP_ACCEPTED"
+          echo "$(ls "$NIKAIA_DUMP_ACCEPTED" | wc -l) dumped programs"
+          it=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $1}' target/release/test-binaries.tsv)
+          itdir=$(awk -F'\t' '$1 ~ /\/it-[0-9a-f]+$/ {print $2}' target/release/test-binaries.tsv)
+          (cd "$itdir" && "$it" accepted_sweep:: --ignored) 2>&1 | tee "$RUNNER_TEMP/sweep.log"
+
+      - name: Name the sweep's failures
+        if: failure()
+        run: |
+          grep -E '^[0-9a-f]{16} \(|^error(\[E[0-9]+\])?:|^[0-9]+ programs: |panicked at' "$RUNNER_TEMP/sweep.log" | head -60 | sed 's/^/::error::/' || true
+
+      # **The work gate** (#2897): the bounds walks' statement walks and
+      # solver questions per file, which the ledgers' clean builds and the
+      # sweep logged, against `benches/work.baseline`; a file that grew by
+      # more than 25 % and 1000, or a body over four times the baseline's
+      # worst (a walk turned exponential), fails the job. Its `WORK` and
+      # `Work:` lines go into the driver's suite log (`drive_ci_perf`).
+      - name: The bounds prover's work per file (workgate)
+        if: success() || failure()
+        run: |
+          if [ -s target/work.log ]; then
+            ./target/release/nikaia run scripts/workgate.nika -- --log target/work.log
+          else
+            echo "Work: no log"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: accepted-${{ inputs.arch }}-${{ matrix.shard }}
+          path: ${{ runner.temp }}/accepted
+          retention-days: 1
+          if-no-files-found: ignore
+
+  # **Every entry of the sweep's allow-list is still checked** (#705). Each
+  # shard sweeps its own dump (`NIKAIA_SWEEP_PART`) and judges only the
+  # entries that dump holds; whether an entry is in no dump at all - no test
+  # checks that program any more - needs the dumps of all shards. It reads
+  # their file names only, so it takes seconds after the slowest shard, and
+  # runs for the x86 leg only: which programs the tests emit does not depend
+  # on the architecture, and the ARM leg skips the samples, whose programs
+  # are in the list too. Only after every shard passed: a shard that failed
+  # or was cancelled may not have uploaded its dump, and its programs would
+  # read as checked by no test (the two entries 19bc9b1bc took off wrongly).
+  sweep:
+    needs: test
+    if: inputs.arch == 'x64' && needs.test.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: accepted-${{ inputs.arch }}-*
+          path: ${{ runner.temp }}/accepted
+          merge-multiple: true
+
+      - name: Every allow-list entry is in some shard's dump
+        run: |
+          mkdir -p "$RUNNER_TEMP/accepted"
+          echo "$(ls "$RUNNER_TEMP/accepted" | wc -l) dumped programs"
+          status=0
+          for hash in $(sed -n '/^const KNOWN/,/^];/p' crates/nikaia/tests/it/accepted_sweep.rs | grep -o '"[0-9a-f]\{16\}"' | tr -d '"'); do
+            if ! ls "$RUNNER_TEMP/accepted" | grep -q -- "-$hash\.nika$"; then
+              echo "::error::$hash is no longer checked by any test: take it off the allow-list in crates/nikaia/tests/it/accepted_sweep.rs"
+              status=1
+            fi
+          done
+          exit $status

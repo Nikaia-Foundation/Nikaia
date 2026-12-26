@@ -1,0 +1,6 @@
+bounds in tests/a_guard_comparing_a_name_with_text_bounds_its_branch.nika: 5 indexes, 3 proved; 0 operations, 0 proved
+    12  args[0]  proved
+    14  args[1]  proved
+    24  args[0]  proved
+    36  args[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    48  args[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would

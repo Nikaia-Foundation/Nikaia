@@ -1,0 +1,8 @@
+-128: lane -128, below two: 0
+-3: lane -3, below two: 0
+0: lane 0, below two: 0
+2: lane 2, below two: -1
+127: lane 127, below two: -1
+65535
+-32768
+4950

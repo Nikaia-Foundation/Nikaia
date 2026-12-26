@@ -1,0 +1,4 @@
+rustc: exit 0; rustc ran; compiled 1
+rustc again: exit 0; rustc reused; compiled 1
+kani: exit 0; rustc ran; compiled 2
+kani again: exit 0; rustc ran; compiled 3

@@ -1,0 +1,31 @@
+// A callee's own text, cut and handed back as a view, is stored in a list the
+// caller lent: the text lives where the list does (ADR-tether-v1 D27, D10).
+
+struct Page { all: Vec[String] }
+
+fn first(said: String) -> String {
+    let name = f"{said}!"
+    let parts: Vec[String] = name.split("!").collect()
+    return parts[0]
+}
+
+fn put(mut page: Page, one: String) {
+    page.all.push(one)
+}
+
+fn add(mut page: Page, said: String) {
+    put(page, first(said))
+}
+
+fn add_each(mut page: Page, words: ref Vec[String]) {
+    for word in words {
+        put(page, first(f"{word}{word}"))
+    }
+}
+
+fn main() throws {
+    let mut page = Page { all: [] }
+    add(page, "a")
+    add_each(page, ["b", "c"])
+    println(page.all.join(" "))
+}

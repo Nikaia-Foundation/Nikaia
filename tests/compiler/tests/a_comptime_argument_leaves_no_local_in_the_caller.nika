@@ -1,0 +1,16 @@
+// A call that hands a `comptime` parameter a build-time value leaves no local
+// of the parameter's name in the caller: the caller's own `n` stays a value
+// computed while the program runs (ADR-333 D3).
+fn four(comptime n: i64) -> i64 {
+	return n * 4
+}
+
+fn g(n: i64) -> i64 {
+	let a = four(3)
+	comptime m = n + 1
+	return a + m
+}
+
+fn main() throws {
+	println(f"{g(10)}")
+}

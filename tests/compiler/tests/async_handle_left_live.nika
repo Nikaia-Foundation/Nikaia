@@ -1,0 +1,18 @@
+// A child handle left live is waited for at its group's end (Part I 8.1.2,
+// ADR-async-v7 D11, #986): one only a branch not taken names runs to its
+// end before `main` ends. `main` prints before the child starts, so the
+// output has one order at every pool size; the child nothing
+// names, which pauses, is `async_handle_left_live_pausing`.
+fn work(n: i64) -> i64 throws {
+	println(f"work {n}")
+	return n
+}
+
+fn main() throws {
+	let quiet = work(0) > 5
+	println("main")
+	let h = async(handle) fn { work(1) }
+	if quiet {
+		h.cancel()
+	}
+}

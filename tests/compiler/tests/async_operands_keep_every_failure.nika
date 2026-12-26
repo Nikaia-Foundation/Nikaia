@@ -1,0 +1,56 @@
+// The tasks of one tuple, call or operation all start before it is computed,
+// and a failure of each reaches the group (ADR-async-v7 D6, ADR-292 D5,
+// #2967): the first in written order is thrown, the later ones joined to it
+// with `and then:`. Started and joined where each stood, the first failure
+// left before the second task started, and the second was lost.
+
+enum LoadError {
+	Missing(String),
+	Broken(String),
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		match self {
+			LoadError::Missing(w) => { return f"{w} is missing" }
+			LoadError::Broken(w) => { return f"{w} is broken" }
+		}
+	}
+}
+
+fn load(which: String) -> String throws {
+	if which == "a" { throw LoadError::Missing(which) }
+	throw LoadError::Broken(which)
+}
+
+fn two(x: String, y: String) -> String {
+	return x + y
+}
+
+fn tuple_tail() -> String throws {
+	let pair = async { (async load("a"), async load("b")) }
+	return pair.0 + pair.1
+}
+
+fn arguments() -> String throws {
+	return async { two(async load("a"), async load("b")) }
+}
+
+fn operands() -> String throws {
+	return async { async load("a") + async load("b") }
+}
+
+fn returned() -> (String, String) throws {
+	return (async load("a"), async load("b"))
+}
+
+fn main() throws {
+	let a = tuple_tail() catch { error.full() }
+	println(a)
+	let b = arguments() catch { error.full() }
+	println(b)
+	let c = operands() catch { error.full() }
+	println(c)
+	let d = returned() catch { (error.full(), String()) }
+	println(d.0)
+}

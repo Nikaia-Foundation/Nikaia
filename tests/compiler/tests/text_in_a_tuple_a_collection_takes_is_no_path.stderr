@@ -1,0 +1,43 @@
+error[NK1102]: `collections::BTreeSet::insert` expects `(fs::Path?, i64)` here, but you're passing `(String, i64)`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:14:14
+    |
+ 14 | 	keys.insert(("a", 1))
+    |              ^^^^^^^^
+    |
+    = help: Make it a `(fs::Path?, i64)`, or change the declaration to `(String, i64)`.
+error[NK1102]: `Vec::push` expects `(fs::Path, i64)` here, but you're passing `(String, i64)`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:16:13
+    |
+ 16 | 	pairs.push(("a", 1))
+    |             ^^^^^^^^
+    |
+    = help: Make it a `(fs::Path, i64)`, or change the declaration to `(String, i64)`.
+error[NK1102]: `Vec::push` expects `Vec[fs::Path]` here, but you're passing `Vec[String]`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:18:13
+    |
+ 18 | 	lists.push(["a"])
+    |             ^^^^^
+    |
+    = help: Make it a `Vec[fs::Path]`, or change the declaration to `Vec[String]`.
+error[NK1102]: `collections::BTreeMap::contains_key` expects `(fs::Path, i64)` here, but you're passing `(String, i64)`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:20:30
+    |
+ 20 | 	println(counts.contains_key(("a", 1)))
+    |                              ^^^^^^^^
+    |
+    = help: Make it a `(fs::Path, i64)`, or change the declaration to `(String, i64)`.
+error[NK1102]: `Vec::push` expects `String` here, but you're passing `fs::Path`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:24:13
+    |
+ 24 | 	texts.push(p.clone())
+    |             ^^^^^^^^^
+    |
+    = help: Make it a `String`, or change the declaration to `fs::Path`.
+error[NK1102]: `Vec::push` expects `(String, i64)` here, but you're passing `(fs::Path, i64)`.
+   --> tests/text_in_a_tuple_a_collection_takes_is_no_path.nika:26:13
+    |
+ 26 | 	named.push((p, 1))
+    |             ^^^^^^
+    |
+    = help: Make it a `(String, i64)`, or change the declaration to `(fs::Path, i64)`.
+6 type errors

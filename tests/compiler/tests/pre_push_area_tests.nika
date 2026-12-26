@@ -1,0 +1,73 @@
+// scripts/pre-push.nika's `area-tests` (#4112): a change in an area of
+// scripts/area-tests.txt runs that area's tests, which held `.stdout`s only
+// the full suite ran. In a temp repository made of HEAD with this checkout's
+// scripts, this compiler as its build and a list of its own (`docs/area/`
+// runs the probe test `pre_push_area_probe`, written there): a file outside
+// every area staged skips the check; a file of the area staged runs the
+// probe, green; the same with the probe's expected output changed turns it
+// red. Each run is `--only area-tests`, as pre_push_generated.nika's are
+// (#2901).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// The check's lines and the run's exit code.
+fn steps(nikaia: String, work: ref fs::Root) -> String throws {
+	let out = process::command(
+		nikaia,
+		["run", "scripts/pre-push.nika", "--", "--only", "area-tests"],
+	).dir(work.path().to_text()).run()
+	let mut lines = String()
+	for line in out.stdout.lines() {
+		if line.starts_with("area-tests ") || line.starts_with("fix each ") {
+			lines.push_str(f"  {line}\n")
+		}
+	}
+	return f"{lines}  exit {out.code}"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let work = tmp.join("work")
+	let dir = work.path().to_text()
+	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+	let probe = "tests/compiler/tests/pre_push_area_probe"
+	// As pre_push_walk_version.nika: this checkout's objects, HEAD's tree in
+	// the index, only the files the test changes written out.
+	let objects = sh(repo, "realpath $(git rev-parse --git-path objects)")
+	sh(
+		tmp.path().to_text(),
+		f"git init -q -b develop work; echo {objects} > work/.git/objects/info/alternates",
+	)
+	sh(
+		dir,
+		f"git read-tree $(git -C {repo} rev-parse HEAD^{{tree}}); git checkout-index README.md; mkdir -p scripts docs/area tests/compiler/tests target/fast; ln -s {nikaia} target/fast/nikaia; s=\"scripts/pre-push.nika scripts/slot.nika\"; for f in $s; do cp {repo}/$f $f; done; echo 'docs/area/ pre_push_area_probe' > scripts/area-tests.txt; printf 'fn main() throws {{\\n\\tprintln(\"probe\")\\n}}\\n' > {probe}.nika; echo probe > {probe}.stdout; {id}; git add $s scripts/area-tests.txt {probe}.nika {probe}.stdout; git commit -q -m base",
+	)
+	sh(dir, "echo note >> README.md; git add README.md")
+	println("a file outside every area staged:")
+	println(steps(nikaia, work))
+	sh(dir, "echo note > docs/area/page.md; git add docs/area/page.md")
+	println("a file of the area staged:")
+	println(steps(nikaia, work))
+	sh(dir, f"echo other > {probe}.stdout; git add {probe}.stdout")
+	println("the same with the probe's expected output changed:")
+	println(steps(nikaia, work))
+}

@@ -1,0 +1,8 @@
+-- both kinds go into `Ev.text`, the ledger written
+[fn."label"] mixed = ["<result>"]
+[type."Ev"] mixed = ["text"]
+-- only views go into `Ev.text`
+warning[NK1208]: the type `Ev` changed its contract since the committed ledger.
+   = note: one kind of text flows into `text` now, and the committed ledger says both do.
+   = note: a user in another package that put the other kind there is refused now.
+[fn."label"] mixed = ["<result>"]

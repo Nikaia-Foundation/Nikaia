@@ -1,0 +1,343 @@
+// Issues #2535 and #4077: a DFA written as code (the `@unroll` lowering of
+// ADR-specialization-1, ADR-regex-v2 D6 S2) against a table loop and
+// `regex-automata`'s dense DFA: where the code loses, why, and where it could
+// win. `src/main.rs` and `build.rs` hold the programs; `src/patterns.rs` the
+// patterns, each written as code from its minimised DFA.
+//
+// Counted with callgrind (`--branch-sim=yes`), never timed
+// (docs/measuring.md), every output compared byte for byte first, at N and at
+// 2N lines. Callgrind collects only inside each program's search function
+// (`--toggle-collect`, the function and what it calls), so the input's
+// generation, the table's fill and the DFA's build are not in it; every count
+// is per byte scanned.
+//
+// Item 1 takes the date pattern on #2535's input apart: per program the
+// instructions and the mispredicted branches (conditional and indirect), the
+// shape of its machine code (objdump), and for the generated functions the
+// split into the dispatch (the block that ends in `jmp *`: the state's range
+// check, the byte's load, the jump table's load and the jump), the loop (the
+// other instructions run on every byte) and the arms (the rest).
+// Item 2 counts every pattern on three inputs.
+//
+//     nikaia run benches/unroll-dfa/bench.nika            the tables README.md keeps
+//     nikaia run benches/unroll-dfa/bench.nika -- 5000    the same at N = 5000 lines
+//
+// Builds, outputs and callgrind's files go to target/unroll-dfa-bench.
+use std::cli
+use std::collections
+use std::fs
+use std::process
+use std::text
+
+fn root() -> String throws {
+	return process::command("git", ["rev-parse", "--show-toplevel"]).run().stdout.trim().clone()
+}
+
+fn sh(script: String) -> process::Output throws {
+	return process::command("sh", ["-c", script]).run()
+}
+
+fn must(script: String, what: String) -> String throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed:\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+	return r.stdout.trim().clone()
+}
+
+// Callgrind leaves trailing zero counts out of a line.
+fn field(fields: Vec[String], i: i64) -> i64 {
+	if i >= fields.len() { return 0 }
+	return text::parse_i64(fields[i]) ?? 0
+}
+
+fn hex(s: String) -> i64 {
+	let mut n: i64 = 0
+	for c in (s.strip_prefix("0x") ?? s).scalars {
+		let d = text::digit_value(c) as i64
+		n = n * 16 + (if d > 9 { d - 39 } else { d })
+	}
+	return n
+}
+
+// `n / units`, rounded, with one decimal for `scale` 10 and two for 100.
+fn per(n: i64, units: i64, scale: i64) -> String {
+	let scaled = (n * scale + units / 2) / units
+	let fraction = scaled % scale
+	let pad = if scale == 100 && fraction < 10 { "0" } else { "" }
+	return f"{scaled / scale}.{pad}{fraction}"
+}
+
+// The bytes scanned, from a program's `matched M scanned B`.
+fn scanned(output: String) -> i64 {
+	let fields: Vec[String] = output.split_whitespace().collect()
+	return text::parse_i64(fields[3]) ?? 0
+}
+
+// The function callgrind collects in for a program.
+fn function_of(pattern: String, program: String) -> String {
+	if program == "table" { return "unroll_dfa::table" }
+	if program == "automata" || program == "noaccel" { return "unroll_dfa::automata" }
+	if program == "branch" { return f"unroll_dfa::p_{pattern}::chain" }
+	return f"unroll_dfa::p_{pattern}::{program}"
+}
+
+// What callgrind counts: the module of a pattern's code, since rustc
+// merges two programs whose code is the same (`byteset`'s `chain` and
+// `matched`) under one name, and only the program run is in it.
+fn collected(pattern: String, program: String) -> String {
+	if family_of(program) == "code" { return f"unroll_dfa::p_{pattern}::*" }
+	return function_of(pattern, program)
+}
+
+// The three ways: code per pattern, the table, regex-automata.
+fn family_of(program: String) -> String {
+	if program == "table" { return "table" }
+	if program == "automata" || program == "noaccel" { return "automata" }
+	return "code"
+}
+
+// `branch` is `chain` built without jump tables.
+fn command(bins: Vec[String], pattern: String, input: String, program: String, n: i64) -> String {
+	if program == "branch" { return f"{bins[1]} {pattern} {input} chain {n}" }
+	return f"{bins[0]} {pattern} {input} {program} {n}"
+}
+
+// One callgrind run; its file is `{out}/cg.out`. Instructions, conditional
+// and indirect mispredicts, from its totals (`events: Ir Bc Bcm Bi Bim`).
+fn count(out: String, cmd: String, function: String) -> Vec[i64] throws {
+	let file = f"{out}/cg.out"
+	must(
+		f"timeout -s KILL 3600 valgrind --tool=callgrind --branch-sim=yes --dump-instr=yes --compress-pos=no --compress-strings=no --toggle-collect={function} --callgrind-out-file={file} {cmd} > /dev/null 2>{out}/valgrind.log",
+		f"callgrind of {cmd}",
+	)
+	let totals = must(f"grep -E '^(totals|summary):' {file} | head -1", "callgrind's totals")
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	return [field(fields, 1), field(fields, 3), field(fields, 5)]
+}
+
+// The function's machine code: (address, mnemonic, operands) per line.
+fn code_of(bin: String, function: String) -> Vec[(i64, String, String)] throws {
+	let dump = must(
+		f"objdump -d --no-show-raw-insn -C {bin} | awk '/<{function}>:/,/^$/'",
+		f"objdump of {function}",
+	)
+	let mut code: Vec[(i64, String, String)] = []
+	for line in dump.lines() {
+		if !line.starts_with(" ") { continue }
+		let parts: Vec[String] = line.split(":\t").collect()
+		if parts.len() < 2 { continue }
+		let words: Vec[String] = parts[1].split_whitespace().collect()
+		if words.len() == 0 { continue }
+		let operands = if words.len() > 1 { words[1] } else { "" }
+		code.push((hex(parts[0].trim()), words[0], operands))
+	}
+	return code
+}
+
+fn is_jump(mnemonic: String) -> bool {
+	return mnemonic.starts_with("j") || mnemonic.starts_with("ret")
+}
+
+// The dispatch: each block that ends in an indirect jump, from the
+// instruction after the jump before it.
+fn dispatch_of(code: Vec[(i64, String, String)]) -> Vec[i64] {
+	let mut addresses: Vec[i64] = []
+	let mut i: i64 = 0
+	while i < code.len() {
+		let (address, mnemonic, operands) = code[i]
+		if mnemonic == "jmp" && operands.starts_with("*") {
+			addresses.push(address)
+			let mut j = i - 1
+			while j >= 0 {
+				let (a, m, _) = code[j]
+				if is_jump(m) { break }
+				addresses.push(a)
+				j = j - 1
+			}
+		}
+		i = i + 1
+	}
+	return addresses
+}
+
+// Instructions, conditional jumps, indirect jumps, `set`/`cmov`.
+fn shape_of(code: Vec[(i64, String, String)]) -> String {
+	let mut jcc: i64 = 0
+	let mut indirect: i64 = 0
+	let mut flags: i64 = 0
+	for (_, mnemonic, operands) in code {
+		if mnemonic == "jmp" && operands.starts_with("*") { indirect = indirect + 1 }
+		if mnemonic.starts_with("j") && mnemonic != "jmp" { jcc = jcc + 1 }
+		if mnemonic.starts_with("set") || mnemonic.starts_with("cmov") { flags = flags + 1 }
+	}
+	return f"{code.len()} instr, {jcc} jcc, {indirect} jmp*, {flags} set/cmov"
+}
+
+// The split of the last run's counts (`{out}/cg.out`) inside `function`: instructions of the
+// dispatch, the loop (run on every byte but in no dispatch) and the arms,
+// then the mispredicts of each.
+fn split(
+	out: String,
+	function: String,
+	dispatch: Vec[i64],
+	bytes: i64,
+	lines: i64,
+) -> Vec[i64] throws {
+	let content = fs::read_to_string("cg.out", fs::Root::Dir(out.clone()))
+	let mut runs: collections::HashMap[i64, i64] = collections::HashMap()
+	let mut misses: collections::HashMap[i64, i64] = collections::HashMap()
+	let mut inside = false
+	let mut after_call = false
+	for line in content.lines() {
+		if line.starts_with("fn=") {
+			inside = line == f"fn={function}"
+			continue
+		}
+		if line.starts_with("calls=") {
+			after_call = true
+			continue
+		}
+		if after_call {
+			after_call = false
+			continue
+		}
+		if !inside || !line.starts_with("0x") { continue }
+		let fields: Vec[String] = line.split_whitespace().collect()
+		let address = hex(fields[0])
+		runs.insert(address, (runs.get(address) ?? 0) + field(fields, 2))
+		misses.insert(address, (misses.get(address) ?? 0) + field(fields, 4) + field(fields, 6))
+	}
+	let mut sums: Vec[i64] = [0, 0, 0, 0, 0, 0]
+	for (address, n) in runs {
+		let missed = misses.get(address) ?? 0
+		let class = if dispatch.contains(address) { 0 } else if n >= bytes - lines { 1 } else { 2 }
+		sums[class] = sums[class] + n
+		sums[class + 3] = sums[class + 3] + missed
+	}
+	return sums
+}
+
+fn main() throws {
+	let repo = root()
+	let mut args = cli::args()
+	args.nth(0)
+	let n = text::parse_i64(args.nth(0) ?? "20000") ?? 20000
+	let out = f"{repo}/target/unroll-dfa-bench"
+	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
+	must(f"mkdir -p {out}", "mkdir")
+	let manifest = f"--release -p unroll-dfa-bench --manifest-path {repo}/Cargo.toml"
+	// Linked statically with glibc, as the other benches' Rust programs are.
+	must(
+		f"RUSTFLAGS='-C target-feature=+crt-static' cargo build -q {manifest} --target-dir {out}/cargo",
+		"the build of the programs",
+	)
+	must(
+		f"RUSTFLAGS='-C target-feature=+crt-static -C llvm-args=-min-jump-table-entries=100000' cargo build -q {manifest} --target-dir {out}/cargo-branch",
+		"the build without jump tables",
+	)
+	let bins = [f"{out}/cargo/release/unroll-dfa", f"{out}/cargo-branch/release/unroll-dfa"]
+	let programs = ["chain", "matched", "branch", "loops", "skip", "table", "automata", "noaccel"]
+	let inputs = ["mix", "rare", "near"]
+	let mut patterns: Vec[(String, String)] = []
+	let listing = must(f"exec {bins[0]} states", "the patterns")
+	for line in listing.lines() {
+		let words: Vec[String] = line.split_whitespace().collect()
+		patterns.push((words[0], words[1]))
+	}
+	// the same output from every program, at both sizes; the outputs at N
+	let mut outputs: collections::HashMap[String, String] = collections::HashMap()
+	for (pattern, _) in patterns {
+		for input in inputs {
+			for size in [n, 2 * n] {
+				let want = must(f"exec {bins[0]} {pattern} {input} table {size}", "table")
+				for p in programs {
+					let got = must(f"exec {command(bins, pattern, input, p, size)}", p)
+					if got != want {
+						println(f"{pattern} {input} {size} lines: {p} prints `{got}`, table `{want}`")
+						process::exit(1)
+					}
+				}
+				if size == n { outputs.insert(f"{pattern} {input}", want) }
+			}
+		}
+	}
+
+	// Item 1: the date pattern on #2535's input, taken apart.
+	let date = outputs.get("date mix") ?? ""
+	let units = scanned(date)
+	println(f"## Item 1: the date pattern on `mix` ({n} lines, `{date}`), per byte scanned")
+	println("")
+	println("| program | instr | cond. mispred | indirect mispred | vs table | dispatch instr / mispred | loop instr / mispred | arms instr / mispred | machine code |")
+	println("|---|--:|--:|--:|--:|--:|--:|--:|---|")
+	let mut table: i64 = 0
+	let mut rows: Vec[(String, i64, String)] = []
+	for p in programs {
+		let function = function_of("date", p)
+		let c = count(out, command(bins, "date", "mix", p, n), function)
+		if p == "table" { table = c[0] }
+		let mut parts: String = " | |"
+		let mut shape: String = "in regex-automata"
+		if p != "automata" && p != "noaccel" {
+			let bin = bins[if p == "branch" { 1 } else { 0 }]
+			let code = code_of(bin, function)
+			shape = shape_of(code)
+			let s = split(out, function, dispatch_of(code), units, n)
+			parts = f"{per(s[0], units, 100)} / {per(s[3], units, 100)} | {per(s[1], units, 100)} / {per(s[4], units, 100)} | {per(s[2], units, 100)} / {per(s[5], units, 100)}"
+		}
+		rows.push((
+			f"| {p} | {per(c[0], units, 100)} | {per(c[1], units, 100)} | {per(c[2], units, 100)} |",
+			c[0],
+			f"| {parts} | {shape} |",
+		))
+	}
+	for (head, cost, tail) in rows {
+		println(f"{head} {per(cost, table, 100)}× {tail}")
+	}
+
+	// Item 2: every pattern on every input.
+	println("")
+	println(f"## Item 2: instructions / mispredicts per byte scanned ({n} lines)")
+	println("")
+	println("| pattern | states | input | matched | chain | matched | branch | loops | skip | table | automata | noaccel | winner, best other way ÷ it | best code ÷ automata |")
+	println("|---|--:|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|---|---|")
+	for (pattern, states) in patterns {
+		for input in inputs {
+			let output = outputs.get(f"{pattern} {input}") ?? ""
+			let units = scanned(output)
+			let words: Vec[String] = output.split_whitespace().collect()
+			let mut cells: String = ""
+			let mut costs: Vec[(String, i64)] = []
+			for p in programs {
+				let c = count(out, command(bins, pattern, input, p, n), collected(pattern, p))
+				cells = f"{cells} {per(c[0], units, 100)} / {per(c[1] + c[2], units, 100)} |"
+				costs.push((p, c[0]))
+			}
+			// The winner, and its margin over the best of the other two ways.
+			let mut best: String = ""
+			let mut best_ir: i64 = 0
+			for (p, ir) in costs {
+				if best == "" || ir < best_ir {
+					best = p
+					best_ir = ir
+				}
+			}
+			let mut second_ir: i64 = 0
+			let mut code: String = ""
+			let mut code_ir: i64 = 0
+			let mut automata_ir: i64 = 0
+			for (p, ir) in costs {
+				if family_of(p) != family_of(best) && (second_ir == 0 || ir < second_ir) {
+					second_ir = ir
+				}
+				if family_of(p) == "code" && (code == "" || ir < code_ir) {
+					code = p
+					code_ir = ir
+				}
+				if p == "automata" { automata_ir = ir }
+			}
+			println(f"| {pattern} | {states} | {input} | {words[1]} |{cells} {best}, {per(second_ir, best_ir, 100)}× | {code} {per(code_ir, automata_ir, 100)}× |")
+		}
+	}
+}

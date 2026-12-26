@@ -1,0 +1,10 @@
+error[NK1127]: The argument of the `comptime` parameter `pattern` of `regex::compile` can't be computed while the program is built.
+  --> tests/regex_compile_a_run_time_pattern_is_refused.nika:7:26
+   |
+ 7 | 	let re = regex::compile(pattern)
+   |                          ^^^^^^^
+   |
+   = note: A `comptime` has to be computed while the program is built.
+   = note: At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f"…"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.
+   = help: Hand the pattern as a literal or a `comptime`, or compile a pattern known only while the program runs with `regex::dynamic`, which throws `regex::Error` where it does not compile.
+1 type error

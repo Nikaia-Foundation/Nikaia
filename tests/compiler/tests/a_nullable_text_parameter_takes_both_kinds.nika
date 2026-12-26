@@ -1,0 +1,34 @@
+// A `String?` parameter takes a view and text of its own per value, as a
+// `String` one does (ADR-text-representation-v2 D13, D14): a field both kinds
+// flow into, handed through it and back into the field out of the function
+// that owns the struct, is moved in, not lent (the fix for #3162).
+struct Node {
+	tag: String?,
+	n: i64,
+}
+
+fn parse(input: String) -> Vec[Node] {
+	let mut out: Vec[Node] = []
+	for w in input.split(" ") {
+		out.push(Node { tag: w, n: 0 })
+		out.push(Node { tag: f"{w}!", n: 1 })
+	}
+	return out
+}
+
+fn same(t: String?) -> String? {
+	return t
+}
+
+fn moved(k: i64) -> Node {
+	let m = Node { tag: f"{k}", n: k }
+	return Node { tag: same(m.tag), n: k }
+}
+
+fn main() throws {
+	for node in parse("a b") {
+		println(f"{node.tag ?? "-"} {node.n}")
+	}
+	let three = moved(3)
+	println(f"{three.tag ?? "-"} {three.n}")
+}

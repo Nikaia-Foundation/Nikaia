@@ -1,0 +1,9 @@
+// #3505: a walk made with `race:` ends in `map` or `for_each`, directly
+// after `par_iter` (ADR-async-v7 D48); `filter` on it is `NK2130`.
+use std::task
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let kept: Vec[i64] = xs.par_iter(race: task::Race::FirstOk).filter(fn(n) { n > 1 }).collect()
+	println(kept.len())
+}

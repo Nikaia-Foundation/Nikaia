@@ -1,0 +1,5 @@
+1 1 1 2
+fn count(self)
+fn first(&self)
+fn again(&self)
+fn both(&self)

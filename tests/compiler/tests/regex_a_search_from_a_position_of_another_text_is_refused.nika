@@ -1,0 +1,13 @@
+// `re.find(t; from: p)` and `re.captures(t; from: p)` take a position of
+// `t` only (ADR-text-positions-v3 D5, #673): one of another text is `NK1214`,
+// as at `t.find(…; from: p)`.
+use std::regex
+
+fn main() throws {
+    let s = "äöü 12"
+    let t = "34"
+    let num = regex::dynamic("\\d+")
+    let m = num.find(s) ?? return
+    println(f"{num.find(t; from: m.end) == null}")
+    println(f"{num.captures(t; from: m.start) == null}")
+}

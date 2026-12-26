@@ -1,0 +1,173 @@
+/// **A part an arm bound out of a `mut` place is taken out of it however the
+/// arm gives it out** (ADR-views-v5 D33, #4969): by `return`, as the value of
+/// the arm, as one side of an `if`, or read once the place has a new value.
+/// Each prints the part's length, then what the place holds afterwards.
+enum Kind { Text(Vec[i64]), None }
+enum Word { Text(String), None }
+enum Outer { One(Kind), None }
+struct Held { kind: Kind }
+struct Named { items: Vec[i64] }
+enum Wrapped { One(Named), None }
+
+fn returned(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			return list
+		},
+		Kind::None => return [],
+	}
+}
+
+fn last_value(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			list
+		},
+		Kind::None => [],
+	}
+}
+
+fn nullable(mut kind: Kind) -> Vec[i64]? {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			return list
+		},
+		Kind::None => return null,
+	}
+}
+
+fn one_side(mut kind: Kind, most: i64) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			return if list.len() > most { [] } else { list }
+		},
+		Kind::None => return [],
+	}
+}
+
+fn in_a_loop(mut kind: Kind, wanted: Vec[i64]) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			for each in wanted {
+				if list.contains(each) {
+					return list
+				}
+			}
+			return []
+		},
+		Kind::None => return [],
+	}
+}
+
+fn bound(mut kind: Kind) -> Vec[i64] {
+	let out = match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			list
+		},
+		Kind::None => [],
+	}
+	return out
+}
+
+fn read_late(mut kind: Kind) -> i64 {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			return list.len()
+		},
+		Kind::None => return 0,
+	}
+}
+
+fn of_a_field(mut held: Held) -> Vec[i64] {
+	match held.kind {
+		Kind::Text(list) => {
+			held.kind = Kind::None
+			return list
+		},
+		Kind::None => return [],
+	}
+}
+
+fn a_field_of_it(mut wrapped: Wrapped) -> Vec[i64] {
+	match wrapped {
+		Wrapped::One(named) => {
+			wrapped = Wrapped::None
+			return named.items
+		},
+		Wrapped::None => return [],
+	}
+}
+
+fn nested(mut outer: Outer) -> Vec[i64] {
+	match outer {
+		Outer::One(kind) => {
+			outer = Outer::None
+			match kind {
+				Kind::Text(list) => return list,
+				Kind::None => return [],
+			}
+		},
+		Outer::None => return [],
+	}
+}
+
+fn text(mut word: Word) -> String {
+	match word {
+		Word::Text(own) => {
+			word = Word::None
+			return own
+		},
+		Word::None => return "",
+	}
+}
+
+fn size(kind: Kind) -> i64 {
+	return match kind {
+		Kind::Text(list) => list.len(),
+		Kind::None => -1,
+	}
+}
+
+fn main() throws {
+	let mut a = Kind::Text([7, 8])
+	println(f"{returned(a).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{last_value(a).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{(nullable(a) ?? []).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{one_side(a, 5).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{in_a_loop(a, [1, 8]).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{bound(a).len()} {size(a)}")
+	a = Kind::Text([7, 8])
+	println(f"{read_late(a)} {size(a)}")
+	let mut held = Held { kind: Kind::Text([7, 8]) }
+	println(f"{of_a_field(held).len()} {size(held.kind)}")
+	let mut wrapped = Wrapped::One(Named { items: [7, 8] })
+	println(f"{a_field_of_it(wrapped).len()} {a_field_of_it(wrapped).len()}")
+	let mut outer = Outer::One(Kind::Text([7, 8]))
+	println(f"{nested(outer).len()} {nested(outer).len()}")
+	let mut word = Word::Text(f"w{1}")
+	println(f"[{text(word)}] [{text(word)}]")
+	let mut kinds = [Kind::Text([7, 8]), Kind::None]
+	let mut out: Vec[Vec[i64]] = []
+	for mut each in kinds {
+		out.push(match each {
+			Kind::Text(list) => {
+				each = Kind::None
+				list
+			},
+			Kind::None => [],
+		})
+	}
+	println(f"{out[0].len()} {out[1].len()} {size(kinds[0])}")
+}

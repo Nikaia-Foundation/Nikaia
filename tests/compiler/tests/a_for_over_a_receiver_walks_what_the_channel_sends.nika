@@ -1,0 +1,31 @@
+// **A `for` over a receiver waits for each value** (ADR-wait-order-v1 D1, D3,
+// Part II 12.5, #3538): it ends at the `null` a closed channel hands back,
+// once every sender is gone; a `break` leaves it early.
+use std::channel
+
+fn total(rx: channel::Receiver[i64]) -> i64 {
+	let mut sum = 0
+	for x in rx {
+		if x < 0 { break }
+		sum = sum + x
+	}
+	return sum
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[String](4)
+	let w = async(detached) fn {
+		let mut all = String()
+		for word in rx { all.push_str(word) }
+		return all
+	}
+	tx.send(f"a{1}")
+	tx.send(f"b{2}")
+	println(w.join())
+	let (ty, ry) = channel::bounded[i64](4)
+	let v = async(detached) fn { return total(ry) }
+	ty.send(5)
+	ty.send(6)
+	ty.send(-1)
+	println(f"{v.join()}")
+}

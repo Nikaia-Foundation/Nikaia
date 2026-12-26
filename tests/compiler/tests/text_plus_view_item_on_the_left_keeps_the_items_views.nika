@@ -1,0 +1,14 @@
+// A text `+` takes a view on either side (ADR-081 D2): an item of a declared
+// `Vec[String]` of views from `split` may stand left of the `+` as well as
+// right of it, and the `let` is accepted both ways (#2764).
+fn main() throws {
+    let words: Vec[String] = "x y".split(" ").collect()
+    for m in words.iter() {
+        println(m + "b")
+    }
+    for m in words.iter() {
+        println("b" + m)
+    }
+    let first = words[0]
+    println(first + "!" + words[1])
+}

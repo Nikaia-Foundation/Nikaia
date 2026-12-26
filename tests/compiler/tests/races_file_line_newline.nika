@@ -1,0 +1,17 @@
+// A newline inside the text of `File::line` would make two lines of one
+// call: it stops the task that writes it when it runs, with its message, at
+// the caller's line (ADR-races-v1 D2, ADR-300 D10, #3377).
+use std::fs
+
+fn two_lines(root: fs::Root) -> i64 throws {
+	let mut f = fs::open("log.txt", root; write: true, append: true, create: true)
+	f.line("one")
+	f.line("two\nthree")
+	return 2
+}
+
+fn main() throws {
+	let written = async two_lines(fs::scratch()) catch { -1 }
+	println("the task runs")
+	println(f"{written}")
+}

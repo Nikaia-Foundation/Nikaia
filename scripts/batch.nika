@@ -1,0 +1,216 @@
+// The batch order and cut rule as a program, so the main session does not
+// read reports itself.
+//
+//     nikaia run scripts/batch.nika -- DIR
+//     nikaia run scripts/batch.nika -- DIR --tokens BRIEF TOKENS CALLS
+//
+// `DIR/batch.txt` names the briefs in order, one per line; a line `#N [suffix]`
+// names issue N, whose brief `issue-N[-suffix].md` is written from
+// `scripts/issue-brief.md` when missing (`docs/issues.md`). For each brief in
+// order: no report (`BRIEF.report.md` or `BRIEF` without `.md` + `.report.md`)
+// prints `NEXT <abs path of brief> <agent> <model> <turns> <budget> <effort>` (the
+// brief's frontmatter through `agent.nika --info`, defaults for a brief
+// without); a brief that does not exist prints `CUT <brief>: brief missing`;
+// no `DIR/batch.txt` prints `BATCH none (no DIR/batch.txt)`; a report whose
+// `Owner:` is neither empty nor starts with `none` or `nothing` (any case) prints
+// `OWNER <brief>: <text>`; a report whose `Result:` first word (`done.` too)
+// is not `done` or `noop`, `Pushed:` is `rejected` or `none` (not for `noop`),
+// `Gate:` is present and does not start with `green`, or `Deviation:` is not
+// `none` prints `CUT <brief>: <line>`; a line `Supervisor: <date>: accepted ...`
+// in the report clears a cut on `Result:`, `Gate:` or `Deviation:` (the
+// builder's lines stay as written), never one on `Result: blocked` (it needs
+// the next brief) or on `Pushed: rejected` (the commits are not on develop;
+// `Pushed: none` of a done report that built nothing is cleared), and never
+// an `Owner:` question (supervisor, 2026-11-10); the driver accepts a report
+// itself (owner, 2026-11-15, #1694) when its `Result:` is done or partial, its
+// `Pushed:` is a commit, `Gate:` is green, `Needs:` is `none` and `Owner:`
+// none or empty: the line `Supervisor: <date>: auto-accepted (Result/Deviation
+// as written)` is appended to the report instead of a cut, and a partial
+// report's name to `DIR/review.txt` (one line each, for the supervisor's
+// follow-up; `auto-accepted` counts as `accepted` in release.nika and
+// status.nika too); a `Found:` that is not `none` does not
+// cut (supervisor, 2026-11-06): the driver collects it in `DIR/found.txt`
+// (drive.nika, `drive_found`); all done prints `BATCH DONE` and the count of
+// `Changelog:` lines that are not `none`. `--tokens` appends
+// `BRIEF TOKENS CALLS [READ WRITE OUT]` to `DIR/tokens.txt` (the columns of
+// `tokenspeed.nika --usage`; older rows have only the first three).
+
+use std::cli
+use std::fs
+use std::path
+use std::process
+
+// Same reader as release.nika (a `use` of another script file is not possible).
+fn batch_field(text: String, key: String) -> String {
+    for line in text.split("\n") {
+        if line.starts_with(key.clone()) {
+            return (line.strip_prefix(key.clone()) ?? "").trim().clone()
+        }
+    }
+    return ""
+}
+
+// `agent model turns budget effort` of a brief, from `agent.nika --info`.
+fn batch_info(brief: String) -> String throws {
+    for exe in ["target/fast/nikaia", "target/release/nikaia"] {
+        if fs::exists(exe, fs::Root::Anywhere) {
+            let out = process::command(exe, ["run", "scripts/agent.nika", "--", "--info", brief.clone()]).run()
+            let line = out.stdout.trim().clone()
+            if out.ok && line.split(" ").count() == 5 { return line }
+            return "builder sonnet 120 20 medium"
+        }
+    }
+    return "builder sonnet 120 20 medium"
+}
+
+fn batch_report_path(dir: String, brief: String) -> String throws {
+    let a = f"{dir}/{brief}.report.md"
+    if fs::exists(a, fs::Root::Dir(".")) { return a }
+    let stem = brief.trim_end_matches(".md").clone()
+    let b = f"{dir}/{stem}.report.md"
+    if fs::exists(b, fs::Root::Dir(".")) { return b }
+    return ""
+}
+
+// A `Supervisor:` line that accepts the report as written: `accepted ...`
+// (the supervisor's) or `auto-accepted ...` (batch_auto's).
+fn batch_accepted(text: String) -> bool {
+    for line in text.split("\n") {
+        if line.starts_with("Supervisor:") && (line.contains(": accepted") || line.contains(": auto-accepted")) { return true }
+    }
+    return false
+}
+
+// The first word of a field, lower case, without a trailing `.` or `,`.
+fn batch_word(value: String) -> String {
+    return value.split(" ").collect()[0].trim_end_matches(".").trim_end_matches(",").to_lowercase()
+}
+
+// A report the driver accepts itself (owner, 2026-11-15, #1694): `Result:`
+// done or partial, its commits pushed or local, `Gate:` green, `Needs:` none
+// and `Owner:` none (or empty, as batch_run reads it), not accepted yet, and
+// cut by batch_cut otherwise.
+fn batch_auto(text: String) -> bool {
+    let word = batch_word(batch_field(text, "Result:"))
+    let pushed = batch_field(text, "Pushed:")
+    let owner = batch_word(batch_field(text, "Owner:"))
+    if word != "done" && word != "partial" { return false }
+    if pushed == "rejected" || pushed == "none" || pushed == "" { return false }
+    if !batch_field(text, "Gate:").starts_with("green") { return false }
+    if batch_word(batch_field(text, "Needs:")) != "none" { return false }
+    if owner != "" && owner != "none" && owner != "nothing" { return false }
+    if batch_accepted(text) { return false }
+    return batch_cut(text) != ""
+}
+
+fn batch_cut(text: String) -> String {
+    let result = batch_field(text, "Result:")
+    let pushed = batch_field(text, "Pushed:")
+    let deviation = batch_field(text, "Deviation:")
+    let gate = batch_field(text, "Gate:")
+    let accepted = batch_accepted(text)
+    let word = result.split(" ").collect()[0].trim_end_matches(".").clone()
+    if word == "blocked" { return f"Result: {result}" }
+    if word == "done" && pushed == "rejected" { return f"Pushed: {pushed}" }
+    if accepted { return "" }
+    if word == "done" && (pushed == "none" || pushed == "") { return f"Pushed: {pushed}" }
+    if word != "done" && word != "noop" { return f"Result: {result}" }
+    if gate != "" && !gate.starts_with("green") { return f"Gate: {gate}" }
+    if deviation != "none" { return f"Deviation: {deviation}" }
+    return ""
+}
+
+// A batch line `#N [suffix]` names issue N: its brief is `issue-N[-suffix].md`
+// in DIR, written from `scripts/issue-brief.md` when it is not there yet.
+fn batch_issue_brief(dir: String, line: String) -> String throws {
+    let words = line.strip_prefix("#") ?? ""
+    let parts = words.split(" ").collect()
+    let n = parts[0].trim().clone()
+    let mut name = f"issue-{n}"
+    if parts.len() > 1 && parts[1].trim() != "" { name = name + "-" + parts[1].trim().clone() }
+    name = name + ".md"
+    let file = f"{dir}/{name}"
+    if !fs::exists(file, fs::Root::Dir(".")) {
+        let template = fs::read_to_string("scripts/issue-brief.md", fs::Root::Anywhere)
+        // A lane widens its area in `scripts/lane-areas/LANE.md` (LANE: DIR's last part); without it the slot stays empty.
+        let mut area = ""
+        let parts = dir.split("/").collect()
+        let lane = parts[parts.len() - 1]
+        let lane_area = f"scripts/lane-areas/{lane}.md"
+        if fs::exists(lane_area, fs::Root::Dir(".")) {
+            area = " " + fs::read_to_string(lane_area, fs::Root::Dir(".")).trim().clone()
+        }
+        fs::write(file, fs::Root::Dir("."), template.replace("{N}", n).replace("{AREA}", area))
+        let abs = process::command("realpath", [file.clone()]).run().stdout.trim().clone()
+        let text = fs::read_to_string(file, fs::Root::Dir("."))
+        fs::write(file, fs::Root::Dir("."), text.replace("{REPORT}", f"{abs}.report.md"))
+    }
+    return name
+}
+
+fn batch_run(dir: String) -> String throws {
+    if !fs::exists(f"{dir}/batch.txt", fs::Root::Dir(".")) { return "BATCH none (no DIR/batch.txt)" }
+    let order = fs::read_to_string(f"{dir}/batch.txt", fs::Root::Dir("."))
+    let mut changelogs = 0
+    for raw in order.split("\n") {
+        let mut brief = raw.trim().clone()
+        if brief == "" { continue }
+        if brief.starts_with("#") { brief = batch_issue_brief(dir, brief) }
+        let path = batch_report_path(dir, brief)
+        if path == "" {
+            if !fs::exists(f"{dir}/{brief}", fs::Root::Dir(".")) { return f"CUT {brief}: brief missing" }
+            let abs = process::command("realpath", [f"{dir}/{brief}"]).run()
+            let path_abs = abs.stdout.trim().clone()
+            // The brief as a relative path: agent.nika refuses one outside the working directory.
+            let info = batch_info(f"{dir}/{brief}")
+            return f"NEXT {path_abs} {info}"
+        }
+        let mut text = fs::read_to_string(path, fs::Root::Dir("."))
+        if batch_auto(text) {
+            let date = process::command("date", ["+%Y-%m-%d"]).run().stdout.trim().clone()
+            if !text.ends_with("\n") { text = text + "\n" }
+            text = text + f"Supervisor: {date}: auto-accepted (Result/Deviation as written)\n"
+            fs::write(path, fs::Root::Dir("."), text.clone())
+            if batch_word(batch_field(text, "Result:")) == "partial" {
+                let list = f"{dir}/review.txt"
+                let mut old: String = ""
+                if fs::exists(list, fs::Root::Dir(".")) { old = fs::read_to_string(list, fs::Root::Dir(".")) }
+                let parts = path.split("/").collect()
+                fs::write(list, fs::Root::Dir("."), old + parts[parts.len() - 1].clone() + "\n")
+            }
+        }
+        let question = batch_field(text, "Owner:")
+        let lower = question.to_lowercase()
+        if question != "" && !lower.starts_with("none") && !lower.starts_with("nothing") { return f"OWNER {brief}: {question}" }
+        let why = batch_cut(text)
+        if why != "" { return f"CUT {brief}: {why}" }
+        if batch_field(text, "Changelog:") != "none" { changelogs += 1 }
+    }
+    return f"BATCH DONE\nChangelog lines: {changelogs}"
+}
+
+fn main() throws {
+    let mut args: Vec[String] = []
+    for a in cli::args() { args.push(a) }
+    if args.len() < 2 {
+        println("usage: nikaia run scripts/batch.nika -- DIR [--tokens BRIEF TOKENS CALLS [READ WRITE OUT]]")
+        process::exit(2)
+    }
+    let dir = args[1].clone()
+    // DIR and the files beside its briefs lie below the working directory.
+    if !path::is_below(dir) || !process::is_operand(dir) {
+        println(f"refused: {dir} is not a relative path below the working directory, or reads as an option")
+        process::exit(2)
+    }
+    if args.len() >= 6 && args[2] == "--tokens" {
+        let file = f"{dir}/tokens.txt"
+        let mut old: String = ""
+        if fs::exists(file, fs::Root::Dir(".")) { old = fs::read_to_string(file, fs::Root::Dir(".")) }
+        let mut row = args[3].clone()
+        for i in 4..<args.len() { row = row + " " + args[i].clone() }
+        fs::write(file, fs::Root::Dir("."), old + row.clone() + "\n")
+        println(f"tokens: {row}")
+        return
+    }
+    println(batch_run(dir))
+}

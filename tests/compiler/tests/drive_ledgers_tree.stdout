@@ -1,0 +1,24 @@
+== uncommitted compiler source
+
+exit ok: true
+base
+ M crates/nikaia-compiler/src/bounds_a.nika
+crates/nikaia-compiler/src/bounds_a.nika
+examples/a/nikaia.proofs
+scripts/ledgers.nika
+walk-1
+walk-1
+== committed compiler source
+LEDGERS regenerated and committed: examples/a/nikaia.proofs
+exit ok: true
+ledgers: regenerate for the tree under test
+examples/a/nikaia.proofs
+walk-2
+walk-2
+== a refresh after a refresh
+first: 1 runs, ledger walk-1
+same tree: 0 runs, ledger walk-1
+changed compiler, refresh fails: 1 runs, ledger walk-1
+same tree after a failure: 1 runs, ledger walk-2
+same tree again: 0 runs, ledger walk-2
+told to build no program: 0 of 3

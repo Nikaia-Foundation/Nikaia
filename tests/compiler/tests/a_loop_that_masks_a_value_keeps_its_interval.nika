@@ -1,0 +1,78 @@
+// #3682 (ADR-prover-loops-v1 D5 method 2): a loop that sets a name to `e & m`, with
+// `m >= 0` known, keeps `0 <= x <= m`, and one that sets it to `e % m`, with
+// `m > 0` and `e >= 0`, keeps `0 <= x < m`: the candidate is proved at entry
+// and after a turn, so `stride + 16` needs no check. A mask not known to be
+// `>= 0` keeps the check.
+struct Ring {
+	mask: i64,
+}
+
+fn literal(n: i64) -> i64 sync {
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		stride = (stride + 16) & 1023
+		turns += 1
+	}
+	return stride
+}
+
+fn remainder(n: i64) -> i64 sync {
+	let mut at = 0
+	let mut turns = 0
+	while turns < n {
+		at = (at + 16) % 1000
+		turns += 1
+	}
+	return at
+}
+
+fn remainder_by(n: i64, m: i64) -> i64 sync {
+	if m <= 0 || m > 1_000_000 {
+		return 0
+	}
+	let mut at = 0
+	let mut turns = 0
+	while turns < n {
+		at = (at + 16) % m
+		turns += 1
+	}
+	return at
+}
+
+// The mask is read out of a list, of which nothing is known: it may be
+// negative, so `stride` may grow past any bound, and `stride + 16` keeps its
+// check.
+fn unknown_sign(n: i64, masks: Vec[i64]) -> i64 sync {
+	if masks.is_empty() {
+		return 0
+	}
+	let m = masks[0]
+	let mut stride = 0
+	let mut turns = 0
+	while turns < n {
+		stride = (stride + 16) & m
+		turns += 1
+	}
+	return stride
+}
+
+impl Ring {
+	fn spin(ref self, n: i64) -> i64 sync {
+		if self.mask < 0 || self.mask > 1_000_000 {
+			return 0
+		}
+		let mut stride = 0
+		let mut turns = 0
+		while turns < n {
+			stride = (stride + 16) & self.mask
+			turns += 1
+		}
+		return stride
+	}
+}
+
+fn main() throws {
+	let ring = Ring { mask: 63 }
+	println(f"{literal(70)} {remainder(70)} {remainder_by(70, 100)} {unknown_sign(5, [7])} {ring.spin(5)}")
+}

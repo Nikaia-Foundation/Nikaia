@@ -1,0 +1,12 @@
+== slow suite
+SLOW test_suite 50 min, median 20 min
+SLOW run 50 min, median 20 min
+Slow: test_suite run
+== ordinary run
+
+== short job
+
+== too few runs before
+
+== nothing
+

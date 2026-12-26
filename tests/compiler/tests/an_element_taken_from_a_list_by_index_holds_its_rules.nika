@@ -1,0 +1,43 @@
+// An element taken from a list by index, or by `first`, `last` or `get` whose
+// `??` leaves, holds its type's rules where it is read (ADR-369 D3, #3063).
+
+struct Slot {
+	len: i64,
+	name: Vec[i64],
+	assert(len >= 0 && len <= name.len()),
+}
+
+fn first(all: Vec[Slot]) -> i64 {
+	if all.is_empty() {
+		return 0
+	}
+	let u = all[0]
+	assert(u.len <= u.name.len())
+	return u.len
+}
+
+fn at(all: Vec[Slot], i: i64) -> i64 {
+	if i < 0 || i >= all.len() {
+		return 0
+	}
+	let u = all[i]
+	assert(u.len >= 0 && u.len <= u.name.len())
+	return u.len
+}
+
+fn ends(all: Vec[Slot], i: i64) -> i64 {
+	let a = all.first() ?? return 0
+	assert(a.len <= a.name.len())
+	let b = all.last() ?? return 0
+	assert(b.len <= b.name.len())
+	let c = all.get(i) ?? return 0
+	assert(c.len <= c.name.len())
+	return a.len + b.len + c.len
+}
+
+fn main() throws {
+	let mut v = Vec()
+	v.push(Slot { len: 1, name: [4, 5] })
+	v.push(Slot { len: 2, name: [6, 7, 8] })
+	println(f"{first(v)} {at(v, 1)} {ends(v, 0)}")
+}

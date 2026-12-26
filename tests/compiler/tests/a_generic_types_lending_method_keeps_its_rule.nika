@@ -1,0 +1,47 @@
+// A call of a method of the program's own generic type is read by the
+// method's frame, as a call on a type with no type arguments is
+// (ADR-prover-found-facts-v1 D12, #3605): a method that only lends `self`
+// changes none of its fields, so the rule given at the entry still bounds
+// `self.mask + 17` after it - in a `ref self` method, and through a call
+// whose result is cut.
+struct Table[K] {
+	keys: Vec[K],
+	mask: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "the mask"),
+}
+
+impl Table[K] {
+	fn one(ref self) -> i64 {
+		return 1
+	}
+
+	fn row(ref self, all: Vec[i64]) -> Vec[i64] {
+		return all
+	}
+
+	fn after_a_call(ref self) -> i64 {
+		if self.one() != 1 {
+			return 0
+		}
+		return self.mask + 17
+	}
+
+	fn after_a_changing_call(mut self) -> i64 {
+		self.keys.clear()
+		return self.mask + 17
+	}
+
+	fn cut_of_a_call(ref self, all: Vec[i64]) -> i64 {
+		if all.len() < self.mask + 17 {
+			return 0
+		}
+		let cut = self.row(all)[0..<self.mask + 17]
+		return cut.len()
+	}
+}
+
+fn main() throws {
+	let mut t: Table[i64] = Table { keys: [1, 2], mask: 3 }
+	let all: Vec[i64] = [0; 20]
+	println(f"{t.after_a_call()} {t.after_a_changing_call()} {t.cut_of_a_call(all)}")
+}
