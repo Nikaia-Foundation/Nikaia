@@ -10,7 +10,7 @@ pub struct TierBeside {
     pub views: collections::BTreeSet<String>,
     pub beneath: collections::BTreeMap<String, bool>,
     pub members: collections::BTreeSet<String>,
-    pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
+    pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
 }
 
 pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beneath: collections::BTreeMap<String, bool>) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), beneath, members: tier_beside_members(files), code_fields: tier_code_fields(files) } }

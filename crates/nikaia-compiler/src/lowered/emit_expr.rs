@@ -41,6 +41,20 @@ impl EmitState {
             self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
             return Ok(());
         }
+        let fit: Option<FactCodeFit> = match self.facts.fitted_code.get(&at) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if fit.is_some() && walk.fitting != at {
+            let around = walk.fitting;
+            walk.fitting = at;
+            out.push("{ let __nikaia_kept = ");
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            walk.fitting = around;
+            let optional = fit.as_ref().unwrap().optional || self.facts.wrapped.contains_key(&at) || self.facts.some_tails.contains(&at);
+            out.push(&format!("; {} }}", emit_fitted_kept(fit.as_ref().unwrap(), optional, host.overlaps_user_code())));
+            return Ok(());
+        }
         if walk.weighing != at && world.weights.contains_key(&at) {
             let likely = nikaia_std::index::or(world.weights.get(&at), || true);
             let around = walk.weighing;

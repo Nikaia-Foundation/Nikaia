@@ -1,0 +1,9 @@
+error[NK1102]: This lambda can fail, but `fn(i64) -> i64 sync` says the code it names never fails.
+   --> tests/a_lambda_a_function_ends_in_that_can_fail_is_refused.nika:22:2
+    |
+ 22 | 	fn(x) { boom(x) }
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: A function type without `throws` cannot fail, so a lambda that can is not of that type.
+    = help: Write `fn(i64) -> i64 sync throws` as the type, or handle the failure inside the lambda with `… catch { … }`.
+1 type error
