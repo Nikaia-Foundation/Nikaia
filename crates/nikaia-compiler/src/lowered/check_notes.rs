@@ -217,6 +217,7 @@ impl CheckState {
         let own = !self.flow.at_a_std_lambda && !changes && !ty.is_open();
         let asked = !written && (self.flow.at_a_write_door || own);
         let mut local = CheckLocal::free(nikaia_std::block::Text::from(world.words.resolve(name).to_string()), nikaia_std::index::or(changed, || ty.into()), self.a_new_binding());
+        local.at_a_door = written && self.flow.at_a_write_door;
         if changes { local.changing = true; }
         if asked { local.without_mut = Some(CheckImmutable { at: span.clone(), kind: CheckKind::Parameter, over: String::from("") }); }
         let opened = self.flow.open_params.remove(nikaia_std::index::as_text(&local.name));

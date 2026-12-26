@@ -12310,7 +12310,7 @@ pub(crate) fn bounding_heights_through(context: &mut BoundsContext, bodies: &[&S
         let mut asked = settled.copy_owned();
         let mut open_bodies: Vec<&Spanned<Item>> = vec![];
         let mut open_keys: Vec<String> = vec![];
-        for (body, key) in bodies.iter().zip(keys.iter()) {
+        for (body, key) in bodies.iter().copied().zip(keys.iter()) {
             if settled.get(nikaia_std::index::as_text(&key)).and_then(|__nikaia_it| __nikaia_it.range.as_ref()).as_ref().and_then(|__nikaia_it| __nikaia_it.hi).is_some() { continue; }
             let first = match match heights.get(nikaia_std::index::as_text(&key)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

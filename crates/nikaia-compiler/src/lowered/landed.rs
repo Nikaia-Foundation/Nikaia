@@ -210,7 +210,7 @@ pub(crate) fn lands_may_return(stmt: &Stmt) -> bool {
             }
         }
     }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Return(_, _)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Return(_, _)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -791,7 +791,7 @@ pub(crate) fn landed_leaves(block: &Block, loops: i64, caught: bool) -> bool {
             }
         }
     }
-    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Break(_) | Expr::Continue(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Break(_) | Expr::Continue(_)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -922,7 +922,7 @@ pub(crate) fn landed_blocks<'r>(stmt: &'r Stmt, hidden: &collections::BTreeSet<i
     let mut out: Vec<&Block> = vec![];
     for block in check_visit_stmt_blocks(stmt) {
         let nodes = visited_in_block(block);
-        if hidden.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nodes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { !hidden.contains(&(id_of(expr) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(block); }
+        if hidden.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match nodes.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { !hidden.contains(&(id_of(expr) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(block); }
     }
     out
 }
@@ -951,7 +951,7 @@ pub(crate) fn landed_catches(stmt: &Stmt, own: &[&Expr]) -> bool {
         Stmt::For { handler, .. } => handler.is_some(),
         _ => false,
     };
-    handled || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::TryCatch { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    handled || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::TryCatch { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -971,7 +971,7 @@ pub(crate) fn landed_branches(stmt: &Stmt) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn cond_holds_no_block(cond: &Expr) -> bool { !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(cond).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Block(_, _) | Expr::If { .. } | Expr::Closure { .. } | Expr::TryCatch { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn cond_holds_no_block(cond: &Expr) -> bool { !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(cond).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { matches!(expr, Expr::Block(_, _) | Expr::If { .. } | Expr::Closure { .. } | Expr::TryCatch { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

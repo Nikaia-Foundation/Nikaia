@@ -1372,7 +1372,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         if !drained.is_empty() {
             let root = a_root_segment(&drained);
             let a_mut_local = state.binding(&root).and_then(|__nikaia_it| __nikaia_it.without_mut).is_none();
-            let callers = root == "self" && state.borrowing_self || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false) || root != drained && key != "Vec::drain" && a_mut_local;
+            let callers = root == "self" && state.borrowing_self || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false) || nikaia_std::index::or(state.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.at_a_door), || false) || root != drained && key != "Vec::drain" && a_mut_local;
             if callers { state.facts.kept_drains.insert(id_of(receiver) as i64); } else {
                 let last = unsafe { nikaia_std::proven::sub::<i64>(state.changed.len() as i64, 1) };
                 if root == drained && last >= 0 && *unsafe { nikaia_std::proven::read(&state.changed, (last) as usize) } == drained { state.drained.insert(last); }
@@ -2173,6 +2173,15 @@ pub(crate) fn check_core_safe_call_type_keys(world: &CheckWorld<'_, '_, '_, '_, 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_safe_call_shared_of(inner: &Ty) -> Ty {
+    match inner {
+        Ty::Named { name, args, .. } => if name == "Shared" && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { inner.clone() },
+        _ => inner.clone(),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, inner: &Ty, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], witness: i64, span: &Span) -> Ty {
     let name: String = format!("{}", world.words.resolve(method));
@@ -2199,16 +2208,18 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         }
     }
     let own_type = check_core_safe_call_type_keys(world, &inner, &name);
+    let holder = if own_type { inner.clone() } else { check_core_safe_call_shared_of(&inner) };
+    let one_type = own_type || check_core_safe_call_type_keys(world, &holder, &name);
     let mut candidates = 0;
     let mut all_read = true;
     for key in ledger_candidates(world.own, world.own_methods, &name) {
-        if own_type && !check_core_safe_call_of_type(&inner, &key) { continue; }
+        if one_type && !check_core_safe_call_of_type(&holder, &key) { continue; }
         candidates += 1;
         let contract = match *nikaia_std::index::get(&world.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.mutates { all_read = false; }
     }
     for key in ledger_candidates(world.library, world.library_methods, &name) {
-        if own_type && !check_core_safe_call_of_type(&inner, &key) { continue; }
+        if one_type && !check_core_safe_call_of_type(&holder, &key) { continue; }
         candidates += 1;
         let contract = match *nikaia_std::index::get(&world.library.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if contract.mutates { all_read = false; }

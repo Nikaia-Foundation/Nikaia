@@ -1,0 +1,38 @@
+// A lambda a `sync` function binds with `let` may be called there (#4183):
+// what it calls is held to the promise where the lambda is written.
+
+struct Scale { factor: i64 }
+
+fn twice(n: i64) -> i64 { return n * 2 }
+
+impl Scale {
+	fn all(ref self, top: i64) -> Vec[i64] sync {
+		let ask = fn(at: i64) { twice(at) * self.factor }
+		return (0..<top).map(fn(at) { ask(at) }).collect()
+	}
+}
+
+fn each(f: fn(i64) -> Vec[i64] sync) -> Vec[i64] sync {
+	return f(3)
+}
+
+/// Bound within a lambda.
+fn within() -> Vec[i64] sync {
+	return each(fn(top) {
+		let ask = fn(at: i64) { twice(at) }
+		(0..<top).map(fn(at) { ask(at) }).collect()
+	})
+}
+
+/// Not declared `sync`, and called from a function that is.
+fn plain(n: i64) -> i64 sync {
+	let ask = fn(at: i64) { twice(at) }
+	return ask(n)
+}
+
+fn asks_plain() -> i64 sync { return plain(4) }
+
+fn main() throws {
+	let scale = Scale { factor: 10 }
+	println(f"{scale.all(3):?} {within():?} {asks_plain()}")
+}

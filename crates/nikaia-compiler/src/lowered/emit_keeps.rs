@@ -178,7 +178,7 @@ impl EmitState {
         if !self.facts.lent_arms.contains(&node_key(arg)) { return false; }
         let mut leaves: Vec<&Expr> = vec![];
         emit_choice_leaves(arg, &mut leaves);
-        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |leaf| { self.facts.mixed_leaves.contains_key(&node_key(leaf)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |leaf| { self.facts.mixed_leaves.contains_key(&node_key(leaf)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
     pub(crate) fn argument_keep(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str, i: i64) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };

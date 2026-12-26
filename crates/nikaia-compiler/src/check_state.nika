@@ -73,6 +73,10 @@ pub struct CheckLocal {
 	/// `&mut T` in the lowering (ADR-views-v5 D3): a second reference would be
 	/// `&mut &mut T`.
 	pub changing: bool,
+	/// **A `mut` parameter of a write door's block** (`Locked::update`,
+	/// ADR-views-v5 D3): the `&mut T` the door lends, so what it holds is
+	/// emptied by a `drain`, never moved out.
+	pub at_a_door: bool,
 	/// **What the build worked out this name is**, whole - a `comptime`'s
 	/// value, where there is one.
 	pub built: BuildValue?,
@@ -108,6 +112,7 @@ impl CheckLocal {
 			view_of: "",
 			without_mut: null,
 			changing: false,
+			at_a_door: false,
 			built: null,
 			literal: null,
 			empty_list: null,

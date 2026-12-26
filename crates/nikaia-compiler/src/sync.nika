@@ -583,7 +583,7 @@ fn code_bound_in(
 ) {
 	for stmt in block.stmts {
 		match stmt.node {
-			Stmt::Let { names: bound, ty, value, .. } => {
+			Stmt::Let { names: bound, mutable, ty, value, .. } => {
 				if bound.len() == 1 {
 					let name = names.resolve(bound[0]).clone()
 					let written = code_written(ty)
@@ -593,6 +593,11 @@ fn code_bound_in(
 						let from = code_source(value, names, code)
 						if from != null {
 							code.insert(name, from ?? false)
+						} else if !mutable && a_lambda(value) && !code.contains_key(name) {
+							// **A lambda bound to a name pauses where it is
+							// written** (#4183): the walk of this body met what
+							// it calls, so a call of the name adds nothing.
+							code.insert(name, false)
 						}
 					}
 				}

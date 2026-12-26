@@ -27,6 +27,7 @@ pub struct CheckLocal {
     pub view_of: String,
     pub without_mut: Option<CheckImmutable>,
     pub changing: bool,
+    pub at_a_door: bool,
     pub built: Option<BuildValue>,
     pub literal: Option<String>,
     pub empty_list: Option<i64>,
@@ -36,7 +37,7 @@ pub struct CheckLocal {
 }
 
 impl CheckLocal {
-    pub fn free(name: String, ty: Ty, id: i64) -> CheckLocal { CheckLocal { name, written_mut: false, ty, constant: None, lent: false, view_of: String::from(""), without_mut: None, changing: false, built: None, literal: None, empty_list: None, open_number: None, lanes_at_most: None, id } }
+    pub fn free(name: String, ty: Ty, id: i64) -> CheckLocal { CheckLocal { name, written_mut: false, ty, constant: None, lent: false, view_of: String::from(""), without_mut: None, changing: false, at_a_door: false, built: None, literal: None, empty_list: None, open_number: None, lanes_at_most: None, id } }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

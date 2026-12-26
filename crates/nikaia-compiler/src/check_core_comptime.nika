@@ -911,6 +911,7 @@ fn check_core_comptime_binding[H: CheckHost](
 		lent: false,
 		view_of: "",
 		changing: false,
+		at_a_door: false,
 		constant: constant,
 		built: evaluated,
 		// **A `comptime` is never changed** (ADR-287 D7, #3707): it is a value, not a place,
