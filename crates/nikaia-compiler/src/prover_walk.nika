@@ -7198,6 +7198,10 @@ fn prover_changed_by(
 	let mut stmts: Vec[ref Stmt] = []
 	let mut exprs: Vec[ref Expr] = []
 	let mut found = false
+	// `Bytes(v)` moves `v`, which nothing reads afterwards: it changes no
+	// length, and `f(Bytes(v))` still says how long it is.
+	let mut lenders = walk.state.readers.clone()
+	lenders.insert("Bytes")
 	for n in scope.mutables {
 		if n.contains("#") {
 			continue
@@ -7210,7 +7214,7 @@ fn prover_changed_by(
 				// A method that only lends `self` changes no list of it.
 				prover_list_path_changed(Stmt::Expr(expr.clone()), list, walk.state, program, words)
 			} else {
-				changes_length_in_expr(expr, list, walk.state.readers, words)
+				changes_length_in_expr(expr, list, lenders, words)
 			}
 			if grown || (assigned.contains(path_root(list)) && check_visit_expr_blocks(expr)
 					.iter()

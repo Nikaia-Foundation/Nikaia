@@ -161,6 +161,18 @@ fn sides(c: bool) throws {
 	println(f"sides {y} {n}")
 }
 
+fn sixteen(b: ref Bytes) -> i64 {
+	assert(b.len() >= 16)
+	return b.len()
+}
+
+// A list moved into `Bytes` inside the argument keeps the length it had.
+fn moved_into_bytes() throws {
+	let mut v: Vec[u8] = []
+	v.resize(16, 0)
+	println(f"bytes {sixteen(Bytes(v))}")
+}
+
 fn main() throws {
 	and_after()
 	or_after()
@@ -171,6 +183,7 @@ fn main() throws {
 	guarded_after(true)
 	condition_again()
 	sides(true)
+	moved_into_bytes()
 	let mut level = Level { n: 2 }
 	println(f"level {level.chosen(true)} {level.matched(1)} {level.n}")
 }

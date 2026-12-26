@@ -3149,11 +3149,13 @@ pub(crate) fn prover_changed_by(walk: &mut ProverWalk, expr: &Expr, scope: &Prov
     let mut stmts: Vec<&Stmt> = vec![];
     let mut exprs: Vec<&Expr> = vec![];
     let mut found = false;
+    let mut lenders = walk.state.readers.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    lenders.insert(String::from("Bytes"));
     for n in scope.mutables.iter() {
         if n.contains('#') { continue; }
         if n.ends_with(".len()") {
             let list = nikaia_std::block::Text::from(nikaia_std::index::or(n.strip_suffix(".len()"), || "").to_string());
-            let grown = if !calls { false } else if list.contains('.') { prover_list_path_changed(&Stmt::Expr(expr.clone()), &list, &walk.state, program, words) } else { changes_length_in_expr(expr, &list, &walk.state.readers, words) };
+            let grown = if !calls { false } else if list.contains('.') { prover_list_path_changed(&Stmt::Expr(expr.clone()), &list, &walk.state, program, words) } else { changes_length_in_expr(expr, &list, &lenders, words) };
             if grown || assigned.contains(nikaia_std::index::as_text(&(path_root(&list)))) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_expr_blocks(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |block| { rebinds(block, &list, words) || rebinds(block, &path_root(&list), words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { out.push(nikaia_std::block::Text::from(n.to_string())); }
             continue;
         }
