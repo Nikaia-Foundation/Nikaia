@@ -1822,7 +1822,7 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
             };
             outcomes.push((nikaia_std::block::Text::from(setting.to_string()), outcome));
         }
-        if stood { taken = unsafe { nikaia_std::proven::add::<i64>(taken, 1) }; }
+        if stood { taken = taken.saturating_add(1); }
         let label = format!("test \"{}\" ({}:{})", title, shown_path(path, root), line); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if !project_tests_verdict(&label, &outcomes)? { failed.push(ProjectTestsFailed { label, outcomes, output: None, printed: None }); }
     }
@@ -1846,7 +1846,7 @@ pub async fn project_tests_run<H: ProjectTestsHost>(host: &H, blocks: &[(String,
             };
             outcomes.push((nikaia_std::block::Text::from(setting.to_string()), outcome));
         }
-        if stood { taken = unsafe { nikaia_std::proven::add::<i64>(taken, 1) }; }
+        if stood { taken = taken.saturating_add(1); }
         let label = project_tests_output_label(output); #[allow(unused_mut, clippy::redundant_locals)] let mut outcomes = outcomes;
         if bless {
             let blessed = project_tests_bless(output, &outcomes).await?;
