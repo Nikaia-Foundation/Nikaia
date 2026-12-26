@@ -1,0 +1,10 @@
+wire (exit 0):
+1 2
+walk (exit 0):
+itemId none
+b none
+createdAt o
+name none
+outer (exit 0):
+ex
+b

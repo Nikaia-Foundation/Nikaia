@@ -1,6 +1,6 @@
 // A computed default whose type is not the declared one is refused as a literal
-// is, before the build runs it: NK1102 for an option, a grammar's too, and
-// NK1166 for a field (ADR-option-default-v1 D1, ADR-331 D5, #5013). It was
+// is, before the build runs it: NK1166 for an option, a grammar's too, and for
+// a field (ADR-option-default-v1 D7, ADR-331 D5, #5013). It was
 // NK1127, this compiler's fault.
 fn text() -> String sync {
 	f"a{1}"

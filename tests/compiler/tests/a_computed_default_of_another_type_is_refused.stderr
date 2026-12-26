@@ -5,14 +5,14 @@ error[NK1166]: `x` holds `i64`, but its default is `String`.
     |           ^^^^^^
     |
     = help: Make it an `i64`, or change the declaration to `String`.
-error[NK1102]: This default is `String`, but the option is `i64`.
+error[NK1166]: `by` holds `i64`, but its default is `String`.
    --> tests/a_computed_default_of_another_type_is_refused.nika:19:28
     |
  19 | 	entry rule size(by: i64 = text()) -> i64 = n:dec[i64](digit+) -> { n + by }
     |                            ^^^^^^
     |
     = help: Make it an `i64`, or change the declaration to `String`.
-error[NK1102]: This default is `String`, but the option is `i64`.
+error[NK1166]: `a` holds `i64`, but its default is `String`.
    --> tests/a_computed_default_of_another_type_is_refused.nika:22:25
     |
  22 | fn sum(x: i64; a: i64 = text(), b: i64? = four()) -> i64 {

@@ -637,6 +637,8 @@ pub fn needs_of(parsed: &Parsed) -> Needs {
         own_methods: &own_methods,
         library_methods: std_methods(),
         weights: &parsed.weights,
+        spans: &parsed.expr_spans,
+        origin: &parsed.origin,
     })
 }
 
@@ -903,7 +905,7 @@ impl<'p> Emitter<'p> {
     }
 
     /// What the emitter looks at and does not own.
-    fn world(&self) -> EmitWorld<'_, '_, '_, '_, '_, '_, '_> {
+    fn world(&self) -> EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_> {
         EmitWorld {
             words: &self.parsed.interner,
             aliases: &self.parsed.aliases,
@@ -912,6 +914,8 @@ impl<'p> Emitter<'p> {
             own_methods: &self.own_methods,
             library_methods: std_methods(),
             weights: &self.parsed.weights,
+            spans: &self.parsed.expr_spans,
+            origin: &self.parsed.origin,
         }
     }
 

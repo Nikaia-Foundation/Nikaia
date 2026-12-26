@@ -1277,23 +1277,42 @@ fn check_core_field_copies(
 	callee: ref FnContract?,
 ) sync {
 	let contract: FnContract = callee?.clone() ?? return
-	let signature: Signature = contract.signature?.clone() ?? return
-	let mut takes = false
-	for param in signature.params {
-		if check_reflect_a_field(param.1) {
-			takes = true
-		}
-	}
-	if !takes {
+	if !check_core_field_among(contract) {
 		return
 	}
 	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
-	for on in check_program_reached(state, turn.on) {
+	check_core_field_copies_on(state, world, name, turn.on)
+}
+
+/// Whether a parameter of the function is a reflected field.
+fn check_core_field_among(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	for param in signature.params {
+		if check_reflect_a_field(param.1) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `name` is a function of the package that takes a reflected field.
+fn check_core_takes_a_field(world: ref CheckWorld, name: String) -> bool {
+	let contract = world.own.functions.get(name) ?? return false
+	return check_core_field_among(contract)
+}
+
+/// The copies of `name` for the fields of `on` and of each struct it is made of.
+fn check_core_field_copies_on(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	given: String,
+) sync {
+	for on in check_program_reached(state, given) {
 		// A struct of this file, or one another file of the package declares
-		// (#3583), which the ledger knows.
-		let beside = !on.contains("::")
-			&& world.own.types.contains_key(on)
-			&& !state.enums.contains_key(on)
+		// (#3583) or a package this one uses does (#4691, `lib::User`), which
+		// the ledger knows.
+		let beside = world.own.types.contains_key(on) && !state.enums.contains_key(on)
 		if !state.structs.contains_key(on) && !beside {
 			continue
 		}
