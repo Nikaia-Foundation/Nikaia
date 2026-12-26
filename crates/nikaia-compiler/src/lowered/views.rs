@@ -710,7 +710,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                 if handed == 0 { descend_items(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if handed > 0 && here.ours_listed.is_some() { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, None, block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if views_a_local_struct(unit, asked, (match here.ours.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }).as_deref(), block, i, names, value, here) { descend(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if a_choice_handed_back(unit, asked, names, value, here) { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
+                }).as_deref(), block, i, names, value, here) { descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here); } else if a_choice_handed_back(unit, asked, names, value, here) { handed_back(unit, asked, value, &span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, &span, &mut &mut *own_buffer, here); }
                 note_let(asked, names, shape, (ty).as_ref(), value, here);
             },
             Stmt::Comptime { name, value, .. } => {
@@ -722,7 +722,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
             Stmt::Assign { target, value, .. } => {
                 if a_literal_set_into_a_place(asked, &here, target, value) {
                     stores(unit, asked, target, &span, &mut &mut *own_buffer, here);
-                    descend(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
                 } else if a_literal_set_into_a_local(unit, asked, target, value, here) {
                     match target {
                         Expr::Variable(name, _) => {
@@ -731,7 +731,7 @@ pub(crate) fn walk_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, block: &Blo
                         },
                         _ => { },
                     }
-                    descend(unit, asked, value, &span, &mut &mut *own_buffer, here);
+                    descend_held(unit, asked, value, &span, &mut &mut *own_buffer, here);
                 } else {
                     if mentions(unit, asked, &here, value) {
                         match target {
@@ -978,6 +978,10 @@ pub(crate) fn whole_handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, name
             Expr::StructLit { name: built, fields, .. } => {
                 let built = *built;
                 if unit.borrowing.contains(nikaia_std::index::as_text(&(asked.names.resolve(built)))) { others.reserve(fields.iter().size_hint().0); for field in fields.iter() { others.push(match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
+            },
+            Expr::MethodCall { receiver, method, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+                if a_push_into_a_place(asked, &here, receiver, method) { others.reserve(args.iter().size_hint().0); for arg in args.iter() { others.push(arg); } }
             },
             _ => { },
         }
@@ -1587,7 +1591,7 @@ pub(crate) fn handed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Ex
     match value {
         Expr::StructLit { name, .. } => {
             let name = *name;
-            if ours_is(asked, (here.ours).as_deref(), name) { descend(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
+            if ours_is(asked, (here.ours).as_deref(), name) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
         },
         Expr::ListLit { .. } => { if here.ours_listed.is_some() { listed_back(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); } },
         Expr::If { cond, then_branch, else_branch, .. } => {
@@ -1729,7 +1733,7 @@ pub(crate) fn stores(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, expr: &Expr, sp
             if a_push_into_a_place(asked, &here, receiver, method) {
                 for arg in args.iter() {
                     match arg {
-                        Expr::StructLit { .. } => { descend(unit, asked, arg, span, &mut &mut *own_buffer, here); },
+                        Expr::StructLit { .. } => { descend_held(unit, asked, arg, span, &mut &mut *own_buffer, here); },
                         _ => { stores(unit, asked, arg, span, &mut &mut *own_buffer, here); },
                     }
                 }
@@ -1805,7 +1809,7 @@ pub(crate) fn listed_back(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, value: &Ex
         Expr::ListLit { items, .. } => { for item in items.iter() { listed_back(unit, asked, item, span, &mut &mut *own_buffer, here); } },
         Expr::StructLit { name, .. } => {
             let name = *name;
-            if ours_is(asked, (here.ours_listed).as_deref(), name) { descend(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
+            if ours_is(asked, (here.ours_listed).as_deref(), name) { descend_held(unit, asked, value, span, &mut &mut *own_buffer, here); } else { stores(unit, asked, value, span, &mut &mut *own_buffer, here); }
         },
         _ => { stores(unit, asked, value, span, &mut &mut *own_buffer, here); },
     }

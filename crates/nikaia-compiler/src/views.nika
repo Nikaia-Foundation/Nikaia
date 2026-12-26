@@ -1302,7 +1302,7 @@ fn walk_block(
 					value,
 					here,
 				) {
-					descend(unit, asked, value, span, own_buffer, here)
+					descend_held(unit, asked, value, span, own_buffer, here)
 				} else if a_choice_handed_back(unit, asked, names, value, here) {
 					handed_back(unit, asked, value, span, own_buffer, here)
 				} else {
@@ -1323,7 +1323,7 @@ fn walk_block(
 				// points into the caller's argument, as one pushed there does.
 				if a_literal_set_into_a_place(asked, here, target, value) {
 					stores(unit, asked, target, span, own_buffer, here)
-					descend(unit, asked, value, span, own_buffer, here)
+					descend_held(unit, asked, value, span, own_buffer, here)
 				} else if a_literal_set_into_a_local(unit, asked, target, value, here) {
 					// **A new value of a local** is held as its first one is
 					// (#5500).
@@ -1333,7 +1333,7 @@ fn walk_block(
 						}
 						else => {},
 					}
-					descend(unit, asked, value, span, own_buffer, here)
+					descend_held(unit, asked, value, span, own_buffer, here)
 				} else {
 					if mentions(unit, asked, here, value) {
 						match target {
@@ -1558,7 +1558,8 @@ fn descend_items(
 	}
 }
 
-// A value held by one that never leaves the function: a struct literal's
+// A value held by one that never leaves the function, is handed back, or is
+// put into a `mut` parameter's place (ADR-tether-v1 D27): a struct literal's
 // fields are no store at any depth, `O { r: S { s: text } }` as `S { s: text }`
 // (ADR-views-v5 D5, #3919); what else stands in it is asked on its own.
 fn descend_held(
@@ -1766,6 +1767,15 @@ fn whole_handed_back(
 				if unit.borrowing.contains(asked.names.resolve(built)) {
 					for field in fields {
 						others.push(field.value ?? continue)
+					}
+				}
+			}
+			// **Put into a `mut` parameter's place by its name** (ADR-tether-v1
+			// D27) it points into the caller's argument, as a literal does.
+			Expr::MethodCall { receiver, method, args, .. } => {
+				if a_push_into_a_place(asked, here, receiver, method) {
+					for arg in args {
+						others.push(arg)
 					}
 				}
 			}
@@ -2705,7 +2715,7 @@ fn handed_back(
 	match value {
 		Expr::StructLit { name, .. } => {
 			if ours_is(asked, here.ours, name) {
-				descend(unit, asked, value, span, own_buffer, here)
+				descend_held(unit, asked, value, span, own_buffer, here)
 			} else {
 				stores(unit, asked, value, span, own_buffer, here)
 			}
@@ -2952,7 +2962,14 @@ fn stores(
 			if a_push_into_a_place(asked, here, receiver, method) {
 				for arg in args {
 					match arg {
-						Expr::StructLit { .. } => descend(unit, asked, arg, span, own_buffer, here),
+						Expr::StructLit { .. } => descend_held(
+							unit,
+							asked,
+							arg,
+							span,
+							own_buffer,
+							here,
+						),
 						else => stores(unit, asked, arg, span, own_buffer, here),
 					}
 				}
@@ -3071,7 +3088,7 @@ fn listed_back(
 		}
 		Expr::StructLit { name, .. } => {
 			if ours_is(asked, here.ours_listed, name) {
-				descend(unit, asked, value, span, own_buffer, here)
+				descend_held(unit, asked, value, span, own_buffer, here)
 			} else {
 				stores(unit, asked, value, span, own_buffer, here)
 			}

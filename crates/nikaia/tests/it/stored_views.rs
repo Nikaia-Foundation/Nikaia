@@ -610,7 +610,8 @@ impl Holder {
 }
 
 /// #585: a local struct read only through its fields keeps nothing; one that
-/// leaves into a kept list still keeps the view it holds. One handed back
+/// is handed to a function that keeps it still keeps the view it holds. One
+/// pushed into a `mut` parameter's list (ADR-tether-v1 D27), handed back
 /// through a `let`, or in a field of the struct handed back (ADR-views-v5 D8,
 /// #5500), lends its parameter, as `return Holder { name: s }` does
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D5, D12, #678).
@@ -620,13 +621,14 @@ fn a_local_struct_keeps_a_view_only_where_it_leaves() {
     let local = "fn two(s: ref String) -> i64 {\n    let h = Holder { name: s }\n    return h.name.len()\n}\n";
     assert!(findings(&format!("{head}{local}")).is_empty());
     for handed_back in [
+        "fn keep(s: ref String, mut l: Vec[Holder]) {\n    let h = Holder { name: s }\n    l.push(h)\n}\n",
         "fn keep(s: ref String) -> Holder {\n    let h = Holder { name: s }\n    return h\n}\n",
         "fn keep(s: ref String) -> Outer {\n    let h = Holder { name: s }\n    return Outer { held: h }\n}\n",
     ] {
         let found = findings(&format!("{head}{handed_back}"));
         assert!(found.is_empty(), "{handed_back}: {found:#?}");
     }
-    let leaves = "fn keep(s: ref String, mut l: Vec[Holder]) {\n    let h = Holder { name: s }\n    l.push(h)\n}\n";
+    let leaves = "fn put(h: Holder, mut l: Vec[Holder]) {\n    l.push(h)\n}\n\nfn keep(s: ref String, mut l: Vec[Holder]) {\n    let h = Holder { name: s }\n    put(h, l)\n}\n";
     let found = one(&format!("{head}{leaves}"));
     assert!(
         found.message.contains("keeps `s`"),
