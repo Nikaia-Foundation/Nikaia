@@ -17,7 +17,7 @@
 //! That the two forms run - `getpid` called in an `unsafe` block - is
 //! `tests/language/src/foreign_declarations.nika`.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -27,8 +27,8 @@ const DECLARED: &str = "extern {\n    fn getpid() -> i32\n}\n";
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -82,7 +82,7 @@ fn neither_word_is_a_name_any_more() {
 #[test]
 fn a_declaration_is_sync_and_cannot_throw() {
     let parsed = parse_to_ast(DECLARED).expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     let entry = ledger
         .functions
         .get("getpid")
@@ -162,9 +162,9 @@ fn a_written_convention_is_nk1227() {
             "extern \"{abi}\" {{\n    fn f() -> i32\n}}\nfn main() {{ }}\n"
         ))
         .expect("it parses - the refusal is the checker's");
-        let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-        let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-            .expect("std's ledger");
+        let own = nikaia::contracts::infer(&parsed);
+        let library =
+            nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std's ledger");
         let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
         let refusal = found
             .iter()

@@ -277,7 +277,6 @@ pub fn corpus_findings(
     parsed: &nikaia::testing::parser::Parsed,
     library: &nikaia::testing::contracts::Ledger,
 ) -> Vec<nikaia::testing::check::Finding> {
-    use nikaia::testing::contracts::LedgerOps;
     let library = &trusted_library(path, library);
     let build_time_dir = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("corpus-build-time");
     let root = path.parent().unwrap_or(Path::new("."));
@@ -315,7 +314,7 @@ pub fn corpus_findings(
         let modules = program.package_names();
         return checked(&own, &modules);
     }
-    let own = nikaia::testing::contracts::Ledger::infer(parsed);
+    let own = nikaia::contracts::infer(parsed);
     checked(&own, &BTreeSet::new())
 }
 
@@ -553,9 +552,8 @@ pub fn reads() -> nikaia::testing::assets::Reads {
 
 /// The ledger as a build infers it, its defaults compiled in the build-time directory.
 pub fn infer(parsed: &nikaia::testing::parser::Parsed) -> nikaia::testing::contracts::Ledger {
-    use nikaia::testing::contracts::LedgerOps;
     nikaia::testing::comptime_run::defaults_compiled_in(Some(&build_time_dir()), || {
-        nikaia::testing::contracts::Ledger::infer(parsed)
+        nikaia::contracts::infer(parsed)
     })
 }
 

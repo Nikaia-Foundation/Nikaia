@@ -6,7 +6,6 @@
 //! the answer being the cautious one wherever the body is not simply read.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::Path;
@@ -197,7 +196,7 @@ fn a_method_of_a_type_with_maps_has_a_line() {
 #[test]
 fn the_lines_are_written_sorted_and_read_back() {
     let (dir, ledger) = ledger_of("text", TALLY);
-    let text = ledger.render();
+    let text = nikaia_compiler::ledger_text::ledger_text(&ledger);
     let at = text
         .find("[fn.\"count_in\"]")
         .expect("count_in is in the file");
@@ -211,11 +210,14 @@ fn the_lines_are_written_sorted_and_read_back() {
         .unwrap_or("");
     let main = main.split("\n[").next().unwrap_or("");
     assert!(!main.contains("maps"), "{text}");
-    assert_eq!(text, ledger.render(), "the same bytes twice");
+    assert_eq!(
+        text,
+        nikaia_compiler::ledger_text::ledger_text(&ledger),
+        "the same bytes twice"
+    );
     let path = dir.join("nikaia.contracts");
     std::fs::write(&path, &text).expect("write the ledger");
-    let read =
-        nikaia::testing::contracts::Ledger::read_beside(&path).expect("the ledger reads back");
+    let read = nikaia::contracts::read_beside(&path).expect("the ledger reads back");
     assert_eq!(maps_of(&read, "count_in"), ["t.counts: from(word)"]);
     assert_eq!(maps_of(&read, "tally_new"), ["<result>.counts: from()"]);
     done(&dir);

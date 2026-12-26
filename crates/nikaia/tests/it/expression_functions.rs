@@ -6,7 +6,7 @@
 
 use crate::common;
 use nikaia::testing::bounds::{BoundsChecks, OverflowChecks};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -14,8 +14,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn report(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::bounds_report::report(
         &parsed,
         &[],

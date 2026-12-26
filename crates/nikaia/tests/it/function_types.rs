@@ -17,8 +17,8 @@
 //! parse, read back, fit, lower and are refused.
 
 use nikaia::testing::ast::Item;
+use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -26,8 +26,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -46,7 +46,7 @@ fn lowered(source: &str) -> String {
 
 fn signature(source: &str, of: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed).functions[of]
+    nikaia::contracts::infer(&parsed).functions[of]
         .signature
         .as_ref()
         .expect("a signature")
@@ -468,7 +468,9 @@ fn a_free_calls_lambda_is_typed_from_the_signature() {
 fn the_parameters_type_decides_whether_the_callee_pauses() {
     let sync_of = |source: &str, of: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        Ledger::infer(&parsed).functions[of].sync_claim.clone()
+        nikaia::contracts::infer(&parsed).functions[of]
+            .sync_claim
+            .clone()
     };
     assert!(
         sync_of(
@@ -512,7 +514,9 @@ fn the_parameters_type_decides_whether_the_callee_pauses() {
 fn a_kept_parameter_is_answered_from_the_type() {
     let sync_of = |source: &str, of: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        Ledger::infer(&parsed).functions[of].sync_claim.clone()
+        nikaia::contracts::infer(&parsed).functions[of]
+            .sync_claim
+            .clone()
     };
     // Stored and run, and the type allows pausing: the claim is off.
     assert!(
@@ -554,7 +558,7 @@ fn a_body_that_also_pauses_keeps_no_claim() {
     )
     .expect("the source parses");
     assert!(
-        !Ledger::infer(&parsed).functions["twice"]
+        !nikaia::contracts::infer(&parsed).functions["twice"]
             .sync_claim
             .is_sync()
     );
@@ -612,7 +616,7 @@ fn a_promise_before_the_arrow_is_refused() {
 fn a_promise_with_no_result_type_is_untouched() {
     let parsed = parse_to_ast("fn tick() sync { }\n").expect("it parses");
     assert!(
-        Ledger::infer(&parsed).functions["tick"]
+        nikaia::contracts::infer(&parsed).functions["tick"]
             .sync_claim
             .is_sync()
     );

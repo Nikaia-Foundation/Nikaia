@@ -15,11 +15,11 @@ use nikaia::testing::check::CodeOps;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use nikaia::testing::contracts::tether::State;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::parser::parse_to_ast;
 
 fn ledger(source: &str) -> Ledger {
-    Ledger::infer(&parse_to_ast(source).expect("the source parses"))
+    nikaia::contracts::infer(&parse_to_ast(source).expect("the source parses"))
 }
 
 fn state(own: &Ledger, key: &str, position: &str) -> Option<State> {
@@ -169,12 +169,12 @@ fn the_column_renders_and_parses_back() {
          \n\
          fn main() { println(\"x\") }\n",
     );
-    let rendered = own.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&own);
     assert!(
         rendered.contains("views = [\"<result>: tethered\"]"),
         "{rendered}"
     );
-    let back = Ledger::parse(&rendered).expect("the ledger parses back");
+    let back = nikaia_compiler::ledger::read(&rendered).expect("the ledger parses back");
     assert_eq!(back.functions["load"].views, own.functions["load"].views);
     assert_eq!(back.functions["read"].views, own.functions["read"].views);
 }
@@ -267,8 +267,8 @@ fn no_word_is_written_for_a_tether() {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("an `@` line parses (ADR-331)");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -287,8 +287,8 @@ fn a_view_of_a_buffer_the_body_owns_is_tethered() {
                   \x20   return held.trim()\n\
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let found = nikaia::testing::contracts::tether::check(&parsed, &own, &library);
     assert!(found.is_empty(), "{found:?}");
     assert!(

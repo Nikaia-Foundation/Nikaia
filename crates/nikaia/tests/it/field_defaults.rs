@@ -7,7 +7,7 @@
 //! `tests/language/src/field_defaults.nika`, run by `nikaia test`.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -15,7 +15,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 fn codes(source: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -81,11 +81,11 @@ fn a_variant_field_takes_no_default() {
 #[test]
 fn a_default_is_recorded_in_the_ledger_and_read_back() {
     let parsed = parse_to_ast(PAGE).expect("the source parses");
-    let written = common::infer(&parsed).render();
+    let written = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(written.contains("pub size: i64 = 50"), "{written}");
     assert!(written.contains("pub step: i64 = 12"), "{written}");
-    let read = Ledger::parse(&written).expect("the ledger reads back");
-    assert_eq!(read.render(), written);
+    let read = nikaia_compiler::ledger::read(&written).expect("the ledger reads back");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), written);
     let page = read.types.get("Page").expect("Page is recorded");
     let label = page
         .fields

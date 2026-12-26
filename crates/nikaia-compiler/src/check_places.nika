@@ -232,11 +232,15 @@ impl CheckState {
 
 	/// What a value's own type arguments bind its declaration's parameters to:
 	/// `Pair[i64]` against `struct Pair[T]` gives `T = i64`, positionally.
-	fn arguments_of(ref self, on: ref Ty) -> collections::BTreeMap[String, Ty] sync {
+	fn arguments_of(
+		ref self,
+		world: ref CheckWorld,
+		on: ref Ty,
+	) -> collections::BTreeMap[String, Ty] sync {
 		let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 		match on {
 			Ty::Named { name, args, .. } => {
-				let order = self.struct_parameters[name] ?? return bound
+				let order = self.parameters_of(world, name)
 				let mut at = 0
 				while at < order.len() && at < args.len() {
 					if !args[at].is_open() {
@@ -248,6 +252,21 @@ impl CheckState {
 			else => {}
 		}
 		return bound
+	}
+
+	/// **The parameters of a generic type, in the order it declares them**:
+	/// of this package's by what was collected, of a dependency's by its
+	/// ledger. Empty where it has none.
+	fn parameters_of(ref self, world: ref CheckWorld, name: String) -> Vec[String] sync {
+		match self.struct_parameters.get(name) {
+			null => {},
+			order => return order.clone(),
+		}
+		if self.structs.contains_key(name) {
+			return []
+		}
+		let contract = world.own.types[name] ?? world.library.types[name] ?? return []
+		return type_params(contract)
 	}
 
 	/// **Whether a `match` is over a place this function owns**: a name, or a

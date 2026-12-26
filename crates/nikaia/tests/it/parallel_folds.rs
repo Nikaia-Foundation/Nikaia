@@ -312,11 +312,10 @@ fn bytes_are_cut_into_pieces_that_end_after_the_separator() {
 }
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
-    use nikaia::testing::contracts::LedgerOps;
     let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,

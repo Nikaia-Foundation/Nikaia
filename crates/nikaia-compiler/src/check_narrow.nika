@@ -70,6 +70,9 @@ pub struct CheckNarrowing {
 	pub maybe_reads: collections::BTreeSet[i64],
 	/// Reads that are an operand or a receiver: no wrap stands around them.
 	pub operand_reads: collections::BTreeSet[i64],
+	/// The operands of a comparison (`==`, `<`, ...) with something other than
+	/// `null`: text proved set there is read as the text itself.
+	pub compared_reads: collections::BTreeSet[i64],
 	/// The paths handed over `mut` (a receiver a method changes or takes, a
 	/// `mut` argument), and where (ADR-382 D5).
 	pub handed_at: Vec[(String, i64)],
@@ -128,6 +131,7 @@ impl CheckNarrowing {
 			not_paths: collections::BTreeMap(),
 			maybe_reads: collections::BTreeSet(),
 			operand_reads: collections::BTreeSet(),
+			compared_reads: collections::BTreeSet(),
 			handed_at: [],
 			path_reads: [],
 			turns: [],
@@ -422,6 +426,16 @@ fn check_narrow_a_maybe_read(mut state: CheckState, read: ref Expr) sync {
 	}
 }
 
+/// Whether an operator compares its two sides.
+fn check_narrow_compares(op: ref BinaryOp) -> bool sync {
+	return op == BinaryOp::Eq
+		|| op == BinaryOp::Ne
+		|| op == BinaryOp::Lt
+		|| op == BinaryOp::Le
+		|| op == BinaryOp::Gt
+		|| op == BinaryOp::Ge
+}
+
 /// The reads below `expr` that ask about the `T?` itself, and are not
 /// read as the `T` a proof makes it.
 fn check_narrow_reads_of_the_maybe(mut state: CheckState, expr: ref Expr) sync {
@@ -445,6 +459,10 @@ fn check_narrow_reads_of_the_maybe(mut state: CheckState, expr: ref Expr) sync {
 			} else {
 				state.narrowing.operand_reads.insert(id_of(lhs) as i64)
 				state.narrowing.operand_reads.insert(id_of(rhs) as i64)
+				if check_narrow_compares(op) {
+					state.narrowing.compared_reads.insert(id_of(lhs) as i64)
+					state.narrowing.compared_reads.insert(id_of(rhs) as i64)
+				}
 			}
 		},
 		Expr::MethodCall { receiver, .. } => {
@@ -588,6 +606,12 @@ fn check_narrow_as_proved(
 	if text && held == 2 {
 		bits = bits + 128
 	}
+	// **Text proved set and compared is read as the text it is**: the option
+	// of a view below holds a `&str`, and a reference to that compares with
+	// no text.
+	if text && state.narrowing.compared_reads.contains(node) {
+		bits = bits + 256
+	}
 	state.facts.narrowed_reads.insert(node, bits)
 	if viewed && !inner.is_a_view() {
 		return view_of_type(inner)
@@ -612,8 +636,8 @@ fn check_narrow_path_read(
 	if state.reading_only
 		|| node == state.narrowing.target
 		|| state.narrowing.maybe_reads.contains(node) {
-			return ty.clone()
-		}
+		return ty.clone()
+	}
 	let found_path: String? = dotted_path(world, expr)
 	if found_path == null {
 		let through: String = check_narrow_not_a_path(expr) ?? return ty.clone()

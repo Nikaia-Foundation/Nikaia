@@ -1,0 +1,40 @@
+// #4183: a `String?` parameter only read is an option of a view below. Proved
+// set, it compares with a literal, with text of its own and in order, from
+// either side.
+fn is_x(word: String?) -> bool {
+	return word != null && word == "x"
+}
+
+fn is(word: String?, other: String) -> bool {
+	if word == null {
+		return false
+	}
+	return word == other
+}
+
+fn before(word: String?, other: String) -> bool {
+	return word != null && word < other && other > word
+}
+
+fn both(left: String?, right: String?) -> bool {
+	return left != null && right != null && left == right
+}
+
+fn made(word: String) -> String {
+	return f"{word}"
+}
+
+fn main() throws {
+	println(f"{is_x("x")} {is_x("y")} {is_x(null)}")
+	println(f"{is("a", "a")} {is("a", "b")} {is(null, "a")}")
+	println(f"{before("a", "b")} {before("b", "a")}")
+	println(f"{both("a", "a")} {both("a", null)}")
+	let words = ["x"]
+	let first = words.first()
+	println(first != null && "x" == first)
+	let name: String? = "x"
+	println(name != null && name != "y")
+	let own: String? = made("z")
+	let other = made("z")
+	println(own != null && own == other)
+}
