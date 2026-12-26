@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1830] — 2026-12-25
+## [0.0.1831] — 2026-12-26
 
 **A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
 - Lambdas and named functions in a list, a tuple or a nested list run without a written type (`let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]`). (#4236)
@@ -25,6 +25,11 @@ has no heading here; `CLAUDE.md` draws the line.
 - Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
 - `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
 
+## [0.0.1830] — 2026-12-26
+
+**Test programs that need only std build without Cargo**
+- A test program that names neither its package nor a dependency is built by `nikaia test` without Cargo, so its first build takes about a quarter of the time (#5403).
+
 ## [0.0.1829] — 2026-12-25
 
 **a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
@@ -38,6 +43,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - A function, method or constructor with options, used as a value, takes the defaults of the options.
 - A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
 - `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- `dsl` blocks of two files of a program, each over a grammar run at build time, no longer refuse each other at random (NK1178, or `isn't a language the compiler knows`).
 - Website: the home page follows Nik through the compiler, from the source to the program.
 
 ## [0.0.1828] — 2026-12-25

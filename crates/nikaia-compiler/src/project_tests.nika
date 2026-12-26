@@ -329,6 +329,22 @@ pub fn project_tests_program_manifest(
 	}
 }
 
+/// **Whether a test program written `text` can reach a package or a crate**
+/// (#5403): it holds the name of the tested package or of a dependency its
+/// manifest `file` declares, as written there or as Rust writes it (`-` as
+/// `_`), anywhere, a comment or a longer word among them. One that holds none
+/// needs nothing but `std`.
+fn project_tests_program_reaches(file: ref ManifestFile, text: String) -> bool {
+	let mut names: Vec[String] = file.dependencies.iter().map(fn(pair) { pair.0.clone() }).collect()
+	match file.name {
+		null => {},
+		name => names.push(name.clone()),
+	}
+	return names.iter().any(fn(name) {
+		text.contains(name) || text.contains(name.replace("-", "_"))
+	})
+}
+
 /// **The `nikaia.toml` a test program is built with**
 /// (`project_tests_program_manifest`, ADR-269 D22): the package `root`, by
 /// the name its manifest `file` gives, and each package and Rust crate
@@ -1903,16 +1919,23 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 	let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
+	// **A program that names no package depends on none** (#5403), so its
+	// build may skip Cargo (`project_drive_test_skips_cargo`).
+	let file = host.manifest(root)
+	let reaches = project_tests_program_reaches(file, text.text_lossy())
 	fs::write(entry, fs::Root::Anywhere, text) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
-	let file = host.manifest(root)
-	fs::write(
-		project.join("nikaia.toml"),
-		fs::Root::Anywhere,
-		project_tests_stands(file, program.name) + project_tests_program_toml(root, file),
-	)
-	project_tests_contracts_copied(root, project)
+	let stands = project_tests_stands(file, program.name)
+	let manifest = if reaches {
+		stands + project_tests_program_toml(root, file)
+	} else {
+		stands + "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"
+	}
+	fs::write(project.join("nikaia.toml"), fs::Root::Anywhere, manifest)
+	if reaches {
+		project_tests_contracts_copied(root, project)
+	}
 	return entry
 }
 
