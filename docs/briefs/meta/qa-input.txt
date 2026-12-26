@@ -1,0 +1,58 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/meta/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 1 more than the census in 396 files counted
+  crates/nikaia-compiler/src/prove_kept.nika NK1350: 1, the census says 0
+    crates/nikaia-compiler/src/prove_kept.nika:301  NK1350  `text` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+555577ea81 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+83fcf02e66 Merge remote-tracking branch 'origin/develop' into develop
+ebe820d194 Lent code is called as it is, and a list of code is written where one is lent
+7c8985d66b A choice of function values is kept one way, wherever it stands
+cc2a46cf1d Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+265500577e Merge develop 286bc443f6 into the meta lane
+0575389bc3 tests: programs that earlier fixes made pass are pinned
+7dfb4ab438 Merge develop ea48e55279 into the meta lane
+799e99e408 A run of elements binds a bare type variable as the view it is
+8cebb84cfb known defect: a cut lent to a bare type variable
+605b04340d known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+84440d4ede Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+872baccdbb Merge develop d3d656c3aa into the meta lane
+c1531daa0a The counts of `nikaia check` saturate, and two first names are guarded
+e05a150733 Merge develop c7f1d4f199 into the meta lane
+209c752bf9 Driver: the check for the mark compiles as the memory holds, and runs again alone
+f7ad99df2d A function value bound by a `let` behaves like the function or lambda it names
+21452980c3 Bound function values: a test for a lambda called and handed on, three known defects
+4500fcafd7 Merge develop 124b1f83de into the meta lane
+6a5cb15d0b Merge develop 480a7f4d8e into the meta lane
+24db242d01 The lowered text a task's println is checked against is the arm form
+0831781ee6 A match arm on a fatal type the error set holds also takes it from a supervised child
+e9f9781511 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+8a269bb0ba A call of code handed in leaves nothing of its failure behind in the statement
+1d367b8834 A known defect: two calls of a throwing function parameter given a kept value
+912ac9c3f5 The check's merge builds the ledger tree into its own target, not into target/
+86cc0816a9 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+a9bffe3376 A function value keeps its type through a choice, a let and a throwing parameter
+c32d175f0b Known defects of a chosen function value and a throwing one bound by let, and the test of a String function in a fn(T) slot
+457610ee2d known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+202f386002 Merge develop e0867b27a6 into the meta lane
+56959b4d8d Merge develop 542facea81 into the meta lane
+fd57e4ce52 Four indexes of the method-by-path values are guarded; its test expects `mut P`
+77bc97e3f7 Merge develop 8f2b45f33e into the meta lane
+5da47e2dda A function or method named by its path is a value like one named by its bare name
+522edff08e Known defects: a method named by its path as a function value (#4911, #4914, #4679)
+
+Briefs and reports of this batch (docs/briefs/meta/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/meta/issue-5288.md
+/home/user/Nikaia/docs/briefs/meta/issue-5288.md.report.md
+/home/user/Nikaia/docs/briefs/meta/issue-5522.md
+/home/user/Nikaia/docs/briefs/meta/issue-5522.md.report.md
+docs/briefs/meta/qa/qa-task.md
+docs/briefs/meta/qa/qa-task.md.report.md
