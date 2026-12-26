@@ -673,6 +673,10 @@ fn check_core_ops_contained_parts(
 	if is_text_type(item) || item.is_open() {
 		return
 	}
+	// Text asked of a list of paths is made a path where it is asked (ADR-319 D9).
+	if check_core_stmt_a_path(item) && is_text_type(found) {
+		return
+	}
 	let put = check_core_stmt_put_in(state, world, value, found)
 	let asked = check_core_ops_read_type(state, value, put)
 	let read = held != on || asked != put

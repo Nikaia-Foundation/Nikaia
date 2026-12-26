@@ -378,6 +378,7 @@ pub(crate) fn check_core_ops_contained_parts(state: &mut CheckState, world: &Che
     let held = check_core_ops_read_type(&state, receiver, on);
     let item = match check_overflow_list_item(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
     if is_text_type(&item) || item.is_open() { return; }
+    if check_core_stmt_a_path(&item) && is_text_type(found) { return; }
     let put = check_core_stmt_put_in(&state, world, value, found);
     let asked = check_core_ops_read_type(&state, value, &put);
     let read = held != *on || asked != put;
