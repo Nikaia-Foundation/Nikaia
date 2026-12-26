@@ -1,0 +1,18 @@
+error[NK2101]: This lambda is kept for later, so it takes its own copy of `n`; a change it makes never reaches `n` here.
+  --> tests/a_lambda_of_a_kept_choice_changes_no_capture.nika:9:3
+   |
+ 9 | 		fn(x) {
+   |   ^^^^^^^
+   |
+   = note: A function value in a field, a `let`, a result, an element or a `keep` parameter is kept, and a kept lambda moves what it captures (Part I 5.4 C). Only a lambda run in place changes the binding itself (ADR-views-v5 D17).
+   = help: Hand the value back instead: take `n` as a parameter and return what it becomes (`fn(v, n) { n + v }`), or keep `n` in a `Shared` value both sides reach.
+error[NK2101]: You're using `s` after a function kept for later took it.
+   --> tests/a_lambda_of_a_kept_choice_changes_no_capture.nika:24:2
+    |
+ 24 | 	println(s)
+    |  ^
+    |
+    = note: A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `s` is a `String`, so it went to the function.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = s.clone()`, then use `copy` inside.
+2 values a task took with it

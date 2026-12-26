@@ -234,7 +234,7 @@ fn ledgers_paths(copy: ref fs::Root, dir: String) -> Vec[String] throws {
 }
 
 // DIRS in chains: two directories joined by a path dependency, also through a
-// third, are in one chain, in the order of DIRS, so `examples/http` is built
+// third, are in one chain, in the order of DIRS, so `packages/http` is built
 // after `examples/hello-http`, which writes its ledger too. The longest chain
 // comes first, since it is the one no second build shortens.
 fn ledgers_chains(copy: ref fs::Root, dirs: ref Vec[String]) -> Vec[Vec[String]] throws {

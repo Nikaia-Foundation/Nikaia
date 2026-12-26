@@ -1,0 +1,58 @@
+// `?? return self.target` in a method whose result is a view hands back the
+// field as a view, as the statement `return self.target` does (ADR-276 D20,
+// ADR-views-v5 D5, #4656). It drew NK1343: the value was written without its
+// borrow.
+struct Bad {}
+
+impl Error for Bad { fn message(ref self) -> String { return "bad" } }
+
+pub struct Head { target: String, other: String?, names: Vec[String] }
+
+impl Head {
+	pub fn path(self) -> String {
+		let (path, _) = self.target.split_once("?") ?? return self.target
+		return path
+	}
+
+	pub fn picked(self) -> String {
+		let other = self.other ?? return self.target
+		return other
+	}
+
+	pub fn maybe(self) -> String? {
+		let (path, _) = self.target.split_once("?") ?? return self.target
+		return path
+	}
+
+	/// The value of the choice is handed back too, by a `return` of its own.
+	pub fn either(self) -> String {
+		return self.other ?? return self.target
+	}
+
+	pub fn checked(self, wanted: bool) -> String throws {
+		if !wanted {
+			throw Bad {}
+		}
+		let (path, _) = self.target.split_once("?") ?? return self.target
+		return path
+	}
+
+	pub fn option(self) -> String? {
+		let first = self.names.first() ?? return self.target
+		return first
+	}
+}
+
+fn local(head: ref Head) -> String {
+	let (path, _) = head.target.split_once("?") ?? return head.target
+	return path
+}
+
+fn main() throws {
+	let h = Head { target: "/a?b", other: null, names: [] }
+	let q = Head { target: "/a", other: "o", names: ["n"] }
+	for one in [h, q] {
+		println(f"{one.path()} {one.picked()} {one.maybe() ?? "none"} {one.either()}")
+		println(f"{one.checked(true)} {one.option() ?? "none"} {local(one)}")
+	}
+}
