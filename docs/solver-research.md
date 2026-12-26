@@ -960,8 +960,9 @@ At 30,000 conflicts ours' learned clauses average 236, 313 and 88 literals,
 kissat's 27, 24 and 28 (the `size` column of `kissat -v`, its moving
 average): `SvSat::analyze` learns the first-UIP clause with no minimization.
 
-**With the log checked while the search runs (#4453).** Measured
-2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
+**With the log checked while the search runs (#4453).** A first version, which
+replayed every step through `sv_check`'s own replay; §7.10 has the figures of
+the leaner one that replaced it, with 262,144 numbers. Measured 2026-12-24, the same three files and conflicts, `VmHWM` of the whole run.
 Each time the log holds 1,048,576 numbers (4 MiB) the checker takes its steps
 and the log is emptied; `keep=0` keeps the log whole, as before. The search
 is the same with both (equal decisions, propagations and conflicts). The
@@ -1174,7 +1175,8 @@ noise. The average length at 30,000 conflicts explains it: 95.7, 42.9 and
 30.9 literals on three files, against 97.5, 59.7 and 36.3 before it and 27,
 24 and 28 in kissat. Shrinking dropped 4.5 %, 8.4 % and 2.6 % of the minimised
 literals. What keeps the first file's clauses three times as long as kissat's
-is not found yet; the search without inprocessing (#4435) is the suspect.
+was not found here; the search without inprocessing (#4435) was the suspect
+and explains half of it (§7.8).
 
 ### 7.6 Bounded variable addition proved by Define steps (#4447)
 
@@ -1231,6 +1233,323 @@ Times are beyond the compile of the program (9 to 11 s), measured by
 and 653,936 log steps, in 3 min 27 s. Not measured: a Booth multiplier and
 the QF_BV multiplier files, since the bit-blaster (#4249) is not on this
 lane, and the engine is not yet routed from the strategy layer.
+
+### 7.8 Variable elimination between restarts, with gates (#4435)
+
+The same change was measured twice, on two commits. This is the first
+measurement; the second is at the end of the section.
+
+Measured 2026-12-24 on 38f88a5d2b, the 128 files of §7, 60 s, three at once,
+ours only, one run after the other. The first row is 547e80bdc9, the state
+before #4435. `elim=0` keeps the rounds between restarts and eliminates
+nothing, `elim=1` eliminates by resolving all clauses, `elim=2`, the default,
+resolves on a variable's gate definition where it has one.
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| before #4435 | 20 | 0 | 103.2 s | 1669 MiB |
+| `elim=0` | 18 | 0 | 105.2 s | 1807 MiB |
+| `elim=1` | 21 | 0 | 103.0 s | 2407 MiB |
+| `elim=2` | 23 | 0 | 101.2 s | 1851 MiB |
+| `elim=2`, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+
+The gain over the state before is two to three files, at the edge of the
+noise of one or two files that §7.5 found. The order of the three settings is
+the expected one, but one run each does not prove it. The state before
+solved 20 here; an earlier commit solved 24 in §7.5 on another day, and why
+is not known, so only the rows of one table are compared.
+
+Behind the small sum, single files move a lot. Both runs of `elim=2` solve
+seven files that the state before does not:
+
+* crafted-cec/0876c518, cryptography-simon/84282cd4, ktf/86173292,
+  multiplier-circuits/362d153b
+* purdom/d07b7175, school-timetabling/1d18837c, termination-analysis/ad9eb96b
+
+Both lose four: cryptography-simon/8af30680, edge-matching/64cb3656,
+influence-maximization/931621d9 and unknown-cases/2de9b799. Two files stay
+solved and slow down, purdom/e318e2ac from 5.0 s to 46.8 s and
+polynomial-multiplication/7e58b502 from 2.0 s to 22.8 s.
+
+**Learned clauses.** §7.5 suspected the missing inprocessing behind the long
+clauses of its first file. The average length after 30,000 conflicts, in
+literals:
+
+| file | `elim=0` | `elim=1` | `elim=2` | kissat (§7.2) |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 100.2 | 79.3 | 63.2 | 27 |
+| hardware-verification/d672bdbc | 44.6 | 42.9 | 38.0 | 24 |
+| termination-analysis/ad9eb96b | 34.3 | 27.1 | 26.8 | 28 |
+
+The suspicion holds in part: elimination takes 37 % off the first file's
+clauses, and they are still more than twice as long as kissat's. The third
+file reaches kissat's length.
+
+**Proofs checked from outside.** `elim=2` refutes eight files of the sample.
+VeriPB accepts all eight proofs. drat-trim accepts seven; the eighth,
+tseitin-formulas/42f1311c, needs XOR reasoning, which DRAT mode switches off,
+and gets no answer there. Gates are used in two of the eight,
+belpyramid-puzzle/09cd83e2 (8996 variables) and termination-analysis/ad9eb96b
+(2131). The records are `target/research/issue-4435-*.rec`, not committed.
+
+**The second measurement.** Measured 2026-12-24 on 46bee3e1ae. `sv_inproc.nika` runs a round of bounded
+variable elimination at a restart, first after 500 conflicts. `elim=1`
+resolves every pair of clauses of a variable (plain distribution); `elim=2`,
+the default, first looks for a gate that defines the variable and then
+resolves only pairs with a clause of the gate in them. `elim=0` is the search
+without elimination. Resolvents are logged as RUP steps and `sv_check`
+accepts them.
+
+`compare --sat --timeout 60 --jobs 3 --files target/satcomp` on the 128
+files of §7, ours only, `--settings elim=N`, one run each. No answer
+disagrees with the database status.
+
+| elimination | solved | wrong | PAR-2 | peak MiB (median) |
+| :--- | ---: | ---: | ---: | ---: |
+| none | 17 | 0 | 106.2 s | 1706 (636) |
+| plain distribution | 20 | 0 | 103.7 s | 2014 (557) |
+| gates (default) | **23** | 0 | 101.9 s | 1700 (552) |
+
+Families that moved (solved, PAR-2), the ones that got worse last:
+
+| family | files | none | plain | gates |
+| :--- | ---: | ---: | ---: | ---: |
+| ktf | 1 | 0, 120.0 s | 1, 3.2 s | 1, 3.9 s |
+| maximum-constraint-partition | 1 | 0, 120.0 s | 1, 15.9 s | 1, 19.3 s |
+| purdom-instances | 2 | 0, 120.0 s | 1, 65.1 s | 2, 36.4 s |
+| termination-analysis | 1 | 0, 120.0 s | 1, 43.0 s | 1, 43.6 s |
+| ensemble-computation | 1 | 0, 120.0 s | 1, 42.0 s | 1, 58.7 s |
+| cryptography-simon | 2 | 0, 120.0 s | 0, 120.0 s | 1, 60.4 s |
+| polynomial-multiplication | 2 | 1, 61.2 s | 2, 43.3 s | 2, 23.0 s |
+| school-timetabling | 2 | 0, 120.0 s | 1, 67.3 s | 1, 86.3 s |
+| crafted-cec | 2 | 0, 120.0 s | 0, 120.0 s | 1, 88.3 s |
+| multiplier-circuits | 2 | 1, 89.8 s | 1, 80.5 s | 1, 73.7 s |
+| multiplier-verification | 2 | 2, 29.9 s | 1, 60.4 s | 1, 60.3 s |
+| influence-maximization | 2 | 1, 72.2 s | 0, 120.0 s | 0, 120.0 s |
+| hamiltonian | 2 | 2, 8.6 s | 1, 60.1 s | 1, 60.3 s |
+| summle | 1 | 1, 34.2 s | 0, 120.0 s | 0, 120.0 s |
+
+Files within 10 % of the limit, and the files lost, ran twice more, among
+only these eight files (`T` is a timeout):
+
+| file | none | plain | gates |
+| :--- | :--- | :--- | :--- |
+| crafted-cec/0876c518 | T, T, T | T, T, T | 48 s to T (solved in 2 of 3) |
+| ensemble-computation/67aa1a25 | T, T, T | 42 to 49 s | 47 s to T (2 of 3) |
+| purdom-instances/e318e2ac | T, T, T | T, T, T | 53 to 59 s |
+| multiplier-circuits/362d153b | 52 to 60 s | 41 to 49 s | 27 to 41 s |
+| multiplier-verification/3ec81fca | 59 s to T (1 of 3) | T, T, T | T, T, T |
+| influence-maximization/931621d9 | 22 to 32 s | T, T, T | T, T, T |
+| hamiltonian/22df1827 | 17 to 19 s | T, T, T | T, T, T |
+| summle/6ef090a1 | 34 to 38 s | T, T, T | T, T, T |
+
+So the files solved in every run are 16 without elimination and 21 with
+gates (the files not run again count by their one run). The last three
+losses repeat because the search is deterministic, which does not make them
+the work of elimination. #5111 took them apart, below: two are chance, and
+the third is part chance, part the growth of the clauses.
+
+**Average learned-clause length** at 30,000 conflicts
+(`--stats "xor:budget=30000,elim=N"`), after minimising and shrinking,
+without the resolvents, which the counter `learned` also holds. kissat's
+figures are §7.5's, before its own elimination:
+
+| file | none | plain | gates | kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector/9b5f767e | 99.7 | 78.9 | 62.9 | 27 |
+| hardware-verification/d672bdbc | 44.6 | 42.9 | 38.0 | 24 |
+| termination-analysis/ad9eb96b | 34.2 | 26.8 | 26.7 | 28 |
+
+The missing elimination, §7.5's suspect, explains half of the gap on the
+first file (9323 variables eliminated, 9165 of them by a gate) and all of it
+on the third. The rest of the first file's gap, 62.9 against 27, is open.
+The runs are in `target/research/issue-4435-elim{0,1,2}.rec` and
+`near-{0,1,2}-{2,3}.rec`, which are not committed.
+
+**The three lost files (#5111).** Measured 2026-12-25 on c06eda3b83. Each
+file was shuffled, its variables renamed and its clauses reordered, and every
+shuffle ran under `elim=0` and `elim=2`, three runs at once. A run stopped at
+600,000 (influence-maximization), 1,200,000 (summle) or 3,000,000 conflicts
+(hamiltonian), or after 500 s; a run without an answer counts as the largest
+in the median.
+
+| file | shuffles | solved, none | solved, gates | median conflicts, none | median conflicts, gates | median time, none | median time, gates |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| influence-maximization/931621d9 | 20 | 19 | 17 | 140,530 | 111,326 | 72 s | 37 s |
+| summle/6ef090a1 | 20 | 20 | 20 | 190,191 | 220,013 | 95 s | 54 s |
+| hamiltonian/22df1827 | 50 | 50 | 45 | 635,833 | 1,206,648 | 46 s | 67 s |
+
+* **influence-maximization/931621d9 is chance.** Elimination needs fewer
+  conflicts in 12 of 20 shuffles, and its median time is half. The file as
+  it is written happens to be quick without elimination and slow with it.
+* **summle/6ef090a1 is chance** in the same way: fewer conflicts with
+  elimination in 12 of 20 shuffles, and 0.6 times the median time.
+* **hamiltonian/22df1827 is harmed, by the clause growth**, but far less than
+  the one file suggests: 1.9 times the median conflicts, not 13 times. The
+  rest of the 13 is chance.
+
+A round may leave more clauses than it removes, up to a bound that was raised
+to 16, as in kissat. No variable of the hamiltonian file can go without
+adding at least two clauses. With a bound of 2, 24 variables go, with 4 it is
+70, and with 16 it is 90, which removes 1805 clauses and adds 2223. The same
+30 shuffles under each bound:
+
+| bound | solved | within 60 s | median conflicts |
+| :--- | ---: | ---: | ---: |
+| no elimination | 30 | 19 | 754,517 |
+| 2 | 30 | 21 | 769,730 |
+| 4 | 26 | 16 | 935,340 |
+| 16 | 27 | 13 | 1,410,496 |
+
+When the rounds run, the occurrence bound and the saved phases were not
+varied, since the bound alone accounts for the difference on this file.
+
+**The bound is 2 since #5111.** On the 128 files as they are written (60 s,
+three at once, one run each) a bound of 2 solves 25 and 16 solves 23. One of
+the 25, oddball-weighing/296fd43e, had its proof rejected in that run by the
+defect of #5407; with the fix, the same search is accepted. A bound of 2
+solves summle/6ef090a1 in 15 s, but neither of the other two within 60 s.
+
+Because the bound was chosen on the hamiltonian file, it was then tried on
+four new shuffles of the 34 files that any recorded run had solved (136 runs
+per setting, 60 s, measured 2026-12-25 on 6571077e9f):
+
+| setting | solved | PAR-2 |
+| :--- | ---: | ---: |
+| no elimination | 71 | 65.3 s |
+| bound 16 | 76 | 61.6 s |
+| bound 2 | 79 | 59.4 s |
+
+So the sample does not lose by the lower bound, which is why it is kept. That
+it gains is not shown: 13 runs are solved only with 2 and 10 only with 16,
+which chance explains as well. The same holds for elimination as a whole on
+these shuffles, 71 against 79. Some files do lose: the two of
+polynomial-multiplication are solved in 4 of 8 runs with 16 and in none with
+2, and termination-analysis/ad9eb96b needs 67 s in place of 35 s (PAR-2).
+
+Learned clauses get longer again with a bound of 2. At 30,000 conflicts the
+average is 64.0 literals on the bitvector file of the table above (62.9 with
+16), 45.2 on hardware-verification (38.0, and 44.6 without elimination) and
+29.2 on termination-analysis (26.7). The tables further up were measured with
+16.
+
+The SMT solver runs the same rounds. What the lower bound does to its
+benchmarks was not measured. The runs are in `target/research/issue-5111/`,
+which is not committed.
+
+### 7.9 A local walk in the rephasing cycle (#4496): off by default
+
+Measured 2026-12-24 on a2e98df5, the 128 files of §7, 60 s, three at once,
+ours only. The walk (`sv_probsat.nika`) follows kissat 4.0.5: a ProbSAT walk
+over the irredundant clauses starts from the target phases and saves its best
+assignment where that has fewer false clauses. The stable mode then cycles
+original, inverted, best, walk, flipped, best, walk. `walk=N` gives it N per
+mille of the search's propagations since the last walk, counted as at least
+10 million. kissat takes 50.
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| without the walk (fd37532e1e, §7.8) | 23 | 0 | 101.2 s | 1851 MiB |
+| without the walk, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+| `walk=50` | 18 | 0 | 104.4 s | 1386 MiB |
+
+The third row ran once, on a machine that also built other work, so part of
+its gap may be load. Against the 22 files both runs without the walk solve,
+it gains two, hamiltonian/22df1827 and school-timetabling/24bde22f, and loses
+six: crafted-cec/0876c518, polynomial-multiplication/557d7d4d and 7e58b502,
+purdom/d07b7175, random-csp/9b998be0 and set-covering/0ccb0f85.
+
+To separate load from the walk, 17 files ran with and without it in mixed
+queues, with two larger bounds as well: the satisfiable files the search
+solves without the walk, except one it solves at once, and the three others
+named above. The table counts the files solved. The limit was 90 s for crafted-cec/0876c518,
+ensemble-computation/67aa1a25, set-covering/0ccb0f85 and the two gained
+files, and 75 s for the rest.
+
+| `walk` | 0 | 50 | 500 | 5000 |
+| :--- | ---: | ---: | ---: | ---: |
+| solved of 17 | 14 | 11 | 10 | 11 |
+
+* **Load explains one loss.** set-covering/0ccb0f85 is refuted at every
+  bound, in 55 s without the walk and 62 to 70 s with it.
+* **The walk causes the others.** Both polynomial-multiplication files and
+  random-csp/9b998be0 are solved in 18 to 55 s without it and at none of the
+  bounds within 75 s. At `walk=50`, purdom/d07b7175 takes 531,339 conflicts
+  instead of 71,833, and crafted-cec/0876c518 finds no answer in 90 s.
+* **The gains are not stable either.** hamiltonian/22df1827 is solved at 50
+  and 500 and not at 5000, school-timetabling/24bde22f only at 50.
+* **More effort does not help.** Nearly every walk that finished lowered the
+  number of false clauses, and a hundred times the steps lowered it further on
+  most files, but the search did not find models sooner for it.
+
+These 17 files favour `walk=0`, for most were chosen because the search
+without the walk solves them. The larger bounds did not run on the whole
+sample, so for them the loss is shown on these files only. The walk therefore
+stays in the code and out of the cycle: `walk=0` is the default. Two things
+could change that, neither of them tried. The walk does not see the native
+XORs and pseudo-Boolean rows, and kissat's warm-up, which propagates the
+phases before a walk, was left out. The record is
+`target/research/issue-4496-walk50.rec`, not committed.
+
+### 7.10 A leaner core: the proof is checked beside the search (#4432)
+
+Measured 2026-12-24 on the commit that adds this section, on the three files
+of §7.2 and then on the 128 files of §7. The proof log caused over 90 % of the
+peak on each of the three files. A checker now replays it in chunks while the
+search runs, by the rules it applied at the end before, and drops the steps it
+has checked (`sv_stream.nika`). Watch and occurrence lists lie in flat
+arrays, and so do the file's clauses (`sv_lists.nika`).
+
+Peak memory in MiB, before and after, at the same number of conflicts:
+
+| file | after reading | 200,000 conflicts | 450,000 conflicts | kissat at its answer | ours at 450,000 to kissat |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 17.5 → 12.8 | 372.1 → 24.3 | 1114.9 → 33.3 | 15.7 | 2.1 |
+| hardware-verification | 103.3 → 42.6 | 324.2 → 74.4 | 565.2 → 78.9 | 28.2 | 2.8 |
+| termination-analysis | 12.7 → 12.7 | 98.2 → 15.5 | 199.3 → 19.4 | 8.0 | 2.4 |
+
+"After reading" is a run stopped at its first conflict, so it includes the
+setup. The parent process that measures puts a floor of about 12.7 MiB under
+every figure of ours. kissat's figures are those of §7.2. The
+search is the same before and after: decisions, propagations, conflicts and
+log steps agree on all three files.
+
+Propagations per second of user time, ours to 450,000 conflicts and kissat to
+its answer, one run at a time, the two alternating:
+
+| file | runs of each | ours | kissat | kissat to ours |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 2 | 2.87 M | 3.71 M | 1.3 |
+| hardware-verification | 7 | 5.97 M | 12.4 M | 2.1 |
+| termination-analysis | 2 | 3.02 M | 4.55 M | 1.5 |
+
+These are times, so they carry this machine's noise: single runs of the same
+program differ by up to half. The rate is the propagations divided by the mean
+time.
+
+On the sample, 60 s, three at once, ours only:
+
+| run | solved | wrong | PAR-2 | peak memory |
+| :--- | ---: | ---: | ---: | ---: |
+| before (fd37532e1e, §7.8) | 23 | 0 | 101.2 s | 1851 MiB |
+| before, repeated | 22 | 0 | 102.1 s | 1574 MiB |
+| after | 22 | 0 | 101.8 s | 656 MiB |
+
+* **Memory is within three times kissat's on all three files.**
+* **Speed misses its goal on one file.** The goal was half of kissat's rate;
+  hardware-verification is just short of it. No single function explains
+  that: over its first 30,000 conflicts, 21 % of the instructions are in
+  variable elimination and 15 % in clause propagation.
+* **Checking during the run has a price.** purdom/e318e2ac took 45.8 s before
+  and takes 52.5 s now for the same search, alone on the machine; under the
+  sample's load it passes 60 s. A run that stops without an answer now also
+  pays for the checker, which it skipped before.
+* **Two settings replay through the whole checker.** With symmetry breaking
+  (`sym`) or bounded variable addition (`bva`) on, `sv_check`'s own replay
+  takes the steps chunk by chunk (#4453) and holds a copy of the query. The
+  peaks above do not cover these runs.
+
+The record is `target/research/issue-4432.rec`, not committed.
 
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
