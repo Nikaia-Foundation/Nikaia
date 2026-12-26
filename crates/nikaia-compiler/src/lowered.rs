@@ -4035,7 +4035,7 @@ pub mod keep {
 }
 pub mod keeps {
     #[allow(unused_imports)]
-    pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_infer};
+    pub use super::{KeepsBody, uses_in, KeepsColumn, KeepsKeeper, KeepsImplRow, KeepsIndexes, KeepsFound, keeps_unit_bodies, keeps_infer};
 }
 pub mod landed {
     #[allow(unused_imports)]
@@ -4511,4 +4511,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3902fa995dfed6dc070285d3a26d7e3f6798d36bd807303b4d76632c1f330c0a";
+pub const LOWERED_DIGEST: &str = "bc6b2f20e2e932d2c9b38d3c818bf39fd858af38dcf77e83fa1fe46e5d1f5363";
