@@ -1,0 +1,16 @@
+Line 43 of file tests/an_options_here_is_the_callers.nika, in main
+Line 44 of file tests/an_options_here_is_the_callers.nika, in main
+45:13 text 1
+46:13 text 2
+47
+0
+> 50 one, in main
+> 51 two, in main
+> 28 from a method, in Log::twice
+Line 53 of file tests/an_options_here_is_the_callers.nika, in main
+Line 39 of file tests/an_options_here_is_the_callers.nika, in keeps_its_own
+Line 55 of file tests/an_options_here_is_the_callers.nika, in main
+Line 57 of file tests/an_options_here_is_the_callers.nika, in main
+1 Line 58 of file tests/an_options_here_is_the_callers.nika, in main; 2 Line 58 of file tests/an_options_here_is_the_callers.nika, in main
+tests/an_options_here_is_the_callers.nika:59 main [compiler_tests]
+src/here_beside.nika:11 here_beside_through [compiler_tests]

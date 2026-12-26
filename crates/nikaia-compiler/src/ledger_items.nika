@@ -325,7 +325,7 @@ fn declared_grammar(
 			options.push(ConfigContract {
 				name: words.resolve(option.name).clone(),
 				ty: written_ty(words, aliases, option.ty),
-				default: default_text(option.default),
+				default: option_default_text(words, aliases, option.default),
 			})
 		}
 		contract.signature = Signature {
@@ -786,13 +786,22 @@ fn declare_items(
 						}).collect()
 						ledger.trait_types.insert(own.clone(), declared_types)
 					}
-					for method in methods {
+					for (m, method) in methods.iter().enumerate() {
 						let entry = declared_trait_method(
 							view.words,
 							view.aliases,
 							own,
 							method.node,
 							is_public,
+						)
+						computed_defaults_of(
+							defaults,
+							entry.key,
+							u,
+							i,
+							m,
+							view,
+							method.node.config,
 						)
 						ledger.functions.insert(entry.key, entry.contract)
 					}
@@ -972,18 +981,41 @@ fn computed_defaults(
 	view: ref ParsedView,
 	function: ref Item,
 ) {
-	let config = match function {
-		Item::Fn { config, .. } => config,
-		else => return,
+	match function {
+		Item::Fn { config, .. } => computed_defaults_of(
+			into,
+			key,
+			unit,
+			item,
+			method,
+			view,
+			config,
+		),
+		else => {},
 	}
-	for at in computed_options(function) {
+}
+
+/// Those of `config`, a function's or a trait method's.
+fn computed_defaults_of(
+	mut into: Vec[ComputedAt],
+	key: String,
+	unit: i64,
+	item: i64,
+	method: i64?,
+	view: ref ParsedView,
+	config: ref Vec[ConfigParam],
+) {
+	for (at, option) in config.iter().enumerate() {
+		if a_literal(option.default) || source_is_here(view.words, view.aliases, option.default) {
+			continue
+		}
 		into.push(ComputedAt {
 			key: key.clone(),
 			at: at,
 			unit: unit,
 			item: item,
 			method: method,
-			option: view.text(config[at].name),
+			option: view.text(option.name),
 			field: false,
 		})
 	}
@@ -1005,7 +1037,8 @@ fn grammar_computed_defaults(
 			continue
 		}
 		for (at, option) in rule.config.iter().enumerate() {
-			if !a_literal(option.default) {
+			if !a_literal(option.default)
+				&& !source_is_here(view.words, view.aliases, option.default) {
 				into.push(ComputedAt {
 					key: f"{owner}::{view.text(rule.name)}",
 					at: at,
@@ -1596,6 +1629,17 @@ fn ledger_computed_default[H: LedgerInferHost](
 			Item::Impl { methods, .. } => {
 				let method = methods.get(m) ?? return null
 				ledger_option_default(view, computed, method.node, host)
+			},
+			// A trait's method, whose default a call through a bound takes.
+			Item::Trait { methods, .. } => {
+				let option = (methods.get(m) ?? return null).node.config.get(computed.at)
+					?? return null
+				host.computed_literal(
+					computed.unit,
+					computed.option,
+					option.default,
+					written_ty(view.words, view.aliases, option.ty),
+				)
 			},
 			// An `entry` rule's option, by the rule's place (#3482).
 			Item::Grammar(def) => {

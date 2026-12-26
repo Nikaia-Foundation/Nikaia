@@ -1,10 +1,1 @@
-warning[NK2127]: This task isn't checked against what runs beside it: what `late` touches isn't known.
-   --> tests/async_group_a_crash_cancels_its_paused_siblings.nika:27:9
-    |
- 27 |         async late()
-    |         ^^^^^^^^^^^^
-    |
-    = note: A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.
-    = note: What `late`, called in this task, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).
-    = help: If the order matters, move the statement after the task's wait point, or write the task without `async`.
 tests/async_group_a_crash_cancels_its_paused_siblings.nika:20: a task stopped: after a pause
