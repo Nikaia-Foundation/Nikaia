@@ -519,7 +519,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
             state.a_handle_stored_by_name(field, &given, id_of(expr) as i64, span);
         } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
-            check_core_places_store_handle(state, v, &given);
+            check_core_places_store_handle(state, world, v, &given);
             state.a_handle_handed_on(world, v, &given, span);
         }
     }
@@ -683,10 +683,17 @@ pub(crate) fn check_core_places_a_handle(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(never)]
-pub(crate) fn check_core_places_store_handle(state: &mut CheckState, value: &Expr, ty: &Ty) {
+pub(crate) fn check_core_places_store_handle(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty) {
     if !check_core_places_a_handle(ty) { return; }
     let place = matches!(value, Expr::Variable(_, _) | Expr::Field { .. });
-    if place { state.facts.stored_handles.insert(id_of(value) as i64); }
+    if place {
+        state.facts.stored_handles.insert(id_of(value) as i64);
+        return;
+    }
+    for leaf in state.value_leaves(world, value) {
+        let named = check_peeled(leaf);
+        if check_arm_is_a_place(named) { state.facts.kept_fn_copies.insert(id_of(named) as i64); }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -694,7 +701,7 @@ pub(crate) fn check_core_places_store_handle(state: &mut CheckState, value: &Exp
 #[inline(never)]
 pub(crate) fn check_core_places_give_handle(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, span: &Span) {
     if !check_core_places_a_handle(ty) { return; }
-    check_core_places_store_handle(state, value, ty);
+    check_core_places_store_handle(state, world, value, ty);
     state.a_handle_handed_on(world, value, ty, span);
 }
 

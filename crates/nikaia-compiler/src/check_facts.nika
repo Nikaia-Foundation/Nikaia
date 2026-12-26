@@ -439,7 +439,8 @@ pub struct CheckFacts {
 	/// a name or a field read whose type is a `fn` that holds a `Kept` (not
 	/// a parameter that only runs it, not a named function), keyed by the
 	/// read; where it stands as a value the lowering clones the handle.
-	/// A callee and an assignment target are taken out again.
+	/// A callee and an assignment target are taken out again. So is a handle
+	/// on a shared value an arm of an `if` or a `match` comes to (ADR-312 D1).
 	pub kept_fn_copies: collections::BTreeSet[i64],
 	/// `P { f }` over such a name, by the struct literal and the field.
 	pub kept_fn_fields: collections::BTreeSet[(i64, String)],
