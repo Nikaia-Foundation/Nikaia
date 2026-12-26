@@ -1,5 +1,5 @@
-# The mountains on the home page (#5098): joins what `nikaia check --tree` and
-# `nikaia check --walk` say about a program into the data that
+# The mountains on the home page (#5098): joins what `nikaia check --tree
+# --walk` says about a program, as `tools/check_json.nika` prints it, into the data that
 # `website/assets/nik/land.js` reads. A project because it takes in the
 # package `json`.
 [package]
