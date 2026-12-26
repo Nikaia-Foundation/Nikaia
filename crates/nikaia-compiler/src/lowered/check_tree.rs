@@ -10,7 +10,7 @@ pub struct CheckTreeFunctions {
 
 impl CheckTreeFunctions {
     pub(crate) fn place(&mut self, name: &str, rule: Option<&str>) -> i64 {
-        let key = (nikaia_std::block::Text::from(name.to_string()), match rule {
+        let key: (String, Option<String>) = (nikaia_std::block::Text::from(name.to_string()), match rule {
             Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
             None => None,
         });

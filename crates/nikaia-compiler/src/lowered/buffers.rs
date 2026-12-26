@@ -1946,7 +1946,7 @@ pub(crate) fn walked_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_,
                 }
                 if !known { walk.stream_loops.push((at, nikaia_std::block::Text::from(binding.to_string()), nikaia_std::index::or(streamed, || "".into()))); }
                 let marker: String = String::from("<stream>");
-                let id = (at, marker);
+                let id: (i64, String) = (at, marker);
                 if !walk.sources.contains_key(&id) {
                     let source = Source::Buffer { at, name: binding, ty: String::from("stream"), span: span.clone() };
                     walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -2074,7 +2074,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
             }
             if reads_a_file(value, ask, &mut *unaliased) { walk.reads.insert(at); }
             let no_callee: String = String::from("");
-            let id = (at, nikaia_std::block::Text::from(no_callee.to_string()));
+            let id: (i64, String) = (at, nikaia_std::block::Text::from(no_callee.to_string()));
             if !walk.sources.contains_key(&id) && !names.is_empty() {
                 let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), ty: nikaia_std::block::Text::from(buffer.to_string()), span: span.clone() };
                 walk.sources.insert(id, Sourced { source, path: walk.path.copy_owned() });
@@ -2102,7 +2102,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
                 let held = nikaia_std::index::or_maybe(struct_made(value, ask, &mut *unaliased, &walk), || structs_listed(value, (ty).as_ref(), ask, &mut *unaliased, &walk));
                 if held.is_some() {
                     let no_callee: String = String::from("");
-                    let id = (at, no_callee);
+                    let id: (i64, String) = (at, no_callee);
                     if !walk.sources.contains_key(&id) {
                         let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), ty: nikaia_std::index::or(match held.as_ref() {
                             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2145,7 +2145,7 @@ pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_
     let (own, whole) = if names.len() == 1 && !is_buffer { value_of_its_own(value, (ty).as_ref(), ask, &mut *unaliased, &walk) } else { (false, false) };
     if own && names.len() == 1 {
         let no_callee: String = String::from("");
-        let id = (at, no_callee);
+        let id: (i64, String) = (at, no_callee);
         if !walk.sources.contains_key(&id) {
             let source = Source::Buffer { at, name: nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), ty: String::from(""), span: span.clone() };
             walk.sources.insert(id, Sourced { source, path: walk.path.copy_owned() });
@@ -3492,7 +3492,7 @@ pub(crate) fn flow_into(root: &str, origins: &collections::BTreeSet<(i64, String
 pub(crate) fn given_up_inside(bound_at: i64, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut BufferWalk) {
     let viewer = nikaia_std::block::Text::from(match *nikaia_std::index::get(&ask.given_up, &bound_at) { Some(__nikaia_value) => __nikaia_value, None => return }.to_string());
     let no_callee: String = String::from("");
-    let id = (bound_at, no_callee);
+    let id: (i64, String) = (bound_at, no_callee);
     if !walk.sources.contains_key(&id) { return; }
     escape(id, Escape::Outer(viewer), walk);
 }
@@ -3788,7 +3788,7 @@ pub(crate) fn by_arg_of(puts: Option<&PutsAt>) -> collections::BTreeMap<i64, col
 }
 
 pub(crate) fn put_into(root: &str, at: i64, of: &collections::BTreeSet<(i64, String)>, shape: (bool, bool), walk: &mut BufferWalk) {
-    let key = (walk.statement, nikaia_std::block::Text::from(root.to_string()));
+    let key: (i64, String) = (walk.statement, nikaia_std::block::Text::from(root.to_string()));
     let mut by_arg: collections::BTreeMap<i64, collections::BTreeSet<(i64, String)>> = by_arg_of(*nikaia_std::index::get(&walk.puts_into, &key));
     let mut shapes: collections::BTreeMap<i64, (bool, bool)> = nikaia_std::index::or(match (*nikaia_std::index::get(&walk.puts_into, &key)).as_ref().map(|__nikaia_it| &__nikaia_it.shapes) {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
@@ -3820,7 +3820,7 @@ pub(crate) fn put_into(root: &str, at: i64, of: &collections::BTreeSet<(i64, Str
 }
 
 pub(crate) fn note_parts(root: &str, at: i64, value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
-    let key = (walk.statement, nikaia_std::block::Text::from(root.to_string()));
+    let key: (i64, String) = (walk.statement, nikaia_std::block::Text::from(root.to_string()));
     let mut puts = match match *nikaia_std::index::get(&walk.puts_into, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -3992,7 +3992,7 @@ pub(crate) fn origins_of(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_
         walk.held_bases.remove(&node);
         let mut out = origins_of(expr, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         walk.held_bases.insert(node);
-        let id = (walk.statement, format!("held@{}", node));
+        let id: (i64, String) = (walk.statement, format!("held@{}", node));
         if !walk.sources.contains_key(&id) {
             let source = Source::Copy { at: walk.statement, node, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4139,7 +4139,7 @@ pub(crate) fn made_for_a_field(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_,
         _ => { return; },
     }
     let node = node_key(value);
-    let id = (walk.statement, format!("field@{}", node));
+    let id: (i64, String) = (walk.statement, format!("field@{}", node));
     if !walk.sources.contains_key(&id) {
         let source = Source::Field { at: walk.statement, node, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
         walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4215,7 +4215,7 @@ pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
     if method == "clone" && args.is_empty() && copies_a_struct_of_views(receiver, ask, &walk) {
         origins_of(receiver, ask, &mut &mut *holes_of, &mut &mut *unaliased, walk);
         let node = node_key(receiver);
-        let id = (walk.statement, format!("clone@{}", node));
+        let id: (i64, String) = (walk.statement, format!("clone@{}", node));
         if !walk.sources.contains_key(&id) {
             let source = Source::Copy { at: walk.statement, node, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4334,7 +4334,7 @@ pub(crate) fn viewed_receiver(receiver: &Expr, method: &str, ask: &BufferAsk<'_,
         return;
     }
     let node = node_key(receiver);
-    let id = (walk.statement, format!("self@{}", node));
+    let id: (i64, String) = (walk.statement, format!("self@{}", node));
     if !walk.sources.contains_key(&id) {
         let source = Source::Receiver { at: walk.statement, node, method: nikaia_std::block::Text::from(method.to_string()), span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
         walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4392,7 +4392,7 @@ pub(crate) fn made_method_arguments(method: &str, args: &[Expr], ask: &BufferAsk
             _ => makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }),
         };
         if !made || !lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(k, 1) }, &copying) || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
-        let id = (walk.statement, format!("{}#{}", method, k));
+        let id: (i64, String) = (walk.statement, format!("{}#{}", method, k));
         if !walk.sources.contains_key(&id) {
             let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(method.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4630,7 +4630,7 @@ pub(crate) fn made_arguments(contract: &FnContract, named: &str, args: &[Expr], 
     for k in 0..args.len() as i64 {
         let lent = lends_in(contract, k, &copying) || k == 0 && a_grammar_entry(contract);
         if !makes_a_source(unsafe { nikaia_std::proven::read(&args, (k) as usize) }) || !lent || buffers_view_call(unsafe { nikaia_std::proven::read(&args, (k) as usize) }, ask, &mut *unaliased) { continue; }
-        let id = (walk.statement, format!("{}#{}", named, k));
+        let id: (i64, String) = (walk.statement, format!("{}#{}", named, k));
         match unsafe { nikaia_std::proven::read(&args, (k) as usize) } {
             Expr::StructLit { name, .. } => { let name = *name; note_made_struct(id.clone(), ask.names.resolve(name), node_key(unsafe { nikaia_std::proven::read(&args, (k) as usize) }), walk); },
             _ => { if !views { walk.either_args.insert(id.clone()); } },
@@ -4707,7 +4707,7 @@ pub(crate) fn stored_arguments(contract: &FnContract, named: &str, receiver: Opt
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let id = (walk.statement, format!("{}#{}", named, k));
+        let id: (i64, String) = (walk.statement, format!("{}#{}", named, k));
         if !walk.sources.contains_key(&id) {
             let source = Source::Argument { at: walk.statement, callee: nikaia_std::block::Text::from(named.to_string()), index: k, span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
             walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });
@@ -4892,7 +4892,7 @@ pub(crate) fn tail_origins(block: &Block, ask: &BufferAsk<'_, '_, '_, '_, '_, '_
 }
 
 pub(crate) fn call_source(callee: &str, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
-    let id = (walk.statement, nikaia_std::block::Text::from(callee.to_string()));
+    let id: (i64, String) = (walk.statement, nikaia_std::block::Text::from(callee.to_string()));
     if !walk.sources.contains_key(&id) {
         let source = Source::Call { at: walk.statement, callee: nikaia_std::block::Text::from(callee.to_string()), span: Span { start: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), end: u32::try_from(walk.statement).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } };
         walk.sources.insert(id.clone(), Sourced { source, path: walk.path.copy_owned() });

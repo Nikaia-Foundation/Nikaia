@@ -790,7 +790,9 @@ fn check_core_args_other[H: CheckHost](
 	// **A kept value a library function only runs** (`xs.iter().map(f)` over
 	// `let f = twice`, #4910) is handed over as a closure that owns a clone of
 	// it: a kept value is no closure below, and the walk may outlive the name.
+	// A variant's part, which no contract describes, keeps the value itself.
 	if !declared_here
+		&& callee != null
 		&& wants_fn
 		&& found_fn
 		&& found_sync

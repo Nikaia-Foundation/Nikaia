@@ -29,6 +29,14 @@ pub(crate) fn check_core_places_a_closure(value: Option<&Expr>) -> bool {
     matches!(v, Expr::Closure { .. })
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_of_the_fields_type(value: Option<&Expr>, code_field: bool) -> bool {
+    if check_core_places_a_closure(value) { return true; }
+    let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    code_field && is_a_list_literal(v)
+}
+
 pub(crate) fn check_core_places_position(field: &str) -> i64 {
     if field.is_empty() { return -1; }
     for c in field.chars() { if c < '0' || c > '9' { return -1; } }
@@ -514,7 +522,12 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     }
     if !want.is_a_view() {
         let to = format!("stored in `{}.{}`", name, field);
-        if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) { state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
+        if value.is_none() && state.a_text_bytes_name(field) { state.facts.kept_byte_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string()))); } else if value.is_none() && check_core_places_a_kept_fn(&state, field, &given) {
+            state.facts.kept_fn_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())));
+            let shape = check_core_let_lambda_shape(&state, field);
+            let fit = check_core_code_fit(&given, &want, shape, true);
+            if fit.is_some() { state.facts.fitted_code_fields.insert((id_of(expr) as i64, nikaia_std::block::Text::from(field.to_string())), fit.unwrap()); }
+        } else if value.is_none() { state.hands_over_name(world, field, &to, span); } else {
             let v: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
             if *given == a_string_type() && either_field(&world.here, name, field) && state.a_place_of_a_lent_parameter(world, v) { state.facts.lent_reads.insert(node_key(v)); } else { state.hands_over(world, v, &given, &to, span); }
             state.a_box_moved_in(world, name, -1, field, v, &given, &want);
@@ -706,7 +719,7 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         made_here = check_simd_wanted(world, made, (expected).as_ref()).is_some();
     }
-    if check_core_places_a_closure((init.value).as_ref()) || made_here { state.flow.lambda_expected = expected; } else if init.value.is_some() {
+    if check_core_places_of_the_fields_type((init.value).as_ref(), code_field) || made_here { state.flow.lambda_expected = expected; } else if init.value.is_some() {
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         check_core_code_wanted(state, world, made, &field_ty);
     }
@@ -862,11 +875,20 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
     let code_field = state.a_field_holds_code(world, name, &field);
     if code_field { state.stored_frames.push(CheckStoredCode::empty()); }
+    if check_core_places_of_the_fields_type((init.value).as_ref(), code_field) {
+        for one in declared.iter() {
+            if one.name == field {
+                state.flow.lambda_expected = Some(one.ty.clone());
+                break;
+            }
+        }
+    }
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         for held in declared.iter() { if held.name == field { check_core_code_wanted(state, world, v, &held.ty); } }
     }
     let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
+    state.flow.lambda_expected = None;
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     let mut at: i64 = -1;
     let mut i: i64 = 0;

@@ -8137,7 +8137,7 @@ pub(crate) fn bounding_names_set(block: &Block, entry: &BoundsFacts, changed: &B
                     },
                     _ => continue,
                 };
-                let made = (nikaia_std::block::Text::from(place.to_string()), from, moved);
+                let made: (String, String, bool) = (nikaia_std::block::Text::from(place.to_string()), from, moved);
                 if !out.contains(&made) { out.push(made); }
             },
             Stmt::Expr(expr) => { match expr {

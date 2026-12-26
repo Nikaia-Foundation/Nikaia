@@ -2511,7 +2511,7 @@ pub(crate) fn check_core_stmt_only_null(state: &CheckState, world: &CheckWorld<'
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_untyped_null(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let mut part = String::from("");
     let name: String = match value {
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
@@ -2795,6 +2795,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() {
         if !cut_write { check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned"); }
         check_core_a_kept_lambda(state, world, host, &into, value, span);
+        check_core_code_fitted(state, world, &found, &into, value);
     }
     if op.is_none() {
         check_pos_assigned(state, world, target, value, span);
@@ -3469,7 +3470,7 @@ pub(crate) fn check_core_stmt_a_list_named(world: &CheckWorld<'_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let name: String = match check_core_stmt_a_list_named(world, iter) { Some(__nikaia_value) => __nikaia_value, None => return none };
     let at = check_core_expr_empty_list(state, &name);
     if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_nulls.contains(&at) { return none; }
@@ -4042,15 +4043,21 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Expr(expr) => {
             let mut code: Option<Ty> = None;
             if state.flow.tail_value == id_of(expr) as i64 {
-                state.flow.lambda_expected = check_simd_wanted(world, expr, (state.expected).as_ref());
-                code = match state.expected {
-                    Some(ref want) => if holds_kept_code(want) { Some(want.clone()) } else { None },
+                let wanted: Ty = nikaia_std::index::or(match state.expected.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                };
+                }, || Ty::Unknown);
+                state.flow.lambda_expected = if check_core_is_code(&wanted) && check_core_stmt_expects_a_lambda(expr) { Some(wanted.clone()) } else { check_simd_wanted(world, expr, (state.expected).as_ref()) };
+                if holds_kept_code(&wanted) { code = Some(wanted.clone()); }
                 check_core_code_wanted(state, world, expr, nikaia_std::index::or(code.as_ref(), || &Ty::Never));
             }
             let found = check_core_expr(state, world, host, expr, span);
-            if code.is_some() { check_core_a_kept_lambda(state, world, host, nikaia_std::index::or(code.as_ref(), || &Ty::Never), expr, span); }
+            if code.is_some() {
+                let wanted = nikaia_std::index::or(code, || Ty::Never);
+                state.flow.lambda_expected = None;
+                check_core_a_kept_lambda(state, world, host, &wanted, expr, span);
+                check_core_code_fitted(state, world, &found, &wanted, expr);
+            }
             found
         },
         Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),
