@@ -31,6 +31,10 @@ fn main() throws {
     fs::write("user/src/main.nika", tmp, calls)
     fs::write("user/tests/other.nika", tmp, calls)
     // A test program is built by `nikaia test`, as its package's test.
+    // The build's `rustc` step reads the program again, and with no kept
+    // lowering checks it again (#5161). First, while Cargo has nothing built.
+    let again = process::command(nikaia, ["test", "--filter", "own"]).dir(f"{tmp.path().to_text()}/pk").env("NIKAIA_NO_CACHE", "1").run()
+    println(f"test own, no cache: exit {again.code}")
     checked(nikaia, f"{tmp.path().to_text()}/pk", "test", "own")
     checked(nikaia, f"{tmp.path().to_text()}/user", "test", "other")
     checked(nikaia, f"{tmp.path().to_text()}/user", "check", "src/main.nika")
