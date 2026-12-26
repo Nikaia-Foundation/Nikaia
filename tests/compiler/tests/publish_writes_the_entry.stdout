@@ -1,0 +1,27 @@
+exit 0
+tags: 
+branches: 
+pushed: 
+exit 0
+signed and pushed the tag v0.1.0
+pushed the branch hello-0.1.0
+open the pull request at https://github.com/ada/index/pull/new/hello-0.1.0
+the entry of the dry run: true
+[package]
+name = "hello"
+owners = ["ada"]
+
+[[version]]
+version = "0.1.0"
+repository = "file://TMP/hello.git"
+subdir = "nikaia"
+commit = "COMMIT"
+hash = "sha256:nkpkg1:..."
+nikaia = "0.0.1800"
+licence = "MIT"
+description = "Says hello"
+dependencies = []
+key = "KEY"
+checkout: ## main
+hello: version 0.1.0 is already there
+exit 1
