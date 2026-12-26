@@ -287,8 +287,13 @@ float vnoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
   return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
 float fbm(vec2 p){float s=0.,w=.5;for(int i=0;i<4;i++){s+=w*vnoise(p);p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;w*=.5;}return s;}`;
 
+// How far one sees before the air colours anything, for an eye `far` from
+// what it looks at. One value for every view, so that no scene brings a haze
+// of its own.
+export const clearTo = (far) => 1500 + far * 12;
+
 // The air: the clear sky in a direction, and what of it lies between the eye
-// and a place. Mist fills the valleys and thins out upwards.
+// and a place. The air is clear: only what lies very far away turns blue.
 export const HAZE = `
 uniform vec3 hazeLow,hazeHigh,zenith,sunColour,toSun; uniform float hazeFar,stars; uniform vec4 fire;
 ${SUNLIGHT}
@@ -303,8 +308,7 @@ vec3 air(vec3 d){
 }
 vec3 withHaze(vec3 c,vec3 world,vec3 eye){
   vec3 d=world-eye; float l=length(d); d/=l;
-  float k=d.y/3.4, fog=.0024*exp(-max(eye.y,-2.)/3.4)*(abs(k)<1e-4?l:(1.-exp(-clamp(l*k,-9.,30.)))/k);
-  float f=1.-exp(-pow(l/hazeFar,1.45)-max(fog,0.));
+  float f=1.-exp(-pow(l/hazeFar,1.45));
   vec3 a=air(normalize(vec3(d.x,max(d.y,.02)*.6,d.z)));
   // Far things turn blue before they turn pale.
   c*=mix(vec3(1.),vec3(.80,.90,1.),f);
@@ -427,7 +431,7 @@ float puffs(vec2 q){return fbm(q+.9*vec2(fbm(q*1.3+time*.004),fbm(q*1.3+5.)));}
 // its own distance, so that they sink and open up when the eye climbs.
 float crests(vec2 p){float h=0.,w=.55;p+=2.;for(int i=0;i<5;i++){float n=1.-abs(2.*vnoise(p)-1.);h+=w*n*n;p=mat2(1.6,1.2,-1.2,1.6)*p+3.1;w*=.46;}return h;}
 vec4 country(vec3 d){
-  float flat_=length(d.xz),t=d.y/max(flat_,.001),soft=fwidth(t),far=330.,high=58.,eye=cameraPosition.y,blue=.40;
+  float flat_=length(d.xz),t=d.y/max(flat_,.001),soft=fwidth(t),far=330.,high=58.,eye=cameraPosition.y,blue=.10;
   vec2 a=d.xz/max(flat_,.001);vec4 all=vec4(0.);
   for(int i=0;i<3;i++){
     float y=eye+t*far;
@@ -442,12 +446,12 @@ vec4 country(vec3 d){
         vec3 green=mix(vec3(.105,.150,.035),vec3(.022,.050,.026),mix(smoothstep(.40,.56,fbm(p*.035+9.)+(rough-.5)*.5),.4,smoothstep(150.,420.,length(p))*(1.-steep)));
         vec3 stuff=mix(mix(green,vec3(.17,.16,.155)*(.6+.8*rough),smoothstep(.10,.30,y/high+(rough-.5)*.3)),vec3(.80,.85,.92),white);
         vec3 lit=stuff*(skyLight*.55+sunColour*.75*face),haze=mix(air(normalize(vec3(d.x,.05,d.z))),hazeHigh,.45);
-        float thick=y<0.?mix(blue*min(1.,length(p)/330.),.86,smoothstep(200.,900.,length(p))):blue;
+        float thick=y<0.?mix(blue*min(1.,length(p)/330.),.45,smoothstep(400.,1600.,length(p))):blue;
         all+=vec4(mix(lit,haze,thick),1.)*in_*(1.-all.a);
         if(all.a>.995)break;
       }
     }
-    far*=1.75;high*=1.55;blue+=.17;
+    far*=1.75;high*=1.55;blue+=.09;
   }
   return all;
 }
