@@ -56,15 +56,23 @@ impl SvLists[T: Clone] {
 	}
 
 	/// Appends `x` to list `l`.
+	@inline
 	pub fn push(ref mut self, l: i64, x: T) sync {
+		let s = self.spans[l]
+		if s.size < s.room {
+			self.items[s.from as i64 + s.size as i64] = x
+			self.spans[l].size = s.size + 1
+			return
+		}
+		self.push_moving(l, x)
+	}
+
+	/// Appends `x` to list `l`, which is full: the list moves to the end.
+	@inline(never)
+	fn push_moving(ref mut self, l: i64, x: T) {
 		let s = self.spans[l]
 		let from = s.from as i64
 		let size = s.size as i64
-		if s.size < s.room {
-			self.items[from + size] = x
-			self.spans[l].size += 1
-			return
-		}
 		let room = if size < 2 { 4 } else { 2 * size }
 		let to = self.items.len()
 		let mut i = 0

@@ -1551,6 +1551,57 @@ On the sample, 60 s, three at once, ours only:
 
 The record is `target/research/issue-4432.rec`, not committed.
 
+### 7.11 Where the SAT core's instructions go, beside kissat's (#4432)
+
+Counted with callgrind on 2026-12-26, on the three files of §7.2, each run
+stopped after 30,000 conflicts (ours `xor:budget=30000`, kissat 4.0.5
+`--conflicts=30000`). Counts are Ir, instructions executed. The parts include
+what they call, so they overlap: the proof log runs inside the analysis.
+
+The whole run before the changes of this section:
+
+| file | ours | kissat | propagations, ours | propagations, kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 15,255 M | 13,812 M | 8.40 M | 11.77 M |
+| hardware-verification | 19,673 M | 20,649 M | 14.83 M | 32.23 M |
+| termination-analysis | 6,482 M | 6,617 M | 4.55 M | 6.47 M |
+
+Shares of our run, and the same parts of kissat's where it has one function
+for them:
+
+| part | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| conflict analysis, with the log | 61.0 % | 33.6 % | 47.8 % |
+| the log and its checker | 19.7 % | 13.4 % | 15.0 % |
+| clause propagation | 21.2 % | 21.7 % | 35.9 % |
+| variable elimination | 12.6 % | 28.6 % | 4.4 % |
+| reading the file | 0.3 % | 2.1 % | not read off |
+| kissat: analysis | 39.4 % | 12.5 % | 20.9 % |
+| kissat: propagation in the search | 21.3 % | 25.1 % | 41.8 % |
+| kissat: elimination | 3.5 % | 22.7 % | 1.5 % |
+
+**Analysis was the largest gap**, not propagation: ours took 310k, 220k and
+103k Ir per conflict, kissat's 182k, 86k and 46k.
+
+**The propagation loop**, Ir per propagation:
+
+| state | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| before | 385 | 288 | 511 |
+| after | 315 | 246 | 412 |
+| after, with a resume place per clause | 357 | 275 | 465 |
+| kissat, propagation in the search | 314 | 188 | 500 |
+
+* **What changed**: a scan borrows the watch list, the values and the clauses
+  once; moved watches wait in a buffer until the scan ends; a visit that moves
+  no watch writes nothing to the clause; level, trail place and reason of a
+  variable stand together in 16 bytes.
+* **The resume place is not used.** Going on in a long clause where the last
+  search ended costs instructions on all three files, as #4443 found before.
+* **The search differs from the one before**, since the buffer changes the
+  order within the watch lists. The propagations to 30,000 conflicts are now
+  8.77 M, 11.39 M and 5.51 M.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

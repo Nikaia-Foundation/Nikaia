@@ -140,7 +140,6 @@ pub struct SvPb {
 	col_var: Vec[i64],
 	col_low: Vec[i64],
 	/// Per variable: its place on the trail.
-	pos: Vec[i64],
 	/// The next trail entry whose literal the slacks have counted.
 	head: i64,
 	/// The constraints to look at before the trail: new ones.
@@ -201,7 +200,6 @@ fn sv_pb() -> SvPb {
 		nn_k: [],
 		col_var: [],
 		col_low: [],
-		pos: [],
 		head: 0,
 		pending: [],
 		conflict: -1,
@@ -390,7 +388,7 @@ impl SvSat {
 			self.pb.watched.push(false)
 			self.pb.occ[l as i64].push(k as u32)
 			self.pb.occ_k[l as i64].push(a)
-			if !(self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < self.pb.head) {
+			if !(self.lit_value(l) < 0 && self.vars[sv_sat_var(l)].place as i64 < self.pb.head) {
 				slack += a
 			}
 		}
@@ -521,7 +519,7 @@ impl SvSat {
 	/// false before stays until the backjump that frees it frees the
 	/// literal whose count let it be looked at.
 	fn pb_open(self, l: u32) -> bool {
-		return self.lit_value(l) >= 0 || self.pb.pos[sv_sat_var(l)] >= self.pb.head
+		return self.lit_value(l) >= 0 || self.vars[sv_sat_var(l)].place as i64 >= self.pb.head
 	}
 
 	/// Implies each open literal of constraint `k` whose coefficient is
@@ -771,10 +769,10 @@ impl SvSat {
 		self.pb.conflict = -1
 		for t in 0..<self.trail.len() {
 			let v = sv_sat_var(self.trail[t])
-			let r = self.reason[v]
+			let r = self.vars[v].reason
 			if r <= sv_pb_reason() {
 				let m = number[sv_pb_reason() - r]
-				self.reason[v] = if m < 0 { -1 } else { sv_pb_reason() - m }
+				self.vars[v].reason = if m < 0 { -1 } else { sv_pb_reason() - m }
 			}
 		}
 	}
@@ -793,7 +791,7 @@ impl SvSat {
 			let l = self.pb.lits[at + j]
 			let a = self.pb.coefs[at + j]
 			j += 1
-			if l == p || (self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < before) {
+			if l == p || (self.lit_value(l) < 0 && self.vars[sv_sat_var(l)].place as i64 < before) {
 				sources.push(SvSrc::Lit(l ^ 1))
 				mults.push(a)
 			} else {
@@ -836,10 +834,10 @@ impl SvSat {
 	/// The reason clause of variable `v`, which a constraint implied,
 	/// written now.
 	fn pb_reason(ref mut self, v: i64) -> i64 {
-		let k = sv_pb_reason() - self.reason[v]
+		let k = sv_pb_reason() - self.vars[v].reason
 		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
-		let name = self.pb_clause(k, l, self.pb.pos[v])
-		self.reason[v] = name
+		let name = self.pb_clause(k, l, self.vars[v].place as i64)
+		self.vars[v].reason = name
 		return name
 	}
 
@@ -857,8 +855,8 @@ impl SvSat {
 		// literal's variable is read instead, a few links at most.
 		let mut hops = 0
 		while true {
-			c = self.reason[at]
-			if c == -1 || self.level[at] == 0 || c <= sv_pb_reason() {
+			c = self.vars[at].reason
+			if c == -1 || self.vars[at].level as i64 == 0 || c <= sv_pb_reason() {
 				return -1
 			}
 			if c < -1 {
@@ -891,7 +889,7 @@ impl SvSat {
 		let mut hints: Vec[u32] = []
 		for l in lits {
 			let u = sv_sat_var(l)
-			if self.level[u] == 0 && self.lit_value(l) != 0 {
+			if self.vars[u].level as i64 == 0 && self.lit_value(l) != 0 {
 				if self.lit_value(l) > 0 || self.unit[u] < 0 {
 					return -1
 				}
@@ -951,7 +949,7 @@ impl SvSat {
 			let a = form.coefs[i]
 			i += 1
 			if self.lit_value(l) < 0 {
-				self.pb_level_add(self.level[sv_sat_var(l)], a)
+				self.pb_level_add(self.vars[sv_sat_var(l)].level as i64, a)
 			} else {
 				slack += a
 			}
@@ -1120,9 +1118,9 @@ impl SvSat {
 		let mut levels: Vec[i64] = []
 		for l in form.lits {
 			let v = sv_sat_var(l)
-			if self.lit_value(l) < 0 && self.level[v] > 0 {
+			if self.lit_value(l) < 0 && self.vars[v].level as i64 > 0 {
 				self.bump_var(v)
-				levels.push(self.level[v])
+				levels.push(self.vars[v].level as i64)
 			}
 		}
 		levels.sort()
@@ -1194,9 +1192,9 @@ impl SvSat {
 					return -1
 				}
 				if self.lit_value(l) < 0 {
-					self.pb_level_add(self.level[v], a)
-					if self.pb.pos[v] >= t {
-						t = self.pb.pos[v]
+					self.pb_level_add(self.vars[v].level as i64, a)
+					if self.vars[v].place as i64 >= t {
+						t = self.vars[v].place as i64
 						weight = a
 					}
 				} else {
@@ -1220,11 +1218,11 @@ impl SvSat {
 			}
 			let p = self.trail[t]
 			let v = sv_sat_var(p)
-			if self.reason[v] > sv_pb_reason() {
+			if self.vars[v].reason > sv_pb_reason() {
 				self.pb.stats.clause_reasons += 1
 				return -1
 			}
-			let r = sv_pb_reason() - self.reason[v]
+			let r = sv_pb_reason() - self.vars[v].reason
 			self.pb.used[r] = true
 			let side = self.pb_plan_reason(r, p, t) ?? return -1
 			let added = weight.checked_mul(side.degree) ?? return -1
@@ -1275,7 +1273,7 @@ impl SvSat {
 			if c == 1 || l == p || a % c == 0 {
 				out.lits.push(l)
 				out.coefs.push(a)
-			} else if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < t {
+			} else if self.lit_value(l) < 0 && self.vars[sv_sat_var(l)].place as i64 < t {
 				out.lits.push(l)
 				out.coefs.push(a.checked_add(c - a % c) ?? return null)
 			} else {
@@ -1431,7 +1429,7 @@ impl SvSat {
 			if l == p || a % c == 0 {
 				continue
 			}
-			if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] < t {
+			if self.lit_value(l) < 0 && self.vars[sv_sat_var(l)].place as i64 < t {
 				// Raised to a multiple of `c` by `ℓ >= 0`.
 				sources.push(SvSrc::Lit(self.pb.nn_lit[l as i64]))
 				mults.push(self.pb.nn_k[l as i64] * (c - a % c))
@@ -1481,14 +1479,14 @@ impl SvSat {
 				return false
 			}
 			// The last falsified literal of the bound: of its false literals
-			// the one latest on the trail, read off `pb.pos`, not by a walk
+			// the one latest on the trail, read off its variable's record, not by a walk
 			// down the trail at every step (#4351).
 			let mut t: i64 = -1
 			let mut weight: i64 = 0
 			for i in 0..<form.lits.len() {
 				let l = form.lits[i]
-				if self.lit_value(l) < 0 && self.pb.pos[sv_sat_var(l)] >= t {
-					t = self.pb.pos[sv_sat_var(l)]
+				if self.lit_value(l) < 0 && self.vars[sv_sat_var(l)].place as i64 >= t {
+					t = self.vars[sv_sat_var(l)].place as i64
 					weight = form.coefs[i]
 				}
 			}
@@ -1497,7 +1495,7 @@ impl SvSat {
 			}
 			let p = self.trail[t]
 			let v = sv_sat_var(p)
-			if self.reason[v] > sv_pb_reason() {
+			if self.vars[v].reason > sv_pb_reason() {
 				// A clause's reason, read as the bound `Σ ℓ >= 1`.
 				let cb = self.pb_clause_bound(v)
 				if cb < 0 {
@@ -1511,7 +1509,7 @@ impl SvSat {
 				resolved = true
 				continue
 			}
-			let r = sv_pb_reason() - self.reason[v]
+			let r = sv_pb_reason() - self.vars[v].reason
 			self.pb.used[r] = true
 			id = self.pb_cut_step(id, r, t, weight) ?? return false
 			self.bump_var(v)

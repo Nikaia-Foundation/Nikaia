@@ -2106,7 +2106,7 @@ impl SvSat {
 	/// The clause of the XOR row that implied variable `v` (its reason
 	/// `-2 - r`), written to the log and the arena and made `v`'s reason.
 	fn xor_reason(ref mut self, v: i64) -> i64 {
-		let r = -2 - self.reason[v]
+		let r = -2 - self.vars[v].reason
 		let l = if self.var_value(v) > 0 { (v << 1) as u32 } else { ((v << 1) | 1) as u32 }
 		let mut lits: Vec[u32] = [l]
 		for q in self.xor_false_lits(r, v) {
@@ -2117,7 +2117,7 @@ impl SvSat {
 		self.stats.learned += 1
 		let name = self.attach(lits, id, 0, false)
 		self.gauss.reasons.push(name)
-		self.reason[v] = name as i64
+		self.vars[v].reason = name as i64
 		return name as i64
 	}
 
@@ -2170,7 +2170,7 @@ impl SvSat {
 				continue
 			}
 			let l = if self.var_value(v as i64) > 0 { (v << 1) | 1 } else { v << 1 }
-			keys.push((1073741824 - self.level[v as i64]) * 4294967296 + l as i64)
+			keys.push((1073741824 - self.vars[v as i64].level as i64) * 4294967296 + l as i64)
 		}
 		keys.sort()
 		let mut out: Vec[u32] = []
