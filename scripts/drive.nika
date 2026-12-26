@@ -2823,7 +2823,7 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 		name: name.clone(),
 		title: title,
 		began: drive_now(),
-		step: drive_step_start(name, command.clone()),
+		step: drive_step_start(name, command),
 		command: command.clone(),
 	}
 }
