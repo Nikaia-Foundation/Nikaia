@@ -849,10 +849,11 @@ impl EmitState {
             out.push(" ");
         }
         let kind = match self.facts.code_alias_lets.get(&node_key(value)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+        if names.is_empty() { return false; }
         match value {
             Expr::Variable(given, _) => {
                 let given = *given;
-                if kind != 0 { out.push(&emit_stmt_code_lent(&self.emit_stmt_local(&emit_text(world, *(&names[0]))), &self.emit_expr_read_name(world, given, value), kind)); }
+                if kind != 0 { out.push(&emit_stmt_code_lent(&self.emit_stmt_local(&emit_text(world, *unsafe { nikaia_std::proven::read(&names, (0) as usize) })), &self.emit_expr_read_name(world, given, value), kind)); }
             },
             _ => { return false; },
         }

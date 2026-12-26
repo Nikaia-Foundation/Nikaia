@@ -1664,6 +1664,9 @@ impl EmitState {
 			out.push(" ")
 		}
 		let kind = self.facts.code_alias_lets.get(node_key(value)) ?? return false
+		if names.len() == 0 {
+			return false
+		}
 		match value {
 			Expr::Variable(given, _) => {
 				if kind != 0 {

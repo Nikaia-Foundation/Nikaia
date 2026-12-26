@@ -30,7 +30,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if refuted > 0 {
 		refused.push(f"{refuted} claim{project_check_plural(refuted)} shown false")
 	}
-	let types = project_check_count(findings, "NK1") - refuted
+	let types = project_check_count(findings, "NK1").saturating_sub(refuted)
 	if types > 0 {
 		refused.push(f"{types} type error{project_check_plural(types)}")
 	}
@@ -174,7 +174,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if lent_out > 0 {
 		refused.push(f"{lent_out} sequence{project_check_plural(lent_out)} used up out of a list")
 	}
-	let walked = walked - lent_out
+	let walked = walked.saturating_sub(lent_out)
 	if walked > 0 {
 		refused.push(f"{walked} sequence{project_check_plural(walked)} walked a second time")
 	}
@@ -197,7 +197,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if paused_in_a_door > 0 {
 		refused.push(f"{paused_in_a_door} pause{project_check_plural(paused_in_a_door)} with a lock held")
 	}
-	let pausing = pausing - paused_in_a_door
+	let pausing = pausing.saturating_sub(paused_in_a_door)
 	// **A pause where nothing may pause** - a grammar's action, a fold, a
 	// parallel lambda (ADR-grammar-actions-v1 D1, ADR-235 D2) - is not a place that can fail.
 	let pauses_forbidden = project_check_count(findings, "NK2209")
@@ -216,7 +216,7 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	// nothing else: this line used to be the remainder, which named every rule
 	// the tally had no line for - a lock taken twice, a direct write to shared
 	// state - as a failure nobody declared.
-	let rules = project_check_count(findings, "NK2605") + project_check_count(findings, "NK2701")
+	let rules = project_check_count(findings, "NK2605").saturating_add(project_check_count(findings, "NK2701"))
 	if rules > 0 {
 		refused.push(f"{rules} place{project_check_plural(rules)} that can fail without saying so")
 	}

@@ -3715,7 +3715,7 @@ pub(crate) fn check_core_stmt_second_name(world: &CheckWorld<'_, '_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_let_name(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) -> String {
     match stmt {
-        Stmt::Let { names, .. } => nikaia_std::block::Text::from(world.words.resolve(*(&names[0])).to_string()),
+        Stmt::Let { names, .. } => if !names.is_empty() { nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()) } else { String::from("") },
         _ => String::from(""),
     }
 }

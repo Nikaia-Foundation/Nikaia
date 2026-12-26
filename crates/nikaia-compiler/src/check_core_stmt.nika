@@ -6720,7 +6720,11 @@ fn check_core_stmt_second_name(world: ref CheckWorld, name: String, stmt: ref St
 /// The one name a `let` binds, or none.
 fn check_core_stmt_let_name(world: ref CheckWorld, stmt: ref Stmt) -> String sync {
 	return match stmt {
-		Stmt::Let { names, .. } => world.words.resolve(names[0]).clone(),
+		Stmt::Let { names, .. } => if names.len() > 0 {
+			world.words.resolve(names[0]).clone()
+		} else {
+			""
+		},
 		else => "",
 	}
 }
