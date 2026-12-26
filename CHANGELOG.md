@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1841] — 2026-12-26
+
+**lower-std and check ask what each function keeps and tethers on every core**
+- Two passes of the ledger, what a function keeps of its parameters and which values are tethered, ask each file's functions on every core. Their answers are the same; a check of the compiler after one edit is shorter by several seconds.
+
+## [0.0.1840] — 2026-12-26
+
+**lower-std and check prove a function's requirements again only where what the proof read has changed**
+- The proofs behind the requirements a package's ledger states are kept with the facts each of them read, as the panic proofs are. After an edit only the files whose proof read something changed are proved again; before, every edit proved every file again. What is stated stays the same. (#1308, #1913)
+
 ## [0.0.1839] — 2026-12-26
 
 **a package's ledger with a generic type's methods is kept again (Part of #5162)**
