@@ -12,9 +12,9 @@ pub struct TierBeside {
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
 }
 
-pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
+pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
-pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
+pub fn tier_alone(file: ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> TierBeside {
     let files = vec![file];
     TierBeside { fields: collections::BTreeMap::new(), fills: SliceFills { filled: collections::BTreeMap::new(), pieces: collections::BTreeMap::new() }, calls: collections::BTreeSet::new(), lists: collections::BTreeSet::new(), views: collections::BTreeSet::new(), members: tier_beside_members(&files), code_fields: tier_code_fields(&files) }
 }
@@ -24,6 +24,7 @@ pub struct TierRefined {
     pub viewed_arms: collections::BTreeSet<i64>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
+    pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, TierRefusal>,
     pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
     pub said: Option<Vec<String>>,
@@ -36,7 +37,7 @@ pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContex
     let ask = TierAsk { names, aliases, library, methods, beside: &beside.fields, beside_calls: &beside.calls, beside_lists: &beside.lists, beside_views: &beside.views, members: &beside.members, code_fields: &beside.code_fields };
     let decided = text_tiers(&program, &ask);
     let handed = tier_hand_back(program, names, &beside.fills, &decided.tiers);
-    let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };
+    let mut refined = TierRefined { viewed_arms: decided.viewed_arms.copy_owned(), given_pushes: decided.given_pushes.copy_owned(), grown_lets: decided.grown_lets.copy_owned(), dropped_views: decided.dropped_views.copy_owned(), refused_moves: decided.refused_moves.copy_owned(), hole_wraps: collections::BTreeMap::new(), said: None, views: handed.copy_owned() };
     if decided.tiers.is_empty() && decided.lets.is_empty() && decided.adopted.is_empty() { return refined; }
     let into: Vec<winnow_grammar::Symbol> = nikaia_std::block::List::from_array_in([names.intern_string("into_either"), names.intern_string("into_either_maybe"), names.intern_string("either_items"), names.intern_string("either_keys"), names.intern_string("either_values"), names.intern_string("either_pairs")], nikaia_std::block::place::Block);
     let mut wraps: collections::BTreeMap<i64, winnow_grammar::Symbol> = collections::BTreeMap::new();

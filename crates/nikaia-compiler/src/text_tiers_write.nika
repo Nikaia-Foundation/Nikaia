@@ -66,6 +66,7 @@ pub struct TierRefined {
 	pub viewed_arms: collections::BTreeSet[i64],
 	pub given_pushes: collections::BTreeSet[i64],
 	pub grown_lets: collections::BTreeSet[i64],
+	pub dropped_views: collections::BTreeSet[i64],
 	pub refused_moves: collections::BTreeMap[i64, TierRefusal],
 	/// Each hole's wraps, by the byte its `{` stands at: the value's id and
 	/// the method it is wrapped in, the first of each id the one taken.
@@ -112,6 +113,7 @@ pub fn tier_refine(
 		viewed_arms: decided.viewed_arms.clone(),
 		given_pushes: decided.given_pushes.clone(),
 		grown_lets: decided.grown_lets.clone(),
+		dropped_views: decided.dropped_views.clone(),
 		refused_moves: decided.refused_moves.clone(),
 		hole_wraps: collections::BTreeMap(),
 		said: null,

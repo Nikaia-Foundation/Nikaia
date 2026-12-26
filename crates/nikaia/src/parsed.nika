@@ -47,6 +47,10 @@ pub struct Parsed {
 	/// **The values of the `let mut`s that grow a view**, made text of their
 	/// own, by their nodes (ADR-text-representation-v2 D32, #3632).
 	pub grown_lets: collections::BTreeSet[i64],
+	/// **The views handed back of text dropped before the caller has them**,
+	/// by their nodes: each is refused where the result takes both kinds
+	/// (ADR-text-representation-v2 D14, #5467).
+	pub dropped_views: collections::BTreeSet[i64],
 	/// **The names moved into a literal's position that must hold text of
 	/// their own while a view of them is still used**, by their nodes
 	/// (ADR-views-v5 D9): `view_changes` refuses each (`NK2305`).
@@ -157,6 +161,7 @@ impl Parsed {
 			spans: self.expr_spans,
 			viewed_arms: self.viewed_arms,
 			given_pushes: self.given_pushes,
+			dropped_views: self.dropped_views,
 			weights: self.weights,
 			origin: self.origin,
 			spreads: self.spreads,
@@ -191,6 +196,7 @@ impl Parsed {
 				package_root: _,
 				origin: _,
 				refused_moves: _,
+				dropped_views: _,
 				holes: _,
 				kept_calls: _,
 				bounds_beside: _,

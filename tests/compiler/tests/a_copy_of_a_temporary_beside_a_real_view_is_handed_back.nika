@@ -1,0 +1,57 @@
+// #5467: beside a view of a parameter a `.clone()` of a temporary's text is
+// enough; the parameter's view leaves as it is (ADR-text-representation-v2 D14).
+struct Made { name: String }
+
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn tail(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	text(n).trim().clone()
+}
+
+fn arm(s: String, n: i64) -> String {
+	if n > 5 {
+		s.trim()
+	} else {
+		text(n).trim().clone()
+	}
+}
+
+fn matched(s: String, n: i64) -> String {
+	return match n {
+		2 => text(n).trim().clone(),
+		else => s.trim(),
+	}
+}
+
+fn named(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	let word = text(n).trim().clone()
+	return word
+}
+
+fn nullable(s: String, n: i64) -> String? {
+	if n > 5 { return s.trim() }
+	if n > 4 { return null }
+	return text(n).trim().clone()
+}
+
+fn field(s: String, n: i64) -> Made {
+	if n > 5 { return Made { name: s.trim() } }
+	return Made { name: text(n).trim().clone() }
+}
+
+fn main() throws {
+	println(tail(" x ", 2))
+	println(arm(" x ", 2))
+	println(matched(" x ", 2))
+	println(named(" x ", 2))
+	println(nullable(" x ", 2) ?? "none")
+	println(field(" x ", 2).name)
+	println(tail(" x ", 9))
+	println(arm(" x ", 9))
+	println(matched(" x ", 9))
+	println(named(" x ", 9))
+	println(nullable(" x ", 9) ?? "none")
+	println(field(" x ", 9).name)
+}

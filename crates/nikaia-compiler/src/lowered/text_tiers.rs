@@ -126,7 +126,7 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> TierAsk<'a, 'a1, 'a2, 'a3,
     pub(crate) fn __owned(self) -> Self { self }
 }
 
-pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -139,7 +139,7 @@ pub fn tier_beside_members(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '
     out
 }
 
-pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     match pattern {
         Pattern::Members { ty, .. } => { out.insert(nikaia_std::block::Text::from(file.text(ty.name).to_string())); },
         Pattern::Seq(parts) => { for part in parts.iter() { tier_members_in(&part.node, file, out); } },
@@ -152,7 +152,7 @@ pub(crate) fn tier_members_in(pattern: &Pattern, file: &ParsedView<'_, '_, '_, '
     }
 }
 
-pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
@@ -192,7 +192,7 @@ pub fn tier_beside_lists(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>
     out
 }
 
-pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut methods: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -234,7 +234,7 @@ pub(crate) fn owned_text_list(names: &winnow_grammar::InternerContext, ty: &Type
     plain_string(names, element) && !element.is_nullable && !element.lasting
 }
 
-pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn tier_beside_calls(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut called: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for file in files.iter() {
@@ -293,7 +293,7 @@ pub(crate) fn bc_item(item: &Item, words: &winnow_grammar::InternerContext, own:
     }
 }
 
-pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<bool>)>> {
+pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, Vec<bool>)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, Vec<bool>)>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -314,7 +314,7 @@ pub fn tier_code_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]
     out
 }
 
-pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
+pub fn tier_beside_fields(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<FieldContract>> {
     let mut out: collections::BTreeMap<String, Vec<FieldContract>> = collections::BTreeMap::new();
     for file in files.iter() {
         for item in file.items.iter() {
@@ -372,6 +372,7 @@ pub struct TextTiers {
     pub refused_moves: collections::BTreeMap<i64, TierRefusal>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
+    pub dropped_views: collections::BTreeSet<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -697,13 +698,14 @@ pub(crate) struct Flows {
     pub(crate) viewed_arms: collections::BTreeSet<i64>,
     pub(crate) given_cuts: collections::BTreeSet<i64>,
     pub(crate) grown_lets: collections::BTreeSet<i64>,
+    pub(crate) dropped_views: collections::BTreeSet<i64>,
     pub(crate) param_arm_into: collections::BTreeMap<i64, String>,
     pub(crate) kept_through: collections::BTreeSet<(String, i64)>,
     pub(crate) arm_uses: collections::BTreeMap<String, i64>,
     pub(crate) forced: collections::BTreeMap<String, TierForced>,
 }
 
-pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), grown_lets: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
+pub(crate) fn no_flows() -> Flows { Flows { positions: collections::BTreeMap::new(), known: collections::BTreeMap::new(), literal_lets: collections::BTreeMap::new(), owned_lets: collections::BTreeSet::new(), wraps: collections::BTreeMap::new(), param_into: collections::BTreeSet::new(), handed_beyond: collections::BTreeSet::new(), hole_wraps: collections::BTreeMap::new(), links: collections::BTreeSet::new(), unwrappable: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), still_into: collections::BTreeSet::new(), adopted: collections::BTreeMap::new(), demoted: collections::BTreeSet::new(), in_maps: collections::BTreeSet::new(), lent_into: collections::BTreeSet::new(), lent_back: collections::BTreeSet::new(), lent_kinds: collections::BTreeMap::new(), uses: collections::BTreeMap::new(), lent_uses: collections::BTreeMap::new(), arg_into: collections::BTreeSet::new(), read_into: collections::BTreeSet::new(), unlinked: collections::BTreeSet::new(), arg_uses: collections::BTreeMap::new(), changed: collections::BTreeSet::new(), viewed_arms: collections::BTreeSet::new(), given_cuts: collections::BTreeSet::new(), grown_lets: collections::BTreeSet::new(), dropped_views: collections::BTreeSet::new(), param_arm_into: collections::BTreeMap::new(), kept_through: collections::BTreeSet::new(), forced: collections::BTreeMap::new(), arm_uses: collections::BTreeMap::new() } }
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TierWalk {
@@ -1076,10 +1078,16 @@ pub(crate) fn flow_value(going: &TierGoing, value: Option<&Expr>, kinds: &Kinds,
         if plain && flowed.view && value.is_some() {
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if views_dropped_text(given, ask, walk) {
-                flowed = owned_kinds();
-                match owner {
-                    TextOwner::Returned(_) => { result_never_both(ask, walk); },
-                    _ => { },
+                let handed_back = matches!(owner, TextOwner::Returned(_));
+                if handed_back && path.is_empty() {
+                    flowed = kinds_beside_dropped(given, kinds, ask, walk);
+                    mark_dropped_views(given, ask, walk);
+                } else {
+                    flowed = owned_kinds();
+                    if handed_back {
+                        let word = seen(&owner, &path, walk);
+                        walk.flows.unlinked.insert(word);
+                    }
                 }
             }
         }
@@ -1726,19 +1734,6 @@ pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_
     false
 }
 
-pub(crate) fn result_never_both(ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
-    let key = match match walk.result.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let function = match match *nikaia_std::index::get(&walk.declared.fns, &key) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let result = match function.result { Some(__nikaia_value) => __nikaia_value, None => return };
-    if plain_string(ask.names, &result) { unlinked_inside(&TextOwner::Returned(key), &result, &mut vec![], ask, walk); }
-}
-
 pub(crate) fn choice_sides(value: &Expr) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];
     match value {
@@ -1759,16 +1754,39 @@ pub(crate) fn choice_sides(value: &Expr) -> Vec<&Expr> {
 }
 
 pub(crate) fn a_side_views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
-    for side in choice_sides(value) {
-        let dropped = match side {
-            Expr::MethodCall { method, .. } => {
-                let method = *method;
-                let name = ask.names.resolve(method);
-                (views_what_it_is_called_on(name) || hands_back_an_element(name)) && name != "pop" && name != "remove" && name != "drain" && views_a_temporary(side, ask, walk)
-            },
-            _ => a_side_views_a_temporary(side, ask, walk),
-        };
-        if dropped || unkept_root(side, ask, walk) && !walked_part(side, ask, walk) { return true; }
+    for side in choice_sides(value) { if a_dropped_side(side, ask, walk) { return true; } }
+    false
+}
+
+pub(crate) fn a_dropped_side(side: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let dropped = match side {
+        Expr::MethodCall { method, .. } => {
+            let method = *method;
+            let name = ask.names.resolve(method);
+            (views_what_it_is_called_on(name) || hands_back_an_element(name)) && name != "pop" && name != "remove" && name != "drain" && views_a_temporary(side, ask, walk)
+        },
+        _ => a_side_views_a_temporary(side, ask, walk),
+    };
+    dropped || unkept_root(side, ask, walk) && !walked_part(side, ask, walk)
+}
+
+pub(crate) fn mark_dropped_views(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
+    walk.flows.dropped_views.insert(node_key(value));
+    for side in choice_sides(value) { if a_dropped_side(side, ask, walk) { mark_dropped_views(side, ask, walk); } }
+}
+
+#[inline(always)]
+pub(crate) fn kinds_beside_dropped(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
+    for arm in tail_arms(value) { if a_kept_arm(arm, ask, walk) { return kinds_joined(kinds, &owned_kinds()); } }
+    owned_kinds()
+}
+
+pub(crate) fn a_kept_arm(arm: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    let inner = tail_arms(arm);
+    if inner.is_empty() { return !a_literal_text(arm) && !a_null(arm) && !views_a_temporary(arm, ask, walk) && !a_dropped_side(arm, ask, walk); }
+    for one in inner.iter() {
+        let one = *one;
+        if a_kept_arm(one, ask, walk) { return true; }
     }
     false
 }
@@ -2210,7 +2228,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_125834 = nikaia_std::tether::Keep::new();
+                let __keep_127944 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -2820,8 +2838,8 @@ pub(crate) fn tier_block(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_
                         tie_leaves(last, -1, None, true, ask, walk);
                         if back { tail = handed_kinds(last, &tail, ask, walk); } else if same_kinds(&tail, &owned_kinds()) && result_plain_text(ask, &walk) && made_element(last, ask, walk) { tail = view_kinds(); }
                         if tail.view && (unkept_root(last, ask, walk) || a_side_views_a_temporary(last, ask, walk)) {
-                            tail = owned_kinds();
-                            result_never_both(ask, walk);
+                            tail = kinds_beside_dropped(last, &tail, ask, walk);
+                            mark_dropped_views(last, ask, walk);
                         }
                     },
                     _ => { },
@@ -5753,6 +5771,12 @@ pub(crate) fn tier_struct_field(owner: &str, field: &FieldInit, back: bool, ask:
         }
     }
     kinds = part_read_in_place((field.value).as_ref(), &shorthand, &found.ty, &kinds, back, ask, walk);
+    if back && kinds.view && plain_string(ask.names, &found.ty) {
+        if field.value.is_none() { if views_dropped_text(&shorthand, ask, walk) { mark_dropped_views(&shorthand, ask, walk); } } else {
+            let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+            if views_dropped_text(value, ask, walk) { mark_dropped_views(value, ask, walk); }
+        }
+    }
     flow_value(&going_into(&into, &found.ty, vec![], false), (field.value).as_ref(), &kinds, ask, walk);
     if field.value.is_none() { kept_literal(&shorthand, &into, &no_path(), &found.ty, ask, walk); }
 }
@@ -6709,6 +6733,7 @@ pub(crate) fn merge_flows(into: &mut Flows, from: &Flows) {
     into.viewed_arms.extend(from.viewed_arms.iter().cloned());
     into.given_cuts.extend(from.given_cuts.iter().cloned());
     into.grown_lets.extend(from.grown_lets.iter().cloned());
+    into.dropped_views.extend(from.dropped_views.iter().cloned());
     into.kept_through.extend(from.kept_through.iter().cloned());
     for (word, count) in from.arm_uses.iter() {
         let count = *count;
@@ -7707,7 +7732,7 @@ pub fn text_tiers(program: &Program, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '
             } });
         }
     }
-    TextTiers { tiers, lets, text, wraps: walk.flows.wraps.copy_owned(), hole_wraps: walk.flows.hole_wraps.copy_owned(), adopted, viewed_arms, refused_moves, given_pushes: walk.flows.given_cuts.copy_owned(), grown_lets: walk.flows.grown_lets.copy_owned() }
+    TextTiers { tiers, lets, text, wraps: walk.flows.wraps.copy_owned(), hole_wraps: walk.flows.hole_wraps.copy_owned(), adopted, viewed_arms, refused_moves, given_pushes: walk.flows.given_cuts.copy_owned(), grown_lets: walk.flows.grown_lets.copy_owned(), dropped_views: walk.flows.dropped_views.copy_owned() }
 }
 
 #[inline(always)]
@@ -8381,7 +8406,7 @@ pub struct SliceFills {
     pub pieces: collections::BTreeMap<String, bool>,
 }
 
-pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
+pub fn tier_slice_fills(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> SliceFills {
     let mut filled: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     let mut pieces: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
     for file in files.iter() { for item in file.items.iter() { sf_item(&item.node, file.words, &mut filled, &mut pieces); } }
@@ -9352,7 +9377,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_498377 = nikaia_std::tether::Keep::new();
+    let __keep_501086 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

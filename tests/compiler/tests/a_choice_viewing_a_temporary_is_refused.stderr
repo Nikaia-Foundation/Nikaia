@@ -79,16 +79,6 @@ error[NK1102]: `Vec::push` expects `value` to be a `String` of its own here, but
     = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
     = help: Write `.clone()` to copy it here.
 error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
-   --> tests/a_choice_viewing_a_temporary_is_refused.nika:56:20
-    |
- 56 | 	if n > 5 { return s.trim() }
-    |                    ^^^^^^^^
-    |
-    = note: This is a view: it points into text that something else owns.
-    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
-    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
-    = help: Write `.clone()` to copy it here.
-error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
    --> tests/a_choice_viewing_a_temporary_is_refused.nika:57:9
     |
  57 | 	return text(n).trim()
@@ -116,4 +106,4 @@ error[NK1104]: You're returning a view of a `String`, but the function is declar
     = note: `word` was bound to the literal "", so it's a view of that text.
     = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own. Written directly here, the literal would become text of its own; through the name it can't, because that would change how `word` was declared above.
     = help: Write "" here directly, or declare `let word: String = ""`.
-12 type errors
+11 type errors

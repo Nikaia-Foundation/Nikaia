@@ -1518,7 +1518,13 @@ fn check_function_action[H: CheckHost](
 			Ty::Nullable(inner) => a_plain_string(inner),
 			else => a_plain_string(wanted),
 		}
-		if !(state.flow.expected_either && a_plain_str_view(tail) && into_text) {
+		// A view of text dropped with the action is refused (#5467).
+		let dropped = match action.stmts[count - 1].node {
+			Stmt::Expr(value) => world.here.dropped_views.contains(node_key(value)),
+			else => false,
+		}
+		let taken = state.flow.expected_either && !dropped
+		if !(taken && a_plain_str_view(tail) && into_text) {
 			state.expect_type(
 				world,
 				tail,

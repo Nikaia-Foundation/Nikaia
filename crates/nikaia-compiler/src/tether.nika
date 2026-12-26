@@ -972,6 +972,7 @@ test "the per-function tether entry gives the whole-package column" {
 	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
 	let arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	let pushes: collections::BTreeSet[i64] = collections::BTreeSet()
+	let dropped: collections::BTreeSet[i64] = collections::BTreeSet()
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
 	let origin = source_nowhere()
 	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
@@ -983,6 +984,7 @@ test "the per-function tether entry gives the whole-package column" {
 		spans: spans,
 		viewed_arms: arms,
 		given_pushes: pushes,
+		dropped_views: dropped,
 		weights: weights,
 		origin: origin,
 		spreads: spreads,

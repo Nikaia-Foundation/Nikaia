@@ -1,8 +1,8 @@
 // #5409: a view of a call's result is refused where the text would leave, not
 // left to rustc, also through a choice: an arm of an `if` or a `match`, a
 // name bound or assigned to one, `??` before the cut, `catch`, a field and a
-// list's element. Beside a real view of a parameter the result keeps its own
-// text, so the view of the temporary is refused there too.
+// list's element. Beside a real view of a parameter only the view of the
+// temporary is refused (#5467).
 struct Made { name: String }
 
 fn text(n: i64) -> String { return f"a b{n}" }

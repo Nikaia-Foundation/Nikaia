@@ -637,7 +637,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr]) -> bool {
+pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: &str, args: &[Expr]) -> bool {
     let slot = check_core_slot_index(world, callee);
     if slot < 0 || slot >= args.len() as i64 { return false; }
     match unsafe { nikaia_std::proven::read(&args, (slot) as usize) } {
@@ -666,7 +666,7 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> CheckPackage {
     let mut walks_fields: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

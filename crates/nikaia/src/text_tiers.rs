@@ -95,6 +95,7 @@ pub fn refine_with(parsed: &mut Parsed, beside: &TierBeside) {
     parsed.viewed_arms = refined.viewed_arms;
     parsed.given_pushes = refined.given_pushes;
     parsed.grown_lets = refined.grown_lets;
+    parsed.dropped_views = refined.dropped_views;
     parsed.refused_moves = refined.refused_moves;
     if let Some(said) = refined.said {
         parsed.hole_wraps = refined.hole_wraps;

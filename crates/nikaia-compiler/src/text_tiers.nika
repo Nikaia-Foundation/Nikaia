@@ -636,6 +636,10 @@ pub struct TextTiers {
 	/// nodes: the local is a buffer of its frame, and a view of it that
 	/// leaves lives in the caller's keep (#3632).
 	pub grown_lets: collections::BTreeSet[i64],
+	/// **The views handed back of text dropped before the caller has them**,
+	/// by their nodes: each is refused where the result takes both kinds
+	/// (ADR-text-representation-v2 D14, #5467).
+	pub dropped_views: collections::BTreeSet[i64],
 }
 
 /// A move into a position that must hold text of its own while a view of
@@ -1282,6 +1286,9 @@ struct Flows {
 	/// The values of the `let mut`s that grow a view, made text of their
 	/// own (#3135, #3632).
 	grown_lets: collections::BTreeSet[i64],
+	/// The values handed back that view text dropped before the caller has
+	/// them, and the sides of them that do, by their nodes (#5467).
+	dropped_views: collections::BTreeSet[i64],
 	/// The arms that are a `String` parameter of the function walked, in a
 	/// choice handed to a parameter that keeps its text, by their nodes, and
 	/// the parameter's word (#716).
@@ -1328,6 +1335,7 @@ fn no_flows() -> Flows {
 		viewed_arms: collections::BTreeSet(),
 		given_cuts: collections::BTreeSet(),
 		grown_lets: collections::BTreeSet(),
+		dropped_views: collections::BTreeSet(),
 		param_arm_into: collections::BTreeMap(),
 		kept_through: collections::BTreeSet(),
 		forced: collections::BTreeMap(),
@@ -1995,13 +2003,24 @@ fn flow_value(
 			// whole, stays the view it is (ADR-views-v5 D5, #2478): the name
 			// holds it past the loop.
 			if views_dropped_text(given, ask, walk) {
-				flowed = owned_kinds()
-				// **What a function hands back is not both kinds then**
-				// (#5409): beside a real view, `return s.trim()`, the
-				// result would take this one as a view too.
-				match owner {
-					TextOwner::Returned(_) => result_never_both(ask, walk),
-					else => {},
+				// **What a function hands back may still be both kinds**
+				// (#5467): beside a real view, `return s.trim()`, the result
+				// takes that one as it is, and only this one is refused, by
+				// its mark. A list's element or a tuple's part has no node
+				// the checker asks alone, so there the text is never both.
+				let handed_back = match owner {
+					TextOwner::Returned(_) => true,
+					else => false,
+				}
+				if handed_back && path.len() == 0 {
+					flowed = kinds_beside_dropped(given, kinds, ask, walk)
+					mark_dropped_views(given, ask, walk)
+				} else {
+					flowed = owned_kinds()
+					if handed_back {
+						let word = seen(owner, path, walk)
+						walk.flows.unlinked.insert(word)
+					}
 				}
 			}
 		}
@@ -3002,18 +3021,6 @@ fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk
 	return false
 }
 
-/// The function's result holds one kind of text, never `EitherText`: a view
-/// that cannot leave is refused there, not taken as the view beside text of
-/// its own (#5409).
-fn result_never_both(ask: ref TierAsk, mut walk: TierWalk) {
-	let key = walk.result?.clone() ?? return
-	let function = walk.declared.fns[key]?.clone() ?? return
-	let result = function.result ?? return
-	if plain_string(ask.names, result) {
-		unlinked_inside(TextOwner::Returned(key), result, [], ask, walk)
-	}
-}
-
 /// The values a choice hands on: both sides of a `??`, the call and the
 /// handler of a `catch`, a block's last value, and the arms of an `if` or a
 /// `match`. Empty for any other expression.
@@ -3042,18 +3049,72 @@ fn choice_sides(value: ref Expr) -> Vec[ref Expr] {
 /// `views_a_temporary` answers.
 fn a_side_views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	for side in choice_sides(value) {
-		let dropped = match side {
-			Expr::MethodCall { method, .. } => {
-				let name = ask.names.resolve(method)
-				(views_what_it_is_called_on(name) || hands_back_an_element(name))
-					&& name != "pop"
-					&& name != "remove"
-					&& name != "drain"
-					&& views_a_temporary(side, ask, walk)
-			}
-			else => a_side_views_a_temporary(side, ask, walk),
+		if a_dropped_side(side, ask, walk) {
+			return true
 		}
-		if dropped || (unkept_root(side, ask, walk) && !walked_part(side, ask, walk)) {
+	}
+	return false
+}
+
+/// Whether one side of a choice is a view of text dropped before the choice
+/// is handed on, itself or as a choice of its own.
+fn a_dropped_side(side: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let dropped = match side {
+		Expr::MethodCall { method, .. } => {
+			let name = ask.names.resolve(method)
+			(views_what_it_is_called_on(name) || hands_back_an_element(name))
+				&& name != "pop"
+				&& name != "remove"
+				&& name != "drain"
+				&& views_a_temporary(side, ask, walk)
+		}
+		else => a_side_views_a_temporary(side, ask, walk),
+	}
+	return dropped || (unkept_root(side, ask, walk) && !walked_part(side, ask, walk))
+}
+
+/// **Marks a value handed back that views dropped text** (#5467), and each
+/// side of it that does: the checker refuses these where the result takes
+/// both kinds, and takes the real views beside them as they are.
+fn mark_dropped_views(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+	walk.flows.dropped_views.insert(node_key(value))
+	for side in choice_sides(value) {
+		if a_dropped_side(side, ask, walk) {
+			mark_dropped_views(side, ask, walk)
+		}
+	}
+}
+
+/// **The kinds a value that views dropped text hands back** (#5467): the
+/// dropped view counts as text of its own, as its refusal asks for. The arms
+/// of an `if` or a `match` are asked one by one, so a real view in another
+/// arm stays the view it is.
+fn kinds_beside_dropped(
+	value: ref Expr,
+	kinds: ref Kinds,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Kinds {
+	for arm in tail_arms(value) {
+		if a_kept_arm(arm, ask, walk) {
+			return kinds_joined(kinds, owned_kinds())
+		}
+	}
+	return owned_kinds()
+}
+
+/// Whether an arm holds text that outlives the statement: neither a literal,
+/// nor `null`, nor a call's own text or a view of it.
+fn a_kept_arm(arm: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	let inner = tail_arms(arm)
+	if inner.len() == 0 {
+		return !a_literal_text(arm)
+			&& !a_null(arm)
+			&& !views_a_temporary(arm, ask, walk)
+			&& !a_dropped_side(arm, ask, walk)
+	}
+	for one in inner {
+		if a_kept_arm(one, ask, walk) {
 			return true
 		}
 	}
@@ -4661,8 +4722,8 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 						if tail.view
 							&& (unkept_root(last, ask, walk)
 								|| a_side_views_a_temporary(last, ask, walk)) {
-							tail = owned_kinds()
-							result_never_both(ask, walk)
+							tail = kinds_beside_dropped(last, tail, ask, walk)
+							mark_dropped_views(last, ask, walk)
 						}
 					},
 					else => {},
@@ -9158,6 +9219,20 @@ fn tier_struct_field(
 		}
 	}
 	kinds = part_read_in_place(field.value, shorthand, found.ty, kinds, back, ask, walk)
+	// **A view of dropped text in a struct handed back** is refused in the
+	// field as it is in the result itself (#5467).
+	if back && kinds.view && plain_string(ask.names, found.ty) {
+		if field.value == null {
+			if views_dropped_text(shorthand, ask, walk) {
+				mark_dropped_views(shorthand, ask, walk)
+			}
+		} else {
+			let value = field.value ?? return
+			if views_dropped_text(value, ask, walk) {
+				mark_dropped_views(value, ask, walk)
+			}
+		}
+	}
 	flow_value(going_into(into, found.ty, [], false), field.value, kinds, ask, walk)
 	if field.value == null {
 		kept_literal(shorthand, into, no_path(), found.ty, ask, walk)
@@ -10893,6 +10968,7 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.viewed_arms.extend(from.viewed_arms.clone())
 	into.given_cuts.extend(from.given_cuts.clone())
 	into.grown_lets.extend(from.grown_lets.clone())
+	into.dropped_views.extend(from.dropped_views.clone())
 	into.kept_through.extend(from.kept_through.clone())
 	for (word, count) in from.arm_uses {
 		let before = into.arm_uses[word] ?? 0
@@ -12502,6 +12578,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		refused_moves: refused_moves,
 		given_pushes: walk.flows.given_cuts.clone(),
 		grown_lets: walk.flows.grown_lets.clone(),
+		dropped_views: walk.flows.dropped_views.clone(),
 	}
 }
 
