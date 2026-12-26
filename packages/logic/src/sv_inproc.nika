@@ -79,11 +79,15 @@ pub struct SvInproc {
 	made_of: Vec[(u32, u32, i64)],
 	/// The open literals of the clause resolved now, without the variable's.
 	side: Vec[u32],
+	/// The clauses of the list read now that a unit of this round satisfies.
+	held: Vec[u32],
 	/// Where the variable tried now has a gate: per clause of its positive,
 	/// then of its negated literal, whether it is part of the definition.
 	gate: Vec[bool],
 	/// The open literals of those clauses, without the variable's.
 	rest: SvClauses,
+	/// Per variable its number in the search for an XOR, `0` outside it.
+	number: Vec[u32],
 	/// The reconstruction stack: the literals, and where each clause starts.
 	stack: Vec[u32],
 	stack_at: Vec[i64],
@@ -93,6 +97,171 @@ pub struct SvInproc {
 	pub gates: i64,
 	pub removed: i64,
 	pub resolvents: i64,
+}
+
+/// What `sv_elim_live` found of one list: how many clauses stay, how many it
+/// read, and whether none is too long to be resolved.
+struct SvElimLive {
+	kept: i64,
+	ticks: i64,
+	short: bool,
+}
+
+/// The most resolvents of a variable, and the most literals of one.
+struct SvElimLimits {
+	most: i64,
+	size: i64,
+}
+
+/// What `sv_elim_pairs` found: how many pairs it read, and whether the
+/// resolvents stay within the limits.
+struct SvElimPairs {
+	ticks: i64,
+	few: bool,
+}
+
+/// Counts in `rooms`, per literal, the irredundant clauses it is in.
+fn sv_elim_rooms(arena: ref Array[u32], mut rooms: Array[u32]) {
+	let mut c: i64 = 0
+	while c < arena.len() {
+		let to = c + 3 + arena[c] as i64
+		if (arena[c + 1] & 3) == 0 {
+			for l in arena[c + 3..<to] {
+				rooms[l as i64] += 1
+			}
+		}
+		c = to
+	}
+}
+
+/// Puts each irredundant clause into the lists of its literals, which have
+/// the room; how many there are.
+fn sv_elim_connect(arena: ref Array[u32], mut spans: Array[SvSpan], mut items: Array[u32]) -> i64 {
+	let mut n = 0
+	let mut c: i64 = 0
+	while c < arena.len() {
+		let to = c + 3 + arena[c] as i64
+		if (arena[c + 1] & 3) == 0 {
+			n += 1
+			for l in arena[c + 3..<to] {
+				let s = spans[l as i64]
+				items[s.from as i64 + s.size as i64] = c as u32
+				spans[l as i64].size = s.size + 1
+			}
+		}
+		c = to
+	}
+	return n
+}
+
+/// Keeps in `list` the clauses that are not deleted and that no literal true
+/// at level zero satisfies; the satisfied ones go to `held`.
+fn sv_elim_live(
+	arena: ref Array[u32],
+	value: ref Array[u8],
+	mut list: Array[u32],
+	size_limit: i64,
+	mut held: Vec[u32],
+) -> SvElimLive {
+	let mut short = true
+	let mut kept = 0
+	let mut ticks = 0
+	for i in 0..<list.len() {
+		let at = list[i]
+		let c = at as i64
+		if (arena[c + 1] & 2) != 0 {
+			continue
+		}
+		ticks += 1
+		let size = arena[c] as i64
+		let mut holds = false
+		for l in arena[c + 3..<c + 3 + size] {
+			if value[l as i64] > 1 {
+				holds = true
+				break
+			}
+		}
+		if holds {
+			held.push(at)
+			continue
+		}
+		if size > size_limit {
+			short = false
+		}
+		list[kept] = at
+		kept += 1
+	}
+	return SvElimLive { kept: kept, ticks: ticks, short: short }
+}
+
+/// Marks the literals of `clause`, and collects its open ones but `p` in
+/// `side`.
+fn sv_elim_side(
+	clause: ref Array[u32],
+	value: ref Array[u8],
+	mut marked: Array[bool],
+	mut side: Vec[u32],
+	p: u32,
+) {
+	for l in clause {
+		marked[l as i64] = true
+		if l != p && value[l as i64] == 1 {
+			side.push(l)
+		}
+	}
+}
+
+/// Resolves clause `c`, whose literals are `marked` and whose open ones
+/// stand in `side`, with each clause of `others`, the list of literal `n`; where
+/// `only` is not empty, with those it names. The resolvents that are no
+/// tautology go to `made`.
+fn sv_elim_pairs(
+	arena: ref Array[u32],
+	value: ref Array[u8],
+	marked: ref Array[bool],
+	side: ref Array[u32],
+	others: ref Array[u32],
+	only: ref Array[bool],
+	limits: SvElimLimits,
+	c: u32,
+	n: u32,
+	mut made: Vec[u32],
+	mut made_of: Vec[(u32, u32, i64)],
+) -> SvElimPairs {
+	let all = only.len() == 0
+	let mut ticks = 0
+	for j in 0..<others.len() {
+		if !all && !only[j] {
+			continue
+		}
+		ticks += 1
+		let d = others[j]
+		let at = d as i64 + 3
+		let clause = arena[at..<at + arena[d as i64] as i64]
+		let mut clashes = false
+		for l in clause {
+			if l != n && marked[(l ^ 1) as i64] {
+				clashes = true
+				break
+			}
+		}
+		if clashes {
+			continue
+		}
+		let from = made.len()
+		made.extend(side)
+		for l in clause {
+			if l != n && value[l as i64] == 1 && !marked[l as i64] {
+				made.push(l)
+			}
+		}
+		let to = made.len()
+		made_of.push((c, d, to))
+		if to - from > limits.size || made_of.len() > limits.most {
+			return SvElimPairs { ticks: ticks, few: false }
+		}
+	}
+	return SvElimPairs { ticks: ticks, few: true }
 }
 
 /// Inprocessing with kissat's intervals.
@@ -119,8 +288,10 @@ fn sv_inproc() -> SvInproc {
 		made: [],
 		made_of: [],
 		side: [],
+		held: [],
 		gate: [],
 		rest: sv_clauses(),
+		number: [],
 		stack: [],
 		stack_at: [],
 		eliminated: 0,
@@ -297,28 +468,13 @@ impl SvSat {
 		for _ in 0..<self.inproc.occurs.count() {
 			rooms.push(0)
 		}
-		let mut c: i64 = 0
-		while c < self.arena.len() {
-			let size = self.arena[c] as i64
-			if (self.arena[c + 1] & 3) == 0 {
-				for k in 0..<size {
-					rooms[self.arena[c + 3 + k] as i64] += 1
-				}
-			}
-			c += size + 3
-		}
+		sv_elim_rooms(self.arena[0..<self.arena.len()], rooms[0..<rooms.len()])
 		self.inproc.occurs.lay(rooms, 0)
-		c = 0
-		while c < self.arena.len() {
-			let size = self.arena[c] as i64
-			if (self.arena[c + 1] & 3) == 0 {
-				self.inproc.ticks += 1
-				for k in 0..<size {
-					self.inproc.occurs.push(self.arena[c + 3 + k] as i64, c as u32)
-				}
-			}
-			c += size + 3
-		}
+		self.inproc.ticks += sv_elim_connect(
+			self.arena[0..<self.arena.len()],
+			self.inproc.occurs.spans[0..<self.inproc.occurs.spans.len()],
+			self.inproc.occurs.items[0..<self.inproc.occurs.items.len()],
+		)
 	}
 
 	/// The variables to try, those with the fewest pairs of clauses beside
@@ -347,37 +503,26 @@ impl SvSat {
 	/// a unit of this round satisfies; whether the rest is short enough to
 	/// be resolved.
 	fn inproc_live(ref mut self, l: i64) -> bool {
-		let mut short = true
-		let mut kept = 0
-		let mut i = 0
-		while i < self.inproc.occurs.len(l) {
-			let at = self.inproc.occurs.at(l, i)
-			let c = at as i64
-			i += 1
-			if (self.arena[c + 1] & 2) != 0 {
-				continue
-			}
-			self.inproc.ticks += 1
-			let mut holds = false
-			for l in self.arena[c + 3..<c + 3 + self.arena[c] as i64] {
-				if self.lit_value(l) > 0 {
-					holds = true
-					break
-				}
-			}
-			if holds {
-				self.inproc_delete(c)
-				self.inproc.satisfied += 1
-				continue
-			}
-			if self.arena[c] as i64 > self.inproc.size_limit {
-				short = false
-			}
-			self.inproc.occurs.set(l, kept, at)
-			kept += 1
+		let s = self.inproc.occurs.spans[l]
+		if s.size == 0 {
+			return true
 		}
-		self.inproc.occurs.truncate(l, kept)
-		return short
+		let from = s.from as i64
+		self.inproc.held.truncate(0)
+		let live = sv_elim_live(
+			self.arena[0..<self.arena.len()],
+			self.value[0..<self.value.len()],
+			self.inproc.occurs.items[from..<from + s.size as i64],
+			self.inproc.size_limit,
+			self.inproc.held,
+		)
+		self.inproc.ticks += live.ticks
+		self.inproc.occurs.truncate(l, live.kept)
+		for i in 0..<self.inproc.held.len() {
+			self.inproc_delete(self.inproc.held[i] as i64)
+			self.inproc.satisfied += 1
+		}
+		return live.short
 	}
 
 	/// Eliminates variable `v` where its resolvents are few enough.
@@ -432,67 +577,46 @@ impl SvSat {
 	/// is of its definition.
 	fn inproc_resolve(ref mut self, p: i64, limit: i64, gated: bool) -> bool {
 		let split = self.inproc.occurs.len(p)
-		let mut few = true
-		let mut i = 0
-		while few && i < self.inproc.occurs.len(p) {
-			let c = self.inproc.occurs.at(p, i) as i64
-			let defines = !gated || self.inproc.gate[i]
-			i += 1
-			self.inproc_mark(c, true)
+		let other = self.inproc.occurs.spans[p + 1]
+		let from = other.from as i64
+		let to = from + other.size as i64
+		for i in 0..<split {
+			let c = self.inproc.occurs.at(p, i)
+			let at = c as i64 + 3
+			let end = at + self.arena[c as i64] as i64
 			self.inproc.side.truncate(0)
-			for l in self.arena[c + 3..<c + 3 + self.arena[c] as i64] {
-				if l as i64 != p && self.lit_value(l) == 0 {
-					self.inproc.side.push(l)
-				}
+			sv_elim_side(
+				self.arena[at..<end],
+				self.value[0..<self.value.len()],
+				self.inproc.marked[0..<self.inproc.marked.len()],
+				self.inproc.side,
+				p as u32,
+			)
+			let named = gated && !self.inproc.gate[i]
+			let lo = if named { split } else { 0 }
+			let hi = if named { split + other.size as i64 } else { 0 }
+			let pairs = sv_elim_pairs(
+				self.arena[0..<self.arena.len()],
+				self.value[0..<self.value.len()],
+				self.inproc.marked[0..<self.inproc.marked.len()],
+				self.inproc.side[0..<self.inproc.side.len()],
+				self.inproc.occurs.items[from..<to],
+				self.inproc.gate[lo..<hi],
+				SvElimLimits { most: limit, size: self.inproc.size_limit },
+				c,
+				p as u32 + 1,
+				self.inproc.made,
+				self.inproc.made_of,
+			)
+			for l in self.arena[at..<end] {
+				self.inproc.marked[l as i64] = false
 			}
-			let mut j = 0
-			while few && j < self.inproc.occurs.len(p + 1) {
-				let d = self.inproc.occurs.at(p + 1, j) as i64
-				j += 1
-				if !defines && !self.inproc.gate[split + j - 1] {
-					continue
-				}
-				self.inproc.ticks += 1
-				if self.inproc_clashes(d, p as u32 + 1) {
-					continue
-				}
-				let from = self.inproc.made.len()
-				for l in self.inproc.side {
-					self.inproc.made.push(l)
-				}
-				for l in self.arena[d + 3..<d + 3 + self.arena[d] as i64] {
-					if l as i64 != p + 1 && self.lit_value(l) == 0
-						&& !self.inproc.marked[l as i64] {
-						self.inproc.made.push(l)
-					}
-				}
-				let to = self.inproc.made.len()
-				self.inproc.made_of.push((c as u32, d as u32, to))
-				if to - from > self.inproc.size_limit || self.inproc.made_of.len() > limit {
-					few = false
-				}
-			}
-			self.inproc_mark(c, false)
-		}
-		return few
-	}
-
-	/// Marks the literals of clause `c`, or takes the marks away.
-	fn inproc_mark(ref mut self, c: i64, on: bool) {
-		for k in 0..<(self.arena[c] as i64) {
-			self.inproc.marked[self.arena[c + 3 + k] as i64] = on
-		}
-	}
-
-	/// Whether clause `d` holds the negation of a marked literal, beside
-	/// `n`, the one resolved on.
-	fn inproc_clashes(ref self, d: i64, n: u32) -> bool {
-		for l in self.arena[d + 3..<d + 3 + self.arena[d] as i64] {
-			if l != n && self.inproc.marked[(l ^ 1) as i64] {
-				return true
+			self.inproc.ticks += pairs.ticks
+			if !pairs.few {
+				return false
 			}
 		}
-		return false
+		return true
 	}
 
 	/// Logs the collected resolvents and puts them among the clauses.
@@ -533,7 +657,7 @@ impl SvSat {
 			}
 			hints.push(self.clause_id(c as i64))
 			hints.push(self.clause_id(d as i64))
-			let id = self.book.log.learn(kept.clone(), hints)
+			let id = self.book.log.learn(kept, hints)
 			self.stats.learned += 1
 			self.inproc.resolvents += 1
 			if kept.len() == 0 {

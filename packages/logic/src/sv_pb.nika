@@ -901,7 +901,7 @@ impl SvSat {
 		let mut entry = self.clause_id(c)
 		if hints.len() > 0 {
 			hints.push(entry)
-			entry = self.book.log.learn(kept.clone(), hints)
+			entry = self.book.log.learn(kept, hints)
 		}
 		lits = kept
 		let mut guards: Vec[SvSrc] = []

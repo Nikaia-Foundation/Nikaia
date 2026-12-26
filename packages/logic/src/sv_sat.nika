@@ -27,6 +27,10 @@
 //   to the clause; as in kissat and Tactix (`docs/solver-research.md`, 7.11).
 // * **Variables**: level, place on the trail and reason stand together in one
 //   `SvVar` of 16 bytes; the values are bytes, two per variable.
+// * **Analysis** lends the arena and the variables to free functions
+//   (`sv_resolve`, `sv_redundant`) and copies no clause. The walk that shows
+//   a literal redundant stops at one assigned before every literal the
+//   conflict met on its level, as CaDiCaL and kissat do.
 // * **Search**: unit propagation, first-UIP conflict analysis, backjumping
 //   to the second highest level of the learned clause, VSIDS activity in a
 //   heap; a focused mode (restarts on glue, saved phases) and a stable mode
@@ -118,6 +122,14 @@ struct SvMoved {
 struct SvScan {
 	kept: i64,
 	conflict: i64,
+}
+
+/// A variable a minimization walk goes back to (`sv_redundant`): the words of
+/// the arena, its reason's literals, still to look at.
+struct SvTrace {
+	v: u32,
+	at: u32,
+	end: u32,
 }
 
 /// What one conflict's analysis learned: the clause (its asserting literal
@@ -228,10 +240,14 @@ pub struct SvSat {
 	/// Per variable: a minimization walk found its literal not implied by
 	/// the clause being learned (#4436); cleared after each analysis.
 	poison: Vec[bool],
-	/// The path of a minimization walk, and per variable on it the next
-	/// literal of its reason to look at: kept for their room.
-	path: Vec[i64],
-	next: Vec[i64],
+	/// Per level: the lowest trail place of a literal of the clause being
+	/// learned, `sv_sat_no_place()` where it has none there; cleared after
+	/// each analysis.
+	low: Vec[u32],
+	/// The variables an analysis met, in the order it bumps them, and the
+	/// path of a minimization walk: kept for their room.
+	met: Vec[u32],
+	path: Vec[SvTrace],
 	/// Per variable: on the level shrinking works on and met there
 	/// (#4487); cleared after each level.
 	block: Vec[bool],
@@ -252,6 +268,11 @@ pub struct SvSat {
 /// literal (kissat's `minimizedepth`).
 fn sv_sat_minimize_depth() -> i64 {
 	return 1000
+}
+
+/// No place on the trail: `SvSat.low` of a level the clause has no literal of.
+fn sv_sat_no_place() -> u32 {
+	return 4294967295
 }
 
 /// The variable of literal `l`.
@@ -368,8 +389,9 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		best_len: 0,
 		seen: [],
 		poison: [],
+		low: [sv_sat_no_place()],
+		met: [],
 		path: [],
-		next: [],
 		block: [],
 		next_reduce: 2000,
 		gauss: sv_gauss(),
@@ -394,6 +416,7 @@ fn sv_sat_book(vars: u32, book: SvBook) -> SvSat {
 		s.best.push(false)
 		s.seen.push(false)
 		s.poison.push(false)
+		s.low.push(sv_sat_no_place())
 		s.block.push(false)
 		s.heap_insert(v)
 		v += 1
@@ -533,6 +556,126 @@ fn sv_scan(
 	return SvScan { kept: j, conflict: conflict }
 }
 
+/// Resolves on a clause of `lits`, whose literal `p` is the one resolved
+/// away: each variable not met before joins `met`, its literal `out` where it
+/// is below level `current`; one of level zero joins `zero` alone. How many
+/// joined at the current level.
+fn sv_resolve(
+	lits: ref Array[u32],
+	p: u32,
+	current: u32,
+	vars: ref Array[SvVar],
+	mut seen: Array[bool],
+	mut out: Vec[u32],
+	mut zero: Vec[i64],
+	mut met: Vec[u32],
+) -> i64 {
+	let mut path = 0
+	for q in lits {
+		let v = sv_sat_var(q)
+		if seen[v] || q == p {
+			continue
+		}
+		seen[v] = true
+		let level = vars[v].level
+		if level == 0 {
+			zero.push(v)
+			continue
+		}
+		met.push(q >> 1)
+		if level == current {
+			path += 1
+		} else {
+			out.push(q)
+		}
+	}
+	return path
+}
+
+/// Whether the clause's literal of variable `v`, implied by a clause, is
+/// implied by the clause's other literals (marked `seen`) and level
+/// zero alone: a depth-first walk of its reasons that meets only marked
+/// variables, level-zero ones (into `zero`, marked) and variables
+/// implied by a clause, at most `sv_sat_minimize_depth()` reasons deep. A
+/// variable that comes before the clause's first literal of its level
+/// (`low`) is not implied by the clause: its reasons lead back to that
+/// level's decision past every literal of the clause, so the walk ends there
+/// (the early abort of CaDiCaL and kissat). Each variable whose reasons the
+/// walk found all implied joins `removed`, marked `seen`; where it fails, the
+/// variables on its path are marked `poison` (into `poisoned`), and a later
+/// walk that meets one fails at once.
+fn sv_redundant(
+	v: i64,
+	arena: ref Array[u32],
+	vars: ref Array[SvVar],
+	low: ref Array[u32],
+	mut seen: Array[bool],
+	mut poison: Array[bool],
+	mut path: Vec[SvTrace],
+	mut zero: Vec[i64],
+	mut removed: Vec[i64],
+	mut poisoned: Vec[i64],
+) -> bool {
+	path.truncate(0)
+	let mut u = v
+	let first = vars[v].reason
+	let mut at = first + 3
+	let mut end = at + (arena[first] as i64)
+	while true {
+		while at < end {
+			let w = sv_sat_var(arena[at])
+			at += 1
+			if seen[w] || w == u {
+				continue
+			}
+			let how = vars[w]
+			if how.level == 0 {
+				seen[w] = true
+				zero.push(w)
+				continue
+			}
+			if how.reason < 0
+				|| how.place < low[how.level as i64]
+				|| poison[w]
+				|| path.len() + 1 >= sv_sat_minimize_depth() {
+				poison[u] = true
+				poisoned.push(u)
+				for a in path {
+					poison[a.v as i64] = true
+					poisoned.push(a.v as i64)
+				}
+				return false
+			}
+			path.push(
+				SvTrace {
+					v: u.truncating_u32(),
+					at: at.truncating_u32(),
+					end: end.truncating_u32(),
+				},
+			)
+			u = w
+			at = how.reason + 3
+			end = at + (arena[how.reason] as i64)
+		}
+		let back = path.pop() ?? break
+		seen[u] = true
+		removed.push(u)
+		u = back.v as i64
+		at = back.at as i64
+		end = back.end as i64
+	}
+	return true
+}
+
+/// Takes the variables of `trail` back: no value, their phases saved.
+fn sv_unassign(trail: ref Array[u32], mut value: Array[u8], mut phase: Array[bool]) {
+	for l in trail {
+		value[l as i64] = 1
+		value[(l ^ 1) as i64] = 1
+		phase[sv_sat_var(l)] = (l & 1) == 0
+	}
+}
+
 impl SvSat {
 	/// `1` where literal `l` is true, `-1` where false, `0` where open.
 	fn lit_value(ref self, l: u32) -> i64 {
@@ -620,7 +763,7 @@ impl SvSat {
 		let mut entry = id
 		if changed {
 			hints.push(id)
-			entry = self.book.log.learn(kept.clone(), hints)
+			entry = self.book.log.learn(kept, hints)
 			self.stats.learned += 1
 		}
 		if kept.len() == 0 {
@@ -833,37 +976,25 @@ impl SvSat {
 		let current = self.decision_level()
 		let mut lits: Vec[u32] = [0]
 		let mut zero: Vec[i64] = []
-		let mut chain: Vec[u32] = [self.clause_id(conflict)]
+		let mut chain: Vec[u32] = []
 		let mut path = 0
-		let mut p: u32 = 0
-		let mut resolving = false
+		let mut p: u32 = sv_sat_no_place()
 		let mut c = conflict
 		let mut index = self.trail.len() - 1
+		self.met.truncate(0)
 		while true {
+			chain.push(self.clause_id(c))
 			let size = self.arena[c] as i64
-			let mut k = 0
-			while k < size {
-				let q = self.arena[c + 3 + k]
-				k += 1
-				if resolving && q == p {
-					continue
-				}
-				let v = sv_sat_var(q)
-				if self.seen[v] {
-					continue
-				}
-				self.seen[v] = true
-				if self.vars[v].level as i64 == 0 {
-					zero.push(v)
-					continue
-				}
-				self.bump_var(v)
-				if self.vars[v].level as i64 == current {
-					path += 1
-				} else {
-					lits.push(q)
-				}
-			}
+			path += sv_resolve(
+				self.arena[c + 3..<c + 3 + size],
+				p,
+				current.truncating_u32(),
+				self.vars[0..<self.vars.len()],
+				self.seen[0..<self.seen.len()],
+				lits,
+				zero,
+				self.met,
+			)
 			while !self.seen[sv_sat_var(self.trail[index])] {
 				index -= 1
 			}
@@ -884,10 +1015,11 @@ impl SvSat {
 				// Implied by an XOR row: its clause is written now.
 				c = self.xor_reason(v)
 			}
-			chain.push(self.clause_id(c))
-			resolving = true
 		}
 		lits[0] = p ^ 1
+		for i in 0..<self.met.len() {
+			self.bump_var(self.met[i] as i64)
+		}
 		// Minimization (MiniSat's recursive form, #4075 r4, #4436): a literal
 		// whose reason clause has only literals of the clause, of level zero
 		// or themselves so implied leaves the clause; each such variable's
@@ -895,33 +1027,42 @@ impl SvSat {
 		// makes its literal false there as the trail did. A variable a walk
 		// found implied stays marked `seen` (removable), one it found not
 		// implied is marked `poison`: later walks stop at either at once.
-		let mut levels_seen: i64 = 0
+		let mut levels: Vec[u32] = []
 		let mut i = 1
 		while i < lits.len() {
-			levels_seen = levels_seen | (1 << (self.vars[sv_sat_var(lits[i])].level as i64 % 63))
+			let how = self.vars[sv_sat_var(lits[i])]
+			let low = self.low[how.level as i64]
+			if low == sv_sat_no_place() {
+				levels.push(how.level)
+			}
+			if how.place < low {
+				self.low[how.level as i64] = how.place
+			}
 			i += 1
 		}
 		let mut removed: Vec[i64] = []
 		let mut poisoned: Vec[i64] = []
-		let mut kept: Vec[u32] = [lits[0]]
-		i = 1
-		while i < lits.len() {
-			let q = lits[i]
-			i += 1
-			if !self.minimize
-				|| self.vars[sv_sat_var(q)].reason < 0
-				|| !self.redundant(sv_sat_var(q), levels_seen, zero, removed, poisoned) {
-				kept.push(q)
-			} else {
-				removed.push(sv_sat_var(q))
-			}
-		}
-		self.stats.minimized += lits.len() - kept.len()
-		if kept.len() < lits.len() {
-			lits = kept
-		}
 		if self.minimize {
-			lits = self.shrink(lits, levels_seen, zero, removed, poisoned)
+			let all = lits.len()
+			let mut kept = 1
+			i = 1
+			while i < all {
+				let q = lits[i]
+				i += 1
+				let v = sv_sat_var(q)
+				let how = self.vars[v]
+				if how.reason < 0
+					|| how.place == self.low[how.level as i64]
+					|| !self.redundant(v, zero, removed, poisoned) {
+					lits[kept] = q
+					kept += 1
+				} else {
+					removed.push(v)
+				}
+			}
+			lits.truncate(kept)
+			self.stats.minimized += all - kept
+			lits = self.shrink(lits, zero, removed, poisoned)
 		}
 		for v in poisoned {
 			self.poison[v] = false
@@ -950,14 +1091,15 @@ impl SvSat {
 		}
 		// The backjump level and the glue; a literal of that level second.
 		let mut back: i64 = 0
-		let mut levels: Vec[i64] = [current]
+		let mut glue = 1
 		i = 1
 		while i < lits.len() {
 			let v = sv_sat_var(lits[i])
 			self.seen[v] = false
 			let lv = self.vars[v].level as i64
-			if !levels.contains(lv) {
-				levels.push(lv)
+			if self.low[lv] != sv_sat_no_place() {
+				self.low[lv] = sv_sat_no_place()
+				glue += 1
 			}
 			if lv > back {
 				back = lv
@@ -967,81 +1109,32 @@ impl SvSat {
 			}
 			i += 1
 		}
-		return SvLearned { lits: lits, hints: hints, level: back, glue: levels.len() }
+		for lv in levels {
+			self.low[lv as i64] = sv_sat_no_place()
+		}
+		return SvLearned { lits: lits, hints: hints, level: back, glue: glue }
 	}
 
-	/// Whether the clause's literal of variable `v`, implied by a clause, is
-	/// implied by the clause's other literals (marked `seen`) and level
-	/// zero alone: a depth-first walk of its reasons that meets only marked
-	/// variables, level-zero ones (into `zero`, marked) and variables
-	/// implied by a clause at a level the clause has (`levels`, one bit per
-	/// level modulo 63) below the current one, at most
-	/// `sv_sat_minimize_depth()` reasons deep. Each variable whose reasons
-	/// the walk found all implied joins `removed`, marked `seen`; where it
-	/// fails, the variables on its path are marked `poison` (into
-	/// `poisoned`), and a later walk that meets one fails at once.
+	/// `sv_redundant` of variable `v`.
 	fn redundant(
 		ref mut self,
 		v: i64,
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
 	) -> bool {
-		let current = self.decision_level()
-		// The path: each variable and the next literal of its reason to look at.
-		self.path.truncate(0)
-		self.next.truncate(0)
-		self.path.push(v)
-		self.next.push(0)
-		while self.path.len() > 0 {
-			let top = self.path.len() - 1
-			let u = self.path[top]
-			let c = self.vars[u].reason
-			let size = self.arena[c] as i64
-			let mut k = self.next[top]
-			let mut deeper = -1
-			while k < size {
-				let w = sv_sat_var(self.arena[c + 3 + k])
-				k += 1
-				if w == u || self.seen[w] {
-					continue
-				}
-				if self.vars[w].level as i64 == 0 {
-					self.seen[w] = true
-					zero.push(w)
-					continue
-				}
-				if self.poison[w]
-					|| self.vars[w].reason < 0
-					|| self.vars[w].level as i64 >= current
-					|| (levels & (1 << (self.vars[w].level as i64 % 63))) == 0
-					|| self.path.len() >= sv_sat_minimize_depth() {
-					for a in self.path {
-						if !self.poison[a] {
-							self.poison[a] = true
-							poisoned.push(a)
-						}
-					}
-					return false
-				}
-				deeper = w
-				break
-			}
-			if deeper >= 0 {
-				self.next[top] = k
-				self.path.push(deeper)
-				self.next.push(0)
-			} else {
-				self.path.truncate(top)
-				self.next.truncate(top)
-				if u != v {
-					self.seen[u] = true
-					removed.push(u)
-				}
-			}
-		}
-		return true
+		return sv_redundant(
+			v,
+			self.arena[0..<self.arena.len()],
+			self.vars[0..<self.vars.len()],
+			self.low[0..<self.low.len()],
+			self.seen[0..<self.seen.len()],
+			self.poison[0..<self.poison.len()],
+			self.path,
+			zero,
+			removed,
+			poisoned,
+		)
 	}
 
 	/// Shrinking of the minimized clause `lits` (#4487, kissat 4.0.5's
@@ -1054,7 +1147,6 @@ impl SvSat {
 	fn shrink(
 		ref mut self,
 		lits: Vec[u32],
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
@@ -1076,6 +1168,11 @@ impl SvSat {
 			while begin > 0 && keys[begin - 1] / 4294967296 == level {
 				begin -= 1
 			}
+			if begin == end - 1 {
+				out.push((keys[begin] % 4294967296) as u32)
+				end = begin
+				continue
+			}
 			let mut block: Vec[u32] = []
 			let mut k = begin
 			while k < end {
@@ -1083,12 +1180,10 @@ impl SvSat {
 				k += 1
 			}
 			end = begin
-			if block.len() > 1 {
-				self.stats.shrinkable += block.len()
-				let before = block.len()
-				block = self.shrink_block(block, level, levels, zero, removed, poisoned)
-				self.stats.shrunk += before - block.len()
-			}
+			self.stats.shrinkable += block.len()
+			let before = block.len()
+			block = self.shrink_block(block, level, zero, removed, poisoned)
+			self.stats.shrunk += before - block.len()
 			for q in block {
 				out.push(q)
 			}
@@ -1104,7 +1199,6 @@ impl SvSat {
 		ref mut self,
 		c: i64,
 		level: i64,
-		levels: i64,
 		mut met: Vec[i64],
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
@@ -1119,19 +1213,20 @@ impl SvSat {
 			if self.block[w] {
 				continue
 			}
-			if self.vars[w].level as i64 == level {
+			let how = self.vars[w]
+			if how.level as i64 == level {
 				self.block[w] = true
 				met.push(w)
 				more += 1
 			} else if self.seen[w] {
 				continue
-			} else if self.vars[w].level as i64 == 0 {
+			} else if how.level == 0 {
 				self.seen[w] = true
 				zero.push(w)
-			} else if self.poison[w]
-				|| self.vars[w].reason < 0
-				|| (levels & (1 << (self.vars[w].level as i64 % 63))) == 0
-				|| !self.redundant(w, levels, zero, removed, poisoned) {
+			} else if how.reason < 0
+				|| how.place < self.low[how.level as i64]
+				|| self.poison[w]
+				|| !self.redundant(w, zero, removed, poisoned) {
 					return -1
 				} else {
 					self.seen[w] = true
@@ -1189,7 +1284,6 @@ impl SvSat {
 		ref mut self,
 		block: Vec[u32],
 		level: i64,
-		levels: i64,
 		mut zero: Vec[i64],
 		mut removed: Vec[i64],
 		mut poisoned: Vec[i64],
@@ -1216,7 +1310,7 @@ impl SvSat {
 				failed = true
 				break
 			}
-			let more = self.shrink_reason(c, level, levels, met, zero, removed, poisoned)
+			let more = self.shrink_reason(c, level, met, zero, removed, poisoned)
 			if more < 0 {
 				failed = true
 				break
@@ -1250,15 +1344,16 @@ impl SvSat {
 		let mut at = self.trail.len() - 1
 		while at >= start {
 			let l = self.trail[at]
-			let v = sv_sat_var(l)
-			self.value[v * 2] = 1
-			self.value[v * 2 + 1] = 1
-			self.phase[v] = l % 2 == 0
-			if self.place[v] < 0 {
-				self.heap_insert(v as u32)
+			if self.place[sv_sat_var(l)] < 0 {
+				self.heap_insert(l >> 1)
 			}
 			at -= 1
 		}
+		sv_unassign(
+			self.trail[start..<self.trail.len()],
+			self.value[0..<self.value.len()],
+			self.phase[0..<self.phase.len()],
+		)
 		if start < self.undone {
 			self.undone = start
 		}
@@ -1505,7 +1600,7 @@ impl SvSat {
 		let learned = self.analyze(conflict)
 		self.average_glue(learned.glue)
 		self.backjump(learned.level)
-		let id = self.book.log.learn(learned.lits.clone(), learned.hints)
+		let id = self.book.log.learn(learned.lits, learned.hints)
 		self.stats.learned += 1
 		if learned.lits.len() == 1 {
 			self.assign_unit(learned.lits[0], id)

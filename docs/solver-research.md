@@ -1602,6 +1602,29 @@ for them:
   order within the watch lists. The propagations to 30,000 conflicts are now
   8.77 M, 11.39 M and 5.51 M.
 
+**Analysis, the checker and elimination** came next, the largest gaps. The
+search is the same on all three files before and after, so the whole runs
+compare directly:
+
+| file | whole run before | whole run after | analysis per conflict before | after | kissat |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 13,714 M | 10,109 M | 272k | 172k | 182k |
+| hardware-verification | 16,858 M | 13,608 M | 189k | 127k | 86k |
+| termination-analysis | 6,824 M | 5,683 M | 114k | 78k | 46k |
+
+* **Analysis** copies no clause and no list of hints, and the walk that shows
+  a literal redundant stops at one assigned before every literal the conflict
+  met on its level, as CaDiCaL and kissat do.
+* **The checker** keeps a value per literal instead of per atom, and reads a
+  learned step where the log holds it.
+* **Elimination** reads the clauses of a variable in place instead of copying
+  them. The search for the XOR a variable is defined by numbers its atoms from
+  0: it made a table as long as the highest variable for each. On
+  hardware-verification 5,218 M became 4,014 M, on bitvector 1,781 M became
+  1,356 M.
+* **What is left**: per conflict, analysis still costs 1.5 and 1.7
+  times kissat's on hardware-verification and termination-analysis.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`

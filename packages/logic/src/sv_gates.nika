@@ -138,18 +138,34 @@ impl SvSat {
 		if long < 4 {
 			return false
 		}
+		// The search makes tables as long as the highest variable, so those
+		// here are numbered from 0, `v` first.
+		while self.inproc.number.len() < self.vars.len() {
+			self.inproc.number.push(0)
+		}
+		let mut named: Vec[u32] = [p >> 1]
 		let mut clauses = sv_clauses()
 		let mut from: Vec[i64] = []
 		for i in 0..<self.inproc.rest.len() {
 			let size = self.inproc.rest.size(i)
 			if size > 0 && size < 5 {
 				for k in 0..<size {
-					clauses.words.push(self.inproc.rest.lit(i, k))
+					let l = self.inproc.rest.lit(i, k)
+					let mut name = self.inproc.number[(l >> 1) as i64]
+					if name == 0 {
+						name = named.len() as u32
+						self.inproc.number[(l >> 1) as i64] = name
+						named.push(l >> 1)
+					}
+					clauses.words.push(name * 2 + (l & 1))
 				}
-				clauses.words.push(if i < split { p } else { p + 1 })
+				clauses.words.push(if i < split { 0 } else { 1 })
 				clauses.end()
 				from.push(i)
 			}
+		}
+		for v in named {
+			self.inproc.number[v as i64] = 0
 		}
 		self.inproc.ticks += clauses.len()
 		for x in sv_xor_gather(clauses, 5) {

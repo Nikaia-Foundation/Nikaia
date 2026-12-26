@@ -36,7 +36,8 @@ pub struct SvStream {
 	/// The words of deleted entries.
 	dead: i64,
 	/// The rules' scratch, as in `SvReplay`.
-	value: Vec[i64],
+	value: Vec[u8],
+	touched: Vec[u32],
 	odd_in: Vec[bool],
 	refuted: bool,
 	/// The first step refused, `-1` while all hold, and why.
@@ -65,6 +66,7 @@ fn sv_stream() -> SvStream {
 		words: [],
 		dead: 0,
 		value: [],
+		touched: [],
 		odd_in: [],
 		refuted: false,
 		failed: -1,
@@ -99,6 +101,7 @@ impl SvStream {
 		self.atoms = atoms
 		for _ in 0..<atoms {
 			self.value.push(0)
+			self.value.push(0)
 			self.odd_in.push(false)
 		}
 	}
@@ -112,6 +115,19 @@ impl SvStream {
 		}
 		let mut at = 0
 		while at < steps.len() && self.failed < 0 {
+			if steps.kinds[at] == 1 {
+				// Read where it stands, none of its lists copied.
+				let from = steps.starts[at] + 1
+				let mid = from + (steps.words[from - 1] as i64)
+				let end = mid + 1 + (steps.words[mid] as i64)
+				let why = self.learn(steps.words[from..<mid], steps.words[mid + 1..<end])
+				if why != "" {
+					self.failed = self.done + at
+					self.why = f"learn: {why}"
+				}
+				at += 1
+				continue
+			}
 			let step = steps.at(at)
 			let why = self.step(inputs, step)
 			if why != "" {
@@ -140,13 +156,10 @@ impl SvStream {
 				let one = sv_stream_query([], [inputs.xors[k as i64].clone()])
 				self.keep(sv_rule_xor_input(one, 0, self.atoms))
 			},
-			SvStep::Learn(lits, hints) => {
-				let named = self.named(hints)
-				let ids = sv_stream_ids(named)
-				self.keep(sv_rule_learn(named, self.value, self.atoms, lits, ids))
-			},
+			SvStep::Learn(lits, hints) => self.learn(lits, hints),
 			SvStep::Delete(id) => {
-				let ruled = sv_rule_delete(self.named([id]), 0)
+				let held = if self.holds(id) { SvEntry::Clause([]) } else { SvEntry::Gone }
+				let ruled = sv_rule_delete([held], 0)
 				if ruled.why != "" {
 					return f"entry {id}: {ruled.why}"
 				}
@@ -174,6 +187,53 @@ impl SvStream {
 		}
 	}
 
+	/// `sv_rule_learn` with the hints' clauses read where they lie in `words`:
+	/// each is judged by the same `sv_unit`, and the clause is kept.
+	fn learn(ref mut self, lits: ref Array[u32], hints: ref Array[u32]) -> String {
+		let known = sv_lits_known(self.atoms, lits)
+		if known != "" {
+			return known
+		}
+		self.touched.truncate(0)
+		for l in lits {
+			sv_assign(self.value, l ^ 1)
+			self.touched.push(l)
+		}
+		let mut why = "the hints end without a conflict"
+		let mut n: u32 = 0
+		for h in hints {
+			if !self.holds(h) || (self.words[self.place[h as i64] as i64 - 1] & 2) != 0 {
+				why = f"hint {n} is no clause"
+				break
+			}
+			let from = self.place[h as i64] as i64 - 1
+			let head = self.words[from]
+			let clause = self.words[from + 2..<from + 2 + (head >> 2) as i64]
+			let open = sv_unit(self.value, clause)
+			if open < 0 {
+				why = sv_unit_why(n, open)
+				break
+			}
+			sv_assign(self.value, open as u32)
+			self.touched.push(open as u32)
+			n += 1
+		}
+		sv_unassigned(self.value, self.touched)
+		if why != "" {
+			return why
+		}
+		if lits.len() == 0 {
+			self.refuted = true
+		}
+		self.put(lits, 0)
+		return ""
+	}
+
+	/// Whether entry `id` exists and is not deleted.
+	fn holds(ref self, id: u32) -> bool {
+		return (id as i64) < self.place.len() && self.place[id as i64] != 0
+	}
+
 	/// The entries `ids`, in their order; one that is deleted or does not
 	/// exist is `Gone`, which every rule refuses.
 	fn named(ref self, ids: ref Vec[u32]) -> Vec[SvEntry] {
@@ -181,7 +241,7 @@ impl SvStream {
 		out.reserve(ids.len())
 		for id in ids {
 			let at = id as i64
-			if at >= self.place.len() || self.place[at] == 0 {
+			if !self.holds(id) {
 				out.push(SvEntry::Gone)
 				continue
 			}
@@ -219,7 +279,7 @@ impl SvStream {
 	}
 
 	/// Appends an entry of `items`, `kind` the low bits of its header.
-	fn put(ref mut self, items: ref Vec[u32], kind: u32) {
+	fn put(ref mut self, items: ref Array[u32], kind: u32) {
 		let id = self.place.len() as u32
 		self.place.push(self.words.len() as u32 + 1)
 		self.words.push(((items.len() as u32) << 2) | kind)
