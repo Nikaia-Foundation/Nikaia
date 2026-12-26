@@ -1,0 +1,10 @@
+1. **Most time:** the third `lower-std`/build cycle. My first predicate also skipped the wrap for a tail `if`, and that broke `if`/`else` tails (rustc mismatched types). I found it with a neighbour probe only after a build. Probing `if` on the old binary first would have shown that its branch `return`s are written as bare values, and saved a cycle.
+2. **Looked up:** which tail forms hand `EmitTail::Return` on to their children. Only `if` does (`emit_stmt.nika`, around line 3927); `match` arms and blocks do not. I also had to learn that the parser turns a statement-level `return` into `Stmt::Return` (`parser/mod.rs:3214`), and that an empty `.stderr` is what pins "no warning".
+3. **Checks:** issue probe on `$NIKAIA_OLD`, the new test before and after, neighbour probes (block, `if`, mixed arms, `??` fallback), three cycles with a fixpoint, clippy, `cargo fmt`, pre-push with expectations (903 tests). Wasted: the fmt check of the whole `emit_function_body.nika`, whose one diff was HEAD's own line, not mine. The second cycle was wasted by my `if` mistake.
+4. **Change that would save most:** in builder.md's probe-matrix rule, say that an emitter change to tail wrapping is probed for every tail form (`match`, `if`/`else`, block, `??`) on the old binary before the first build.
+5. **The issue:**
+   - `knowledge: Lowering and lower-std | a tail if passes EmitTail::Return into its branches, so their returns are bare values inside Ok(..), while match arms and blocks write return Ok(..) themselves.`
+   - Otherwise complete: probe, cause file and condition (traced, and it held) and the shapes were all given.
+6. Fact: Lowering and lower-std | `never_a_value` (emit_ops.nika) is the shared "leaves on every path" predicate used by the tail wrappers. Its fallback is now `jumps`, not `jumps_at_the_end`, because `a ?? return` comes to a value.
+   Fact: Lowering and lower-std | A change to how the emitter wraps tails rewrites the compiler's own lowered files (8 emit_*.rs at 268532ae). Plan the fixpoint cycle and commit those files with the change.
+7. Fact: none
