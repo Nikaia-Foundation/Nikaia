@@ -1,0 +1,5 @@
+// A name bound to a text literal, handed to a `fn(mut String)` field of a
+// struct another file of the package declares, is text of its own (#4963).
+fn main() throws {
+	println(compiler_tests::function_field_beside())
+}

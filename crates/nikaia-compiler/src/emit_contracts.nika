@@ -470,6 +470,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		lent_fields: state.facts.lent_fields,
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
+		handed_as: state.facts.handed_as,
 	}
 	// The walk reads the state, so it is done before the state moves.
 	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })

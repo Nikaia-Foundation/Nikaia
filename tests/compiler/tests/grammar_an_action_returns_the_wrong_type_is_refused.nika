@@ -1,0 +1,30 @@
+// A `return` in a grammar's action is checked against the rule's type, by the
+// compiler and not by rustc (Part II 10.1, #1040).
+grammar G {
+	rule WS = "" -> { }
+	entry rule tag -> String = h:until("x") "x" -> {
+		if h == "a" {
+			return 5
+		}
+		"other"
+	}
+	entry rule number -> i64 = "n" -> {
+		if true { return "a" }
+		3
+	}
+	entry rule bare -> i64 = "z" -> {
+		if true { return }
+		3
+	}
+	entry rule nothing = "z" -> {
+		return 4
+	}
+}
+
+fn nothing() {
+	return null
+}
+
+fn main() {
+	return 4
+}

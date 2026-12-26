@@ -1,0 +1,10 @@
+run option: exit 0
+hi
+run --deny-warnings option: exit 0
+hi
+run ends: exit 0
+hi
+warning[NK1144]: `let _ = …` ignores this `Writer`, so it ends on this line.
+run --deny-warnings ends: exit 1
+error[NK1144]: `let _ = …` ignores this `Writer`, so it ends on this line.
+= note: `--deny-warnings` makes this warning an error.

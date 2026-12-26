@@ -1,0 +1,30 @@
+// A `String?` parameter is handed text of its own by one caller and a view by
+// another; read past a jump, it is a view and looks a key up as it is.
+use std::collections
+
+fn known(name: String?, m: ref collections::BTreeMap[String, i64]) -> i64 {
+	let n = name ?? return -1
+	return m[n] ?? 0
+}
+
+fn of_view(m: ref collections::BTreeMap[String, i64], word: String) -> i64 {
+	let cut = word.strip_prefix("x")
+	return known(cut, m)
+}
+
+fn made(k: i64) -> String? {
+	return if k > 0 { f"a{k}" } else { null }
+}
+
+fn of_own(m: ref collections::BTreeMap[String, i64], k: i64) -> i64 {
+	let own = made(k)
+	let n = known(own, m)
+	return n + known(own, m) + known("a1", m)
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	m["ab"] = 2
+	m["a1"] = 1
+	println(f"{of_view(m, "xab")} {of_own(m, 1)} {known(made(1), m)}")
+}

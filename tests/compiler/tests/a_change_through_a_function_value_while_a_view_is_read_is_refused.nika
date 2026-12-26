@@ -1,0 +1,110 @@
+// Known defect: A value changed through a function value while a view of it is still read (#5153)
+//
+// A function value that takes an argument `mut` or `keep` changes or takes it
+// as a named function does, so a view of it used afterwards, a loop over it
+// and an argument beside it that reads it are NK2305 (ADR-views-v5 D9, D11).
+
+struct Step {
+	run: fn(mut String) sync,
+	take: fn(keep String) sync,
+}
+
+struct Lists {
+	add: fn(mut Vec[i64]) sync,
+	put: fn(mut Vec[i64], i64) sync,
+	join: fn(mut Vec[String], String) sync,
+	lead: fn(String, mut Vec[String]) sync,
+	size: fn(mut Vec[i64]) -> i64 sync,
+}
+
+struct Pair {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+fn through_a_field(s: Step) throws {
+	let mut v = f"ab{1}"
+	let w = v.trim()
+	s.run(v)
+	println(w)
+}
+
+fn kept_by_a_field(s: Step) throws {
+	let v = f"ab{1}"
+	let w = v.trim()
+	s.take(v)
+	println(w)
+}
+
+fn through_a_parameter(run: fn(mut String)) throws {
+	let mut v = f"ab{1}"
+	let w = v.trim()
+	run(v)
+	println(w)
+}
+
+fn through_a_name(s: Lists) throws {
+	let add = s.add
+	let mut xs = [1, 2]
+	let ys = xs[0..<1]
+	add(xs)
+	println(ys.len())
+}
+
+fn in_its_loop(s: Lists) throws {
+	let mut xs = [1, 2]
+	for x in xs {
+		s.add(xs)
+		println(x)
+	}
+}
+
+fn read_by_a_later_argument(s: Lists) throws {
+	let mut xs = [1, 2]
+	s.put(xs, xs[0])
+	println(xs[2])
+}
+
+fn read_by_an_earlier_argument(s: Lists) throws {
+	let mut ts = [f"a{1}"]
+	s.lead(ts[0], ts)
+	println(ts.len())
+}
+
+fn a_view_beside_it(s: Lists) throws {
+	let mut ts = [f"a{1}"]
+	let first = ts[0]
+	s.join(ts, first)
+	println(ts.len())
+}
+
+fn a_part(s: Lists) throws {
+	let mut p = Pair { a: [1], b: [2] }
+	let other = p.b[0..<1]
+	s.add(p.a)
+	println(other.len())
+	let same = p.a[0..<1]
+	s.add(p.a)
+	println(same.len())
+}
+
+fn in_a_text(s: Lists) throws {
+	let mut xs = [1, 2]
+	let ys = xs[0..<1]
+	println(f"{s.size(xs)}")
+	println(ys.len())
+}
+
+fn where_it_is_there(s: Lists?) throws {
+	let mut xs = [1, 2]
+	let ys = xs[0..<1]
+	s?.add(xs)
+	println(ys.len())
+}
+
+fn main() throws {
+	let s = Step { run: fn(mut t) { t.push_str("x") }, take: fn(t) { println(t) catch {} } }
+	through_a_field(s)
+	kept_by_a_field(s)
+	through_a_parameter(fn(mut t) { t.push_str("x") })
+}

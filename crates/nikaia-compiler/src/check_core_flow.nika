@@ -370,8 +370,8 @@ fn check_core_flow_part_meets(
 					check_core_flow_number_open(state, world, typed, part.tail, span)
 				}
 			} else {
-			meets = false
-		}
+				meets = false
+			}
 	}
 	if meets {
 		return typed
@@ -574,11 +574,48 @@ fn check_core_flow_else[H: CheckHost](
 	if !other_leaves {
 		check_core_flow_arm_type(state, otherwise, other)
 	}
+	let met = check_core_flow_branches_meet(
+		state,
+		world,
+		expr,
+		then_branch,
+		then,
+		then_leaves,
+		otherwise,
+		other,
+		other_leaves,
+		span,
+	)
+	if state.facts.walk.on {
+		let never = Ty::Never
+		let types = [
+			if then_leaves { never.shown() } else { then.shown() },
+			if other_leaves { never.shown() } else { other.shown() },
+		]
+		check_steps_joined(state, types, met)
+	}
+	return met
+}
+
+/// **What the two branches of an `if` come to**, `then` and `other` their
+/// types.
+fn check_core_flow_branches_meet(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	then_branch: ref Block,
+	then: ref Ty,
+	then_leaves: bool,
+	otherwise: ref Block,
+	other: ref Ty,
+	other_leaves: bool,
+	span: ref Span,
+) -> Ty sync {
 	if then == other || (other_leaves && !then_leaves) {
 		return then.clone()
 	}
 	if then_leaves && !other_leaves {
-		return other
+		return other.clone()
 	}
 	// **A choice with an arm of no value has none** (Part I 3.2): `if a { x }
 	// else if b { y }` ends in an `if` without `else`, which is `()`.
@@ -600,7 +637,7 @@ fn check_core_flow_else[H: CheckHost](
 	}
 	let arms: Vec[CheckArm] = [
 		CheckArm { tail: tail_value_of(then_branch), ty: then.clone() },
-		CheckArm { tail: tail_value_of(otherwise), ty: other },
+		CheckArm { tail: tail_value_of(otherwise), ty: other.clone() },
 	]
 	return check_core_flow_meet(state, world, expr, arms, span)
 }
@@ -2185,8 +2222,12 @@ fn check_core_flow_arm[H: CheckHost](
 		lent_parts,
 		owned_text,
 	)
+	let made = !check_core_stmt_a_read_place(value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
+		if made {
+			state.a_name_kept_to_its_end(world, id_of(arm.body) as i64, local)
+		}
 	}
 	// **A `T?` bound out of a view is a reference to the option** (#898),
 	// unless the arm copies it out.
@@ -2615,6 +2656,8 @@ fn check_core_flow_match[H: CheckHost](
 	let mut any = false
 	let mut agree = true
 	let mut answered: Vec[CheckArm] = []
+	// Each arm's type, for `check --walk`.
+	let mut arms_seen: Vec[String] = []
 	let choice = state.flow.next_choice
 	state.flow.next_choice += 1
 	state.flow.choice_arms.insert(choice, arms.len() as i64)
@@ -2656,6 +2699,9 @@ fn check_core_flow_match[H: CheckHost](
 			span,
 		)
 		taken += 1
+		if state.facts.walk.on {
+			arms_seen.push((got?.clone() ?? Ty::Never).shown())
+		}
 		if got != null {
 			let ty = got ?? Ty::Unknown
 			answered.push(CheckArm { tail: arm.body, ty: ty.clone() })
@@ -2685,15 +2731,19 @@ fn check_core_flow_match[H: CheckHost](
 	if over_error {
 		state.a_type_that_cannot_arrive(world, over, value, arms, span)
 	}
-	if any && agree {
-		return seen
+	let met = if any && agree {
+		seen
+	} else if !any && arms.len() > 0 {
+		// **Every arm jumps**: the `match` has no value, and its type is a
+		// jump's (Part I 7.1, ADR-276 D20).
+		Ty::Never
+	} else {
+		check_core_flow_meet(state, world, expr, answered, span)
 	}
-	// **Every arm jumps**: the `match` has no value, and its type is a
-	// jump's (Part I 7.1, ADR-276 D20).
-	if !any && arms.len() > 0 {
-		return Ty::Never
+	if state.facts.walk.on {
+		check_steps_joined(state, arms_seen, met)
 	}
-	return check_core_flow_meet(state, world, expr, answered, span)
+	return met
 }
 
 /// **A lent `T?` part an arm hands out beside a `null` arm** is the option
@@ -2913,7 +2963,11 @@ fn check_core_flow_handler_text(
 /// Whether a handler of type `value` hands back `null` beside a guarded
 /// `answers` that is known and not `T?` (#884): `null`, or a `T?` of the
 /// guarded type.
-fn check_core_flow_widened_by_null(value: ref Ty, answers: ref Ty) -> bool sync {
+fn check_core_flow_widened_by_null(
+	mut state: CheckState,
+	value: ref Ty,
+	answers: ref Ty,
+) -> bool sync {
 	let guarded = answers.unseen()
 	let given = value.unseen()
 	let already = match guarded {
@@ -2924,14 +2978,18 @@ fn check_core_flow_widened_by_null(value: ref Ty, answers: ref Ty) -> bool sync 
 		return false
 	}
 	return match given {
-		Ty::Nullable(inner) => inner.is_unknown() || inner.fits(guarded),
+		Ty::Nullable(inner) => inner.is_unknown() || check_steps_fits(state, inner, guarded),
 		else => false,
 	}
 }
 
 /// Whether a handler of plain type `value` stands beside a guarded `T?`
 /// it fits as `T` (#3726): the handler's ends are made `Some`.
-fn check_core_flow_plain_beside_nullable(value: ref Ty, answers: ref Ty) -> bool sync {
+fn check_core_flow_plain_beside_nullable(
+	mut state: CheckState,
+	value: ref Ty,
+	answers: ref Ty,
+) -> bool sync {
 	let guarded = answers.unseen()
 	let given = value.unseen()
 	let inner = match guarded {
@@ -2943,7 +3001,7 @@ fn check_core_flow_plain_beside_nullable(value: ref Ty, answers: ref Ty) -> bool
 	}
 	return match given {
 		Ty::Nullable(_) => false,
-		else => given.fits(inner),
+		else => check_steps_fits(state, given, inner),
 	}
 }
 
@@ -3303,7 +3361,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 							if !state.block_leaves(world, handler)
 								&& !args[0].is_unknown()
 								&& value.text() != "()"
-								&& !value.fits(args[0]) {
+								&& !check_steps_fits(state, value, args[0]) {
 								state.expect_type(
 									world,
 									value.owned(),
@@ -3357,7 +3415,8 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// **A `null` from the block widens the guarded `T` to `T?`** (Part I
 	// 7.1, #884), as a `null` arm of an `if` does: the guarded value is
 	// `Some`. A `T` that is already `T?` stays `T?` and fits below.
-	if !state.block_leaves(world, handler) && check_core_flow_widened_by_null(value, answers) {
+	if !state.block_leaves(world, handler)
+		&& check_core_flow_widened_by_null(state, value, answers) {
 		state.facts.nullable_catches.insert(node_key(guarded_expr))
 		return Ty::Nullable(answers.clone())
 	}
@@ -3365,7 +3424,7 @@ fn check_core_flow_try_catch[H: CheckHost](
 	// 7.1, #3726): the handler's value is the `catch`'s, so each end of it
 	// that is not `null` is wrapped, as a plain arm beside a `null` is.
 	if !state.block_leaves(world, handler)
-		&& check_core_flow_plain_beside_nullable(value, answers) {
+		&& check_core_flow_plain_beside_nullable(state, value, answers) {
 		match tail_value_of(handler) {
 			tail => {
 				state.some_at_the_tails(tail)
@@ -3389,7 +3448,9 @@ fn check_core_flow_try_catch[H: CheckHost](
 	}
 	// An integer written out is asked whether it fits, as any value is
 	// (Part I 2.2, #3726): `-1` beside a `String` is refused below.
-	if state.block_leaves(world, handler) || value.is_unknown() || value.fits(answers) {
+	if state.block_leaves(world, handler)
+		|| value.is_unknown()
+		|| check_steps_fits(state, value, answers) {
 		// **A type not yet known beside text of its own** (ADR-text-representation-v2 D4): the
 		// body of a lambda ending in a text literal is a view, the
 		// handler's text is owned, so the guarded value is made owned.

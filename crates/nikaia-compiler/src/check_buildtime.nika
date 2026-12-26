@@ -262,19 +262,22 @@ impl CheckState {
 		))
 	}
 
-	/// `NK1144`: a `let` whose only name is the ignore pattern
+	/// `NK1144`: `let _ = expr` over a value made there that has something to
+	/// end, which ends on that line
 	/// ([ADR-291](../../docs/specification/adr/adr-291.md) D7).
-	fn a_let_that_binds_nothing(ref mut self, span: ref Span) sync {
-		self.findings.push(check_refusal(
+	fn an_ignored_value_that_ends(ref mut self, ty: ref Ty, span: ref Span) sync {
+		let shown = ty.shown()
+		let mut warned: CheckFinding = check_refusal(
 			"NK1144",
 			span,
-			"`let _ = …` binds nothing, so there's no reason for the `let`.",
+			f"`let _ = …` ignores this `{shown}`, so it ends on this line.",
 			[
-				"A call made for its effect is written as the call on its own, `f()`.",
-				"`_` would also throw the value away on the spot, so its cleanup would run right here instead of at the end of the block.",
+				f"A `{shown}` does something when it ends, itself or through a value it holds: it has a `Drop` or a `Cleanup`. What follows runs without it.",
 			],
-			"Write the expression on its own, or give it a name.",
-		))
+			"Give it a name to keep it until the end of the block, or write the expression on its own to let it end here.",
+		)
+		warned.severity = CheckSeverity::Warning
+		self.findings.push(warned)
 	}
 
 	/// **`NK1172`: one field, named twice.**

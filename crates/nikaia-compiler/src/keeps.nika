@@ -1111,7 +1111,8 @@ fn keeps_held_of(
 	return found
 }
 
-// The parameters a list or a tuple literal is given whole (#3935).
+// The parameters a list or a tuple literal is given whole (#3935), or as the
+// references they are already (#4497), by each way an element comes out.
 fn held_items(
 	items: ref Vec[Expr],
 	interner: ref winnow_grammar::InternerContext,
@@ -1121,6 +1122,9 @@ fn held_items(
 	walk: ref KeepsWalk,
 	mut found: collections::BTreeSet[String],
 ) {
+	if !context.literals_lend {
+		return
+	}
 	for item in items {
 		for (each, hides) in keeps_ways_out(item, interner, context, own, library, walk.parts) {
 			let held = parameter_named(each, interner, context) ?? continue

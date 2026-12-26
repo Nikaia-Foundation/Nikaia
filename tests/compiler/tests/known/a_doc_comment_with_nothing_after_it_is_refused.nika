@@ -1,0 +1,2 @@
+// Known defect: a `///` with no item, field or variant after it is accepted until the switch to the Nikaia grammar (#557)
+/// doc

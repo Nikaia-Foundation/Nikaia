@@ -641,6 +641,7 @@ fn check_core_a_kept_lambda[H: CheckHost](
 				Expr::Closure { .. } => {
 					state.facts.kept_lambdas.insert(id_of(value) as i64, (!is_sync, can_throw))
 					state.a_kept_lambdas_result(id_of(value) as i64, result, !is_sync, can_throw)
+					state.a_kept_lambdas_lent(id_of(value) as i64, params)
 					state.a_lambda_hands_back_nothing(id_of(value) as i64, result)
 					state.a_lambdas_text_is_its_own(world, inner, value)
 					state.a_kept_lambdas_hulls(world, value)
@@ -927,6 +928,8 @@ fn check_core_holes[H: CheckHost](
 	// **Every hole text, with no spec and no bound name** (#2405): the
 	// literal compared with a text is checked in place.
 	let mut all_text = interpolated
+	// The types put in, for `check --walk`.
+	let mut parts_seen: Vec[String] = []
 	for spec in specs {
 		if spec != null {
 			all_text = false
@@ -968,6 +971,9 @@ fn check_core_holes[H: CheckHost](
 			state.a_collection_in_a_hole(world, hole, held, specs[index], span)
 		}
 		names.push(check_core_is_a_path(held))
+		if interpolated && state.facts.walk.on {
+			parts_seen.push(held.shown())
+		}
 		if !is_text_type(held.unseen()) {
 			all_text = false
 		}
@@ -975,6 +981,9 @@ fn check_core_holes[H: CheckHost](
 	}
 	if all_text {
 		state.facts.text_formats.insert(id_of(literal) as i64)
+	}
+	if interpolated && state.facts.walk.on {
+		check_steps_worked_out(state, CheckCalc::Text(parts_seen))
 	}
 	// An `f"…"` with a file's name in it is joined in the platform's encoding
 	// (ADR-319 D4).
@@ -1386,6 +1395,35 @@ fn check_core_lambda_held(ty: ref Ty) -> Ty {
 	}
 }
 
+/// **A value returned where no result is declared** (`NK1104`, #1040): a
+/// function or a grammar's rule without `-> T` hands back nothing, so a
+/// `return` with a value has nowhere to go. A value that is nothing, or one
+/// whose type is not known, passes.
+fn check_core_returned_for_nothing(mut state: CheckState, found: ref Ty, span: ref Span) sync {
+	if state.flow.async_depth > 0 || found.is_unknown() || found.is_never() {
+		return
+	}
+	let nothing = match found {
+		Ty::Tuple(parts) => parts.len() == 0,
+		else => false,
+	}
+	if nothing {
+		return
+	}
+	let who = if state.inside_an_action != null { "rule" } else { "function" }
+	// `null` and `[]` do not say what they hold, so no type is named.
+	let known = wholly_known(found)
+	let what = if known { f"`{found.shown()}`" } else { "a value" }
+	let written = if known { f"`-> {found.shown()}`" } else { "`-> T`" }
+	state.findings.push(check_refusal(
+		"NK1104",
+		span,
+		f"You're returning {what}, but the {who} declares no result.",
+		[],
+		f"Declare what it hands back, {written}, or write `return` alone.",
+	))
+}
+
 /// **A `return`**: what it hands back is checked against what the function
 /// declares, after the refusals of giving away what is only borrowed
 /// (ADR-083), and a view of the subject is lent rather than given (D1).
@@ -1530,7 +1568,13 @@ fn check_core_returns[H: CheckHost](
 	}
 	// **A position handed back is of the function's text** (#743).
 	check_pos_returned(state, world, value, span)
-	let expected: Ty = state.expected?.clone() ?? return
+	let expected: Ty = match state.expected {
+		wanted => wanted.clone(),
+		null => {
+			check_core_returned_for_nothing(state, found, span)
+			return
+		},
+	}
 	// **A function that never comes back has no `return`** (ADR-never-v1
 	// D3, `NK1392`): a `return` comes back, with a value or without one.
 	if expected.is_never() {
@@ -1621,6 +1665,11 @@ fn check_core_returns[H: CheckHost](
 	if refused {
 		return
 	}
+	let declares = if state.inside_an_action != null {
+		"the rule returns"
+	} else {
+		"the function is declared to return"
+	}
 	state.expect_kept_asked(
 		world,
 		found,
@@ -1629,9 +1678,7 @@ fn check_core_returns[H: CheckHost](
 		"the function returns it, and the caller keeps it after the call ends",
 		span,
 		"returns",
-		fn(was, wanted) {
-			f"You're returning `{was}`, but the function is declared to return `{wanted}`."
-		},
+		fn(was, wanted) { f"You're returning `{was}`, but {declares} `{wanted}`." },
 	)
 }
 
@@ -1878,7 +1925,9 @@ fn check_core_an_assert[H: CheckHost](
 			continue
 		}
 		let not_text = is_a_literal_other_than(option.value, "text")
-			|| (!given.is_unknown() && !given.fits(owned) && !given.fits(viewed))
+			|| (!given.is_unknown()
+				&& !check_steps_fits(state, given, owned)
+				&& !check_steps_fits(state, given, viewed))
 		if not_text {
 			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
 			if !given.is_unknown() {

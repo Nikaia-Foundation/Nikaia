@@ -458,13 +458,13 @@ impl CheckState {
                 }
             }
         }
+        let subject_binding = self.binding_id_around(&root);
         let mut view: String = String::from("");
         let mut around: i64 = -1;
         if a_view {
             view = self.a_view_described(&root);
             around = self.frame_of(&root);
         }
-        let subject_binding = self.binding_id_around(&root);
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;

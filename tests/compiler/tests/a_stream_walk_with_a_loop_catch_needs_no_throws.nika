@@ -1,0 +1,74 @@
+// Known defect: A `for ... catch` over a `@stream` walk does not build in a function without `throws` (#5147)
+// The call of a `@stream` entry only makes the walk; what fails is a step, and
+// the loop's `catch` handles it (ADR-loop-failure-v2 D8). So no function here
+// that walks one says `throws`: the entry called in the head, held in a `let`
+// first, mapped, and walked in a lambda.
+
+use std::winnow_grammar
+
+grammar Lines {
+	rule WS = "" -> { }
+
+	@stream
+	entry rule all -> i64 = L*
+
+	rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn until_broken(text: String) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	for n in Lines::all(text) {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}
+
+fn held(text: String) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	let sizes = Lines::all(text)
+	for n in sizes {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}
+
+fn mapped(text: String) -> Vec[i64] {
+	let mut found: Vec[i64] = []
+	for n in Lines::all(text).map(fn(n) { n * 10 }) {
+		found.push(n)
+	} catch {
+		found.push(-1)
+	}
+	return found
+}
+
+fn in_a_lambda(texts: Vec[String]) -> Vec[i64] {
+	return texts.iter().map(fn(text) {
+		let mut total = 0
+		for n in Lines::all(text) {
+			total += n
+		} catch {
+			total = -1
+		}
+		total
+	}).collect()
+}
+
+// A caller of one needs no `throws` for it either.
+fn of_a_caller(text: String) -> i64 {
+	return until_broken(text).len()
+}
+
+fn main() throws {
+	let found = until_broken("ab\nc")
+	println(f"{found:?}")
+	println(f"{until_broken("ab\nc\n"):?}")
+	println(f"{held("ab\nc"):?}")
+	println(f"{mapped("ab\nc"):?}")
+	println(f"{in_a_lambda(["ab\nc\n", "ab\nc"]):?}")
+	println(of_a_caller("ab\nc"))
+}

@@ -798,7 +798,11 @@ fn check_core_ops_binary[H: CheckHost](
 				at,
 			)
 			if lanes != null {
-				return lanes ?? Ty::Unknown
+				let found = lanes ?? Ty::Unknown
+				if state.facts.walk.on {
+					check_steps_operator(state, op, left, right, found)
+				}
+				return found
 			}
 		}
 	state.divisor_is_not_zero(world, op, rhs, span)
@@ -883,7 +887,10 @@ fn check_core_ops_binary[H: CheckHost](
 		outcome = check_core_ops_named((common ?? "").clone())
 	}
 	if stamped {
-		return Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+		outcome = Ty::Named { name: SEEN.clone(), args: [outcome.unseen()], view: false }
+	}
+	if state.facts.walk.on {
+		check_steps_operator(state, op, left, right, outcome)
 	}
 	return outcome
 }
@@ -2037,11 +2044,17 @@ fn check_core_ops_written_fits(
 	given: ref Ty,
 	span: ref Span,
 ) sync {
-	if !wholly_known(given) || !wholly_known(written) || given.fits(written) {
+	if !wholly_known(given) || !wholly_known(written) || check_steps_fits(state, given, written) {
+		return
+	}
+	// **One lent `mut` is written as a function's `mut` parameter is**
+	// (Part I 5.4 C): `fn(mut t: String)` fits `fn(mut String)`.
+	let place: Ty = lent_mut(given) ?? given.clone()
+	if place.fits(written) {
 		return
 	}
 	let was = written.text()
-	let wanted = given.text()
+	let wanted = place.text()
 	state.findings.push(check_refusal(
 		"NK1102",
 		span,

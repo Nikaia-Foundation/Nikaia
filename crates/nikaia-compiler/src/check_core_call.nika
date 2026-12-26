@@ -201,6 +201,7 @@ fn check_core_call_lent(
 			f"Pass {counted(params.len() as i64, "argument")}.",
 		))
 	}
+	let mut changed: Vec[(i64, String)] = []
 	let mut i = -1
 	for given in args {
 		i += 1
@@ -209,12 +210,19 @@ fn check_core_call_lent(
 		}
 		// **A `mut` parameter of a function type is lent `mut`** (#1134), as
 		// a named function's is.
-		let changed: Ty? = lent_mut(params[i])
-		if changed != null {
-			let want: Ty = changed ?? Ty::Unknown
+		let lent: Ty? = lent_mut(params[i])
+		if lent != null {
+			let want: Ty = lent ?? Ty::Unknown
 			state.lent_to_a_mut_parameter(world, given, found[i], want, false, name, span)
+			let taken = check_core_call_taken_mut(state, given)
+			state.facts.handed_as.insert(id_of(given) as i64, taken)
+			if vc_is_a_place(given) {
+				changed.push((i, vc_lent_path(given, world.words)))
+			}
 			continue
 		}
+		let taken = check_core_call_taken_by_code(state, world, params[i], found[i])
+		state.facts.handed_as.insert(id_of(given) as i64, taken)
 		if params[i].is_a_view()
 			&& !found[i].is_a_view()
 			&& !check_core_call_opaque(found[i])
@@ -233,6 +241,40 @@ fn check_core_call_lent(
 				span,
 			)
 		}
+	}
+	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// How a `mut` parameter takes `given`: written `&mut`, or lent on as the
+/// `&mut` it is (`relent_args`).
+fn check_core_call_taken_mut(state: ref CheckState, given: ref Expr) -> HandedAs {
+	return if state.facts.relent_args.contains(id_of(given) as i64) {
+		HandedAs::Relent
+	} else {
+		HandedAs::Changed
+	}
+}
+
+/// How a function value takes an argument of type `found` at a parameter of
+/// type `param` that is not `mut` (#5153): code handed to code is shared, so it is lent.
+fn check_core_call_taken_by_code(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	param: ref Ty,
+	found: ref Ty,
+) -> HandedAs {
+	if param.is_a_view() {
+		return HandedAs::Lent
+	}
+	return match found {
+		Ty::Fn { .. } => HandedAs::Lent,
+		Ty::OpenInteger => HandedAs::Copied,
+		Ty::Unknown => HandedAs::Copied,
+		ty => if ty.is_a_view() || state.a_clone_that_copies(world, ty) {
+			HandedAs::Copied
+		} else {
+			HandedAs::Kept
+		},
 	}
 }
 
@@ -1160,7 +1202,7 @@ fn check_core_call_described[H: CheckHost](
 	passed: ref Vec[(String, Ty)],
 	span: ref Span,
 ) -> Ty sync {
-	state.reachable(name, !world.own.functions.contains_key(key), contract, span)
+	state.reachable(world, name, !world.own.functions.contains_key(key), contract, span)
 	check_core_call_rust_owner(state, world, name, contract, args, span)
 	// **A described call is asked too, where the description says the word**
 	// (ADR-rust-boundary-1 D7).
@@ -1232,7 +1274,7 @@ fn check_core_call_described[H: CheckHost](
 	state.flow.option_written = []
 	state.flow.call_written = ""
 	check_core_call_options_handed_over(state, world, contract, name, config, typed_options, span)
-	check_core_call_read_ahead(state, world, contract, null, args, found)
+	check_core_call_read_ahead(state, world, contract, key, null, Ty::Unknown, args, found)
 	check_core_call_copied_whole(state, world, key, args, found, name, span)
 	if contract.borrows.len() > 0 {
 		check_core_call_held_views(state, args, found)
@@ -1243,6 +1285,9 @@ fn check_core_call_described[H: CheckHost](
 	let mut bound = argument_bindings(contract, found)
 	check_arguments_owned_literals_bind(state, contract, args, bound)
 	let unmet = bindings_read_off_impls(world, key, bound)
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
+	}
 	check_crossings_a_call_that_hands_its_number_back(state, world, contract, bound, args)
 	state.a_bound_the_argument_does_not_meet(world, key, bound, span)
 	state.a_bound_with_other_arguments(key, bound, unmet, span)
@@ -1989,6 +2034,16 @@ fn check_core_call_named_call[H: CheckHost](
 		let entered_path: String = entered ?? ""
 		return check_core_grammar_call(state, world, host, entered_path, args, config, span)
 	}
+	// **A grammar's rule that is no entry is entered by no call** (D6).
+	if check_core_call_no_entry(state, world, func, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		for option in config {
+			check_core_expr(state, world, host, option.value, span)
+		}
+		return Ty::Unknown
+	}
 	// **A call to a function that walks a type's fields is an
 	// instantiation** (ADR-304 D2).
 	if !filled {
@@ -2087,6 +2142,11 @@ fn check_core_call_named_call[H: CheckHost](
 			callee,
 			span,
 		)
+	}
+	// **A grammar of another file of the package, entered** (#4977): what it
+	// is handed decides its copy, as in its own file.
+	if declared_here && args.len() > 0 && found.len() > 0 && key.contains("::") {
+		check_core_grammar_entered_beside(state, world, key, args[0], found[0], span)
 	}
 	// **A name of code handed to a `mut` parameter may be changed there**
 	// (ADR-351 D3): what it holds afterwards is not seen here.
@@ -2482,6 +2542,58 @@ fn check_core_call_a_typed_constructor(
 	return state.declares_a_type(world, name) || check_core_call_on_built_in(name)
 }
 
+/// Whether `name`, written with types in brackets, is another package's own,
+/// refused here (`NK1110`). A package's own tests are refused too: no copy for
+/// the types is made for them yet, so the name is not let through by
+/// `check_access_in_own_tests`.
+fn check_core_call_private_filled(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	contract: ref FnContract,
+	span: ref Span,
+) -> bool sync {
+	let before = state.findings.len()
+	state.reachable(world, name, false, contract, span)
+	if state.findings.len() == before {
+		return false
+	}
+	state.facts.privates_reached.remove(span.start as i64)
+	return true
+}
+
+/// **A call of a grammar's rule that is no entry** (ADR-grammar-syntax-v1 D6,
+/// #5125): `Here::D(…)` of a grammar of this package, whichever file declares
+/// it, and `lib::Part::D(…)` of another package's. It is recorded under the
+/// called path's node, and the lowering refuses it there. An entry is left to
+/// what else is said of it: one a package keeps private, or one that takes types.
+fn check_core_call_no_entry(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	called: ref Expr,
+	name: String,
+) -> bool sync {
+	match called {
+		Expr::Path(_, _) => {},
+		else => return false,
+	}
+	if resolve_call(world, name) != null {
+		return false
+	}
+	let parts: Vec[ref String] = name.split("::").collect()
+	let said: String? = if parts.len() == 2 {
+		a_grammar_not_entered(world, world.here.package?.clone() ?? "", parts[0], parts[1])
+	} else if parts.len() == 3 {
+		a_grammar_not_entered(world, parts[0], parts[1], parts[2])
+	} else {
+		null
+	}
+	state.facts.dsl_refused.insert(node_key(called), said ?? return false)
+	// Whether it can fail is not asked, so a `catch` on it is not `NK1134`.
+	check_core_expr_unanswered(state)
+	return true
+}
+
 fn check_core_call_filled[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -2507,7 +2619,27 @@ fn check_core_call_filled[H: CheckHost](
 	if !pathed && state.lookup(name) != null {
 		return null
 	}
-	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	let looked: CheckResolved? = resolve_call(world, name)
+	// **A grammar's rule that is no entry takes no types either**: read as an
+	// index, the brackets' type was said to be undeclared (`NK1117`, #5125).
+	if check_core_call_no_entry(state, world, base, name) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
+	// **An entry that takes types is in no ledger**: it is written once per
+	// type, so a private grammar's is asked of the grammar itself.
+	if looked == null
+		&& pathed
+		&& check_access_in_a_private_grammar(world, name)
+		&& check_core_call_private_filled(state, world, name, FnContract::empty(), span) {
+		for arg in args {
+			check_core_expr(state, world, host, arg, span)
+		}
+		return Ty::Unknown
+	}
+	let resolved: CheckResolved = looked ?? return null
 	// A type's constructor written with brackets is not a function's.
 	if pathed && resolved.key != name {
 		return null
@@ -2519,6 +2651,16 @@ fn check_core_call_filled[H: CheckHost](
 		// the order written: one that the signature names is the order.
 		parameters = signature_type_variables(signature)
 		if parameters.len() != 1 {
+			// **What the package keeps private is refused as such**: read as
+			// an index, the brackets' type was said to be undeclared
+			// (`lib::first[i64, i64](a, b)`, `NK1117`).
+			if world.own.functions.contains_key(name)
+				&& check_core_call_private_filled(state, world, name, resolved.contract, span) {
+				for arg in args {
+					check_core_expr(state, world, host, arg, span)
+				}
+				return Ty::Unknown
+			}
 			return null
 		}
 	} else {
@@ -2903,31 +3045,97 @@ fn check_core_call_read_ahead(
 	mut state: CheckState,
 	world: ref CheckWorld,
 	contract: ref FnContract,
+	key: String,
 	receiver: ref Expr?,
+	receiver_type: ref Ty,
 	args: ref Vec[Expr],
 	found: ref Vec[Ty],
 ) sync {
 	let signature = contract.signature ?? return
 	let mut changed: Vec[(i64, String)] = []
-	match receiver {
-		null => {
-			if signature.mutable.len() == 0 {
-				return
-			}
-			for i in 0..<args.len() {
-				if i < signature.params.len()
-					&& signature.mutable.contains(signature.params[i].0)
-					&& vc_is_a_place(args[i]) {
+	// A method's first parameter is the receiver, no argument.
+	let before = if receiver != null && signature.takes_a_receiver() { 1 } else { 0 }
+	let mut lends_mut = false
+	if signature.mutable.len() > 0 {
+		for i in 0..<args.len() {
+			let at = i + before
+			if at < signature.params.len()
+				&& signature.params[at].0 != "self"
+				&& signature.mutable.contains(signature.params[at].0) {
+				lends_mut = true
+				if vc_is_a_place(args[i]) {
 					changed.push((i, vc_lent_path(args[i], world.words)))
 				}
 			}
-		},
-		on => {
-			if !contract.mutates {
-				return
+		}
+	}
+	// `raw::address_mut(xs[0])` makes a pointer, and what a pointer does to
+	// its place is asked apart (ADR-pointers-v1 D4).
+	if lends_mut && !key.starts_with("raw::") {
+		let own = world.own.functions.contains_key(key)
+		for i in 0..<args.len() {
+			let taken = check_core_call_taken_by(state, world, contract, i + before, own, args[i])
+			state.facts.handed_as.insert(id_of(args[i]) as i64, taken)
+		}
+		// **What it is called on is borrowed for the call** (ADR-views-v5
+		// D11), so an argument it changes is no part of it (#5153); one that
+		// copies may be taken by value.
+		if !vc_takes_self(contract) && !state.a_clone_that_copies(world, receiver_type) {
+			match receiver {
+				null => {},
+				on => {
+					state.facts.handed_as.insert(id_of(on) as i64, HandedAs::Lent)
+				},
 			}
-			changed.push((args.len(), vc_lent_path(on, world.words)))
+		}
+	}
+	match receiver {
+		null => {},
+		on => {
+			if contract.mutates {
+				changed.push((args.len(), vc_lent_path(on, world.words)))
+			}
 		},
+	}
+	check_core_call_copies_ahead(state, world, changed, args, found)
+}
+
+/// How a function or method takes the parameter at `at` (#5153).
+fn check_core_call_taken_by(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	contract: ref FnContract,
+	at: i64,
+	own: bool,
+	given: ref Expr,
+) -> HandedAs {
+	let signature = contract.signature ?? return HandedAs::Copied
+	if at < 0 || at >= signature.params.len() {
+		return HandedAs::Copied
+	}
+	if signature.mutable.contains(signature.params[at].0) {
+		return check_core_call_taken_mut(state, given)
+	}
+	if vc_owns(contract, at) {
+		return HandedAs::Kept
+	}
+	let lends = if own { lends_in_own(contract, at, [world.library]) } else {
+		lends_in(contract, at, [world.library])
+	}
+	return if lends { HandedAs::Lent } else { HandedAs::Copied }
+}
+
+/// The arguments copied before the call lends one of the places in `changed`
+/// `mut` (`read_ahead`), each with the position it is lent at.
+fn check_core_call_copies_ahead(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	changed: ref Vec[(i64, String)],
+	args: ref Vec[Expr],
+	found: ref Vec[Ty],
+) sync {
+	if changed.len() == 0 {
+		return
 	}
 	for j in 0..<args.len() {
 		let node = id_of(args[j]) as i64

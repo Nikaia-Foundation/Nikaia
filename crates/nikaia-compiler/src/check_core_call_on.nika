@@ -1789,7 +1789,7 @@ fn check_core_call_on_extended(
 		Ty::Named { name, .. } => a_number_name(name),
 		else => false,
 	}
-	if numbers || have.fits(want) {
+	if numbers || check_steps_fits(state, have, want) {
 		return
 	}
 	let at = check_span_at(world, args[0], span)
@@ -2095,7 +2095,11 @@ fn check_core_call_on_member_one(
 		))
 		return
 	}
-	if check_core_call_on_may_fit(have, want) {
+	let fits = check_core_call_on_may_fit(have, want)
+	if state.facts.walk.on {
+		check_steps_compared(state, have, want, fits)
+	}
+	if fits {
 		return
 	}
 	let at_span = check_span_at(world, args[at], span)
@@ -2518,7 +2522,7 @@ fn check_core_call_on_described[H: CheckHost](
 		else => false,
 	}
 	if seq_throws && walks && !hands_back_a_sequence {
-		state.a_walk_of_a_failing_sequence(world, method, span)
+		state.a_walk_of_a_failing_sequence(world, on, method, span)
 		state.a_walked_failure(on)
 	}
 	let written: String = f"{world.words.resolve(method)}"
@@ -2565,6 +2569,9 @@ fn check_core_call_on_described[H: CheckHost](
 		bound.entry(name).or_insert(ty)
 	}
 	check_core_call_on_named_types(world, key, contract, named_types, bound)
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
+	}
 	// The arguments are walked **after** the contract is in hand (ADR-288).
 	let patterns = expected_arguments(contract)
 	let mut expected: Vec[Ty] = []
@@ -2899,6 +2906,12 @@ fn check_core_call_on_described[H: CheckHost](
 				state.constant_fits(world, given, want, span)
 			}
 		}
+		// **And a list literal is the `Array[T, N]` the receiver holds**
+		// (ADR-152 D4): `g.push([4; 2])` on a `Vec[Array[i64, 2]]`.
+		if i < expected.len() as i64 && i < found.len() as i64 && is_a_list_literal(given) {
+			let want: Ty = substitute(expected[i], bound)
+			state.array_literal(world, found[i], want, given, span)
+		}
 		// **And a tuple with text literals beside other parts** (#750).
 		if i < expected.len() as i64
 			&& state.text_literal(world, expected[i], given, true) == null
@@ -2962,7 +2975,7 @@ fn check_core_call_on_described[H: CheckHost](
 		passed,
 		span,
 	)
-	check_core_call_read_ahead(state, world, contract, receiver, args, found)
+	check_core_call_read_ahead(state, world, contract, key, receiver, on, args, found)
 	state.flow.call_expected = []
 	state.flow.option_values = []
 	state.flow.option_literals = []
@@ -3045,6 +3058,9 @@ fn check_core_call_on_described[H: CheckHost](
 	if world.own.trait_params.len() > 0 || world.library.trait_params.len() > 0 {
 		let unmet = bindings_read_off_impls(world, key, bound)
 		state.a_bound_with_other_arguments(key, bound, unmet, span)
+	}
+	if state.facts.walk.on {
+		check_steps_bound(state, bound)
 	}
 	check_crossings_a_standard_bound_not_met(state, world, key, bound, span)
 	check_core_call_on_weighed_through(state, key, bound)
@@ -4089,8 +4105,8 @@ fn check_core_call_on_own_kept_as_a_view(
 			&& !check_core_call_on_a_view_given(state, world, args[i])
 			&& check_core_call_on_holds_a_text_view(want)
 			&& !have.is_unknown()
-			&& !have.fits(want)
-			&& have.fits(check_core_call_on_its_own(want)) {
+			&& !check_steps_fits(state, have, want)
+			&& check_steps_fits(state, have, check_core_call_on_its_own(want)) {
 			let said = spoken_in(
 				f"This value is `{have.text()}`, but `{written}` keeps it where `{want.text()}` is declared.",
 				have,

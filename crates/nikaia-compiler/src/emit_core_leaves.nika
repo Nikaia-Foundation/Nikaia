@@ -372,8 +372,11 @@ impl EmitState {
 			else => false,
 		}
 		// An expression that leaves on every path has no value to wrap (#696).
-		self.note_owned_either_arms(world, walk, value, scope.function)
-		let either = call_returns_either(world.words, world.items, scope.function)
+		if !scope.either_rule {
+			self.note_owned_either_arms(world, walk, value, scope.function)
+		}
+		let either = (scope.either_rule
+				|| call_returns_either(world.words, world.items, scope.function))
 			&& !is_null
 			&& !self.facts.mixed_choices.contains(node_key(value))
 			&& !never_a_value(value)
@@ -388,7 +391,7 @@ impl EmitState {
 		if either {
 			out.push(")")
 		}
-		if self.either_into_owned(world, value, scope.function, at) {
+		if !scope.either_rule && self.either_into_owned(world, value, scope.function, at) {
 			out.push(".into()")
 		}
 		out.push(after)
@@ -969,12 +972,12 @@ impl EmitState {
 			// **A rule that is not an entry is the grammar's own** (D25).
 			if named {
 				throw EmitRefused {
-					message: f"`{rule}` in grammar `{name}` isn't an entry, so the program can't call it. Write `entry rule {rule}`.",
+					message: a_rule_that_is_no_entry(name, rule),
 					at: flow.refused_at(),
 				}
 			}
 			throw EmitRefused {
-				message: f"Grammar `{name}` has no entry called `{rule}`.",
+				message: a_grammar_without_the_entry(name, rule),
 				at: flow.refused_at(),
 			}
 		}
@@ -1077,12 +1080,15 @@ impl EmitState {
 					at: flow.refused_at(),
 				}
 			}
+			// **Making the walk cannot fail, its steps can** (#5147): only a
+			// `catch` around the call itself is handed a `Result` to open.
+			out.push(emit_walk_opened(flow.caught))
 			if read {
-				out.push("Ok::<_, nikaia_std::grammar::ParseError>({ let __wg_source = ")
+				out.push("{ let __wg_source = ")
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
 				out.push("; ")
 			} else {
-				out.push(f"Ok::<_, nikaia_std::grammar::ParseError>({{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
+				out.push(f"{{ let __wg_source = ::std::borrow::ToOwned::to_owned(::std::convert::AsRef::<{seen_as}>::as_ref(&*")
 				self.emit_expr(world, walk, out, host, input, depth, flow, scope)
 				out.push(")); ")
 			}
@@ -1166,7 +1172,6 @@ impl EmitState {
 				out.push(emit_stream_batched_end(f"nikaia_std::grammar::failed({whole}, __wg_error)"))
 			}
 			out.push(" })")
-			out.push(f"{question}")
 			return
 		}
 		// A sequential entry rule: the parser is driven over the whole input once.

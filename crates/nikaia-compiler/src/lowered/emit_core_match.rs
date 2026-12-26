@@ -716,6 +716,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 copied.push_in(format!("let mut {} = {}; ", escaped, escaped), nikaia_std::block::place::Block);
             }
         }
+        for one in self.facts.kept_to_end.iter() { if one.0 == node_key(body) && !nikaia_std::list::contains(&read, &one.1) { copied.push_in(format!("let _ = &{}; ", escaped_name(&one.1)), nikaia_std::block::place::Block); } }
         let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push_in(escaped_name(&one.1), nikaia_std::block::place::Block); } }
         let statements = flow.arms_are_statements;
@@ -1118,8 +1119,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 if place_text == "" {
                     let mut place = EmitOut::empty();
                     self.emit_expr(world, walk, &mut place, host, value, depth, flow, scope)?;
-                    let a_name = emit_match_is_variable(value) && !place.buf.starts_with('*');
-                    place_text = if a_name { nikaia_std::block::Text::from(place.buf.to_string()) } else { format!("&mut {}", place.buf) };
+                    let named = emit_match_is_variable(value) && !place.buf.starts_with('*');
+                    place_text = if named { nikaia_std::block::Text::from(place.buf.to_string()) } else { format!("&mut {}", place.buf) };
                 }
                 let mut wanted = arm.pattern.clone();
                 if !asked.is_empty() {
