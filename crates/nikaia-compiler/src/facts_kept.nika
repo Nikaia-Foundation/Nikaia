@@ -1,0 +1,273 @@
+// crates/nikaia-compiler/src/facts_kept.nika
+//
+// **What a pass keeps of a unit from one run to the next** (ADR-100 D8,
+// #1913): the entries under the user cache's `facts/`. An entry holds what
+// the pass read outside the unit's own text, each read with the digest of
+// what it was told, and its answer; it is taken only where every read asked
+// again is told the same. Every pass uses this one form; a pass names itself
+// and its reads. The host reads and writes the cache.
+
+use std::collections
+use std::hash
+use std::text
+
+/// The form of an entry; another form's entry is none.
+comptime FACTS_FORM: ref String = "facts 1"
+
+/// How many answers of one unit an entry holds: a pass that asks a unit again
+/// while its package settles has an answer for each round.
+comptime FACTS_HELD: i64 = 8
+
+/// **One read of a pass**: what it asked for, and the digest of what it was
+/// told, `null` where nothing has the name; that nothing has it is told too.
+pub struct FactsRead {
+	pub name: String,
+	pub told: String?,
+}
+
+/// An answer and the reads it stands on.
+pub struct FactsAnswer {
+	pub reads: Vec[FactsRead],
+	pub answer: String,
+}
+
+/// The digest a read or a key holds of `text`.
+pub fn facts_digest(text: ref String) -> String sync {
+	return hash::sha256_hex(text.bytes().collect())
+}
+
+/// **The key of a unit's entry**: the pass, the digest of the code that is
+/// the pass, what the run was asked to do, and the unit's own text, not the
+/// package it stands in.
+pub fn facts_key(
+	pass_name: String,
+	pass_digest: String,
+	settings: ref Vec[String],
+	unit: String,
+) -> String sync {
+	let mut asked: Vec[String] = [FACTS_FORM.clone(), pass_name.quoted(), pass_digest.quoted()]
+	for setting in settings {
+		asked.push(setting.quoted())
+	}
+	asked.push(facts_digest(unit))
+	return facts_digest(asked.join("\n"))
+}
+
+/// An entry of `answers` as the cache holds it: a line that counts the reads
+/// and the lines of the answer, then those, and `end` last, without which it
+/// is no entry.
+pub fn facts_text(answers: ref Vec[FactsAnswer]) -> String sync {
+	let mut out = f"{FACTS_FORM}\n"
+	for held in answers {
+		let lines = held.answer.split("\n").count()
+		out.push_str(f"answer {held.reads.len()} {lines}\n")
+		for read in held.reads {
+			out.push_str(f"{read.told ?? "-"} {read.name}\n")
+		}
+		out.push_str(held.answer)
+		out.push_str("\n")
+	}
+	out.push_str("end")
+	return out
+}
+
+/// The answers of an entry [`facts_text`] wrote; none where `text` is no whole
+/// entry of this form.
+pub fn facts_of_text(text: String) -> Vec[FactsAnswer] sync {
+	let mut out: Vec[FactsAnswer] = []
+	let lines: Vec[ref String] = text.split("\n").collect()
+	if (lines.get(0) ?? "") != FACTS_FORM {
+		return []
+	}
+	let mut at = 1
+	while at < lines.len() {
+		let head = lines[at]
+		at += 1
+		if head == "end" {
+			return out
+		}
+		let counts: Vec[ref String] = head.split(" ").collect()
+		if counts.len() != 3 || counts[0] != "answer" {
+			return []
+		}
+		let asked = text::parse_i64(counts[1]) ?? return []
+		let written = text::parse_i64(counts[2]) ?? return []
+		let mut reads: Vec[FactsRead] = []
+		for _ in 0..<asked {
+			if at >= lines.len() {
+				return []
+			}
+			let (told, name) = lines[at].split_once(" ") ?? return []
+			at += 1
+			reads.push(
+				FactsRead {
+					name: name.clone(),
+					told: if told == "-" { null } else { told.clone() },
+				},
+			)
+		}
+		let mut answer: Vec[String] = []
+		for _ in 0..<written {
+			if at >= lines.len() {
+				return []
+			}
+			answer.push(lines[at].clone())
+			at += 1
+		}
+		out.push(FactsAnswer { reads: reads, answer: answer.join("\n") })
+	}
+	return []
+}
+
+/// What each of `now` was told, by its name; one told nothing is not in it.
+fn facts_told(now: ref Vec[FactsRead]) -> collections::BTreeMap[String, String] sync {
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for read in now {
+		out.insert(read.name.clone(), read.told?.clone() ?? continue)
+	}
+	return out
+}
+
+/// Whether every one of `reads` is told the same in `told`.
+fn facts_same(
+	reads: ref Vec[FactsRead],
+	told: ref collections::BTreeMap[String, String],
+) -> bool sync {
+	for read in reads {
+		if told.get(read.name)?.clone() != read.told?.clone() {
+			return false
+		}
+	}
+	return true
+}
+
+/// **Every name the answers of `entry` read**, once each: what a pass asks
+/// again before it takes one ([`facts_taken`]).
+pub fn facts_names(entry: String) -> Vec[String] sync {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for held in facts_of_text(entry) {
+		for read in held.reads {
+			out.insert(read.name.clone())
+		}
+	}
+	let mut names: Vec[String] = []
+	for name in out {
+		names.push(name.clone())
+	}
+	return names
+}
+
+/// **The answer of `entry` this run may take**: the first whose every read is
+/// told `now` what it was told then. A name `now` does not hold is absent.
+pub fn facts_taken(entry: String, now: ref Vec[FactsRead]) -> String? sync {
+	let told = facts_told(now)
+	for held in facts_of_text(entry) {
+		if facts_same(held.reads, told) {
+			return held.answer.clone()
+		}
+	}
+	return null
+}
+
+/// **Why `entry` answers nothing `now`**: the reads its newest answer was told
+/// otherwise, or `new` where it holds none.
+pub fn facts_woken(entry: String, now: ref Vec[FactsRead]) -> String sync {
+	let told = facts_told(now)
+	for held in facts_of_text(entry) {
+		let mut out: Vec[String] = []
+		for read in held.reads {
+			if told.get(read.name)?.clone() != read.told?.clone() {
+				out.push(read.name.clone())
+			}
+		}
+		return out.join(" ")
+	}
+	return "new"
+}
+
+/// `entry` with `answer` over `reads` in it: first, in place of one over the
+/// same reads, the oldest beyond [`FACTS_HELD`] left out.
+pub fn facts_with(entry: String, reads: Vec[FactsRead], answer: String) -> String sync {
+	let told = facts_told(reads)
+	let count = reads.len()
+	let mut out: Vec[FactsAnswer] = [FactsAnswer { reads: reads, answer: answer }]
+	for held in facts_of_text(entry) {
+		let same = held.reads.len() == count && facts_same(held.reads, told)
+		if !same && out.len() as i64 < FACTS_HELD {
+			out.push(held.clone())
+		}
+	}
+	return facts_text(out)
+}
+
+/// The reads of a test: `f` told `f`, and `g`, which may be absent.
+fn facts_test_reads(f: String, g: String?) -> Vec[FactsRead] sync {
+	return [FactsRead { name: "fn f", told: f }, FactsRead { name: "fn g", told: g }]
+}
+
+/// What `entry` answers where the reads are told `now`.
+fn facts_test_taken(entry: String, now: Vec[FactsRead]) -> String sync {
+	return facts_taken(entry, now) ?? "nothing"
+}
+
+test "an answer is taken where every read is told the same" {
+	let entry = facts_with("", facts_test_reads("1", null), "proved\nof two lines\n")
+	assert(facts_test_taken(entry, facts_test_reads("1", null)) == "proved\nof two lines\n")
+}
+
+test "a changed read takes nothing" {
+	let entry = facts_with("", facts_test_reads("1", "2"), "proved")
+	assert(facts_test_taken(entry, facts_test_reads("1", "3")) == "nothing")
+}
+
+test "an absent name that appears takes nothing" {
+	let entry = facts_with("", facts_test_reads("1", null), "proved")
+	assert(facts_test_taken(entry, facts_test_reads("1", "2")) == "nothing")
+	let named = facts_with("", facts_test_reads("1", "2"), "proved")
+	assert(facts_test_taken(named, facts_test_reads("1", null)) == "nothing")
+}
+
+test "a foreign or broken entry is no entry" {
+	let now = facts_test_reads("1", null)
+	let entry = facts_with("", facts_test_reads("1", null), "proved")
+	assert(facts_test_taken("", now.clone()) == "nothing")
+	assert(facts_test_taken("walk 2\ni 1\n", now.clone()) == "nothing")
+	assert(facts_test_taken(entry.replace(FACTS_FORM, "facts 0"), now.clone()) == "nothing")
+	assert(facts_test_taken(entry.strip_suffix("\nend") ?? "", now.clone()) == "nothing")
+	assert(facts_test_taken(entry.replace("answer 2 1", "answer 2 9"), now) == "nothing")
+}
+
+test "what woke a unit is named" {
+	let entry = facts_with("", facts_test_reads("1", null), "proved")
+	assert(facts_woken(entry, facts_test_reads("1", "2")) == "fn g")
+	assert(facts_woken("", facts_test_reads("1", "2")) == "new")
+}
+
+test "the names of an entry are those of every answer, once" {
+	let entry = facts_with("", facts_test_reads("1", null), "proved")
+	let more = facts_with(entry, [FactsRead { name: "type T", told: "3" }], "other")
+	let names = facts_names(more).join(", ")
+	assert(names == "fn f, fn g, type T")
+}
+
+test "an entry holds the answers of several rounds, the newest first" {
+	let mut entry = ""
+	for round in 0..<10 {
+		entry = facts_with(entry, facts_test_reads(f"{round}", null), f"round {round}")
+	}
+	assert(facts_test_taken(entry, facts_test_reads("9", null)) == "round 9")
+	assert(facts_test_taken(entry, facts_test_reads("2", null)) == "round 2")
+	assert(facts_test_taken(entry, facts_test_reads("1", null)) == "nothing")
+	let again = facts_with(entry, facts_test_reads("9", null), "round 9 again")
+	assert(facts_test_taken(again, facts_test_reads("9", null)) == "round 9 again")
+	assert(facts_test_taken(again, facts_test_reads("2", null)) == "round 2")
+}
+
+test "a key is of the pass, its code, the settings and the unit's text" {
+	let key = facts_key("panics", "walker", ["kani"], "fn f() {}")
+	assert(key == facts_key("panics", "walker", ["kani"], "fn f() {}"))
+	assert(key != facts_key("requires", "walker", ["kani"], "fn f() {}"))
+	assert(key != facts_key("panics", "other", ["kani"], "fn f() {}"))
+	assert(key != facts_key("panics", "walker", [], "fn f() {}"))
+	assert(key != facts_key("panics", "walker", ["kani"], "fn g() {}"))
+}
