@@ -1,0 +1,27 @@
+error[NK1102]: `Entry::or_insert` expects `String` here, but you're passing a number.
+   --> tests/an_or_insert_of_another_type_is_refused.nika:16:31
+    |
+ 16 | 	names.ids.entry(1).or_insert(3)
+    |                               ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1102]: `Entry::or_insert` expects `String` here, but you're passing a number.
+   --> tests/an_or_insert_of_another_type_is_refused.nika:19:28
+    |
+ 19 | 	others.entry(1).or_insert(4)
+    |                            ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1102]: `Entry::or_insert` expects `value` to be a `String` of its own here, but you're passing a view of a `String`.
+   --> tests/an_or_insert_of_another_type_is_refused.nika:20:31
+    |
+ 20 | 	names.ids.entry(1).or_insert(others[1] ?? "")
+    |                               ^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Entry::or_insert` keeps its `value` after the call returns, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+3 type errors

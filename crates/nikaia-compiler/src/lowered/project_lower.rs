@@ -67,7 +67,8 @@ pub trait ProjectLowerHost {
     fn unit_number(&self, at: i64) -> i64;
     fn unit_functions(&self, at: i64) -> CheckTreeFunctions;
     fn tree_asked(&self) -> bool;
-    fn trees(&self) -> Vec<String>;
+    fn trees(&self) -> Vec<(String, Vec<u8>)>;
+    fn tree_folder(&self) -> Result<fs::Root, std::boxed::Box<dyn std::error::Error>>;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -82,23 +83,23 @@ pub trait ProjectLowerHost {
     fn parse_ledger(&self, text: &str) -> Option<Ledger>;
 }
 
-pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
+pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
     host.open_cache();
-    host.read_program()?;
+    (match host.read_program() { __nikaia_result => __nikaia_result? });
     if host.tree_asked() {
-        match host.infer_program() {
-            Ok(_) => {},
-            Err(error) => {
-                let error: std::boxed::Box<dyn std::error::Error> = error.into();
-                nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
-                return Err(error.into());
-            },
-        };
-        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
+        match match host.infer_program() { __nikaia_result => match __nikaia_result {
+            Ok(_) => (Some(()), None),
+            Err(error) => (None, Some(error.into())),
+        } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(_) = __nikaia_value { } else {
+            let __nikaia_caught = __nikaia_caught.unwrap();
+            let __nikaia_sent = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::sent(__nikaia_caught); (match project_lower_trees(host).await { __nikaia_result => __nikaia_result? });
+            { let error = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::back(__nikaia_sent); return Err(error.into()) };
+        } } };
+        (match project_lower_trees(host).await { __nikaia_result => __nikaia_result? });
     }
     if host.explain_asked() {
-        host.infer_program()?;
-        host.explain()?;
+        (match host.infer_program() { __nikaia_result => __nikaia_result? });
+        (match host.explain() { __nikaia_result => __nikaia_result? });
     }
     let sources = host.source_paths();
     let mut cached = host.cached();
@@ -106,9 +107,9 @@ pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) ->
     let reused = cached.is_some();
     let made = match cached {
         None => {
-            host.infer_program()?;
-            host.export()?;
-            project_lower_made(host)?
+            (match host.infer_program() { __nikaia_result => __nikaia_result? });
+            (match host.export() { __nikaia_result => __nikaia_result? });
+            (match project_lower_made(host).await { __nikaia_result => __nikaia_result? })
         },
         Some(artifacts) => {
             if !host.in_the_wrapper() { host.eprint(&artifacts.warnings); }
@@ -142,24 +143,24 @@ pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) ->
     Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, warnings: made.warnings })
 }
 
-pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<ProjectLowerArtifacts, std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<ProjectLowerArtifacts, std::boxed::Box<dyn std::error::Error>> {
     let promise = host.could_promise();
     let mut lost = host.sync_lost();
     let keepers = host.keepers();
     let theirs = host.theirs();
     let units = host.check_open();
-    let mut warnings = project_lower_check_units(host, &units)?; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    let mut warnings = (match project_lower_check_units(host, &units).await { __nikaia_result => __nikaia_result? }); #[allow(clippy::redundant_locals)] let theirs = theirs;
     let sites = host.par_sites();
     for each in host.pieces_lost() { lost.push(each); }
-    let rust = match host.emit() {
-        Ok(value) => value,
-        Err(error) => {
-            let error: std::boxed::Box<dyn std::error::Error> = error.into();
-            project_lower_walks(host, &units)?;
-            return Err(error.into())
-        },
-    }; #[allow(clippy::redundant_locals)] let theirs = theirs;
-    project_lower_walks(host, &units)?;
+    let rust = match match host.emit() { __nikaia_result => match __nikaia_result {
+        Ok(value) => (Some(value), None),
+        Err(error) => (None, Some(error.into())),
+    } } { __nikaia_result => { let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = { __nikaia_result }; if let Some(value) = __nikaia_value { value } else {
+        let __nikaia_caught = __nikaia_caught.unwrap();
+        let __nikaia_sent = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::sent(__nikaia_caught); (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
+        { let error = <std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>::back(__nikaia_sent); return Err(error.into()) }
+    } } }; #[allow(clippy::redundant_locals)] let theirs = theirs;
+    (match project_lower_walks(host, &units).await { __nikaia_result => __nikaia_result? });
     let mut ledger = project_lower_published(host.contracts(), &host.published());
     par_iter_column(&mut ledger, &sites);
     let (text, derived) = host.render(&ledger); #[allow(clippy::redundant_locals)] let theirs = theirs;
@@ -173,12 +174,12 @@ pub(crate) fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<Projec
     Ok(made)
 }
 
-pub fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+pub async fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let units = host.check_open();
-    Ok(project_lower_check_units(host, &units)?)
+    Ok((match project_lower_check_units(host, &units).await { __nikaia_result => __nikaia_result? }))
 }
 
-pub(crate) fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
+pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     let batch = host.in_a_batch();
     if !batch {
@@ -205,7 +206,7 @@ pub(crate) fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[
         let mut said: Option<UnitSaid> = None;
         if shared { said = host.batch_said(&key); }
         if said.is_none() {
-            let checked = host.check_unit(at as i64)?;
+            let checked = (match host.check_unit(at as i64) { __nikaia_result => __nikaia_result? });
             if shared { host.batch_remember(&key, &checked); }
             said = Some(checked);
         }
@@ -220,22 +221,29 @@ pub(crate) fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[
         Some(UnitSaid::Refused(text)) => { refused.push(text); },
         _ => { },
     }
-    if !refused.is_empty() { project_lower_walks(host, units)?; }
-    host.check_close(&refused)?;
+    if !refused.is_empty() { (match project_lower_walks(host, units).await { __nikaia_result => __nikaia_result? }); }
+    (match host.check_close(&refused) { __nikaia_result => __nikaia_result? });
     Ok(warnings)
 }
 
-pub(crate) fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<(), nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
+pub(crate) async fn project_lower_trees<H: ProjectLowerHost>(host: &H) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut trees = (match CheckTrees::into((match host.tree_folder() { __nikaia_result => __nikaia_result? })) { __nikaia_result => __nikaia_result? });
+    for (path, tree) in host.trees() { (match trees.written(&path, &tree).await { __nikaia_result => __nikaia_result? }); }
+    (match trees.indexed().await { __nikaia_result => __nikaia_result? });
+    Ok(())
+}
+
+pub(crate) async fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
     if !host.walk_asked() { return Ok(()); }
-    let all = host.walks();
-    let mut files: Vec<String> = vec![];
+    let mut all = host.walks();
+    let mut files: Vec<CheckWalked> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
         let at = at as i64;
-        let mut functions = host.unit_functions(at);
-        files.push(match check_steps_file(&unit.path, &host.unit_source(at), &vec![host.unit_number(at)], &mut functions, &all, true) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        files.push(CheckWalked { path: nikaia_std::block::Text::from(unit.path.to_string()), source: nikaia_std::block::Text::from(host.unit_source(at).to_string()), units: vec![host.unit_number(at)], functions: host.unit_functions(at) });
     } } } }
-    nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_steps_document(&files)))), false, false)?;
+    all.written(&files).await?;
+    all.indexed().await?;
     Ok(())
 }
 

@@ -1479,6 +1479,10 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     let mut frame = check_core_flow_frame(state, world, &arm.pattern, id_of(&arm.body) as i64, &parts, lent_parts, &owned_text);
     let own = !frame.is_empty() && !lent_parts && !typed.is_a_view() && check_core_call_on_all_made_here(&state, world, value);
     check_core_flow_open_names(state, world, &arm.pattern, value, &mut frame);
+    for local in frame.iter() {
+        let number = match local.open_number { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if local.ty.is_open() { state.open_number_arm(number, id_of(&arm.body) as i64, nikaia_std::block::Text::from(local.name.to_string())); }
+    }
     let made = !check_core_stmt_a_read_place(value);
     for local in frame.iter() {
         state.declared_binding(local.id, span, &local.name);

@@ -1,0 +1,42 @@
+// A parameter handed on through private functions: the reason of the check
+// follows the calls to the end of the chain and names what the last one
+// lacks. Of `deeper`, whose own call hands `at` on, the call from outside is
+// named; `0 <= at` of `climb`, which its own call alone fails, ends there
+// (ADR-prover-found-facts-v1 D14, #5216).
+fn inner(items: ref Vec[i64], at: i64) -> i64 {
+	return items[at]
+}
+
+fn middle(rows: ref Vec[i64], row: i64) -> i64 {
+	return inner(rows, row)
+}
+
+fn outer(all: ref Vec[i64], picks: ref Vec[i64]) -> i64 {
+	let mut sum = 0
+	for pick in picks {
+		sum = sum.wrapping_add(middle(all, pick))
+	}
+	return sum
+}
+
+fn deeper(items: ref Vec[i64], at: i64, left: i64) -> i64 {
+	if left <= 0 {
+		return items[at]
+	}
+	return deeper(items, at, left - 1)
+}
+
+fn climb(items: ref Vec[i64], at: i64) -> i64 {
+	let here = items[at]
+	if here == 0 {
+		return at
+	}
+	return climb(items, at + here)
+}
+
+fn main() throws {
+	println(f"{outer([1, 2, 3], [2, 0])}")
+	let marks = [1]
+	println(f"{deeper([4, 5, 6], marks[0], 2)}")
+	println(f"{climb([1, 1, 0], 0)}")
+}

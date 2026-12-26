@@ -439,7 +439,8 @@ pub struct CheckFacts {
 	pub receiver_views: collections::BTreeSet[i64],
 	/// **What a call that hands back a view is made on or handed, where its
 	/// type holds views itself** (#4921), by its own node: the result may point
-	/// into what those view.
+	/// into what those view. A part bound to a name and a value assigned to one,
+	/// where they hold views, are here too (#5208).
 	pub view_holders: collections::BTreeSet[i64],
 	/// **A walk that reads what it is made of while it is used** (#4924), by
 	/// its node: `xs.iter()`, `xs.iter().map(f)`, `s.scalars`, and beside them
@@ -485,7 +486,8 @@ pub struct CheckFacts {
 	/// a name or a field read whose type is a `fn` that holds a `Kept` (not
 	/// a parameter that only runs it, not a named function), keyed by the
 	/// read; where it stands as a value the lowering clones the handle.
-	/// A callee and an assignment target are taken out again.
+	/// A callee and an assignment target are taken out again. So is a handle
+	/// on a shared value an arm of an `if` or a `match` comes to (ADR-312 D1).
 	pub kept_fn_copies: collections::BTreeSet[i64],
 	/// `P { f }` over such a name, by the struct literal and the field.
 	pub kept_fn_fields: collections::BTreeSet[(i64, String)],
@@ -659,6 +661,11 @@ pub struct CheckFacts {
 	/// `*m.entry(k).or_insert(v)`. Not where a `let mut` binds it, a view of
 	/// the entry (#974).
 	pub entry_copies: collections::BTreeSet[i64],
+	/// **The calls whose result holds a map for a change** (#4928), by their
+	/// ids: a map's `entry`, `and_modify` on it, and an `or_insert`,
+	/// `or_insert_with` or `or_default` that is not one of `entry_copies`.
+	/// While what they hand back is used, the map is neither read nor changed.
+	pub entry_views: collections::BTreeSet[i64],
 	/// The copies among them that copy text, by the receiver's id: reached
 	/// through `?.`, the receiver is a reference to the text, which may itself
 	/// be a view (ADR-text-representation-v2 D29), and only `to_string` copies both.
@@ -957,6 +964,11 @@ pub struct CheckFacts {
 	/// The `let`s of the lists `view_list_rebinds` binds again, by the
 	/// `let`'s start: a `let mut` there may change nothing before.
 	pub view_list_rebound: collections::BTreeSet[i64],
+	/// **The `let mut`s over a text place that are assigned again**
+	/// (ADR-views-v5 D5, #5468), by the `let`'s start: `let mut last =
+	/// words[0]`, then `last = "none"`. The emitter types each as the text
+	/// view, which the later value is too, not as a borrow of the place.
+	pub lent_text_rebound: collections::BTreeSet[i64],
 	pub counted: collections::BTreeSet[i64],
 	pub lent_bindings: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// **The parts an arm keeps in place out of a field of a `mut`
@@ -2158,6 +2170,7 @@ impl CheckFacts {
 			copied_doors: collections::BTreeSet(),
 			door_copies: collections::BTreeSet(),
 			entry_copies: collections::BTreeSet(),
+			entry_views: collections::BTreeSet(),
 			text_copies: collections::BTreeSet(),
 			tuple_copies: collections::BTreeMap(),
 			struct_copies: collections::BTreeMap(),
@@ -2228,6 +2241,7 @@ impl CheckFacts {
 			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
+			lent_text_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),
 			lent_bindings: collections::BTreeMap(),
 			in_place_bindings: collections::BTreeMap(),

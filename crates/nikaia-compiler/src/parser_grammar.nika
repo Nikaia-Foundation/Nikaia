@@ -1945,7 +1945,9 @@ grammar ParserGrammar {
 			e
 		}
 
-	rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+	rule coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:coalesce_fallback_bare) -> { pg_at(e, range) }
+
+	rule coalesce_fallback_bare -> Expr =
 		head:unary_expr tail:coalesce_tail? not(subtract_minus) -> {
 			match tail {
 				null => head,
@@ -2404,7 +2406,9 @@ grammar ParserGrammar {
 			e
 		}
 
-	rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+	rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:head_coalesce_fallback_bare) -> { pg_at(e, range) }
+
+	rule head_coalesce_fallback_bare -> Expr =
 		head:head_unary tail:head_coalesce_tail? -> {
 			match tail {
 				null => head,

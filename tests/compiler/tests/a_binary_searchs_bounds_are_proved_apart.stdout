@@ -1,0 +1,4 @@
+guarded: Checked src/main.nika exit 0
+plain: Checked src/main.nika exit 0
+inside: Checked src/main.nika exit 0
+past: Checked src/main.nika exit 0

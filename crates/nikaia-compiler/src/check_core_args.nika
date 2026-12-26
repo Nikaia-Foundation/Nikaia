@@ -1831,7 +1831,7 @@ fn check_core_list_literal[H: CheckHost](
 	for item in items {
 		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
 		state.hands_over(world, item, handed, "put into a list", span)
-		check_core_places_store_handle(state, item, walked[at])
+		check_core_places_store_handle(state, world, item, walked[at])
 		if check_core_places_a_handle(walked[at]) {
 			state.a_handle_handed_on(world, item, walked[at], span)
 		}

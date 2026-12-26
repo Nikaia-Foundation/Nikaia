@@ -16,7 +16,7 @@ panics = true
 places = true
 touches = []
 views = ["page: borrowed", "file: borrowed"]
-signature = "(mut page: Page, walk: Walk, spots: Vec[json::Value], from: i64, file: String)"
+signature = "(mut page: Page, walk: Walk, from: i64, file: String)"
 
 [fn."base"]
 sync = "inferred"
@@ -340,13 +340,6 @@ panics = false
 touches = []
 views = ["key: borrowed"]
 signature = "(v: json::Value, key: String) -> String"
-
-[fn."tree_of"]
-sync = "inferred"
-panics = false
-touches = []
-views = ["name: borrowed"]
-signature = "(tree: json::Value, name: String) -> Vec[json::Value]"
 
 [fn."walks_of"]
 sync = "inferred"
