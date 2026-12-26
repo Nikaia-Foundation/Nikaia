@@ -3937,6 +3937,136 @@ fn a_name_handed_on(
 		}
 	}
 	return walked_assigns_a_name(words, body, names, returns)
+		|| (returns && walked_returned_by_choice(words, body, names, false))
+}
+
+/// **Whether a `return` of the block hands on one of `names` through a
+/// choice or another name** (ADR-views-v5 D34, #5547): `return if c { word }
+/// else { "no" }`, or `let last = word`, then `return last`. Only a
+/// `return` counts here: the list ends with the function, so a view of its
+/// element could never be handed back, while a name stored in a list of
+/// views is as well served lent. A lambda's body is not walked, and a `let`
+/// inside a loop of the body (`looped`) binds no such name: neither may give
+/// the element away, since it may run again.
+fn walked_returned_by_choice(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	names: ref collections::BTreeSet[String],
+	looped: bool,
+) -> bool {
+	let mut here = names.clone()
+	for stmt in block.stmts {
+		let found = match stmt.node {
+			Stmt::Let { names: bound, value, .. } => {
+				let inside = walked_returned_in(words, value, here, looped)
+				let handed = !looped && bound.len() == 1 && walked_choice_of(words, value, here)
+				walked_names_bound(words, bound, handed, here)
+				inside
+			},
+			Stmt::Return(value) => match value {
+				null => false,
+				given => walked_choice_of(words, given, here),
+			},
+			Stmt::For { bindings, body, .. } => {
+				let mut inner = here.clone()
+				for name in bindings {
+					inner.remove(words.resolve(name))
+				}
+				walked_returned_by_choice(words, body, inner, true)
+			},
+			Stmt::While { body, .. } => walked_returned_by_choice(words, body, here, true),
+			Stmt::Expr(value) => walked_returned_in(words, value, here, looped),
+			else => false,
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+/// `walked_returned_by_choice` in the blocks of an `if`, a `match` or a block.
+fn walked_returned_in(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	names: ref collections::BTreeSet[String],
+	looped: bool,
+) -> bool {
+	return match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			walked_returned_by_choice(words, then_branch, names, looped) || match else_branch {
+				null => false,
+				other => walked_returned_by_choice(words, other, names, looped),
+			}
+		},
+		Expr::Match { arms, .. } => arms.iter().any(fn(arm) {
+			walked_returned_in(words, arm.body, names, looped)
+		}),
+		Expr::Block(block, _) => walked_returned_by_choice(words, block, names, looped),
+		Expr::Unsafe(block, _) => walked_returned_by_choice(words, block, names, looped),
+		else => false,
+	}
+}
+
+/// Whether `value` is one of `names` whole, or an `if`, a `match` or a block
+/// one of whose ends is.
+fn walked_choice_of(
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	names: ref collections::BTreeSet[String],
+) -> bool {
+	return match value {
+		Expr::Variable(word, _) => names.contains(words.resolve(word)),
+		Expr::If { then_branch, else_branch, .. } => {
+			walked_choice_ends(words, then_branch, names) || match else_branch {
+				null => false,
+				other => walked_choice_ends(words, other, names),
+			}
+		},
+		Expr::Match { arms, .. } => arms.iter().any(fn(arm) {
+			walked_choice_of(words, arm.body, names)
+		}),
+		Expr::Block(block, _) => walked_choice_ends(words, block, names),
+		Expr::Unsafe(block, _) => walked_choice_ends(words, block, names),
+		else => false,
+	}
+}
+
+/// `walked_choice_of` the value a block ends in, by a name bound in it or not.
+fn walked_choice_ends(
+	words: ref winnow_grammar::InternerContext,
+	block: ref Block,
+	names: ref collections::BTreeSet[String],
+) -> bool {
+	let mut here = names.clone()
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names: bound, value, .. } => {
+				let handed = bound.len() == 1 && walked_choice_of(words, value, here)
+				walked_names_bound(words, bound, handed, here)
+			},
+			else => {},
+		}
+	}
+	let tail = tail_value_of(block) ?? return false
+	return walked_choice_of(words, tail, here)
+}
+
+/// What a `let` of `bound` leaves of `names`: each name it binds is another
+/// value's from here on, or stands for the element too where `handed`.
+fn walked_names_bound(
+	words: ref winnow_grammar::InternerContext,
+	bound: ref Vec[winnow_grammar::Symbol],
+	handed: bool,
+	mut names: collections::BTreeSet[String],
+) {
+	for name in bound {
+		if handed {
+			names.insert(words.resolve(name).clone())
+		} else {
+			names.remove(words.resolve(name))
+		}
+	}
 }
 
 /// Whether `expr` is one of `names`, or with `fields` a field of one of

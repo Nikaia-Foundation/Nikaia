@@ -2009,7 +2009,92 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
         };
         if handed { return true; }
     }
-    walked_assigns_a_name(words, body, &names, returns)
+    walked_assigns_a_name(words, body, &names, returns) || returns && walked_returned_by_choice(words, body, &names, false)
+}
+
+pub(crate) fn walked_returned_by_choice(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>, looped: bool) -> bool {
+    let mut here = names.copy_owned();
+    for stmt in block.stmts.iter() {
+        let found = match &stmt.node {
+            Stmt::Let { names: bound, value, .. } => {
+                let inside = walked_returned_in(words, value, &here, looped);
+                let handed = !looped && bound.len() == 1 && walked_choice_of(words, value, &here);
+                walked_names_bound(words, bound, handed, &mut here);
+                inside
+            },
+            Stmt::Return(value) => match value {
+                None => false,
+                Some(given) => walked_choice_of(words, given, &here),
+            },
+            Stmt::For { bindings, body, .. } => {
+                let mut inner = here.copy_owned();
+                for name in bindings.iter() {
+                    let name = *name;
+                    inner.remove(nikaia_std::index::as_text(&(words.resolve(name))));
+                }
+                walked_returned_by_choice(words, body, &inner, true)
+            },
+            Stmt::While { body, .. } => walked_returned_by_choice(words, body, &here, true),
+            Stmt::Expr(value) => walked_returned_in(words, value, &here, looped),
+            _ => false,
+        };
+        if found { return true; }
+    }
+    false
+}
+
+pub(crate) fn walked_returned_in(words: &winnow_grammar::InternerContext, value: &Expr, names: &collections::BTreeSet<String>, looped: bool) -> bool {
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            walked_returned_by_choice(words, then_branch, names, looped) || match else_branch {
+                None => false,
+                Some(other) => walked_returned_by_choice(words, other, names, looped),
+            }
+        },
+        Expr::Match { arms, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { walked_returned_in(words, &arm.body, names, looped) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Expr::Block(block, _) => walked_returned_by_choice(words, block, names, looped),
+        Expr::Unsafe(block, _) => walked_returned_by_choice(words, block, names, looped),
+        _ => false,
+    }
+}
+
+pub(crate) fn walked_choice_of(words: &winnow_grammar::InternerContext, value: &Expr, names: &collections::BTreeSet<String>) -> bool {
+    match value {
+        Expr::Variable(word, _) => { let word = *word; names.contains(nikaia_std::index::as_text(&(words.resolve(word)))) },
+        Expr::If { then_branch, else_branch, .. } => {
+            walked_choice_ends(words, then_branch, names) || match else_branch {
+                None => false,
+                Some(other) => walked_choice_ends(words, other, names),
+            }
+        },
+        Expr::Match { arms, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { walked_choice_of(words, &arm.body, names) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Expr::Block(block, _) => walked_choice_ends(words, block, names),
+        Expr::Unsafe(block, _) => walked_choice_ends(words, block, names),
+        _ => false,
+    }
+}
+
+pub(crate) fn walked_choice_ends(words: &winnow_grammar::InternerContext, block: &Block, names: &collections::BTreeSet<String>) -> bool {
+    let mut here = names.copy_owned();
+    for stmt in block.stmts.iter() {
+        match &stmt.node {
+            Stmt::Let { names: bound, value, .. } => {
+                let handed = bound.len() == 1 && walked_choice_of(words, value, &here);
+                walked_names_bound(words, bound, handed, &mut here);
+            },
+            _ => { },
+        }
+    }
+    let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    walked_choice_of(words, tail, &here)
+}
+
+#[inline(always)]
+pub(crate) fn walked_names_bound(words: &winnow_grammar::InternerContext, bound: &[winnow_grammar::Symbol], handed: bool, names: &mut collections::BTreeSet<String>) {
+    for name in bound.iter() {
+        let name = *name;
+        if handed { names.insert(nikaia_std::block::Text::from(words.resolve(name).to_string())); } else { names.remove(nikaia_std::index::as_text(&(words.resolve(name)))); }
+    }
 }
 
 pub(crate) fn walked_one_of(words: &winnow_grammar::InternerContext, expr: &Expr, names: &collections::BTreeSet<String>, fields: bool) -> bool {
