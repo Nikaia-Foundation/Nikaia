@@ -1,0 +1,14 @@
+// An open integer settled by an `as` cast weighs the literals an operation
+// over it meets (Part I 2.4, #2628): `% 2147483648` makes it an `i64`, so
+// the program builds instead of drawing NK1343 from rustc.
+fn main() throws {
+    let mut x = 2559
+    let mut i = 0
+    while i < 3 {
+        x = (x * 1103515245 + 12345) % 2147483648
+        i += 1
+    }
+    let y = (x % 100) as i64
+    println(f"{y}")
+    println(f"{x}")
+}

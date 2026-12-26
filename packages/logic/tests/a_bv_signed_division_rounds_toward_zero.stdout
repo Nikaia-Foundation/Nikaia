@@ -1,0 +1,10 @@
+-7 bvsdiv 2 is -3: proved 0
+-7 bvsrem 2 is -1: proved 0
+-7 bvsmod 2 is 1: proved 0
+7 bvsmod -2 is -1: proved 0
+-8 bvsdiv -1 wraps to -8: proved 0
+bvsdiv by zero: proved 1
+bvsrem and bvsmod by zero: proved 1
+bvsdiv of non-negatives is bvudiv: proved 1
+a negative quotient: refuted 3
+bvsmod of three: malformed (bvsmod of 3 operands: (bvsmod x y x), in assertion 1) 0

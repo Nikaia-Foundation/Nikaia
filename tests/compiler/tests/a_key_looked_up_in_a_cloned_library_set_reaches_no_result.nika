@@ -1,0 +1,44 @@
+// Known defect: A key a cloned `collections::BTreeSet` only looks up counts as reaching the result (NK1335, rustc E0106) (#4493)
+// ADR-views-v5 D8: a result's views point into the parameters its ways out
+// reach. `remove(name)` and `contains(name)` keep nothing of `name` (the
+// `keeps` column of their contracts), so `hidden` is not reached, whether
+// the result writes `from context` or leaves it to be inferred.
+use std::collections
+
+struct Index { names: Vec[String] }
+
+struct Ctx { parameters: collections::BTreeSet[String], index: ref Index }
+
+fn without(context: ref Ctx, hidden: ref collections::BTreeSet[String]) -> Ctx from context {
+	let mut parameters = context.parameters.clone()
+	for name in hidden {
+		parameters.remove(name)
+	}
+	return Ctx { parameters: parameters, index: context.index }
+}
+
+fn inferred(context: ref Ctx, hidden: ref collections::BTreeSet[String]) -> Ctx {
+	let mut parameters = context.parameters.clone()
+	for name in hidden {
+		if parameters.contains(name) {
+			parameters.remove(name)
+		}
+	}
+	return Ctx { parameters: parameters, index: context.index }
+}
+
+fn main() throws {
+	let mut names = Vec()
+	names.push("a" + "b")
+	let ix = Index { names: names }
+	let mut p = collections::BTreeSet()
+	p.insert("x" + "")
+	p.insert("y" + "")
+	let c = Ctx { parameters: p, index: ix }
+	let mut h = collections::BTreeSet()
+	h.insert("x" + "")
+	let d = without(c, h)
+	let e = inferred(c, h)
+	h.clear()
+	println(f"{d.parameters.len()} {e.parameters.len()} {d.index.names.len()} {c.parameters.len()}")
+}

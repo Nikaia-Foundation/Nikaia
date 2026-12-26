@@ -1,0 +1,33 @@
+// ADR-prover-found-facts-v1 D11 (#1402): a private function takes, as facts,
+// what all its callers in the package prove, a caller in another file
+// included. `pick` stands in `src/beside.nika`; its one call, in
+// `src/caller.nika`, holds `0 <= at < xs.len()`, so its index is proved and
+// the derived precondition is listed. `peek`'s call there proves nothing of
+// `at`, so its index stays checked.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"picked\"\nversion = \"0.1.0\"\n")
+    fs::write("src/main.nika", tmp, "fn main() throws {\n    let xs = [1, 2, 3]\n    println(f\"{use_pick(xs)} {use_peek(xs, 1)}\")\n}\n")
+    fs::write("src/beside.nika", tmp, "fn pick(xs: ref Vec[i64], at: i64) -> i64 {\n    return xs[at]\n}\n\nfn peek(xs: ref Vec[i64], at: i64) -> i64 {\n    return xs[at]\n}\n")
+    fs::write("src/caller.nika", tmp, "pub fn use_pick(xs: ref Vec[i64]) -> i64 {\n    if xs.len() >= 1 {\n        return pick(xs, 0)\n    }\n    return 0\n}\n\npub fn use_peek(xs: ref Vec[i64], at: i64) -> i64 {\n    return peek(xs, at)\n}\n")
+    let out = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(tmp.path().to_text()).run()
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.contains("xs[at]") || line.contains("derived") {
+            println(line.trim())
+        }
+    }
+    let ran = process::command(nikaia, ["run", "src/main.nika"]).dir(tmp.path().to_text()).run()
+    print(ran.stdout)
+}

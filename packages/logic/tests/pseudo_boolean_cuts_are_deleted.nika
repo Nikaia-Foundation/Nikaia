@@ -1,0 +1,63 @@
+// A random graph of 120 vertices and 280 edges has no 3-colouring. Each
+// vertex's row `x_0 + x_1 + x_2 >= 1` and each edge's `x_c + y_c <= 1` are
+// pseudo-Boolean, and with `pb=cuts` the SAT core learns a cut from each
+// conflict (#4075, `sv_pb.nika`; the pick learns clauses on such rows,
+// #4408). With `reduce_first=100` the core deletes learned clauses
+// and cuts after a hundred conflicts: `pb_reduce` drops half of the cuts
+// of glue above two that no analysis read since, writes their deletion
+// into the log, and the log is still checked (`proved`, #4155). Without
+// it the first deletion comes after 2000 conflicts, and none is deleted.
+// Every constraint is watched (`pb_watch=0`, the default): a falsified
+// literal visits only the constraints that watch it. Counted
+// (`pb_watch` above every size), it visits every constraint it occurs in.
+use logic
+
+// The SMT-LIB file of the 3-colouring of the graph of `n` vertices and `m`
+// edges a linear congruential generator from `seed` draws, `x{v}_{c}` true
+// where vertex `v` has colour `c`.
+fn colouring(n: i64, m: i64, seed: i64) -> String {
+	let mut state = seed
+	let mut seen: Vec[bool] = []
+	for _ in 0..<n * n {
+		seen.push(false)
+	}
+	let mut edges: Vec[i64] = []
+	while edges.len() < m {
+		state = (state * 1103515245 + 12345) % 2147483648
+		let a = (state / 65536) % n
+		state = (state * 1103515245 + 12345) % 2147483648
+		let b = (state / 65536) % n
+		if a == b {
+			continue
+		}
+		let u = if a < b { a } else { b }
+		let v = if a < b { b } else { a }
+		if seen[u * n + v] {
+			continue
+		}
+		seen[u * n + v] = true
+		edges.push(u * n + v)
+	}
+	let mut text = "(set-logic QF_LIA)\n(set-info :status unsat)\n"
+	for v in 0..<n {
+		for c in 0..<3 {
+			text = text + f"(declare-const x{v}_{c} Int)\n(assert (<= 0 x{v}_{c} 1))\n"
+		}
+		text = text + f"(assert (>= (+ x{v}_0 x{v}_1 x{v}_2) 1))\n"
+	}
+	for e in edges {
+		let u = e / n
+		let v = e % n
+		for c in 0..<3 {
+			text = text + f"(assert (<= (+ x{u}_{c} x{v}_{c}) 1))\n"
+		}
+	}
+	return text + "(check-sat)\n"
+}
+
+fn main() throws {
+	let file = colouring(120, 280, 2)
+	println(f"reduced: {logic::sv_line_stats(file.clone(), "new:pb=cuts,reduce_first=100", true)}")
+	println(f"default: {logic::sv_line_stats(file.clone(), "new:pb=cuts", true)}")
+	println(f"counted: {logic::sv_line_stats(file, "new:pb=cuts,pb_watch=1048576", true)}")
+}

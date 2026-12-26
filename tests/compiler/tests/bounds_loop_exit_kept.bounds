@@ -1,0 +1,25 @@
+bounds in tests/bounds_loop_exit_kept.nika: 15 indexes, 14 proved; 7 operations, 7 proved
+    17  flip[i]       checked: the only exit with a constant count of the loop on line 16, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)
+    18  flip[i]       proved
+    18  flip[j]       proved
+    19  flip[j]       proved
+    20  i + 1         proved
+    21  j - 1         proved
+    23  flip[0]       proved
+    31  flip[i]       proved
+    32  flip[i]       proved
+    32  flip[15 - i]  proved
+    32  15 - i        proved
+    33  flip[15 - i]  proved
+    33  15 - i        proved
+    34  i + 1         proved
+    36  flip[0]       proved
+    47  flip[i]       proved
+    48  flip[i]       proved
+    48  flip[j]       proved
+    49  flip[j]       proved
+    50  i + 1         proved
+    51  j - 1         proved
+    53  flip[0]       proved
+  derived  listed: 0 <= k, k <= flip.len(), k < flip.len(), 0 < flip.len(), proved at the calls on lines 58
+  derived  reversed: 0 <= k, proved at the calls on lines 58

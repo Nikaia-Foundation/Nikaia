@@ -1,0 +1,11 @@
+error[NK2108]: This `return` leaves `self.kind` without `list`.
+  --> tests/an_arm_that_leaves_mut_self_without_a_part_is_refused.nika:8:3
+   |
+ 8 | 		match self.kind {
+   |   ^ leaves the function with the part still out
+ 9 | 			Kind::Text(list) => return list,
+   |                               ---- taken out of `self.kind` here
+   |
+   = note: The method takes `mut self`, so `self` is the caller's and is whole whenever the caller can see it. `list` was handed back to the caller, and nothing has put it back.
+   = help: Assign `self.kind` before the method is left, or take `keep self` and hand the value back.
+

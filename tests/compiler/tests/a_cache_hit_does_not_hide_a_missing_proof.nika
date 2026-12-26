@@ -1,0 +1,49 @@
+// #1569, ADR-270 D4, D21, D22: a cache hit asks the prover
+// nothing, so it can neither write `nikaia.proofs` nor refuse it under
+// `--locked`. A build that searched a question its file did not hold was
+// recorded in the cache all the same, and the next build was that hit: a
+// second `--locked` passed and a plain build left the entry unwritten. Only
+// a lowering whose proofs the file already holds is recorded now. The
+// question is a parity argument over three numbers: `a + 1 > 1` under
+// `0 < a < 100` is settled by the cheap tier now and writes no entry
+// (ADR-prover-graph-v1 D6).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+// The entries `nikaia.proofs` holds (its lines that are not comments or
+// traces).
+fn entries(tmp: ref fs::Root) -> String throws {
+	return process::command("sh", ["-c", "grep -vcE '^#|^trace ' nikaia.proofs"]).dir(tmp.path().to_text()).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache")
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"asks\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn even(x0: i64, x1: i64, x2: i64) -> i64 sync {\n\tif (x0 == 1 || x0 == -1) && (x1 == 1 || x1 == -1) && (x2 == 1 || x2 == -1) {\n\t\tassert(x0 + x1 + x2 != 2)\n\t\treturn 1\n\t}\n\treturn 0\n}\n\nfn main() throws {\n\tprintln(even(1, -1, -1))\n}\n")
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"built: {first.code}, entries: {entries(p)}")
+	// One entry dropped: the file holds no answer for its question.
+	process::command("sed", ["-i", "$d", "nikaia.proofs"]).dir(p.path().to_text()).run()
+	let locked = process::command(nikaia, ["build", "--locked"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"--locked without one entry: {locked.code}, refused: {locked.stderr.contains("have no entry that checks")}")
+	let again = process::command(nikaia, ["build", "--locked"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"--locked again, warm cache: {again.code}, refused: {again.stderr.contains("have no entry that checks")}")
+	let plain = process::command(nikaia, ["build"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"build, warm cache: {plain.code}, entries: {entries(p)}")
+	let settled = process::command(nikaia, ["build", "--locked"]).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"--locked with the entry: {settled.code}")
+}

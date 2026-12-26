@@ -1,0 +1,51 @@
+// A proved operation inside the program's own `unsafe` opens no second
+// `unsafe` (#3628, #3645): `i * 10`, `i + 1` and the reads and writes of
+// `run[..]` are proved, and an `unsafe { }` of their own there is what rustc
+// calls an unnecessary `unsafe` block. The crate root allows that lint
+// (ADR-pointers-v1 D2), so the test counts the blocks in the lowered Rust:
+// the program wrote two, and the emitter writes no more, though it writes a
+// loop's body into a buffer of its own.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia`: the nearest ancestor whose executable has that name
+// (#1305, as `solver_run`'s).
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if exe.is_empty() {
+        eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+        process::exit(2)
+    }
+    return exe
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let program = [
+        "use std::raw",
+        "fn main() throws {",
+        "    unsafe {",
+        "        let p = raw::alloc[i64](3) ?? return",
+        "        for i in 0..<3 { p.offset(i).write(i * 10) }",
+        "        println(p.offset(2).read())",
+        "        raw::free(p)",
+        "    }",
+        "    unsafe {",
+        "        let p = raw::alloc[i64](4) ?? return",
+        "        let mut run = p[0..<4]",
+        "        run.fill(1)",
+        "        for i in 0..<3 { run[i + 1] += run[i] }",
+        "        println(run[3])",
+        "        raw::free(p)",
+        "    }",
+        "}",
+    ]
+    fs::write("p.nika", tmp, program.join("\n") + "\n")
+    let done = process::command(toolchain(), ["lower", "p.nika", "-o", "p.rs"]).dir(tmp.path().to_text()).run()
+    if done.stdout.contains("Lowered p.nika") == false { println(done.stderr) }
+    let rust = fs::read_to_string("p.rs", tmp)
+    println(f"{rust.matches("unsafe {").count()} unsafe, {rust.matches("nikaia_std::proven::").count()} proven")
+    let ran = process::command(toolchain(), ["run", "p.nika"]).dir(tmp.path().to_text()).run()
+    println(ran.stdout.trim())
+}

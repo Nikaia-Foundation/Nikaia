@@ -1,0 +1,47 @@
+// **A walk of standard input with a deadline per step reads on after one
+// runs out** (ADR-external-waits-v1 D1, D2; #3725): `io::lines(within: d)`,
+// `io::byte_lines(within: d)` and `io::bytes(within: d)` throw
+// `task::TimedOut` from a step that waits longer than `d`, a `catch` at the
+// loop's end takes it and the walk goes on, and the half line read before
+// the pause is not lost. The feed pauses five times as long as `within`, so
+// at least one step runs out however late the child starts; each child says
+// only whether one did. A walk whose input comes at once runs out never.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+// Runs `child` with what `feed` (a shell command) writes on its standard
+// input, and prints the child's standard output.
+fn row(nikaia: String, tmp: ref fs::Root, title: String, feed: String, child: String) throws {
+    println(f"== {title}")
+    let out = process::command("sh", ["-c", f"({feed}) | '{nikaia}' run {child}"]).dir(tmp.path().to_text()).within(20.seconds()).run()
+    if out.timed_out {
+        println("timed out")
+    }
+    print(out.stdout)
+    print(out.stderr)
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    fs::write("lines.nika", tmp, "use std::io\nuse std::task\nuse std::time\n\nfn main() throws {\n    let mut late = 0\n    for line in io::lines(within: 300.millis()) {\n        println(f\"[{line}]\")\n    } catch {\n        task::TimedOut => { late += 1 }\n        else => throw error\n    }\n    println(f\"late: {late > 0}\")\n}\n")
+    fs::write("byte_lines.nika", tmp, "use std::io\nuse std::task\nuse std::time\n\nfn main() throws {\n    let mut late = 0\n    for line in io::byte_lines(within: 300.millis()) {\n        println(f\"[{line.bytes.len()} bytes]\")\n    } catch {\n        task::TimedOut => { late += 1 }\n        else => throw error\n    }\n    println(f\"late: {late > 0}\")\n}\n")
+    fs::write("bytes.nika", tmp, "use std::io\nuse std::task\nuse std::time\n\nfn main() throws {\n    let mut late = 0\n    let mut total = 0\n    for chunk in io::bytes(within: 300.millis()) {\n        total += chunk.len()\n    } catch {\n        task::TimedOut => { late += 1 }\n        else => throw error\n    }\n    println(f\"{total} bytes, late: {late > 0}\")\n}\n")
+    // Each child once with closed input, so that it is compiled before a
+    // pipe's pause starts.
+    for child in ["lines.nika", "byte_lines.nika", "bytes.nika"] {
+        process::command(nikaia, ["run", child.clone()]).dir(tmp.path().to_text()).run()
+    }
+    let paused = "printf 'one\\ntw'; sleep 1.5; printf 'o\\nthree\\n'"
+    row(nikaia, tmp, "lines, a pause in a line", paused, "lines.nika")
+    row(nikaia, tmp, "lines, at once", "printf 'one\\ntwo\\nthree\\n'", "lines.nika")
+    row(nikaia, tmp, "byte lines, a pause in a line", paused, "byte_lines.nika")
+    row(nikaia, tmp, "bytes, a pause in a chunk", paused, "bytes.nika")
+}

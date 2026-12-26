@@ -1,0 +1,18 @@
+// `2x - 2y = 1` has the lineality direction (1, 1) and no integer point.
+// The cut problem is unsat too, but the pre-pass takes only a model: its
+// answer is dropped and the query's own turn of the pre-pass proves the
+// original (#4016), so the line names no cut.
+use logic
+
+fn main() throws {
+	let source = "(set-logic QF_LIA)
+(set-info :status unsat)
+(declare-fun x () Int)
+(declare-fun y () Int)
+(assert (= (- (* 2 x) (* 2 y)) 1))
+(check-sat)
+"
+	let line = logic::sv_line_stats(source, "new", false)
+	let answer = line.split(" ").next() ?? ""
+	println(f"{answer} {line.contains("lineality")}")
+}

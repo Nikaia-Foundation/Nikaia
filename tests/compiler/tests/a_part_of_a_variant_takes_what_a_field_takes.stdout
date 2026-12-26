@@ -1,0 +1,31 @@
+part a
+part? a
+part a
+a
+3
+point 1 2
+point? 1
+number 7
+number? 7
+b
+point? 1
+number? 7
+number? 7
+2 7
+true
+9
+small 200
+wide 4
+half 1.5
+code 8
+code 5
+list 0
+list 2
+gaps 2
+pair p 1
+shared s
+file
+bytes 2
+word w
+word null
+four 4

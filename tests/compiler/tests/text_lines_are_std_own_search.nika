@@ -1,0 +1,24 @@
+// `t.lines()` is std's own line search (#3949), a Nikaia iterator of the
+// runtime, with Rust's `str::lines()` lines: a line ends at `\n`, a `\r`
+// right before it is dropped, a last line needs no `\n` (a bare `\r` at its
+// end kept), a final `\n` adds no empty line, and the empty text has none.
+
+fn shown(text: String) -> String {
+	let parts: Vec[String] = text.lines().map(fn(l) { f"[{l.replace("\r", "<CR>")}]" }).collect()
+	return parts.join(" ")
+}
+
+fn main() throws {
+	let cases = ["a\nb\nc", "a\r\nb\r\n", "last line", "", "\n", "\n\n", "x\n\ny\n", "a\rb\r", "\r\n"]
+	for text in cases {
+		println(f"{text.lines().count()}: {shown(text)}")
+	}
+	let both = "one\r\ntwo\n\nthree\r"
+	for line in both.lines() {
+		println(f"for: [{line.replace("\r", "<CR>")}]")
+	}
+	let back: Vec[String] = both.lines().rev().collect()
+	println(f"rev: {back.len()} {back[0].replace("\r", "<CR>")} {back[3]}")
+	let skipped: Vec[String] = both.lines().skip(1).collect()
+	println(f"skip: {skipped.len()} {skipped[0]}")
+}

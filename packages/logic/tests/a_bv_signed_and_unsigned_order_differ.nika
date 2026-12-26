@@ -1,0 +1,27 @@
+// The bit-vector orderings of ADR-solver-bv-v1 D4: `bvult`, `bvule`,
+// `bvugt`, `bvuge` one ripple comparator decided by the most significant
+// differing bit, `bvslt`, `bvsle`, `bvsgt`, `bvsge` the same with the sign
+// bits swapped. `#x8` is the largest 4-bit word unsigned and the smallest
+// signed. Every `unsat` is its log checked, every `sat` its model on words
+// by `sv_bv_eval` (D6); the exhaustive comparison at widths 1 to 4 is the
+// package's `test` in `sv_bv_eval.nika`.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"#x8 above #x7 unsigned: {line("(assert (not (bvugt #x8 #x7)))\n", "unsat")}")
+	println(f"#x8 below #x7 signed: {line("(assert (not (bvslt #x8 #x7)))\n", "unsat")}")
+	println(f"nothing below zero unsigned: {line("(assert (bvult x #x0))\n", "unsat")}")
+	println(f"nothing below #x8 signed: {line("(assert (bvslt x #x8))\n", "unsat")}")
+	println(f"bvule is not bvugt: {line("(assert (= (bvule x y) (bvugt x y)))\n", "unsat")}")
+	println(f"bvsge is not bvslt: {line("(assert (= (bvsge x y) (bvslt x y)))\n", "unsat")}")
+	println(f"the orders agree on equal signs: {line("(assert (= (bvslt x #x0) (bvslt y #x0)))\n(assert (distinct (bvult x y) (bvslt x y)))\n", "unsat")}")
+	println(f"the orders differ: {line("(assert (bvult x y))\n(assert (bvsgt x y))\n", "sat")}")
+	println(f"a sum that wraps is smaller: {line("(assert (bvult (bvadd x y) x))\n(assert (bvuge y #x8))\n", "sat")}")
+	println(f"bvult of three: {line("(assert (bvult x y x))\n", "sat")}")
+	println(f"widths 4 and 2: {line("(assert (bvsle x #b10))\n", "sat")}")
+}

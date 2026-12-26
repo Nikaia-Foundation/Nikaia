@@ -1,0 +1,28 @@
+// `hint::here` of a value one register does not hold is `NK1420`
+// (ADR-hint-here-v1 D3).
+use std::hint
+use std::simd
+
+struct Point {
+	x: i64,
+}
+
+fn any[T](value: T) {
+	hint::here(value)
+}
+
+fn main() {
+	let name: String = "Ada"
+	hint::here(name)
+	let pair = (1, 2)
+	hint::here(pair)
+	let list: Vec[i64] = [1, 2]
+	hint::here(list)
+	let point = Point { x: 1 }
+	hint::here(point)
+	let maybe: i64? = 1
+	hint::here(maybe)
+	let wide: simd::Fixed[u8, 32] = simd::splat(0)
+	hint::here(wide)
+	any(1)
+}

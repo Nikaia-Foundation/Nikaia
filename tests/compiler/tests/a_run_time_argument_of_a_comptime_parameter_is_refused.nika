@@ -1,0 +1,13 @@
+// A `comptime` parameter (ADR-333 D3) takes only a value the build computes:
+// a run-time argument is refused at the argument.
+fn twice(comptime n: i64) -> i64 {
+	return n * 2
+}
+
+fn main() throws {
+	let mut k = 0
+	for word in ["a", "bb"] {
+		k += word.bytes.len() as i64
+	}
+	println(f"{twice(k)}")
+}

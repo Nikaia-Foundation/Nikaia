@@ -1,0 +1,17 @@
+// A text literal sent on a channel declared `String` is text of its own
+// (#3198): the contract leaves `send`'s value open, and the channel's item
+// type decides it, as a list's does for `push`.
+use std::channel
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[String](8)
+	// The sends run in a task of their own: `main` holds `rx` (ADR-wait-order-v1 D2).
+	let w = async(detached) fn {
+		tx.send("x")
+		let k = 3
+		tx.send(if k > 2 { "big" } else { "small" })
+	}
+	println(rx.recv() ?? "none")
+	println(rx.recv() ?? "none")
+	w.join()
+}

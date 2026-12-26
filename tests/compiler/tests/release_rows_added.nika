@@ -1,0 +1,34 @@
+// release.nika (#1886): the version's commit takes the rows the agents added
+// to the Runs table of docs/tokenspeed.md, and leaves the file alone when a
+// line was removed or changed, or a line was added outside the Runs table.
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn added(nikaia: String, repo: String, label: String, old: String, new: String) throws {
+    let out = process::command(nikaia, ["run", "scripts/release.nika", "--", "--rows-added", old, new]).dir(repo).run().stdout.trim().clone()
+    println(f"{label}: {out}")
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    let old = "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n"
+    added(nikaia, repo, "unchanged", old.clone(), old.clone())
+    added(nikaia, repo, "a row added", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n| 3 | 4 |\n\n## After\n")
+    added(nikaia, repo, "a row changed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 9 |\n\n## After\n")
+    added(nikaia, repo, "a row removed", old.clone(), "# T\n\n## Runs\n\n| a | b |\n\n## After\n")
+    added(nikaia, repo, "a row above Runs", old.clone(), "# T\n| x |\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n")
+    added(nikaia, repo, "a row below Runs", old.clone(), "# T\n\n## Runs\n\n| a | b |\n| 1 | 2 |\n\n## After\n| y |\n")
+    added(nikaia, repo, "a prose line added", old, "# T\n\n## Runs\n\nmore\n| a | b |\n| 1 | 2 |\n\n## After\n")
+}

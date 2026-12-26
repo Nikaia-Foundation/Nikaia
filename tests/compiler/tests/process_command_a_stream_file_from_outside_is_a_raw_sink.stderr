@@ -1,0 +1,40 @@
+warning[NK1308]: `path.clone()` reaches the file `process::Stream::File` opens for a program's output, which may name any file, and it comes from outside the program.
+   --> tests/process_command_a_stream_file_from_outside_is_a_raw_sink.nika:12:9
+    |
+ 12 |         process::command("true", []).stdout(process::Stream::File(path.clone())).run()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `path.clone()` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(path.clone()) if !path::is_component(path.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to write paths from `args`, `untrusted-paths-write = ["args"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `path.clone()` reaches the file `process::Stream::Append` opens for a program's output, which may name any file, and it comes from outside the program.
+   --> tests/process_command_a_stream_file_from_outside_is_a_raw_sink.nika:13:9
+    |
+ 13 |         process::command("true", []).stdout(process::Stream::Append(path.clone())).run()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `path.clone()` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(path.clone()) if !path::is_component(path.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to write paths from `args`, `untrusted-paths-write = ["args"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `path.clone()` reaches the file `process::Stream::Tee` opens for a copy of a program's output, which may name any file, and it comes from outside the program.
+   --> tests/process_command_a_stream_file_from_outside_is_a_raw_sink.nika:14:9
+    |
+ 14 |         process::command("true", []).stdout(process::Stream::Tee(path.clone())).run()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `path.clone()` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(path.clone()) if !path::is_component(path.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to write paths from `args`, `untrusted-paths-write = ["args"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `path.clone()` reaches the file `process::Input::File` opens for a program's input, which may name any file, and it comes from outside the program.
+   --> tests/process_command_a_stream_file_from_outside_is_a_raw_sink.nika:15:9
+    |
+ 15 |         process::command("cat", []).stdin(process::Input::File(path.clone())).run()
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `path.clone()` comes from `cli::args`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+    = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+    = note: `raw-sinks = "warn"` lets this build through.
+    = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(path.clone()) if !path::is_component(path.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `args`, `untrusted-paths-read = ["args"]` under `[allow]` in the manifest builds it.

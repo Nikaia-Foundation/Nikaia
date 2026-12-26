@@ -1,0 +1,22 @@
+// `process::id` is this program's pid, which a child sees as its parent;
+// `process::parent_id` is not this pid; `process::find_program` finds a
+// program on `PATH` as `run` would, `null` for one that is not there;
+// `time::utc_text` writes a time since the epoch as ISO 8601 in UTC (#3609).
+use std::process
+use std::time
+
+fn main() throws {
+    let me = process::id()
+    let seen = process::command("sh", ["-c", "echo $PPID"]).run().stdout.trim().clone()
+    println(f"pid seen by a child: {seen == f"{me}"}")
+    println(f"parent differs: {process::parent_id() != me && process::parent_id() > 0}")
+    let sh = process::find_program("sh")
+    println(f"sh found: {sh != null}")
+    let none = process::find_program("no-such-program-3609")
+    println(f"missing found: {none != null}")
+    println(time::utc_text(0.seconds()))
+    println(time::utc_text(951782400.seconds()))
+    println(time::utc_text(1709251199.seconds()))
+    println(time::utc_text(253402300799.seconds()))
+    println(f"now: {time::utc_text(time::since_epoch()).bytes.len()}")
+}

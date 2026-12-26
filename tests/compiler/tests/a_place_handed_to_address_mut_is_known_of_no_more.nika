@@ -1,0 +1,40 @@
+// **A place handed to `raw::address_mut` is known of no more** (ADR-prover-walk-v1
+// D16, ADR-pointers-v1 D5, #3663): the pointer may change it, so a fact about
+// `buf` learned before the hand-over does not hold after it, inside the
+// `unsafe` block or past it, nor does the order a sort ensured.
+use std::raw
+
+fn inside(mut buf: Vec[u8]) {
+	assert(buf.len() >= 3)
+	unsafe {
+		let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+		assert(buf.len() >= 3)
+		p.offset(1).write(7)
+	}
+}
+
+fn past(mut buf: Vec[u8]) {
+	assert(buf.len() >= 3)
+	unsafe {
+		let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+		p.offset(1).write(7)
+	}
+	assert(buf.len() >= 3)
+}
+
+fn sorted(mut buf: Vec[u8]) throws {
+	buf.sort()
+	unsafe {
+		let p: raw::PointerMut[u8] = raw::address_mut(buf[0])
+		p.offset(1).write(0)
+	}
+	println(buf.binary_search(2)?.to_string() ?? "none")
+}
+
+fn main() throws {
+	let mut buf: Vec[u8] = [0, 0, 0]
+	inside(buf)
+	past(buf)
+	sorted(buf)
+	println(f"{buf[1]}")
+}

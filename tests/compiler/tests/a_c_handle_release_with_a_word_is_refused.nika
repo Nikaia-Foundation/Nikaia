@@ -1,0 +1,12 @@
+// The release takes the handle and ends it, so its parameter is written
+// without `ref` or `mut` (ADR-c-boundary-v2 D20); a word there is `NK1405`.
+
+extern {
+	opaque type FILE released by fclose
+	fn fopen(path: ref Array[u8], mode: ref Array[u8]) -> FILE
+	fn fclose(mut f: FILE) -> i32
+}
+
+fn main() throws {
+	println("never built")
+}

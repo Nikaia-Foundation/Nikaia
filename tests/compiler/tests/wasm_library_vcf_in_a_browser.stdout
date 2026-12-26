@@ -1,0 +1,6 @@
+wasm build: exit 0
+dropped: 2 header lines, 200000 records, 22222 short
+the browser cut a line: true
+in chunks of 7: 2 header lines, 200000 records, 22222 short
+native build: exit 0
+native: 2 header lines, 200000 records, 22222 short

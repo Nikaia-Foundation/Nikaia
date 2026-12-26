@@ -1,0 +1,289 @@
+// crates/nikaia-std/src/runtime/run_config.nika
+//
+// **The runtime configuration file's four settings, out of its text**
+// ([ADR-303](../../../../docs/specification/adr/adr-303.md) D5), written in
+// Nikaia. `src/rt/config.rs` keeps what touches the machine: where the file
+// is (`FILE`, `PATH_VAR`, `path`) and reading it (`load`), and hands the text
+// to `config_read` here; `src/rt/mod.rs` reads the fields of the `Config` it
+// gets back and matches its `Method` (ADR-rust-boundary-1 D16, D17).
+//
+// A hand-written reader rather than a TOML library, and that is a decision:
+// the runtime is linked into every program, and four `key = value` lines are
+// not worth a parser in every binary. The shape it accepts is the shape the
+// documented file has: comments, blank lines, and `key = value` with an
+// optionally quoted value.
+
+use std::fs
+use std::text
+use std::time
+use std::rt
+use std::mem
+
+/// Which mechanism serves a file operation (ADR-303 D3).
+pub enum Method {
+    /// Feature-detect at startup: completion where the machine has it,
+    /// blocking where it does not. Never a compile-time decision: a binary
+    /// built on a machine with `io_uring` still runs on one without.
+    Auto,
+    /// Pinned to completion. Refuses to start where there is none.
+    Uring,
+    /// Pinned to the blocking path, whatever the machine offers.
+    Blocking,
+}
+
+/// The four settings, resolved.
+pub struct Config {
+    /// How many I/O threads run. At least one: ADR-303 D4 says one always
+    /// starts.
+    io_workers: i64,
+    /// How large the pool for user code is (ADR-threads-v3 D2)
+    /// (`pool_size`). `0` means as many as the machine has, which is not the
+    /// same as a count somebody typed; `1` runs every task on the program's
+    /// own thread. Read at every setting and ignored at `no`: a file that
+    /// silently drops a key the operator wrote is worse than one that reads a
+    /// key it will not use.
+    user_pool: i64,
+    /// Which mechanism serves a file.
+    io_method: Method,
+    /// How long shutdown drains (ADR-297 D6). No time disables draining.
+    cleanup_deadline: time::Duration,
+}
+
+/// What `config_read` hands back: the settings, or why the text is not a
+/// configuration (`refused`, empty where it is one).
+pub struct ConfigRead {
+    config: Config,
+    refused: String,
+}
+
+/// The settings of a file nobody wrote: one I/O thread (ADR-303 D4), a pool
+/// as large as the machine, `auto`, and ADR-297 D6's generous 30 seconds.
+pub fn config_default() -> Config sync {
+    return Config { io_workers: 1, user_pool: 0, io_method: Method::Auto, cleanup_deadline: 30.seconds() }
+}
+
+/// The keys the file may carry. A key outside them is a typo until proven
+/// otherwise, and saying so beats a setting that silently stayed at its
+/// default, as `nikaia.toml`'s `[build]` says it.
+pub fn config_keys() -> Vec[String] sync {
+    return ["io-workers", "user-pool", "io-method", "cleanup-deadline"]
+}
+
+/// The mechanism an operator's word names, or nothing.
+pub fn method_named(word: String) -> Method? sync {
+    if word == "auto" {
+        return Method::Auto
+    }
+    if word == "uring" {
+        return Method::Uring
+    }
+    if word == "blocking" {
+        return Method::Blocking
+    }
+    return null
+}
+
+/// The word an operator writes for `method`, for a report that has to name
+/// it back.
+pub fn method_spelled(method: Method) -> String sync {
+    return match method {
+        Method::Auto => "auto",
+        Method::Uring => "uring",
+        Method::Blocking => "blocking",
+    }
+}
+
+/// **How many workers run the user's code** (ADR-threads-v3 D2, D6, D7), out
+/// of `user_pool` as the file gave it. One where the build lets nothing the
+/// user wrote run concurrently (`concurrent` false) and on a target without
+/// threads (`threads` false), where `user-pool` cannot raise it; otherwise
+/// `user-pool`, `0` being the threads the process may run on (`may_run_on`).
+/// At least one. At one no worker starts: the program's own thread runs
+/// every task, in the order a run at `no` gives them.
+pub fn pool_size(user_pool: i64, concurrent: bool, threads: bool, may_run_on: i64) -> i64 sync {
+    if !concurrent || !threads {
+        return 1
+    }
+    if user_pool > 0 {
+        return user_pool
+    }
+    if may_run_on > 1 {
+        return may_run_on
+    }
+    return 1
+}
+
+/// A count, as `io-workers` and `user-pool` take it: digits, nothing below
+/// zero.
+fn config_count(value: String) -> i64? sync {
+    let n = text::parse_i64(value) ?? return null
+    if n < 0 {
+        return null
+    }
+    return n
+}
+
+/// `30s`, `500ms`, `2m` or a bare number of seconds. `0` disables draining,
+/// ADR-297 D6's own word for it.
+fn config_deadline(value: String) -> time::Duration? sync {
+    if value.ends_with("ms") {
+        let n = config_count(value.strip_suffix("ms") ?? "") ?? return null
+        return n.millis()
+    }
+    if value.ends_with("s") {
+        let n = config_count(value.strip_suffix("s") ?? "") ?? return null
+        return n.seconds()
+    }
+    if value.ends_with("m") {
+        let n = config_count(value.strip_suffix("m") ?? "") ?? return null
+        return n.minutes()
+    }
+    let n = config_count(value) ?? return null
+    return n.seconds()
+}
+
+/// The text refused at line `number`, the settings left as they were.
+fn config_refused(number: i64, why: String) -> ConfigRead sync {
+    return ConfigRead { config: config_default(), refused: f"line {number}: {why}" }
+}
+
+/// The four settings, out of the text of the file.
+pub fn config_read(text: String) -> ConfigRead sync {
+    let keys = config_keys()
+    let listed = keys.join(", ")
+    let mut config = config_default()
+    let mut number = 0
+    for whole in text.lines() {
+        number += 1
+        let (before, _) = whole.split_once("#") ?? (whole, "")
+        let line = before.trim()
+        if line.is_empty() {
+            continue
+        }
+        let (named, written) = line.split_once("=") ?? return config_refused(number, f"`{line}` is not `key = value` (the file has four keys: {listed})")
+        let key = named.trim()
+        let value = written.trim().trim_start_matches("\"").trim_end_matches("\"")
+        if key == "io-workers" {
+            let n = config_count(value) ?? return config_refused(number, f"`{key}` is `{value}`, which is not a count")
+            if n == 0 {
+                return config_refused(number, "`io-workers` is 0, and one I/O thread always runs (ADR-303 D4)")
+            }
+            config.io_workers = n
+        } else if key == "user-pool" {
+            config.user_pool = config_count(value) ?? return config_refused(number, f"`{key}` is `{value}`, which is not a count")
+        } else if key == "io-method" {
+            config.io_method = method_named(value) ?? return config_refused(number, f"`io-method` is `{value}`, which names no mechanism (expected auto, uring or blocking)")
+        } else if key == "cleanup-deadline" {
+            config.cleanup_deadline = config_deadline(value) ?? return config_refused(number, f"`cleanup-deadline` is `{value}`, which is not a duration (expected `30s`, `500ms`, `2m` or `0`)")
+        } else {
+            return config_refused(number, f"unknown key `{key}` (expected one of: {listed})")
+        }
+    }
+    return ConfigRead { config: config, refused: "" }
+}
+
+test "nothing written is the documented defaults" {
+    let read = config_read("")
+    assert(read.refused == "")
+    assert(read.config.io_workers == 1)
+    assert(read.config.user_pool == 0)
+    assert(read.config.io_method == Method::Auto)
+    assert(read.config.cleanup_deadline == 30.seconds())
+}
+
+test "a duration takes seconds, thousandths and minutes" {
+    assert(config_read("cleanup-deadline = \"30s\"\n").config.cleanup_deadline == 30.seconds())
+    assert(config_read("cleanup-deadline = \"0\"\n").config.cleanup_deadline == 0.seconds())
+    assert(config_read("cleanup-deadline = \"250ms\"\n").config.cleanup_deadline == 250.millis())
+    assert(config_read("cleanup-deadline = \"2m\"\n").config.cleanup_deadline == 120.seconds())
+    assert(config_read("cleanup-deadline = \"45\"\n").config.cleanup_deadline == 45.seconds())
+    assert(config_read("cleanup-deadline = \"soon\"\n").refused != "")
+}
+
+test "the pool's size is user-pool, one where nothing may run beside the program" {
+    assert(pool_size(4, true, true, 8) == 4)
+    assert(pool_size(1, true, true, 8) == 1)
+    assert(pool_size(0, true, true, 8) == 8)
+    assert(pool_size(0, true, true, 0) == 1)
+    assert(pool_size(4, false, true, 8) == 1)
+    assert(pool_size(4, true, false, 8) == 1)
+}
+
+test "the file knows four keys and no others" {
+    let keys = config_keys()
+    assert(keys.contains("io-workers"))
+    assert(keys.contains("user-pool"))
+    assert(keys.contains("io-method"))
+    assert(keys.contains("cleanup-deadline"))
+    assert(!keys.contains("ordering"))
+    assert(!keys.contains("user-parallelism"))
+}
+
+/// What the `--runtime` line has to be able to say: the method asked for,
+/// and which one detection picked (`src/rt/mod.rs`, #2304).
+test "the description names the mechanism that was chosen" {
+    let runtime = rt::Runtime::build(rt::UserCode::Sequential, config_default())
+    let said = runtime.describe()
+    assert(said.contains("io-method=auto"))
+    assert(said.contains("chose completion") || said.contains("chose blocking"))
+}
+
+/// **An idle pool stays quiet** (#693; `src/rt/pool.rs`, #2316): with no task
+/// and no I/O, a turn that waited out its slice wakes nobody. Before, every
+/// turn rearmed and rang, so `rang` counted one ring per turn per worker.
+///
+/// The other tests run alongside and move the runtime's completion count,
+/// which is a real wake for this pool too: those are subtracted. Their I/O can
+/// still ring the pool more often than it moves the count (on CI: 49 rings for
+/// 24 moves, and 1145 for 886), so the pool is watched for up to ten windows
+/// and must stay quiet in one of them; a pool that wakes itself rings in every
+/// window.
+test "an idle pool does not wake itself" {
+    let pool = rt::pool::Pool::start(2)
+    let mut quiet = false
+    let mut windows = 0
+    while windows < 10 && !quiet {
+        let rang_before = pool.rang()
+        let before = rt::io::generation()
+        time::sleep(300.millis())
+        let rang = pool.rang() - rang_before
+        let mut others = rt::io::generation() - before - rang
+        if others < 0 {
+            others = 0
+        }
+        quiet = rang <= others + 3
+        windows += 1
+    }
+    pool.close()
+    assert(quiet)
+}
+
+/// **The calling thread is never an I/O worker** (ADR-037 D2; `src/rt/worker.rs`,
+/// #2316): a file read through `std`, which under `io-method = "blocking"` is
+/// answered by a worker, leaves the thread that asked as it was.
+test "the calling thread is never an io worker" {
+    let before = rt::worker::on_io_worker()
+    assert(!before)
+    let root = fs::scratch()
+    fs::write("eins", root, "eins")
+    let bytes = fs::read("eins", root)
+    assert(bytes.len() == 4)
+    let after = rt::worker::on_io_worker()
+    assert(!after)
+}
+
+/// **There is one runtime, and it is already running** (ADR-037 D4; moved from
+/// `src/rt/mod.rs`, #2338): asking for the runtime a `std` call finds requests
+/// no memory, so it builds none; building one, the control, does (ADR-400 D1).
+test "there is one runtime and it is already running" {
+    let first = rt::handle()
+    let before = mem::allocations()
+    let second = rt::handle()
+    let after = mem::allocations()
+    assert(after == before)
+    let other = rt::Runtime::build(rt::UserCode::Sequential, config_default())
+    let built = mem::allocations()
+    assert(built > after)
+    assert(first.describe() == second.describe())
+    assert(other.describe().contains("io-method"))
+}

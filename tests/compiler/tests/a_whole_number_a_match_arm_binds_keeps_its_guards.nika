@@ -1,0 +1,40 @@
+// A whole number a `match` arm binds is a number of the bounds walk (#3309),
+// as a `let`'s is: an `if` in the arm, the arm's own guard and a test in
+// the arm's block each bound it, and the index each guards is proved.
+
+pub enum Place { At(i64), Nowhere }
+
+pub fn matched(xs: Vec[i64], place: Place) -> i64 sync {
+	return match place {
+		Place::At(at) => if at >= 0 && at < xs.len() { xs[at] } else { 0 },
+		Place::Nowhere => 0
+	}
+}
+
+pub fn guarded(xs: Vec[i64], place: Place) -> i64 sync {
+	return match place {
+		Place::At(at) if at >= 0 && at < xs.len() => xs[at],
+		else => 0
+	}
+}
+
+pub fn in_a_block(xs: Vec[i64], place: Place) -> i64 sync {
+	match place {
+		Place::At(at) => {
+			if at >= 0 && at < xs.len() {
+				return xs[at]
+			}
+		},
+		Place::Nowhere => {}
+	}
+	return 0
+}
+
+fn main() throws {
+	let xs = [10, 20, 30]
+	println(matched(xs, Place::At(1)))
+	println(guarded(xs, Place::At(2)))
+	println(guarded(xs, Place::At(3)))
+	println(in_a_block(xs, Place::At(0)))
+	println(in_a_block(xs, Place::Nowhere))
+}

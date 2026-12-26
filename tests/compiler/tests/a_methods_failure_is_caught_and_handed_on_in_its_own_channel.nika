@@ -1,0 +1,94 @@
+// Known defect: a method's failure is caught by its type, and a failure in the box goes on into a typed channel (#3835)
+// Part I 7.1, ADR-280 D1, D10, ADR-351 D4: a `catch` over a method's call
+// opens the channel the method fails in, as one over a function's does; what
+// a trait's method, or a function whose set has `from(p)`, hands back in the
+// box is opened into the caller's own channel.
+use std::io
+
+struct Late { at: i64 }
+impl Error for Late {
+	fn message(ref self) -> String { f"late at {self.at}" }
+}
+
+trait Steps {
+	fn step(ref self) sync throws
+	fn pass(ref self, body: fn() sync throws) sync throws
+}
+
+struct Runner { n: i64 }
+
+impl Runner {
+	fn two(ref self) sync throws {
+		if self.n > 0 { throw Late { at: 1 } }
+		io::stdout().flush()
+	}
+
+	fn one(ref self) sync throws {
+		if self.n > 0 { throw Late { at: 2 } }
+	}
+}
+
+impl Steps for Runner {
+	fn step(ref self) sync throws {
+		if self.n > 0 { throw Late { at: 3 } }
+		io::stdout().flush()
+	}
+
+	fn pass(ref self, body: fn() sync throws) sync throws {
+		body()
+		io::stdout().flush()
+	}
+}
+
+pub fn pass(body: fn() sync throws) sync throws {
+	body()
+	io::stdout().flush()
+}
+
+fn stepped(r: ref Runner) sync throws {
+	r.step()
+}
+
+fn stepped_alone(r: ref Runner) sync throws {
+	r.one()
+}
+
+fn passed() sync throws {
+	pass(fn { throw Late { at: 4 } })
+}
+
+fn passed_on(r: ref Runner) sync throws {
+	r.pass(fn { throw Late { at: 5 } })
+}
+
+fn again(r: ref Runner) sync throws {
+	r.two() catch { throw error }
+}
+
+fn main() throws {
+	let r = Runner { n: 1 }
+	r.two() catch {
+		Late { at } => println(f"two: late {at}"),
+		else => println("two: other"),
+	}
+	r.one() catch {
+		Late { at } => println(f"one: late {at}"),
+	}
+	r.step() catch {
+		Late { at } => println(f"step: late {at}"),
+		else => println("step: other"),
+	}
+	r.pass(fn { throw Late { at: 6 } }) catch {
+		Late { at } => println(f"pass: late {at}"),
+		else => println("pass: other"),
+	}
+	r.two() catch { println(f"two: {error}") }
+	stepped(r) catch { println(f"stepped: {error}") }
+	stepped_alone(r) catch { println(f"stepped alone: {error}") }
+	passed() catch { println(f"passed: {error}") }
+	passed_on(r) catch { println(f"passed on: {error}") }
+	again(r) catch {
+		Late { at } => println(f"again: late {at}"),
+		else => println("again: other"),
+	}
+}

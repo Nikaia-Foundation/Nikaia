@@ -1,0 +1,208 @@
+// The Benchmarks Game's `reverse-complement`, written for speed. Standard
+// input is read whole into one list of bytes, and each sequence is reversed
+// and complemented in place: a letter from the left swaps with one from the
+// right, a run of them at a time, and the line ends stay where they are, so
+// the lines of 60 are written back as they were read. Sixteen letters at a
+// time are complemented by two lookups in tables of sixteen (`std::simd`,
+// ADR-377 D10), reversed by a constant shuffle and written back with one store
+// (D14); the rest of a run goes through a table of the 256 bytes. A CPU level
+// without a lookup of sixteen bytes (the baseline `x86-64`, no `pshufb`) would
+// look each byte up alone, at twice the cost of the table: there every letter
+// goes through the table (ADR-371 D6).
+//
+//     nikaia run speed.nika < fasta-output.txt
+use std::io
+use std::simd
+use std::target
+
+// Whether the level the program is built for looks up sixteen bytes in one
+// instruction: decided while it is built, so the path not taken is not in
+// the binary.
+comptime BYTE_LOOKUP: bool = target::has(target::Instruction::ByteLookup)
+
+// The complement of one IUB code, upper or lower case, in upper case.
+fn complement(b: u8) -> u8 {
+	return match b as char {
+		'A' | 'a' => 'T' as u8,
+		'C' | 'c' => 'G' as u8,
+		'G' | 'g' => 'C' as u8,
+		'T' | 't' => 'A' as u8,
+		'U' | 'u' => 'A' as u8,
+		'M' | 'm' => 'K' as u8,
+		'R' | 'r' => 'Y' as u8,
+		'W' | 'w' => 'W' as u8,
+		'S' | 's' => 'S' as u8,
+		'Y' | 'y' => 'R' as u8,
+		'K' | 'k' => 'M' as u8,
+		'V' | 'v' => 'B' as u8,
+		'H' | 'h' => 'D' as u8,
+		'D' | 'd' => 'H' as u8,
+		'B' | 'b' => 'V' as u8,
+		'N' | 'n' => 'N' as u8,
+		else => b,
+	}
+}
+
+// `complement` of every byte, by its value.
+fn complements() -> Array[u8, 256] {
+	let mut table: Array[u8, 256] = [0; 256]
+	for i in 0..<256 {
+		table[i] = complement(i as u8)
+	}
+	return table
+}
+
+// The complements of sixteen letters, the order reversed: a letter's five low
+// bits pick it from `low` (below 16) or `high` (16 and above), as the entry
+// in Rust does with `pshufb`; the other table answers 0 for it.
+fn reversed_complements(v: simd::Fixed[u8, 16]) -> simd::Fixed[u8, 16] sync {
+	// T V G H at 1 to 4, C D at 7 and 8, M at 11, K N at 13 and 14.
+	let low: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		84,
+		86,
+		71,
+		72,
+		0,
+		0,
+		67,
+		68,
+		0,
+		0,
+		77,
+		0,
+		75,
+		78,
+		0,
+	])
+	// Y S A A B W at 2 to 7, R at 9.
+	let high: simd::Fixed[u8, 16] = simd::Fixed::from([
+		0,
+		0,
+		89,
+		83,
+		65,
+		65,
+		66,
+		87,
+		0,
+		82,
+		0,
+		0,
+		0,
+		0,
+		0,
+		0,
+	])
+	let five = v & simd::splat(31)
+	let c = low.lookup_or_zero(five) | high.lookup_or_zero(five ^ simd::splat(16))
+	return c.shuffle(simd::Fixed::from([15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]))
+}
+
+// The letters of `data[start..<end]`, lines of 60 letters each but the last,
+// each ended by a line feed, reversed and complemented in place. As the
+// fastest Rust entry does, the last line's length `t` is worked out once:
+// from both ends the runs then alternate between two fixed lengths, `t`
+// letters (phase 0) and `60 - t` (phase 1), each pair of runs stepping over
+// one line feed, until what is left between them is the last run (phase 2).
+fn reverse_complement(mut data: Vec[u8], table: Array[u8, 256], start: i64, end: i64) {
+	let len = end - start
+	let t = len % 61
+	let half = start + len / 2
+	let mut i = start
+	let mut j = end - 1
+	let mut phase = 0
+	while phase < 3 {
+		let mut n = t
+		if phase == 0 {
+			if half - i < t {
+				phase = 2
+				n = (half - i).min(j - half + 1)
+			}
+		} else if phase == 1 {
+			n = 60 - t
+			if j - half + 1 <= n {
+				phase = 2
+				n = (half - i).min(j - half + 1)
+			}
+		} else {
+			n = (half - i).min(j - half + 1)
+		}
+		// The two runs lie inside `data` and apart: checked once a run, so
+		// no index below is checked a letter.
+		if n > 0 && i >= 0 && j < data.len() && i + n <= j - n + 1 {
+			if BYTE_LOOKUP && n >= 16 {
+				// The last sixteen letters of each run as one vector that
+				// overlaps the loop's last: loaded before the loop writes,
+				// so the letters both cover get the same value twice, and
+				// no letter of a run of 16 or more goes through the table.
+				let la: simd::Fixed[u8, 16] = simd::load(data, i + n - 16)
+				let lb: simd::Fixed[u8, 16] = simd::load(data, j - n + 1)
+				let mut k = 0
+				while k + 16 <= n {
+					let a: simd::Fixed[u8, 16] = simd::load(data, i + k)
+					let b: simd::Fixed[u8, 16] = simd::load(data, j - k - 15)
+					simd::store(data, i + k, reversed_complements(b))
+					simd::store(data, j - k - 15, reversed_complements(a))
+					k = k + 16
+				}
+				simd::store(data, i + n - 16, reversed_complements(lb))
+				simd::store(data, j - n + 1, reversed_complements(la))
+			} else {
+				let mut k = 0
+				while k < n {
+					let a = data[i + k]
+					data[i + k] = table[data[j - k]]
+					data[j - k] = table[a]
+					k = k + 1
+				}
+			}
+		}
+		if phase == 0 {
+			i = i + n
+			j = j - n - 1
+			phase = 1
+		} else if phase == 1 {
+			i = i + n + 1
+			j = j - n
+			phase = 0
+		} else {
+			phase = 3
+		}
+	}
+	// An odd count leaves one letter in the middle, on the longer side.
+	let l = half - i
+	let r = j - half + 1
+	if l > r && half >= 1 && half - 1 < data.len() {
+		data[half - 1] = table[data[half - 1]]
+	} else if r > l && half >= 0 && half < data.len() {
+		data[half] = table[data[half]]
+	}
+}
+
+// The first `byte` in `data` at or after `from`, or the length where there
+// is none: `find` scans at memchr speed, and `data` is the vector itself,
+// lent (ADR-views-v5 D15).
+fn next(data: Bytes, byte: u8, from: i64) -> i64 {
+	if from >= data.len() {
+		return data.len()
+	}
+	return data.find(byte; from: from) ?? data.len()
+}
+
+fn main() throws {
+	let mut data = io::read() catch {
+		eprintln(f"cannot read standard input: {error}")
+		return
+	}
+	let table = complements()
+	let mut at = next(data, '>' as u8, 0)
+	while at < data.len() {
+		let start = next(data, 10, at) + 1
+		at = next(data, '>' as u8, start)
+		if start < at {
+			reverse_complement(data, table, start, at - 1)
+		}
+	}
+	print(Bytes(data))
+}

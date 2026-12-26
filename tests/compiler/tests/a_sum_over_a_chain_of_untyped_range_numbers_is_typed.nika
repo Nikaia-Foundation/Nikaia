@@ -1,0 +1,15 @@
+// A sum of a chain over a range whose numbers nothing types gets their type (#2947)
+fn main() throws {
+	let n = 10
+	let mut total = 0
+	for r in 0..<2 { total += (0..<n).map(fn(i) { i * 2 + r }).sum() }
+	println(f"{total}")
+	// The range alone, and a step that hands the item on.
+	let k = 10
+	println(f"{(0..<k).sum()}")
+	let e = (1..<k + 1).filter(fn(i) { i % 2 == 0 }).map(fn(i) { i * i }).sum()
+	println(f"{e}")
+	// A number no `i32` holds makes the walk's number an `i64`.
+	let m = 3000000000
+	println(f"{(m..<m + 3).map(fn(i) { i - m }).sum()}")
+}

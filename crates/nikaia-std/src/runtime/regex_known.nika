@@ -1,0 +1,19 @@
+// crates/nikaia-std/src/runtime/regex_known.nika
+//
+// **A pattern the build knows, compiled** (ADR-regex-v2 D3, D4), written in
+// Nikaia: `regex::compile(comptime pattern)`, on `regex::Dynamic` until the
+// engines of D6 are built (#673). The checker compiled the pattern while the
+// program was built and refused it there (`NK1244`) where it does not
+// compile, so the stop below is not reached.
+//
+// `src/regex.rs` keeps `regex::compile`, which calls `compiled_known` here,
+// and `std.contracts` writes its entry by hand.
+
+use std::regex
+
+/// `pattern`, compiled on the floor engine (D8).
+pub fn compiled_known(pattern: String) -> regex::Regex[regex::Dynamic] sync {
+	return regex::dynamic(pattern) catch {
+		panic(f"a pattern checked while the program was built does not compile: {error}")
+	}
+}

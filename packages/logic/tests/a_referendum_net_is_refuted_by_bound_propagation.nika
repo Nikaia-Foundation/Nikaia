@@ -1,0 +1,27 @@
+// SMPT's Referendum net of 8 voters, the shape of the family's files of 500
+// and 1000 (#4235): each voter's places summed in a chain, every chain's end
+// equal to the first's, `a2 + ready = 1`, and the query `ready >= 1` with
+// some voter still voting. The presolve's bound propagation carries `ready
+// >= 1` through the chains to `voting_i <= 0` for every voter, so the SAT
+// core refutes the query at level zero, without a decision (the file of 500
+// took 0.4 s a decision before and ran past 10 s). `proved` means its log
+// was checked (`sv_new_line`).
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/referendum_8.smt2", root)
+	let lines = logic::sv_line_stats(source, "new", true)
+	let mut words = lines.split(" ")
+	println(words.next() ?? "")
+	for line in lines.split("\n") {
+		if line.starts_with("stats:") {
+			for part in line.split(", ") {
+				if part.starts_with("decisions") {
+					println(part)
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,606 @@
+// packages/logic/src/sv_encode.nika
+//
+// **Bounded integer problems as SAT problems** (ADR-solver-reformulation-v1
+// D1 and D3 step 3, #4018; `docs/solver-research.md` §3.3). A query whose
+// rows range over columns of a few values each is handed to the SAT core as
+// clauses over *order literals*, so the search decides values and learns
+// clauses where the simplex would branch and cut.
+//
+// * **Domains.** A column's bounds are read off the unit clauses: an atom
+//   over that column alone, coefficient `±1`, `<=` or `=`
+//   (`sv_domains`). A bounded column of `low..high` is shifted to `0` in
+//   what follows: `x = low + z`.
+// * **Order literals.** For each value `v` of `low..high-1` of a column
+//   whose domain has at most `width` values, the atom `x <= v`: a `Split`
+//   of the log, `x - v <= 0 ∨ v + 1 - x <= 0`, so the atom and its
+//   negation are both atoms of the log. The two are exclusive
+//   (`¬le ∨ ¬ge`), and `x <= v` implies `x <= v + 1` (the order axiom);
+//   each such clause is a Farkas lemma over the two literals.
+// * **Pseudo-Boolean rows.** A row over two-valued columns only is
+//   `Σ a·z + c <= 0` once shifted, a sum of weights `|a|`, each counted
+//   where `z` is at its *costly* value (`1` for `a > 0`, `0` for `a < 0`).
+//   Each *minimal cover*, a set of costly values the row cannot afford,
+//   is a clause: not all of them. Its Farkas lemma sums the row, the
+//   order literal of each column of the cover at its costly value and the
+//   domain bound of every other column; the clause holds the negations of
+//   these literals, so a checker reads it as implied by the one atom and
+//   the bounds (D1). The covers of one row are found by a search over the
+//   weights in descending order: a set is recorded the moment it exceeds
+//   the slack, so the weight added last is its least and taking any one
+//   out lets the row hold.
+// * **Limits.** A row with more than `per_row` covers is left to the
+//   simplex, as is everything past `total` clauses: the row stays a theory
+//   atom, so the encoding only adds clauses and decides nothing on its own.
+//
+// The search keeps the rows, so a model the SAT core and the theory agree
+// on is a model of the query over its own columns, checked as every model
+// is (`lg_consistent_answer`).
+
+/// A column's bounds as the unit clauses give them, each with the literal
+/// that asserts it and the multiplier that turns that literal's bound into
+/// `low - x <= 0` (`low_k`) or `x - high <= 0` (`high_k`): `1`, or `-1`
+/// for an equality read the other way.
+pub struct SvDomain {
+	bounded_low: bool,
+	bounded_high: bool,
+	low: i64,
+	high: i64,
+	low_lit: u32,
+	high_lit: u32,
+	low_k: i64,
+	high_k: i64,
+}
+
+impl SvDomain {
+	/// Whether both bounds are known.
+	fn bounded(ref self) -> bool {
+		return self.bounded_low && self.bounded_high
+	}
+
+	/// The values the column may take, `0` where it is not bounded or the
+	/// count leaves `i64`.
+	fn size(ref self) -> i64 {
+		if !self.bounded() || self.high < self.low {
+			return 0
+		}
+		let span = self.high.checked_sub(self.low) ?? return 0
+		return span.checked_add(1) ?? 0
+	}
+}
+
+/// The domain of every column of `cnf`'s query, read off its unit clauses
+/// (a definition's atom is Boolean structure and gives none).
+fn sv_domains(cnf: ref SvCnf) -> Vec[SvDomain] {
+	let mut out: Vec[SvDomain] = []
+	let mut c: u32 = 0
+	while c < cnf.query.columns {
+		out.push(SvDomain {
+			bounded_low: false,
+			bounded_high: false,
+			low: 0,
+			high: 0,
+			low_lit: 0,
+			high_lit: 0,
+			low_k: 1,
+			high_k: 1,
+		})
+		c += 1
+	}
+	for clause in cnf.query.clauses {
+		if clause.len() != 1 {
+			continue
+		}
+		let l = clause[0]
+		let a = (l / 2) as i64
+		if a >= cnf.query.atoms.len() || (a < cnf.definition.len() && cnf.definition[a]) {
+			continue
+		}
+		let atom = cnf.query.atoms[a]
+		if atom.row.cols.len() != 1 || cnf.query.reals.contains(atom.row.cols[0]) {
+			continue
+		}
+		let b = sv_lit_bound(atom, l, false) ?? continue
+		let k = b.row.ks[0]
+		let x = b.row.cols[0] as i64
+		if x >= out.len() || (k != 1 && k != -1) {
+			continue
+		}
+		let eq = match b.rel {
+			SvRel::Eq => true,
+			SvRel::Le => false,
+			SvRel::Lt => continue,
+		}
+		// `k·x + c <= 0` (or `= 0`): `x <= -c` for `k = 1`, `x >= c` for
+		// `k = -1`.
+		let value = if k == 1 { b.row.constant.checked_neg() ?? continue } else { b.row.constant }
+		if k == 1 || eq {
+			let d = out[x]
+			if !d.bounded_high || value < d.high {
+				out[x].bounded_high = true
+				out[x].high = value
+				out[x].high_lit = l
+				out[x].high_k = k
+			}
+		}
+		if k == -1 || eq {
+			let d = out[x]
+			if !d.bounded_low || value > d.low {
+				out[x].bounded_low = true
+				out[x].low = value
+				out[x].low_lit = l
+				out[x].low_k = -k
+			}
+		}
+	}
+	return out
+}
+
+/// The bounded-problem features of `cnf` (`sv_features`): the columns of
+/// at most two values, those of exactly `0..1`, the theory atoms over two
+/// or more columns (rows), those of them whose columns are all of at most
+/// two values (pseudo-Boolean), and the largest bounded domain.
+pub struct SvBoundedFeatures {
+	two_valued: i64,
+	zero_one: i64,
+	rows: i64,
+	pseudo_boolean: i64,
+	/// The pseudo-Boolean rows with coefficients of both signs
+	/// (SUMINEQ's sums against sums, #4075).
+	mixed: i64,
+	/// The pseudo-Boolean rows of coefficients `1` or `-1` over `0..1`
+	/// columns and constant `0` or `-1`: in the normal form `row <= 0`
+	/// (ADR-270 D19) none or at most one of the columns, `x + y + z >= 1`
+	/// the negation of `x + y + z <= 0` (the colouring files' rows, #4408).
+	unit: i64,
+	widest: i64,
+}
+
+fn sv_bounded_features(cnf: ref SvCnf) -> SvBoundedFeatures {
+	let domains = sv_domains(cnf)
+	let mut f = SvBoundedFeatures {
+		two_valued: 0,
+		zero_one: 0,
+		rows: 0,
+		pseudo_boolean: 0,
+		mixed: 0,
+		unit: 0,
+		widest: 0,
+	}
+	for d in domains {
+		let size = d.size()
+		if size > f.widest {
+			f.widest = size
+		}
+		if size == 1 || size == 2 {
+			f.two_valued += 1
+		}
+		if size == 2 && d.low == 0 {
+			f.zero_one += 1
+		}
+	}
+	let mut a = 0
+	while a < cnf.query.atoms.len() {
+		if a < cnf.definition.len() && cnf.definition[a] {
+			a += 1
+			continue
+		}
+		let row = cnf.query.atoms[a].row.clone()
+		a += 1
+		if row.cols.len() < 2 {
+			continue
+		}
+		f.rows += 1
+		let mut small = true
+		let mut unit = row.constant == 0 || row.constant == -1
+		for x in row.cols {
+			let size = domains[x as i64].size()
+			if size != 1 && size != 2 {
+				small = false
+			}
+			if size != 2 || domains[x as i64].low != 0 {
+				unit = false
+			}
+		}
+		if small {
+			f.pseudo_boolean += 1
+			let mut up = false
+			let mut down = false
+			for k in row.ks {
+				if k > 0 {
+					up = true
+				} else if k < 0 {
+					down = true
+				}
+			}
+			if up && down {
+				f.mixed += 1
+			}
+			for k in row.ks {
+				if k != 1 && k != -1 {
+					unit = false
+				}
+			}
+			if unit {
+				f.unit += 1
+			}
+		}
+	}
+	return f
+}
+
+/// What the encoding added: its clauses with their entries, to be put into
+/// the SAT core at level zero, and the counts of order literals, axioms
+/// (exclusions and order) and cover clauses.
+pub struct SvEncoded {
+	clauses: Vec[SvClause],
+	literals: i64,
+	axioms: i64,
+	covers: i64,
+	/// With `pb` (#4075): each unit literal whose row is left to the SAT
+	/// core as a pseudo-Boolean constraint (`sv_pb.nika`) in place of its
+	/// covers, with its side (`-1` only for an equality's `>=`).
+	pb_lits: Vec[u32],
+	pb_signs: Vec[i64],
+	/// With `clausal` (#4075 r4): the rows that went in as their whole cover
+	/// set instead of to `pb_lits`.
+	pb_covered: i64,
+	/// Whether every row over two columns or more went to `pb_lits` or in as
+	/// its whole cover set (`pb_covered`): the
+	/// SAT core then propagates the whole query, and the search leaves out
+	/// its partial theory checks (`sv_smt_search`).
+	pb_all: bool,
+	/// Per column, its order atoms and its domain, for the constraints.
+	order: Vec[Vec[u32]],
+	domains: Vec[SvDomain],
+}
+
+/// An encoding that added nothing.
+fn sv_encoded_none() -> SvEncoded {
+	return SvEncoded {
+		clauses: [],
+		literals: 0,
+		axioms: 0,
+		covers: 0,
+		pb_lits: [],
+		pb_signs: [],
+		pb_covered: 0,
+		pb_all: false,
+		order: [],
+		domains: [],
+	}
+}
+
+/// The encoding's work, for the runner's path: `enc:` and its order
+/// literals (`o`), axioms (`a`), cover clauses (`c`) and pseudo-Boolean
+/// constraints (`p`, only where there are some); `""` where it added
+/// nothing.
+fn sv_encoded_shown(e: ref SvEncoded) -> String {
+	if e.literals == 0 && e.covers == 0 {
+		return ""
+	}
+	let pb = if e.pb_lits.len() > 0 { f"p{e.pb_lits.len()}" } else { "" }
+	return f"enc:o{e.literals}a{e.axioms}c{e.covers}{pb}"
+}
+
+/// The order encoding of `cnf` into `book` (see the file's head): the order
+/// literals of every column of at most `width` values a row mentions, and
+/// the cover clauses of every literal of the query's clauses whose atom is
+/// a pseudo-Boolean row, at most `per_row` per literal and `total` in all.
+/// With `pb` (#4075), a unit literal whose row is over two-valued columns
+/// only gets no covers: it goes to `pb_lits`, for the SAT core's own
+/// constraints; with `clausal` too, one whose covers are no more than its
+/// columns goes in as them. `null` where a step leaves `i64`.
+fn sv_encode(
+	mut book: SvBook,
+	cnf: ref SvCnf,
+	width: i64,
+	per_row: i64,
+	total: i64,
+	pb: bool,
+	clausal: bool,
+) -> SvEncoded? {
+	let domains = sv_domains(cnf)
+	let mut out = sv_encoded_none()
+	// The columns the rows mention.
+	let mut wanted: Vec[bool] = []
+	for _ in domains {
+		wanted.push(false)
+	}
+	let mut a = 0
+	while a < cnf.query.atoms.len() {
+		if (a >= cnf.definition.len() || !cnf.definition[a])
+			&& cnf.query.atoms[a].row.cols.len() >= 2 {
+			for x in cnf.query.atoms[a].row.cols {
+				wanted[x as i64] = true
+			}
+		}
+		a += 1
+	}
+	// Per column, the atom of `x <= v` for each `v` of `low..high-1`.
+	let mut order: Vec[Vec[u32]] = []
+	let mut x = 0
+	while x < domains.len() {
+		let d = domains[x]
+		let size = d.size()
+		let mut atoms: Vec[u32] = []
+		if wanted[x] && size >= 2 && size <= width && !cnf.query.reals.contains(x as u32) {
+			let mut v = d.low
+			while v < d.high {
+				let le = SvRow {
+					cols: [x as u32],
+					ks: [1],
+					constant: v.checked_neg() ?? return null,
+				}
+				let above = v.checked_add(1) ?? return null
+				let ge = SvRow { cols: [x as u32], ks: [-1], constant: above }
+				let split = book.split(le, ge) ?? return null
+				let first = split.lits[0] / 2
+				out.clauses.push(split)
+				out.literals += 1
+				// `x <= v` and `x >= v + 1` exclude each other.
+				let apart = book.farkas(
+					[SvSrc::Lit(sv_lit(first, false)), SvSrc::Lit(sv_lit(first + 1, false))],
+					[1, 1],
+				) ?? return null
+				out.clauses.push(apart)
+				out.axioms += 1
+				// `x <= v - 1` implies `x <= v`.
+				if atoms.len() > 0 {
+					let below = atoms[atoms.len() - 1]
+					let step = book.farkas(
+						[SvSrc::Lit(sv_lit(below, false)), SvSrc::Lit(sv_lit(first, true))],
+						[1, 1],
+					) ?? return null
+					out.clauses.push(step)
+					out.axioms += 1
+				}
+				atoms.push(first)
+				v = above
+			}
+		}
+		order.push(atoms)
+		x += 1
+	}
+	// The literals of the clauses, each once, ascending.
+	let mut lits: Vec[u32] = []
+	for clause in cnf.query.clauses {
+		for l in clause {
+			lits.push(l)
+		}
+	}
+	lits.sort()
+	lits.dedup()
+	let mut pb_all = pb
+	// Per literal, whether it is a unit clause.
+	let mut unit: Vec[bool] = []
+	if pb {
+		for _ in 0..<2 * cnf.query.atoms.len() {
+			unit.push(false)
+		}
+		for clause in cnf.query.clauses {
+			if clause.len() == 1 && (clause[0] as i64) < unit.len() {
+				unit[clause[0] as i64] = true
+			}
+		}
+	}
+	for l in lits {
+		let at = (l / 2) as i64
+		if at < cnf.definition.len() && cnf.definition[at] {
+			continue
+		}
+		let atom = cnf.query.atoms[at]
+		if atom.row.cols.len() < 2 {
+			continue
+		}
+		let b = book.lit_bound(l) ?? continue
+		let signs: Vec[i64] = match b.rel {
+			SvRel::Le => [1],
+			SvRel::Eq => [1, -1],
+			SvRel::Lt => [],
+		}
+		if pb && (l as i64) < unit.len() && unit[l as i64] && sv_encode_two_valued(b.row, order) {
+			// Where conflicts learn clauses (#4075 r4), a row that is no more
+			// clauses than it has columns (at most or at least one of three,
+			// a binary at most one: every row of the colouring files) goes in
+			// as those clauses, its whole cover set, which says what it says:
+			// the watched clauses propagate it at a third of the cost of a
+			// constraint and its reason clauses (`almost3reg-l040`).
+			if clausal {
+				let mut made: Vec[SvClause] = []
+				let mut whole = true
+				for s in signs {
+					let got = sv_encode_row(book, b.row, l, s, domains, order, b.row.cols.len())
+					if got == null {
+						whole = false
+						break
+					}
+					for clause in got ?? [] {
+						made.push(clause)
+					}
+				}
+				if whole {
+					out.covers += made.len()
+					out.pb_covered += 1
+					out.clauses.extend(made)
+					continue
+				}
+			}
+			for s in signs {
+				out.pb_lits.push(l)
+				out.pb_signs.push(s)
+			}
+			continue
+		}
+		pb_all = false
+		if out.covers >= total {
+			continue
+		}
+		for s in signs {
+			let room = total - out.covers
+			let cap = if per_row < room { per_row } else { room }
+			let made = sv_encode_row(book, b.row, l, s, domains, order, cap) ?? continue
+			out.covers += made.len()
+			for clause in made {
+				out.clauses.push(clause.clone())
+			}
+		}
+	}
+	out.pb_all = pb_all && (out.pb_lits.len() > 0 || out.pb_covered > 0)
+	out.order = order
+	out.domains = domains
+	return out
+}
+
+/// Whether every column of `row` has one order atom: two values.
+fn sv_encode_two_valued(row: ref SvRow, order: ref Vec[Vec[u32]]) -> bool {
+	for x in row.cols {
+		if order[x as i64].len() != 1 {
+			return false
+		}
+	}
+	return true
+}
+
+/// The cover clauses of literal `l`, whose bound `s·row <= 0` (`s = -1`
+/// only for an equality) ranges over two-valued columns with their order
+/// literal in `order`; `null` where a column is not so, where there are
+/// more than `cap` covers, or where a sum leaves `i64`.
+fn sv_encode_row(
+	mut book: SvBook,
+	row: ref SvRow,
+	l: u32,
+	s: i64,
+	domains: ref Vec[SvDomain],
+	order: ref Vec[Vec[u32]],
+	cap: i64,
+) -> Vec[SvClause]? {
+	// Shifted to `z = x - low`, the row is `Σ a·z + shifted <= 0`; its least
+	// value `least` takes every `z` at its cheap value.
+	let mut shifted = row.constant.checked_mul(s) ?? return null
+	let mut weights: Vec[i64] = []
+	let mut i = 0
+	while i < row.cols.len() {
+		let x = row.cols[i] as i64
+		if order[x].len() != 1 {
+			return null
+		}
+		let a = row.ks[i].checked_mul(s) ?? return null
+		shifted = shifted.checked_add(a.checked_mul(domains[x].low) ?? return null) ?? return null
+		weights.push(if a < 0 { a.checked_neg() ?? return null } else { a })
+		i += 1
+	}
+	let mut least = shifted
+	i = 0
+	while i < row.cols.len() {
+		let a = row.ks[i] * s
+		if a < 0 {
+			least = least.checked_add(a) ?? return null
+		}
+		i += 1
+	}
+	// The columns by weight, heaviest first; `rest[j]`, the weight from
+	// place `j` on.
+	let mut places: Vec[i64] = []
+	i = 0
+	while i < weights.len() {
+		places.push(i)
+		i += 1
+	}
+	places.sort_by_key(fn(p) { -weights[p] })
+	let mut ws: Vec[i64] = []
+	for p in places {
+		ws.push(weights[p])
+	}
+	let mut rest: Vec[i64] = []
+	let mut sum: i64 = 0
+	let mut j = ws.len()
+	while j > 0 {
+		j -= 1
+		sum = sum.checked_add(ws[j]) ?? return null
+		rest.push(sum)
+	}
+	rest.reverse()
+	// The row is violated once the chosen weights pass `slack`.
+	let slack = least.checked_neg() ?? return null
+	let mut covers: Vec[Vec[i64]] = []
+	let mut chosen: Vec[i64] = []
+	let mut nodes: i64 = 0
+	if !sv_encode_covers(ws, rest, 0, 0, slack, chosen, covers, cap, nodes) {
+		return null
+	}
+	let mut made: Vec[SvClause] = []
+	for cover in covers {
+		let mut inside: Vec[bool] = []
+		for _ in ws {
+			inside.push(false)
+		}
+		for at in cover {
+			inside[places[at]] = true
+		}
+		let mut sources: Vec[SvSrc] = [SvSrc::Lit(l)]
+		let mut multipliers: Vec[i64] = [s]
+		i = 0
+		while i < row.cols.len() {
+			let x = row.cols[i] as i64
+			let a = row.ks[i] * s
+			let d = domains[x]
+			let o = order[x][0]
+			if inside[i] {
+				// The costly value: `z = 1` (`x >= low + 1`, the negation
+				// of `x <= low`) for `a > 0`, `z = 0` (`x <= low`) else.
+				sources.push(SvSrc::Lit(sv_lit(o, a > 0)))
+				multipliers.push(weights[i])
+			} else if a > 0 {
+				sources.push(SvSrc::Lit(d.low_lit))
+				multipliers.push(a.checked_mul(d.low_k) ?? return null)
+			} else if a < 0 {
+				sources.push(SvSrc::Lit(d.high_lit))
+				multipliers.push(weights[i].checked_mul(d.high_k) ?? return null)
+			}
+			i += 1
+		}
+		let clause = book.farkas(sources, multipliers) ?? continue
+		made.push(clause)
+	}
+	return made
+}
+
+/// The minimal covers of the weights `ws` (descending) past `slack`, from
+/// place `at` on with `sum` chosen so far, into `out` as places; `false`
+/// where they pass `cap` or the search passes a hundred nodes a cover.
+fn sv_encode_covers(
+	ws: ref Vec[i64],
+	rest: ref Vec[i64],
+	at: i64,
+	sum: i64,
+	slack: i64,
+	mut chosen: Vec[i64],
+	mut out: Vec[Vec[i64]],
+	cap: i64,
+	mut nodes: i64,
+) -> bool {
+	nodes += 1
+	if nodes > 100 * (cap + 1) {
+		return false
+	}
+	if sum > slack {
+		out.push(chosen.clone())
+		return out.len() <= cap
+	}
+	if at >= ws.len() {
+		return true
+	}
+	// What is left cannot pass the slack.
+	let most = sum.checked_add(rest[at]) ?? 9223372036854775807
+	if most <= slack {
+		return true
+	}
+	chosen.push(at)
+	let taken = sum.checked_add(ws[at]) ?? 9223372036854775807
+	let ok = sv_encode_covers(ws, rest, at + 1, taken, slack, chosen, out, cap, nodes)
+	chosen.pop()
+	if !ok {
+		return false
+	}
+	return sv_encode_covers(ws, rest, at + 1, sum, slack, chosen, out, cap, nodes)
+}

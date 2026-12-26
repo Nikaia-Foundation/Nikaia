@@ -1,0 +1,98 @@
+// Known defect: rethrowing a caught fn-value failure into a sum channel fails to compile (#3836)
+//
+// A call through a function value fails in the box, and `throw error` in the
+// handler hands that box on: into a function whose set is a sum it is opened
+// by the member it holds (ADR-351 D2, ADR-280 D11).
+use std::io
+
+struct Late { at: i64 }
+
+impl Error for Late {
+	fn message(ref self) -> String { f"late at {self.at}" }
+}
+
+struct Early { by: i64 }
+
+impl Error for Early {
+	fn message(ref self) -> String { f"early by {self.by}" }
+}
+
+struct Bad { word: String }
+
+impl Error for Bad {
+	fn message(ref self) -> String { f"bad {self.word}" }
+}
+
+fn pass(body: fn() sync throws) sync throws {
+	body() catch {
+		io::stdout().flush() catch { }
+		throw error
+	}
+	io::stdout().flush()
+}
+
+fn pausing(body: fn() throws) throws {
+	body() catch { throw error }
+	io::stdout().flush()
+}
+
+fn valued(body: fn() -> i64 sync throws) -> i64 sync throws {
+	let n = body() catch { throw error }
+	io::stdout().flush()
+	return n
+}
+
+// The rest of the box, after an arm took one type out of it.
+fn rest(body: fn() sync throws) sync throws {
+	body() catch {
+		match error {
+			Late => println("taken: late"),
+			else => { throw error },
+		}
+	}
+	io::stdout().flush()
+}
+
+fn looped(body: fn(i64) sync throws) sync throws {
+	for i in 0..<3 {
+		body(i) catch {
+			if i == 1 { throw error }
+			continue
+		}
+	}
+	io::stdout().flush()
+}
+
+fn viewing(body: fn() sync throws) sync throws {
+	body() catch { throw error }
+	io::stdout().flush()
+}
+
+// A body that fails with a sum of its own puts the sum in the box.
+fn either(n: i64) sync throws {
+	if n > 1 { throw Late { at: n } }
+	throw Early { by: n }
+}
+
+fn main() throws {
+	pass fn { throw Late { at: 2 } } catch { println(f"caught: {error}") }
+	pass fn { either(1) } catch { println(f"caught: {error}") }
+	pass fn { either(3) } catch {
+		match error {
+			Late => println(f"the member: {error}"),
+			else => println(f"other: {error}"),
+		}
+	}
+	pass fn { println("no failure") }
+	pausing fn { throw Late { at: 4 } } catch { println(f"caught: {error}") }
+	let good = valued(fn { 4 }) catch { 0 }
+	println(f"{good}")
+	valued(fn { throw Late { at: 5 } }) catch {
+		println(f"caught: {error}")
+		0
+	}
+	rest fn { throw Late { at: 6 } }
+	rest fn { throw Early { by: 7 } } catch { println(f"caught: {error}") }
+	looped fn(i) { throw Late { at: i } } catch { println(f"caught: {error}") }
+	viewing fn { throw Bad { word: "x" } } catch { println(f"caught: {error}") }
+}

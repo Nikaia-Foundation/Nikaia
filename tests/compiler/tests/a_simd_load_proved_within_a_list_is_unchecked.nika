@@ -1,0 +1,37 @@
+use std::simd
+
+// A vector's load from a `Vec[u8]` is a bounds site, the cut it reads
+// (ADR-377 D3, #3637): `--bounds` lists it, and where the cut is proved, as
+// `h & self.mask` under the table's rule that the list holds `mask + 17`
+// bytes, it is read without its check. `x & m` lies in `0..=m` where `m` is
+// not negative, whatever `x` is.
+
+struct T {
+	ctrl: Vec[u8],
+	mask: i64,
+	assert(mask >= 0 && mask < 1_000_000_000 && ctrl.len() == mask + 17)
+}
+
+impl T {
+	fn group(self, h: i64) -> simd::Fixed[u8, 16] {
+		return simd::load(self.ctrl, h & self.mask)
+	}
+
+	fn tag(self, h: i64) -> u8 {
+		return self.ctrl[h & self.mask]
+	}
+}
+
+fn unguarded(ctrl: Vec[u8], at: i64) -> u8 {
+	let v: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+	return v.lane(0)
+}
+
+fn main() throws {
+	let mut ctrl: Vec[u8] = [0 as u8; 32]
+	for i in 0..<32 {
+		ctrl[i] = i as u8
+	}
+	let t = T { ctrl: ctrl, mask: 15 }
+	println(f"{t.group(-3).lane(1)} {t.tag(20)} {unguarded(t.ctrl, 2)}")
+}

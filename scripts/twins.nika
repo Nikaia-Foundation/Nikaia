@@ -1,0 +1,153 @@
+// Counts the unchecked twins in emitted Rust (#3245, step 1 of #3205). A
+// function with a precondition is emitted as its body `f__unchecked` and a
+// checked entry `f` that checks the precondition and calls the body
+// (`emit_function.nika`, "A function with a precondition has two entries",
+// ADR-269 D20). Before #3205 removes the twins, this gives their cost in
+// lines.
+//
+//     nikaia run scripts/twins.nika -- PATH...
+//
+// Each PATH is an emitted `.rs` file or a directory, whose `.rs` files are
+// read (`target/` and hidden entries left out). A PATH is relative and
+// stays below the directory it runs in (`path::is_below`). One row per file
+// with a twin: the twins, the lines of their checked entries (the entry's
+// attribute lines and its body), the file's lines, the share the entries
+// make of them, and how many entries carry `#[allow(dead_code)]`; then the
+// total over every file read, those without a twin too.
+//
+// A checked entry is the first `fn NAME(` or `fn NAME<` after the body
+// `fn NAME__unchecked`, with the `#[...]` lines right above it, and runs to
+// the first line that ends with `}`: the emitter writes it on one line.
+
+use std::cli
+use std::fs
+use std::path
+use std::process
+
+// The `.rs` files under DIR (or DIR itself), in name order.
+fn twins_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
+	if !fs::metadata(dir, root).is_dir() {
+		if dir.ends_with(".rs") { out.push(dir) }
+		return
+	}
+	let mut names: Vec[String] = []
+	for entry in fs::read_dir(dir, root) {
+		let text = entry.to_text()
+		let parts = text.split("/").collect()
+		names.push(parts[parts.len() - 1].clone())
+	}
+	names.sort()
+	for name in names {
+		if name.starts_with(".") || name == "target" { continue }
+		let rel = f"{dir}/{name}"
+		if !path::is_below(rel) { continue }
+		twins_walk(root.clone(), rel, out)
+	}
+}
+
+// The name a line declares as `fn NAME__unchecked`, or null.
+fn twins_body_name(row: String) -> String? {
+	let head = row.find("fn ") ?? return null
+	let rest = row.after(head.end)
+	let tail = rest.find("__unchecked") ?? return null
+	let name = rest.before(tail.start)
+	if name.is_empty() { return null }
+	for c in name.scalars {
+		if !(c.is_alphanumeric() || c == '_') { return null }
+	}
+	return name.clone()
+}
+
+// What one file holds: twins, entry lines, lines, entries with `dead_code`.
+struct TwinsCount {
+	twins: int,
+	entry_lines: int,
+	lines: int,
+	dead_code: int,
+}
+
+fn twins_count(text: String) -> TwinsCount {
+	let rows: Vec[String] = text.lines().map(fn(r) { return r.clone() }).collect()
+	let mut count = TwinsCount { twins: 0, entry_lines: 0, lines: rows.len(), dead_code: 0 }
+	let mut k = 0
+	while k < rows.len() {
+		let name = twins_body_name(rows[k]) ?? {
+			k += 1
+			continue
+		}
+		let call = f"fn {name}("
+		let generic = f"fn {name}<"
+		let mut at = k + 1
+		while at < rows.len() && !rows[at].contains(call) && !rows[at].contains(generic) {
+			at += 1
+		}
+		if at == rows.len() {
+			k += 1
+			continue
+		}
+		count.twins += 1
+		let mut first = at
+		while first > 0 && rows[first - 1].trim().starts_with("#[") {
+			first -= 1
+			if rows[first].contains("#[allow(dead_code)]") { count.dead_code += 1 }
+		}
+		let mut last = at
+		while last + 1 < rows.len() && !rows[last].trim_end().ends_with("}") {
+			last += 1
+		}
+		count.entry_lines += last - first + 1
+		k += 1
+	}
+	return count
+}
+
+// PART of WHOLE in percent, one decimal.
+fn twins_share(part: int, whole: int) -> String {
+	if whole == 0 { return "0.0 %" }
+	let tenths = (part * 1000 + whole / 2) / whole
+	return f"{tenths / 10}.{tenths % 10} %"
+}
+
+fn twins_row(name: String, c: TwinsCount) -> String {
+	return f"| {name} | {c.twins} | {c.entry_lines} | {c.lines} | {twins_share(c.entry_lines, c.lines)} | {c.dead_code} |"
+}
+
+fn main() throws {
+	let mut args: Vec[String] = []
+	for a in cli::args() { args.push(a) }
+	if args.len() < 2 {
+		eprintln("usage: nikaia run scripts/twins.nika -- PATH...")
+		process::exit(2)
+	}
+	let root = fs::Root::Dir(".")
+	let mut files: Vec[String] = []
+	for each in args[1..] {
+		let given = each.trim_end_matches("/").clone()
+		if !path::is_below(given) {
+			eprintln(f"twins: {given} is not below the directory it runs in")
+			process::exit(2)
+		}
+		if !fs::exists(given, root) {
+			eprintln(f"twins: {given} does not exist")
+			process::exit(2)
+		}
+		twins_walk(root.clone(), given, files)
+	}
+	let mut total = TwinsCount { twins: 0, entry_lines: 0, lines: 0, dead_code: 0 }
+	let mut rows: Vec[String] = []
+	for file in files {
+		let raw = fs::read(file, root) catch { continue }
+		let c = twins_count(raw.text_lossy())
+		total.twins += c.twins
+		total.entry_lines += c.entry_lines
+		total.lines += c.lines
+		total.dead_code += c.dead_code
+		if c.twins > 0 { rows.push(twins_row(file, c)) }
+	}
+	println(f"Unchecked twins in {files.len()} emitted files ({rows.len()} with a twin)")
+	println("")
+	println("| File | Twins | Entry lines | Lines | Share | `dead_code` |")
+	println("| :--- | ---: | ---: | ---: | ---: | ---: |")
+	for row in rows { println(row) }
+	println(twins_row("total", total))
+}

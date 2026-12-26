@@ -1,0 +1,13 @@
+// After `r.why = "x"`, the claim `r.why == ""` is false every time it is
+// reached (ADR-prover-opaque-values-v1 D3, #4343).
+
+struct R {
+	pub why: String,
+}
+
+fn main() throws {
+	let mut r = R { why: "" }
+	r.why = "x"
+	assert(r.why == "")
+	println(r.why)
+}

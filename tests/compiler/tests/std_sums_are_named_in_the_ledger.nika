@@ -1,0 +1,84 @@
+// **A sum `std` declares in Nikaia is named in std.contracts** (#4313): a
+// `std` function in Nikaia that fails with two types or more fails in a sum of
+// `std`'s own (ADR-280 D15), and a program's `?` hands it on only through the
+// `From` the emitter writes for each `throws_sum` of the ledger. Without the
+// line the call builds in no program: rustc's "`?` couldn't convert the error",
+// as `NK1343`. And a `catch` finds a member in the box such a sum crosses in
+// only where `sum_probes` of `error.rs` lists the sum: without it the arm that
+// names the type is passed over for `else`.
+//
+// Read as text: each `pub enum __NikaiaThrows_…` of the lowered runtime
+// against the names the `throws_sum` lines spell and against `error.rs`. Shown first on a made-up
+// ledger and file, then on the real ones.
+use std::fs
+
+// The repository: a test program runs in its package's directory,
+// `tests/compiler`, two below the root; `.` where it is run from the root.
+fn root() -> String throws {
+	return if fs::exists("scripts/drive.nika", fs::Root::Dir(".")) { "." } else { "../.." }
+}
+
+// The sum each `throws_sum` line of a ledger names, spelled as the emitter's
+// `sum_name` does.
+fn named(ledger: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	for line in ledger.split("\n") {
+		let list = line.strip_prefix("throws_sum = [")?.strip_suffix("]") ?? continue
+		let members = list.replace("\"", "").replace(", ", "__").replace("::", "_")
+		out.push(f"__NikaiaThrows_{members}")
+	}
+	return out
+}
+
+// The sums a lowered file declares.
+fn declared(source: String) -> Vec[String] {
+	let mut out: Vec[String] = Vec()
+	for line in source.split("\n") {
+		let rest = line.strip_prefix("pub enum __NikaiaThrows_") ?? continue
+		let (name, _) = rest.split_once(" ") ?? (rest, "")
+		out.push(f"__NikaiaThrows_{name}")
+	}
+	return out
+}
+
+fn show(file: String, sums: Vec[String], known: Vec[String], probes: String) throws {
+	for sum in sums {
+		if !known.contains(sum) {
+			println(f"{file} declares `{sum}`, and no entry of std.contracts has the `throws_sum` that names it: add it to the function that fails in it, its members as that file spells them")
+		}
+		if !probes.contains(f"crate::runtime::{sum},")
+			&& !probes.contains(f"crate::runtime::{sum}>") {
+			println(f"{file} declares `{sum}`, and `sum_probes` of crates/nikaia-std/src/error.rs does not list it: add `probe::<crate::runtime::{sum}>()`")
+		}
+	}
+}
+
+fn main() throws {
+	println("--- made up")
+	let ledger = "[fn.\"m::f\"]\nthrows = [\"io::IoError\", \"m::Own\"]\nthrows_sum = [\"Own\", \"io::IoError\"]\n"
+	let file = "pub enum __NikaiaThrows_Own__io_IoError {\n}\npub enum __NikaiaThrows_Own__task_TimedOut {\n}\n"
+	show(
+		"m.rs",
+		declared(file),
+		named(ledger),
+		"vec![probe::<\n    crate::runtime::__NikaiaThrows_Own__io_IoError,\n>()]",
+	)
+
+	println("--- the real ones")
+	let here = root()
+	let known = named(fs::read_to_string(
+		"crates/nikaia-std/std.contracts",
+		fs::Root::Dir(here.clone()),
+	))
+	let probes = fs::read_to_string("crates/nikaia-std/src/error.rs", fs::Root::Dir(here.clone()))
+	let lowered = fs::Root::Dir(here).join("crates/nikaia-std/src/runtime/lowered")
+	let mut read = 0
+	for entry in fs::read_dir(".", lowered) {
+		let name = entry.to_text()
+		if !name.ends_with(".rs") { continue }
+		let sums = declared(fs::read_to_string(name, lowered))
+		read += sums.len()
+		show(name, sums, known, probes)
+	}
+	println(f"sums read: {read > 0}")
+}

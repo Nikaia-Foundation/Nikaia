@@ -1,0 +1,15 @@
+// A function handed to a step by its name inside an `f"…"` hole is the
+// lambda that calls it, as outside one (#2985, #4003).
+fn pp(x: i64) -> bool {
+	x > 1
+}
+
+fn twice(x: i64) -> i64 {
+	x * 2
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(f"{xs.iter().filter(pp).count()}")
+	println(f"{xs.iter().map(twice).sum()} and {xs.iter().map(fn(x) { twice(x) + 1 }).filter(pp).count()}")
+}

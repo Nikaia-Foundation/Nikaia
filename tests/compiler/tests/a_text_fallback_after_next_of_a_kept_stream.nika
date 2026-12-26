@@ -1,0 +1,8 @@
+// A text literal after `??` beside the line `next` of a kept chain over lines finds (#2975, Part I 3.5): the line is text of its own, and the failure of a line is the call's.
+use std::io
+
+fn main() throws {
+	let mut u = io::lines().filter(fn(l) { l.bytes.len() > 1 })
+	let w = u.next() ?? "none"
+	println(w)
+}

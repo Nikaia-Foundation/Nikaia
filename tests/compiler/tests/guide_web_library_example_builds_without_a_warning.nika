@@ -1,0 +1,66 @@
+// #4747: the library of guide/web-library.md, with the page's own
+// `nikaia.toml`, builds for `wasm32-unknown` under `--deny-warnings` and says
+// no warning. `rustc` warns about `std`'s crates on that target; none of that
+// is about the program, and it was shown at some line of it. What `rustc` says
+// of the program itself is still shown at its line.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The page's first block in the language `named`.
+fn block(page: String, named: String) -> String {
+	let after = page.split(f"\n```{named}\n").nth(1) ?? return ""
+	return (after.split("\n```\n").next() ?? "") + "\n"
+}
+
+fn built(dir: String) throws {
+	let out = process::command(toolchain(), ["build", "--deny-warnings"]).dir(dir).run()
+	println(f"exit {out.code}")
+	let mut follows = false
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("warning") || line.starts_with("error") {
+			println(line)
+			follows = true
+		} else if follows && line.contains("--> ") {
+			println(line.replace(dir, "").trim())
+			follows = false
+		}
+	}
+}
+
+fn main() throws {
+	let target = process::command(
+		"sh",
+		["-c", "test -d \"$(rustc --print target-libdir --target wasm32-unknown-unknown)\""],
+	).run()
+	if target.code != 0 {
+		println("not run: the target wasm32-unknown-unknown is not installed")
+		return
+	}
+	let page = process::command("cat", [f"{root()}/guide/web-library.md"]).run().stdout
+	let library = block(page, "nika")
+	println(f"the page's library: {library.contains("pub extern fn feed")}")
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
+	fs::write("nikaia.toml", tmp, block(page, "toml"))
+	fs::write("src/main.nika", tmp, library)
+	built(dir)
+	println("with a variable the program does not use:")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub extern fn one() -> i64 sync {\n\tlet spare = 2\n\treturn 1\n}\n",
+	)
+	built(dir)
+}

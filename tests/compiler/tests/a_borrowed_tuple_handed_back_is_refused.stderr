@@ -1,0 +1,29 @@
+error[NK1104]: You're returning a view of a `(String, i64)`, but the function is declared to return `(String, i64)?`.
+  --> tests/a_borrowed_tuple_handed_back_is_refused.nika:8:10
+   |
+ 8 | 		return p
+   |          ^
+   |
+   = help: Make it a `(String, i64)?`.
+error[NK1104]: You're returning a view of a `(String, i64)`, but the function is declared to return `(String, i64)?`.
+   --> tests/a_borrowed_tuple_handed_back_is_refused.nika:16:15
+    |
+ 16 | 		e => return e,
+    |               ^
+    |
+    = help: Make it a `(String, i64)?`.
+error[NK1104]: You're returning a view of a `(String, i64)`, but the function is declared to return `(String, i64)?`.
+   --> tests/a_borrowed_tuple_handed_back_is_refused.nika:23:15
+    |
+ 23 | 		e => return e,
+    |               ^
+    |
+    = help: Make it a `(String, i64)?`.
+error[NK1104]: You're returning a view of a `(String, i64)`, but the function is declared to return a `(String, i64)` of its own.
+   --> tests/a_borrowed_tuple_handed_back_is_refused.nika:29:9
+    |
+ 29 | 	return e
+    |         ^
+    |
+    = help: Write `.clone()` to turn this view into a value of its own.
+4 type errors

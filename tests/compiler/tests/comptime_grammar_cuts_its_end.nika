@@ -1,0 +1,13 @@
+// A grammar run at build time whose `text(..)` can end in an absent part
+// (ADR-grammar-syntax-v1 D16): the program that runs it hands the parser the
+// record of skipped whitespace, as a running program does.
+grammar Tenth {
+	rule WS = multispace0 -> { }
+	entry rule one -> f64 = n:dec[f64](text(digit+ ("." digit+)?)) -> { n }
+}
+
+comptime PLAIN: f64 = Tenth::one("7")
+
+fn main() throws {
+	println(f"{PLAIN}")
+}

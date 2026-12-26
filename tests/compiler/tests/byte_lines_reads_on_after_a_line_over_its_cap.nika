@@ -1,0 +1,14 @@
+// A line longer than `line_cap:` fails its step with `io::LineTooLong`, whose
+// record says its line and its full length; the step resumes, so a `catch`
+// at the loop's end reads on with the next line (ADR-byte-lines-v1 D2, D3,
+// #4068).
+use std::io
+
+fn main() throws {
+    for line in io::byte_lines(line_cap: 4) {
+        println(f"{line.bytes.text()} ended: {line.ended}")
+    } catch {
+        io::LineTooLong(t) => println(f"line {t.line}: {t.length} bytes, head {t.head.text()}, ended: {t.ended}")
+        else => throw error
+    }
+}

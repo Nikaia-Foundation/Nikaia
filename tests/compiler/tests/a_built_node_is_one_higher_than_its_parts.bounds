@@ -1,0 +1,11 @@
+bounds in tests/a_built_node_is_one_higher_than_its_parts.nika: 0 indexes, 0 proved; 5 operations, 5 proved
+    14  depth + 1            proved
+    19  depth + 1            proved
+    29  left(l) % 1000 + 1   proved
+    36  right(r) % 1000 + 1  proved
+    43  deep(l) % 1000 + 1   proved
+  derived  read: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 14, 48
+  derived  right: t.height <= 100, proved at the calls on lines 34, 48
+  derived  twice: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 19, 49
+  derived  lonely: result.height <= 1
+  derived  read: result.height <= 100 - depth where depth <= 100

@@ -1,0 +1,15 @@
+// A list in a C library's place grows only where its declaration says how
+// (ADR-c-boundary-v2 D18): without `grown by`, a `push` is `NK2510`.
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+fn main() throws {
+	let mut bytes = unsafe { calloc(4, 1) } ?? []
+	bytes.push(7)
+	println(f"{bytes.len()}")
+}

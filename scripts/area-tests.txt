@@ -1,0 +1,14 @@
+# The tests of an area, run by the short checks when a change touches it
+# (#4112): `scripts/pre-push.nika`'s `area-tests` and the driver's local
+# tests (`drive_area_filters` in scripts/drive.nika). One area per line: a
+# path prefix, then the `nikaia test --filter`s it runs (a filter runs every
+# test whose name holds it). The red lane adds a line when a red run shows an
+# area this list lacks.
+packages/logic/                              solver_ prover_
+crates/nikaia-compiler/src/lowered/logic/    solver_ prover_
+crates/nikaia-compiler/src/bounds_           bounds_ prover_
+crates/nikaia-compiler/src/prove             bounds_ prover_
+crates/nikaia-compiler/src/fold_bound        bounds_ prover_
+crates/nikaia/src/bounds.rs                  bounds_ prover_
+crates/nikaia-std/std.contracts              std_contracts_hand_
+crates/nikaia-std/src/                       std_contracts_hand_

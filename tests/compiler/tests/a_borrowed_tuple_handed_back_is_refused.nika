@@ -1,0 +1,37 @@
+// A tuple read through a borrowed list is a view of it, as a struct is: a
+// `for` over the list, an arm over its `get` or over its element, and a
+// `let` over a place bind it through the reference. Handed back whole where
+// the function returns a tuple of its own, it is refused with `NK1104`, as
+// the struct's view is (ADR-views-v5 D1, #3566); it reached rustc before.
+fn walked(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	for p in pairs {
+		return p
+	}
+	return null
+}
+
+fn got(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn indexed(slots: ref Vec[(String, i64)?]) -> (String, i64)? sync {
+	match slots[0] {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn placed(pairs: ref Vec[(String, i64)]) -> (String, i64) sync {
+	let e = pairs[0]
+	return e
+}
+
+fn main() throws {
+	let v: Vec[(String, i64)] = [("a", 1)]
+	let mut s: Vec[(String, i64)?] = []
+	s.push(("b", 2))
+	println(f"{walked(v)?.1 ?? 0} {got(v)?.1 ?? 0} {indexed(s)?.1 ?? 0} {placed(v).1}")
+}

@@ -1,0 +1,23 @@
+str(it's)
+[str(), str()]
+str(a\tb\c"d/e\nf)
+str(Aé)
+str(A)
+str(é)
+str(é)
+str( )
+str( )
+str(😀)
+str(a \nb)
+str(  lead and trail  )
+str(# no comment)
+[str(true), str(12), str(~)]
+str(a b)
+str(a\nb)
+str( one two\n\nthree )
+str(a\tb c)
+str(a\t b)
+str(a b)
+{str(k): str(v), str(x y): str(z)}
+error
+error

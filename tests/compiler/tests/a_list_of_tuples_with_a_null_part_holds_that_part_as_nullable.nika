@@ -1,0 +1,96 @@
+// A list of tuples whose part is `null` in one of them holds a `T?` there, as
+// `[0, null]` does: the plain parts beside it are wrapped (#1164). The same
+// for the tuples an `if` or a `match` hands back, with and without the type
+// written, and where the type asked keeps its text or views it.
+struct Table {
+	rows: Vec[(String, String?)],
+}
+
+fn show(name: String, n: i64?) throws {
+	println(f"{name} {n ?? -1}")
+}
+
+fn listed(rows: Vec[(String, i64?)]) throws {
+	for (name, n) in rows {
+		show(name, n)
+	}
+}
+
+fn texts() -> Vec[(String, String?)] {
+	return [("a", "x"), ("b", null)]
+}
+
+fn one(first: bool) -> (String, String?) {
+	return if first { ("a", "x") } else { ("b", null) }
+}
+
+fn main() throws {
+	// Without and with the type written.
+	let rows = [("a", 0), ("b", null)]
+	for (name, n) in rows {
+		show(name, n)
+	}
+	let typed: Vec[(String, i64?)] = [("a", 0), ("b", null)]
+	for (name, n) in typed {
+		show(name, n)
+	}
+	let array: Array[(String, i64?), 2] = [("a", 0), ("b", null)]
+	for (name, n) in array {
+		show(name, n)
+	}
+	listed([("null first", null), ("c", 4)])
+
+	// So does a plain list of numbers and a `null`.
+	for n in [0, null] {
+		show("plain", n)
+	}
+
+	// Text, kept and viewed.
+	for (name, text) in texts() {
+		println(f"{name} {text ?? "none"}")
+	}
+	let viewed: Vec[(ref String, ref String?)] = [("a", "x"), ("b", null)]
+	for (name, text) in viewed {
+		println(f"{name} {text ?? "none"}")
+	}
+	let made = [("a", f"made {rows.len()}"), ("b", null), ("c", "z")]
+	for (name, text) in made {
+		println(f"{name} {text ?? "none"}")
+	}
+	let table = Table { rows: [("a", "x"), ("b", null)] }
+	println(table.rows[0].1 ?? "none")
+	println(one(true).1 ?? "none")
+
+	// Several parts, a tuple in a tuple, a list, names and a `T?` name.
+	for (a, b, c) in [(1, "a", null), (2, null, 5)] {
+		println(f"{a} {b ?? "none"} {c ?? 0}")
+	}
+	for (n, (text, count)) in [(1, ("x", 5)), (2, ("y", null))] {
+		println(f"{n} {text} {count ?? 0}")
+	}
+	for (name, list) in [("a", [1, 2]), ("b", null)] {
+		println(f"{name} {(list ?? []).len()}")
+	}
+	let k = 7
+	let there: i64? = 4
+	for (name, n) in [("a", k), ("b", there), ("c", 3)] {
+		show(name, n)
+	}
+	let pair: (String, i64?) = ("p", 1)
+	for (name, n) in [pair, ("b", 2)] {
+		show(name, n)
+	}
+
+	// The ends of an `if` and a `match`, alone and in a list.
+	let chosen = if k > 2 { ("a", 1) } else { ("b", null) }
+	show(chosen.0, chosen.1)
+	let matched = match k {
+		1 => ("a", null),
+		7 => ("b", 5),
+		else => ("c", 6),
+	}
+	show(matched.0, matched.1)
+	for (name, n) in [if k > 2 { ("a", 1) } else { ("b", 2) }, ("c", null)] {
+		show(name, n)
+	}
+}

@@ -1,0 +1,73 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/orchestrator",
+    "crates/nikaia",
+    "crates/nikaia-std",
+    "crates/nikaia-compiler",
+    "benches/overlap",
+    "benches/refcount",
+    "benches/lockfloor",
+    "benches/lockfree",
+    "benches/handler",
+    "benches/sendfile",
+    "benches/envelope",
+    "benches/brc",
+    "benches/taskblock",
+    "benches/fallible",
+    "benches/wide-ops",
+    "benches/par-map",
+    "benches/unroll-dfa",
+]
+# One crate per `unsafe` topic, each its own workspace with its own checks
+# (ADR-218). The crates here reach them as path dependencies.
+exclude = ["crates/unsafe"]
+
+[workspace.dependencies]
+orchestrator = { path = "crates/orchestrator" }
+nikaia-std = { path = "crates/nikaia-std" }
+# `rayon`: `parse_<rule>_pieces` runs the pieces of a `par_fold` on rayon's
+# pool. It is the runtime of every generated program, and it is set here rather
+# than on `nikaia-std` alone so that one build never holds two differently
+# featured copies of the crate - the tests link the emitted Rust against
+# whatever is in the deps directory, and it has to be the same one. Pinned to a
+# commit rather than following `main`, so that a build is the build that was
+# measured and a parser change arrives as a reviewed bump.
+winnow-grammar = { git = "https://github.com/keywan-ghadami/winnow-grammar", rev = "fd0ec50", version = "0.2.0", features = ["rayon"] }
+winnow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+thiserror = "1.0"
+anyhow = "1.0"
+
+[profile.dev]
+# **Optimised a little, because the tests are the compiler's main user.** The
+# suite lowers `std` and the toolchain, proves, and interprets in the test
+# process itself; at `opt-level = 0` the four test binaries that do most of it
+# took four to seven times as long. The price is a slower cold build of the
+# workspace; a rebuild after an edit got faster, since the binaries it links
+# are smaller.
+opt-level = 1
+# No debug information: every integration test is a binary of its own with
+# the compiler and `std` linked in, and with full debug information the
+# suite's build filled a session's disk (27 GB). Panics still name their file
+# and line; a backtrace and a debugger lose them. Set
+# `CARGO_PROFILE_DEV_DEBUG=true` for a build that needs them.
+debug = 0
+
+[profile.release]
+opt-level = 3
+debug = false
+
+# **The edit loop** (#724): `release`'s optimisation, built incrementally in
+# many small units. After a one-file change in `crates/nikaia/src`, measured on
+# four cores: the `nikaia` binary in 18 s wall / 38 s CPU against release's 70 s
+# / 195 s, a test binary relinked in 0.4 s against 1.8 s; the heavy test
+# binaries (prove, sysroot, typecheck, contracts, comptime) run as fast as at
+# release. `cargo build --profile fast -p nikaia`, `cargo test --profile fast
+# ...`; the binary is `target/fast/nikaia`. CI and measurements stay on release.
+[profile.fast]
+inherits = "release"
+incremental = true
+codegen-units = 256

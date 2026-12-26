@@ -1,0 +1,40 @@
+struct One { n: i64 }
+
+struct Bag { items: Vec[ref One] }
+
+impl Bag {
+	fn add(ref mut self, one: ref One) { self.items.push(one) }
+}
+
+fn add(mut out: Vec[ref One], one: ref One) { out.push(one) }
+
+fn put(mut bag: Bag, one: ref One) { bag.items.push(one) }
+
+fn count(all: Vec[One]) -> i64 { return all.len() }
+
+// A list the body keeps for itself lends the copy, so the name stays a value
+// wherever one is wanted beside it.
+fn main() throws {
+	let all = [One { n: 1 }, One { n: 2 }]
+	let mut out: Vec[ref One] = []
+	let one = all[1]
+	add(out, one)
+	let chosen = if one.n > 1 { one } else { One { n: 4 } }
+	let listed = [one, One { n: 5 }]
+	let three: Array[One, 3] = [one; 3]
+	println(f"{out[0].n} {chosen.n} {listed[0].n} {three[2].n} {count([one, one])}")
+	// A keeper bound before the name outlives the copy, and takes the view.
+	let mut bag = Bag { items: [] }
+	let first = all[0]
+	bag.add(first)
+	let last = all[1]
+	put(bag, last)
+	let again = all[0]
+	add(bag.items, again)
+	println(f"{bag.items[0].n} {bag.items[1].n} {bag.items[2].n}")
+	// So does an element of a list.
+	let mut bags: Vec[Bag] = [Bag { items: [] }]
+	let late = all[1]
+	put(bags[0], late)
+	println(bags[0].items[0].n)
+}

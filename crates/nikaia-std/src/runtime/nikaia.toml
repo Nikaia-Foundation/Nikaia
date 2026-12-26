@@ -1,0 +1,14 @@
+# The runtime every program runs (#1976): what it is, read by `lower-std`
+# and by every `nikaia check` of its files.
+[package]
+name = "runtime"
+within = "std"
+
+# `std` and the toolchain stay at `allow` while `warn` is the default
+# (ADR-prover-refusals-v1 D5): every `nikaia check` of a file here walks as
+# `lower-std` does, with no second walk.
+[build]
+unproved-checks = "allow"
+
+[directories]
+"lowered" = "ignore"

@@ -1,0 +1,20 @@
+// A call that closes a cycle of pausing functions is boxed (ADR-055), and a
+// task of `async(race)` (ADR-async-v7 D44) is no exception: the walk that
+// draws the pausing edges went past a race's tasks, so `down` reached rustc
+// as an unboxed recursive `async fn` (NK1343).
+use std::time
+
+fn down(n: i64) throws {
+	if n == 0 {
+		return
+	}
+	async(race) {
+		down(n - 1)
+		time::sleep(1000.millis())
+	}
+}
+
+fn main() throws {
+	down(3)
+	println("ok")
+}

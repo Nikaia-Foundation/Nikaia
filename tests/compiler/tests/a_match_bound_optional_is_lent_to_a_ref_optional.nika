@@ -1,0 +1,24 @@
+// An optional a `match` binds out of a borrowed enum is handed to a
+// parameter of type `R?` as the optional it lends, `Option<&R>`, never the
+// reference to the enum's `Option<R>` (#2863): bound by a `let` and handed
+// on, or handed on in the arm, present or null.
+struct R { m: bool }
+enum I { F { r: R? } }
+
+fn g(r: R?) -> bool { return r?.m ?? false }
+
+fn f(i: I) -> bool {
+	let r = match i { I::F { r } => r, }
+	return g(r)
+}
+
+fn h(i: I) -> bool {
+	return match i { I::F { r } => g(r), }
+}
+
+fn main() throws {
+	println(f(I::F { r: R { m: true } }))
+	println(h(I::F { r: R { m: true } }))
+	println(f(I::F { r: null }))
+	println(h(I::F { r: null }))
+}

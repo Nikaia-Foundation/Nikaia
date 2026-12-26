@@ -1,0 +1,39 @@
+// A `for` element's fields have paths for the prover, through `ref` and by
+// value: `for i in 0..<f.lines.len()` proves `f.lines[i]` where the lines
+// come from outside the program (ADR-prover-refusals-v1 D6, D9; #1624).
+use std::process
+
+struct F {
+    lines: Vec[String],
+}
+
+fn lent(files: Vec[F]) -> i64 {
+    let mut n = 0
+    for f in files {
+        for i in 0..<f.lines.len() {
+            n += f.lines[i].bytes.len()
+        }
+    }
+    return n
+}
+
+fn owned(files: Vec[F]) -> i64 {
+    let mut n = 0
+    for f in files {
+        for i in 0..<f.lines.len() {
+            n += f.lines[i].bytes.len()
+        }
+    }
+    return n
+}
+
+fn load() -> Vec[F] throws {
+    let text = process::command("echo", ["ab cde"]).run().stdout
+    return [F { lines: text.split(" ").collect() }]
+}
+
+fn main() throws {
+    let files = load()
+    println(lent(files))
+    println(owned(load()))
+}

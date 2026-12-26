@@ -1,0 +1,49 @@
+error[NK1286]: The environment name `A=B` holds `=`.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:7:43
+   |
+ 7 | 	let a = process::command("true", []).env("A=B", "x").env("", "x").env("V", "a\0b").env("OK", "fine").run()
+   |                                           ^^^^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+error[NK1286]: An environment name is empty.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:7:59
+   |
+ 7 | 	let a = process::command("true", []).env("A=B", "x").env("", "x").env("V", "a\0b").env("OK", "fine").run()
+   |                                                           ^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+error[NK1286]: The value of the environment variable `V` holds a NUL.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:7:72
+   |
+ 7 | 	let a = process::command("true", []).env("A=B", "x").env("", "x").env("V", "a\0b").env("OK", "fine").run()
+   |                                                                        ^^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+error[NK1286]: The environment name `X=Y` holds `=`.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:8:50
+   |
+ 8 | 	let b = process::command("true", []).env_remove("X=Y").env_remove("GONE").run()
+   |                                                  ^^^^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+error[NK1286]: The environment name `C=D` holds `=`.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:9:45
+   |
+ 9 | 	let c = process::command("true", []).envs([("C=D", "x"), ("OK", "fine")]).env_removes(["", "FINE"]).run()
+   |                                             ^^^^^^^^^^^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+error[NK1286]: An environment name is empty.
+  --> tests/process_command_an_invalid_environment_entry_is_refused.nika:9:89
+   |
+ 9 | 	let c = process::command("true", []).envs([("C=D", "x"), ("OK", "fine")]).env_removes(["", "FINE"]).run()
+   |                                                                                         ^^
+   |
+   = note: The operating system keeps the environment as `NAME=value` entries ended by a NUL, so a name holding `=` or a NUL, or a value holding a NUL, would be cut into another variable.
+   = help: An environment name is not empty and holds no `=` and no NUL; its value holds no NUL.
+6 type errors

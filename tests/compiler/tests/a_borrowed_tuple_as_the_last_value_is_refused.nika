@@ -1,0 +1,39 @@
+// A tuple read through a borrowed list, handed back whole as a function's
+// last value, is a view of it, as at a `return` (#3566): an arm over the
+// list's `get` or over its element, a `let` over a place, and an `if` whose
+// branch comes to one. Where the function returns a tuple of its own, it is
+// refused with `NK1104` (ADR-views-v5 D1, #3978); it reached rustc before.
+fn got(pairs: ref Vec[(String, i64)]) -> (String, i64)? sync {
+	match pairs.get(0) {
+		null => null,
+		e => e,
+	}
+}
+
+fn indexed(slots: ref Vec[(String, i64)?]) -> (String, i64)? sync {
+	match slots[0] {
+		null => null,
+		e => e,
+	}
+}
+
+fn placed(pairs: ref Vec[(String, i64)]) -> (String, i64) sync {
+	let e = pairs[0]
+	e
+}
+
+fn chosen(pairs: ref Vec[(String, i64)], first: bool) -> (String, i64) sync {
+	if first {
+		let e = pairs[0]
+		e
+	} else {
+		("b", 2)
+	}
+}
+
+fn main() throws {
+	let v: Vec[(String, i64)] = [("a", 1)]
+	let mut s: Vec[(String, i64)?] = []
+	s.push(("b", 2))
+	println(f"{got(v)?.1 ?? 0} {indexed(s)?.1 ?? 0} {placed(v).1} {chosen(v, true).1}")
+}

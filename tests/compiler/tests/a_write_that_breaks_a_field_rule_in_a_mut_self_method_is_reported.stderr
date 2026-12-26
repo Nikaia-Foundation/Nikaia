@@ -1,0 +1,10 @@
+error[NK1207]: `self.mask >= 0` is false every time it is reached.
+   --> tests/a_write_that_breaks_a_field_rule_in_a_mut_self_method_is_reported.nika:13:2
+    |
+ 13 | 	}
+    |  ^
+    |
+    = note: What is known before it rules the claim out: `self.mask` is -1.
+    = note: The claim says: the rule of `T`: the mask is not negative.
+    = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
+1 claim shown false

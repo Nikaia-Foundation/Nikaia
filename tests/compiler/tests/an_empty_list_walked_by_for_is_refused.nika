@@ -1,0 +1,45 @@
+// An empty list a `for` walks, whose element nothing types, is refused by
+// the checker, never handed to the language below (ADR-135 D2, #3296):
+// walking it, printing its element or binding no element at all says
+// nothing of what it holds.
+fn printed() throws {
+    let p = []
+    for x in p {
+        println(f"{x}")
+    }
+}
+
+fn unread() {
+    let q = []
+    for x in q {
+    }
+}
+
+fn dropped() throws {
+    let r = []
+    for _ in r {
+        println("turn")
+    }
+}
+
+fn walked() throws {
+    let s = []
+    for x in s.iter() {
+        println(f"{x:?}")
+    }
+}
+
+fn paired() throws {
+    let t = []
+    for (a, b) in t {
+        println(f"{a} {b}")
+    }
+}
+
+fn main() throws {
+    printed()
+    unread()
+    dropped()
+    walked()
+    paired()
+}

@@ -1,0 +1,34 @@
+// Known defect: A mixed-text local handed to a `String?` parameter is opened with `.as_deref()`, which `EitherText` lacks (#3599)
+// Part I 2.3: a plain value handed where a `T?` is asked goes inside its
+// option, and a name bound to views and text of its own (EitherText) is one.
+
+fn made(w: String) -> String sync {
+	return f"<{w}>"
+}
+
+fn marked(t: String?) -> bool sync {
+	let s = t ?? return false
+	return s.starts_with("!")
+}
+
+fn cut(t: String?) -> String? sync {
+	let s = t ?? return null
+	return s.strip_prefix("!")
+}
+
+fn read(w: String) -> bool {
+	let t = if w.bytes.len() > 2 { made(w) } else { w }
+	return marked(t)
+}
+
+fn first(w: String) -> String? {
+	let t = if w.bytes.len() > 2 { made(w) } else { w }
+	return cut(t)
+}
+
+fn main() throws {
+	for w in "!a;!bbb".split(";") {
+		println(read(w))
+		println(first(w) ?? "none")
+	}
+}

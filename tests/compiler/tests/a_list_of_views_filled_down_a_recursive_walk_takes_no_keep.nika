@@ -1,0 +1,80 @@
+// A walk that fills one list of views handed down (#3307): each `_into`
+// pushes the node, then hands the same list to its children, reached through
+// a match binding, a loop element's field and a nullable. Nothing is owned,
+// so the lowering lends the list for the call alone and adds no keep.
+
+struct Arm {
+	body: Tree,
+	tag: String,
+}
+
+enum Tree {
+	Leaf(String),
+	Pair { a: Tree, b: Tree },
+	Many(Vec[Tree]),
+	Arms { value: Tree, arms: Vec[Arm] },
+	Maybe(Tree?),
+}
+
+fn fill(t: ref Tree, mut out: Vec[ref Tree]) {
+	out.push(t)
+	match t {
+		Tree::Leaf(_) => {},
+		Tree::Pair { a, b } => {
+			fill(a, out)
+			fill(b, out)
+		},
+		Tree::Many(all) => fill_all(all, out),
+		Tree::Arms { value, arms } => {
+			fill(value, out)
+			for arm in arms {
+				fill(arm.body, out)
+			}
+		},
+		Tree::Maybe(m) => fill_maybe(m, out),
+	}
+}
+
+fn fill_all(all: ref Vec[Tree], mut out: Vec[ref Tree]) {
+	for each in all {
+		fill(each, out)
+	}
+}
+
+fn fill_maybe(m: ref Tree?, mut out: Vec[ref Tree]) {
+	fill(m ?? return, out)
+}
+
+fn leaves(t: ref Tree) -> Vec[String] {
+	let mut out: Vec[ref Tree] = []
+	fill(t, out)
+	let mut names: Vec[String] = []
+	for each in out {
+		match each {
+			Tree::Leaf(name) => names.push(name.clone()),
+			else => {},
+		}
+	}
+	return names
+}
+
+fn make(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn main() throws {
+	let t = Tree::Arms {
+		value: Tree::Pair { a: Tree::Leaf(make("a")), b: Tree::Leaf(make("b")) },
+		arms: [
+			Arm {
+				body: Tree::Many([Tree::Leaf(make("c")), Tree::Maybe(Tree::Leaf(make("d")))]),
+				tag: make("t"),
+			},
+		],
+	}
+	for name in leaves(t) {
+		println(name)
+	}
+}

@@ -1,0 +1,12 @@
+// A lambda's written parameter type that disagrees with the function type it
+// is handed to is refused as an argument of the wrong type is (Part I 5.3,
+// #2950, NK1102).
+fn twice(f: fn(i64) -> i64) -> i64 {
+	return f(f(1))
+}
+
+fn main() throws {
+	println(twice(fn(a: String) { 1 }))
+	let k: fn(i64) -> i64 = fn(a: bool) { 2 }
+	println(k(1))
+}

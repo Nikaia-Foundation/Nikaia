@@ -1,0 +1,63 @@
+// A `null` whose uses say nothing of its type is refused where its `let`
+// stands, in each form a `let` takes it (ADR-278 D4, #5237).
+fn asked() throws {
+	let a = null
+	if a == null {
+		println("null")
+	}
+}
+
+fn set_again() {
+	let mut b = null
+	b = null
+}
+
+fn named_again() {
+	let c = null
+	let _d = c
+}
+
+fn matched() throws {
+	let e = null
+	match e {
+		null => println("none"),
+		x => println(f"{x}"),
+	}
+}
+
+fn chosen(n: i64) {
+	let _g = if n == 1 { null } else { null }
+}
+
+fn in_a_hull() {
+	let _h = Shared(null)
+}
+
+fn in_a_tuple() throws {
+	let p = (null, 1)
+	if p.0 == null {
+		println(f"{p.1}")
+	}
+}
+
+fn taken_apart() throws {
+	let (j, k) = (null, 1)
+	println(f"{k}")
+}
+
+fn dropped() throws {
+	let (_, m) = (null, 1)
+	println(f"{m}")
+}
+
+fn main() throws {
+	asked()
+	set_again()
+	named_again()
+	matched()
+	chosen(1)
+	in_a_hull()
+	in_a_tuple()
+	taken_apart()
+	dropped()
+}

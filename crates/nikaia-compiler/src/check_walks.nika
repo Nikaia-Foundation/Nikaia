@@ -1,0 +1,2390 @@
+// crates/nikaia-compiler/src/check_walks.nika
+//
+// **What the checker asks of a block or an expression it walks again**, moved
+// from the compiler's checker (ADR-294, #125, #558, C-5f): the tasks of an
+// `async` group that meet on something (`NK2104`), the names a guard reads inside
+// a boxed part (ADR-246 D5), what a claim reaches (ADR-269 D3). Each walks with
+// `check_visit.nika` and asks the host for the holes of a literal.
+
+use std::collections
+use std::text
+
+/// What a contract is not pure for, in a word the message says: it can pause,
+/// it can fail, it changes what it is called on, it touches something outside
+/// the program's values, it takes a lock. `null` for a contract that does
+/// none of them.
+fn check_not_pure_because(contract: ref FnContract) -> String? {
+	if !contract.sync_claim.is_sync() {
+		return "can pause"
+	}
+	if contract.fails_with.len() > 0 {
+		return "can fail"
+	}
+	if contract.mutates {
+		return "changes what it is called on"
+	}
+	if !contract.touches_known || contract.touches.len() > 0 {
+		return "touches something outside the program's values"
+	}
+	if contract.touches_a_lock.holds() {
+		return "takes a lock"
+	}
+	return null
+}
+
+/// **One task of an `async` group** (ADR-async-v7 D7), for the conflicts
+/// between the tasks of the group: where it stands, the position it runs
+/// until (where it is waited for), and the operations it performs, `null`
+/// where it cannot be accounted for (it is then not refused, Part III C.4).
+/// A name it changes is refused on its own (`a_task_changes_an_outer_name`);
+/// `names` are the bindings from outside it that it names, which the main
+/// line may not change in its window (D8, #3026).
+struct CheckWalksTask {
+	span: Span,
+	until: i64,
+	operations: Vec[Operation]?,
+	/// Where `operations` is `null` because a call has touches nothing
+	/// describes, that call (`NK2127`, ADR-async-v7 D46).
+	untouched: String?,
+	names: Vec[(String, i64)],
+	/// **A loop's statement task** (ADR-async-v7 D49): it runs beside its
+	/// own later passes, so it is checked against itself too (D7).
+	repeats: bool,
+	/// Where the loop it repeats in begins, its own start for a task that
+	/// does not repeat: the statements of the loop before it run beside its
+	/// earlier passes (D8, D49).
+	again: i64,
+}
+
+/// The `async` nodes of `group` started in `block`, lent from it: in its own
+/// statements, and for an `async { }` (a group's node is never negative), or
+/// a block a loop's tasks join (D49), in the blocks nested in it too, by the
+/// group `check_async_block` recorded for each.
+fn check_walks_tasks_in(
+	state: ref CheckState,
+	block: ref Block,
+	group: i64,
+	mut out: Vec[ref Expr],
+) {
+	for stmt in block.stmts {
+		for each in check_visit_stmt(stmt.node) {
+			match each {
+				Expr::Async(_, _, _, _, _) => {
+					let wait = state.facts.async_waits.get(id_of(each) as i64) ?? continue
+					if wait.group == group {
+						out.push(each)
+					}
+				},
+				// A child task (D11, D12) runs beside the main line too.
+				Expr::Spawn { child, .. } if child => {
+					let wait = state.facts.async_waits.get(id_of(each) as i64) ?? continue
+					if wait.group == group {
+						out.push(each)
+					}
+				},
+				else => {},
+			}
+		}
+		if group >= 0 || state.facts.async_in_loop.len() > 0 {
+			for nested in check_visit_stmt_blocks(stmt.node) {
+				check_walks_tasks_in(state, nested, group, out)
+			}
+		}
+	}
+}
+
+/// **Where a child task runs beside the main line** (ADR-async-v7 D11,
+/// D12): from where it starts - an `async(handle)` where it stands, an
+/// `async(deferred)` at its `h.start()` - until the first later statement of
+/// its block that names the handle on every path (its `join()` or `cancel()`,
+/// in both branches of an `if`), or its group's end where none does.
+struct CheckWalksWindow {
+	span: Span,
+	until: i64,
+}
+
+/// Whether `expr`, or the task a `catch` guards in it, is the child task
+/// `id`: whether it is deferred, `null` where it is not that task.
+fn check_walks_the_child(expr: ref Expr, id: u32) -> bool? {
+	return match expr {
+		Expr::Spawn { child, deferred, .. } if child && id_of(expr) == id => deferred,
+		Expr::TryCatch { expr: guarded, .. } => check_walks_the_child(guarded, id),
+		else => null,
+	}
+}
+
+/// The first statement of `block` after `at` that names one of `names`, the
+/// block's length where none does.
+fn check_walks_named_after(
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	names: ref Vec[String],
+) -> i64 {
+	let count = block.stmts.len() as i64
+	let mut index = 0
+	for stmt in block.stmts {
+		if index > at {
+			let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+			names_in_statement(stmt.node, world.words, seen)
+			for name in names {
+				if seen.contains(name) {
+					return index
+				}
+			}
+		}
+		index += 1
+	}
+	return count
+}
+
+/// The first statement of `block` after `at` that names one of `names` on
+/// every path through it, the block's length where none does: a handle
+/// joined or cancelled in one branch of an `if` stays live on the other, so
+/// that statement does not end the window (ADR-async-v7 D11, #3143). The
+/// window ends at an `if` whose branches all name it, or a `match` whose
+/// arms all do, the way `NK2109` merges paths.
+fn check_walks_taken_after(
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	names: ref Vec[String],
+) -> i64 {
+	let count = block.stmts.len() as i64
+	let mut index = 0
+	for stmt in block.stmts {
+		if index > at && check_walks_stmt_takes(world, stmt.node, names) {
+			return index
+		}
+		index += 1
+	}
+	return count
+}
+
+/// Whether `stmt` names one of `names` on every path through it.
+fn check_walks_stmt_takes(world: ref CheckWorld, stmt: ref Stmt, names: ref Vec[String]) -> bool {
+	return match stmt {
+		Stmt::Let { value, .. } => check_walks_expr_takes(world, value, names),
+		Stmt::Comptime { value, .. } => check_walks_expr_takes(world, value, names),
+		Stmt::Expr(value) => check_walks_expr_takes(world, value, names),
+		Stmt::Emit(value) => check_walks_expr_takes(world, value, names),
+		Stmt::Assign { target, value, .. } => check_walks_expr_takes(world, target, names)
+			|| check_walks_expr_takes(world, value, names),
+		Stmt::Return(value) => check_walks_expr_takes(world, value ?? return false, names),
+		// A loop's body may run no time at all.
+		Stmt::For { iter, .. } => check_walks_expr_takes(world, iter, names),
+		Stmt::While { cond, .. } => check_walks_expr_takes(world, cond, names),
+		Stmt::Break => false,
+		Stmt::Continue => false,
+	}
+}
+
+/// Whether some statement of `block` names one of `names` on every path.
+fn check_walks_block_takes(
+	world: ref CheckWorld,
+	block: ref Block,
+	names: ref Vec[String],
+) -> bool {
+	for stmt in block.stmts {
+		if check_walks_stmt_takes(world, stmt.node, names) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `expr` names one of `names` on every path through it: an `if`
+/// only where its condition does or both branches do, a `match` where its
+/// value or every arm does, a `catch` and a `??` by what they guard.
+fn check_walks_expr_takes(world: ref CheckWorld, expr: ref Expr, names: ref Vec[String]) -> bool {
+	match expr {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			if check_walks_expr_takes(world, cond, names) {
+				return true
+			}
+			let other = else_branch ?? return false
+			return check_walks_block_takes(world, then_branch, names)
+				&& check_walks_block_takes(world, other, names)
+		},
+		Expr::Match { value, arms, .. } => {
+			if check_walks_expr_takes(world, value, names) {
+				return true
+			}
+			if arms.len() == 0 {
+				return false
+			}
+			for arm in arms {
+				if !check_walks_expr_takes(world, arm.body, names) {
+					return false
+				}
+			}
+			return true
+		},
+		Expr::Block(inner, _) => return check_walks_block_takes(world, inner, names),
+		Expr::TryCatch { expr: guarded, .. } => return check_walks_expr_takes(
+			world,
+			guarded,
+			names,
+		),
+		Expr::Coalesce { value, .. } => return check_walks_expr_takes(world, value, names),
+		else => {},
+	}
+	let children = check_visit_children(expr)
+	if children.len() == 0 {
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		names_in(expr, world.words, seen)
+		for name in names {
+			if seen.contains(name) {
+				return true
+			}
+		}
+		return false
+	}
+	for child in children {
+		if check_walks_expr_takes(world, child, names) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a statement is the plain `h.start()` of the handle `names` binds.
+fn check_walks_starts_the_handle(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	names: ref Vec[String],
+) -> bool {
+	if names.len() != 1 {
+		return false
+	}
+	return match stmt {
+		Stmt::Expr(value) => match value {
+			Expr::MethodCall { receiver, method, args, .. } if args.len() == 0
+				&& f"{world.words.resolve(method)}" == "start" => match receiver {
+					Expr::Variable(word, _) => f"{world.words.resolve(word)}" == names[0],
+					else => false,
+				},
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The window of the child task `id` (`CheckWalksWindow`), looked for in
+/// `block` and the blocks nested in it; `null` where it cannot be told - a
+/// handle not bound by a statement of its own, a deferred one whose next
+/// mention is not a plain `h.start()` - and the task is then not refused
+/// (Part III C.4).
+fn check_walks_child_window(world: ref CheckWorld, block: ref Block, id: u32) -> CheckWalksWindow? {
+	let count = block.stmts.len() as i64
+	let mut at = 0
+	for stmt in block.stmts {
+		let mut names: Vec[String] = []
+		let mut deferred: bool? = null
+		match stmt.node {
+			Stmt::Let { names: bound, value, .. } => {
+				deferred = check_walks_the_child(value, id)
+				for name in bound {
+					names.push(world.words.resolve(name).clone())
+				}
+			},
+			Stmt::Expr(value) => {
+				deferred = check_walks_the_child(value, id)
+			},
+			else => {},
+		}
+		if deferred == null {
+			for nested in check_visit_stmt_blocks(stmt.node) {
+				let found = check_walks_child_window(world, nested, id)
+				if found != null {
+					return found
+				}
+			}
+			at += 1
+			continue
+		}
+		if !(deferred ?? false) {
+			let here = world.here.spans.get(id) ?? return null
+			let late = check_walks_taken_after(world, block, at, names)
+			let mut until: i64 = 4611686018427387904
+			if late < count {
+				until = block.stmts[late].span.start as i64
+			}
+			return CheckWalksWindow {
+				span: Span { start: here.start, end: here.end },
+				until: until,
+			}
+		}
+		let late = check_walks_named_after(world, block, at, names)
+		if late >= count || !check_walks_starts_the_handle(world, block.stmts[late].node, names) {
+			return null
+		}
+		let after = check_walks_taken_after(world, block, late, names)
+		let mut until: i64 = 4611686018427387904
+		if after < count {
+			until = block.stmts[after].span.start as i64
+		}
+		return CheckWalksWindow { span: block.stmts[late].span.clone(), until: until }
+	}
+	return null
+}
+
+/// One task, the `async` node `id` with the expression `inner` it runs.
+fn check_walks_task(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walking: ref Walking,
+	id: u32,
+	inner: ref Expr,
+) -> CheckWalksTask? {
+	let at = world.here.spans.get(id) ?? return null
+	let wait = state.facts.async_waits.get(id as i64) ?? return null
+	let until: i64 = match wait.at {
+		CheckAsyncWaitAt::GroupEnd => 4611686018427387904,
+		CheckAsyncWaitAt::Handle => 4611686018427387904,
+		CheckAsyncWaitAt::BeforeStatement(start) => start,
+		CheckAsyncWaitAt::Before(operation) => (world.here.spans.get(operation as u32)?.end ?? at.end) as i64,
+	}
+	let names = state.flow.task_names.get(id as i64)?.clone() ?? []
+	return CheckWalksTask {
+		span: Span { start: at.start, end: at.end },
+		until: until,
+		operations: check_walks_task_operations(state, inner, world.words, walking),
+		untouched: check_walks_task_untouched(state, inner, world.words, walking),
+		names: names,
+		repeats: state.facts.async_in_loop.contains_key(id as i64),
+		again: state.facts.async_in_loop.get(id as i64) ?? (at.start as i64),
+	}
+}
+
+/// **The call that leaves a task unaccounted for by its touches** (ADR-async-v7
+/// D46, `NK2127`): the first call of `inner`'s statements whose touches
+/// nothing describes, or describes in a kind this compiler does not know;
+/// `null` where there is none, or another reason comes first.
+fn check_walks_task_untouched(
+	state: ref CheckState,
+	inner: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	let mut values: Vec[Expr] = []
+	match inner {
+		Expr::Closure { body, .. } => {
+			for stmt in body.stmts {
+				match stmt.node {
+					Stmt::Let { value, .. } => values.push(value.clone()),
+					Stmt::Expr(value) => values.push(value.clone()),
+					Stmt::Assign { value, .. } => values.push(value.clone()),
+					else => return null,
+				}
+			}
+		},
+		else => values.push(inner.clone()),
+	}
+	return check_walks_values_untouched(state, values, words, walking)
+}
+
+/// [`check_walks_task_untouched`] for the values of some statements, read
+/// as `check_walks_values_operations` reads them.
+fn check_walks_values_untouched(
+	state: ref CheckState,
+	mut values: Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	for value in values.drain() {
+		match check_walks_lock_door(state, value, words, walking) {
+			CheckWalksDoor::Door(_) => continue,
+			CheckWalksDoor::Unaccounted => {
+				let args = match value {
+					Expr::MethodCall { args, .. } => args.clone(),
+					else => [],
+				}
+				for arg in args {
+					let found = check_walks_task_untouched(state, arg, words, walking)
+					if found != null {
+						return found
+					}
+				}
+				return null
+			},
+			CheckWalksDoor::NotADoor => {},
+		}
+		let typed = check_walks_typed(state, value, words, walking)
+		match accounted_beside(Stmt::Expr(value), words, walking, typed) {
+			Accounted::Operation(_) => {},
+			Accounted::NotAnOperation => {},
+			Accounted::NoTouches(name) => return name.clone(),
+			Accounted::UnknownResource { callee, .. } => return callee.clone(),
+			else => return null,
+		}
+	}
+	return null
+}
+
+/// The `std` type each name `value` mentions holds, by the name: a method
+/// called on one is that type's entry in `std`'s ledger, not every entry of
+/// its name (#3219). A type of the program's own, or a type parameter, is
+/// left out, and its methods are looked up by name as before (D4).
+fn check_walks_typed(
+	state: ref CheckState,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> collections::BTreeMap[String, String] {
+	let mut mentioned: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentioned)
+	let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for name in mentioned {
+		let held = state.lookup(name) ?? continue
+		let ty = match held {
+			Ty::Named { name, .. } => name.clone(),
+			else => continue,
+		}
+		if state.structs.contains_key(ty)
+			|| state.enums.contains_key(ty)
+			|| walking.own.types.contains_key(ty)
+			|| state.type_parameters.contains_key(ty) {
+				continue
+			}
+		out.insert(name.clone(), ty)
+	}
+	return out
+}
+
+/// **`NK2127` (warning): a task `NK2104` does not check** (ADR-async-v7
+/// D46), because what `call`, in the task (`inside`) or in a statement of
+/// its window, touches is not known; at `span`, the task or the statement.
+fn check_walks_untouched_warning(span: ref Span, call: String, inside: bool) -> CheckFinding {
+	let where = if inside { "in this task" } else { "in this statement, which runs beside a task" }
+	let what = if inside {
+		"This task isn't checked against what runs beside it"
+	} else {
+		"This statement isn't checked against the task it runs beside"
+	}
+	let mut warned = check_refusal(
+		"NK2127",
+		span,
+		f"{what}: what `{call}` touches isn't known.",
+		[
+			"A task runs beside the statements after it until it is waited for, and the compiler checks by what their calls touch that the two meet on nothing.",
+			f"What `{call}`, called {where}, touches isn't known here, so the two aren't checked, and aren't refused either (Part III C.4).",
+		],
+		"If the order matters, move the statement after the task's wait point, or write the task without `async`.",
+	)
+	warned.severity = CheckSeverity::Warning
+	return warned
+}
+
+/// What a task performs, one operation per statement of a run lambda or the
+/// one of its expression; `null` where a part cannot be accounted for. Each is
+/// read as an expression statement: what a task binds is its own. A door on a
+/// lock (`check_walks_lock_door`) is read here, before the ledger walk, and a
+/// file handle the task opens is followed to its writes (ADR-races-v1 D2).
+fn check_walks_task_operations(
+	state: ref CheckState,
+	inner: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> Vec[Operation]? {
+	let mut stmts: Vec[Stmt] = []
+	match inner {
+		Expr::Closure { body, .. } => {
+			for stmt in body.stmts {
+				match stmt.node {
+					Stmt::Let { .. } => stmts.push(stmt.node.clone()),
+					Stmt::Expr(_) => stmts.push(stmt.node.clone()),
+					Stmt::Assign { .. } => stmts.push(stmt.node.clone()),
+					else => return null,
+				}
+			}
+		},
+		else => stmts.push(Stmt::Expr(inner.clone())),
+	}
+	let mut handles: collections::BTreeMap[String, CheckWalksHandle] = collections::BTreeMap()
+	return check_walks_values_operations(state, stmts, handles, words, walking)
+}
+
+/// **A file handle a task or the main line opened** (ADR-races-v1 D2): the
+/// file its `fs::open` reaches, and whether it was opened with `append:
+/// true`, written as the literal.
+struct CheckWalksHandle {
+	file: Reached,
+	append: bool,
+}
+
+/// What a statement that opens a file performs, and the handle it opens.
+struct CheckWalksOpened {
+	operation: Operation,
+	handle: CheckWalksHandle,
+}
+
+/// What some statements perform, each value read as an expression statement
+/// after `check_walks_handle_door` and `check_walks_lock_door`; `null` where
+/// one cannot be accounted for. A `let` of one name bound to `fs::open` adds
+/// its handle to `handles`, any other `let` of that name takes it out.
+fn check_walks_values_operations(
+	state: ref CheckState,
+	mut stmts: Vec[Stmt],
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> Vec[Operation]? {
+	let mut out: Vec[Operation] = []
+	for stmt in stmts.drain() {
+		let value = match stmt {
+			Stmt::Let { value, .. } => value.clone(),
+			Stmt::Expr(value) => value.clone(),
+			Stmt::Assign { value, .. } => value.clone(),
+			else => return null,
+		}
+		let opened = check_walks_note_handle(stmt, handles, words, walking)
+		if opened != null {
+			let found = opened ?? return null
+			out.push(found.operation.clone())
+			continue
+		}
+		match check_walks_handle_door(state, value, handles, words, walking) {
+			CheckWalksDoor::Door(operation) => {
+				out.push(operation.clone())
+				continue
+			},
+			CheckWalksDoor::Unaccounted => return null,
+			CheckWalksDoor::NotADoor => {},
+		}
+		match check_walks_lock_door(state, value, words, walking) {
+			CheckWalksDoor::Door(operation) => {
+				out.push(operation.clone())
+				continue
+			},
+			CheckWalksDoor::Unaccounted => return null,
+			CheckWalksDoor::NotADoor => {},
+		}
+		let typed = check_walks_typed(state, value, words, walking)
+		let found = accounted_beside(Stmt::Expr(value), words, walking, typed)
+		match found {
+			Accounted::Operation(operation) => {
+				let mut marked = operation.clone()
+				check_walks_mark_any_order(state, marked.reaches)
+				out.push(marked)
+			},
+			Accounted::NotAnOperation => {},
+			else => return null,
+		}
+	}
+	return out
+}
+
+/// A `let` of one name: its handle noted in `handles` where its value opens a
+/// file, the name taken out of `handles` where it does not. What the opening
+/// performs comes back. `fs::open` is read here by its shape, since the ledger
+/// walk stops at a call with options: its arguments and options literals or names, its
+/// file named by the literal path. An opening with `append: true` reaches its
+/// file as a write of whole lines (ADR-races-v1 D2), since it reads nothing
+/// and creates the file only where it is missing, which meets other such
+/// openings in any order; any other reads it, as `fs::open`'s touch set says.
+fn check_walks_note_handle(
+	stmt: ref Stmt,
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksOpened? {
+	let (names, value) = match stmt {
+		Stmt::Let { names, value, .. } => (names.clone(), value.clone()),
+		else => return null,
+	}
+	if names.len() != 1 {
+		return null
+	}
+	let name = words.resolve(names[0]).clone()
+	handles.remove(name)
+	let called = match value {
+		Expr::Try(inner, _) => inner.clone(),
+		else => value.clone(),
+	}
+	let (func, args, config) = match called {
+		Expr::Call { func, args, config, .. } => (func.clone(), args.clone(), config.clone()),
+		else => return null,
+	}
+	let key = called_key(func, words) ?? return null
+	if key != "fs::open" || args.is_empty() {
+		return null
+	}
+	let contract = touches_described(key, walking) ?? return null
+	if contract.touches.len() != 1 || contract.touches[0].kind != "file" {
+		return null
+	}
+	for arg in args {
+		match arg {
+			Expr::LitStr { .. } => {},
+			Expr::Variable(_, _) => {},
+			else => return null,
+		}
+	}
+	// An option given by a name (`write: on`, #3381) reads nothing but that
+	// name: what the opening reaches does not depend on it, and an `append:`
+	// not written as the literal `true` is not read as appending.
+	for option in config {
+		match option.value {
+			Expr::LitBool(_, _) => {},
+			Expr::Variable(_, _) => {},
+			else => return null,
+		}
+	}
+	let named = literal_text(args[0])
+	// **A path not known when building** is the handle's binding and the
+	// node of its opening, `name#node`, which `nikaia build --races` shows
+	// as the binding and the line (ADR-races-v1 D6): `unknown` keeps every
+	// comparison from reading it as a name.
+	let shown = named?.clone() ?? f"{name}#{id_of(value)}"
+	let file = Reached {
+		kind: "file",
+		named: shown.clone(),
+		unknown: named == null,
+		write: false,
+		how: "",
+	}
+	let append = check_walks_appends(value, words)
+	let reach = if append {
+		Reached {
+			kind: "file",
+			named: shown.clone(),
+			unknown: named == null,
+			write: true,
+			how: "line",
+		}
+	} else {
+		file.clone()
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let handle = CheckWalksHandle { file: file, append: append }
+	handles.insert(name, handle.clone())
+	return CheckWalksOpened {
+		operation: Operation {
+			binds: null,
+			mentions: mentions,
+			reaches: [reach],
+			callee: key,
+		},
+		handle: handle,
+	}
+}
+
+/// Whether the `fs::open` a value calls, under a `?` or a `catch`, passes
+/// `append: true` as the literal.
+fn check_walks_appends(value: ref Expr, words: ref winnow_grammar::InternerContext) -> bool {
+	return match value {
+		Expr::Try(inner, _) => check_walks_appends(inner, words),
+		Expr::TryCatch { expr, .. } => check_walks_appends(expr, words),
+		Expr::Call { config, .. } => {
+			for option in config {
+				if words.resolve(option.name) == "append" {
+					return match option.value {
+						Expr::LitBool(on, _) => on,
+						else => false,
+					}
+				}
+			}
+			false
+		},
+		else => false,
+	}
+}
+
+/// **A method of a file handle `handles` holds** (ADR-races-v1 D2): it
+/// reaches the file the handle's `fs::open` reached, and a `line` through a
+/// handle opened with `append: true` writes whole lines, which meet only other
+/// such lines in any order. A handle the walk did not see opened is not one.
+fn check_walks_handle_door(
+	state: ref CheckState,
+	value: ref Expr,
+	handles: ref collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let (receiver, method, args, config) = match value {
+		Expr::Try(inner, _) => return check_walks_handle_door(
+			state,
+			inner,
+			handles,
+			words,
+			walking,
+		),
+		Expr::MethodCall { receiver, method, args, config, .. } => (
+			receiver.clone(),
+			method,
+			args.clone(),
+			config.clone(),
+		),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	if !config.is_empty() {
+		return CheckWalksDoor::NotADoor
+	}
+	let name = match receiver {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	let handle = handles[name] ?? return CheckWalksDoor::NotADoor
+	let key = f"fs::File::{words.resolve(method)}"
+	let contract = walking.library.functions[key] ?? return CheckWalksDoor::NotADoor
+	if !contract.touches_known {
+		return CheckWalksDoor::NotADoor
+	}
+	let mut reaches: Vec[Reached] = []
+	for touch in contract.touches {
+		if touch.parameter != null {
+			return CheckWalksDoor::NotADoor
+		}
+		if touch.kind == "file" && touch.named == null {
+			reaches.push(Reached {
+				kind: "file",
+				named: handle.file.named?.clone(),
+				unknown: handle.file.unknown,
+				write: touch.write,
+				how: if touch.how == "line" && handle.append { "line" } else { "" },
+			})
+		} else {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: touch.named?.clone(),
+				unknown: false,
+				write: touch.write,
+				how: touch.how.clone(),
+			})
+		}
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	for arg in args {
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: key,
+	})
+}
+
+/// What a task's statement is when read as a **door on a lock** (Part II
+/// 12.2, #985): not one, one accounted for, or one whose lambda or argument
+/// is not.
+enum CheckWalksDoor {
+	NotADoor,
+	Door(Operation),
+	Unaccounted,
+}
+
+/// **A door on a lock bound to a local or a parameter** (Part II 12.2,
+/// #985): `get` and `access` read the lock, `set` and `update` write it, and
+/// the lock is named by its binding, so two doors on one binding meet and two
+/// on two bindings do not. What the door's lambda and its other arguments
+/// reach is the door's too; a part not accounted for makes the whole door
+/// so (Part III C.4). A lock reached through a field or a call's result is no
+/// door here, and the ledger walk does not account it either.
+fn check_walks_lock_door(
+	state: ref CheckState,
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	return match value {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let door = words.resolve(method).clone()
+			if config.len() == 0 {
+				let locked = check_walks_door_on(
+					state,
+					value,
+					receiver,
+					door,
+					args,
+					words,
+					walking,
+				)
+				match locked {
+					CheckWalksDoor::NotADoor => {},
+					else => return locked,
+				}
+			}
+			check_walks_resource_door(state, value, receiver, door, config, words, walking)
+		},
+		Expr::Call { func, args, config, .. } => {
+			let called = match func {
+				Expr::Variable(name, _) => words.resolve(name).clone(),
+				else => "",
+			}
+			if config.len() != 0 || (called != "update_all" && called != "access_all") {
+				return CheckWalksDoor::NotADoor
+			}
+			check_walks_doors_over_locks(state, value, called == "update_all", args, words, walking)
+		},
+		else => CheckWalksDoor::NotADoor,
+	}
+}
+
+/// **A door over several locks** (ADR-281 D17, D18; ADR-288 D23):
+/// `update_all` writes each lock it is handed and `access_all` reads each,
+/// named by its binding as a door on one lock is, so two such doors meet
+/// where they share a lock and not otherwise. A lock that is not a bare name
+/// of a local or parameter holding one is a lock no name says, which meets
+/// every lock. Its entry in `std`'s ledger has no signature (D17), so the
+/// ledger walk could not name them.
+fn check_walks_doors_over_locks(
+	state: ref CheckState,
+	value: ref Expr,
+	write: bool,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let mut reaches: Vec[Reached] = []
+	for arg in args {
+		let lambda = match arg {
+			Expr::Closure { .. } => true,
+			else => false,
+		}
+		if !lambda {
+			reaches.push(Reached {
+				kind: "lock",
+				named: check_walks_lock_named(state, arg, words),
+				unknown: false,
+				write: write,
+				how: "",
+			})
+		}
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: if write { "update_all" } else { "access_all" },
+	})
+}
+
+// The binding a door over several locks names a lock by: a bare name whose
+// type is `SharedMut` or `Locked`, else none.
+fn check_walks_lock_named(
+	state: ref CheckState,
+	arg: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String? {
+	let name = match arg {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return null,
+	}
+	let held = state.lookup(name) ?? return null
+	let lock = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return null,
+	}
+	if lock != "SharedMut" && lock != "Locked" {
+		return null
+	}
+	return name
+}
+
+// A method of a channel's end, a task handle or a child process called on
+// the local or parameter that holds it (ADR-touch-kinds-v2 D5): what the
+// type's entry in `std`'s ledger says of its `self` is that binding's, so
+// `tx.send(1)` and `other.send(2)` meet on nothing and two sends on `tx`
+// meet. Where the entry says nothing, it is no door and the ledger walk
+// reads the call.
+fn check_walks_resource_door(
+	state: ref CheckState,
+	value: ref Expr,
+	receiver: ref Expr,
+	door: String,
+	config: ref Vec[ConfigArg],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let name = match receiver {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	let held = state.lookup(name) ?? return CheckWalksDoor::NotADoor
+	let ty = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	if !ty.contains("::")
+		&& (state.structs.contains_key(ty) || state.enums.contains_key(ty) || walking.own.types.contains_key(ty)) {
+			return CheckWalksDoor::NotADoor
+		}
+	let owner = bound_owner(ty) ?? return CheckWalksDoor::NotADoor
+	let mut options: Vec[String] = []
+	for option in config {
+		options.push(words.resolve(option.name).clone())
+	}
+	let key = if options.is_empty() {
+		f"{owner}::{door}"
+	} else {
+		f"{owner}::{door}({options.join(", ")})"
+	}
+	let contract = walking.library.functions[key] ?? return CheckWalksDoor::NotADoor
+	if !contract.touches_known {
+		return CheckWalksDoor::NotADoor
+	}
+	let mut reaches: Vec[Reached] = []
+	for touch in contract.touches {
+		let on_self = touch.parameter?.clone() ?? ""
+		if on_self == "self" {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: name.clone(),
+				unknown: false,
+				write: touch.write,
+				how: touch.how.clone(),
+			})
+		} else if touch.parameter == null {
+			reaches.push(Reached {
+				kind: touch.kind.clone(),
+				named: touch.named?.clone(),
+				unknown: false,
+				write: touch.write,
+				how: touch.how.clone(),
+			})
+		} else {
+			return CheckWalksDoor::NotADoor
+		}
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	let args = match value {
+		Expr::MethodCall { args, .. } => args.clone(),
+		else => [],
+	}
+	for arg in args {
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	for option in config {
+		let inside = check_walks_task_operations(state, option.value, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	check_walks_mark_any_order(state, reaches)
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: key,
+	})
+}
+
+/// **A write of a `SharedMut::any_order` value is in any order wherever it
+/// is written** (ADR-races-v1 D4): a door a callee opens on the lock it is
+/// handed, named by the caller's binding (ADR-288 D23), and a door with
+/// options (`set(v; after: seen)`) write that binding as a door on it does,
+/// so each such write is marked `any_order` as `check_walks_door_on` marks it.
+fn check_walks_mark_any_order(state: ref CheckState, mut reaches: Vec[Reached]) {
+	for mut reached in reaches {
+		if reached.kind != "lock" || !reached.write {
+			continue
+		}
+		let name = reached.named?.clone() ?? continue
+		let marked = match state.binding(name) {
+			bound => state.flow.any_order_locks.contains(bound.id),
+			null => false,
+		}
+		if marked {
+			reached.how = "any_order"
+		}
+	}
+}
+
+// The door `door` on `receiver`, where it is a lock's.
+fn check_walks_door_on(
+	state: ref CheckState,
+	value: ref Expr,
+	receiver: ref Expr,
+	door: String,
+	args: ref Vec[Expr],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> CheckWalksDoor {
+	let write = door == "set" || door == "update"
+	if !write && door != "get" && door != "access" && door != "wait_until" {
+		return CheckWalksDoor::NotADoor
+	}
+	let name = match receiver {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	let held = state.lookup(name) ?? return CheckWalksDoor::NotADoor
+	let lock = match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => return CheckWalksDoor::NotADoor,
+	}
+	if lock != "SharedMut" && lock != "Locked" {
+		return CheckWalksDoor::NotADoor
+	}
+	let mut mentions: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(value, words, mentions)
+	// **How it writes** (ADR-races-v1 D3, D4): any door that writes a
+	// `SharedMut::any_order`, else an `update` of a `SharedMut` whose lambda
+	// is one statement of a commuting family.
+	let marked = match state.binding(name) {
+		bound => state.flow.any_order_locks.contains(bound.id),
+		null => false,
+	}
+	let how: String = if lock == "SharedMut" && write && marked {
+		"any_order"
+	} else if lock == "SharedMut" && door == "update" && args.len() == 1 {
+		check_walks_update_family(args[0], check_walks_held_name(held), words)
+	} else if door == "wait_until" {
+		// **A wait is not a plain read** (ADR-281 D39): a task that writes
+		// the lock beside it is what it waits for (`Reached::waits_beside`).
+		"wait"
+	} else {
+		""
+	}
+	let mut reaches: Vec[Reached] = [Reached {
+		kind: "lock",
+		named: name.clone(),
+		unknown: false,
+		write: write,
+		how: how,
+	}]
+	for arg in args {
+		let inside = check_walks_task_operations(state, arg, words, walking)
+			?? return CheckWalksDoor::Unaccounted
+		for operation in inside {
+			reaches.extend(operation.reaches.clone())
+		}
+	}
+	return CheckWalksDoor::Door(Operation {
+		binds: null,
+		mentions: mentions,
+		reaches: reaches,
+		callee: f"{lock}::{door}",
+	})
+}
+
+/// **The commuting family of an `update`'s lambda** (ADR-races-v1 D3):
+/// `add` for `v += k` or `v -= k`, `max` for `v = v.max(k)`, `min` for `v =
+/// v.min(k)` (Nikaia's spelling of `max(v, k)`, either side the value), and
+/// `insert` for `v.insert(x)` on a set, where `k` and `x` do not read the
+/// value; empty for any other lambda. `held` names the `T` of the
+/// `SharedMut[T]`, as `check_walks_held_name` gives it; a callee's ledger
+/// reads its lock parameter's family here too (`lock_doors`, #3676).
+fn check_walks_update_family(
+	lambda: ref Expr,
+	held: String,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	return match lambda {
+		Expr::Closure { params, body, .. } => {
+			if params.len() != 1 || body.stmts.len() != 1 {
+				return ""
+			}
+			let value = words.resolve(params[0]).clone()
+			match body.stmts[0].node {
+				Stmt::Assign { target, op, value: written } => check_walks_assign_family(
+					value,
+					target,
+					op,
+					written,
+					words,
+				),
+				Stmt::Expr(written) => check_walks_insert_family(value, written, held, words),
+				else => "",
+			}
+		},
+		else => "",
+	}
+}
+
+// `v += k`, `v -= k`, `v = v.max(k)`, `v = k.min(v)`: the family, or empty.
+fn check_walks_assign_family(
+	value: String,
+	target: ref Expr,
+	op: ref BinaryOp?,
+	written: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	if !check_walks_is_the_value(target, value, words) {
+		return ""
+	}
+	if op != null {
+		let applied = op ?? return ""
+		let adds = match applied {
+			BinaryOp::Add => true,
+			BinaryOp::Sub => true,
+			else => false,
+		}
+		if !adds || check_walks_reads_the_value(written, value, words) {
+			return ""
+		}
+		return "add"
+	}
+	return match written {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			let named = words.resolve(method).clone()
+			if (named != "max" && named != "min") || args.len() != 1 || config.len() != 0 {
+				return ""
+			}
+			let on_value = check_walks_is_the_value(receiver, value, words)
+				&& !check_walks_reads_the_value(args[0], value, words)
+			let of_value = check_walks_is_the_value(args[0], value, words)
+				&& !check_walks_reads_the_value(receiver, value, words)
+			if !on_value && !of_value {
+				return ""
+			}
+			named
+		},
+		else => "",
+	}
+}
+
+// `v.insert(x)` on a set, `x` not reading `v`: `insert`, or empty.
+fn check_walks_insert_family(
+	value: String,
+	written: ref Expr,
+	held: String,
+	words: ref winnow_grammar::InternerContext,
+) -> String {
+	let set = held == "collections::BTreeSet"
+		|| held == "collections::HashSet"
+		|| held == "BTreeSet"
+		|| held == "HashSet"
+		|| held == "Set"
+	if !set {
+		return ""
+	}
+	return match written {
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			if words.resolve(method) != "insert"
+				|| args.len() != 1
+				|| config.len() != 0
+				|| !check_walks_is_the_value(receiver, value, words)
+				|| check_walks_reads_the_value(args[0], value, words) {
+					return ""
+				}
+			"insert"
+		},
+		else => "",
+	}
+}
+
+// The name of the `T` a lock type `SharedMut[T]` holds, or empty.
+fn check_walks_held_name(lock: ref Ty) -> String {
+	let held = match lock {
+		Ty::Named { args, .. } => if args.len() == 1 { args[0].clone() } else { return "" },
+		else => return "",
+	}
+	return match held {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+}
+
+// Whether `expr` is the bare name `value`.
+fn check_walks_is_the_value(
+	expr: ref Expr,
+	value: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => words.resolve(name) == value,
+		else => false,
+	}
+}
+
+// Whether `expr` names `value` anywhere.
+fn check_walks_reads_the_value(
+	expr: ref Expr,
+	value: String,
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(expr, words, named)
+	return named.contains(value)
+}
+
+/// **A `par_iter` lambda meets its own other runs** (ADR-async-v7 D26, Part
+/// II 12.6): it runs once per element, beside its runs for the others, so
+/// what it reaches is asked of itself as two tasks are (`NK2104`), at the
+/// lambda. A lock is left out: a `SharedMut` changed through `update` is the
+/// way a parallel lambda combines (ADR-235 D2, which D24 left standing). A
+/// lambda that cannot be accounted for is not refused (Part III C.4), and
+/// a walk made by `par_iter(limit: 1)`, the literal, exempts it (D15): its
+/// type carries that through `map`, `filter` and a `let` (`walk` is the
+/// type of the walk the lambda is handed to, #2610).
+fn check_walks_a_lambda_against_itself(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	walk: ref Ty,
+	lambda: ref Expr,
+	span: ref Span,
+) sync {
+	match lambda {
+		Expr::Closure { .. } => {},
+		else => return,
+	}
+	if shape_one_at_a_time(walk) {
+		return
+	}
+	let walking = Walking { own: world.own, library: world.library, into: Going::Ours }
+	let operations = check_walks_task_operations(state, lambda, world.words, walking) ?? return
+	let mut reaches: Vec[Reached] = []
+	for operation in operations {
+		for reached in operation.reaches {
+			if reached.kind != "lock" {
+				reaches.push(reached.clone())
+			}
+		}
+	}
+	let own = Operation {
+		binds: null,
+		mentions: collections::BTreeSet(),
+		reaches: reaches,
+		callee: "",
+	}
+	streams_in_any_order(own, own, world.races, state.facts.order_free)
+	let start = world.here.spans.get(id_of(lambda))?.start ?? span.start
+	let end = world.here.spans.get(id_of(lambda))?.end ?? span.end
+	let mut rows: Vec[CheckRace] = []
+	for operation in operations {
+		check_walks_note_races(world, operation, operation, start, start, rows)
+	}
+	let at = Span { start: start, end: end }
+	check_walks_race_warnings(world, at, at, rows, 0, state.findings)
+	state.facts.races.extend(rows.drain())
+	let found = verdict_beside(own, own, world.races)
+	if found.is_overlap() {
+		return
+	}
+	let why = capitalised(found.why())
+	state.findings.push(check_refusal(
+		"NK2104",
+		at,
+		"This lambda can't run beside its own other runs.",
+		[
+			f"{why}.",
+			"`par_iter()` runs the lambda once for every element, and those runs happen at the same time.",
+		],
+		"To run it one element at a time, write `par_iter(limit: 1)`, or walk with `iter()`.",
+	))
+}
+
+/// **A loop's task as it meets its own later passes** (ADR-async-v7 D49):
+/// without its locks, as a `par_iter` lambda meets its own other runs (D26):
+/// a `SharedMut` changed through `update` is the way runs of one body combine
+/// (ADR-235 D2).
+fn check_walks_without_locks(task: ref CheckWalksTask) -> CheckWalksTask sync {
+	let mut operations: Vec[Operation]? = null
+	match task.operations {
+		null => {},
+		all => {
+			let mut kept: Vec[Operation] = []
+			for operation in all {
+				let mut reaches: Vec[Reached] = []
+				for reached in operation.reaches {
+					if reached.kind != "lock" {
+						reaches.push(reached.clone())
+					}
+				}
+				kept.push(Operation {
+					binds: operation.binds?.clone(),
+					mentions: operation.mentions.clone(),
+					reaches: reaches,
+					callee: operation.callee.clone(),
+				})
+			}
+			operations = kept
+		},
+	}
+	return CheckWalksTask {
+		span: task.span.clone(),
+		until: task.until,
+		operations: operations,
+		untouched: task.untouched?.clone(),
+		names: task.names.clone(),
+		repeats: task.repeats,
+		again: task.again,
+	}
+}
+
+/// Whether two tasks meet on a resource one of them writes, and the verdict
+/// that says so; `null` where either cannot be accounted for or they meet on
+/// nothing. The streams they write lines of in any order go into `free`.
+fn check_walks_task_clash(
+	world: ref CheckWorld,
+	earlier: ref CheckWalksTask,
+	later: ref CheckWalksTask,
+	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
+) -> Verdict? {
+	if earlier.operations == null || later.operations == null {
+		let call = earlier.untouched?.clone() ?? later.untouched?.clone() ?? return null
+		rows.push(check_walks_unchecked(call, earlier.span.start, later.span.start))
+		return null
+	}
+	let first = earlier.operations ?? return null
+	let second = later.operations ?? return null
+	return check_walks_operations_clash(
+		world,
+		first,
+		second,
+		earlier.span.start,
+		later.span.start,
+		free,
+		rows,
+	)
+}
+
+/// The first pair of `first` and `second` that meets on a resource one of
+/// them writes, as its verdict; `null` where none does. The streams the
+/// pairs write lines of in any order go into `free` (ADR-races-v1 D8), and
+/// every place they meet into `rows`, `first` at `at` and `second` at
+/// `beside` (D6).
+fn check_walks_operations_clash(
+	world: ref CheckWorld,
+	first: ref Vec[Operation],
+	second: ref Vec[Operation],
+	at: u32,
+	beside: u32,
+	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
+) -> Verdict? {
+	let mut verdict: Verdict? = null
+	for a in first {
+		for b in second {
+			streams_in_any_order(a, b, world.races, free)
+			check_walks_note_races(world, a, b, at, beside, rows)
+			if verdict == null {
+				let found = verdict_beside(a, b, world.races)
+				if !found.is_overlap() {
+					verdict = found
+				}
+			}
+		}
+	}
+	return verdict
+}
+
+/// **Each place two operations meet** (ADR-races-v1 D6), one row a pair of
+/// what they reach that meet, with what was decided (`meeting_status`).
+fn check_walks_note_races(
+	world: ref CheckWorld,
+	a: ref Operation,
+	b: ref Operation,
+	at: u32,
+	beside: u32,
+	mut rows: Vec[CheckRace],
+) {
+	for x in a.reaches {
+		for y in b.reaches {
+			let status = meeting_status(x, y, world.races) ?? continue
+			// The named half is the more useful one to show.
+			let other = (x.named == null || x.unknown) && y.named != null && !y.unknown
+			let kind = if other { y.kind.clone() } else { x.kind.clone() }
+			let named = if other { y.named?.clone() ?? "" } else { x.named?.clone() ?? "" }
+			let unknown = if other { y.unknown } else { x.unknown }
+			let callee = if other { b.callee.clone() } else { a.callee.clone() }
+			let mut resource = named.clone()
+			let mut opened: i64 = -1
+			if kind == "file" && unknown {
+				let split = named.rsplit_once("#")
+				if split != null {
+					let (binding, node) = split ?? ("", "")
+					resource = f"{binding}"
+					let id = text::parse_i64(node) ?? -1
+					if id >= 0 {
+						let start = world.here.spans.get(id as u32)?.start ?? 0
+						opened = start as i64
+					}
+				}
+			}
+			// A `SharedMut`'s door reaches it as a lock; `--races` names
+			// the two apart (`shared`, `lock`).
+			let shown = if kind == "lock" && callee.starts_with("SharedMut::") { "shared" } else {
+				kind.clone()
+			}
+			rows.push(CheckRace {
+				kind: shown,
+				resource: resource,
+				opened: opened,
+				first: at,
+				second: beside,
+				task: if a.callee.is_empty() { b.callee.clone() } else { a.callee.clone() },
+				status: status,
+			})
+		}
+	}
+}
+
+/// **`NK2128`** (ADR-races-v1 D7): for each row from `from` on that was let
+/// pass on a kind the program's `[races]` sets to `warn`, a warning at the
+/// task, naming the resource and both places, once a place and resource.
+fn check_walks_race_warnings(
+	world: ref CheckWorld,
+	task: ref Span,
+	beside: ref Span,
+	rows: ref Vec[CheckRace],
+	from: i64,
+	mut out: Vec[CheckFinding],
+) {
+	let mut at = from
+	while at < rows.len() {
+		let row = rows[at]
+		at += 1
+		if !row.status.starts_with("allowed") {
+			continue
+		}
+		let mut key = row.kind.clone()
+		if key == "file" {
+			key = "files"
+		} else if key == "lock" {
+			key = "shared"
+		}
+		if !world.races.contains(f"{key}:warn") {
+			continue
+		}
+		let mut what = f"`{row.resource}`"
+		if key == "stdout" {
+			what = "standard output"
+		} else if key == "stderr" {
+			what = "standard error"
+		} else if key == "files" {
+			what = f"the file `{row.resource}`"
+		}
+		let message = f"These two tasks meet on {what}, and the order between them isn't fixed."
+		if out.iter().any(fn(found) {
+			found.code == "NK2128" && found.span.start == task.start && found.message == message
+		}) {
+			continue
+		}
+		let why = capitalised(row.status.replace("allowed: ", ""))
+		out.push(CheckFinding {
+			severity: CheckSeverity::Warning,
+			span: task.clone(),
+			code: "NK2128",
+			message: message,
+			notes: [f"{why}: the order can't change the meaning, so the two are accepted (ADR-races-v1 D1-D4), and the manifest's `[races]` sets `{key}` to `warn`."],
+			help: f"If the order matters, write it with a wait between the two and set `{key} = \"deny\"`; to accept it without a word, `{key} = \"allow\"`.",
+			labels: [
+				CheckLabel { span: task.clone(), word: "", text: "this task", main: true },
+				CheckLabel { span: beside.clone(), word: "", text: "runs beside it", main: false },
+			],
+			edit: null,
+		})
+	}
+}
+
+/// The row of a meeting not checked (`NK2127`): what `call` touches is not
+/// known (ADR-races-v1 D6).
+fn check_walks_unchecked(call: String, at: u32, beside: u32) -> CheckRace {
+	return CheckRace {
+		kind: "unknown",
+		resource: call.clone(),
+		opened: -1,
+		first: at,
+		second: beside,
+		task: call,
+		status: "unchecked",
+	}
+}
+
+/// Whether a statement starts a task or a child task where it stands, outside
+/// its blocks: it is no main-line statement of a window (Part I 8.1.2).
+fn check_walks_starts_a_task(stmt: ref Stmt) -> bool {
+	for each in check_visit_stmt(stmt) {
+		match each {
+			Expr::Async(_, _, _, _, _) => return true,
+			Expr::Spawn { .. } => return true,
+			else => {},
+		}
+	}
+	return false
+}
+
+/// What a main-line statement performs, read as the tasks' statements are
+/// (`check_walks_values_operations`); `null` where it cannot be accounted
+/// for, or holds a block or a loop.
+fn check_walks_statement_operations(
+	state: ref CheckState,
+	stmt: ref Stmt,
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> Vec[Operation]? {
+	match stmt {
+		Stmt::Let { .. } => {},
+		Stmt::Expr(_) => {},
+		Stmt::Assign { .. } => {},
+		else => return null,
+	}
+	return check_walks_values_operations(state, [stmt.clone()], handles, words, walking)
+}
+
+/// [`check_walks_task_untouched`] for a main-line statement, read as
+/// `check_walks_statement_operations` reads it.
+fn check_walks_statement_untouched(
+	state: ref CheckState,
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+	walking: ref Walking,
+) -> String? {
+	let value = match stmt {
+		Stmt::Let { value, .. } => value.clone(),
+		Stmt::Expr(value) => value.clone(),
+		Stmt::Assign { value, .. } => value.clone(),
+		else => return null,
+	}
+	return check_walks_values_untouched(state, [value], words, walking)
+}
+
+/// `NK2127` at `span` for `call`, once: a task meets many statements of its
+/// window, and is said once.
+fn check_walks_warn_once(
+	mut out: Vec[CheckFinding],
+	span: ref Span,
+	call: String,
+	inside: bool,
+) {
+	for found in out {
+		if found.code == "NK2127" && found.span.start == span.start {
+			return
+		}
+	}
+	out.push(check_walks_untouched_warning(span, call, inside))
+}
+
+/// **A binding a task names that a main-line statement changes or moves**
+/// (ADR-async-v7 D8, Part I 8.1.2, #3026): an assignment to it or to any
+/// part of it, a `mut` method on it, a `mut` argument, or a move of it,
+/// each matched by the binding and not only the name. `(name, moved)`,
+/// `null` for none. The check is per binding, not per field path.
+fn check_walks_changes_a_name(
+	state: ref CheckState,
+	span: ref Span,
+	names: ref Vec[(String, i64)],
+) -> (String, bool)? {
+	if names.len() == 0 {
+		return null
+	}
+	let (end, from, to) = state.flow.statement_changes.get(span.start as i64)?.clone() ?? (-1, 0, 0)
+	if end == span.end as i64 {
+		let mut at = from
+		while at < to {
+			let (_, bound) = state.flow.changes_bound[at].clone()
+			at += 1
+			for (name, named) in names {
+				if named == bound {
+					return (name.clone(), false)
+				}
+			}
+		}
+	}
+	for taken in state.handed {
+		if taken.from < span.start as i64 || taken.at > span.end as i64 {
+			continue
+		}
+		let bound = taken.binding ?? continue
+		for (name, named) in names {
+			if named == bound {
+				return (name.clone(), true)
+			}
+		}
+	}
+	return null
+}
+
+/// Whether `ty` is a `Locked[T]`, which is changed under its lock.
+fn check_walks_a_lock(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, view, .. } => !view && name == "Locked",
+		else => false,
+	}
+}
+
+/// **The main-line statements in a task's window** (Part I 8.1.2, #1259):
+/// each statement of `block` that starts after a task and before the point
+/// where the task meets the main line again (`until`: the group's end, the
+/// statement that names its binding, the call it is an argument of) is
+/// compared with that task by the rule two tasks are (`NK2104` where both
+/// reach one resource and one writes it). A statement holding a task of the
+/// group is walked into for an `async { }`, whose nested blocks hold its
+/// tasks too; one finding per statement, at the statement.
+fn check_walks_window(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walking: ref Walking,
+	block: ref Block,
+	group: i64,
+	tasks: ref Vec[CheckWalksTask],
+	mut out: Vec[CheckFinding],
+	mut free: collections::BTreeSet[String],
+	mut rows: Vec[CheckRace],
+	mut handles: collections::BTreeMap[String, CheckWalksHandle],
+) {
+	for stmt in block.stmts {
+		let mut holds = false
+		let mut inside = false
+		for task in tasks {
+			if task.span.start >= stmt.span.start && task.span.end <= stmt.span.end {
+				holds = true
+			} else if stmt.span.start >= task.span.start && stmt.span.end <= task.span.end {
+				inside = true
+			}
+		}
+		// **A statement of a task's own body runs in that task**, not on the
+		// main line: it is no statement of the window (D7).
+		if inside {
+			continue
+		}
+		// A file handle the main line opens, before a task or beside one
+		// (ADR-races-v1 D2).
+		check_walks_note_handle(stmt.node, handles, world.words, walking)
+		if holds {
+			if group >= 0 || state.facts.async_in_loop.len() > 0 {
+				for nested in check_visit_stmt_blocks(stmt.node) {
+					let mut inner = handles.clone()
+					check_walks_window(
+						state,
+						world,
+						walking,
+						nested,
+						group,
+						tasks,
+						out,
+						free,
+						rows,
+						inner,
+					)
+				}
+			}
+			continue
+		}
+		if check_walks_starts_a_task(stmt.node) {
+			continue
+		}
+		let mut read = false
+		let mut main: Vec[Operation] = []
+		for task in tasks {
+			// A loop's task runs beside the statements of the loop's later
+			// passes before it too (D49).
+			let again = task.repeats && stmt.span.start as i64 >= task.again
+			if (stmt.span.start < task.span.end && !again)
+				|| stmt.span.start as i64 >= task.until {
+					continue
+				}
+			let changed = check_walks_changes_a_name(state, stmt.span, task.names)
+			if changed != null {
+				let (name, moved) = changed ?? ("", false)
+				let what = if moved { "moves" } else { "changes" }
+				let here = CheckLabel {
+					span: stmt.span.clone(),
+					word: name.clone(),
+					text: if moved { "moved here" } else { "changed here" },
+					main: true,
+				}
+				let there = CheckLabel {
+					span: task.span.clone(),
+					word: name.clone(),
+					text: "the task reads it",
+					main: false,
+				}
+				out.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: stmt.span.clone(),
+					code: "NK2104",
+					message: f"This statement {what} `{name}`, which a task before it reads.",
+					notes: [f"The task reads `{name}` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read."],
+					help: f"Change `{name}` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.",
+					labels: [there, here],
+					edit: null,
+				})
+				break
+			}
+			if task.operations == null {
+				let call = task.untouched ?? continue
+				check_walks_warn_once(out, task.span, call, true)
+				rows.push(check_walks_unchecked(call.clone(), task.span.start, stmt.span.start))
+				continue
+			}
+			let operations = task.operations ?? continue
+			if !read {
+				let mut seen = handles.clone()
+				let found = check_walks_statement_operations(
+					state,
+					stmt.node,
+					seen,
+					world.words,
+					walking,
+				)
+				if found == null {
+					let call = check_walks_statement_untouched(
+						state,
+						stmt.node,
+						world.words,
+						walking,
+					)
+						?? break
+					check_walks_warn_once(out, stmt.span, call, false)
+					rows.push(check_walks_unchecked(call.clone(), task.span.start, stmt.span.start))
+					break
+				}
+				main = found ?? break
+				read = true
+			}
+			let noted = rows.len()
+			let clash = check_walks_operations_clash(
+				world,
+				operations,
+				main,
+				task.span.start,
+				stmt.span.start,
+				free,
+				rows,
+			)
+			check_walks_race_warnings(world, task.span, stmt.span, rows, noted, out)
+			if clash != null {
+				let verdict = clash ?? Verdict::NotAccountedFor
+				let why = capitalised(verdict.why())
+				out.push(CheckFinding {
+					severity: CheckSeverity::Error,
+					span: stmt.span.clone(),
+					code: "NK2104",
+					message: "This statement can't run at the same time as a task before it.",
+					notes: [
+						f"{why}.",
+						"A task runs beside the statements after it until it is waited for: the end of its group, or where its value is read.",
+					],
+					help: "If it should run after the task, move it after the group's end or after the read of the task's value, or write the task without `async`.",
+					labels: [],
+					edit: null,
+				})
+				break
+			}
+		}
+	}
+}
+
+impl CheckState {
+	/// **The bindings from outside a task that its body names** (D8,
+	/// #3026): each read the walk of the body recorded since `from` of a
+	/// binding made before the task, `floor` being the last such, once.
+	fn a_task_names_noted(ref mut self, node: i64, from: i64, floor: i64) sync {
+		let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+		let mut names: Vec[(String, i64)] = []
+		let mut at = from
+		while at < self.reads_on_paths.len() as i64 {
+			let bound = self.reads_on_paths[at].binding ?? -1
+			let name = a_root_segment(self.reads_on_paths[at].path)
+			at += 1
+			if bound < 0 || bound > floor || seen.contains(bound) {
+				continue
+			}
+			seen.insert(bound)
+			// **A handle or a lock is changed through, under its lock**
+			// (Part II 12.2): its doors are the operations' to compare.
+			let ty: Ty = self.binding_type_if(name, bound) ?? Ty::Unknown
+			if is_a_handle(ty) || check_walks_a_lock(ty) {
+				continue
+			}
+			names.push((name, bound))
+		}
+		if names.len() > 0 {
+			self.flow.task_names.insert(node, names)
+		}
+	}
+
+	/// **A pool task takes what the main line does not use again**
+	/// (ADR-async-v7 D20, #3039), said where the body ends: a task of
+	/// `pool_moves` goes to the pool where no read after its walk, no change
+	/// after it and no other task reaches a binding it would take.
+	@inline(never)
+	fn pool_moves_decided(ref mut self) sync {
+		let pending = self.flow.pool_moves.clone()
+		self.flow.pool_moves = []
+		for one in pending {
+			let (task, from, moved) = one
+			let mut again = false
+			let mut at = from
+			while at < self.reads_on_paths.len() as i64 {
+				if moved.contains(self.reads_on_paths[at].binding ?? -1) {
+					again = true
+				}
+				at += 1
+			}
+			let mut each = 0
+			while each < self.flow.changes_seen.len() && each < self.flow.changes_bound.len() {
+				if self.flow.changes_seen[each].1 >= from
+					&& moved.contains(self.flow.changes_bound[each].1) {
+						again = true
+					}
+				each += 1
+			}
+			// **Another task that names it may still read it** (D8): it
+			// is lent to that one, so it is not taken.
+			for (other, names) in self.flow.task_names {
+				if other != task && names.iter().any(fn(named) { moved.contains(named.1) }) {
+					again = true
+				}
+			}
+			if !again {
+				self.facts.async_pooled.insert(task)
+			} else {
+				// **Read again: borrowed for one stretch** (#3042).
+				self.facts.async_pooled_lent.insert(task)
+			}
+		}
+	}
+
+	/// The type of the binding `name` resolves to, where it is `bound`.
+	fn binding_type_if(ref self, name: String, bound: i64) -> Ty? sync {
+		let local = self.binding(name) ?? return null
+		if local.id != bound {
+			return null
+		}
+		return local.ty.clone()
+	}
+
+	/// **The tasks of one `async` group meet on nothing** (ADR-async-v7 D7):
+	/// two that run at the same time - the later one starts before the
+	/// earlier one is waited for - may not share a resource one of them
+	/// writes (`NK2104`); a name a task changes is `NK2107` on its own. One
+	/// finding per task, at the later one; a task inside another is that task's.
+	/// Nor does a task meet the main-line statements in its window
+	/// (`check_walks_window`, Part I 8.1.2, #1259).
+	fn tasks_meet_on_nothing(
+		ref mut self,
+		world: ref CheckWorld,
+		block: ref Block,
+		group: i64,
+	) sync {
+		let mut count = 0
+		for (_, wait) in self.facts.async_waits {
+			if wait.group == group {
+				count += 1
+			}
+		}
+		if count < 1 {
+			return
+		}
+		let walking = Walking { own: world.own, library: world.library, into: Going::Ours }
+		let mut started: Vec[ref Expr] = []
+		check_walks_tasks_in(self, block, group, started)
+		let mut tasks: Vec[CheckWalksTask] = []
+		for each in started {
+			match each {
+				Expr::Async(inner, _, _, _, _) => {
+					let task = check_walks_task(self, world, walking, id_of(each), inner)
+						?? continue
+					tasks.push(task)
+				},
+				Expr::Spawn { body, .. } => {
+					let window = check_walks_child_window(world, block, id_of(each)) ?? continue
+					let names = self.flow.task_names.get(id_of(each) as i64)?.clone() ?? []
+					let again = window.span.start as i64
+					tasks.push(CheckWalksTask {
+						span: window.span,
+						until: window.until,
+						operations: check_walks_task_operations(self, body, world.words, walking),
+						untouched: check_walks_task_untouched(self, body, world.words, walking),
+						names: names,
+						repeats: false,
+						again: again,
+					})
+				},
+				else => {},
+			}
+		}
+		let mut beside: Vec[CheckFinding] = []
+		let mut free: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut handles: collections::BTreeMap[String, CheckWalksHandle] = collections::BTreeMap()
+		let mut rows: Vec[CheckRace] = []
+		check_walks_window(self, world, walking, block, group, tasks, beside, free, rows, handles)
+		self.findings.extend(beside.drain())
+		for row in rows {
+			self.facts.races.push(row.clone())
+		}
+		rows.clear()
+		for stream in free {
+			self.facts.order_free.insert(stream.clone())
+		}
+		free.clear()
+		// **`limit: 1` written as the literal** (D15): its tasks never run
+		// at once, so only the window is asked of them.
+		if self.flow.async_one_at_a_time.contains(group) {
+			return
+		}
+		for j in 0..<tasks.len() {
+			for i in 0..<tasks.len() {
+				let earlier = tasks[i]
+				let later = tasks[j]
+				// A loop's task beside its own next pass (D49).
+				let itself = i == j && earlier.repeats
+				if i == j && !itself {
+					continue
+				}
+				// Only a task started before this one, still running where
+				// this one starts, and not holding it.
+				let before = earlier.span.start < later.span.start
+					|| (earlier.span.start == later.span.start && i < j)
+				let inside = later.span.start >= earlier.span.start
+					&& later.span.end <= earlier.span.end
+				let held = earlier.span.start >= later.span.start
+					&& earlier.span.end <= later.span.end
+				if !itself
+					&& (!before || inside || held || later.span.start as i64 >= earlier.until) {
+						continue
+					}
+				let noted = rows.len()
+				let mut clash: Verdict? = null
+				if itself {
+					let own = check_walks_without_locks(earlier)
+					clash = check_walks_task_clash(world, own, own, free, rows)
+				} else {
+					clash = check_walks_task_clash(world, earlier, later, free, rows)
+				}
+				check_walks_race_warnings(
+					world,
+					earlier.span,
+					later.span,
+					rows,
+					noted,
+					self.findings,
+				)
+				if clash != null {
+					let verdict = clash ?? Verdict::NotAccountedFor
+					let why = capitalised(verdict.why())
+					self.findings.push(CheckFinding {
+						severity: CheckSeverity::Error,
+						span: later.span.clone(),
+						code: "NK2104",
+						message: "These two tasks can't run at the same time.",
+						notes: [
+							f"{why}.",
+							"The tasks of a group run at the same time, so they can't depend on each other.",
+						],
+						help: "If they should run in order, wait for the first before the second starts, or write them without `async`.",
+						labels: [],
+						edit: null,
+					})
+					break
+				}
+			}
+		}
+		for stream in free {
+			self.facts.order_free.insert(stream.clone())
+		}
+		for row in rows {
+			self.facts.races.push(row.clone())
+		}
+	}
+
+	/// **A guard that reads a name bound inside a boxed part** (ADR-246 D5
+	/// item 2, #97). The guard runs before the arm takes the part apart, so the
+	/// lowering binds those names a second time inside the guard, and this
+	/// records which of them the guard reads and which of those are copied out
+	/// for it (a number, a `bool`, a `char`, and a view, which is a copy too:
+	/// the guard compares the `&str`, not the `&&str` the box lends, #680).
+	fn a_guard_reading_inside_a_box[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		pattern: ref MatchPattern,
+		body: ref Expr,
+		guard: ref Expr,
+	) sync {
+		let mut inside: Vec[String] = []
+		self.names_inside_boxes(world, pattern, inside)
+		if inside.len() == 0 {
+			return
+		}
+		let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+		for each in check_visit_preorder(guard) {
+			check_walks_reads(world, host, each, inside, read)
+		}
+		if read.len() == 0 {
+			return
+		}
+		self.facts.guards_reading_boxes.insert(id_of(body) as i64, read.clone())
+		let mut typed: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+		self.typed_inside_boxes(world, pattern, typed)
+		let mut copied: collections::BTreeSet[String] = collections::BTreeSet()
+		for name in read {
+			let ty = typed[name]?.clone() ?? continue
+			if (a_copy_by_value(ty) || ty.is_a_view()) && !check_core_flow_a_slice(ty) {
+				copied.insert(name.clone())
+			}
+		}
+		self.facts.guards_inside_boxes.insert(id_of(body) as i64, copied)
+	}
+
+	/// **What an expression does that a read does not** (ADR-269 D3), each
+	/// in a sentence: the methods its walk reached (`frame`, pushed before
+	/// it was walked) that are not pure, and its free calls and forms. Empty
+	/// for a pure one: an `assert` condition (`NK1194`), and the steps of a
+	/// sequence a `for` walks without its `.collect()` (`NK1354`, #1975).
+	fn not_pure_in[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		frame: ref CheckStoredCode,
+		condition: ref Expr,
+	) -> Vec[String] sync {
+		let mut not_pure: Vec[String] = []
+		if frame.unresolved {
+			not_pure.push("It calls a method the compiler knows nothing about, so it might change something.")
+		}
+		for key in frame.resolved {
+			let method = resolve_method(world, key) ?? continue
+			let why = check_not_pure_because(method.contract)
+			if why != null {
+				let because = why ?? ""
+				not_pure.push(f"`{key}` {because}")
+			}
+		}
+		self.a_claim_reaches(world, host, condition, not_pure)
+		return not_pure
+	}
+
+	/// **Whether a lambda touches nothing and changes no name outside it**
+	/// (ADR-chain-loop-v2 D1): what a `par_iter` lambda is asked, except that it may
+	/// pause. Every method the walk of its call reached (`frame`) and every
+	/// free call in it is `sync`, fails with nothing, changes nothing and
+	/// touches nothing; its body binds with `let` and reads, and assigns no
+	/// name, jumps nowhere and holds no block of its own. A call nothing
+	/// describes is not known to.
+	fn a_lambda_touching_nothing[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		frame: ref CheckStoredCode,
+		lambda: ref Expr,
+	) -> bool sync {
+		if frame.unresolved {
+			return false
+		}
+		for key in frame.resolved {
+			let method = resolve_method(world, key) ?? return false
+			if check_not_pure_because(method.contract) != null {
+				return false
+			}
+		}
+		let body = match lambda {
+			Expr::Closure { mutable, body, .. } => {
+				if mutable.len() > 0 {
+					return false
+				}
+				body
+			},
+			else => return false,
+		}
+		let mut found: Vec[String] = []
+		for stmt in body.stmts {
+			match stmt.node {
+				Stmt::Let { .. } => {},
+				Stmt::Expr(_) => {},
+				else => return false,
+			}
+			for each in check_visit_stmt(stmt.node) {
+				self.a_claim_looks_at(world, host, each, found)
+			}
+		}
+		return found.len() == 0
+	}
+
+	/// **The free calls and the forms in a claim that are not a read**
+	/// (ADR-269 D3). Methods are the frame's; this is what the tree says.
+	fn a_claim_reaches[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		condition: ref Expr,
+		mut not_pure: Vec[String],
+	) sync {
+		let mut found: Vec[String] = []
+		for each in check_visit_preorder(condition) {
+			self.a_claim_looks_at(world, host, each, found)
+		}
+		not_pure.extend(found)
+	}
+
+	fn a_claim_looks_at[H: CheckHost](
+		ref self,
+		world: ref CheckWorld,
+		host: ref H,
+		expr: ref Expr,
+		mut found: Vec[String],
+	) sync {
+		// **The block a spread's value is bound in only binds**: what it holds
+		// is looked at as the rest of the condition is (ADR-call-spread-v1).
+		if check_spread_block(world, expr) {
+			for part in check_spread_block_parts(expr) {
+				for inner in check_visit_preorder(part) {
+					self.a_claim_looks_at(world, host, inner, found)
+				}
+			}
+			return
+		}
+		self.a_claim_reads(world, expr, found)
+		if check_visit_has_holes(expr) {
+			for hole in host.literal_holes(expr) {
+				for inner in check_visit_preorder(hole) {
+					self.a_claim_looks_at(world, host, inner, found)
+				}
+			}
+		}
+	}
+
+	fn a_claim_reads(ref self, world: ref CheckWorld, expr: ref Expr, mut found: Vec[String]) sync {
+		let form = check_walks_form(expr)
+		if !form.is_empty() {
+			found.push(f"the condition {form}")
+		}
+		match expr {
+			Expr::Call { func, .. } => self.a_claim_names(world, func, found),
+			else => {},
+		}
+	}
+
+	fn a_claim_names(ref self, world: ref CheckWorld, func: ref Expr, mut found: Vec[String]) sync {
+		let mut name: String = ""
+		match func {
+			Expr::Variable(symbol, _) => {
+				name = world.words.resolve(symbol).clone()
+			},
+			Expr::Path(segments, _) => {
+				let mut parts: Vec[String] = []
+				for segment in segments {
+					parts.push(world.words.resolve(segment).clone())
+				}
+				let joined = parts.join("::")
+				name = world.here.unaliased(joined)
+			},
+			else => {
+				found.push("The condition calls something that isn't a plain name.")
+				return
+			},
+		}
+		// A value is made, not a call made: a variant, a type's constructor, a
+		// hull.
+		let mut constructs = self.variant_parts.contains_key(name)
+			|| self.declares_a_type(world, name)
+			|| is_hull(name)
+		if !constructs {
+			match name.find("::") {
+				null => {},
+				cut => {
+					let ty = name.before(cut.start).clone()
+					let variant = name.after(cut.end).clone()
+					constructs = self.is_variant(ty, variant)
+				},
+			}
+		}
+		if constructs {
+			return
+		}
+		let resolved = resolve_call(world, name)
+		if resolved == null {
+			found.push(f"The compiler knows nothing about `{name}`, so it might change something.")
+			return
+		}
+		let call = resolved ?? return
+		let why = check_not_pure_because(call.contract)
+		if why != null {
+			let because = why ?? ""
+			found.push(f"`{name}` {because}")
+		}
+	}
+}
+
+/// What a form in a claim does that a read does not, in a word the message
+/// says; empty for the forms a claim may hold.
+fn check_walks_form(expr: ref Expr) -> String {
+	return match expr {
+		Expr::Spawn { .. } => "starts a task",
+		Expr::Async(_, _, _, _, _) => "starts a task",
+		Expr::Select(_, _, _, _, _, _) => "waits in a `select`",
+		Expr::Dsl { .. } => "runs a `dsl` block",
+		Expr::Asm { .. } => "runs `unsafe` code",
+		Expr::Unsafe(_, _) => "runs `unsafe` code",
+		Expr::Try(_, _) => "can fail",
+		Expr::Throw(_, _) => "can fail",
+		Expr::TryCatch { .. } => "can fail",
+		Expr::Return(_, _) => "jumps",
+		Expr::Break(_) => "jumps",
+		Expr::Continue(_) => "jumps",
+		Expr::Block(_, _) => "contains a block, which might change something",
+		Expr::AsyncGroup(_, _, _, _, _) => "waits for a group of tasks",
+		Expr::If { .. } => "contains a block, which might change something",
+		Expr::Match { .. } => "contains a block, which might change something",
+		Expr::Closure { .. } => "contains a block, which might change something",
+		else => "",
+	}
+}
+
+/// The names of `inside` that this expression reads, and those of its holes.
+fn check_walks_reads[H: CheckHost](
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	inside: ref Vec[String],
+	mut read: collections::BTreeSet[String],
+) {
+	match expr {
+		Expr::Variable(symbol, _) => {
+			let name = world.words.resolve(symbol).clone()
+			for bound in inside {
+				if bound == name {
+					read.insert(name.clone())
+				}
+			}
+		},
+		else => {},
+	}
+	if check_visit_has_holes(expr) {
+		for hole in host.literal_holes(expr) {
+			for inner in check_visit_preorder(hole) {
+				check_walks_reads(world, host, inner, inside, read)
+			}
+		}
+	}
+}
+
+impl CheckState {
+	/// **A parameter of code named in this body** (ADR-views-v5 D17): a lambda
+	/// that names it runs it, and a `par_iter()` lambda or an `async` task that
+	/// does runs it from tasks at once.
+	fn a_code_parameter_named(ref mut self, name: String) sync {
+		self.run_calls.push(name.clone())
+		if self.in_parallel != null || self.flow.async_depth > 0 {
+			let current: String = self.current?.clone() ?? return
+			self.code_at_once.insert(f"{current}::{name}")
+		}
+	}
+
+	/// **Which parameters of code run from tasks at once** (ADR-views-v5
+	/// D17, Part I 5.4 C), once the whole file is walked; the body alone
+	/// decides it, whoever calls. One a `par_iter()` lambda or a task names,
+	/// one handed on to a callee's such parameter (the callee's ledger entry
+	/// says so for another file or package), and one a lambda handed there
+	/// runs. Every other parameter of code the body runs, one call at a time,
+	/// lowers to code that changes what it captures, and each argument handed
+	/// to one is lent `&mut`; a lambda that changes what it captures handed
+	/// to one run at once is `NK2104`, naming the binding. A trait method and
+	/// the methods of its impls (`groups`, impl to trait) share the choice:
+	/// the trait declares the parameter as each impl writes it. What the
+	/// package's ledger needs to carry the choice across its files
+	/// (`code_at_once`, `code_hands`) goes into the facts.
+	fn code_parameters_that_change(
+		ref mut self,
+		groups: ref collections::BTreeMap[String, String],
+	) sync {
+		let mut at_once: collections::BTreeSet[String] = self.code_at_once.clone()
+		let mut hands: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+		for arg in self.code_args {
+			let target = f"{arg.callee}::{arg.param}"
+			if arg.at_once {
+				at_once.insert(target.clone())
+			}
+			if arg.handed != "" {
+				hands.insert((f"{arg.caller}::{arg.handed}", target.clone()))
+			}
+			for ran in arg.runs {
+				hands.insert((f"{arg.caller}::{ran}", target.clone()))
+			}
+		}
+		let mut grew = true
+		while grew {
+			grew = false
+			for (from, target) in hands {
+				if at_once.contains(target) && !at_once.contains(from) {
+					at_once.insert(from.clone())
+					grew = true
+				}
+			}
+			if check_walks_share_in_traits(groups, at_once) {
+				grew = true
+			}
+		}
+		let args: Vec[CheckCodeArg] = self.code_args.clone()
+		for arg in args {
+			let target = f"{arg.callee}::{arg.param}"
+			if at_once.contains(target) {
+				if arg.changes != "" {
+					let name = arg.changes
+					let callee = arg.callee
+					let param = arg.param
+					self.findings.push(check_refusal(
+						"NK2104",
+						arg.span,
+						f"This lambda changes `{name}`, but `{callee}` runs `{param}` from tasks that run at once.",
+						[
+							f"Each of those tasks would change `{name}` at the same time.",
+							"Code a body runs one call at a time may change what it captures; code it runs from tasks at once may not (Part I 8.1.2).",
+						],
+						f"Return a value from the lambda and combine the results afterwards, or keep `{name}` in a `SharedMut` and change it through `update`.",
+					))
+				}
+				continue
+			}
+			let from = f"{arg.caller}::{arg.handed}"
+			let kind = if arg.lambda {
+				1
+			} else if arg.handed != "" && !at_once.contains(from) {
+				2
+			} else if arg.handed != "" { 3 } else if arg.bound { 5 } else if arg.item { 6 } else {
+				4
+			}
+			self.facts.changing_code_args.insert(arg.node, kind)
+		}
+		self.facts.code_at_once = at_once
+		self.facts.code_hands = hands
+	}
+}
+
+/// **A code parameter of a trait method and of each impl's method that
+/// answers it, chosen alike** (ADR-views-v5 D17): one marked in an impl marks
+/// it in the trait, and one marked in the trait marks it in every impl.
+/// Whether any was added.
+fn check_walks_share_in_traits(
+	groups: ref collections::BTreeMap[String, String],
+	mut marked: collections::BTreeSet[String],
+) -> bool sync {
+	let mut added: Vec[String] = []
+	for one in marked {
+		for (member, owner) in groups {
+			let in_member = one.strip_prefix(f"{member}::")
+			if in_member != null {
+				added.push(f"{owner}::{in_member ?? ""}")
+			}
+			let in_owner = one.strip_prefix(f"{owner}::")
+			if in_owner != null {
+				added.push(f"{member}::{in_owner ?? ""}")
+			}
+		}
+	}
+	let mut grew = false
+	for one in added {
+		if !marked.contains(one) {
+			marked.insert(one.clone())
+			grew = true
+		}
+	}
+	return grew
+}

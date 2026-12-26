@@ -1,0 +1,21 @@
+// A `channel::Sender` moved into a task started in a loop (#3189): the next
+// turn's task would take it again, but it is already gone, so it is `NK2105`
+// with the help to hand over a copy, not rustc's use of a moved value (NK1343).
+use std::channel
+
+fn work(n: i64) -> String {
+	return f"task {n} done"
+}
+
+fn main() throws {
+	let (tx, rx) = channel::bounded[String](8)
+	for n in 1..<4 {
+		async(detached) fn {
+			tx.send(work(n))
+		}
+	}
+	for _ in 1..<4 {
+		let line = rx.recv() ?? break
+		println(line)
+	}
+}

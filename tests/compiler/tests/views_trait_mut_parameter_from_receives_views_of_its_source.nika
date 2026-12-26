@@ -1,0 +1,51 @@
+// A trait's method writes what its `mut` parameter receives views of
+// (ADR-views-v5 D32, D14): `mut out: Vec[Event] from n`. Its implementation,
+// with a body, writes no `from`: it stores a view of `n`'s field into `out`,
+// `n` stays lent, and the caller hands the same node twice and reads it after.
+// A text parameter works the same way.
+
+struct Node {
+    raw: String,
+}
+
+struct Event {
+    value: String,
+}
+
+trait Walker {
+    fn walk(self, n: Node, mut out: Vec[Event] from n)
+    fn word(self, s: String, mut out: Vec[Event] from s)
+}
+
+struct W {
+    k: i64,
+}
+
+impl Walker for W {
+    fn walk(self, n: Node, mut out: Vec[Event]) {
+        out.push(Event { value: n.raw })
+    }
+
+    fn word(self, s: String, mut out: Vec[Event]) {
+        out.push(Event { value: s })
+    }
+}
+
+fn main() throws {
+    let mut raw = String()
+    raw.push_str("hi")
+    let n = Node { raw: raw }
+    let mut text = String()
+    text.push_str("ho")
+    let mut out: Vec[Event] = []
+    let w = W { k: 1 }
+    w.walk(n, out)
+    w.walk(n, out)
+    w.word(text, out)
+    w.word(text, out)
+    for e in out {
+        println(e.value)
+    }
+    println(n.raw)
+    println(text)
+}

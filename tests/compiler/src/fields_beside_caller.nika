@@ -1,0 +1,24 @@
+/// **The fields of a type another file declares are read as this file's**
+/// (#585 item 2): a view of `w.key`, of `w.names[0]` and of
+/// `w.words.resolve(..)` points into `w`, and the result says `from w`. Before
+/// the fix the text tiers knew only this file's fields: the first two were
+/// refused with NK1131, the third with NK1104.
+pub fn fields_beside_key(w: ref FieldsWorld) -> String from w {
+	return w.key
+}
+
+pub fn fields_beside_first(w: ref FieldsInterner) -> String from w {
+	return w.names[0]
+}
+
+pub fn fields_beside_word(w: ref FieldsWorld, id: i64) -> String from w {
+	return w.words.resolve(id)
+}
+
+/// Beside a second view parameter, the result points into `w` alone.
+pub fn fields_beside_word_or(w: ref FieldsWorld, other: String) -> String from w {
+	if other.bytes.len() > 99 {
+		return w.key
+	}
+	return w.words.resolve(1)
+}

@@ -1,0 +1,37 @@
+bounds in tests/a_found_height_is_never_below_the_true_one.nika: 1 indexes, 1 proved; 17 operations, 17 proved
+    49  d + 1    proved
+    57  d + 1    proved
+    67  d + 1    proved
+    79  d + 1    proved
+    89  d + 1    proved
+   104  b.xs[0]  proved
+   104  d + 1    proved
+   105  d + 1    proved
+   117  d + 1    proved
+   125  d + 1    proved
+   131  d + 1    proved
+   139  d + 1    proved
+   150  d + 1    proved
+   163  d + 1    proved
+   171  d + 1    proved
+   174  d + 1    proved
+   184  d + 1    proved
+   192  d + 1    proved
+  derived  bag: 0 <= d, d < 1152921504606846976, proved at the calls on lines 104, 105, 202
+  derived  base: 0 <= d, d < 1152921504606846976, proved at the calls on lines 49, 197
+  derived  called: 0 <= d, d < 1152921504606846976, proved at the calls on lines 117, 203
+  derived  cleared: 0 <= d, d < 1152921504606846976, proved at the calls on lines 67, 199
+  derived  grown: 0 <= d, d < 1152921504606846976, proved at the calls on lines 89, 201
+  derived  hidden: 0 <= d, d < 1152921504606846976, proved at the calls on lines 171, 174, 209
+  derived  lambda: 0 <= d, d < 1152921504606846976, proved at the calls on lines 192, 211
+  derived  late: 0 <= d, d < 1152921504606846976, proved at the calls on lines 79, 200
+  derived  mapped: 0 <= d, d < 1152921504606846976, proved at the calls on lines 163, 208
+  derived  maybe: 0 <= d, d < 1152921504606846976, proved at the calls on lines 125, 204
+  derived  opt: 0 <= d, d < 1152921504606846976, proved at the calls on lines 131, 205
+  derived  popped: 0 <= d, d < 1152921504606846976, proved at the calls on lines 184, 210
+  derived  swapped: 0 <= d, d < 1152921504606846976, proved at the calls on lines 150, 207
+  derived  thrown: 0 <= d, d < 1152921504606846976, proved at the calls on lines 139, 206
+  derived  wrap: 0 <= d, d < 1152921504606846976, proved at the calls on lines 57, 198
+  derived  base: result.height <= 5 - d where d <= 5
+  derived  maybe: result.height <= 5 - d where d <= 5
+  derived  popped: result.height <= 5 - d where d <= 5

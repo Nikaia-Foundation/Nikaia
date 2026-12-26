@@ -1,0 +1,17 @@
+// Known defect: A list's read kept in a field or behind `?? null` is an internal compiler error (NK1343) (#4563)
+// A list's `get`, `first()` or `last()` is a view of what the list keeps
+// (#1731), so where a `T?` of its own is wanted, in a field or as the read
+// with `null` behind its `??`, an element that does not copy is refused with
+// the copy to write (ADR-collections-v4 D26).
+struct Kept {
+	s: String?
+}
+
+fn main() throws {
+	let ys: Vec[String] = [f"{1}"]
+	let k = Kept { s: ys.first() }
+	println(k.s ?? "-")
+	let xs: Vec[String?] = [f"{2}", null]
+	let c: String? = xs.get(0) ?? null
+	println(c ?? "-")
+}

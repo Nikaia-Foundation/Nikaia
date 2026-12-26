@@ -1,0 +1,31 @@
+// `nikaia bind --features` is checked before anything is built (ADR-393 D5,
+// #1394): a name `[features]` does not declare is `NK1347`, and the flag on
+// a program, which has no user who chooses its parts, is `NK1346`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+/// Binds a package with `[build]` `build` and the rest of its manifest
+/// `table` with `--features` `features`, and says how it ended.
+fn bound(nikaia: String, build: String, table: String, features: String) throws {
+    let tmp = fs::scratch()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+    fs::write("nikaia.toml", tmp, f"[package]\nname = \"geo\"\nversion = \"0.1.0\"\n\n[build]\n{build}\n{table}")
+    fs::write("src/main.nika", tmp, "pub extern fn area(w: i64, h: i64) -> i64 {\n    return w * h\n}\n\nfn main() {\n    println(f\"{area(2, 3)}\")\n}\n")
+    let out = process::command(nikaia, ["bind", "python", "--features", features]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+    println(f"exit {out.code}")
+    println(out.stderr.trim().replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+    let nikaia = toolchain()
+    bound(nikaia, "artifact = \"c-library\"\n", "[features]\nshapes = [\"geo::area\"]\n", "shape")
+    bound(nikaia, "artifact = \"c-library\"\n", "", "shapes")
+    bound(nikaia, "", "", "shapes")
+}

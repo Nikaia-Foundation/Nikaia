@@ -1,0 +1,12 @@
+// A cut on the left of `=` and a right side of another length stop the
+// program, as an index out of range does (ADR-collections-v4 D44, #3093):
+// the list never grows or shrinks.
+fn put(mut out: Vec[u8], w: u32, at: i64) {
+    out[at..<at + 3] = w.to_be_bytes()
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = [0, 0, 0, 0, 0, 0]
+    put(out, 0x01020304, 1)
+    println(out.len())
+}

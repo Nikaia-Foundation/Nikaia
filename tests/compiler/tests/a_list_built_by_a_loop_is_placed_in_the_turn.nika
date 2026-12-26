@@ -1,0 +1,148 @@
+// ADR-327 D18 (#4778): in `name = Cell { value, next: name }` the old value
+// moves whole into the new one, so the new one lives where the name does: a
+// function's result built that way goes with the turn, or the block, that
+// keeps it. The report beside this file says where each box is built. Every
+// function below `chain_twice` keeps one of its values from living that
+// long, or may leave before its end, and builds outside as before.
+struct Cell { value: i64, next: Cell? }
+
+enum List { End, Cell { value: i64, rest: List } }
+
+struct Kept { first: Cell, count: i64 }
+
+fn chain(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+/// Grown outside a loop and in one inside another, and returned in a cell.
+fn chain_twice(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	head = Cell { value: 1, next: head }
+	for i in 0..<n {
+		for k in 0..<n {
+			head = Cell { value: i * k, next: head }
+		}
+	}
+	let mut left = n
+	while left > 0 {
+		left = left - 1
+		head = Cell { value: left, next: head }
+	}
+	return Cell { value: 7, next: head }
+}
+
+/// The old value is replaced, and dies at once.
+fn replaced(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: null }
+	}
+	return head
+}
+
+/// The name is also taken apart: the cells before `rest` die early.
+fn taken_apart(n: i64) -> List sync {
+	let mut head = List::Cell { value: 0, rest: List::End }
+	for i in 1..<n {
+		head = List::Cell { value: i, rest: head }
+	}
+	for _ in 0..<3 {
+		match head {
+			List::Cell { rest, .. } => { head = rest },
+			List::End => {},
+		}
+	}
+	return head
+}
+
+/// It may leave the function before the end.
+fn left_early(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		if i == 5 {
+			return Cell { value: 100, next: null }
+		}
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+/// A callee may put a box of its own into the value.
+fn changed(mut cell: Cell) sync {
+	cell.next = Cell { value: 50, next: null }
+}
+
+fn changed_between(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	changed(head)
+	return head
+}
+
+fn stored(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn pushed(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn sent(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn sum(cell: ref Cell) -> i64 sync {
+	return match cell.next {
+		null => cell.value,
+		more => cell.value + sum(more),
+	}
+}
+
+fn sum_list(list: ref List) -> i64 sync {
+	return match list {
+		List::End => 0,
+		List::Cell { value, rest } => value + sum_list(rest),
+	}
+}
+
+fn main() throws {
+	let mut kept: Vec[Cell] = []
+	let mut last = Kept { first: Cell { value: 0, next: null }, count: 0 }
+	let mut total = 0
+	for i in 0..<3 {
+		let one = chain(10)
+		let two = chain_twice(3)
+		let three = replaced(10)
+		let four = taken_apart(10)
+		let five = left_early(10)
+		let six = changed_between(10)
+		println(f"{sum(one)} {sum(two)} {sum(three)} {sum_list(four)} {sum(five)} {sum(six)}")
+		kept.push(pushed(10 + i))
+		last = Kept { first: stored(10 + i), count: i }
+	}
+	let moved = sent(10)
+	let task = async(handle) fn { sum(moved) }
+	total = total + task.join()
+	for one in kept {
+		total = total + sum(one)
+	}
+	println(f"{total} {sum(last.first)} {last.count}")
+}

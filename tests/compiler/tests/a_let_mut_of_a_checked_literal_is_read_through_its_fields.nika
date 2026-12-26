@@ -1,0 +1,59 @@
+// A `let mut` of a struct literal of a type with a rule is read through its
+// fields (ADR-prover-walk-v1 D3, D15; ADR-369 D2, D3, #3674): the rule
+// checks the literal where it is built, which wraps it in a block, and the
+// walk reads the literal inside. Its fields start at what is written, and
+// after a call that changes the value the type's rule is a fact over them,
+// as it is for a `let mut` of a call's result (#3651).
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "mask"),
+	assert(items >= 0 && items <= mask + 1; message: "items"),
+}
+
+impl T {
+	fn touch(mut self, i: i64) {
+		self.items = self.items + i - i
+	}
+}
+
+fn made(m: i64) -> T {
+	if m < 0 || m > 1000 {
+		return T { mask: 0, items: 0 }
+	}
+	return T { mask: m, items: 0 }
+}
+
+// Plain field values: the rule is claimed over them before the literal.
+fn literal(n: i64) -> i64 {
+	let mut t = T { mask: 3, items: 0 }
+	assert(t.mask == 3)
+	t.touch(n)
+	assert(t.items <= t.mask + 1)
+	return t.mask
+}
+
+// A field computed: the literal is bound, claimed and handed on.
+fn computed(n: i64) -> i64 {
+	let mut t = T { mask: 3, items: 3 - 3 }
+	assert(t.items == 0)
+	t.touch(n)
+	assert(t.items >= 0 && t.items <= t.mask + 1)
+	return t.items
+}
+
+// A call's result, as #3651 built it.
+fn called(n: i64) -> i64 {
+	let mut t: T = made(n)
+	assert(t.mask >= 0)
+	t.touch(n)
+	assert(t.items <= t.mask + 1)
+	return t.mask
+}
+
+fn main() throws {
+	let a = literal(4)
+	let b = computed(4)
+	let c = called(4)
+	println(f"{a} {b} {c}")
+}

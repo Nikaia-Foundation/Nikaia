@@ -1,0 +1,53 @@
+// **A failing call in a named argument breaks out to the `catch` around the
+// call** (Kap 5.1, Part I 7.1, #3671): the call after the `;` is guarded like
+// one in the positional arguments, at a `std` function, a function of the
+// program and a method, so the lowered program builds and the handler runs.
+use std::process
+
+enum Bad {
+	Big,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "big"
+	}
+}
+
+fn fail(n: i64) -> i64 throws {
+	if n > 10 {
+		throw Bad::Big
+	}
+	return n
+}
+
+fn vars() -> Vec[(String, String)] throws {
+	return [("A", f"{fail(1)}")]
+}
+
+fn shift(n: i64; by: i64 = 0) -> i64 {
+	return n + by
+}
+
+struct P {
+	x: i64,
+}
+
+impl P {
+	fn shift(ref self; by: i64 = 0) -> i64 {
+		return self.x + by
+	}
+}
+
+fn main() throws {
+	let ran = process::command("true", []).envs(vars()).run() catch {
+		println("refused")
+		return
+	}
+	println(f"{ran.code}")
+	println(f"{shift(1; by: fail(2)) catch { -1 }}")
+	println(f"{shift(1; by: fail(20)) catch { -1 }}")
+	let p = P { x: 1 }
+	println(f"{p.shift(by: fail(3)) catch { -1 }}")
+	println(f"{p.shift(by: fail(30)) catch { -1 }}")
+}

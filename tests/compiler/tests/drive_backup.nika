@@ -1,0 +1,85 @@
+// scripts/drive.nika --backup DIR and --resume DIR LOWER BUILD BADGES (owner,
+// 2026-12-13: a restarted VM lost the commits a driver had not pushed): in a
+// temp repository with a bare `origin`, `work` backs up its unpushed commit
+// and its git-ignored lane directory to `drive-backup/x`, once per tree; the
+// next backup is a fast-forward of the branch (no force). A fresh clone of
+// develop, as a new VM has, takes the commits and the missing lane files
+// back (ESCALATE stays gone), a check result nobody handled among them; in
+// `work` itself, whose own backup it is, files removed since stay gone
+// (#5320); one whose develop moved on merges them; a
+// second resume finds nothing to do.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+fn drive(nikaia: String, repo: String, dir: String, ours: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["run", f"{repo}/scripts/drive.nika", "--"]
+    for a in args { all.push(a.clone()) }
+    let out = process::command(nikaia, all).dir(dir).run()
+    let head = sh(dir, "git rev-parse HEAD").bytes[0..<8].text().clone()
+    if !out.ok { println(f"drive failed: {out.stderr}") }
+    return out.stdout.trim().replace(head, "HEAD").replace(ours.bytes[0..<8].text(), "OURS")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let repo = root()
+    let nikaia = toolchain()
+    let base = tmp.path().to_text()
+    let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+    let lane = "docs/briefs/x"
+    sh(base, f"git init -q --bare origin.git; git init -q -b develop work")
+    let work = f"{base}/work"
+    sh(work, f"{id}; echo base > a.txt; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop; printf 'target/\\n{lane}/\\n' >> .git/info/exclude")
+    sh(work, f"echo ours > c.txt; git add -A; git commit -q -m ours; mkdir -p {lane}/qa; echo brief > {lane}/issue-1.md; echo issue-1.md > {lane}/unpushed.txt; echo report > {lane}/qa/r.md; echo stop > {lane}/ESCALATE")
+
+    let mut ours = sh(work, "git rev-parse HEAD")
+    println("== backup")
+    println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
+    println("== backup, nothing changed")
+    println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
+    sh(work, f"echo more > d.txt; git add -A; git commit -q -m more; echo issue-2.md >> {lane}/unpushed.txt; echo 'red 1 tests' > {lane}/check-result.txt; echo 1 > {lane}/check-rounds.txt; echo repaired > {lane}/check-again.txt")
+    ours = sh(work, "git rev-parse HEAD")
+    println("== backup after a commit")
+    println(drive(nikaia, repo, work, ours, ["--backup", lane.clone()]))
+    println(sh(work, "git log --format=%s origin/develop -1 2>/dev/null || git ls-remote -q origin develop | wc -l; git ls-remote -q origin drive-backup/x | wc -l; git log --format='%p' -1 refs/backup/drive-backup/x | wc -w; git status --porcelain"))
+
+    println("== resume where the backup was made, files handled since")
+    sh(work, f"rm {lane}/check-result.txt {lane}/check-rounds.txt {lane}/check-again.txt {lane}/unpushed.txt")
+    println(drive(nikaia, repo, work, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(work, f"ls {lane}"))
+
+    println("== resume on a fresh clone")
+    sh(base, "git clone -q -b develop origin.git vm2")
+    let vm2 = f"{base}/vm2"
+    sh(vm2, f"{id}; printf 'target/\\n{lane}/\\n' >> .git/info/exclude")
+    println(drive(nikaia, repo, vm2, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(vm2, f"git log --format=%s -1; ls {lane} {lane}/qa; cat {lane}/unpushed.txt; git status --porcelain"))
+    println("== resume again")
+    println(drive(nikaia, repo, vm2, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+
+    println("== resume where develop moved on")
+    sh(base, "git clone -q -b develop origin.git other")
+    sh(f"{base}/other", f"{id}; echo theirs > b.txt; git add -A; git commit -q -m theirs; git push -q origin develop")
+    sh(base, "git clone -q -b develop origin.git vm3")
+    let vm3 = f"{base}/vm3"
+    sh(vm3, f"{id}; printf 'target/\\n{lane}/\\n' >> .git/info/exclude; mkdir -p {lane}; echo kept > {lane}/unpushed.txt")
+    println(drive(nikaia, repo, vm3, ours, ["--resume", lane.clone(), "true", "true", "true"]))
+    println(sh(vm3, f"git log --format=%s | sed 's/[0-9a-f]\\{{40\\}}/SHA/' | sort; cat {lane}/unpushed.txt; ls {lane}; git status --porcelain"))
+}

@@ -1,0 +1,10 @@
+error[NK1143]: `raw::from_address` is an operation on a raw pointer, so it has to happen inside an `unsafe` block.
+  --> tests/raw_from_address_outside_unsafe_is_refused.nika:4:2
+   |
+ 4 | 	let p = raw::from_address[i64](0)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Nothing checks where a raw pointer points, so every operation on one is marked where it happens.
+   = note: Holding, storing and handing on a pointer is not an operation; taking, reading, writing, moving and casting one, and making and freeing raw memory, are.
+   = help: Write `unsafe { … }` around the `raw::from_address`.
+1 type error

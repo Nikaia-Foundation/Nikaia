@@ -1,0 +1,30 @@
+use std::collections
+
+// A list of static text collected item by item where text of its own is
+// declared is a list of static text again (#2983, ADR-text-representation-v2
+// D1, D29): each `&&'static str` gives the `&'static str` itself, not a view
+// of the list, so the result outlives the list it came from; into a list,
+// a set, through `filter`, and handed back from a function.
+fn handed_back() -> Vec[String] {
+	let ss: Vec[String] = ["x", "y", "z"]
+	return ss.iter().collect()
+}
+
+struct Words {
+	ws: Vec[String],
+}
+
+fn main() throws {
+	let ps: Vec[String] = ["a", "b"]
+	let m: collections::HashSet[String] = ps.iter().collect()
+	println(f"{m.len()}")
+	let ss: Vec[String] = ["a"]
+	let t: Vec[String] = ss.iter().collect()
+	println(f"{t.len()} {t[0]}")
+	let long: Vec[String] = ps.iter().filter(fn(s) { s != "a" }).collect()
+	println(f"{long.len()} {long[0]}")
+	let back = handed_back()
+	println(f"{back.len()} {back[2]}")
+	let w = Words { ws: ps.iter().collect() }
+	println(f"{w.ws.len()}")
+}

@@ -1,0 +1,51 @@
+// A channel end is dropped right after its last use, not at the end of its
+// scope, so a receiver that walks the channel to its end sees it end while
+// the code that sent on it waits for the receiver's task (ADR-wait-order-v1
+// D2, #3531). Kept to `main`'s end, each sender below would hang the `join`.
+use std::channel
+
+fn summed(rx: channel::Receiver[i64]) -> i64 {
+    let mut sum = 0
+    while true {
+        let x = rx.recv() ?? break
+        sum = sum + x
+    }
+    return sum
+}
+
+fn main() throws {
+    // Sent twice, then joined.
+    let (tx, rx) = channel::bounded[i64](2)
+    let w = async(detached) fn {
+        let mut sum = 0
+        while true {
+            let x = rx.recv() ?? break
+            sum = sum + x
+        }
+        sum
+    }
+    tx.send(1)
+    tx.send(2)
+    println(f"{w.join()}")
+
+    // Sent in a loop: the end is dropped after the loop.
+    let (more, inbox) = channel::bounded[i64](1)
+    let counted = async(detached) fn { summed(inbox) }
+    for n in 1..<5 {
+        more.send(n)
+    }
+    println(f"{counted.join()}")
+
+    // Last used in a branch.
+    let (maybe, seen) = channel::bounded[i64](1)
+    let waited = async(detached) fn { summed(seen) }
+    maybe.send(5)
+    if counted_twice() {
+        maybe.send(6)
+    }
+    println(f"{waited.join()}")
+}
+
+fn counted_twice() -> bool {
+    return true
+}

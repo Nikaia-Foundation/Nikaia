@@ -1,0 +1,84 @@
+// A name narrowed past its `null`, put into a tuple part that is a `T?`,
+// is held there as the `T?` it is (Part I 3.5, #887, #3014); so is a
+// number nothing typed, as the number the part asks for (Part I 2.4).
+// Beside a `null` (a list, an `if`, a `match`) it is the `T?` too.
+
+fn get(n: i64) -> i64? {
+    if n > 0 {
+        return n
+    }
+    return null
+}
+
+fn named(n: i64) -> (String, i64)? {
+    if n > 0 {
+        return (f"n{n}", n * 2)
+    }
+    return null
+}
+
+fn pair(n: i64) -> (bool, i64?) {
+    let w = get(n)
+    if w != null {
+        return (false, w)
+    }
+    return (true, null)
+}
+
+fn held(n: i64) -> (bool, i64?) {
+    let w = get(n)
+    if w != null {
+        let t: (bool, i64?) = (false, w)
+        return t
+    }
+    return (true, null)
+}
+
+fn pair_named(n: i64) -> (bool, (String, i64)?) {
+    let w = named(n)
+    if w != null {
+        return (false, w)
+    }
+    return (true, null)
+}
+
+fn open(n: i64) -> (bool, i64?) {
+    let k = 7
+    if n > 0 {
+        return (false, k)
+    }
+    return (true, null)
+}
+
+fn beside_null(n: i64) -> String {
+    let w = get(n)
+    if w != null {
+        let xs: Vec[i64?] = [w, null]
+        let c = xs.len() > 1
+        let y: i64? = if c { w } else { null }
+        let z = match c {
+            true => w,
+            false => null,
+        }
+        return f"{xs[0] ?? -1} {y ?? -1} {z ?? -1}"
+    }
+    return "none"
+}
+
+fn main() throws {
+    let (a, b) = pair(3)
+    println(f"{a} {b ?? -1}")
+    let (c, d) = pair(-3)
+    println(f"{c} {d ?? -1}")
+    let (e, f) = held(4)
+    println(f"{e} {f ?? -1}")
+    let (g, h) = pair_named(5)
+    let (text, twice) = h ?? ("none", 0)
+    println(f"{g} {text} {twice}")
+    let (i, j) = pair_named(0)
+    let (none, zero) = j ?? ("none", 0)
+    println(f"{i} {none} {zero}")
+    let (k, l) = open(1)
+    println(f"{k} {l ?? -1}")
+    println(beside_null(6))
+}

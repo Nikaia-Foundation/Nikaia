@@ -1,0 +1,27 @@
+// #4763 (ADR-246 D2, D3): a child one branch moves into the rebuilt node and
+// the other branch hands to a call stays shut at the arm's start. The branch
+// that keeps it takes the box bare; the branch that hands it on opens it
+// there. Inserting 1 under 3 under 5 asks for the two boxes of the new leaf
+// and one for each node rebuilt on the spine, none for a child put back.
+use std::mem
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn ins(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => {
+			if k < x { return Tree::Node(ins(l, k), x, r) }
+			return Tree::Node(l, x, ins(r, k))
+		},
+	}
+}
+
+fn main() throws {
+	let t = ins(ins(ins(Tree::Leaf, 5), 3), 8)
+	let before = mem::allocations()
+	let t2 = ins(t, 1)
+	let after = mem::allocations()
+	match t2 { Tree::Node(_, x, _) => println(f"root {x}"), Tree::Leaf => {}, }
+	println(f"allocations: {after - before}")
+}

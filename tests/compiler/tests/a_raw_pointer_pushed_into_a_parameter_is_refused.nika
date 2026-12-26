@@ -1,0 +1,17 @@
+// #2575, ADR-pointers-v1 D6: a pointer into a local pushed into a
+// parameter outlives the local (NK2307).
+use std::raw
+
+fn remember(mut into: Vec[raw::Pointer[i64]]) {
+	let xs: Vec[i64] = [1, 2]
+	unsafe {
+		let p = raw::address(xs[0])
+		into.push(p)
+	}
+}
+
+fn main() throws {
+	let mut all: Vec[raw::Pointer[i64]] = []
+	remember(all)
+	println(f"{all.len()}")
+}

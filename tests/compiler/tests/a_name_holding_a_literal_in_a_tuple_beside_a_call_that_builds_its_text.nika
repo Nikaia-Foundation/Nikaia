@@ -1,0 +1,15 @@
+// Known defect: An `if` between a tuple with a name that holds a text literal and a call is an internal compiler error (NK1343) (#4884)
+fn owned(n: i32) -> (i32, String) {
+	return (n, f"text {n}")
+}
+
+fn by_name(short: bool) -> String {
+	let word = "none"
+	let (code, text) = if short { (5, word) } else { owned(6) }
+	return f"{code} [{text}]"
+}
+
+fn main() throws {
+	println(by_name(true))
+	println(by_name(false))
+}

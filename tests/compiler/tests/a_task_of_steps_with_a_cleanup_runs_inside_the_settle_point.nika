@@ -1,0 +1,17 @@
+// A task of several steps whose value has a cleanup, in a function with a
+// settle point: the group runs inside it (ADR-async-v7 D9, ADR-297 D2, #990).
+struct Noted { name: String }
+impl Cleanup for Noted {
+	fn cleanup(ref mut self) { println(f"cleanup {self.name}") catch { } }
+}
+fn two() -> i64 { return 2 }
+fn sum() -> i64 {
+	let (x, y) = (async fn {
+		let _n = Noted { name: "a" }
+		1
+	}, async two())
+	return x + y
+}
+fn main() throws {
+	println(f"{sum()}")
+}

@@ -1,0 +1,8 @@
+// A cut of a list on the left of `=` takes items of the list's type
+// (ADR-collections-v4 D44, #3093).
+fn main() throws {
+    let mut out: Vec[u8] = [0, 0, 0, 0]
+    let xs: Vec[i64] = [1, 2]
+    out[0..<2] = xs
+    println(out.len())
+}

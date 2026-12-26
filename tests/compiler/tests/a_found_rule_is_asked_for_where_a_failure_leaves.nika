@@ -1,0 +1,157 @@
+// A failure nobody catches leaves a method as a `throw` does, so a found rule is
+// asked for there (ADR-369 D4, #4802). Before, the prover took `size` to be as
+// long as `start` after a call between the two pushes had failed, left the check
+// of `size[k]` out, and the program read past the list.
+
+enum No {
+	One,
+}
+
+impl Error for No {
+	fn message(ref self) -> String {
+		return "no"
+	}
+}
+
+fn fails(v: i64) -> i64 throws {
+	if v > 5 {
+		throw No::One
+	}
+	return v
+}
+
+// Broken: a call between the two pushes fails.
+struct Call {
+	start: Vec[i64],
+	size: Vec[i64],
+}
+
+impl Call {
+	fn add(ref mut self, v: i64) throws {
+		self.start.push(v)
+		let n = fails(v)
+		self.size.push(n)
+	}
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		return self.size[k]
+	}
+}
+
+// Broken: the call stands in a hole of a text.
+struct Hole {
+	start: Vec[i64],
+	size: Vec[i64],
+}
+
+impl Hole {
+	fn add(ref mut self, v: i64) -> i64 throws {
+		self.start.push(v)
+		let t = f"{fails(v)}"
+		self.size.push(t.bytes.len())
+		return t.bytes.len()
+	}
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		return self.size[k]
+	}
+}
+
+// Broken: a method of another value fails.
+struct Other {
+	on: bool,
+}
+
+impl Other {
+	fn check(ref self) throws {
+		if self.on {
+			throw No::One
+		}
+	}
+}
+
+struct Method {
+	start: Vec[i64],
+	size: Vec[i64],
+}
+
+impl Method {
+	fn add(ref mut self, v: i64, o: ref Other) throws {
+		self.start.push(v)
+		o.check()
+		self.size.push(v)
+	}
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		return self.size[k]
+	}
+}
+
+// Kept: the call stands before both pushes.
+struct Before {
+	start: Vec[i64],
+	size: Vec[i64],
+}
+
+impl Before {
+	fn add(ref mut self, v: i64) throws {
+		let n = fails(v)
+		self.start.push(v)
+		self.size.push(n)
+	}
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		return self.size[k]
+	}
+}
+
+// Kept: a `catch` takes the failure between the two pushes.
+struct Caught {
+	start: Vec[i64],
+	size: Vec[i64],
+}
+
+impl Caught {
+	fn add(ref mut self, v: i64) {
+		self.start.push(v)
+		let n = fails(v) catch {
+			0
+		}
+		self.size.push(n)
+	}
+	fn at(ref self, k: i64) -> i64 {
+		if k < 0 || k >= self.start.len() {
+			return 0
+		}
+		return self.size[k]
+	}
+}
+
+fn main() throws {
+	let mut a = Call { start: [], size: [] }
+	a.add(1)
+	a.add(7) catch {}
+	println(f"{a.at(0)} {a.start.len()} {a.size.len()}")
+	let mut b = Hole { start: [], size: [] }
+	println(f"{b.add(1)} {b.at(0)}")
+	let mut c = Method { start: [], size: [] }
+	c.add(3, Other { on: false })
+	c.add(3, Other { on: true }) catch {}
+	println(f"{c.at(0)} {c.start.len()} {c.size.len()}")
+	let mut d = Before { start: [], size: [] }
+	d.add(1)
+	d.add(7) catch {}
+	println(f"{d.at(0)} {d.at(1)}")
+	let mut e = Caught { start: [], size: [] }
+	e.add(1)
+	e.add(7)
+	println(f"{e.at(0)} {e.at(1)}")
+}

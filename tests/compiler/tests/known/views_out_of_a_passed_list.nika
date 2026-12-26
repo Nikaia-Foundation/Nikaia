@@ -1,0 +1,23 @@
+// Known defect: a function that stores the views in a passed list into a `mut` list ties them to the list, not to their elements (rustc NK1343 "does not live long enough") (#5285)
+struct Item { name: String, }
+fn text(n: i64) -> String {
+	let mut g = String()
+	g.push_str(f"a{n}")
+	return g
+}
+fn made(n: i64) -> Vec[Item] { return [Item { name: text(n) }, Item { name: text(n + 1) }] }
+fn views(items: ref Vec[Item]) -> Vec[ref Item] {
+	let mut out: Vec[ref Item] = []
+	for item in items { out.push(item) }
+	return out
+}
+fn among(found: Vec[ref Item], mut out: Vec[ref Item]) {
+	for one in found { out.push(one) }
+}
+fn main() throws {
+	let parts = made(1)
+	let mut out: Vec[ref Item] = []
+	among(views(parts), out)
+	println(out[0].name + out[1].name)
+	println(f"{parts.len()}")
+}

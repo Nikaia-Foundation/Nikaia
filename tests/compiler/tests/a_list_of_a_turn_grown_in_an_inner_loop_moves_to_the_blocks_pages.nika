@@ -1,0 +1,24 @@
+// A list placed in a loop's turn and first grown in an inner loop is grown
+// in the block's place (#3859): its turn cut moves to the block's pages and
+// is never handed to the global allocator, which crashed on it (red run
+// 49516278428, solver_fuzz).
+
+fn mutants(i: i64) -> Vec[(String, Vec[i64], bool)] {
+	let mut out: Vec[(String, Vec[i64], bool)] = []
+	for k in 0..<5 { out.push((f"m{i}-{k}", [i, k, i * k], k % 2 == 0)) }
+	out
+}
+
+fn main() throws {
+	let mut total = 0
+	for i in 0..<200 {
+		let q: Vec[i64] = [i, i + 1]
+		let mut questions: Vec[(String, Vec[i64], bool)] = [("", q.clone(), false)]
+		for m in mutants(i) { questions.push(m) }
+		for (kind, query, same) in questions {
+			total += query.len() + kind.bytes.len()
+			if same { total += 1 }
+		}
+	}
+	print(f"{total}")
+}

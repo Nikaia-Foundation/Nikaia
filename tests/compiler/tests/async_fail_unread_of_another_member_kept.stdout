@@ -1,0 +1,27 @@
+worse
+  raised at other
+  started at two
+  arrived at two
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  task 9 failed
+    raised at work
+    started at two
+    arrived at two
+0
+task 7 failed
+  raised at work
+  started at three
+  arrived at three
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+  and then:
+  task 9 failed
+    raised at work
+    started at three
+    arrived at three
+  and then:
+  worse
+    raised at other
+    started at three
+    arrived at three
+0

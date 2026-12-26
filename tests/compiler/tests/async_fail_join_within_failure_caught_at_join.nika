@@ -1,0 +1,46 @@
+// A `join(within:)` under a `catch` takes the failure a fallback's task
+// holds, as a plain `join` does: the fallback does not run. Without the
+// `catch`, the fallback runs at the join (ADR-async-v7 D17, D22, #2940).
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn slowfail(n: i64) -> i64 throws {
+	time::sleep(5.millis())
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn main() throws {
+	let h = async(handle) fn { slowfail(2) } catch {
+		println("fallback")
+		7
+	}
+	let n = h.join(within: 1.seconds(), on_timeout: task::OnTimeout::Cancel) catch {
+		println(f"join caught {error}")
+		9
+	}
+	println(f"{n}")
+	let d = async(detached) fn { slowfail(2) } catch {
+		println("detached fallback")
+		7
+	}
+	let m = d.join(within: 1.seconds(), on_timeout: task::OnTimeout::Cancel) catch {
+		println(f"detached join caught {error}")
+		8
+	}
+	println(f"{m}")
+	let p = async(handle) fn { slowfail(3) } catch {
+		println("plain fallback")
+		5
+	}
+	println(f"{p.join(within: 1.seconds(), on_timeout: task::OnTimeout::Cancel)}")
+}

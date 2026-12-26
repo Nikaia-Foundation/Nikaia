@@ -1,0 +1,14 @@
+// **A type of a module is a type argument by its path** (#3587): a call that
+// writes its type parameters in brackets takes `time::Real`, a type of
+// `std`'s module with no arguments of its own, as it takes
+// `raw::PointerMut[u8]`; it was refused as a value (`NK1230`).
+use std::time
+
+fn doubled[T](n: i64) -> i64 sync {
+	return n * 2
+}
+
+fn main() throws {
+	println(doubled[time::Real](3))
+	println(doubled[time::Duration](4))
+}

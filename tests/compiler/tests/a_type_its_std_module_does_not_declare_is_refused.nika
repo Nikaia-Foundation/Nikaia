@@ -1,0 +1,23 @@
+// A type written with a module of `std` in front that the module does not
+// declare is refused by the checker (ADR-096, Part III C.1, #2702), as a
+// field's and as a parameter's type, rather than lowered into a `rustc`
+// "cannot find type". A type the module declares (`net::Listener`) passes.
+use std::fs
+use std::net
+
+struct Peer {
+    s: net::Udp,
+    sent: i64,
+}
+
+struct Held {
+    listener: net::Listener?,
+}
+
+fn opened(d: fs::Dir) -> i64 {
+    return 1
+}
+
+fn main() throws {
+    println("x")
+}

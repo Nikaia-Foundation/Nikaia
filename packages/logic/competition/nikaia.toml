@@ -1,0 +1,16 @@
+# The solver as a competition runs it: a program over the package `logic`.
+[package]
+name = "nikaia_solver"
+version = "0.1.0"
+
+[dependencies]
+logic = { path = ".." }
+
+[build.x86_64-linux]
+opt-level = 3
+
+# It reads the instance and writes `proof.out` where its command line says:
+# that is its job (ADR-raw-sinks-1 D15).
+[allow]
+untrusted-paths-read = ["args"]
+untrusted-paths-write = ["args"]

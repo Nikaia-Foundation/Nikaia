@@ -1,0 +1,5 @@
+-- the field written before: exit 1
+error[NK1300]: `assert(t.b == 1)` is not proved: `t.b` is not a whole number the prover reads.
+-- the field itself, a let mut: exit 1
+error[NK1300]: `assert(t.a == 77)` is not proved: nothing before it shows it.
+-- the field beside it: exit 0

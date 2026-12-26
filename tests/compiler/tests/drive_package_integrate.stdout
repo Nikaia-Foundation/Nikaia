@@ -1,0 +1,86 @@
+== no hour of the day
+PACKAGE-REFUSED 24.12-25h: a package is named <day>.<month>[-<n>], <day>.<month>-<hour>h (0 to 23) or <day>.<month>.priority.<word>
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== a name with the hour, no mark
+PACKAGE-REFUSED 24.12-11h: no mark: checked/24.12-11h not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12-11h
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== no mark
+PACKAGE-REFUSED 24.12: no mark: checked/24.12 not fetched: fatal: couldn't find remote ref refs/heads/checked/24.12
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== a lane's mark
+PACKAGE-REFUSED 24.12: checked/24.12 is a mark of the kind lane, not package
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== HEAD beside the mark
+PACKAGE-REFUSED 24.12: HEAD <aside> does not continue checked/24.12 <one>: start at that commit, repairs on top of it
+exit 2, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: aside
+== a run in progress on ci/integrator
+PACKAGE-WAITS 24.12: a run on ci/integrator has not ended: 9 in_progress
+exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: one
+== a version step alone, develop pending
+PREPARED 0.0.8 <0.0.8: one>: 1 entries
+PACKAGE 24.12 <0.0.8: one>: the short check
+PACKAGE <0.0.8: one> green, the short check
+PACKAGE-WAITS 24.12 <0.0.8: one>: develop is pending at <base>; not pushed, call this again when it is green
+exit 3, whole checks: 0, steps: some, ci/integrator: nothing, HEAD: 0.0.8: one
+# Changelog
+
+## [0.0.8] — today
+
+**one**
+- one changed
+
+## [0.0.7] — 2026-01-01
+CHANGELOG.md
+docs/specification/10-nikaia-light.md
+docs/specification/20-nikaia-advance.md
+docs/specification/30-nikaia-tooling.md
+== develop red
+PREPARED already: 0.0.8 <0.0.8: one>
+PACKAGE <0.0.8: one> was found green before: not checked again
+PACKAGE-WAITS 24.12 <0.0.8: one>: develop is red at <base>; not pushed, call this again when it is green
+exit 3, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+== --no-push
+PREPARED already: 0.0.8 <0.0.8: one>
+PACKAGE <0.0.8: one> was found green before: not checked again
+PACKAGE-GREEN 24.12 <0.0.8: one>: not pushed (--no-push)
+exit 0, whole checks: 0, steps: none, ci/integrator: nothing, HEAD: 0.0.8: one
+== develop green
+PREPARED already: 0.0.8 <0.0.8: one>
+PACKAGE <0.0.8: one> was found green before: not checked again
+PACKAGE-PUSHED 24.12 <0.0.8: one>: ci/integrator
+exit 0, whole checks: 0, steps: none, ci/integrator: <0.0.8: one>, HEAD: 0.0.8: one
+== a repair after a red run, a step red
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+PACKAGE 24.12 <repair>: the whole check
+LOCAL RED nikaia run scripts/unproved.nika -- --check
+PACKAGE-RED 24.12 <repair>: nikaia run scripts/unproved.nika -- --check
+exit 1, whole checks: 1, steps: some, ci/integrator: <0.0.8: one>, HEAD: repair
+== the repair green
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 1
+PACKAGE 24.12 <repair>: the whole check
+PACKAGE <repair> green, the whole check
+PACKAGE-PUSHED 24.12 <repair>: ci/integrator
+exit 0, whole checks: 1, steps: some, ci/integrator: <repair>, HEAD: repair
+== develop moved
+PACKAGE merged develop <beside 1>
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 3
+PACKAGE 24.12 <Merge develop into the package>: the whole check
+PACKAGE <Merge develop into the package> green, the whole check
+PACKAGE-PUSHED 24.12 <Merge develop into the package>: ci/integrator
+exit 0, whole checks: 1, steps: some, ci/integrator: <Merge develop into the package>, HEAD: Merge develop into the package
+== a priority package, develop pending
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PACKAGE <mended> was found green before: not checked again
+PACKAGE-WAITS 24.12.priority.fix <mended>: develop is pending at <beside 1>; not pushed, call this again when it is green
+exit 3, whole checks: 0, steps: none, ci/integrator: <Merge develop into the package>, HEAD: mended
+== a priority package, develop red
+PREPARED already: 0.0.8 <0.0.8: one>, commits after it: 4
+PACKAGE <mended> was found green before: not checked again
+PACKAGE-PUSHED 24.12.priority.fix <mended>: ci/integrator
+exit 0, whole checks: 0, steps: none, ci/integrator: <mended>, HEAD: mended
+== another package on ci/integrator
+PACKAGE-PARKED 24.12: ci/integrator stands at <aside>, which HEAD does not hold; nothing is forced, the integrator decides
+exit 4, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair
+== landed
+PACKAGE-REFUSED 24.12: develop holds <one> already
+exit 2, whole checks: 0, steps: none, ci/integrator: <aside>, HEAD: a second repair

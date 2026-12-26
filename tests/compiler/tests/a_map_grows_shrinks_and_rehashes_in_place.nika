@@ -1,0 +1,71 @@
+// `std`'s map on its own table (#3754): inserts past several growths,
+// inserts and removes over few keys until the tombstones are rehashed in
+// place, `retain`, `clear` and a copy of a full and an empty map. Each step
+// prints the length, the keys in the table's order (which pins where each
+// entry stands: hashbrown's order, the same before the port and after) and
+// the sorted pairs.
+use std::collections
+
+fn show(name: String, m: collections::HashMap[i64, i64]) throws {
+	let mut order = ""
+	let mut pairs: Vec[(i64, i64)] = []
+	for (k, v) in m {
+		order = f"{order} {k}"
+		pairs.push((k, v))
+	}
+	pairs.sort_by fn(a, b) { a.0.compare(b.0) }
+	let mut sorted = ""
+	for (k, v) in pairs {
+		sorted = f"{sorted} {k}={v}"
+	}
+	println(f"{name}: {m.len()} entries")
+	println(f"  order:{order}")
+	println(f"  sorted:{sorted}")
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	show("empty", m)
+	for i in 0..<3 {
+		m.insert(i * 7919, i)
+	}
+	show("3 entries, 4 buckets", m)
+	for i in 3..<60 {
+		m.insert(i * 7919, i)
+	}
+	show("60 entries, grown four times", m)
+	// Every key removed, then 40 keys inserted and removed in turn in the
+	// 128 buckets: the tombstones use the room up, and with fewer items than
+	// half the capacity each growth is a rehash in place.
+	for i in 0..<60 {
+		m.remove(i * 7919)
+	}
+	show("all removed", m)
+	let mut state: u64 = 11
+	let mut removed = 0
+	for _ in 0..<20000 {
+		state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407)
+		let key = ((state >> 33) % 40) as i64 * 1009
+		if (state >> 20) % 3 == 0 {
+			if m.remove(key) != null {
+				removed += 1
+			}
+		} else {
+			m.insert(key, key * 10)
+		}
+	}
+	println(f"{removed} removed")
+	show("after the churn", m)
+	m.retain fn(k, _) { k % 3 != 0 }
+	show("retained", m)
+	let full = m.clone()
+	show("a copy of it", full)
+	m.clear()
+	show("cleared", m)
+	let empty = m.clone()
+	show("a copy of the cleared map", empty)
+	for i in 0..<5 {
+		m.insert(i, i)
+	}
+	show("filled again", m)
+}

@@ -1,0 +1,19 @@
+// `clip` asserts `x >= 0`, and `i >= 0 && ..` passes the call over for a
+// negative `i`: `xs[i]` keeps its check, which stops the program (#4790).
+fn clip(x: i64) -> i64 {
+	assert(x >= 0)
+	if x > 5 { return 5 }
+	return x
+}
+
+fn read(xs: ref Vec[i64], ys: ref Vec[i64]) -> i64 {
+	if xs.len() < 10 || ys.len() < 1 { return 0 }
+	let i = ys[0]
+	if i > 8 { return 0 }
+	if i >= 0 && clip(i) > 2 { return 7 }
+	return xs[i]
+}
+
+fn main() throws {
+	println(read([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], [-3]))
+}

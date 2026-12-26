@@ -1,0 +1,103 @@
+// A list a callee only grows keeps its index facts across the call
+// (ADR-prover-found-facts-v1 D16, #1929): `self.cells[r]` and `xs[r]` past a
+// call that only pushes are proved; past a call that may pop they stay
+// checked.
+
+struct Table {
+	cells: Vec[i64],
+}
+
+impl Table {
+	pub fn first_odd(ref self) -> i64 {
+		let mut i = 0
+		while i < self.cells.len() {
+			if self.cells[i] % 2 != 0 {
+				return i
+			}
+			i += 1
+		}
+		return -1
+	}
+
+	pub fn grow(ref mut self) {
+		self.cells.push(1)
+	}
+
+	pub fn grow_twice(ref mut self) {
+		self.grow()
+		self.cells.push(2)
+	}
+
+	pub fn shrink(ref mut self, n: i64) {
+		self.cells.push(1)
+		if n > 3 {
+			self.cells.pop()
+			self.cells.pop()
+		}
+	}
+
+	pub fn c(ref mut self) -> i64 {
+		let r = self.first_odd()
+		if r < 0 {
+			return 0
+		}
+		self.grow()
+		return self.cells[r]
+	}
+
+	pub fn d(ref mut self) -> i64 {
+		let r = self.first_odd()
+		if r < 0 {
+			return 0
+		}
+		self.grow_twice()
+		return self.cells[r]
+	}
+
+	pub fn e(ref mut self, n: i64) -> i64 {
+		let r = self.first_odd()
+		if r < 0 {
+			return 0
+		}
+		self.shrink(n)
+		return self.cells[r]
+	}
+}
+
+pub fn first_odd_of(xs: Vec[i64]) -> i64 {
+	let mut i = 0
+	while i < xs.len() {
+		if xs[i] % 2 != 0 {
+			return i
+		}
+		i += 1
+	}
+	return -1
+}
+
+pub fn grow(mut xs: Vec[i64]) {
+	xs.push(1)
+}
+
+pub fn shrink(mut xs: Vec[i64]) {
+	xs.pop()
+}
+
+fn main() throws {
+	let mut t = Table { cells: [2, 3] }
+	println(t.c())
+	println(t.d())
+	println(t.e(1))
+	let mut xs: Vec[i64] = [2, 3]
+	let r = first_odd_of(xs)
+	if r >= 0 {
+		grow(xs)
+		println(xs[r])
+	}
+	let mut ys: Vec[i64] = [2, 3, 5]
+	let s = first_odd_of(ys)
+	if s >= 0 {
+		shrink(ys)
+		println(ys[s])
+	}
+}

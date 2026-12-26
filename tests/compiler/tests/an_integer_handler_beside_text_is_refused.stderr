@@ -1,0 +1,8 @@
+error[NK1103]: This `catch` hands back `i64`, but the value it guards is a view of a `String`.
+   --> tests/an_integer_handler_beside_text_is_refused.nika:24:2
+    |
+ 24 | 	let a = make(2) catch { -1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Hand back a `String`, or `null` to make the value a `ref String?` (Part I 7.1).
+1 type error

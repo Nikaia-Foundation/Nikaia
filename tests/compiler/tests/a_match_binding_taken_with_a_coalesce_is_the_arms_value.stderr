@@ -1,0 +1,8 @@
+warning[NK1216]: `line` always has a value, so `??` has nothing to replace.
+   --> tests/a_match_binding_taken_with_a_coalesce_is_the_arms_value.nika:14:2
+    |
+ 14 | 	return match coded {
+    |  ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `??` replaces a `null`, and a value of type `String` is never `null`: only a type written with `?` can be.
+    = help: Remove `??` and what follows it.

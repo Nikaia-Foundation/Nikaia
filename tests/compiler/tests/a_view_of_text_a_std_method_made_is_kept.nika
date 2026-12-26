@@ -1,0 +1,45 @@
+// A `let` bound to the owned text a `std` method hands back, then viewed, is
+// this frame's buffer: the view that leaves lives in the caller's keep (#2688).
+struct Line {
+    text: String,
+}
+
+fn unbracketed(s: String) -> String {
+    let t = s.replace(")", "")
+    return t.trim()
+}
+
+fn unbracketed_named(s: String) -> String {
+    let t = s.replace(")", "")
+    let r = t.trim()
+    return r
+}
+
+fn shouted(s: String) -> String {
+    let t = s.to_uppercase()
+    return t.trim()
+}
+
+fn twice(s: String) -> String {
+    let t = s.repeat(2)
+    return t.trim()
+}
+
+fn once(s: String) -> String {
+    let t = s.replacen(")", "", 1)
+    return t.trim()
+}
+
+fn of_a_field(line: Line) -> String {
+    let t = line.text.replace(")", "")
+    return t.trim()
+}
+
+fn main() throws {
+    println(unbracketed("(sat) "))
+    println(unbracketed_named("(unsat) "))
+    println(shouted(" sat "))
+    println(twice(" ab "))
+    println(once("(x)) "))
+    println(of_a_field(Line { text: "(field) " }))
+}

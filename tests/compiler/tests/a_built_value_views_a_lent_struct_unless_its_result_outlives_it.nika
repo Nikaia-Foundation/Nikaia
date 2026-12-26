@@ -1,0 +1,167 @@
+// A struct or a variant built from a lent struct's text is a view of it
+// (ADR-views-v5 D5, D16, D32, #3784) also as the arm of an `if` or a `match`
+// handed back, bound by a `let` first, set into an element of a `mut`
+// parameter, or in a field that elsewhere holds text of its own
+// (ADR-text-representation-v2 D14). Where a caller stores or hands back the
+// result past its own parameter, or it is thrown, the text goes with it.
+
+struct N {
+	raw: String,
+}
+
+struct W {
+	w: String,
+}
+
+struct Own {
+	w: String,
+}
+
+struct Kept {
+	w: String,
+}
+
+enum Tok {
+	Word(String),
+	Num(i64),
+}
+
+enum Moved {
+	Word(String),
+	Num(i64),
+}
+
+enum Bad {
+	Text(String),
+	Other,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return match self {
+			Bad::Text(s) => f"bad {s}",
+			else => f"other",
+		}
+	}
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn chosen(n: N) -> W {
+	return if n.raw == "z" { W { w: "q" } } else { W { w: n.raw } }
+}
+
+fn matched(n: N) -> W {
+	match n.raw {
+		"z" => W { w: "q" },
+		else => W { w: n.raw },
+	}
+}
+
+fn chosen_tok(n: N) -> Tok {
+	match n.raw {
+		"z" => Tok::Num(1),
+		else => Tok::Word(n.raw),
+	}
+}
+
+fn named_first(n: N) -> W {
+	let t = W { w: n.raw }
+	return t
+}
+
+fn set(n: N, mut out: Vec[W]) {
+	out[0] = W { w: n.raw }
+}
+
+// `Own.w` holds text of its own from `own`, and a view from `shared`.
+fn shared(n: N) -> Own {
+	return Own { w: n.raw }
+}
+
+fn own() -> Own {
+	return Own { w: made("own") }
+}
+
+// The results of `kept` and `moved` outlive the `n` of `store`, `Bag::add`
+// and `through`.
+fn kept(n: N) -> Kept {
+	return Kept { w: n.raw }
+}
+
+fn moved(n: N) -> Moved {
+	return Moved::Word(n.raw)
+}
+
+fn store(n: N, mut out: Vec[Kept]) {
+	let k = kept(n)
+	out.push(k)
+}
+
+struct Bag {
+	all: Vec[Moved],
+}
+
+impl Bag {
+	fn add(ref mut self, n: N) {
+		self.all.push(moved(n))
+	}
+}
+
+fn through(n: N) -> Moved {
+	return moved(n)
+}
+
+fn bad(n: N) -> Bad {
+	return Bad::Text(n.raw)
+}
+
+fn fail(n: N) throws {
+	throw bad(n)
+}
+
+fn show(m: Moved) -> String {
+	return match m {
+		Moved::Word(w) => f"moved {w}",
+		Moved::Num(n) => f"num {n}",
+	}
+}
+
+fn main() throws {
+	let x = N { raw: made("a") }
+	let c = chosen(x)
+	let m = matched(x)
+	let t = chosen_tok(x)
+	let l = named_first(x)
+	let s = shared(x)
+	let mut out = [W { w: "i" }]
+	set(x, out)
+	println(x.raw)
+	println(f"{c.w} {m.w} {l.w} {s.w} {out[0].w} {own().w}")
+	match t {
+		Tok::Word(w) => println(w),
+		Tok::Num(n) => println(n),
+	}
+	let mut stored: Vec[Kept] = []
+	let mut bag = Bag { all: [] }
+	for i in 0..<2 {
+		store(N { raw: made(f"s{i}") }, stored)
+		bag.add(N { raw: made(f"b{i}") })
+	}
+	for k in stored {
+		println(k.w)
+	}
+	for each in bag.all {
+		println(show(each))
+	}
+	println(show(through(N { raw: made("t") })))
+	println(show(Moved::Num(2)))
+	fail(N { raw: made("e") }) catch {
+		println(error.message())
+	}
+	println(Bad::Other.message())
+}

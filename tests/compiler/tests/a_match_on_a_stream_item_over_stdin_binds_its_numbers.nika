@@ -1,0 +1,28 @@
+// A `@stream` entry over an `io::Stream` hands its items to the loop's
+// `each` by reference; an item whose type copies is read out of it, so a
+// `match` binds the numbers of its variants by value, as over a `String`
+// (the #4280 rule, for an enum).
+use std::io
+
+enum Item {
+    N(i64),
+    Pair { a: i64, b: i64 },
+}
+
+grammar W {
+    rule WS = "" -> { }
+    @stream entry rule items -> Item = item*
+    rule item -> Item = "(" n:dec[i64](digit+) ")" -> { Item::N(n) }
+                      | "[" a:dec[i64](digit+) "]" -> { Item::Pair { a: a, b: 1 } }
+}
+
+fn main() throws {
+    let mut total = 0
+    for it in W::items(io::Stream::stdin()) {
+        match it {
+            Item::N(n) => total = n
+            Item::Pair { a, b } => if a > 1 { total += b }
+        }
+    }
+    println(f"{total}")
+}

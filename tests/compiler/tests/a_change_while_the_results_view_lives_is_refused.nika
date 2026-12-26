@@ -1,0 +1,15 @@
+// `r` may point into `y`; changing `y` in place while `r` is still used is refused (ADR-views-v5 D9).
+fn longest(a: String, b: String) -> String {
+    if a.bytes.len() >= b.bytes.len() {
+        return a.trim()
+    }
+    return b.trim()
+}
+
+fn main() throws {
+    let x = "abc"
+    let mut y = f"short"
+    let r = longest(x, y)
+    y.push_str("er")
+    println(r)
+}

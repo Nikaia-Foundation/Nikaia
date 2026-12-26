@@ -1,0 +1,28 @@
+// A `span(..)` and a `text(..)` end where the last part that matched something
+// ended: the whitespace skipped before a part that then matched nothing belongs
+// to neither (ADR-grammar-syntax-v1 D16, #4781).
+grammar G {
+	rule WS = multispace0 -> { }
+	entry rule plain -> u32 = r:span(text(alpha1)) text(any)* -> { r.end }
+	entry rule absent -> u32 = r:span(text(alpha1) "!"?) text(any)* -> { r.end }
+	entry rule repeated -> u32 = r:span(text(alpha1) "!"*) text(any)* -> { r.end }
+	entry rule nested -> u32 = r:span(call) text(any)* -> { r.end }
+	rule call = text(alpha1) "!"? -> { }
+}
+
+grammar T {
+	rule WS = multispace0 -> { }
+	entry rule word -> String = r:text(alpha1 "!"?) text(any)* -> { r.clone() }
+}
+
+fn bytes(text: String) -> Bytes {
+	return Bytes(text.bytes().collect())
+}
+
+fn main() throws {
+	println(f"{G::plain(bytes("ab   c"))}")
+	println(f"{G::absent(bytes("ab   c"))}")
+	println(f"{G::repeated(bytes("ab   c"))}")
+	println(f"{G::nested(bytes("ab   c"))}")
+	println(f"[{T::word("ab   c")}]")
+}

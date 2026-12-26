@@ -1,0 +1,11 @@
+// A list of text that steps kept in another list walk is not bound again
+// after that list (#4000): it must outlive the steps over it.
+fn main() throws {
+	let xs = ["a", "ab", "b"]
+	let mut ss = []
+	for p in ["a", "b"] {
+		let q = f"{p}"
+		ss.push(xs.iter().filter(fn(x) { x.starts_with(q) }))
+	}
+	for s in ss.drain() { println(f"{s.count()}") }
+}

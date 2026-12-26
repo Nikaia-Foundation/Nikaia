@@ -1,0 +1,15 @@
+// A position of a cut written inline belongs to that cut, whose positions
+// count from its own start: used in the parent text, or one of the parent
+// in the cut, it is `NK1214` (ADR-text-positions-v3 D5, #3936).
+fn main() throws {
+    let s = "ab\ncd"
+    let at = s.start().forward(bytes: 1) ?? s.start()
+    let e = s.after(at).find("\n")?.start ?? s.end()
+    println(s.before(e))
+    let m = s.after(at).find("c") ?? return
+    println(s.before(m.start))
+    let f = s.find("c")?.start ?? s.end()
+    println(s.after(at).before(f))
+    let g = s.after(at).find("d")?.start ?? return
+    println((g.forward(bytes: 1) ?? g).bytes())
+}

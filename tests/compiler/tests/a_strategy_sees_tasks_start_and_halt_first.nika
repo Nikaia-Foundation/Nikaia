@@ -1,0 +1,45 @@
+// A program's own strategy sees the runtime count, since its last decision,
+// the tasks that started and those that reached their first halt, a pause or
+// their end (ADR-async-v7 D51, ADR-net-serve-v1 D9, #3537). The strategy starts one
+// task per ask; each task pauses once, so between asks tasks start and halt.
+use std::task
+use std::time
+
+struct Counting {
+	started: SharedMut[i64],
+	halted: SharedMut[i64],
+}
+
+impl task::Admission for Counting {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		self.started.update fn(mut n) { n += load.started }
+		self.halted.update fn(mut n) { n += load.halted_first }
+		return task::Decision { start: 1, budget: i64::MAX }
+	}
+}
+
+fn work(n: i64) -> i64 {
+	time::sleep(1.millis())
+	return n
+}
+
+fn main() throws {
+	let started = SharedMut(0)
+	let halted = SharedMut(0)
+	let done = async(admission: Counting { started: started, halted: halted }) {
+		let a = async work(1)
+		let b = async work(2)
+		let c = async work(3)
+		let d = async work(4)
+		let e = async work(5)
+		let f = async work(6)
+		[a, b, c, d, e, f]
+	}
+	let mut total = 0
+	for n in done {
+		total += n
+	}
+	println(f"total {total}")
+	println(f"started counted: {started.get() > 0}, at most 6: {started.get() <= 6}")
+	println(f"halted first counted: {halted.get() > 0}, at most 6: {halted.get() <= 6}")
+}

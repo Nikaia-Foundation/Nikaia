@@ -1,0 +1,24 @@
+// A grammar entry given an element of a list a loop walks: the loop hands
+// each `String` by reference, and the entry reads it as it reads any text.
+grammar G {
+	entry rule word -> String = t:text(any+) -> { t.clone() }
+}
+
+fn lines_of(text: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for l in text.lines() {
+		out.push(l.clone())
+	}
+	return out
+}
+
+fn main() throws {
+	let blocks = lines_of("ab\ncd")
+	for block in blocks {
+		let w = G::word(block) catch {
+			continue
+		}
+		println(w)
+	}
+	println(blocks.len())
+}

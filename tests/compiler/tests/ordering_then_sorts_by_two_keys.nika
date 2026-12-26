@@ -1,0 +1,7 @@
+// `Ordering::then` (ADR-traits-order-v1 D7, #1873): one comparator over two
+// keys, the second deciding where the first is equal.
+fn main() throws {
+    let mut rows: Vec[(String, i64)] = [("b", 2), ("a", 2), ("c", 1)]
+    rows.sort_by fn (a, b) { b.1.compare(a.1).then(a.0.compare(b.0)) }
+    println(f"{rows[0].0}{rows[1].0}{rows[2].0}")
+}

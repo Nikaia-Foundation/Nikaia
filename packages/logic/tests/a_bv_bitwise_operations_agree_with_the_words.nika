@@ -1,0 +1,27 @@
+// The bitwise bit-vector operations (ADR-solver-bv-v1 D4): `bvnot`, `bvand`,
+// `bvor`, `bvxor` (these three chain left to right), `bvnand`, `bvnor` and
+// `bvxnor`, one gate per bit, a constant input folded (D3). Every `unsat` is
+// its log checked against the re-blasted script, every `sat` its model on
+// words by `sv_bv_eval` (D6), which computes each operation apart from the
+// circuit; the exhaustive comparison at widths 1 to 4 is the package's
+// `test` in `sv_bv_eval.nika`.
+use logic
+
+fn line(body: String, status: String) -> String {
+	let text = f"(set-logic QF_BV)\n(set-info :status {status})\n(declare-const x (_ BitVec 4))\n(declare-const y (_ BitVec 4))\n{body}(check-sat)\n"
+	return logic::sv_line_stats(text, "new", false)
+}
+
+fn main() throws {
+	println(f"De Morgan for bvand: {line("(assert (distinct (bvand x y) (bvnot (bvor (bvnot x) (bvnot y)))))\n", "unsat")}")
+	println(f"bvxor by and and or: {line("(assert (distinct (bvxor x y) (bvor (bvand x (bvnot y)) (bvand (bvnot x) y))))\n", "unsat")}")
+	println(f"bvnand: {line("(assert (distinct (bvnand x y) (bvnot (bvand x y))))\n", "unsat")}")
+	println(f"bvnor: {line("(assert (distinct (bvnor x y) (bvnot (bvor x y))))\n", "unsat")}")
+	println(f"bvxnor: {line("(assert (distinct (bvxnor x y) (bvnot (bvxor x y))))\n", "unsat")}")
+	println(f"bvxor of three: {line("(assert (distinct (bvxor x y x) y))\n", "unsat")}")
+	println(f"a constant bit folded: {line("(assert (= (bvor x #x8) #x7))\n", "unsat")}")
+	println(f"y from bvxor: {line("(assert (= (bvxor x y) #xf))\n(assert (= x #x5))\n(assert (= (bvand y #xc) #x8))\n", "sat")}")
+	println(f"bvand of three: {line("(assert (= (bvand x y #xe) #x6))\n(assert (= (bvor x y) #x7))\n", "sat")}")
+	println(f"bvnand of three: {line("(assert (= (bvnand x y x) y))\n", "sat")}")
+	println(f"widths 4 and 3: {line("(assert (= (bvand x #b101) x))\n", "sat")}")
+}

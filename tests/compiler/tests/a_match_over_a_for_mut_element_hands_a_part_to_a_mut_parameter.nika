@@ -1,0 +1,81 @@
+// #3583: a `match` over the element of a `for mut`, over a field of it and
+// over a `let mut` view of an element binds its parts in place, as one over a
+// `mut` parameter does (ADR-views-v5 D18, D25): a part handed to a `mut`
+// parameter changes the list's own element. It was refused with NK1102, "a
+// view of an `N`".
+struct N { n: i64, s: String }
+enum P { Hole { e: N, at: i64 }, One(N), Many(Vec[i64]), Text(String) }
+struct W { p: P, k: String }
+fn up(mut n: N) { n.n += 1 }
+fn all(mut ps: Vec[W]) {
+	for mut w in ps {
+		match w.p {
+			P::Hole { e: inner, .. } => up(inner),
+			P::One(inner) => up(inner),
+			P::Many(ns) => ns.push(w.k.bytes.len()),
+			else => {},
+		}
+	}
+}
+fn whole(mut ps: Vec[P]) {
+	for mut p in ps {
+		match p {
+			P::Hole { e: inner, .. } => up(inner),
+			P::One(inner) => {
+				inner.n += 10
+				up(inner)
+			},
+			P::Many(ns) => ns.push(7),
+			P::Text(t) => t.push_str("!"),
+		}
+	}
+}
+fn first(mut ps: Vec[W]) {
+	let mut w = ps[0]
+	match w.p {
+		P::Hole { e: inner, .. } => up(inner),
+		else => {},
+	}
+}
+fn read(mut ps: Vec[W]) -> i64 {
+	let mut sum = 0
+	for mut w in ps {
+		match w.p {
+			P::Hole { e, at } => {
+				sum += e.n + at
+				w.k = e.s.clone()
+			},
+			P::One(e) => sum += e.n,
+			P::Many(ns) => { for n in ns { sum += n } },
+			P::Text(t) => sum += t.bytes.len(),
+		}
+	}
+	return sum
+}
+fn shown(p: ref P) -> String {
+	return match p {
+		P::Hole { e, at } => f"hole {e.n} {e.s} {at}",
+		P::One(e) => f"one {e.n}",
+		P::Many(ns) => f"many {ns.len()}",
+		P::Text(t) => f"text {t}",
+	}
+}
+fn main() throws {
+	let mut ws = [
+		W { p: P::Hole { e: N { n: 1, s: "a" }, at: 2 }, k: "kk" },
+		W { p: P::One(N { n: 5, s: "q" }), k: "" },
+		W { p: P::Many([1]), k: "xyz" },
+	]
+	all(ws)
+	first(ws)
+	println(f"{read(ws)}")
+	for w in ws { println(f"{shown(w.p)} {w.k}") }
+	let mut ps = [
+		P::Hole { e: N { n: 1, s: "a" }, at: 2 },
+		P::One(N { n: 5, s: "q" }),
+		P::Many([]),
+		P::Text("t"),
+	]
+	whole(ps)
+	for p in ps { println(shown(p)) }
+}

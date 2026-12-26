@@ -1,0 +1,33 @@
+[package]
+name = "nikaia-compiler"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+
+# **The compiler's Nikaia as a crate of its own** (ADR-294, #3660): the
+# `.nika` files of `src/` and what `nikaia lower-std` wrote of them
+# (`src/lowered.rs`, `src/lowered/`). It depends on `nikaia-std` as a program
+# does, and nothing in `nikaia-std` depends on it (ADR-002 D4); only
+# `crates/nikaia` does.
+[lib]
+test = false
+
+[features]
+# The `grammar!` expansions in the lowered files check this feature, so it
+# exists here as on `nikaia-std` and the compiler.
+trace = ["winnow-grammar/trace"]
+
+[dependencies]
+# **The parts of the runtime on first use** (`nikaia-std`'s feature): the
+# compiler has no generated `main` to install them. **`base85n`**: the key of
+# a `nikaia.proofs` entry (`hash::sha256_base85n`, ADR-270 D19 as amended),
+# which only the compiler reads.
+nikaia-std = { workspace = true, features = ["parts-on-first-use", "base85n"] }
+# A `grammar` here expands to code that writes `winnow::…` and
+# `winnow_grammar::…` (`src/rust.nika`, ADR-rust-boundary-1 D16).
+winnow-grammar = { workspace = true }
+winnow = { workspace = true }
+
+# Reads `rust.nika`'s grammar from Rust (ADR-rust-boundary-1 D16).
+[[test]]
+name = "rust_signatures"

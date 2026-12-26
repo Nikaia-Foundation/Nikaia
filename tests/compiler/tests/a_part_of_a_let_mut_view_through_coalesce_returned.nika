@@ -1,0 +1,26 @@
+// A `let mut` through `??` is a view of its place (ADR-views-v5 D18, D19,
+// #3929): returning a part of it gives away what the view only borrows, so
+// it is refused by the checker, as it is for `let mut code = t.code`, and
+// not by Rust.
+
+struct Code {
+    pub result: Type?,
+}
+
+struct Type {
+    pub name: String,
+}
+
+struct Outer {
+    pub code: Code?,
+}
+
+fn inner() -> Type? {
+    let mut t = Outer { code: Code { result: Type { name: "c" } } }
+    let mut code = t.code ?? return null
+    return code.result
+}
+
+fn main() throws {
+    println(inner()?.name ?? "none")
+}

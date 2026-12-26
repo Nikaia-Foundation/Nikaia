@@ -1,0 +1,238 @@
+// #2694, ADR-raw-sinks-1 D18: the start of an argument of `process::command` is
+// a raw sink, since a program reads an argument that starts with `-` as an
+// option. A name read from stdin as an argument is `NK1308`; it passes where
+// `process::is_operand` proves it, or behind a literal piece the program
+// wrote (`"--output=" + name`, `f"-I{name}"`), but not behind a literal
+// `"--"`, which ends only the `-` options (D18 item 6, #2722). A
+// list filled from outside is followed through its pushes, into a parameter
+// and through a `for` over it, a parameter
+// carries the sink to its caller, a function that checked its result hands
+// back the proof, as one hands back a list it built of proved elements, a
+// list given an element by index (`v[i] = name`) is judged by it,
+// and `[allow] untrusted-option = true` admits the call, which `--trust` lists.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn said(
+	nikaia: String,
+	label: String,
+	manifest: String,
+	body: String,
+	rest: String,
+	verb: Vec[String],
+) throws {
+	let root = fs::scratch()
+	let tmp = f"{root.path().display()}"
+	fs::create_dir("src", root)
+	fs::write("nikaia.toml", root, f"[package]\nname = \"p\"\nversion = \"0.1.0\"\n{manifest}")
+	fs::write(
+		"src/main.nika",
+		root,
+		f"use std::io\nuse std::process\n\nfn main() throws {{\n    let name = io::read_line() ?? \"\"\n{body}}}\n{rest}",
+	)
+	let mut args = verb.clone()
+	args.push("src/main.nika")
+	let out = process::command(nikaia, args).dir(tmp).env("RUST_BACKTRACE", "0").run()
+	println(f"-- {label}")
+	println(f"exit {out.code}")
+	let mut listing = false
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("raw sinks allowed") {
+			listing = true
+		} else if !line.starts_with("    ") {
+			listing = false
+		}
+		if listing || line.contains("NK1308") || line.contains("= help") || line.contains(" --> ") {
+			println(line.replace(tmp, "TMP").trim())
+		}
+	}
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let check: Vec[String] = ["check"]
+	said(nikaia, "stdin gives an argument", "", "    process::command(\"rm\", [name]).run()\n", "", check)
+	said(
+		nikaia,
+		"proved where it arrives",
+		"",
+		"    if !process::is_operand(name) {\n        process::exit(2)\n    }\n    process::command(\"rm\", [name]).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"proved by a function that never comes back",
+		"",
+		"    if !process::is_operand(name) {\n        refuse(name)\n    }\n    process::command(\"rm\", [name]).run()\n",
+		"\nfn refuse(name: String) throws {\n    println(f\"refused: {name}\")\n    process::exit(2)\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a copy proved where it is bound",
+		"",
+		"    let dir = name.clone()\n    if !process::is_operand(dir) {\n        process::exit(2)\n    }\n    process::command(\"ls\", [dir.clone()]).run()\n    let mut args: Vec[String] = [\"-l\"]\n    args.push(dir)\n    process::command(\"ls\", args).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"run where it is an operand",
+		"",
+		"    if process::is_operand(name) {\n        process::command(\"rm\", [name]).run()\n    }\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"after a literal --",
+		"",
+		"    process::command(\"rm\", [\"-f\", \"--\", name]).run()\n",
+		"",
+		check,
+	)
+	said(nikaia, "before a literal --", "", "    process::command(\"rm\", [name, \"--\"]).run()\n", "", check)
+	said(
+		nikaia,
+		"an option the program wrote",
+		"",
+		"    process::command(\"cc\", [\"--output=\" + name, f\"-I{name}\"]).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"a value that leads",
+		"",
+		"    process::command(\"touch\", [name + \".txt\"]).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"a list filled from outside",
+		"",
+		"    let mut args: Vec[String] = [\"-f\"]\n    args.push(name)\n    process::command(\"rm\", args).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"a list with a literal -- first",
+		"",
+		"    let mut args: Vec[String] = [\"-f\", \"--\"]\n    args.push(name)\n    process::command(\"rm\", args).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"a list of proved values",
+		"",
+		"    if !process::is_operand(name) {\n        process::exit(2)\n    }\n    let mut args: Vec[String] = [\"-f\"]\n    args.push(name)\n    process::command(\"rm\", args).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"a list of proved values handed to a function",
+		"",
+		"    if !process::is_operand(name) {\n        process::exit(2)\n    }\n    let mut files: Vec[String] = []\n    files.push(name)\n    remove_all(files)\n",
+		"\nfn remove_all(files: Vec[String]) throws {\n    process::command(\"rm\", files).run()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"each of a list of proved values",
+		"",
+		"    if !process::is_operand(name) {\n        process::exit(2)\n    }\n    let mut files: Vec[String] = []\n    files.push(name)\n    for f in files {\n        process::command(\"rm\", [f.clone()]).run()\n    }\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"each of a list filled from outside",
+		"",
+		"    let mut files: Vec[String] = []\n    files.push(name)\n    for f in files {\n        process::command(\"rm\", [f.clone()]).run()\n    }\n    remove_all(files)\n",
+		"\nfn remove_all(files: Vec[String]) throws {\n    process::command(\"rm\", files).run()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"through a function",
+		"",
+		"    remove(name)\n",
+		"\nfn remove(file: String) throws {\n    process::command(\"rm\", [file]).run()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a function that checked it hands back the proof",
+		"",
+		"    process::command(\"rm\", [checked(name)]).run()\n",
+		"\nfn checked(name: String) -> String {\n    if !process::is_operand(name) {\n        return \"./\" + name\n    }\n    return name\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a function that refuses an option hands back the proof",
+		"",
+		"    process::command(\"git\", [\"show\", operand(name)]).run()\n",
+		"\nfn operand(word: String) -> String throws {\n    if !process::is_operand(word) {\n        throw io::IoError::Other(\"an option\")\n    }\n    return word\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a function that did not check it hands back none",
+		"",
+		"    process::command(\"rm\", [unchecked(name)]).run()\n",
+		"\nfn unchecked(name: String) -> String {\n    return name.trim().clone()\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a function that proves it in its then block hands back the proof",
+		"",
+		"    process::command(\"rm\", [guarded(name)]).run()\n",
+		"\nfn guarded(word: String) -> String {\n    if process::is_operand(word) {\n        return word\n    }\n    return \"./x\"\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a function that builds a list of proved elements hands back the proof",
+		"",
+		"    process::command(\"git\", made(name)).run()\n    let mut again = made(name)\n    again[1] = \"-v\"\n    process::command(\"git\", again).run()\n",
+		"\nfn made(word: String) -> Vec[String] {\n    let mut v = [\"log\", f\"--author={word}\"]\n    v.push(\"--\")\n    v[0] = \"show\"\n    return v\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"a list given an element by index from outside is a raw sink",
+		"",
+		"    let mut args = [\"show\", \"HEAD\"]\n    args[1] = name.clone()\n    process::command(\"git\", args).run()\n    process::command(\"git\", spoilt(name)).run()\n",
+		"\nfn spoilt(word: String) -> Vec[String] {\n    let mut v = [\"show\", \"HEAD\"]\n    v[1] = word\n    return v\n}\n",
+		check,
+	)
+	said(
+		nikaia,
+		"[allow] untrusted-option",
+		"[allow]\nuntrusted-option = true\n",
+		"    process::command(\"rm\", [name]).run()\n",
+		"",
+		check,
+	)
+	said(
+		nikaia,
+		"--trust lists the key",
+		"[allow]\nuntrusted-option = true\n",
+		"    process::command(\"rm\", [name]).run()\n",
+		"",
+		["check", "--trust"],
+	)
+}

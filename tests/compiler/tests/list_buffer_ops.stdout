@@ -1,0 +1,12 @@
+w10 w0 w1 w11 w2 w3 w4 w5 w12 
+removed w0: w10 w1 w11 w2 w3 w4 w5 w12 
+swap_removed w10: w12 w1 w11 w2 w3 w4 w5 
+popped w5: w12 w1 w11 w2 w3 w4 
+extended w12 w1 w11 w2 w3 w4 w12 w1 w11 w2 w3 w4 
+retained w12 w1 w11 w2 w4 w12 w1 w11 w2 w4 
+truncated w12 w1 
+cleared 0
+drained w12 w1 w11 w2 w4 w12 w1 w11 w2 w4 
+owned walk 8
+a\"b\\c\nd é
+<a\"b\\c\nd é> 15

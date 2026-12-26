@@ -1,0 +1,8 @@
+lower, exit 0
+small: in place
+nested: in place
+handled: in place
+looped: on the pool
+recursive: on the pool
+in_std: on the pool
+run, exit 0: 16 21 16 76

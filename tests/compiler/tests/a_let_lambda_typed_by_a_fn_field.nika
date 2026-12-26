@@ -1,0 +1,20 @@
+// #3248: the ADR-lambdas-v2 D5 example. An untyped lambda bound by `let`
+// and put into a field of a declared `fn` type is typed by that field, so
+// a body whose result is an open number (`5`) takes the field's result type.
+struct H {
+    f: fn(i64) -> i64,
+}
+
+struct K {
+    g: fn(i64) -> i64,
+}
+
+fn main() throws {
+    let g = fn(x) { 5 }
+    let h = H { f: g }
+    println(h.f(1))
+    let g = fn(x) { 5 }
+    let k = K { g }
+    println(k.g(2))
+    println(H { f: fn(x) { 7 } }.f(3))
+}

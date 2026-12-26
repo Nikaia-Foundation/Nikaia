@@ -1,0 +1,37 @@
+// A lambda's parameter takes its type as a function's does (Part I 5.3,
+// #2950): `fn(x: i64) { … }`. Bound by `let` with no use that types it, the
+// written types are its own, and its body's value is its result; where the
+// place it goes to declares a function type, the two agree.
+fn twice(f: fn(i64) -> i64) -> i64 {
+	return f(f(1))
+}
+
+fn pairs(f: fn((i64, i64)) -> i64) -> i64 {
+	return f((3, 4))
+}
+
+fn bump(a: i64) -> i64 {
+	return a + 1
+}
+
+fn main() throws {
+	let h = fn(a: i64) { a + 1 }
+	println(h(2))
+	let join = fn(a: String, b: i64) { f"{a}-{b}" }
+	println(join("x", 5))
+	println(twice(fn(a: i64) { a * 3 }))
+	let g = fn(a: i64) { a + 10 }
+	println(twice(g))
+	let k: fn(i64) -> i64 = fn(mut a: i64) {
+		a += 1
+		a
+	}
+	println(k(1))
+	println(pairs(fn((x, y): (i64, i64)) { x * y }))
+	let p = fn(a: i64) { bump(a) }
+	println(p(4))
+	let xs: Vec[i64] = [1, 2, 3]
+	let doubled: Vec[i64] = xs.iter().map(fn(x: i64) { x * 2 }).collect()
+	let text = doubled.iter().join(", ")
+	println(text)
+}

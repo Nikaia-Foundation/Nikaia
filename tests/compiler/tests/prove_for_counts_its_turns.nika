@@ -1,0 +1,131 @@
+// #1053 step 4 (ADR-prover-loops-v1 D13): a `for` counts its turns, and a counter is
+// bounded by them. `ranged`'s `k += 1` is proved at both settings (`k == t`,
+// `t < n`); `every`, `some`, `same` and `entries` walk a collection whose
+// length the checker records, so their counters are proved too (`t <
+// xs.len()`). `walked_chars` walks a text's characters, each one byte or
+// more, so it turns at most `text.len()` times (#1516). `reset`'s `n`, set
+// back to zero under an `if`, stays at or below the turns past it (#1391).
+// The soundness rows stay checked: a start the walk does not bound, a `u8`
+// that 2 a turn takes past 255, a counter grown in an inner loop, a
+// doubling, and a `u8` counted over a range of unknown length.
+use std::collections
+
+fn every(xs: Vec[i64]) -> i64 sync {
+	let mut at = 0
+	for _x in xs {
+		at += 1
+	}
+	return at
+}
+
+fn some(xs: Vec[i64]) -> i64 sync {
+	let mut n = 0
+	for x in xs {
+		if x > 2 {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn same(xs: Vec[i64]) -> i64 sync {
+	let mut at = 0
+	let mut s = 0
+	for _x in xs {
+		if xs[at] > 0 {
+			s = 1
+		}
+		at += 1
+	}
+	return s
+}
+
+fn ranged(n: i64) -> i64 sync {
+	let mut k = 0
+	for i in 0..<n {
+		if i > 2 {
+			continue
+		}
+		k += 1
+	}
+	return k
+}
+
+fn unbounded_start(xs: Vec[i64], start: i64) -> i64 sync {
+	let mut at = start
+	for _x in xs {
+		at += 1
+	}
+	return at
+}
+
+fn small(xs: Vec[i64]) -> u8 sync {
+	let mut n: u8 = 0
+	for _x in xs {
+		n += 2
+	}
+	return n
+}
+
+fn reset(xs: Vec[i64]) -> i64 sync {
+	let mut n = 0
+	for x in xs {
+		if x > 0 {
+			n = 0
+		}
+		n += 1
+	}
+	return n
+}
+
+fn inner(xs: Vec[i64]) -> i64 sync {
+	let mut n = 0
+	for _x in xs {
+		for _y in xs {
+			n += 1
+		}
+	}
+	return n
+}
+
+fn doubled(xs: Vec[i64]) -> i64 sync {
+	let mut n = 1
+	for _x in xs {
+		n = n * 2
+	}
+	return n
+}
+
+fn small_ranged(n: i64) -> u8 sync {
+	let mut s: u8 = 0
+	for _i in 0..<n {
+		s += 1
+	}
+	return s
+}
+
+fn entries(m: collections::HashMap[String, i64]) -> i64 sync {
+	let mut n = 0
+	for (_k, _v) in m {
+		n += 1
+	}
+	return n
+}
+
+fn walked_chars(text: String) -> i64 sync {
+	let mut n = 0
+	for _c in text.scalars {
+		n += 1
+	}
+	return n
+}
+
+fn main() throws {
+	let xs = [1, 5, -2]
+	println(f"{every(xs)} {some(xs)} {same(xs)} {ranged(5)}")
+	println(f"{unbounded_start(xs, 1)} {small(xs)} {reset(xs)} {inner(xs)} {doubled(xs)} {small_ranged(3)}")
+	let mut m: collections::HashMap[String, i64] = collections::HashMap()
+	m.insert("a", 1)
+	m.insert("b", 2)
+	println(f"{entries(m)} {walked_chars("héllo")}")
+}

@@ -1,0 +1,40 @@
+// `out.extend(b)` of a whole `Bytes` appends its bytes, as a cut of one does:
+// rustc walks no `Bytes` by value, and the program was refused as `NK1343`
+// (#4749).
+struct Held {
+	bytes: Bytes,
+}
+
+fn give() -> Bytes {
+	return "abc".bytes.clone()
+}
+
+fn maybe(at: i64) -> Bytes? {
+	return if at < 2 { "de".bytes.clone() } else { null }
+}
+
+fn kept(keep b: Bytes, mut out: Vec[u8]) {
+	out.extend(b)
+}
+
+fn main() throws {
+	let mut out: Vec[u8] = []
+	out.extend(give())
+	let named = give()
+	out.extend(named)
+	let mut at = 0
+	while true {
+		let piece = maybe(at) ?? break
+		out.extend(piece)
+		at += 1
+	}
+	let held = Held { bytes: give() }
+	out.extend(held.bytes)
+	out.extend("fg".bytes)
+	for each in ["h".bytes.clone(), "i".bytes.clone()] {
+		out.extend(each)
+	}
+	kept("jk".bytes.clone(), out)
+	out.extend(give()[1..])
+	println(f"{Bytes(out).text()}")
+}

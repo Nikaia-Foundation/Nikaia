@@ -1,0 +1,35 @@
+// An inner loop's counter keeps its bound only where its guard bounds the
+// step (#3094): `q += 4` under `q + 2 <= n` may end at `n + 2`, and
+// `use_run`'s precondition stays refused.
+fn use_run(data: Vec[u8], from: i64, to: i64) -> i64 {
+    assert(0 <= from && from <= to && to <= data.len())
+    return to - from
+}
+
+fn odd(b: u8) -> bool {
+    return b % 2 == 1
+}
+
+fn runs(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut total = 0
+    let mut pos = 0
+    while pos < n {
+        let mut q = pos
+        while q + 2 <= n && !odd(data[q]) {
+            q += 4
+        }
+        if q > pos {
+            total += use_run(data, pos, q)
+            pos = q
+            continue
+        }
+        pos += 1
+    }
+    return total
+}
+
+fn main() throws {
+    let d: Vec[u8] = [2, 2, 2, 2, 1, 4, 4, 4, 4, 4]
+    println(f"{runs(d)}")
+}

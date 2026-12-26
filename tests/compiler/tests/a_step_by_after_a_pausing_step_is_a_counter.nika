@@ -1,0 +1,29 @@
+// A `step_by` after a step whose lambda pauses, over a list, is a counter
+// down to the next item it hands out (ADR-chain-loop-v2 D6 rule 4, #2927):
+// in the loop a consumer ends, in a `for` over the chain, and in a chain
+// kept in a name, with the step there or on the kept chain.
+use std::time
+
+fn slow(x: i64) -> i64 {
+    time::sleep(0.millis())
+    return x * 2
+}
+
+fn main() throws {
+    let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]
+    println(f"1 {xs.iter().map(fn(x) { slow(x) }).skip(3).step_by(2).count()}")
+    println(xs.iter().map(fn(x) { slow(x) }).step_by(3).join(","))
+    let c = xs.iter().filter(fn(x) { slow(x) % 3 != 0 }).step_by(2).take(3).collect()
+    println(f"3 {c.len()} {c[0]} {c[2]}")
+    println(f"4 {xs.iter().map(fn(x) { slow(x) }).step_by(4).nth(2) ?? 0}")
+    println(f"5 {xs.iter().map(fn(x) { slow(x) }).step_by(20).count()}")
+    let mut seen = 0
+    for y in xs.iter().map(fn(x) { slow(x) }).step_by(5) {
+        seen += y
+    }
+    println(f"6 {seen}")
+    let k = xs.iter().map(fn(x) { slow(x) }).step_by(2)
+    println(f"7 {k.count()}")
+    let j = xs.iter().map(fn(x) { slow(x) })
+    println(j.step_by(6).join(","))
+}

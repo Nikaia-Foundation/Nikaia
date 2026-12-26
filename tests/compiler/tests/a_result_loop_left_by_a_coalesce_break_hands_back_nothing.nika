@@ -1,0 +1,14 @@
+// A loop left only by `?? break` ends, so a function with a result reaches
+// its end without one (ADR-276 D6, #3695): `NK1104`, as for a `break`
+// statement, where rustc refused it before.
+fn count(xs: Vec[i64]) -> i64 {
+	let mut n = 0
+	while true {
+		let v = xs.first() ?? break
+		n += v
+	}
+}
+
+fn main() throws {
+	println(f"{count([])}")
+}

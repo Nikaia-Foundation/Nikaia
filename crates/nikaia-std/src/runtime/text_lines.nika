@@ -1,0 +1,98 @@
+// crates/nikaia-std/src/runtime/text_lines.nika
+//
+// **The lines of a text** (`t.lines()`, #3949), std's own line search: the
+// emitter writes `t.lines()` as `text_lines(t)`, which `lib.rs` re-exports as
+// `nikaia_std::text::text_lines`, and `std.contracts` keeps `str::lines`'s
+// entry. Its state is the one view of the text not handed out yet, so a loop
+// that stores through a pointer keeps nothing of the search in memory a
+// store may clobber (#3915: the `[u8; 4]` needle of Rust's `CharSearcher`
+// was reloaded, and compared with `bcmp`, on every row).
+//
+// What it hands out is what Rust's `str::lines()` does: a line ends at a `\n`,
+// and a `\r` right before that `\n` is not part of it; a last line without a
+// `\n` is a line, a bare `\r` at its end kept; a final `\n` starts no empty
+// line, and the empty text has no lines. The search is `find`'s, a byte
+// search of the kind `memchr` does.
+
+/// **The lines of a text not handed out yet**, from either end.
+pub struct TextLines {
+	rest: String,
+}
+
+impl Iterator for TextLines ends {
+	/// The first line left; `null` once none is.
+	fn next(mut self) -> String? {
+		let rest = self.rest
+		if rest.is_empty() {
+			return null
+		}
+		match rest.find('\n') {
+			null => {
+				self.rest = ""
+				return rest
+			},
+			m => {
+				self.rest = rest.after(m.end)
+				let line = rest.before(m.start)
+				return line.strip_suffix("\r") ?? line
+			},
+		}
+	}
+
+	/// The last line left; `null` once none is.
+	fn next_back(mut self) -> String? {
+		let rest = self.rest
+		if rest.is_empty() {
+			return null
+		}
+		let ended = rest.ends_with("\n")
+		let body = rest.strip_suffix("\n") ?? rest
+		let mut line = body
+		match body.rfind('\n') {
+			null => {
+				self.rest = ""
+			},
+			m => {
+				self.rest = body.before(m.end)
+				line = body.after(m.end)
+			},
+		}
+		if ended {
+			return line.strip_suffix("\r") ?? line
+		}
+		return line
+	}
+}
+
+/// **The lines of `text`** (`text.lines()`), each a view into it.
+pub fn text_lines(text: String) -> TextLines {
+	return TextLines { rest: text }
+}
+
+/// The lines joined with `|` from the front, or from the back, for a test.
+fn joined(text: String, back: bool) -> String {
+	let mut out = ""
+	let mut lines = text_lines(text)
+	let mut line = if back { lines.next_back() } else { lines.next() }
+	while line != null {
+		out = f"{out}|{(line ?? "").replace("\r", "R")}"
+		line = if back { lines.next_back() } else { lines.next() }
+	}
+	return out
+}
+
+/// A line ends at `\n`, a `\r` before it dropped; the last line needs none,
+/// and a final `\n` adds no empty line.
+test "the lines of a text are Rust's `str::lines()`" {
+	assert(joined("a\r\nb\n\nc\r", false) == "|a|b||cR")
+	assert(joined("x\n\n", false) == "|x|")
+	assert(joined("", false) == "")
+	assert(joined("\n", false) == "|")
+}
+
+/// From the back, the same lines in the other order.
+test "the lines of a text from the back" {
+	assert(joined("a\r\nb\n\nc\r\n", true) == "|c||b|a")
+	assert(joined("a\nb\r", true) == "|bR|a")
+	assert(joined("\n", true) == "|")
+}

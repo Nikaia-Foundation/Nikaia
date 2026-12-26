@@ -1,0 +1,5 @@
+// `rt::io::generation` is `pub = false`: a program cannot call it, so the hint
+// "isn't available without its module" does not offer it for a bare `generation()`.
+fn main() throws {
+    let found = generation()
+}

@@ -1,0 +1,5 @@
+bounds in tests/a_recursion_over_what_parse_read_is_bounded.nika: 0 indexes, 0 proved; 2 operations, 0 proved
+    14  most + 1  checked: a name the loop on line 11 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+    21  most + 1  checked: a name the loop on line 18 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+  derived  count: v.height <= 512, proved at the calls on lines 33, 66
+  derived  levels: v.height <= 512, proved at the calls on lines 12, 19, 65, 73, 78

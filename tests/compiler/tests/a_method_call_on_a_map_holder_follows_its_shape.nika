@@ -1,0 +1,31 @@
+// A `pub` method called on a parameter that holds maps follows the
+// method's shape, so the parameter still goes into the result (#3781).
+
+use std::collections
+
+pub struct Streams {
+	pub paths: collections::HashMap[String, i64],
+}
+
+impl Streams {
+	pub fn any(ref self) -> bool {
+		return self.paths.len() > 0
+	}
+}
+
+pub struct Gen {
+	pub streams: Streams,
+	pub on: bool,
+}
+
+pub fn gen_new(streams: Streams) -> Gen {
+	let on = streams.any()
+	return Gen { streams: streams, on: on }
+}
+
+fn main() throws {
+	let mut paths: collections::HashMap[String, i64] = collections::HashMap()
+	paths.insert("a", 1)
+	let g = gen_new(Streams { paths: paths })
+	println(g.on)
+}

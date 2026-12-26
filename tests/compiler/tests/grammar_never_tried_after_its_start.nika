@@ -1,0 +1,25 @@
+// An alternative that begins with an earlier one's elements is never tried
+// (Part II 10.8, NK1386): the earlier matches first, labels and groups of one
+// element aside, and two alternatives written alike are the same case.
+
+grammar Start {
+	entry rule k -> String =
+		"a" -> { "a" }
+		| "a" "b" -> { "ab" }
+}
+
+grammar Labelled {
+	entry rule k -> String =
+		x:"a" "b" -> { "1" }
+		| ("a") "b" "c" -> { "2" }
+}
+
+grammar Alike {
+	entry rule k -> String =
+		"a" -> { "1" }
+		| "b" -> { "2" }
+		| "a" -> { "3" }
+}
+
+fn main() {
+}

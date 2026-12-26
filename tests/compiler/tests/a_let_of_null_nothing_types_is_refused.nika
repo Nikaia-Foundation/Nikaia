@@ -1,0 +1,5 @@
+// Known defect: a `let` of `null` that nothing types ends in NK1343 (#5237)
+fn main() throws {
+	let a = null
+	println("work")
+}

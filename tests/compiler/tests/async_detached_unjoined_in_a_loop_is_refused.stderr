@@ -1,0 +1,9 @@
+error[NK2109]: The task handle `h` is never joined, cancelled or detached.
+  --> tests/async_detached_unjoined_in_a_loop_is_refused.nika:6:9
+   |
+ 6 |         let h = async(detached) fn { println(f"{i}") }
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An error of a task nobody waits for would be lost, so a bound handle is used up before its scope ends.
+   = help: Write `h.join()` to wait for the task, or `h.detach()` if nobody waits for it.
+

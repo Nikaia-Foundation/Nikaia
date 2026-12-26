@@ -1,0 +1,21 @@
+// A tuple type written over several lines ends in a comma, as `nikaia fmt`
+// writes it and as a parameter list may (#2950): the comma ends the list,
+// it makes no tuple of one.
+fn first(
+	pair: (
+		i64,
+		String,
+	),
+) -> i64 {
+	let (n, _) = pair
+	return n
+}
+
+fn main() throws {
+	let rows: Vec[(
+		i64,
+		bool,
+	)] = [(4, true)]
+	println(first((3, "x")))
+	println(rows.len())
+}

@@ -1,0 +1,96 @@
+// A view handed back is handed back silently (ADR-tether-v1 D23-D24, #442): what the
+// programs compute, the view of a local, of a parameter and of an argument made
+// in the call alike. The refusal and `--tethers` are
+// `crates/nikaia/tests/views_handed_back.rs`.
+
+fn views_handed_back_d() -> String {
+    let s: String = "x"
+    return s
+}
+
+// **D23, step 1**: the caller's keep is declared wherever the call stands -
+// here alone, inside `println`, where it was never declared.
+test "a view of a local lives in the callers keep" {
+    println(views_handed_back_d())
+    let said = views_handed_back_d()
+    assert(said == "x")
+}
+
+// …and in an `f"…"` hole, a condition and an argument.
+test "the callers keep in every position" {
+    let n = views_handed_back_d().bytes.len()
+    let mut line = ""
+    if views_handed_back_d().bytes.len() == 1 {
+        line = f"{views_handed_back_d()} {n}"
+    }
+    assert(line == "x 1")
+}
+
+struct ViewsHandedBackRow {
+    name: String,
+}
+
+fn views_handed_back_e(keep t: String) -> String {
+    return t
+}
+
+fn views_handed_back_c(row: ViewsHandedBackRow) -> String {
+    return row.name
+}
+
+// One source on every way out that has one (ADR-tether-v1 D25): `a` or a literal. The
+// version that handed back `a` or `b` shared one lifetime and is NK2302 now
+// (`result_source.rs::plain_string_longest_is_refused_since_d25`).
+fn views_handed_back_first(keep a: String, b: String) -> String {
+    if a.bytes.len() > b.bytes.len() {
+        return a
+    }
+    return "short"
+}
+
+fn views_handed_back_label(a: String, b: String) -> String {
+    if a == b {
+        return "same"
+    }
+    return "other"
+}
+
+// **D24, step 2**: a view handed back through a parameter lowered as a view
+// borrows from the caller's argument - `'static` was *lifetime may not live
+// long enough* (D25: one source on every way out).
+test "a view of a parameter borrows from the argument" {
+    let t: String = "y"
+    let row = ViewsHandedBackRow { name: "z" }
+    let line = f"{views_handed_back_e(t)} {views_handed_back_c(row)} {views_handed_back_first("long", "x")} {views_handed_back_label("a", "b")}"
+    assert(line == "y z long other")
+}
+
+// **D24, step 3**: an argument made in the call goes into the caller's keep.
+test "an argument made in the call is kept" {
+    let r = views_handed_back_e("y")
+    let q = views_handed_back_c(ViewsHandedBackRow { name: "z" })
+    let l = views_handed_back_e("w")
+    let line = f"{r} {q} {l}"
+    assert(line == "y z w")
+}
+
+// **Step 5**: `NK1104`'s help is the way out, and following it runs.
+test "following nk1104s help runs" {
+    println(views_handed_back_e("y"))
+    let said = views_handed_back_e("y")
+    assert(said == "y")
+}
+
+// **An argument made in the call whose view is handed on** (#493): the view
+// leaves `g` through its result, so the argument goes into the keep `g` is
+// given and the caller declares it beside the call - it was *cannot return
+// value referencing local variable*.
+fn views_handed_back_g() -> String {
+    return views_handed_back_e("y")
+}
+
+test "an argument made in the call handed on lives in the callers keep" {
+    println(views_handed_back_g())
+    let said = views_handed_back_g()
+    assert(said == "y")
+}

@@ -1,0 +1,7 @@
+-- stdout as JSON
+[
+  {"kind": "stdout", "resource": "", "first": "p.nika:14", "second": "p.nika:15", "task": "println", "status": "allowed: whole lines", "module": "p"},
+  {"kind": "stdout", "resource": "", "first": "p.nika:33", "second": "p.nika:34", "task": "print", "status": "refused", "module": "p"}
+]
+-- none as JSON
+[]

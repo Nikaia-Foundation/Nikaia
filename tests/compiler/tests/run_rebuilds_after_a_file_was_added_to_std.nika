@@ -1,0 +1,49 @@
+// #4582: a warm `nikaia run` proves `std` unchanged by a stat of each entry
+// the bundle's last walk listed (`built.sources`), not by listing every
+// directory again. A file added to `std`, or one removed from a crate it
+// names by `path =`, changes no file's time, only its directory's: the next
+// run must still build the bundle again. A first run in a sysroot of its own
+// records the run bundle and its sources; a build script added to `std`
+// (a file Cargo picks up by its name) must make the second run build the
+// bundle again, and fail on the error put there; with it gone and
+// task-block's `lib.rs` removed, the third run must build again and fail too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let repo = root()
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/sr", f"{at}/p"]).run()
+	let copied = process::command("sh", ["-c", f"git -C '{repo}' archive HEAD Cargo.toml Cargo.lock rust-toolchain.toml crates benches packages | tar -x -C '{at}/sr'"]).run()
+	if !copied.ok {
+		println(copied.stderr.trim())
+		process::exit(1)
+	}
+	fs::write("p/t.nika", tmp, "fn main() throws {\n    println(\"ran\")\n}\n")
+	let env: Vec[(String, String)] = [("NIKAIA_SYSROOT", f"{at}/sr/crates"), ("NIKAIA_CACHE_DIR", f"{at}/cache")]
+	let first = process::command(nikaia, ["run", "t.nika"]).dir(f"{at}/p").envs(env.clone()).run()
+	println(f"first: {first.stdout.trim()} (exit {first.code})")
+	let kept = process::command("sh", ["-c", f"find '{at}/cache' -name built.sources | wc -l"]).run()
+	println(f"first kept its sources: {kept.stdout.trim() != "0"}")
+	fs::write("sr/crates/nikaia-std/build.rs", tmp, "compile_error!(\"std build script added\");\nfn main() {}\n")
+	let second = process::command(nikaia, ["run", "t.nika"]).dir(f"{at}/p").envs(env.clone()).run()
+	println(f"second ran the old runtime: {second.stdout.contains("ran")}")
+	println(f"second names the added file: {second.stderr.contains("std build script added")}")
+	process::command("rm", [f"{at}/sr/crates/nikaia-std/build.rs", f"{at}/sr/crates/unsafe/task-block/src/lib.rs"]).run()
+	let third = process::command(nikaia, ["run", "t.nika"]).dir(f"{at}/p").envs(env).run()
+	println(f"third ran the old runtime: {third.stdout.contains("ran")}")
+	println(f"third failed: {!third.ok}")
+}

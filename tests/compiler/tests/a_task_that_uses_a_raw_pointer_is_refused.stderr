@@ -1,0 +1,11 @@
+error[NK2501]: This task uses `p`, which can't be passed to a task.
+  --> tests/a_task_that_uses_a_raw_pointer_is_refused.nika:4:2
+   |
+ 4 | 	async(detached) fn {
+   |  ^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A task runs on its own thread, so everything it uses has to be able to move between threads.
+   = note: `raw::Pointer[i64]` is described as a value that can't move to another thread.
+   = note: This is checked even when the program runs on one thread, so code stays correct when `user-pool` gives it more.
+   = help: Keep it here, and pass the call only what it needs from it.
+1 value that may not cross a thread

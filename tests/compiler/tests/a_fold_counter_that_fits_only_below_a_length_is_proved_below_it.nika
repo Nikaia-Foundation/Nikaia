@@ -1,0 +1,29 @@
+// ADR-367 D4: a fold's counter that grows by up to 999 a step over rows of at
+// least 5 bytes does not fit an i64 for every input length (999 * 2^60 / 5 is
+// past it), but fits for every input shorter than L = (i64::MAX / 999 + 1) * 5
+// bytes. `--bounds` lists `sum` checked, with L named; `count` (D3) is proved.
+grammar Rows {
+    rule ROW -> i64 = digit{4} "\n" -> { 1 }
+    entry rule file -> Acc = fold(ROW, Acc, fn(acc, r) { acc.add(r) })
+}
+
+struct Acc {
+    sum: i64,
+    count: i64,
+}
+
+impl Acc {
+    fn() -> Acc {
+        return Acc { sum: 0, count: 0 }
+    }
+
+    fn add(mut self, _r: i64) {
+        self.sum += 999
+        self.count += 1
+    }
+}
+
+fn main() throws {
+    let a = Rows::file("1234\n5678\n") catch { return }
+    println(f"{a.sum} {a.count}")
+}

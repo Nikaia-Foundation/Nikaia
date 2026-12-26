@@ -1,0 +1,17 @@
+// ADR-views-v5 D14: a function whose result is a view of its parameter fits
+// a function type whose result reads that parameter with `from`.
+
+fn first(s: String) -> String {
+    return s.trim()
+}
+
+fn apply(f: fn(s: String) -> String from s, s: String) -> i64 throws {
+    let t = f(s)
+    print(f"[{t}]\n")
+    return t.bytes.len()
+}
+
+fn main() throws {
+    let s = " ab "
+    print(f"{apply(first, s)}\n")
+}

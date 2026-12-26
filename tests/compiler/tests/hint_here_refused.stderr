@@ -1,0 +1,57 @@
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `T`.
+   --> tests/hint_here_refused.nika:11:2
+    |
+ 11 | 	hint::here(value)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `String`.
+   --> tests/hint_here_refused.nika:16:2
+    |
+ 16 | 	hint::here(name)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `(i64, i64)`.
+   --> tests/hint_here_refused.nika:18:2
+    |
+ 18 | 	hint::here(pair)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `Vec[i64]`.
+   --> tests/hint_here_refused.nika:20:2
+    |
+ 20 | 	hint::here(list)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `Point`.
+   --> tests/hint_here_refused.nika:22:2
+    |
+ 22 | 	hint::here(point)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is an `i64?`.
+   --> tests/hint_here_refused.nika:24:2
+    |
+ 24 | 	hint::here(maybe)
+    |  ^^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+error[NK1420]: `hint::here` takes a number, a `bool` or a vector of one register, and this is a `simd::Fixed[u8, 32]`.
+   --> tests/hint_here_refused.nika:26:2
+    |
+ 26 | 	hint::here(wide)
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: It says that one value is computed by this point, and a register is what the value is in there. One vector register of the target this is built for holds 16 bytes (ADR-hint-here-v1 D3).
+    = help: Hand it one integer, float, `bool` or `simd::Fixed` of at most 16 bytes: for a pair, call `hint::here` once for each of the two.
+7 type errors

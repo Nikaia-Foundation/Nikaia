@@ -1,0 +1,12 @@
+// **A refusal of the lowering that has no statement to stand at is shown as
+// its message** (#1222): the start value of a `fold` is written in no
+// statement, and the place `-1` it was given stopped the compiler with "a
+// source is at most 4 GiB".
+grammar G {
+	rule N -> String = w:until(",") "," -> { w.clone() }
+	entry rule top -> String = r:fold(N, dsl sql { a } eod, fn(a, _b) { a }) -> { r }
+}
+
+fn main() throws {
+	println(f"{G::top("x,")}")
+}

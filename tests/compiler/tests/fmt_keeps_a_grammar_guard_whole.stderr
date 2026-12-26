@@ -1,0 +1,16 @@
+warning[NK1395]: `f(1, 2)` gives the same value every time this is reached.
+   --> tests/fmt_keeps_a_grammar_guard_whole.nika:10:91
+    |
+ 10 | 	entry rule top -> i64 = _a:here _bcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuv:here if(f(1, 2), "a node its tag fits") eof -> {
+    |                                                                                           ^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `f` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime F = f(1, 2)` at item level and use `F` in its place.
+warning[NK1395]: `f(1, 2)` gives the same value every time this is reached.
+   --> tests/fmt_keeps_a_grammar_guard_whole.nika:14:6
+    |
+ 14 | 		if(f(1, 2), "a node its tag fits") eof -> { 2 }
+    |      ^^^^^^^
+    |
+    = note: Its arguments are known while the program is built, and `f` touches nothing, so the build can run it once (Part II 10.2); here it runs again on every turn.
+    = help: Compute it once while the program is built: write `comptime F = f(1, 2)` at item level and use `F` in its place.

@@ -1,0 +1,18 @@
+// #990: a group whose block holds only its value, `async { (async a(), async
+// b()) }`, drew rustc's "unnecessary braces" warning of the generated Rust;
+// no warning of the generated code reaches the user (the empty `.stderr`).
+
+fn two() -> i64 {
+    return 2
+}
+
+fn three() -> i64 {
+    return 3
+}
+
+fn main() throws {
+    let t = async { (async two(), async three()) }
+    println(f"{t.0} {t.1}")
+    let gated = async(limit: 2) { (async two(), async three()) }
+    println(f"{gated.0} {gated.1}")
+}

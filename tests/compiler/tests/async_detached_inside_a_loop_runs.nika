@@ -1,0 +1,24 @@
+// #2828: a free task, `async(detached)`, may stand inside a loop's body
+// (ADR-async-v7 D42): its group is the process, so no group's tasks are
+// counted (`NK2120` refuses the other forms only). Each task runs once.
+
+fn work(n: i64) -> i64 sync {
+    return n * 10
+}
+
+fn main() throws {
+    for i in [1, 2, 3] {
+        let h = async(detached) fn { work(i) }
+        println(h.join())
+    }
+    for i in [4, 5] {
+        async(detached) fn { work(i) }
+    }
+    let mut n = 0
+    while n < 2 {
+        n += 1
+        let mut d = async(detached, deferred) fn { work(n) }
+        d.start()
+        println(f"deferred {d.join()}")
+    }
+}

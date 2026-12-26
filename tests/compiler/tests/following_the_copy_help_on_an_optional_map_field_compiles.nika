@@ -1,0 +1,17 @@
+// Following NK2106's help on an optional field compiles: the copy
+// `allow.packages?.clone()` is handed to `??` (#3608).
+use std::collections
+
+struct Allow { packages: collections::BTreeMap[String, i64]?, }
+struct M { allow: Allow?, }
+
+fn main() throws {
+	let mut packages = collections::BTreeMap()
+	packages.insert("serde", 1)
+	let m = M { allow: Allow { packages: packages } }
+	let allow = m.allow
+	if allow != null {
+		for (k, v) in allow.packages?.clone() ?? collections::BTreeMap() { println(f"{k}={v}") }
+	}
+	println("end")
+}

@@ -1,0 +1,20 @@
+use std::meta
+
+@meta::Attribute(field)
+pub struct Skip {}
+
+struct C {
+	@Skip
+	age: i64,
+	n: i64,
+}
+
+fn show[T: Struct](_c: T) throws {
+	for f in T::fields { println(f"{f.name} {f.attribute(Skip) != null}") }
+}
+
+fn main() throws {
+	let c = C { age: 1, n: 2 }
+	println(f"{c.age}")
+	show(c)
+}

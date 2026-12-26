@@ -1,0 +1,109 @@
+// **A field written by its name alone keeps its parameter, as the written-out
+// field does** (Part I 4.1, ADR-views-v5 D2, #4826): each second call is
+// refused in both spellings.
+
+enum Tree {
+	Leaf,
+	Node { left: Tree, right: Tree },
+}
+
+struct Pair {
+	left: Tree,
+	right: Tree,
+}
+
+fn nodes(tree: ref Tree) -> i64 {
+	return match tree {
+		Tree::Leaf => 0,
+		Tree::Node { left, right } => 1 + nodes(left) + nodes(right),
+	}
+}
+
+fn one() -> Tree {
+	return Tree::Node { left: Tree::Leaf, right: Tree::Leaf }
+}
+
+fn pair() -> Pair {
+	return Pair { left: Tree::Leaf, right: one() }
+}
+
+fn param(right: Tree) -> Tree {
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn param_written(right: Tree) -> Tree {
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn moved(tree: Tree) -> Tree {
+	let right = tree
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn moved_written(tree: Tree) -> Tree {
+	let right = tree
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn chosen(tree: Tree) -> Tree {
+	let right = if nodes(tree) > 0 { tree } else { Tree::Leaf }
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn chosen_written(tree: Tree) -> Tree {
+	let right = if nodes(tree) > 0 { tree } else { Tree::Leaf }
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn part(pair: Pair) -> Tree {
+	let right = pair.right
+	return Tree::Node { left: Tree::Leaf, right }
+}
+
+fn part_written(pair: Pair) -> Tree {
+	let right = pair.right
+	return Tree::Node { left: Tree::Leaf, right: right }
+}
+
+fn changed(pair: Pair, tree: Tree) -> Pair {
+	let right = tree
+	return pair with { right }
+}
+
+fn changed_written(pair: Pair, tree: Tree) -> Pair {
+	let right = tree
+	return pair with { right: right }
+}
+
+fn main() throws {
+	let of_param = one()
+	println(nodes(param(of_param)))
+	println(nodes(param(of_param)))
+	let of_param_written = one()
+	println(nodes(param_written(of_param_written)))
+	println(nodes(param_written(of_param_written)))
+	let of_moved = one()
+	println(nodes(moved(of_moved)))
+	println(nodes(moved(of_moved)))
+	let of_moved_written = one()
+	println(nodes(moved_written(of_moved_written)))
+	println(nodes(moved_written(of_moved_written)))
+	let of_chosen = one()
+	println(nodes(chosen(of_chosen)))
+	println(nodes(chosen(of_chosen)))
+	let of_chosen_written = one()
+	println(nodes(chosen_written(of_chosen_written)))
+	println(nodes(chosen_written(of_chosen_written)))
+	let of_part = pair()
+	println(nodes(part(of_part)))
+	println(nodes(part(of_part)))
+	let of_part_written = pair()
+	println(nodes(part_written(of_part_written)))
+	println(nodes(part_written(of_part_written)))
+	let of_changed = one()
+	println(nodes(changed(pair(), of_changed).right))
+	println(nodes(changed(pair(), of_changed).right))
+	let of_changed_written = one()
+	println(nodes(changed_written(pair(), of_changed_written).right))
+	println(nodes(changed_written(pair(), of_changed_written).right))
+}

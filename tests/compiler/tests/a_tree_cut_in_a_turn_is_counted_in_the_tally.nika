@@ -1,0 +1,43 @@
+// ADR-400 D1, D2 with ADR-327 D18 (#3859): a tree built in a loop's turn is
+// cut from the turn's region and counted in the task's block, not in the
+// thread's tally at every cut; the tally takes the counts in where it is
+// read and where the turn ends. Each box is one request, its bytes are in
+// use while the turn lasts, and the turn's end gives them all back.
+use std::mem
+
+enum Tree {
+	Leaf,
+	Node(Tree, Tree),
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node(build(depth - 1), build(depth - 1))
+}
+
+fn count(tree: Tree) -> i64 sync {
+	match tree {
+		Tree::Leaf => { return 1 }
+		Tree::Node(left, right) => { return 1 + count(left) + count(right) }
+	}
+}
+
+fn main() throws {
+	let base = mem::usage()
+	let mut nodes = 0
+	let mut requests = 0
+	let mut held = 0
+	for _ in 0..<3 {
+		let asked = mem::allocations()
+		let used = mem::usage()
+		let tree = build(4)
+		requests = mem::allocations() - asked
+		held = mem::usage() - used
+		nodes = nodes + count(tree)
+	}
+	let after = mem::usage()
+	println(f"nodes: {nodes}")
+	println(f"requests a turn: {requests}")
+	println(f"bytes in use a turn, 16 a box: {held}")
+	println(f"after the turns, the usage fell back: {after == base}")
+}

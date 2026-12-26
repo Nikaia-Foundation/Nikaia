@@ -1,0 +1,1852 @@
+// crates/nikaia-compiler/src/ledger_items.nika
+//
+// **What the ledger's item loop reads off a declaration**, moved from the
+// compiler's `contracts` module (ADR-294, #125): the types a file declares,
+// the parameters an `impl` head puts in scope, a literal, the entries an
+// `extern` block and a grammar make, the value a build-time computation comes
+// to as the literal both languages spell alike, and the `ensures` an
+// expression function publishes (ADR-prover-stated-facts-v1 D3). The ledger itself, the checker
+// and the build-time directory that computes a default stay Rust.
+
+use std::collections
+use logic
+
+/// The types Part I 2.2 offers, by name. Two questions read it: whether `as`
+/// names a type this language has (ADR-285 D1), and whether an `impl`'s type
+/// argument is a parameter or a type.
+fn is_offered(name: String) -> bool {
+	return name == "i32"
+		|| name == "i64"
+		|| name == "u8"
+		|| name == "u32"
+		|| name == "u64"
+		|| name == "f32"
+		|| name == "f64"
+		|| name == "bool"
+		|| name == "char"
+		|| name == "scalar"
+		|| name == "String"
+		|| name == "str"
+		|| name == "Self"
+}
+
+/// Every type name this file declares.
+pub fn types_this_file_declares(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	return types_declared_in(program.items, words)
+}
+
+/// The same, over a file's items.
+fn types_declared_in(
+	items: ref Vec[Spanned[Item]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items {
+		match item.node {
+			Item::Struct { name, .. } => { declared.insert(words.resolve(name).clone()) },
+			Item::Enum { name, .. } => { declared.insert(words.resolve(name).clone()) },
+			// **An opaque handle is a type this file declares** (ADR-c-boundary-v2 D7):
+			// it has no fields and no constructor, but a declaration is what
+			// `NK1135` asks for and this is one.
+			Item::Extern { opaque, .. } => {
+				for handle in opaque {
+					declared.insert(words.resolve(handle.node.name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return declared
+}
+
+/// The type parameters an `impl` head declares, in the order it writes them.
+///
+/// `impl Stack[T]` is `impl<T> Stack<T>` and `impl Stack[i64]` is
+/// `impl Stack<i64>`, and what tells them apart is whether the slot names a
+/// type: a bare name that is neither one of Part I 2.2's types nor one this
+/// package declares stands for a type rather than being one (ADR-295 D4).
+pub fn impl_parameters(
+	words: ref winnow_grammar::InternerContext,
+	target: ref Type,
+	declared: ref collections::BTreeSet[String],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for slot in target.generics {
+		if slot.generics.len() > 0 || slot.is_tuple || slot.is_view || slot.is_nullable {
+			continue
+		}
+		let name = words.resolve(slot.name)
+		if !is_offered(name) && !declared.contains(name) {
+			out.push(name.clone())
+		}
+	}
+	return out
+}
+
+/// **Every type parameter an `impl` declares** (ADR-rust-traits-v1 D4): the
+/// brackets' first, `[I]` of `impl[I] Parser[I] for Fixed`, then the target's
+/// slots (`impl_parameters`), each name once.
+pub fn impl_declared_parameters(
+	words: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	target: ref Type,
+	declared: ref collections::BTreeSet[String],
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for g in generics {
+		out.push(words.resolve(g.name).clone())
+	}
+	for name in impl_parameters(words, target, declared) {
+		if !out.contains(name) {
+			out.push(name)
+		}
+	}
+	return out
+}
+
+/// **The head's parameters that may carry bounds** (ADR-rust-traits-v1 D4,
+/// ADR-295 D20): the brackets' parameters, then each bounded slot.
+pub fn impl_head_bounds(
+	generics: ref Vec[GenericParam],
+	bounds: ref Vec[GenericParam],
+) -> Vec[GenericParam] {
+	let mut out: Vec[GenericParam] = generics.clone()
+	out.extend(bounds.iter().cloned())
+	return out
+}
+
+/// **The method `@twin_of("add")` names** (ADR-text-representation-v2 D43),
+/// which the ledger carries as `twin_of = "add"`; empty where none stands.
+fn ledger_items_twin_of(view: ref ParsedView, attributes: ref Vec[Attribute]) -> String {
+	for attribute in attributes {
+		if view.text(attribute.name) == "twin_of" && attribute.args.len() == 1 {
+			match attribute.args[0] {
+				Expr::LitStr { text, .. } => return text.clone(),
+				else => {},
+			}
+		}
+	}
+	return ""
+}
+
+/// A literal, as the grammar once required a default to be: its text is the
+/// value, in this language and the one below.
+pub fn a_literal(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitNull(_) => true,
+		Expr::Unary { op, expr, .. } => {
+			let negated = match op {
+				UnaryOp::Neg => true,
+				else => false,
+			}
+			negated && is_a_number(expr)
+		},
+		else => false,
+	}
+}
+
+/// **The type a `pub comptime` is published with**: the one it writes, or,
+/// where it writes none, the one its literal has (an open integer is an
+/// `i64`, Part I 2.4). Anything else unwritten is left out, and a consumer
+/// is told to write the type down (`NK1245`).
+fn published_constant(view: ref ParsedView, ty: ref Type?, value: ref Expr) -> Ty? {
+	if ty != null {
+		return written_ty(view.words, view.aliases, ty ?? return null)
+	}
+	let fits = match value {
+		// The first of `i32` and `i64` that holds it (Part I 2.4).
+		Expr::LitInt { value, negative, .. } => value <= 2147483647
+			|| (negative && value == 2147483648),
+		else => false,
+	}
+	return match value {
+		Expr::LitInt { .. } => Ty::Named {
+			name: if fits { "i32" } else { "i64" },
+			args: [],
+			view: false,
+		},
+		Expr::LitFloat(_, _) => Ty::Named { name: "f64", args: [], view: false },
+		Expr::LitBool(_, _) => Ty::Named { name: "bool", args: [], view: false },
+		Expr::LitChar(_, _) => Ty::Named { name: "char", args: [], view: false },
+		else => null,
+	}
+}
+
+fn is_a_number(expr: ref Expr) -> bool {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitFloat(_, _) => true,
+		else => false,
+	}
+}
+
+/// **An `extern` block's declarations are entries like any other, and read
+/// unlike a trait method** (ADR-c-boundary-v2 D2): `sync`, asserted rather than inferred,
+/// because the body is in another language and C has no suspension point at
+/// all; and no `throws`, which is what a body-less declaration carries anyway.
+/// What C does not say is fail-closed (D4): `touches` stays absent, which is
+/// everything, and `locks` is `may`, since a C body can take any lock.
+fn declared_extern(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	declarations: ref Vec[Spanned[TraitMethod]],
+) -> Vec[DeclaredFn] {
+	let mut out: Vec[DeclaredFn] = []
+	for declaration in declarations {
+		let mut declared = declared_trait_method(words, aliases, "", declaration.node, false)
+		declared.contract.sync_claim = Sync::Asserted
+		declared.contract.fails_with = []
+		declared.contract.touches_a_lock = Lock::Undecided
+		// **Memory a handle owns is a view of the handle** (ADR-c-boundary-v2
+		// D19): `of stmt` is what a written `from stmt` is, the parameter the
+		// result points into, so the views analysis ends it where a call
+		// takes the handle `mut` (`NK2305`).
+		for source in extern_view_of(words, declaration.node) {
+			declared.contract.borrows.push(source)
+		}
+		// **A parameter's `?` is the elements'** (D14): C is lent a run for
+		// the call, never none. A result's is the run's absence, as anywhere
+		// (D15): a null address is `None`.
+		declared.contract.signature = extern_run_parameters(declared.contract.signature)
+		out.push(DeclaredFn {
+			key: words.resolve(declaration.node.name).clone(),
+			contract: declared.contract,
+		})
+	}
+	return out
+}
+
+/// The handle `of` names, as the one parameter an `extern` declaration's
+/// result points into (ADR-c-boundary-v2 D19).
+fn extern_view_of(
+	words: ref winnow_grammar::InternerContext,
+	method: ref TraitMethod,
+) -> Vec[String] {
+	return match method.ret_of {
+		null => [],
+		given => [words.resolve(given).clone()],
+	}
+}
+
+/// Each `ref Array[T]?` parameter read as a run of `T?` (ADR-c-boundary-v2
+/// D14), where every other declaration reads a run that may be absent.
+fn extern_run_parameters(signature: Signature?) -> Signature? {
+	let mut written = signature ?? return null
+	written.params = written.params.iter().map(fn(param) {
+		(param.0.clone(), extern_run_parameter(param.1))
+	}).collect()
+	return written
+}
+
+// One parameter's type, as `extern_run_parameters` reads it.
+fn extern_run_parameter(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Nullable(run) => match run {
+			Ty::Pointed { item, slice, mutable } if slice => Ty::Pointed {
+				item: Ty::Nullable(item.clone()),
+				slice: true,
+				mutable: mutable,
+			},
+			else => ty.clone(),
+		},
+		else => ty.clone(),
+	}
+}
+
+/// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6): it is entered
+/// by an ordinary call, so it has an ordinary contract. The grammar's `pub` is
+/// each entry's; it is driven in pieces where its body is a `par_fold`
+/// (D19, #521); it fails with `ParseError` (D38); and an action may not pause
+/// (D1), so every entry is `sync`, asserted. It takes the text to parse, `?`
+/// because a mapping, an owned string and a view all reach the parser the
+/// same way.
+fn declared_grammar(
+	words: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	definition: ref GrammarDef,
+) -> Vec[DeclaredFn] {
+	let owner = words.resolve(definition.name).clone()
+	let mut out: Vec[DeclaredFn] = []
+	for rule in definition.rules {
+		if !rule.is_entry {
+			continue
+		}
+		let mut pieces = false
+		for alt in rule.alts {
+			if folds_in_parallel(alt.pattern.node) {
+				pieces = true
+			}
+		}
+		let mut contract = FnContract::empty()
+		contract.public = definition.public
+		contract.pieces = pieces
+		contract.fails_with = ["ParseError"]
+		contract.sync_claim = Sync::Asserted
+		let mut result: Ty? = null
+		if rule.ret_type != null {
+			let written = rule.ret_type ?? return out
+			result = written_ty(words, aliases, written)
+		}
+		// **An `@stream` entry hands its items over one at a time**
+		// (ADR-grammar-typed-read-v2 D7): its call is a sequence of the item type, walked
+		// once, each step of which may fail as the parse does. The walk is a
+		// Rust `Iterator`, which fails no other way than by an item that is a
+		// `Result` (`failing_items`); `step_throws` says so in the ledger, so
+		// another package reads it too (`ledger_step_errors`).
+		if rule.stream && result != null {
+			let item = result ?? Ty::Unknown
+			contract.step_throws = ["ParseError"]
+			result = Ty::Seq {
+				item: item,
+				is_sync: true,
+				pauses: false,
+				fails: ["ParseError"],
+				resumes: [],
+				parallel: false,
+				shape: Shape::none() with { failing_items: true },
+			}
+		}
+		// **The values the entry takes**, after its input (ADR-grammar-syntax-v1 D12).
+		let mut params: Vec[(String, Ty)] = [("input", Ty::Unknown)]
+		for arg in rule.args {
+			params.push((words.resolve(arg.name).clone(), written_ty(words, aliases, arg.ty)))
+		}
+		let mut options: Vec[ConfigContract] = []
+		for option in rule.config {
+			options.push(ConfigContract {
+				name: words.resolve(option.name).clone(),
+				ty: written_ty(words, aliases, option.ty),
+				default: option_default_text(words, aliases, option.default),
+			})
+		}
+		contract.signature = Signature {
+			type_params: [],
+			bounds: [],
+			mutable: [],
+			reads: [],
+			params: params,
+			config: options,
+			result: result,
+			pos_from: [],
+			comptime_params: [],
+		}
+		// **Whether it interns** (ADR-grammar-input-v1 D10, #1519): a caller in another
+		// package hands it `words:` by this, as one beside it does by the rule.
+		contract.interns = grammar_entry_interns(words, definition, words.resolve(rule.name))
+		out.push(DeclaredFn { key: f"{owner}::{words.resolve(rule.name)}", contract: contract })
+	}
+	return out
+}
+
+/// **Whether the entry `entry` of `definition` interns** (ADR-grammar-input-v1 D10): the
+/// rules it reaches, walked once each, call `ident` or `intern(p)`.
+fn grammar_entry_interns(
+	words: ref winnow_grammar::InternerContext,
+	definition: ref GrammarDef,
+	entry: String,
+) -> bool {
+	let mut rules: collections::BTreeSet[String] = collections::BTreeSet()
+	for r in definition.rules {
+		rules.insert(words.resolve(r.name).clone())
+	}
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut todo: Vec[String] = [entry.clone()]
+	while todo.len() > 0 {
+		let at = todo.pop() ?? break
+		if !seen.contains(at) {
+			seen.insert(at.clone())
+			for r in definition.rules {
+				if words.resolve(r.name) == at {
+					for alt in r.alts {
+						if grammar_pattern_interns(words, alt.pattern.node, rules, todo)
+							|| grammar_action_interns(words, alt.action) {
+							return true
+						}
+					}
+				}
+			}
+		}
+	}
+	return false
+}
+
+/// **Whether an action interns text it built**, `intern(s)` (ADR-grammar-syntax-v1
+/// D22): into the same table as `intern(p)`, so the entry that reaches it
+/// takes `words:` as one reaching `intern(p)` does.
+fn grammar_action_interns(words: ref winnow_grammar::InternerContext, action: ref Block?) -> bool {
+	for expr in visited_in_maybe_block(action) {
+		match expr {
+			Expr::Call { func, args, .. } => {
+				let named = match func {
+					Expr::Variable(name, _) => words.resolve(name) == "intern",
+					else => false,
+				}
+				if named && args.len() == 1 {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether `pattern` calls `ident` or `intern(p)` itself; the rules of the
+/// grammar it names go on `todo`.
+fn grammar_pattern_interns(
+	words: ref winnow_grammar::InternerContext,
+	pattern: ref Pattern,
+	rules: ref collections::BTreeSet[String],
+	mut todo: Vec[String],
+) -> bool {
+	match pattern {
+		Pattern::Seq(parts) => return parts.iter().any(fn(p) {
+			grammar_pattern_interns(words, p.node, rules, todo)
+		}),
+		Pattern::Choice(parts) => return parts.iter().any(fn(p) {
+			grammar_pattern_interns(words, p.node, rules, todo)
+		}),
+		Pattern::Bind { pat, .. } => return grammar_pattern_interns(words, pat.node, rules, todo),
+		Pattern::Group(pat) => return grammar_pattern_interns(words, pat.node, rules, todo),
+		Pattern::Repeat { pat, .. } => return grammar_pattern_interns(words, pat.node, rules, todo),
+		Pattern::Counted { pat, .. } => return grammar_pattern_interns(
+			words,
+			pat.node,
+			rules,
+			todo,
+		),
+		Pattern::Ref { name, args, .. } => {
+			let called = words.resolve(name).clone()
+			if rules.contains(called) {
+				todo.push(called)
+				return false
+			}
+			if called == "ident" || called == "intern" {
+				return true
+			}
+			return args.iter().any(fn(p) { grammar_pattern_interns(words, p.node, rules, todo) })
+		},
+		Pattern::Call { name, .. } => {
+			todo.push(words.resolve(name).clone())
+			return false
+		},
+		Pattern::Fold(spec) => {
+			todo.push(words.resolve(spec.rule).clone())
+			return false
+		},
+		Pattern::Choose { arms, .. } => return arms.iter().any(fn(arm) {
+			arm.alts.iter().any(fn(alt) {
+				grammar_pattern_interns(words, alt.pattern.node, rules, todo)
+					|| grammar_action_interns(words, alt.action)
+			})
+		}),
+		Pattern::Members { key, value, sep, fields, .. } => {
+			todo.push(words.resolve(value).clone())
+			for field in fields {
+				todo.push(words.resolve(field.value).clone())
+			}
+			return grammar_pattern_interns(words, key.node, rules, todo)
+				|| grammar_pattern_interns(words, sep.node, rules, todo)
+		},
+		else => return false,
+	}
+}
+
+fn folds_in_parallel(pattern: ref Pattern) -> bool {
+	return match pattern {
+		Pattern::Fold(spec) => spec.parallel,
+		Pattern::Bind { pat, .. } => match pat.node {
+			Pattern::Fold(spec) => spec.parallel,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// A build-time value as the literal both languages spell the same way, where
+/// it has one. `float_text` writes a finite float as the language below does.
+pub fn literal_of(value: ref BuildValue, float_text: fn(f64) -> String sync) -> String? {
+	match value {
+		BuildValue::Int(n) => return integer_text(n),
+		BuildValue::Float(f) => {
+			if f.is_finite() {
+				return float_text(f)
+			}
+			return null
+		},
+		BuildValue::Bool(b) => {
+			if b {
+				return "true"
+			}
+			return "false"
+		},
+		BuildValue::Text(text) => return f"\"{as_a_literal(text)}\"",
+		// **A struct of literals is a literal too** (ADR-option-default-v1 D3), spelled the
+		// same in both languages: `Point { x: 1, y: 2 }`.
+		BuildValue::Struct { name, fields } => {
+			let mut written: Vec[String] = []
+			for (field, held) in fields {
+				let text = literal_of(held, float_text) ?? return null
+				written.push(f"{field}: {text}")
+			}
+			return f"{name} {{ {written.join(", ")} }}"
+		},
+		// **A list of numbers or `bool`s** (ADR-option-default-v1 D4), written as the
+		// language writes it. A list of anything else has no form both sides
+		// read alike.
+		BuildValue::List(items) => {
+			for item in items {
+				if !is_a_scalar_value(item) {
+					return null
+				}
+			}
+			let mut written: Vec[String] = []
+			for item in items {
+				let text = literal_of(item, float_text) ?? return null
+				written.push(text)
+			}
+			return f"[{written.join(", ")}]"
+		},
+		BuildValue::Variant { ty, variant, payload } => {
+			if payload.len() == 0 {
+				return f"{ty}::{variant}"
+			}
+			let mut written: Vec[String] = []
+			for held in payload {
+				let text = literal_of(held, float_text) ?? return null
+				written.push(text)
+			}
+			return f"{ty}::{variant}({written.join(", ")})"
+		},
+		// **A `std` type as its constructor over literal parts** (ADR-option-default-v1 D3,
+		// D5): `time::Duration::new(30, 0)`.
+		BuildValue::Constant { constructor, parts } => {
+			let mut written: Vec[String] = []
+			for held in parts {
+				let text = literal_of(held, float_text) ?? return null
+				written.push(text)
+			}
+			return f"{constructor}({written.join(", ")})"
+		},
+		else => return null,
+	}
+}
+
+fn is_a_scalar_value(value: ref BuildValue) -> bool {
+	return match value {
+		BuildValue::Int(_) => true,
+		BuildValue::Float(_) => true,
+		BuildValue::Bool(_) => true,
+		else => false,
+	}
+}
+
+/// An expression function's published condition.
+pub struct PublishedEnsures {
+	/// The function's key in the ledger.
+	pub key: String,
+	pub condition: String,
+}
+
+/// **A `sync` function whose body is one `return e` publishes
+/// `ensures result == e`** (ADR-prover-stated-facts-v1 D3): the expression is the function, as
+/// SPARK reads an expression function. Only a free function returning a whole
+/// number, and only where the prover reads the condition back - over the
+/// parameters and `result` - so a caller in another package can rely on what it
+/// says. The text is the prover's own text of `e`, which is what a reader reads
+/// back, not the source's, which may abbreviate.
+fn expression_ensures(
+	item: ref Item,
+	words: ref winnow_grammar::InternerContext,
+	ledger: ref Ledger,
+	reads_back: fn(ref String, ref collections::BTreeSet[String]) -> bool sync,
+) -> PublishedEnsures? {
+	let (name, receiver, args, config, ret_type, body) = match item {
+		Item::Fn { name, receiver, args, config, ret_type, body, .. } => (
+			name,
+			receiver,
+			args,
+			config,
+			ret_type,
+			body,
+		),
+		else => return null,
+	}
+	let symbol = name ?? return null
+	let ret = ret_type ?? return null
+	if receiver != null || config.len() != 0 || ret.generics.len() != 0 || body.stmts.len() != 1 {
+		return null
+	}
+	let answer = words.resolve(ret.name)
+	if !(answer == "i32" || answer == "i64" || answer == "u8" || answer == "u32" || answer == "u64") {
+		return null
+	}
+	let value = match body.stmts[0].node {
+		Stmt::Return(returned) => returned ?? return null,
+		else => return null,
+	}
+	let key = words.resolve(symbol).clone()
+	let contract = ledger.functions[key] ?? return null
+	if !contract.sync_claim.is_sync() || contract.ensures.len() != 0 {
+		return null
+	}
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for arg in args {
+		names.insert(words.resolve(arg.name).clone())
+	}
+	let mut nodes: Vec[logic::SolverTerm] = []
+	let term = lin_term(
+		value,
+		words,
+		fn(candidate) { names.contains(candidate) },
+		fn(name) { nothing_pinned(name) },
+		nodes,
+	)
+		?? return null
+	let text = logic::term_ledger_text(term, fn(at) { nodes[at].clone() })
+	let condition = f"result == {text}"
+	let mut readable = names
+	readable.insert("result")
+	if !reads_back(condition, readable) {
+		return null
+	}
+	return PublishedEnsures { key: key, condition: condition }
+}
+
+/// **An option's default that is not a literal** (ADR-option-default-v1 D1), found by the
+/// item loop and evaluated once the entries exist. Where the default stands is
+/// a place in the units, not the expression: the unit, the item's position in
+/// it, the method's position in an `impl` (`null` for a free `fn` and a
+/// struct's field), and `at`, the option's place in `config` or the field's.
+pub struct ComputedAt {
+	pub key: String,
+	pub at: i64,
+	pub unit: i64,
+	pub item: i64,
+	pub method: i64?,
+	/// The option's name, which a compiled run needs.
+	pub option: String,
+	/// A struct's field rather than a function's option (ADR-331 D5): `key`
+	/// is the type and `at` the field's place.
+	pub field: bool,
+}
+
+/// **The ledger's item loop**: the entries every declaration of the package
+/// makes, before any body is read. `borrowing[u]` is what holds a view in unit
+/// `u`, by name (#544). It hands back the defaults it could not write as a
+/// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
+fn declare_items(
+	units: ref Vec[ParsedView],
+	borrowing: ref Vec[collections::BTreeSet[String]],
+	mut ledger: Ledger,
+) -> Vec[ComputedAt] {
+	// **The package's types and not the file's.** `impl_parameters` asks
+	// whether a name in `impl Box[Thing]` is a type or a type *parameter*,
+	// and a `Thing` declared in the file next door is a type.
+	let declared: collections::BTreeSet[String] = units.iter().flat_map(fn(u) {
+		types_declared_in(u.items, u.words)
+	}).collect()
+	// **A field of a type the file next door declares** holds a view as that
+	// type does (#2894): `borrowing[u]` names only what unit `u` declares, so
+	// a struct's `tethered` and an enum's are read against every unit's.
+	let mut borrowing_names: collections::BTreeSet[String] = collections::BTreeSet()
+	for held in borrowing {
+		borrowing_names.extend(held.clone())
+	}
+	let mut defaults: Vec[ComputedAt] = []
+	let mut entries: Vec[String] = []
+	// What `S::functions` lists: an `impl` may stand before its struct, or in
+	// another file of the package.
+	let mut listed: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for (u, view) in units.iter().enumerate() {
+		for (i, item) in view.items.iter().enumerate() {
+			match item.node {
+				Item::Fn { .. } => {
+					let entry = declared_function(
+						view.words,
+						view.aliases,
+						item.node,
+						null,
+						collections::BTreeSet(),
+						null,
+					)
+						?? continue
+					computed_defaults(defaults, entry.key, u, i, null, view, item.node)
+					ledger.functions.insert(entry.key, entry.contract)
+				},
+				Item::Impl { trait_name, target, methods, trait_args, generics, types, .. } => {
+					// `impl Stack[T]` puts `T` in scope for every method in it,
+					// so it is a name that stands for a type there too, and so
+					// does `impl[T]` (ADR-rust-traits-v1 D4).
+					let outer: collections::BTreeSet[String] = impl_declared_parameters(
+						view.words,
+						generics,
+						target,
+						declared,
+					).iter().cloned().collect()
+					let itself = written_ty(view.words, view.aliases, target).parameterise(outer)
+					let as_written = written_ty(view.words, view.aliases, target).shown()
+					let target = view.text(target.name)
+					// ADR-295 D15: `impl Speaks for Dog` is the claim that a
+					// `Dog` may stand where a `Speaks` is asked for, and it
+					// is the only place that claim is made.
+					match trait_name {
+						null => {},
+						name => {
+							let trait_text = view.text(name)
+							// **A generic trait's `impl` is keyed with its
+							// arguments as written** (ADR-generic-traits-v1
+							// D8): `Store[T] for Shelf[T]`.
+							if trait_args.len() > 0 {
+								let args: Vec[String] = trait_args.iter().map(fn(a) {
+									written_ty(view.words, view.aliases, a).shown()
+								}).collect()
+								// The impl's own brackets stand in front
+								// (ADR-rust-traits-v1 D4): `[T] Store[T] for Shelf`.
+								let mut head = ""
+								if generics.len() > 0 {
+									let own: Vec[String] = generics.iter().map(fn(g) {
+										view.text(g.name)
+									}).collect()
+									head = f"[{own.join(", ")}] "
+								}
+								ledger.impl_keys.insert(
+									f"{trait_text} for {target}",
+									f"{head}{trait_text}[{args.join(", ")}] for {as_written}",
+								)
+							}
+							// **The associated types it fixes, by name**
+							// (ADR-associated-types-v1 D5).
+							if types.len() > 0 {
+								let fixed: Vec[(String, String)] = types.iter().map(fn(t) {
+									(
+										view.text(t.name),
+										written_ty(view.words, view.aliases, t.ty).shown(),
+									)
+								}).collect()
+								ledger.impl_types.insert(f"{trait_text} for {target}", fixed)
+							}
+							ledger.implementations
+								.entry(trait_text)
+								.or_default()
+								.insert(target.clone())
+						},
+					}
+					for (m, method) in methods.iter().enumerate() {
+						let mut entry = declared_function(
+							view.words,
+							view.aliases,
+							method.node,
+							target,
+							outer,
+							itself,
+						)
+							?? continue
+						entry.contract.twin_of = ledger_items_twin_of(view, method.attributes)
+						computed_defaults(defaults, entry.key, u, i, m, view, method.node)
+						if trait_name == null && ledger_items_is_listed(entry.contract) {
+							listed
+								.entry(target.clone())
+								.or_default()
+								.push(ledger_items_fn_name(view, method.node))
+						}
+						ledger.functions.insert(entry.key, entry.contract)
+					}
+				},
+				// **An `extern` declaration is an entry like any other, and
+				// reads unlike a trait method** (ADR-c-boundary-v2 D2): `declared_extern`.
+				Item::Extern { declarations, .. } => {
+					for entry in declared_extern(view.words, view.aliases, declarations) {
+						ledger.functions.insert(entry.key, entry.contract)
+					}
+				},
+				// Kap 4.7: a trait's methods are recorded under the trait's own
+				// name - `Summarize::summary` - which is what lets a bound be
+				// looked up (ADR-295 D3).
+				Item::Trait { name, methods, is_public, generics, types } => {
+					let own = view.text(name)
+					// **A generic trait's parameters, each with its bounds**
+					// (ADR-generic-traits-v1 D8).
+					if generics.len() > 0 {
+						let params: Vec[(String, Vec[String])] = generics.iter().map(fn(g) {
+							let bounds: Vec[String] = g.bounds.iter().map(fn(b) {
+								view.text(b)
+							}).collect()
+							(view.text(g.name), bounds)
+						}).collect()
+						ledger.trait_params.insert(own.clone(), params)
+					}
+					// **Its associated types, each with its bounds**
+					// (ADR-associated-types-v1 D5).
+					if types.len() > 0 {
+						let declared_types: Vec[(String, Vec[String])] = types.iter().map(fn(t) {
+							let bounds: Vec[String] = t.bounds.iter().map(fn(b) {
+								view.text(b)
+							}).collect()
+							(view.text(t.name), bounds)
+						}).collect()
+						ledger.trait_types.insert(own.clone(), declared_types)
+					}
+					for (m, method) in methods.iter().enumerate() {
+						let entry = declared_trait_method(
+							view.words,
+							view.aliases,
+							own,
+							method.node,
+							is_public,
+						)
+						computed_defaults_of(
+							defaults,
+							entry.key,
+							u,
+							i,
+							m,
+							view,
+							method.node.config,
+						)
+						ledger.functions.insert(entry.key, entry.contract)
+					}
+					let names: collections::BTreeSet[String] = methods.iter().map(fn(m) {
+						view.text(m.node.name)
+					}).collect()
+					ledger.traits.insert(own, names)
+				},
+				// **An `enum` is a type a consumer has to know the cases of**
+				// (Part I 3.4), so a `match` over a dependency's `enum` can be
+				// shown total.
+				Item::Enum { name, variants, is_public, .. } => {
+					ledger.types.insert(
+						view.text(name),
+						declared_enum(
+							view.words,
+							view.aliases,
+							variants,
+							is_public,
+							borrowing_names,
+						),
+					)
+				},
+				Item::Struct { name, generics, fields, is_public, is_extern, rules } => {
+					let key = view.text(name)
+					let mut contract = TypeContract::empty()
+					contract.public = is_public
+					// **A struct's written rules are its contract** (ADR-369 D2,
+					// ADR-269 D18), as written: a `pub` one's is published
+					// (`ledger_text`), a private one's is kept by the package's
+					// other files.
+					contract.rules = rules.iter().map(fn(r) {
+						written_expression(view.words, r.node)
+					}).collect()
+					contract.tethered = tethered_fields(view.words, fields, borrowing_names)
+					contract.mixed = mixed_fields(view.words, fields)
+					contract.fields = declared_fields(
+						view.words,
+						view.aliases,
+						generics,
+						fields,
+						is_extern,
+					)
+					for (at, f) in fields.iter().enumerate() {
+						// A literal is its own text; anything else is
+						// computed with the options' defaults (ADR-331 D5,
+						// ADR-option-default-v1 D1-D3).
+						let d = f.default ?? continue
+						if a_literal(d.value) {
+							contract.fields[at].default = default_text(d.value)
+						} else {
+							defaults.push(ComputedAt {
+								key: key.clone(),
+								at: at,
+								unit: u,
+								item: i,
+								method: null,
+								option: view.text(f.name),
+								field: true,
+							})
+						}
+					}
+					// **Its `@meta::Attribute(…)`, where it is an attribute**
+					// (ADR-331 D8), so a package that uses it reads it as this
+					// one does.
+					let mark = item.attributes.iter().find(fn(a) {
+						view.unaliased(view.text(a.name)) == check_attributes_mark_name()
+					})
+					contract.mark = match mark {
+						null => "",
+						a => check_attributes_mark_text(view, a),
+					}
+					ledger.types.insert(key, contract)
+				},
+				// **Every `entry` rule of a grammar is an entry** (ADR-grammar-syntax-v1 D6).
+				Item::Grammar(def) => {
+					grammar_computed_defaults(defaults, u, i, view, def)
+					for entry in declared_grammar(view.words, view.aliases, def) {
+						entries.push(entry.key.clone())
+						ledger.functions.insert(entry.key, entry.contract)
+					}
+				},
+				// **A `pub comptime` is published with its type** (Part I 9.2,
+				// #4366), so a consumer reads `lib::LIMIT` as it reads a call.
+				Item::Comptime { name, ty, value, public, .. } => {
+					if public {
+						let published = published_constant(view, ty, value) ?? continue
+						ledger.constants.insert(view.text(name), published)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for (owner, names) in listed {
+		let mut contract = ledger.types[owner] ?? continue
+		if contract.variants.is_empty() {
+			contract.functions = names.clone()
+		}
+	}
+	// **A package's own `ParseError` is its own** (the specification does
+	// not reserve the name): its entries then fail with the grammar's error
+	// under the name no declaration can take, so the two stay apart in every
+	// error set, and the emitter writes it by its path (`library_error_path`).
+	if declared.contains(grammar_error_short()) {
+		for key in entries {
+			let mut contract = ledger.functions.remove(key) ?? continue
+			contract.fails_with = [grammar_error_qualified()]
+			if contract.step_throws.len() > 0 {
+				contract.step_throws = [grammar_error_qualified()]
+				ledger_step_errors(contract)
+			}
+			ledger.functions.insert(key.clone(), contract)
+		}
+	}
+	return defaults
+}
+
+/// **Whether `S::functions` lists a method of an `impl` of the struct's own**
+/// (ADR-function-reflection-v1 D2): it is `pub` and takes `self`.
+fn ledger_items_is_listed(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	if !contract.public || !contract.twin_of.is_empty() || signature.params.is_empty() {
+		return false
+	}
+	return signature.params[0].0 == "self"
+}
+
+/// The name a grammar's entry fails with (ADR-grammar-actions-v1 D4).
+pub fn grammar_error_short() -> String {
+	return "ParseError"
+}
+
+/// The same error where the package declares a `ParseError` of its own.
+pub fn grammar_error_qualified() -> String {
+	return "grammar::ParseError"
+}
+
+/// Whether `name` is the error a grammar's entry fails with, by either name.
+pub fn a_grammar_error(name: String) -> bool {
+	return name == grammar_error_short() || name == grammar_error_qualified()
+}
+
+/// **Whether `contract` is a grammar's entry rule**: it fails with the parse
+/// error alone and takes `input` first, whose type is the parser's to say and
+/// so written `?`. A function of the program that hands its own parameter
+/// named `input` to a grammar fails with the same error, but declares that
+/// parameter's type, and is called as any other function (#5072).
+pub fn a_grammar_entry(contract: ref FnContract) -> bool {
+	if contract.fails_with.len() != 1 || !a_grammar_error(contract.fails_with[0]) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	if signature.params.len() == 0 || signature.params[0].0 != "input" {
+		return false
+	}
+	return match signature.params[0].1 {
+		Ty::Unknown => true,
+		else => false,
+	}
+}
+
+/// Whether `contract` is a `@stream` entry's: its call hands back a walk.
+pub fn a_stream_entry(contract: ref FnContract) -> bool {
+	if !a_grammar_entry(contract) {
+		return false
+	}
+	let signature = contract.signature ?? return false
+	return a_sequence_type(signature.result ?? return false)
+}
+
+/// **The keys of the functions `units` declare**, which only the item loop
+/// writes: what `ledger_infer_package` holds of them, without the passes
+/// after it (#3112, the tethers report asks it of each file).
+pub fn ledger_declared_functions(
+	units: ref Vec[ParsedView],
+	mut ledger: Ledger,
+) -> collections::BTreeSet[String] {
+	let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(u) {
+		collections::BTreeSet()
+	}).collect()
+	declare_items(units, borrowing, ledger)
+	return ledger.functions.keys().cloned().collect()
+}
+
+/// The options of `function` whose default is an expression to evaluate.
+fn computed_defaults(
+	mut into: Vec[ComputedAt],
+	key: String,
+	unit: i64,
+	item: i64,
+	method: i64?,
+	view: ref ParsedView,
+	function: ref Item,
+) {
+	match function {
+		Item::Fn { config, .. } => computed_defaults_of(
+			into,
+			key,
+			unit,
+			item,
+			method,
+			view,
+			config,
+		),
+		else => {},
+	}
+}
+
+/// Those of `config`, a function's or a trait method's.
+fn computed_defaults_of(
+	mut into: Vec[ComputedAt],
+	key: String,
+	unit: i64,
+	item: i64,
+	method: i64?,
+	view: ref ParsedView,
+	config: ref Vec[ConfigParam],
+) {
+	for (at, option) in config.iter().enumerate() {
+		if a_literal(option.default) || source_is_here(view.words, view.aliases, option.default) {
+			continue
+		}
+		into.push(ComputedAt {
+			key: key.clone(),
+			at: at,
+			unit: unit,
+			item: item,
+			method: method,
+			option: view.text(option.name),
+			field: false,
+		})
+	}
+}
+
+/// The options of each `entry` rule of `definition` whose default is an
+/// expression to evaluate, as a function's are (ADR-grammar-syntax-v1 D12,
+/// ADR-option-default-v1 D1, #3482): `method` is the rule's place in the grammar.
+fn grammar_computed_defaults(
+	mut into: Vec[ComputedAt],
+	unit: i64,
+	item: i64,
+	view: ref ParsedView,
+	definition: ref GrammarDef,
+) {
+	let owner = view.text(definition.name)
+	for (r, rule) in definition.rules.iter().enumerate() {
+		if !rule.is_entry {
+			continue
+		}
+		for (at, option) in rule.config.iter().enumerate() {
+			if !a_literal(option.default)
+				&& !source_is_here(view.words, view.aliases, option.default) {
+				into.push(ComputedAt {
+					key: f"{owner}::{view.text(rule.name)}",
+					at: at,
+					unit: unit,
+					item: item,
+					method: r,
+					option: view.text(option.name),
+					field: false,
+				})
+			}
+		}
+	}
+}
+
+/// **A field's attributes, as the values they come to** (ADR-331 D6, D8):
+/// each a struct literal of literals, every field of the attribute's struct
+/// given - from the argument, or from its default. An attribute whose
+/// arguments are not literals or variants is the checker's to refuse, and is
+/// left out here. `computed(unit, ty, argument)` computes a non-literal
+/// argument in the compiler's build-time directory.
+pub fn attribute_values(
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	library: ref Ledger,
+	computed: fn(i64, ref Ty, ref Expr) -> String? sync,
+) {
+	// Where each value goes, as `apply_attribute` takes it: the type itself
+	// (0), a field (1) or a variant (2), and its place.
+	let mut found: Vec[(String, i64, i64, String)] = []
+	// A function's, by its name: `parameter: value`.
+	let mut of_parameters: Vec[(String, String)] = []
+	// The function's own.
+	let mut of_functions: Vec[(String, String)] = []
+	for (u, view) in units.iter().enumerate() {
+		for item in view.items {
+			match item.node {
+				Item::Fn { .. } => {
+					for text in parameter_attribute_texts(
+						ledger,
+						library,
+						view,
+						u,
+						item.node,
+						computed,
+					) {
+						of_parameters.push((ledger_items_fn_name(view, item.node), text))
+					}
+					for text in attribute_texts(
+						ledger,
+						library,
+						view,
+						u,
+						item.attributes,
+						computed,
+					) {
+						of_functions.push((ledger_items_fn_name(view, item.node), text))
+					}
+				},
+				Item::Impl { target, methods, .. } => {
+					for method in methods {
+						let key = f"{view.text(target.name)}::{ledger_items_fn_name(view, method.node)}"
+						for text in parameter_attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							method.node,
+							computed,
+						) {
+							of_parameters.push((key.clone(), text))
+						}
+						for text in attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							method.attributes,
+							computed,
+						) {
+							of_functions.push((key.clone(), text))
+						}
+					}
+				},
+				else => {},
+			}
+			let owner = match item.node {
+				Item::Struct { name, .. } => view.text(name),
+				Item::Enum { name, .. } => view.text(name),
+				else => continue,
+			}
+			for text in attribute_texts(ledger, library, view, u, item.attributes, computed) {
+				found.push((owner.clone(), 0, 0, text))
+			}
+			match item.node {
+				Item::Struct { fields, .. } => {
+					for (at, field) in fields.iter().enumerate() {
+						for text in attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							field.attributes,
+							computed,
+						) {
+							found.push((owner.clone(), 1, at, text))
+						}
+					}
+				},
+				Item::Enum { variants, .. } => {
+					for (at, variant) in variants.iter().enumerate() {
+						for text in attribute_texts(
+							ledger,
+							library,
+							view,
+							u,
+							variant.attributes,
+							computed,
+						) {
+							found.push((owner.clone(), 2, at, text))
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for (owner, kind, place, text) in found {
+		apply_attribute(ledger, owner, kind, place, text)
+	}
+	for (key, text) in of_parameters {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.parameter_attributes.push(text)
+	}
+	for (key, text) in of_functions {
+		let mut contract = ledger.functions[key] ?? continue
+		contract.attributes.push(text)
+	}
+}
+
+/// The name a function is declared with, `""` for any other item.
+fn ledger_items_fn_name(view: ref ParsedView, item: ref Item) -> String {
+	match item {
+		Item::Fn { name, .. } => {
+			let written = name ?? return ""
+			return view.text(written)
+		},
+		else => return "",
+	}
+}
+
+/// **What a function's parameters' attributes come to**
+/// (ADR-function-reflection-v1 D1), each with its parameter in front.
+fn parameter_attribute_texts(
+	ledger: ref Ledger,
+	library: ref Ledger,
+	view: ref ParsedView,
+	unit: i64,
+	item: ref Item,
+	computed: fn(i64, ref Ty, ref Expr) -> String? sync,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	match item {
+		Item::Fn { args, .. } => {
+			for arg in args {
+				if arg.attributes.is_empty() {
+					continue
+				}
+				for text in attribute_texts(ledger, library, view, unit, arg.attributes, computed) {
+					out.push(f"{view.text(arg.name)}: {text}")
+				}
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// The values of one item's attributes, the mark left out.
+fn attribute_texts(
+	ledger: ref Ledger,
+	library: ref Ledger,
+	view: ref ParsedView,
+	unit: i64,
+	attributes: ref Vec[Attribute],
+	computed: fn(i64, ref Ty, ref Expr) -> String? sync,
+) -> Vec[String] {
+	return attributes.iter().filter_map(fn(attribute) {
+		let named = view.unaliased(view.text(attribute.name))
+		if named == check_attributes_mark_name() {
+			return null
+		}
+		return attribute_value(
+			ledger,
+			library,
+			view.words,
+			named,
+			attribute,
+			fn(ty, argument) { computed(unit, ty, argument) },
+		)
+	}).collect()
+}
+
+/// **The stored code of every unit, merged by function** (ADR-230 D1): what
+/// `infer_package_noted` hands to `throws` and `locks`.
+pub fn ledger_items_stored(mut codes: Vec[collections::BTreeMap[String, CheckStoredCode]]) -> collections::BTreeMap[String, CheckStoredCode] {
+	let mut all: collections::BTreeMap[String, CheckStoredCode] = collections::BTreeMap()
+	for unit in codes.drain() {
+		for (key, code) in unit.drain() {
+			let mut entry = all.entry(key.clone()).or_insert_with(CheckStoredCode::empty)
+			entry.resolved.extend(code.resolved)
+			entry.unresolved |= code.unresolved
+			entry.free.extend(code.free)
+			entry.thrown.extend(code.thrown)
+		}
+	}
+	return all
+}
+
+/// **What the check derived for a package's own types**, by the name the
+/// package declares each with: those that compare with `==`, those whose
+/// equality is an equivalence, those that hash and those that copy.
+pub struct LedgerDerives {
+	pub compares: collections::BTreeSet[String],
+	pub equates: collections::BTreeSet[String],
+	pub hashes: collections::BTreeSet[String],
+	pub copies: collections::BTreeSet[String],
+	/// **The parameters of code each unit's check found run from tasks at
+	/// once**, `function::parameter`, and the code each hands on, `(from,
+	/// to)` (ADR-views-v5 D17): what `at_once` follows across the package.
+	pub code_at_once: collections::BTreeSet[String],
+	pub code_hands: collections::BTreeSet[(String, String)],
+}
+
+/// **The derive answers, written into the package's ledger** (ADR-010 D11,
+/// #2031): a consumer compares, hashes and copies a package's type as the
+/// package does, and what it asks is the ledger's `compares`, `equates`,
+/// `hashes` and `copies` (`CheckComparable::named`), which only a Rust
+/// description used to set.
+fn ledger_derives(mut ledger: Ledger, derives: ref LedgerDerives) {
+	let names: Vec[String] = ledger.types.keys().map(fn(x) { x.clone() }).collect()
+	for name in names {
+		let mut contract = ledger.types.get(name) ?? continue
+		if derives.compares.contains(name) {
+			contract.compares = true
+		}
+		if derives.equates.contains(name) {
+			contract.equates = true
+		}
+		if derives.hashes.contains(name) {
+			contract.hashes = true
+		}
+		if derives.copies.contains(name) {
+			contract.copies = true
+		}
+	}
+}
+
+/// **Which parameters of code each function runs from tasks at once**
+/// (ADR-views-v5 D17), into its entry's `at_once`: what each unit's check
+/// found, and a parameter handed on to such a parameter of a function in
+/// another file, followed until nothing more is added. A caller in another
+/// file or package reads it: it lends every other parameter of code `&mut`,
+/// and refuses a lambda that changes what it captures here (`NK2104`).
+fn ledger_code_at_once(mut ledger: Ledger, derives: ref LedgerDerives) {
+	let mut at_once: collections::BTreeSet[String] = derives.code_at_once.clone()
+	let mut grew = true
+	while grew {
+		grew = false
+		for (from, to) in derives.code_hands {
+			if at_once.contains(to) && !at_once.contains(from) {
+				at_once.insert(from.clone())
+				grew = true
+			}
+		}
+	}
+	for one in at_once {
+		let at = one.rfind("::") ?? continue
+		let key = one.before(at.start)
+		let param = one.after(at.end)
+		let mut contract = ledger.functions.get(key) ?? continue
+		if !contract.at_once.contains(param) {
+			contract.at_once.push(param.clone())
+		}
+	}
+}
+
+/// What inferring a package's ledger asks of the compiler (M5, #125): the
+/// checker and the columns still inferred in Rust, each over the units the
+/// host holds, named by their place. The host keeps what they answer beside
+/// the ledger (the checked units, the method calls they resolved, the stored
+/// code, what `sync` noted and the last `keeps` column), for the caller to
+/// take after the run.
+pub trait LedgerInferHost {
+	/// Every unit checked against the package's declarations in `ledger`,
+	/// with the other units beside it.
+	fn check_units(ref self, ledger: ref Ledger) sync
+	/// The functions whose result comes from outside, by the ledger's key,
+	/// as the units' check found them (#1573).
+	fn outside_results(ref self) -> collections::BTreeSet[String] sync
+	/// The declared types whose comparison, equivalence, hash and copy the
+	/// units' check derived (ADR-204 D1, ADR-010 D11), for the ledger.
+	fn derives(ref self) -> LedgerDerives sync
+	fn infer_sync(ref self, mut ledger: Ledger) sync
+	/// Whether the prover reads `condition` back over `readable`.
+	fn reads_back(
+		ref self,
+		condition: String,
+		readable: ref collections::BTreeSet[String],
+	) -> bool sync
+	fn infer_throws(ref self, mut ledger: Ledger) sync
+	fn infer_touch(ref self, mut ledger: Ledger) sync
+	/// What every unit reads alike in the rounds of `write_result_sources`.
+	fn result_package(ref self, own: ref Ledger) -> ResultPackage sync
+	fn result_sources(
+		ref self,
+		unit: i64,
+		own: ref Ledger,
+		package: ref ResultPackage,
+	) -> Vec[ResultSource] sync
+	fn places_stored(
+		ref self,
+		unit: i64,
+		own: ref Ledger,
+		package: ref ResultPackage,
+	) -> Vec[PlacesStored] sync
+	fn infer_keeps(ref self, mut ledger: Ledger) sync
+	fn infer_sharing(ref self, mut ledger: Ledger, unit: i64) sync
+	fn infer_maps(ref self, mut ledger: Ledger) sync
+	fn infer_locks(ref self, mut ledger: Ledger) sync
+	fn infer_tether(ref self, mut ledger: Ledger) sync
+	/// Whether each function can panic (ADR-async-v7 D35); `typed` is
+	/// `ledger` with the error sets `throws` gives, which a unit proved with
+	/// its tests is checked against.
+	fn infer_panics(ref self, mut ledger: Ledger, typed: ref Ledger) sync
+	/// **The units `ats` proved against `ledger`** (ADR-269 D5, D18, #3272):
+	/// for each, in `ats`' order, what it publishes and which of the other
+	/// units' contracts its calls read.
+	fn preconditions(ref self, ats: ref Vec[i64], ledger: ref Ledger) -> Vec[UnitPreconditions] sync
+	/// A default a run's sub-program already computed (#468).
+	fn known_default(ref self, unit: i64, key: String, at: i64, field: bool) -> String? sync
+	/// `expr` of unit `unit`, computed as a `ty` and written as a literal:
+	/// folded where it is literals alone, else run in the build-time directory
+	/// (ADR-option-default-v1 D1); `name` is what a compiled run calls it, and
+	/// `known` holds the defaults computed before it, which that run reads.
+	fn computed_literal(
+		ref self,
+		unit: i64,
+		name: String,
+		expr: ref Expr,
+		ty: ref Ty,
+		known: ref Ledger,
+	) -> String? sync
+}
+
+/// **Whether `typed` names an error set `ledger` leaves open**: the error
+/// sets `throws` gave a copy of `ledger`, which a check reads.
+fn ledger_error_sets_named(typed: ref Ledger, ledger: ref Ledger) -> bool {
+	for (name, contract) in typed.functions {
+		let before = ledger.functions[name] ?? return true
+		if contract.fails_with != before.fails_with {
+			return true
+		}
+	}
+	return typed.code_throws != ledger.code_throws
+}
+
+/// **Whether a unit of the package catches an error** (#3817): a `catch`
+/// in a function, a method, a test, a bench or a build-time value.
+fn ledger_units_catch(units: ref Vec[ParsedView]) -> bool {
+	for view in units {
+		for item in view.items {
+			if item_catches(item.node, view.words) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+fn item_catches(item: ref Item, words: ref winnow_grammar::InternerContext) -> bool {
+	match item {
+		Item::Fn { body, .. } => return seek_block(body, Seek::Caught, words),
+		Item::Impl { methods, .. } => {
+			for method in methods {
+				if item_catches(method.node, words) {
+					return true
+				}
+			}
+			return false
+		},
+		Item::Test { body, .. } => return seek_block(body, Seek::Caught, words),
+		Item::Bench { body, .. } => return seek_block(body, Seek::Caught, words),
+		Item::Comptime { value, .. } => return seek_expr(value, Seek::Caught, words),
+		else => return false,
+	}
+}
+
+/// `FnContract.lands` of every function, worked out on a copy: `lands` needs
+/// `keeps`, and `keeps` itself is written only after `throws`.
+fn ledger_lands_first[H: LedgerInferHost](mut ledger: Ledger, units: i64, host: ref H) {
+	let mut kept = ledger.clone()
+	ledger_result_sources(kept, units, host)
+	host.infer_keeps(kept)
+	for (key, contract) in kept.functions {
+		if !contract.lands.is_empty() {
+			let mut own = ledger.functions[key] ?? continue
+			own.lands = contract.lands.clone()
+		}
+	}
+}
+
+/// **A package's ledger, inferred** into `ledger`, which holds the header:
+/// the entries every declaration makes, then each derived column in the
+/// order its inputs are written. `borrowing[u]` is what holds a view in unit
+/// `u`, by name (#544).
+pub fn ledger_infer_package[H: LedgerInferHost](
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	borrowing: ref Vec[collections::BTreeSet[String]],
+	library: ref Ledger,
+	host: ref H,
+) {
+	// **The item loop**: the entries every declaration makes, and the
+	// defaults it could not write as a literal (ADR-option-default-v1 D1), evaluated once
+	// the entries exist.
+	let defaults = declare_items(units, borrowing, ledger)
+	// **Every unit is checked against the whole package's declarations**,
+	// which is the other half of D2: a call to the file next door resolves
+	// there too, so the method calls the walks below read are the package's.
+	host.check_units(ledger)
+	ledger_untrusted_results(ledger, host.outside_results())
+	let derives = host.derives()
+	ledger_derives(ledger, derives)
+	ledger_code_at_once(ledger, derives)
+	host.infer_sync(ledger)
+	// **An expression function's `ensures`** (ADR-prover-stated-facts-v1 D3): after `sync`,
+	// which it is only given for.
+	ledger_expression_ensures(ledger, units, host)
+	// **Every function's precondition, before any unit is proved** (ADR-269
+	// D5, D18, #3272): a call into another file is held to it as a call
+	// in the same file is.
+	ledger_requires(ledger, units.len(), host)
+	// **Whether each function can panic** (ADR-async-v7 D35): after the
+	// `ensures` the bounds walk it asks reads, and before `throws`, which
+	// holds `task::Crashed` only where a task can panic. **Its proof is the
+	// lowering's** (ADR-prover-loops-v1 D16, #3091), so it reads the facts
+	// the lowering's check finds: where a unit reads a caught error of a
+	// bare `throws` in the package (`error.offset`), they need that error's
+	// type, which only `throws` gives. So `throws` runs first on a copy, and
+	// every unit is checked again against it where it named an error set.
+	// **The defaults the item loop could not write, computed first**
+	// (#3092): the proof walks each signature's options with its default,
+	// and the lowering asks it with the computed one, so a default left
+	// empty here makes the lowering walk the unit again.
+	let known = ledger_evaluate_defaults(ledger, units, defaults, host)
+	// **What each body pushes at a list's end, before the proof too**
+	// (ADR-views-v5 D37): the walk reads `lands`, and the lowering asks with
+	// it filled, so a proof made without it is walked again there.
+	ledger_lands_first(ledger, units.len(), host)
+	// **Only where a unit catches** (#3817): a unit with no `catch` reads no
+	// caught error, and checking every unit again costs what the first
+	// check did.
+	let mut typed = ledger.clone()
+	host.infer_throws(typed)
+	if ledger_units_catch(units) && ledger_error_sets_named(typed, ledger) {
+		host.check_units(typed)
+	}
+	host.infer_panics(ledger, typed)
+	// `keeps` works `lands` out again, on the settled columns.
+	for (_, mut contract) in ledger.functions {
+		contract.lands = []
+	}
+	// Kap 7.1: `throws` in the source says *that* it fails; this says with
+	// what (ADR-023 D1). After `sync`, because both read bodies and only
+	// this one needs nothing from the other, and both read the same method
+	// answers (ADR-288).
+	host.infer_throws(ledger)
+	// **The fourth derived column** (ADR-288 D2). After `throws` for
+	// tidiness: it reads the same bodies and needs nothing either produced.
+	host.infer_touch(ledger)
+	// **The fifth derived column** (ADR-views-v5 D2): its fixpoint reads a
+	// callee's `signature`, which the item loop wrote, and a callee's own
+	// `keeps`. **What each result points into is written first** (#697).
+	ledger_result_sources(ledger, units.len(), host)
+	host.infer_keeps(ledger)
+	// **And again, until `keeps` settles** (#720): a parameter `keeps` says
+	// is kept is moved in, not viewed, so the result no longer points into
+	// it, and a caller that hands its own parameter there keeps that too.
+	for _round in 0..<8 {
+		let before: Vec[Vec[String]] = ledger.functions.values().map(fn(c) {
+			c.keeps.clone()
+		}).collect()
+		ledger_result_sources(ledger, units.len(), host)
+		host.infer_keeps(ledger)
+		let after: Vec[Vec[String]] = ledger.functions.values().map(fn(c) {
+			c.keeps.clone()
+		}).collect()
+		if after == before {
+			break
+		}
+	}
+	// ADR-037 D7: which count each `Shared` class gets, after `keeps` (#532),
+	// a unit at a time against the package's ledger.
+	for unit in 0..<units.len() {
+		host.infer_sharing(ledger, unit)
+	}
+	// **The `maps` key** (ADR-010 D9, #581 step 6).
+	host.infer_maps(ledger)
+	// Beside `keeps`: it reads the checker's method answers and the entries
+	// the item loop wrote.
+	host.infer_locks(ledger)
+	// **Last of the columns, and it reads none of the above** (ADR-tether-v1 D5).
+	host.infer_tether(ledger)
+	// **What a result points into, written** (ADR-tether-v1 D25, #580), again, so
+	// a callee of another unit is read as written once its unit has been.
+	ledger_result_sources(ledger, units.len(), host)
+	attribute_values(
+		ledger,
+		units,
+		library,
+		fn(unit, ty, argument) {
+			host.computed_literal(unit, "an attribute's argument", argument, ty, known)
+		},
+	)
+}
+
+/// The rounds of `write_result_sources`, with the analyses of one unit the
+/// host's.
+fn ledger_result_sources[H: LedgerInferHost](mut ledger: Ledger, units: i64, host: ref H) {
+	write_result_sources(
+		ledger,
+		units,
+		fn(own) { host.result_package(own) },
+		fn(unit, own, package) { host.result_sources(unit, own, package) },
+		fn(unit, own, package) { host.places_stored(unit, own, package) },
+	)
+}
+
+/// What proving one unit found for the package's ledger (#3272).
+pub struct UnitPreconditions {
+	/// By the ledger's key: what the unit's functions publish.
+	pub published: collections::BTreeMap[String, Published],
+	/// The ledger's keys whose contract a call of the unit read.
+	pub asked: collections::BTreeSet[String],
+}
+
+/// **Each function's `requires`, the package's whole** (ADR-269 D5, D18,
+/// #3272), written into its entry with the `assert` each came from: every
+/// unit proved against the ledger, then again each unit that read a
+/// contract the last round changed, until none changes. A unit's own
+/// functions are read off its walk; the ledger carries them to the others.
+/// One unit has no other to carry them to.
+fn ledger_requires[H: LedgerInferHost](mut ledger: Ledger, count: i64, host: ref H) {
+	if count < 2 {
+		return
+	}
+	let mut mine: Vec[collections::BTreeSet[String]] = []
+	let mut asked: Vec[collections::BTreeSet[String]] = []
+	for _ in 0..<count {
+		mine.push(collections::BTreeSet())
+		asked.push(collections::BTreeSet())
+	}
+	let mut ats: Vec[i64] = (0..<count).collect()
+	// A precondition carried back across files grows a chain at most as
+	// long as the units are many.
+	let mut rounds = 0
+	while !ats.is_empty() && rounds <= count {
+		rounds += 1
+		let found = host.preconditions(ats, ledger)
+		let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
+		for (at, unit) in ats.iter().zip(found.iter()) {
+			// A function that published nothing this round requires nothing.
+			for key in mine[at] {
+				if !unit.published.contains_key(key) && ledger_requires_set(ledger, key, [], []) {
+					changed.insert(key.clone())
+				}
+			}
+			let keys: collections::BTreeSet[String] = unit.published.keys().cloned().collect()
+			mine[at] = keys
+			asked[at] = unit.asked.clone()
+			for (key, published) in unit.published {
+				let count = published.requires.len()
+				let from: Vec[String] = published.from.iter().take(count).cloned().collect()
+				if ledger_requires_set(ledger, key, published.requires.clone(), from) {
+					changed.insert(key.clone())
+				}
+			}
+		}
+		ats = []
+		for at in 0..<count {
+			if asked[at].iter().any(fn(key) { changed.contains(key) }) {
+				ats.push(at)
+			}
+		}
+	}
+}
+
+/// `key`'s `requires` set to `requires`, each beside its `assert` in
+/// `from` ahead of the `ensures`' own; whether that changed the entry.
+fn ledger_requires_set(
+	mut ledger: Ledger,
+	key: String,
+	requires: Vec[String],
+	from: Vec[String],
+) -> bool {
+	let mut contract = ledger.functions.get(key) ?? return false
+	if contract.requires == requires {
+		return false
+	}
+	let mut kept: Vec[String] = from
+	kept.extend(contract.from.iter().skip(contract.requires.len()).cloned())
+	contract.requires = requires
+	contract.from = kept
+	return true
+}
+
+/// Every expression function's published `ensures` (ADR-prover-stated-facts-v1 D3), written
+/// into its entry.
+fn ledger_expression_ensures[H: LedgerInferHost](
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	host: ref H,
+) {
+	for view in units {
+		for item in view.items {
+			let published = expression_ensures(
+				item.node,
+				view.words,
+				ledger,
+				fn(condition, readable) { host.reads_back(condition, readable) },
+			)
+				?? continue
+			let mut contract = ledger.functions.get(published.key) ?? continue
+			contract.ensures = [published.condition]
+			contract.from = ["return"]
+		}
+	}
+}
+
+/// **The defaults the item loop could not write as a literal**, computed
+/// (ADR-option-default-v1 D1): read where a run's sub-program already computed one (#468),
+/// else folded or run by the host. What it hands back is a ledger of the
+/// entries with one of these defaults alone.
+///
+/// **A default may leave out another one** (#5013), so each is computed with
+/// those already known, and what waited for a later one is asked again until
+/// a round adds none.
+fn ledger_evaluate_defaults[H: LedgerInferHost](
+	mut ledger: Ledger,
+	units: ref Vec[ParsedView],
+	defaults: ref Vec[ComputedAt],
+	host: ref H,
+) -> Ledger {
+	let mut known = Ledger::blank()
+	let mut waiting: Vec[ref ComputedAt] = defaults.iter().collect()
+	while !waiting.is_empty() {
+		let mut again: Vec[ref ComputedAt] = []
+		for computed in waiting {
+			let text = host.known_default(
+				computed.unit,
+				computed.key,
+				computed.at,
+				computed.field,
+			)
+				?? ledger_computed_default(units[computed.unit], computed, known, host)
+				?? {
+					again.push(computed)
+					continue
+				}
+			set_default(ledger, computed.key, computed.at, computed.field, text)
+			ledger_default_known(known, ledger, computed)
+		}
+		if again.len() == waiting.len() {
+			break
+		}
+		waiting = again
+	}
+	return known
+}
+
+/// The entry `computed` is a default of, copied from `ledger` into `known`.
+fn ledger_default_known(mut known: Ledger, ledger: ref Ledger, computed: ref ComputedAt) {
+	let named = computed.key.clone()
+	if computed.field {
+		known.types.insert(named, (ledger.types.get(computed.key) ?? return).clone())
+		return
+	}
+	known.functions.insert(named, (ledger.functions.get(computed.key) ?? return).clone())
+}
+
+/// The default `computed` names, computed as the type it is declared with:
+/// a struct's field, or the option of a free function or of an `impl`'s
+/// method.
+fn ledger_computed_default[H: LedgerInferHost](
+	view: ref ParsedView,
+	computed: ref ComputedAt,
+	known: ref Ledger,
+	host: ref H,
+) -> String? {
+	let item = view.items.get(computed.item) ?? return null
+	if computed.field {
+		let fields = match item.node {
+			Item::Struct { fields, .. } => fields,
+			else => return null,
+		}
+		let field = fields.get(computed.at) ?? return null
+		let default = field.default ?? return null
+		return host.computed_literal(
+			computed.unit,
+			computed.option,
+			default.value,
+			written_ty(view.words, view.aliases, field.ty),
+			known,
+		)
+	}
+	return match computed.method {
+		null => ledger_option_default(view, computed, item.node, known, host),
+		m => match item.node {
+			Item::Impl { methods, .. } => {
+				let method = methods.get(m) ?? return null
+				ledger_option_default(view, computed, method.node, known, host)
+			},
+			// A trait's method, whose default a call through a bound takes.
+			Item::Trait { methods, .. } => {
+				let option = (methods.get(m) ?? return null).node.config.get(computed.at)
+					?? return null
+				host.computed_literal(
+					computed.unit,
+					computed.option,
+					option.default,
+					written_ty(view.words, view.aliases, option.ty),
+					known,
+				)
+			},
+			// An `entry` rule's option, by the rule's place (#3482).
+			Item::Grammar(def) => {
+				let option = (def.rules.get(m) ?? return null).config.get(computed.at)
+					?? return null
+				host.computed_literal(
+					computed.unit,
+					computed.option,
+					option.default,
+					written_ty(view.words, view.aliases, option.ty),
+					known,
+				)
+			},
+			else => null,
+		},
+	}
+}
+
+/// The default of `function`'s option `computed.at`, computed as its declared
+/// type; none where `function` is not a function.
+fn ledger_option_default[H: LedgerInferHost](
+	view: ref ParsedView,
+	computed: ref ComputedAt,
+	function: ref Item,
+	known: ref Ledger,
+	host: ref H,
+) -> String? {
+	let config = match function {
+		Item::Fn { config, .. } => config,
+		else => return null,
+	}
+	let option = config.get(computed.at) ?? return null
+	return host.computed_literal(
+		computed.unit,
+		computed.option,
+		option.default,
+		written_ty(view.words, view.aliases, option.ty),
+		known,
+	)
+}
+
+/// **A function whose result comes from outside is a source** (ADR-010 D2,
+/// ADR-prover-refusals-v1 D6, #1573): the check found outside data reaches its result, so
+/// the ledger writes it `provenance = "untrusted"`, and a package that
+/// calls it treats the result as `std`'s sources are treated.
+fn ledger_untrusted_results(mut ledger: Ledger, results: ref collections::BTreeSet[String]) sync {
+	for key in results {
+		let mut contract = ledger.functions[key] ?? continue
+		if contract.provenance == null {
+			contract.provenance = Provenance::Untrusted
+		}
+	}
+}

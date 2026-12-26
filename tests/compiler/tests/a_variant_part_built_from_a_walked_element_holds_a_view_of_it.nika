@@ -1,0 +1,57 @@
+// ADR-views-v5 D5 (#1564): a variant's `String` part built from text read
+// out of an element a `for` walks of a lent list holds a view of it, as a
+// struct's field does, also where the variant is pushed into the list handed
+// back. The argument stays the caller's.
+enum Tok {
+	Word(String),
+	Num(i64),
+}
+
+struct N {
+	raw: String,
+}
+
+fn toks(words: Vec[String]) -> Vec[Tok] {
+	let mut out: Vec[Tok] = []
+	for w in words {
+		out.push(Tok::Word(w))
+	}
+	return out
+}
+
+fn raws(ns: Vec[N]) -> Vec[Tok] {
+	let mut out: Vec[Tok] = []
+	for n in ns {
+		out.push(Tok::Word(n.raw))
+	}
+	return out
+}
+
+fn made(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn shown(t: Tok) -> String {
+	return match t {
+		Tok::Word(w) => w,
+		Tok::Num(_) => "a number",
+	}
+}
+
+fn main() throws {
+	let ws = [made("a"), made("b")]
+	let t = toks(ws)
+	println(f"{t.len()} {ws.len()}")
+	for each in t {
+		println(shown(each))
+	}
+	let ns = [N { raw: made("c") }]
+	let r = raws(ns)
+	println(f"{r.len()} {ns[0].raw}")
+	for each in r {
+		println(shown(each))
+	}
+	println(shown(Tok::Num(1)))
+}

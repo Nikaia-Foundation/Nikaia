@@ -1,0 +1,93 @@
+// A crate description describes a Rust trait (ADR-rust-traits-v1 D1, D2,
+// #4107): `[trait."shapes::Area"]` with `params` and `supertraits`, and its
+// methods as `fn` entries with `rust` and `default`, is read, so an `impl`
+// and a bound naming `shapes::Area` check. Before #4107 the `rust`,
+// `default` and `supertraits` keys made the description unreadable. A Rust
+// file that changed since the review is `NK2505` at the trait's `impl`, as
+// at a call (ADR-rust-boundary-1 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// The crate `shapes`, declaring the traits `Named` and `Area: Named`, and a
+/// program beside it that depends on it.
+fn project(tmp: ref fs::Root) throws {
+	process::command(
+		"mkdir",
+		[
+			"-p",
+			f"{tmp.path().to_text()}/rs/src",
+			f"{tmp.path().to_text()}/app/src",
+			f"{tmp.path().to_text()}/app/contracts",
+		],
+	).run()
+	fs::write(
+		"rs/Cargo.toml",
+		tmp,
+		"[package]\nname = \"shapes\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\n\n[workspace]\n",
+	)
+	fs::write(
+		"rs/src/lib.rs",
+		tmp,
+		"pub trait Named {\n    fn name(&self) -> String;\n}\n\npub trait Area: Named {\n    fn area(&self) -> f64;\n    fn twice(&self) -> f64 {\n        2.0 * self.area()\n    }\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nshapes = { type = \"rust\", path = \"../rs\" }\n",
+	)
+}
+
+/// The description of `shapes`, with the hash of `src/lib.rs` it was
+/// reviewed against.
+fn described(tmp: ref fs::Root, entries: String) throws {
+	fs::write("app/contracts/shapes.contracts", tmp, entries)
+	let hash = process::command(
+		"sh",
+		["-c", f"sha256sum {tmp.path().to_text()}/rs/src/lib.rs | cut -d' ' -f1"],
+	).run().stdout.trim().clone()
+	fs::write(
+		"app/contracts/shapes.derived",
+		tmp,
+		"version = 3\ntoolchain = \"nikaia 0.1.0\"\ninference = \"described-from-signatures\"\n\n[sources]\n\"src/lib.rs\" = \""
+			+ hash
+			+ "\"\n",
+	)
+}
+
+fn checked(tmp: ref fs::Root, case: String, main: String) throws {
+	fs::write("app/src/main.nika", tmp, main)
+	let out = process::command(
+		toolchain(),
+		["check", "src/main.nika"],
+	).dir(f"{tmp.path().to_text()}/app").run()
+	println(f"--- {case}: exit {out.code}")
+	print(f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	project(tmp)
+	described(
+		tmp,
+		"version = 4\n\n[trait.\"shapes::Named\"]\nparams = []\n\n[fn.\"shapes::Named::name\"]\npub = true\nsync = true\nsignature = \"(ref self) -> String\"\nrust = \"fn name(&self) -> String\"\n\n[trait.\"shapes::Area\"]\nparams = []\nsupertraits = [\"shapes::Named\"]\n\n[fn.\"shapes::Area::area\"]\npub = true\nsync = true\nsignature = \"(ref self) -> f64\"\nrust = \"fn area(&self) -> f64\"\n\n[fn.\"shapes::Area::twice\"]\npub = true\nsync = true\nsignature = \"(ref self) -> f64\"\nrust = \"fn twice(&self) -> f64\"\ndefault = true\n",
+	)
+	checked(
+		tmp,
+		"described",
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
+	)
+	let lib = fs::read_to_string("rs/src/lib.rs", tmp)
+	fs::write("rs/src/lib.rs", tmp, f"{lib}\n// Changed since the review.\n")
+	checked(
+		tmp,
+		"moved",
+		"use shapes\n\nstruct Square {\n\tside: f64,\n}\n\nimpl shapes::Area for Square {\n\tfn area(ref self) -> f64 {\n\t\treturn self.side * self.side\n\t}\n}\n\nfn measured[T: shapes::Area](shape: ref T) -> i64 {\n\treturn 1\n}\n\nfn main() {\n}\n",
+	)
+}

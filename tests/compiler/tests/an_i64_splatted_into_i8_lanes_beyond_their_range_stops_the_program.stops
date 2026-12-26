@@ -1,0 +1,1 @@
+tests/an_i64_splatted_into_i8_lanes_beyond_their_range_stops_the_program.nika:8: the program stopped: the value does not fit in an `i8`

@@ -1,0 +1,19 @@
+8
+6
+low
+true
+empty first
+  raised at first
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+-1
+late by 1
+  raised at second
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+-1
+2
+x6y
+12
+0
+5
+4
+2

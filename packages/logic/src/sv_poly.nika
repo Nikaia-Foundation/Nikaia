@@ -1,0 +1,301 @@
+// packages/logic/src/sv_poly.nika
+//
+// **Polynomials over 0/1 atoms** (ADR-solver-proof-rules-v1 D4, #4449): the
+// ring the polynomial proof steps of `sv_proof.nika` live in, and which
+// `sv_check.nika` replays them in. A polynomial has integer coefficients,
+// `BigInt` since a multiplier's word reaches 2^128, over the atoms of the
+// query, each 0 or 1, so `x² = x`: a monomial is a set of atoms, and a
+// product of two is their union. A polynomial is kept in one form: its
+// monomials ascending by `sv_mono_order`, each once, none with coefficient
+// zero, so two equal polynomials are equal lists.
+
+use std::bigint
+use std::text
+
+/// A polynomial over 0/1 atoms, in its one form (above).
+pub struct SvPoly {
+	/// The monomials, ascending by `sv_mono_order`, each its atoms ascending
+	/// and once; the constant is the empty one.
+	pub monos: Vec[Vec[u32]],
+	/// Per monomial its coefficient, never zero.
+	pub coefs: Vec[bigint::BigInt],
+}
+
+/// The polynomial 0.
+pub fn sv_poly_zero() -> SvPoly sync {
+	return SvPoly { monos: [], coefs: [] }
+}
+
+/// The constant `c`.
+pub fn sv_poly_constant(c: bigint::BigInt) -> SvPoly sync {
+	if c.sign() == 0 {
+		return sv_poly_zero()
+	}
+	return SvPoly { monos: [[]], coefs: [c] }
+}
+
+/// The atom `a`.
+pub fn sv_poly_atom(a: u32) -> SvPoly sync {
+	return SvPoly { monos: [[a]], coefs: [bigint::BigInt::of(1)] }
+}
+
+/// Monomials by degree, then by their atoms in order.
+pub fn sv_mono_order(a: ref Vec[u32], b: ref Vec[u32]) -> Ordering sync {
+	if a.len() != b.len() {
+		return a.len().compare(b.len())
+	}
+	let mut i = 0
+	while i < a.len() {
+		if a[i] != b[i] {
+			return a[i].compare(b[i])
+		}
+		i += 1
+	}
+	return Ordering::Equal
+}
+
+/// The union of two monomials, ascending.
+fn sv_mono_times(a: ref Vec[u32], b: ref Vec[u32]) -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	let mut i = 0
+	let mut k = 0
+	while i < a.len() || k < b.len() {
+		if k == b.len() || (i < a.len() && a[i] < b[k]) {
+			out.push(a[i])
+			i += 1
+		} else if i == a.len() || b[k] < a[i] {
+			out.push(b[k])
+			k += 1
+		} else {
+			out.push(a[i])
+			i += 1
+			k += 1
+		}
+	}
+	return out
+}
+
+/// The polynomial of `monos` with `coefs`, in any order, a monomial's atoms
+/// in any order and repeated, and a monomial repeated: brought to the one
+/// form.
+pub fn sv_poly_of(monos: Vec[Vec[u32]], coefs: Vec[bigint::BigInt]) -> SvPoly sync {
+	let mut sets: Vec[Vec[u32]] = []
+	for m in monos {
+		let mut s = m.clone()
+		s.sort()
+		s.dedup()
+		sets.push(s)
+	}
+	let mut order: Vec[i64] = []
+	let mut i = 0
+	while i < sets.len() {
+		order.push(i)
+		i += 1
+	}
+	order.sort_by(fn(a, b) { sv_mono_order(sets[a], sets[b]) })
+	let mut out = sv_poly_zero()
+	let mut at = 0
+	while at < order.len() {
+		let mono = sets[order[at]].clone()
+		let mut c = coefs[order[at]].clone()
+		at += 1
+		while at < order.len() && sv_mono_order(sets[order[at]], mono) == Ordering::Equal {
+			c = c.add(coefs[order[at]])
+			at += 1
+		}
+		if c.sign() != 0 {
+			out.monos.push(mono)
+			out.coefs.push(c)
+		}
+	}
+	return out
+}
+
+/// `p + k·q`, merged in order.
+pub fn sv_poly_add(p: ref SvPoly, k: ref bigint::BigInt, q: ref SvPoly) -> SvPoly sync {
+	let mut out = sv_poly_zero()
+	if k.sign() == 0 {
+		return p.clone()
+	}
+	let mut i = 0
+	let mut j = 0
+	while i < p.monos.len() || j < q.monos.len() {
+		let order = if i == p.monos.len() {
+			Ordering::Greater
+		} else if j == q.monos.len() {
+			Ordering::Less
+		} else {
+			sv_mono_order(p.monos[i], q.monos[j])
+		}
+		if order == Ordering::Less {
+			out.monos.push(p.monos[i].clone())
+			out.coefs.push(p.coefs[i].clone())
+			i += 1
+		} else if order == Ordering::Greater {
+			out.monos.push(q.monos[j].clone())
+			out.coefs.push(k.mul(q.coefs[j]))
+			j += 1
+		} else {
+			let c = p.coefs[i].add(k.mul(q.coefs[j]))
+			if c.sign() != 0 {
+				out.monos.push(p.monos[i].clone())
+				out.coefs.push(c)
+			}
+			i += 1
+			j += 1
+		}
+	}
+	return out
+}
+
+/// `p·q`, with `x² = x`.
+pub fn sv_poly_mul(p: ref SvPoly, q: ref SvPoly) -> SvPoly sync {
+	let mut monos: Vec[Vec[u32]] = []
+	let mut coefs: Vec[bigint::BigInt] = []
+	let mut i = 0
+	while i < p.monos.len() {
+		let mut j = 0
+		while j < q.monos.len() {
+			monos.push(sv_mono_times(p.monos[i], q.monos[j]))
+			coefs.push(p.coefs[i].mul(q.coefs[j]))
+			j += 1
+		}
+		i += 1
+	}
+	return sv_poly_of(monos, coefs)
+}
+
+/// `p` with each coefficient taken to its rest in `0..<m` for `m > 0`.
+pub fn sv_poly_mod(p: ref SvPoly, m: ref bigint::BigInt) -> SvPoly sync {
+	let mut out = sv_poly_zero()
+	let mut i = 0
+	while i < p.monos.len() {
+		let mut c = p.coefs[i].rem(m) ?? bigint::BigInt::of(0)
+		if c.sign() < 0 {
+			c = c.add(m)
+		}
+		if c.sign() != 0 {
+			out.monos.push(p.monos[i].clone())
+			out.coefs.push(c)
+		}
+		i += 1
+	}
+	return out
+}
+
+/// Whether `p` and `q` are the same polynomial.
+pub fn sv_poly_same(p: ref SvPoly, q: ref SvPoly) -> bool sync {
+	if p.monos.len() != q.monos.len() {
+		return false
+	}
+	let mut i = 0
+	while i < p.monos.len() {
+		if sv_mono_order(p.monos[i], q.monos[i]) != Ordering::Equal || p.coefs[i] != q.coefs[i] {
+			return false
+		}
+		i += 1
+	}
+	return true
+}
+
+/// The polynomial of a clause: `Π (1 - lᵢ)` over its literals, a positive
+/// literal `2a` the atom `a`, a negative `2a + 1` its complement `1 - a`. It
+/// is 0 exactly where the clause holds; a clause with both literals of an
+/// atom gives 0.
+pub fn sv_poly_clause(lits: ref Vec[u32]) -> SvPoly sync {
+	let one = bigint::BigInt::of(1)
+	let mut out = sv_poly_constant(one.clone())
+	for l in lits {
+		let a = sv_poly_atom(l / 2)
+		let factor = if l % 2 == 0 {
+			sv_poly_add(sv_poly_constant(one.clone()), bigint::BigInt::of(-1), a)
+		} else {
+			a
+		}
+		out = sv_poly_mul(out, factor)
+	}
+	return out
+}
+
+/// `p` with the atoms `value` fixes put in: `value[a]` is 1 or -1 for atom
+/// `a` true or false, 0 (or past its end) for open.
+pub fn sv_poly_put(p: ref SvPoly, value: ref Vec[i64]) -> SvPoly sync {
+	let mut monos: Vec[Vec[u32]] = []
+	let mut coefs: Vec[bigint::BigInt] = []
+	let mut i = 0
+	while i < p.monos.len() {
+		let mut rest: Vec[u32] = []
+		let mut zero = false
+		for a in p.monos[i] {
+			let v = if (a as i64) < value.len() { value[a as i64] } else { 0 }
+			if v < 0 {
+				zero = true
+				break
+			}
+			if v == 0 {
+				rest.push(a)
+			}
+		}
+		if !zero {
+			monos.push(rest)
+			coefs.push(p.coefs[i].clone())
+		}
+		i += 1
+	}
+	return sv_poly_of(monos, coefs)
+}
+
+/// The highest atom `p` names plus one, 0 for a constant.
+pub fn sv_poly_atoms(p: ref SvPoly) -> i64 sync {
+	let mut top = 0
+	for m in p.monos {
+		for a in m {
+			if a as i64 + 1 > top {
+				top = a as i64 + 1
+			}
+		}
+	}
+	return top
+}
+
+/// `p` as text: its monomials joined by `_`, each its coefficient, `:`,
+/// and its atoms joined by `.`; `0` is the empty text.
+pub fn sv_poly_text(p: ref SvPoly) -> String sync {
+	let mut words: Vec[String] = []
+	let mut i = 0
+	while i < p.monos.len() {
+		let mut atoms: Vec[String] = []
+		for a in p.monos[i] {
+			atoms.push(f"{a}")
+		}
+		words.push(p.coefs[i].to_text() + ":" + atoms.join("."))
+		i += 1
+	}
+	return words.join("_")
+}
+
+/// `sv_poly_text` read back, brought to the one form; `null` for text it
+/// did not write.
+pub fn sv_poly_from(word: String) -> SvPoly? sync {
+	let mut monos: Vec[Vec[u32]] = []
+	let mut coefs: Vec[bigint::BigInt] = []
+	if word.is_empty() {
+		return sv_poly_zero()
+	}
+	for term in word.split("_") {
+		let parts: Vec[ref String] = term.split(":").collect()
+		if parts.len() != 2 {
+			return null
+		}
+		coefs.push(bigint::BigInt::parse(parts[0]) ?? return null)
+		let mut atoms: Vec[u32] = []
+		if !parts[1].is_empty() {
+			for a in parts[1].split(".") {
+				let n = text::parse_i64(a) ?? return null
+				atoms.push(n.checked_u32() ?? return null)
+			}
+		}
+		monos.push(atoms)
+	}
+	return sv_poly_of(monos, coefs)
+}

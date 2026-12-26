@@ -1,0 +1,62 @@
+// #1069: a test program's `.bounds` is its `--bounds` report. A file that
+// agrees passes; a changed line fails the test, naming the file; a `.bounds`
+// with no program beside it is an error, and so is a `.loops.bounds`, beside
+// a program or not: every build asks through a loop, so a test has one
+// report (ADR-prover-loops-v1 D14, #1473).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src", f"{tmp.path().to_text()}/tests"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"boundslib\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write("src/main.nika", tmp, "pub fn one() -> i64 {\n\treturn 1\n}\n")
+	fs::write(
+		"tests/counter.nika",
+		tmp,
+		"fn k() -> i64 sync {\n\tlet mut i = 0\n\tlet mut s = 0\n\twhile i < 10 {\n\t\ts += 1\n\t\ti += 1\n\t}\n\treturn s\n}\n\nfn main() throws {\n\tprintln(f\"{k()}\")\n}\n",
+	)
+	fs::write("tests/counter.stdout", tmp, "10\n")
+	let report = "bounds in tests/counter.nika: 0 indexes, 0 proved; 1 operations, 1 proved\n     5  s += 1  proved\n"
+	fs::write("tests/counter.bounds", tmp, report)
+	let agree = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
+	if agree.stdout.contains("1 passed; 0 failed") {
+		println("agreeing files: passes")
+	} else {
+		println(agree.stdout)
+		println(agree.stderr)
+	}
+	fs::write(
+		"tests/counter.bounds",
+		tmp,
+		report.replace("  proved\n", "  checked\n"),
+	)
+	let changed = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
+	println(f"a changed line: fails {changed.stdout.contains("0 passed; 1 failed")}, names it {changed.stdout.contains("tests/counter.bounds (- expected, + reported):")}")
+	fs::write("tests/counter.bounds", tmp, report)
+	fs::write("tests/x.bounds", tmp, "")
+	let stray = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).run()
+	println(f"a stray file: refused {stray.stderr.contains("tests/x.bounds: there is no test program beside it")}")
+	process::command("rm", [f"{tmp.path().to_text()}/tests/x.bounds"]).run()
+	fs::write("tests/counter.loops.bounds", tmp, report)
+	let beside = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	println(f"a .loops.bounds beside its program: exit {beside.code}")
+	println(beside.stderr.trim())
+	process::command("rm", [f"{tmp.path().to_text()}/tests/counter.loops.bounds"]).run()
+	fs::write("tests/y.loops.bounds", tmp, "")
+	let alone = process::command(nikaia, ["test", "--project", "."]).dir(tmp.path().to_text()).env("RUST_BACKTRACE", "0").run()
+	println(f"a .loops.bounds alone: exit {alone.code}")
+	println(alone.stderr.trim())
+}

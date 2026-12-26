@@ -1,0 +1,10 @@
+bounds in tests/a_found_rule_is_asked_for_where_a_list_is_assigned_whole.nika: 9 indexes, 7 proved; 0 operations, 0 proved
+    31  self.size[k]  proved
+    41  self.big[i]   proved
+    41  self.size[i]  proved
+    71  self.size[k]  proved
+    82  self.big[i]   checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+    82  self.size[i]  proved
+   112  self.size[k]  proved
+   125  self.big[i]   checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   125  self.size[i]  proved

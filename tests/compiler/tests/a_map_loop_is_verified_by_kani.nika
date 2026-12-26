@@ -1,0 +1,22 @@
+// **A loop over a map's entries is proved under the run's bound and cap**
+// (#4395, #2732, ADR-proof-kani-v1 D5 amendment 1): the `assert` on its
+// parameter makes `bumped` contracted, and it has no frame, so `nikaia test
+// --kani` writes a plain `kani::proof` that assumes its `requires` (D6
+// amendment 1); the loop over the two entries walks std's table, whose
+// 16-lane group load the run's bound of 17 turns covers.
+use std::collections
+
+fn bumped(n: i64) -> i64 {
+	assert(n >= 0 && n < 1000)
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	m.insert(1, n + 1)
+	m.insert(2, 20)
+	for (_, mut v) in m {
+		v = v % 7
+	}
+	return m[1] ?? 0
+}
+
+fn main() throws {
+	println(f"{bumped(7)} {bumped(0)}")
+}

@@ -1,0 +1,34 @@
+// #990: a failure of a group's tasks leaves the group at its end (ADR-async-v7
+// D21, D22 step 4), where an enclosing `catch` takes it; it escaped the
+// function past the `catch` instead.
+struct Bad {
+    why: String,
+}
+
+impl Error for Bad {
+    fn message(ref self) -> String {
+        return self.why.clone()
+    }
+}
+
+fn fails() -> i64 throws {
+    throw Bad { why: "a failed" }
+}
+
+fn two() -> i64 {
+    return 2
+}
+
+fn main() throws {
+    let s = (async {
+        let u = async fails()
+        let v = async two()
+        (u, v)
+    }) catch { (0, 1) }
+    println(f"bracketed: {s.0} {s.1}")
+    let w = {
+        let inner = async { (async two(), async fails()) }
+        inner.0
+    } catch { 9 }
+    println(f"enclosing block: {w}")
+}

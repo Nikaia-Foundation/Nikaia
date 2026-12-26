@@ -1,0 +1,11 @@
+[profile.dev]
+overflow-checks = false
+debug-assertions = false
+debug = 0
+panic = "unwind"
+
+[profile.dev.package.nikaia-std]
+opt-level = 3
+
+[profile.dev.package.plain]
+overflow-checks = true

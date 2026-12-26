@@ -1,0 +1,69 @@
+// A method that takes a keep is told from another of its name by its
+// receiver's type: `ex.proof.step(body)` is `Proof::step`, which takes no
+// keep, though `Replay::step` is the one keeping `step` (#4262).
+struct Ruled {
+	got: Vec[i64],
+	why: String,
+}
+
+struct Replay {
+	kept: Vec[i64],
+}
+
+struct Proof {
+	lines: Vec[String],
+}
+
+struct Exporting {
+	proof: Proof,
+}
+
+fn refused(why: String) -> Ruled {
+	return Ruled { got: [], why: why }
+}
+
+fn rule(n: i64) -> Ruled {
+	if n < 0 {
+		return refused(f"no {n}")
+	}
+	return Ruled { got: [n], why: "" }
+}
+
+impl Replay {
+	fn keep(ref mut self, ruled: Ruled) -> String {
+		if ruled.why != "" {
+			return ruled.why
+		}
+		for e in ruled.got {
+			self.kept.push(e)
+		}
+		return ""
+	}
+
+	fn step(ref mut self, n: i64) -> String {
+		let ruled = rule(n)
+		return self.keep(ruled)
+	}
+}
+
+impl Proof {
+	fn step(ref mut self, body: String) -> String {
+		let id = f"t{self.lines.len()}"
+		self.lines.push(f"(step {id} {body})")
+		return id
+	}
+}
+
+fn written(mut ex: Exporting, n: i64) -> String {
+	let first = ex.proof.step(f"(cl {n})")
+	return ex.proof.step(f"(cl {first})")
+}
+
+fn main() throws {
+	let mut r = Replay { kept: [] }
+	let a = r.step(2)
+	let b = r.step(-1)
+	let mut ex = Exporting { proof: Proof { lines: [] } }
+	let t = written(ex, 3)
+	print(f"{r.kept.len()} [{a}] [{b}] {t} {ex.proof.lines.join(" ")}")
+}

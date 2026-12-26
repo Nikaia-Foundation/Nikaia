@@ -1,0 +1,9 @@
+error[NK1402]: `S.Token` names no associated type: no bound of `S` declares `Token`.
+   --> tests/an_unknown_projection_is_refused.nika:10:1
+    |
+ 10 | fn keep[S: Source](s: ref S, token: S.Token) {}
+    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A signature names an associated type through a parameter one of whose bounds declares it (ADR-associated-types-v1 D3).
+    = help: Bound `S` by a trait that declares `type Token`, or write the type itself.
+1 type error

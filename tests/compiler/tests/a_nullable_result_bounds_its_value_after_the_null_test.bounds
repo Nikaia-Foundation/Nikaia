@@ -1,0 +1,8 @@
+bounds in tests/a_nullable_result_bounds_its_value_after_the_null_test.nika: 7 indexes, 7 proved; 0 operations, 0 proved
+     9  xs[i]       proved
+    18  xs[i]       proved
+    25  xs[i]       proved
+    52  self.ys[v]  proved
+    53  self.xs[v]  proved
+    64  self.ys[v]  proved
+    76  xs[j]       proved

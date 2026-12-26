@@ -1,0 +1,13 @@
+// A `filter` after a `map` over `io::lines()` whose lambda throws collects
+// what passes (ADR-loop-failure-v2 D1, #2974), as over a list.
+use std::io
+
+fn width(l: String) -> i64 throws {
+	if l.bytes.len() > 100 { throw io::IoError::Other("long") }
+	return l.bytes.len()
+}
+
+fn main() throws {
+	let w = io::lines().map(fn(l) { width(l) }).filter(fn(n) { n > 3 }).collect()
+	println(f"{w.len()} {w[0]}")
+}

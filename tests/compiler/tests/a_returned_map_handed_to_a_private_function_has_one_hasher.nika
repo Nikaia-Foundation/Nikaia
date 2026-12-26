@@ -1,0 +1,18 @@
+// A private function taking a map takes the seed parameter: it is no
+// barrier, and the map it fills keeps one hasher (#3752).
+
+use std::collections
+
+fn fill(mut into: collections::HashSet[String]) {
+	into.insert("k")
+}
+
+pub fn keywords() -> collections::HashSet[String] {
+	let mut kws: collections::HashSet[String] = collections::HashSet()
+	fill(kws)
+	return kws
+}
+
+fn main() throws {
+	println(keywords().len())
+}

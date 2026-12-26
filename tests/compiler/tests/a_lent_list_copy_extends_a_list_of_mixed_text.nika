@@ -1,0 +1,58 @@
+// A copy of a list lent to the function is taken item by item by `extend`
+// (ADR-collections-v4 D4); beside a `push` of static text the list holds
+// text of both kinds, and each copied item goes in as text of its own
+// (#4345). So do a lent set's copy and a lent struct's list field.
+use std::collections
+
+comptime UNNAMED: String = "?"
+
+struct Holder {
+	names: Vec[String],
+}
+
+fn listed(known: ref Vec[String], hit: bool) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for e in known {
+		if hit && e != "" {
+			out.push(UNNAMED)
+			continue
+		}
+		out.extend(known.clone())
+	}
+	return out
+}
+
+fn from_set(known: ref collections::BTreeSet[String]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	out.push(UNNAMED)
+	out.extend(known.clone())
+	return out
+}
+
+fn from_field(h: ref Holder) -> Vec[String] {
+	let mut out: Vec[String] = []
+	out.push(UNNAMED)
+	out.extend(h.names.clone())
+	return out
+}
+
+fn made(word: String) -> String {
+	let mut s = String()
+	s.push_str(word)
+	return s
+}
+
+fn main() throws {
+	let k = [made("x"), made("y")]
+	let all = listed(k, false)
+	println(all.len())
+	println(all.join(","))
+	let some = listed(k, true)
+	println(some.len())
+	println(some.join(","))
+	let mut s: collections::BTreeSet[String] = collections::BTreeSet()
+	s.insert(made("z"))
+	println(from_set(s).join(","))
+	let h = Holder { names: [made("f")] }
+	println(from_field(h).join(","))
+}

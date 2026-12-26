@@ -1,0 +1,74 @@
+// tools/bench-history.nika's counts of the home page's bars (#3658).
+// `proved` turns `scripts/proved.nika`'s summary into the rows of the
+// indexes and arithmetic steps proved. `leading` counts, per CPU level, the
+// benchmarks where a safe Nikaia program runs fewer instructions than the
+// fastest Rust one: the game's problems at `x86-64-v3` (`speed` against
+// `rust`, a problem counted once whatever its unsafe program does), 1BRC at
+// `x86-64` over its cases `1` and `16` and at `x86-64-v3` over `16-v3`,
+// never by its unsafe program nor against the C++ entry; a run without 1BRC
+// rows is refused. `page` writes `progress.html` from a history whose
+// newest day lacks the proof count: that bar keeps its older day and
+// commit, the others show the newest, the levels in order.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn tool(nikaia: String, repo: String, dir: String, words: Vec[String]) throws {
+	let mut args: Vec[String] = ["run", f"{repo}/tools/bench-history.nika", "--"]
+	for w in words { args.push(w.clone()) }
+	let r = process::command(nikaia, args).dir(dir).run()
+	print(r.stdout)
+	if !r.ok { println(f"refused: {r.stderr.trim()}") }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	fs::write(
+		"summary.txt",
+		tmp,
+		"proved: 4006/5017 indexes (79.8 %), 1921/2874 operations (66.8 %), 281 files, 0 refused\nclaims: 12 asserts\n",
+	)
+	println("== proved")
+	tool(nikaia, repo, dir, ["proved", "--summary", "summary.txt"])
+	let mut run = String()
+	run.push_str("game\tn-body\trust\t100\t1\ngame\tn-body\tspeed\t90\t1\ngame\tn-body\tspeed-unsafe\t80\t1\n")
+	run.push_str("game\tfasta\trust\t100\t1\ngame\tfasta\tspeed\t190\t1\ngame\tfasta\tspeed-unsafe\t70\t1\n")
+	run.push_str("game\tfasta\tsize:speed\t10\t0\n")
+	let mut brc = String()
+	brc.push_str("brc\t1\tfast.nika\t500\t1\nbrc\t1\tfast-unsafe.nika\t100\t1\nbrc\t1\tai2\t400\t1\n")
+	brc.push_str("brc\t16\tai2\t450\t1\nbrc\t16\thuman-lehuyduc\t10\t1\n")
+	brc.push_str("brc\t16-v3\tfast.nika\t300\t1\nbrc\t16-v3\tai2\t350\t1\nbrc\tsize\tsize:ai2\t1000\t0\n")
+	fs::write("game.tsv", tmp, run.clone())
+	fs::write("run.tsv", tmp, f"{run}{brc}")
+	println("== leading")
+	tool(nikaia, repo, dir, ["leading", "--run", "run.tsv"])
+	println("== leading, no 1BRC rows")
+	tool(nikaia, repo, dir, ["leading", "--run", "game.tsv"])
+	let old = "2026-12-10\taaaaaaaaa\t0.0.1717"
+	let new = "2026-12-11\tbbbbbbbbb\t0.0.1720"
+	let mut history = String()
+	history.push_str(f"{old}\tproved\tcompiler\tindexes\t4006\t5017\n{old}\tproved\tcompiler\toperations\t1921\t2874\n")
+	history.push_str(f"{old}\tself-hosted\tcompiler\tlines\t219000\t239900\n")
+	history.push_str(f"{old}\tleading\tx86-64\tsafe\t1\t1\n")
+	history.push_str(f"{new}\tgame\tn-body\trust\t100\t1\n{new}\tgame\tn-body\tspeed\t90\t1\n")
+	history.push_str(f"{new}\tleading\tx86-64-v3\tsafe\t2\t3\n{new}\tleading\tx86-64\tsafe\t0\t1\n")
+	history.push_str(f"{new}\tself-hosted\tcompiler\tlines\t219017\t239904\n")
+	fs::write("history.tsv", tmp, history)
+	fs::create_dir("out", tmp)
+	println("== page")
+	tool(nikaia, repo, dir, ["page", "--history", "history.tsv", "--out", "out"])
+	print(fs::read_to_string("out/progress.html", tmp))
+}

@@ -1,0 +1,31 @@
+// The name an arm binds out of a `get` is a view into the place read, and an
+// arm's bare body hands it beside that place lent `mut` as a braced body
+// does (NK2305, ADR-views-v5 D11, #2765).
+use std::collections
+
+struct W {
+	m: collections::BTreeMap[i64, String],
+	n: i64,
+}
+
+impl W {
+	fn bump(mut self, e: String) {
+		self.n += e.bytes.len()
+	}
+}
+
+fn make() -> String {
+	let mut s = String()
+	s.push_str("ab")
+	return s
+}
+
+fn main() throws {
+	let mut w = W { m: collections::BTreeMap(), n: 0 }
+	w.m.insert(1, make())
+	match w.m.get(1) {
+		null => {},
+		e => w.bump(e),
+	}
+	println(f"{w.n}")
+}

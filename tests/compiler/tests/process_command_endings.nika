@@ -1,0 +1,41 @@
+// ADR-process-command-v1 D3 (#4274): the three endings. `run` hands back a
+// non-zero exit as an answer, `text` throws `process::ProcessError` naming
+// the program, its code and its captured standard error, `spawn` starts the
+// program and hands it back running. A stream into itself, or a deadline on
+// a spawned command, computed so the build cannot see it, starts nothing.
+use std::process
+use std::time
+
+/// The command started and killed at once, or what its `spawn` threw.
+fn spawned(command: process::Command) -> String throws {
+    let mut child = command.spawn()
+    child.kill()
+    return "started"
+}
+
+fn main() throws {
+    let ran = process::command("ls", ["missing-file-4274"]).run()
+    println(f"run: ok {ran.ok}, code {ran.code}, stderr said something {!ran.stderr.is_empty()}")
+
+    println(f"text: {process::command("echo", ["hello"]).text().trim_end()}")
+    let refused = process::command("ls", ["missing-file-4274"]).text() catch {
+        f"ProcessError from {error.program}, code {error.code}, stderr names the file {error.stderr.contains("missing-file-4274")}"
+    }
+    println(f"text failing: {refused}")
+    let late = process::command("sleep", ["5"]).within(100.millis()).text() catch { f"ProcessError code {error.code}" }
+    let absent = process::command("no-such-program-4274", []).text() catch { f"ProcessError code {error.code}: {error.stderr}" }
+    println(f"text of a program not there: {absent}")
+    println(f"text past its deadline: {late}")
+
+    let mut child = process::command("cat", []).stdin(process::Input::Text("handed in\n")).spawn()
+    let waited = child.wait()
+    println(f"spawn: ok {waited.ok}, {waited.stdout.trim_end()}")
+
+    let itself = if waited.ok { process::Stream::IntoStdout } else { process::Stream::Captured }
+    let looped = process::command("echo", ["x"]).stdout(itself).text() catch { "refused when it runs" }
+    println(f"stdout into itself: {looped}")
+    let span = if waited.ok { 100.millis() } else { 200.millis() }
+    let timed = process::command("echo", ["x"]).within(span)
+    let started = spawned(timed) catch { "refused when it runs" }
+    println(f"spawn with a deadline: {started}")
+}

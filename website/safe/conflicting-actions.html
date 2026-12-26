@@ -1,0 +1,49 @@
+---
+layout: home
+title: Two tasks changing the same value
+description: >-
+  Two tasks change the same value at once. One update overwrites the other.
+---
+<!--
+  Level 3: the topic in full. It links on to the specification, the decisions and
+  the issues. Every program and message here was run with a built compiler or is
+  taken from a file in the repository.
+-->
+
+<section class="home-section" id="check">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/safe/#conflicts" | relative_url }}">Safe, secure, reliable</a></p>
+    <h1 class="home-heading">Two tasks changing the same value</h1>
+    <div class="limit-class">
+        <h3>Two tasks that change the same balance</h3>
+        <p>Two tasks update the same account balance. When they run at the same time, one update can overwrite the other, and money appears to disappear. Nikaia looks at what each task touches when the program is built. A task that changes a value bound outside it is refused, and so are two tasks that write the same file or the same lock, or both write to standard output; standard output and standard error count as one destination, because they often end up in the same place. The message names what the two share. Two tasks that only read the same value are accepted. A lambda of <code>par_iter</code>, which runs on several cores at once, is held to the same rule, so one that changes a name outside it is refused.</p>
+        <h3>How to write it instead</h3>
+        <p>The message names the ways out. Give each task a value of its own and combine the results afterwards, keep the balance in a <code>SharedMut</code> and change it through <code>update</code>, which takes the lock for you, or, where the order matters, write the two changes as ordinary statements one after the other.</p>
+        <h3>Where the check stops</h3>
+        <p>The compiler refuses what it can see. Where it cannot tell what a call touches, for example code in a Rust crate or a C library that starts threads of its own, it does not refuse, so the check is not a proof that every race is found. At such a boundary you hand over a copy rather than shared data. Two writes to the same file are refused and writes to two files are accepted, also where the write sits in a function the task calls. A file is told apart by a name written in the program; a path worked out while the program runs cannot be told apart, and two tasks writing such paths are not refused.</p>
+        <h3>What it looks like with <code>async</code></h3>
+        <p>A task is started with <code>async</code> written before an expression, which runs that expression beside the code after it. The check runs between a task and everything that runs beside it, other tasks included, so both tasks below are refused:</p>
+<div class="home-code markdown-body"><pre><code class="language-nika">let mut balance = 100
+async {
+    async fn { balance = balance + 50 }
+    async fn { balance = balance - 30 }   // refused (NK2107): `balance` is bound outside the task
+}</code></pre></div>
+<pre class="diagnostic"><code><span class="d-gutter">$</span> <b>nikaia check main.nika</b>
+<span class="d-error">error[NK2107]</span><b>: You're changing `balance` in an `async` task, and `balance` is bound outside it.</b>
+<span class="d-gutter">  --&gt;</span> main.nika:4:5
+<span class="d-gutter">   |</span>
+<span class="d-gutter"> 4 |</span>     async fn { balance = balance + 50 }
+<span class="d-gutter">   |</span>     <span class="d-error">^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^</span>
+<span class="d-gutter">   |</span>
+<span class="d-gutter">   =</span> <span class="d-note">note:</span> A task runs at the same time as everything after its start, so it would write `balance` while the rest of the program reads or writes it.
+<span class="d-gutter">   =</span> <span class="d-help">help:</span> Have the task produce a value, `let n = async count()`, and use it after, or keep `balance` in a `SharedMut` and change it through `update`.</code></pre>
+        <p>Two tasks that both write the same <code>SharedMut</code>, the same file or standard output are refused with <code>NK2104</code>, naming what they share.</p>
+      </div>
+    <div class="safe-reading">
+      <h2>Go deeper</h2>
+      <ul><li><a href="{{ "/docs/specification/20-nikaia-advance.html" | relative_url }}">Specification, Part II: running at once</a></li><li><a href="{{ "/docs/specification/10-nikaia-light.html#812-running-work-beside-the-code-after-it-async" | relative_url }}">Specification, Part I 8.1.2: running work beside the code after it</a></li><li><a href="{{ "/docs/specification/adr/adr-async-v7.html" | relative_url }}">ADR-async-v7: tasks and <code>async</code></a></li><li><a href="{{ "/docs/specification/30-nikaia-tooling.html" | relative_url }}">Specification, Part III: what a refused crossing looks like</a></li></ul>
+    </div>
+    <p class="safe-others">More under Safe, secure, reliable: <a href="{{ "/safe/stuck-tasks.html" | relative_url }}">Tasks that get stuck</a><a href="{{ "/safe/memory.html" | relative_url }}">A memory budget for every task</a><a href="{{ "/safe/unhandled-errors.html" | relative_url }}">Errors that go unhandled</a><a href="{{ "/safe/broken-promises.html" | relative_url }}">Calls that break a function's contract</a><a href="{{ "/safe/outside-data.html" | relative_url }}">Data from outside</a><a href="{{ "/safe/deadlines.html" | relative_url }}">A deadline for every wait</a></p>
+  </div>
+</section>
+

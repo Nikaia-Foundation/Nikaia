@@ -1,0 +1,11 @@
+error[NK2108]: This `return` leaves `code`, the view of `t.code`, without `code.result`.
+   --> tests/a_part_of_a_let_mut_view_through_coalesce_handed_to_a_keeper.nika:28:5
+    |
+ 27 |     let n = held(code.result)
+    |                  ----------- taken out of `code` here
+ 28 |     return n
+    |     ^^^^^^ leaves its block with the part still out
+    |
+    = note: `code` is the view of `t.code`: a change through it reaches the place, so it is whole wherever the place can be seen again. `code.result` was passed to `held`, which keeps it, and nothing has put it back.
+    = help: Assign `code.result` (or the whole `code`) before its block is left.
+

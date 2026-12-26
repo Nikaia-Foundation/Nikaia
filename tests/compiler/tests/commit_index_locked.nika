@@ -1,0 +1,63 @@
+// scripts/commit.nika brings the shared index to HEAD for the committed
+// files in one `git restore --staged`, tried again while another agent's git
+// holds `.git/index.lock`; when the lock stays, its NOTE names the command
+// that does it by hand (#1833: a call per file lost two new files to the
+// lock, and `git status` showed them as staged deletions beside untracked
+// copies).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn git(dir: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+    for a in args { all.push(a.clone()) }
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
+}
+
+fn run_commit(nikaia: String, repo: String, tmp: ref fs::Root) -> String throws {
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/commit.nika", "--", f"{tmp.path().to_text()}/X.md.report.md"]).dir(tmp.path().to_text()).env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
+    return out.stdout.trim().clone()
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    for mode in ["brief", "held"] {
+        let tmp = fs::scratch()
+        git(tmp.path().to_text(), ["init", "-q", "-b", "develop"])
+        fs::write("a.txt", tmp, "a\n")
+        git(tmp.path().to_text(), ["add", "a.txt"])
+        git(tmp.path().to_text(), ["commit", "-q", "-m", "base"])
+        // Two new, untracked test files and a changed one, as #1798 committed.
+        process::command("mkdir", ["-p", f"{tmp.path().to_text()}/tests"]).run()
+        fs::write("tests/new.nika", tmp, "new\n")
+        fs::write("tests/new.stdout", tmp, "out\n")
+        fs::write("a.txt", tmp, "mine\n")
+        fs::write("X.md.report.md", tmp, "Result: done\nFiles: a.txt tests/new.nika tests/new.stdout\nCommit: new files\nChangelog: none\nPushed: none\n")
+        // Another agent's git holds the shared index's lock: for a second,
+        // or for the whole run.
+        fs::write(".git/index.lock", tmp, "")
+        if mode == "brief" { process::command("sh", ["-c", f"(sleep 1; rm -f {tmp.path().to_text()}/.git/index.lock) >/dev/null 2>&1 &"]).run() }
+        println(f"== lock {mode}")
+        println(run_commit(nikaia, repo, tmp).replace(git(tmp.path().to_text(), ["rev-parse", "--short=8", "HEAD"]), "SHA8"))
+        process::command("sleep", ["1.2"]).run()
+        process::command("rm", ["-f", f"{tmp.path().to_text()}/.git/index.lock"]).run()
+        println("status:")
+        println(git(tmp.path().to_text(), ["status", "--short"]))
+        if mode == "held" {
+            git(tmp.path().to_text(), ["restore", "--staged", "--", "a.txt", "tests/new.nika", "tests/new.stdout"])
+            println("status after the NOTE's command:")
+            println(git(tmp.path().to_text(), ["status", "--short"]))
+        }
+    }
+}

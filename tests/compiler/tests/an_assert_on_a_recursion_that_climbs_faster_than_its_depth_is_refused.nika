@@ -1,0 +1,26 @@
+// **A result that climbs faster than its depth holds no sum with it**
+// (ADR-prover-found-facts-v1 D8, #4791): two levels for each step down, and a
+// step that does not go down.
+
+fn steep(depth: i64) -> i64 {
+	if depth >= 8 { return 0 }
+	return 2 + steep(depth + 1)
+}
+
+fn still(depth: i64, n: i64) -> i64 {
+	if depth >= 8 || n <= 0 { return 0 }
+	return 1 + still(depth, n - 1)
+}
+
+fn asked(d: i64) -> i64 {
+	if d < 0 || d > 8 { return 0 }
+	let a = steep(d)
+	assert(a <= 8 - d)
+	let b = still(d, 20)
+	assert(b <= 8 - d)
+	return a + b
+}
+
+fn main() throws {
+	println(asked(5))
+}

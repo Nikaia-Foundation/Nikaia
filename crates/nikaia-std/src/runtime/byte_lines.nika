@@ -1,0 +1,97 @@
+// crates/nikaia-std/src/runtime/byte_lines.nika
+//
+// **Where a line of standard input ends, as bytes** (Part III 17.1,
+// [ADR-not-text-v1](../../../../docs/specification/adr/adr-not-text-v1.md)
+// Option D, [ADR-byte-lines-v1](../../../../docs/specification/adr/adr-byte-lines-v1.md)):
+// what `io::byte_lines()` hands out, decided here in Nikaia. `io.rs`
+// hands what the one buffer of standard input holds and has not handed out yet
+// to `byte_line_cut` and takes the line it says out of that buffer, its one
+// primitive (ADR-platform-layer-v1 D2); the buffer is the one `io::lines()`,
+// `io::read_line()` and `io::read_exact()` take from, so the four can be mixed.
+//
+// **The lines are counted where the buffer drops what was handed out**, a
+// buffer at a time and in the count `io::lines()` keeps (ADR-not-text-v1 D3,
+// D4): a line handed out here moves the reader past its `\n`, which that count
+// finds, so a later `NotText` from `io::lines()` or `io::read_line()` still
+// says its line.
+
+/// **The next line of `rest`**, what standard input has brought and not
+/// handed out yet (ADR-byte-lines-v1 D1-D3): how many bytes it has without
+/// its `\n`, how far the reader moves past it, whether a `\n` ended it, and
+/// whether it is longer than `cap`. A line ends at its `\n` and holds every
+/// byte before it, text or not; at the end of the input (`ended`) what is
+/// left is the last line, a final line without a newline being still a line,
+/// and an input that ends in `\n` has no empty line after it.
+///
+/// **A line longer than `cap` is over its cap** as soon as `rest` holds
+/// more than `cap` bytes of it, ended or not: where no `\n` has come yet,
+/// the answer counts what `rest` holds, and the reader keeps the first `cap`
+/// bytes, drops the rest and reads on to the line's end, so it never holds
+/// more than the cap and one buffer of a line. `null` where `rest` holds no
+/// whole line yet and not more than `cap` bytes of one, so the reader reads
+/// on, or nothing is left.
+///
+/// **The first `searched` bytes of `rest` hold no `\n`**, as the reader knows
+/// from the call that answered `null` for them: the search starts after them,
+/// so a line that takes many reads is searched once (#4531).
+pub fn byte_line_cut(
+	rest: Bytes,
+	searched: i64,
+	ended: bool,
+	cap: i64,
+) -> (i64, i64, bool, bool)? sync {
+	let newline = rest.find(10; from: searched) ?? -1
+	if newline >= 0 {
+		return (newline, newline + 1, true, newline > cap)
+	}
+	if rest.len() > cap {
+		return (rest.len(), rest.len(), false, true)
+	}
+	if ended && !rest.is_empty() {
+		return (rest.len(), rest.len(), false, false)
+	}
+	return null
+}
+
+/// A line ends at its newline, the rest waits for more input, and at the end
+/// of the input the rest is the last line, which no newline ended.
+test "a line ends at its newline or at the end of the input" {
+	let first = byte_line_cut("GET /a\nGET".bytes, 0, false, 16) ?? (-1, -1, false, true)
+	assert(first.0 == 6 && first.1 == 7 && first.2 && !first.3)
+	let empty = byte_line_cut("\n".bytes, 0, false, 16) ?? (-1, -1, false, true)
+	assert(empty.0 == 0 && empty.1 == 1 && empty.2 && !empty.3)
+	assert(byte_line_cut("GET /d".bytes, 0, false, 16) == null)
+	let last = byte_line_cut("GET /d".bytes, 0, true, 16) ?? (-1, -1, true, true)
+	assert(last.0 == 6 && last.1 == 6 && !last.2 && !last.3)
+}
+
+/// An input that ends in a newline has no empty line after it.
+test "an input that ends in a newline has no line after it" {
+	let line = byte_line_cut("ab\n".bytes, 0, true, 16) ?? (-1, -1, false, true)
+	assert(line.0 == 2 && line.1 == 3 && line.2 && !line.3)
+	assert(byte_line_cut("".bytes, 0, true, 16) == null)
+}
+
+/// A line of exactly its cap is handed out; one byte more is over it,
+/// whether its newline has come or not.
+test "a line of its cap is a line and one byte more is over" {
+	let full = byte_line_cut("abcd\nx".bytes, 0, false, 4) ?? (-1, -1, false, true)
+	assert(full.0 == 4 && full.1 == 5 && full.2 && !full.3)
+	let last = byte_line_cut("abcd".bytes, 0, true, 4) ?? (-1, -1, true, true)
+	assert(last.0 == 4 && !last.2 && !last.3)
+	assert(byte_line_cut("abcd".bytes, 0, false, 4) == null)
+	let ended = byte_line_cut("abcde\nx".bytes, 0, false, 4) ?? (-1, -1, false, false)
+	assert(ended.0 == 5 && ended.1 == 6 && ended.2 && ended.3)
+	let going = byte_line_cut("abcde".bytes, 0, false, 4) ?? (-1, -1, true, false)
+	assert(going.0 == 5 && going.1 == 5 && !going.2 && going.3)
+}
+
+/// The search starts after the bytes known to hold no newline, and the line
+/// is still counted from its start.
+test "a line read on is searched after what was searched before" {
+	let line = byte_line_cut("abcdef\ngh".bytes, 4, false, 16) ?? (-1, -1, false, true)
+	assert(line.0 == 6 && line.1 == 7 && line.2 && !line.3)
+	assert(byte_line_cut("abcdef".bytes, 6, false, 16) == null)
+	let passed = byte_line_cut("a\ncd\n".bytes, 2, false, 16) ?? (-1, -1, false, true)
+	assert(passed.0 == 4 && passed.1 == 5 && passed.2)
+}

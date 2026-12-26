@@ -1,0 +1,57 @@
+// `never` is the result of a function type as of a function (ADR-never-v1
+// D6), and a method declared `-> never` is a jump as a function is (D4):
+// beside `??`, as an arm, as the end of a body that hands back a value.
+struct Invalid {
+    message: String,
+}
+
+impl Error for Invalid {
+    fn message(self) -> String {
+        return self.message.clone()
+    }
+}
+
+struct Form {
+    size: i64,
+}
+
+impl Form {
+    fn missing(self, field: String) -> never throws {
+        throw Invalid { message: f"{field} is missing" }
+    }
+
+    fn stop(self) -> never {
+        panic("stop")
+    }
+
+    fn read(self, n: i64) -> i64 throws {
+        let got = if n > 0 { n } else { self.missing("n") }
+        return got + self.size
+    }
+
+    fn pick(self, n: i64) -> i64 {
+        if n > 0 {
+            return n
+        }
+        self.stop()
+    }
+}
+
+fn find(n: i64) -> i64? {
+    if n > 0 { return n }
+    return null
+}
+
+fn choose(n: i64, on_missing: fn(String) -> never) -> i64 {
+    let got = find(n) ?? on_missing("n")
+    return got * 2
+}
+
+fn main() throws {
+    let form = Form { size: 1 }
+    println(form.read(4))
+    println(form.pick(2))
+    let r = form.read(0) catch { -1 }
+    println(r)
+    println(choose(3, fn(what) { panic(f"{what} is missing") }))
+}

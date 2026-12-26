@@ -1,0 +1,96 @@
+// scripts/drive.nika --known COMMAND (#3667): the known defects the driver
+// runs before each push, in a temp repository, COMMAND a stub of `nikaia
+// test --known` that moves its tests and prints the report the real one
+// prints. Each moved test is its own commit, `known: <name>.nika passes,
+// moved into tests/`; `Fixes #N` goes on the last moved test of an issue the
+// report says no known defect names any more, none for an issue a test left
+// in `known/` still names. Another agent's staged file stays staged and out
+// of the commits. A run that reports no known defects commits nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// A repository with four known tests: `a` and `b` name #11, `c` #12 and #13,
+// `d` #13. Another agent's change to `other.txt` is staged.
+fn setup(tmp: ref fs::Root, name: String) -> String throws {
+	let work = f"{tmp.path().to_text()}/{name}"
+	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false"
+	sh(tmp.path().to_text(), f"git init -q -b develop {name}")
+	let known = "tests/compiler/tests/known"
+	let mut files = f"mkdir -p {known}; echo base > other.txt"
+	for (file, issues) in [("a", "#11"), ("b", "#11"), ("c", "#12, #13"), ("d", "#13")] {
+		files = files
+			+ f"; echo '// Known defect: {file} fails ({issues})' > {known}/{file}.nika; echo {file} > {known}/{file}.stdout"
+	}
+	sh(
+		work,
+		f"{id}; {files}; git add -A; git commit -q -m base; git tag base; echo staged > other.txt; git add other.txt",
+	)
+	return work
+}
+
+// The stub's report, as `project_tests_promote_known` prints it.
+fn stub(tmp: ref fs::Root) -> String throws {
+	let lines = [
+		"for t in a b c; do mv tests/known/$t.nika tests/known/$t.stdout tests/; done",
+		"echo 'compiling'",
+		"echo",
+		"echo 'known defects: 4 run, 3 now pass, 1 still fail'",
+		"echo",
+		"echo 'now passing, moved from tests/known/ into tests/:'",
+		"echo '  a (#11)'",
+		"echo '  b (#11)'",
+		"echo '  c (#12, #13)'",
+		"echo",
+		"echo 'still failing, left in tests/known/:'",
+		"echo '  d (#13): standard output differs'",
+		"echo",
+		"echo 'issues:'",
+		"echo '  #11: no known defect left names it, the commit may say `Fixes #11`'",
+		"echo '  #12: no known defect left names it, the commit may say `Fixes #12`'",
+		"echo '  #13: still named by d in tests/known/, the commit says `Part of #13`'",
+	]
+	fs::write("stub.sh", tmp, lines.join("\n") + "\n")
+	return f"{tmp.path().to_text()}/stub.sh"
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, name: String, command: String) throws {
+	let work = setup(tmp, name.replace(" ", "-"))
+	let out = process::command(
+		nikaia,
+		["run", f"{repo}/scripts/drive.nika", "--", "--known", command],
+	).dir(work).run()
+	println(f"== {name}")
+	for line in out.stdout.trim().split("\n") {
+		// The seconds a run takes vary.
+		if line.starts_with("KNOWN timing ") { println("KNOWN timing N s") } else { println(line) }
+	}
+	println(f"exit ok: {out.ok}")
+	println(sh(work, "git log --reverse --format='--- %s%n%b' base..HEAD"))
+	println(sh(work, "git status --porcelain --untracked-files=all"))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let repo = root()
+	let nikaia = toolchain()
+	let moves = stub(tmp)
+	case(nikaia, repo, tmp, "three known tests pass", f"sh {moves}")
+	case(nikaia, repo, tmp, "no report", "echo 'error: cannot read tests'")
+}

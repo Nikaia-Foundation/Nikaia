@@ -1,0 +1,8 @@
+warning[NK1350]: `d` is an `i64`, which copies by itself: `.clone()` makes nothing new.
+  --> tests/grammar_a_clone_of_a_plain_number_beside_a_type_warns.nika:6:75
+   |
+ 6 | 	entry rule read[T] -> (i64, T) = d:dec[i64](digit+) ":" v:Value[T] -> { (d.clone(), v.clone()) }
+   |                                                                           ^^^^^^^^^
+   |
+   = note: A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1).
+   = help: Delete `.clone()`.

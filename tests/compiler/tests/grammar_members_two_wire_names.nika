@@ -1,0 +1,20 @@
+// Two fields that `name:` gives one wire name are refused at the call
+// (ADR-grammar-typed-read-v2 D3, NK1311).
+@meta::Attribute(field)
+pub struct Name { value: String }
+struct Point { x: i64, @Name("x") y: i64, }
+fn wire_name(f: meta::Field) -> String? {
+	return f.attribute(Name)?.value ?? f.name
+}
+grammar J {
+	entry rule read -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> { m }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+fn main() throws {
+	let p = J::read("{\"x\":1}") catch { return }
+	println(f"{p.x}")
+}

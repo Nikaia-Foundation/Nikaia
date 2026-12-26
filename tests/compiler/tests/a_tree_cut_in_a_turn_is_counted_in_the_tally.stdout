@@ -1,0 +1,4 @@
+nodes: 93
+requests a turn: 30
+bytes in use a turn, 16 a box: 480
+after the turns, the usage fell back: true

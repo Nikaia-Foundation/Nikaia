@@ -1,0 +1,74 @@
+// A list's `map` whose result goes into another `map` that is kept as a
+// list runs element by element with it (ADR-chain-loop-v2 D1, D6, #2172):
+// no list is built between them, and the kept list is the list's own kind.
+// A second step that stops the task shows it, since it stops at the first
+// element before the first step reaches the third (D2).
+
+struct Named {
+	name: String,
+	size: i64,
+}
+
+fn numbers(n: i64) -> Vec[i64] {
+	let mut xs: Vec[i64] = []
+	for i in 1..<n + 1 {
+		xs.push(i)
+	}
+	return xs
+}
+
+fn words() -> Vec[String] {
+	let mut ws: Vec[String] = []
+	for w in ["one", "three", "seven"] {
+		ws.push(w + "!")
+	}
+	return ws
+}
+
+fn kept(big: i64) -> i64 throws {
+	let ys = numbers(3).map(fn(x) {
+		x * big
+	}).map(fn(y) {
+		y + (i64::MAX - big + 1)
+	})
+	println(f"never reached: {ys.len()}")
+	return ys[0]
+}
+
+fn shown(xs: Vec[i64]) -> String {
+	let mut text = String()
+	for x in xs {
+		text.push_str(f"{x} ")
+	}
+	return text
+}
+
+fn quiet() -> i64 {
+	return 1
+}
+
+fn walked() -> i64 throws {
+	let a = async kept(i64::MAX / 3 + 1)
+	let b = async quiet()
+	return a + b
+}
+
+fn main() throws {
+	let xs = numbers(4)
+	let ys = xs.map(fn(x) { x * 3 }).map(fn(y) { y + 1 })
+	println(f"mapped twice: {shown(ys)}")
+	let lengths = words().map(fn(w) { w.bytes.len() }).map(fn(n) { n * 10 }).map(fn(n) { n + 1 })
+	println(f"three steps: {shown(lengths)}")
+	let named = words().map(fn(w) { Named { name: w, size: 2 } }).map(fn(n) { n.name + "?" })
+	println(f"structs: {named.iter().join(", ")}")
+	let shout = words().map(fn(w) { w + w }).map(fn(w) { w.bytes.len() })
+	println(f"texts: {shown(shout)}")
+	let m = walked() catch {
+		match error {
+			task::Crashed { .. } => println("the second step stopped the task"),
+			else => println(f"caught: {error}"),
+		}
+		0
+	}
+	println(f"after: {m}")
+}

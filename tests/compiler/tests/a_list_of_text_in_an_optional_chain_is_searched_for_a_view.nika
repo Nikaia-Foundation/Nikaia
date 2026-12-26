@@ -1,0 +1,27 @@
+// A list of text reached through an optional chain and asked for a view of
+// text (#3769): `m.get(k)?.contains(name)` and `?.binary_search(name)`
+// compare the elements as text, as the same call on a name does (#375,
+// #2389). Once the chain's link was written as Rust's `contains`, which
+// wants a `&String`, and rustc refused it.
+use std::collections
+
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn has(lists: ref collections::BTreeMap[String, Vec[String]], key: String, name: String) -> bool {
+	return lists.get(key)?.contains(name) ?? false
+}
+
+fn at(lists: ref collections::BTreeMap[String, Vec[String]], key: String, name: String) -> i64 {
+	return lists.get(key)?.binary_search(name) ?? -1
+}
+
+fn main() throws {
+	let mut lists: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	lists.insert(make("f"), [make("a"), make("b")])
+	println(f"{has(lists, "f", "b")} {has(lists, "f", "c")} {has(lists, "g", "a")}")
+	println(f"{at(lists, "f", "b")} {at(lists, "f", "c")} {at(lists, "g", "a")}")
+}

@@ -1,0 +1,25 @@
+error[NK1214]: `t` is cut with brackets, `t[0..<t.bytes.len()]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v3 D3).
+  --> tests/text_bracket_cut_is_refused.nika:6:5
+   |
+ 6 |     println(t[0..<t.bytes.len()])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Brackets count elements, and a boundary in a text is not one; `Bytes` and lists keep `[a..<b]` with numbers.
+   = help: Cut at a match with `t.before(m.start)`, `t.after(m.end)` or `t.between(p, q)`; or say the view: `t.bytes[0..<t.bytes.len()].text()` for bytes, `t.graphemes.take(t.bytes.len())` for what a reader sees.
+error[NK1214]: `t` is cut with brackets, `t["ab".bytes.len()..]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v3 D3).
+  --> tests/text_bracket_cut_is_refused.nika:7:5
+   |
+ 7 |     println(t["ab".bytes.len()..])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Brackets count elements, and a boundary in a text is not one; `Bytes` and lists keep `[a..<b]` with numbers.
+   = help: Cut at a match with `t.before(m.start)`, `t.after(m.end)` or `t.between(p, q)`; or say the view: `t.bytes["ab".bytes.len()..].text()` for bytes, `t.graphemes` for what a reader sees.
+error[NK1214]: `t` is cut with brackets, `t[0..<(t.bytes.len() - "d".bytes.len())]`, and a text takes no `[…]`: it is cut by name, at its own positions (ADR-text-positions-v3 D3).
+  --> tests/text_bracket_cut_is_refused.nika:8:5
+   |
+ 8 |     println(t[..<t.bytes.len() - "d".bytes.len()])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: Brackets count elements, and a boundary in a text is not one; `Bytes` and lists keep `[a..<b]` with numbers.
+   = help: Cut at a match with `t.before(m.start)`, `t.after(m.end)` or `t.between(p, q)`; or say the view: `t.bytes[0..<(t.bytes.len() - "d".bytes.len())].text()` for bytes, `t.graphemes.take(t.bytes.len() - "d".bytes.len())` for what a reader sees.
+3 type errors

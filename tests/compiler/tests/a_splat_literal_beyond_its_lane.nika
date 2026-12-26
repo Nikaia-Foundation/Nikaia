@@ -1,0 +1,6 @@
+// **A splatted number still has to fit its lane** (#3176): `300` is no `u8`.
+use std::simd
+fn main() throws {
+    let v: simd::Fixed[u8, 16] = simd::splat(300)
+    println(f"{v.eq(v).any()}")
+}

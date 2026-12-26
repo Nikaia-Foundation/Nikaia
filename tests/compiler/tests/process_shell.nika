@@ -1,0 +1,10 @@
+// `std` runs no shell, on any platform (ADR-raw-sinks-1 D9, #2197): a call
+// to `process::shell` is refused while building, `NK1314`, and the help
+// writes the command as `process::command(program, args).run()` (ADR-process-command-v1).
+
+use std::process
+
+fn main() throws {
+    let out = process::shell("echo hi; echo there | tr a-z A-Z")
+    print(out.stdout)
+}

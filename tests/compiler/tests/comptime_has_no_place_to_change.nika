@@ -1,0 +1,28 @@
+// A `comptime` is a value, not a place (ADR-287 D7, #3707): it is written
+// into the program as a constant, so `raw::address_mut` of it, a change to
+// it, a `mut` hand-over of it and `for mut` over it are `NK1139`, never an
+// internal compiler error or a change that reaches a copy only.
+use std::raw
+
+comptime EMPTY_GROUP: Array[u8, 16] = [0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF]
+
+comptime G: Array[u8, 4] = [1, 2, 3, 4]
+
+comptime H: Array[u8, 4] = [5, 6, 7, 8]
+
+comptime K: Array[u8, 4] = [9, 10, 11, 12]
+
+fn poke(mut a: Array[u8, 4]) {
+	a[0] = 9
+}
+
+fn main() throws {
+	let m: raw::PointerMut[u8] = unsafe { raw::address_mut(EMPTY_GROUP[0]) }
+	println(f"{unsafe { m.read() }}")
+	G[1] = 7
+	poke(H)
+	for mut x in K {
+		x = 0
+	}
+	println(f"{G[0]} {H[0]} {K[0]}")
+}

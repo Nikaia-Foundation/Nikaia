@@ -1,0 +1,10 @@
+bounds in tests/a_call_that_returns_a_masked_value_bounds_its_caller.nika: 3 indexes, 2 proved; 3 operations, 3 proved
+    20  mask + 1       proved
+    22  v[i]           proved
+    30  mask + 1       proved
+    32  v[i]           checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    47  self.mask + 1  proved
+    49  self.cells[i]  proved
+  derived  at: 0 <= mask, mask < 1152921504606846976, proved at the calls on lines 55
+  derived  loose_at: 0 <= mask, mask < 1152921504606846976, proved at the calls on lines 55
+  derived  slot_of: 0 <= mask, proved at the calls on lines 21

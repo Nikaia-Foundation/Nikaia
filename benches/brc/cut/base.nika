@@ -1,0 +1,10 @@
+// Only the input read as text (#2527): the part of every count in `README.md`
+// that is not the row loop.
+use std::fs
+use std::cli
+
+fn main() throws {
+	let path = cli::args().nth(1) ?? "rows.txt"
+	let t = fs::read_to_string(path, fs::Root::Anywhere)
+	println(f"{t.bytes.len()}")
+}

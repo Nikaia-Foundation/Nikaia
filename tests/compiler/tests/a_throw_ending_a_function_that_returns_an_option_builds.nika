@@ -1,0 +1,36 @@
+// **A `throw` that ends a function returning `T?` takes no `Some`** (#4136):
+// the tail never has a value, so nothing goes into the option, and the
+// function builds. Before, it lowered to `Some(return Err(…))`, which `rustc`
+// refused (NK1343). The `if` and `match` tails that end in a `throw` were
+// right already and stay so.
+fn last(n: i64) -> i64? throws {
+	if n > 0 {
+		return n
+	}
+	throw io::IoError::Other("none")
+}
+
+fn either(n: i64) -> i64? throws {
+	if n > 0 {
+		n
+	} else {
+		throw io::IoError::Other("none")
+	}
+}
+
+fn each(n: i64) -> i64? throws {
+	match n {
+		0 => throw io::IoError::Other("none"),
+		1 => null,
+		else => n,
+	}
+}
+
+fn main() throws {
+	println(f"{last(2) ?? 0}")
+	last(0) catch { println(f"thrown: {error}") }
+	println(f"{either(3) ?? 0}")
+	either(0) catch { println(f"thrown: {error}") }
+	println(f"{each(4) ?? 0} {each(1) ?? -1}")
+	each(0) catch { println(f"thrown: {error}") }
+}

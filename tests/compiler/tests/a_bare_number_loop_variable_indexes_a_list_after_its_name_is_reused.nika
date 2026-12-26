@@ -1,0 +1,13 @@
+// Known defect: A bare-number loop variable that indexes a list is an internal error (NK1343) when a later `let` reuses its name, or when the range starts below zero (#4991)
+fn total(rest: ref Vec[Vec[u32]], k: i64) -> i64 {
+	let mut n = 0
+	for s in 0..<2 {
+		n += rest[s].len()
+	}
+	let s = k
+	return n + s
+}
+
+fn main() throws {
+	println(total([[1, 2], [3]], 4))
+}

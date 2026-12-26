@@ -1,0 +1,9 @@
+error[NK2305]: `w` is read here, but `bump` changes it in the same call.
+   --> tests/a_view_an_arm_binds_beside_its_root_lent_mut_is_refused.nika:26:8
+    |
+ 26 | 	match w.m.get(1) {
+    |        ^ `bump` changes `w` and is handed a view into it
+    |
+    = note: `bump` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `bump` a copy: `e.clone()`.
+1 change to data a view still to be used may point into

@@ -1,0 +1,42 @@
+// #3313 (ADR-369 D4): `self.c[self.at]` under `while self.at < self.c.len()`
+// is held below the length by the guard; what the walk lacks is `0 <=
+// self.at`, since `jump` writes an element of a list no fact bounds. The
+// report names that floor, not a rule between the two fields; an index of
+// a field with no guard around it keeps the old reason.
+struct Lexer {
+	c: Vec[i64],
+	at: i64,
+	ends: Vec[i64],
+}
+
+impl Lexer {
+	fn sum(ref mut self) -> i64 sync {
+		let mut s = 0
+		while self.at < self.c.len() {
+			s = self.c[self.at]
+			self.at += 1
+		}
+		return s
+	}
+
+	fn first(ref self) -> i64 sync {
+		return self.c[self.at]
+	}
+
+	fn jump(ref mut self) sync {
+		if self.ends.len() > 0 {
+			self.at = self.ends[0]
+		}
+	}
+}
+
+pub fn lexed(c: Vec[i64], ends: Vec[i64]) -> i64 {
+	let mut k = Lexer { c, at: 0, ends }
+	let f = k.first()
+	k.jump()
+	return f + k.sum()
+}
+
+fn main() throws {
+	println(f"{lexed([1, 2, 3], [1])}")
+}

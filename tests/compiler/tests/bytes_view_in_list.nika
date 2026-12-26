@@ -1,0 +1,32 @@
+// A list of runs, `Bytes` or lists, is searched for a run that is a view
+// already: a text's `.bytes`, a cut, a lent parameter (#3776).
+
+fn holds(l: ref Vec[Bytes], k: Bytes) -> bool {
+	return l.contains(k)
+}
+
+fn holds_view(l: ref Vec[Bytes], k: ref Bytes) -> bool {
+	return l.contains(k)
+}
+
+fn holds_list(l: ref Vec[Vec[i64]], k: Vec[i64]) -> bool {
+	return l.contains(k)
+}
+
+fn main() throws {
+	let s = "ab"
+	let mut l: Vec[Bytes] = [s.bytes.clone(), "cd".bytes.clone()]
+	println(f"{l.contains(s.bytes)} {l.contains("zz".bytes)}")
+	println(f"{l.contains(s.bytes[0..<2])} {l.contains(s.bytes[0..<1])}")
+	let own = s.bytes.clone()
+	println(l.contains(own))
+	println(f"{holds(l, s.bytes)} {holds_view(l, "zz".bytes)}")
+	println(f"{holds_list([[1, 2]], [1, 2])} {holds_list([[1, 2]], [1])}")
+
+	l.sort()
+	println(f"{l.binary_search("cd".bytes) ?? -1} {l.binary_search("zz".bytes) ?? -1}")
+
+	let mut views: Vec[ref Bytes] = []
+	views.push(s.bytes)
+	println(f"{views.contains(s.bytes)} {views.contains(s.bytes[0..<1])}")
+}

@@ -1,0 +1,48 @@
+error[NK1109]: `collections::BTreeSet::new` has no option called `capacity`.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:14:2
+    |
+ 14 | 	let mut ordered: collections::BTreeSet[i64] = collections::BTreeSet(capacity: 8)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `collections::BTreeSet::new` takes no arguments and no options.
+    = help: Leave `capacity` out.
+error[NK1109]: `collections::HashSet::new` has no option called `room`.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:16:2
+    |
+ 16 | 	let mut hashed: collections::HashSet[i64] = collections::HashSet(room: 8)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Its options are `capacity`.
+    = help: Use one of the options it has.
+error[NK1190]: You can't call `fs::File(…)`: it has no constructor.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:18:2
+    |
+ 18 | 	let file = fs::File(path: "x")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Calling `fs::File()` runs `fs::File::new` from the type's description, and that description has no `fs::File::new`.
+error[NK1171]: `fs` has no function called `File`.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:18:2
+    |
+ 18 | 	let file = fs::File(path: "x")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What can be called is what is written down: `fs::File` is in no declaration, ledger or description this program reads.
+    = help: Only what is written down for `fs` can be called; a Rust function or method of the same name is not reached.
+error[NK1117]: There's no function called `HashMap`.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:19:2
+    |
+ 19 | 	let bare: collections::HashMap[i64, i64] = HashMap(capacity: 8)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A function called by its name alone is one of yours or one that's always available. A function from a package is called with the package's name in front: `package::name(…)`.
+    = help: Declare it with `fn HashMap(…)`, or call it through the package that has it.
+error[NK1146]: Build a `Pair` with braces, not parentheses.
+   --> tests/an_option_a_collection_does_not_take_names_no_braces.nika:21:2
+    |
+ 21 | 	let pair = Pair(a: 1, b: 2)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Parentheses after a type call its constructor; a struct literal with field names uses braces.
+    = help: Write `Pair { a: …, b: … }`.
+6 type errors

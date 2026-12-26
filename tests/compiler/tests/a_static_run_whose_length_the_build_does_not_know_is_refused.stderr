@@ -1,0 +1,25 @@
+error[NK1305]: `n` is the length of a static run, and the build doesn't know it.
+  --> tests/a_static_run_whose_length_the_build_does_not_know_is_refused.nika:9:22
+   |
+ 9 | 	let wide = unsafe { raw::static_bytes(0xFF, n) }
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A static run is laid down once, while building, so its byte and its length are known then.
+   = help: Write the length as a literal or a `comptime` of at least 1, `raw::static_bytes(0xFF, 16)`.
+error[NK1305]: `0` is the length of a static run, and a run holds at least 1 byte.
+   --> tests/a_static_run_whose_length_the_build_does_not_know_is_refused.nika:10:22
+    |
+ 10 | 	let none = unsafe { raw::static_bytes(0xFF, 0) }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A static run is laid down once, while building, so its byte and its length are known then.
+    = help: Write the length as a literal or a `comptime` of at least 1, `raw::static_bytes(0xFF, 16)`.
+error[NK1305]: `b` is the byte of a static run, and the build doesn't know it as a number from 0 to 255.
+   --> tests/a_static_run_whose_length_the_build_does_not_know_is_refused.nika:12:22
+    |
+ 12 | 	let byte = unsafe { raw::static_bytes(b, 4) }
+    |                      ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A static run is laid down once, while building, so its byte and its length are known then.
+    = help: Write the byte as a literal or a `comptime`, `raw::static_bytes(0xFF, 16)`.
+3 type errors

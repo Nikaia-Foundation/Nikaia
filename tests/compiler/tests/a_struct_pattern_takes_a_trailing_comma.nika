@@ -1,0 +1,29 @@
+// A struct pattern broken over lines takes a trailing comma, as `nikaia
+// fmt` writes it and as a tuple pattern already does (#4386).
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+enum Shape {
+	Dot { at: Point, size: i64 },
+}
+
+fn main() throws {
+	let p = Point { x: 1, y: 2 }
+	match p {
+		Point {
+			x: 1,
+			y,
+		} => println(f"y {y}"),
+		else => println("other"),
+	}
+	let s = Shape::Dot { at: Point { x: 3, y: 4 }, size: 5 }
+	match s {
+		Shape::Dot {
+			at: Point { x, .. },
+			..,
+		} => println(f"x {x}"),
+	}
+}

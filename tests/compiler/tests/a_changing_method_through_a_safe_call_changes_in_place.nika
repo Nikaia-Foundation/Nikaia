@@ -1,0 +1,74 @@
+// `?.` with a method that changes its receiver changes the value in place, as
+// `.` does (#4764): in a variable, in a field, through two hops. An absent
+// receiver runs nothing, its arguments included.
+
+struct Counter {
+	at: i64,
+}
+
+impl Counter {
+	fn step(ref mut self) -> i64? {
+		self.at += 1
+		return self.at
+	}
+	fn add(ref mut self, by: i64) {
+		self.at += by
+	}
+}
+
+struct Stream {
+	counter: Counter,
+	maybe: Counter?,
+	words: Vec[String]?,
+}
+
+struct Log {
+	stream: Stream?,
+	base: Counter,
+}
+
+impl Log {
+	fn done(ref mut self) -> i64? {
+		return self.stream?.counter?.step()
+	}
+	fn deep(ref mut self) -> i64? {
+		return self.stream?.maybe?.step()
+	}
+	fn both(ref mut self) {
+		self.stream?.counter?.add(self.base.at)
+	}
+}
+
+fn loud(word: String) -> String throws {
+	println(f"asked for {word}")
+	return word.clone()
+}
+
+fn grow(mut words: Vec[String]?) {
+	words?.push("grown")
+}
+
+fn main() throws {
+	let mut v: Vec[String]? = ["a"]
+	v?.push(loud("x"))
+	grow(v)
+	println(f"{v?.len() ?? 0}")
+	let mut none: Vec[String]? = null
+	none?.push(loud("never"))
+	println(f"{none?.len() ?? -1}")
+
+	let mut b = Stream { counter: Counter { at: 0 }, maybe: null, words: ["w"] }
+	b.words?.push("y")
+	println(f"{b.words?.len() ?? 0}")
+
+	let mut log = Log {
+		stream: Stream { counter: Counter { at: 0 }, maybe: Counter { at: 10 }, words: null },
+		base: Counter { at: 5 },
+	}
+	log.done()
+	log.both()
+	println(f"{log.done() ?? -1} {log.deep() ?? -1}")
+	let mut empty = Log { stream: null, base: Counter { at: 1 } }
+	empty.both()
+	println(f"{empty.done() ?? -1}")
+}

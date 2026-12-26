@@ -1,0 +1,33 @@
+// A view of a text parameter read before the parameter is renamed and handed
+// back takes nothing (ADR-views-v5 D5, ADR-320 D11, #4090): the function
+// lends `a`, so the caller reads `x` again after the call.
+
+fn by_bytes(a: String, b: String) -> String {
+	let n = a.bytes
+	let t = a
+	return t
+}
+
+fn by_scalars(a: String, b: String) -> String {
+	let n = a.scalars.count()
+	let t = a
+	return t
+}
+
+fn longest(a: String, b: String) -> String {
+	if a.bytes.len() >= b.bytes.len() {
+		let t = a
+		return t
+	}
+	let t = b
+	return t
+}
+
+fn main() throws {
+	let x = f"abc{1}"
+	let y = f"de{2}"
+	println(by_bytes(x, y))
+	println(by_scalars(x, y))
+	println(longest(x, y))
+	println(f"{x} {y}")
+}

@@ -1,0 +1,73 @@
+// Generic traits, step 3 (ADR-generic-traits-v1 D6, D1; #3962, #3989): a
+// bound is met by an `impl` whose arguments equal the bound's, so `fill`'s
+// `[S: Store[String]]` refuses a `Tally`, which is a `Store[i64]`. And an
+// argument written for a trait's parameter meets that parameter's bound:
+// `Kept[T: Clone]` at an `impl` head whose slot `T` is not declared `Clone`
+// (#3989, an internal error from rustc before), and `Indexed[K: Hash]` in a
+// bound that writes `Reading`, which holds a float. Each is `NK1164`.
+
+trait Store[T] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+}
+
+struct Tally {
+	n: i64,
+}
+
+impl Store[i64] for Tally {
+	fn put(mut self, item: i64) sync {
+		self.n += item
+	}
+
+	fn count(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn fill[S: Store[String]](mut s: S) {
+	s.put("a")
+}
+
+trait Kept[T: Clone] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+}
+
+struct Shelf[T] {
+	items: Vec[T],
+}
+
+impl Kept[T] for Shelf[T] {
+	fn put(mut self, item: T) sync {
+		self.items.push(item)
+	}
+
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+}
+
+trait Indexed[K: Hash] {
+	fn size(self) -> i64 sync
+}
+
+struct Reading {
+	x: f64,
+}
+
+impl Indexed[i64] for Tally {
+	fn size(self) -> i64 sync {
+		return self.n
+	}
+}
+
+fn measured[S: Indexed[Reading]](s: S) -> i64 {
+	return s.size()
+}
+
+fn main() throws {
+	let mut t = Tally { n: 0 }
+	fill(t)
+	println(f"{t.count()}")
+}

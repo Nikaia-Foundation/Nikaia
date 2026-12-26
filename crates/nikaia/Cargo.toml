@@ -1,0 +1,58 @@
+[package]
+name = "nikaia"
+version = "0.1.0"
+edition = "2024"
+# The oldest Rust this builds and is tested on (ADR-305); the emitter's
+# `RUST_FLOOR` says the same.
+rust-version = "1.96"
+autotests = false
+
+[features]
+default = []
+# Turn on winnow's parser trace (`cargo run --features trace`). The grammar!
+# expansion checks this feature, so it must exist here too.
+trace = ["winnow-grammar/trace", "nikaia-compiler/trace"]
+
+# No test harness of the library: it would compile the whole crate a second
+# time, a quarter of the tests' build. Its tests are `tests/it/units/`.
+[lib]
+test = false
+
+[[bin]]
+name = "nikaia"
+test = false
+
+# One integration-test binary: one link instead of 267 (#793). Files are
+# modules of tests/it/main.rs.
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[build-dependencies]
+# `build.rs` fingerprints the compiler's own sources for the cache key.
+sha2 = "0.10"
+# ... and reads `[workspace.dependencies]` for the runtime versions a generated
+# program declares, which a sysroot has no workspace to carry (ADR-002 D4).
+toml = "0.9"
+
+[dependencies]
+orchestrator = { workspace = true }
+# **The compiler's Nikaia is a crate of its own** (ADR-294, #3660):
+# `nikaia-compiler`, lowered ahead of time and reached from here as an
+# ordinary Rust crate (ADR-rust-boundary-1 D16, D18), e.g.
+# `nikaia_compiler::rust`, `nikaia describe`'s parser. There is no cycle: it
+# depends on `nikaia-std`, which may not depend on the compiler (ADR-002 D4),
+# and only this crate depends on it, so a program's `std` neither holds nor
+# compiles it.
+nikaia-compiler = { path = "../nikaia-compiler" }
+nikaia-std = { workspace = true }
+# Ends a test program that ran past its time limit with every process it
+# started (`nikaia test`, #1672): the `kill` of a process group, which is
+# `unsafe` and lives there.
+child-usage = { path = "../unsafe/child-usage" }
+winnow = { workspace = true }
+winnow-grammar = { workspace = true }
+# `nikaia.toml`'s build switches (ADR-037 D5).
+toml = "0.9"
+anyhow = { workspace = true }
+clap = { version = "4.5", features = ["derive"] }

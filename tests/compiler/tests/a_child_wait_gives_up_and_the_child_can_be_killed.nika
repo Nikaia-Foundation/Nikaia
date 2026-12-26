@@ -1,0 +1,25 @@
+// **A child's `wait(within:)` gives up after its deadline** (ADR-external-waits-v1
+// D1, D4, #3725): it throws `task::TimedOut` while the program still runs, and
+// leaves the child in its binding, so a `kill` and a later `wait` reach it.
+use std::process
+use std::task
+use std::time
+
+fn main() throws {
+	let mut child = process::command("sleep", ["30"]).spawn()
+	let early = child.wait(within: 200.millis()) catch {
+		match error {
+			task::TimedOut => {
+				println("timed out")
+				child.kill()
+				let out = child.wait()
+				if out.code == -1 {
+					println("killed")
+				}
+				return
+			}
+			else => throw error
+		}
+	}
+	println(f"ended early: {early.code}")
+}

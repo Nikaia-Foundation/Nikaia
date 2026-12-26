@@ -1,0 +1,7 @@
+bounds in tests/a_literal_in_a_test_block_is_read_as_a_literal_not_a_write.nika: 4 indexes, 3 proved; 2 operations, 2 proved
+    21  x.cols[i]  proved
+    24  i += 1     proved
+    34  x.ks[at]   proved
+    40  x.cols[i]  proved
+    43  i += 1     proved
+    53  x.ks[at]   checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)

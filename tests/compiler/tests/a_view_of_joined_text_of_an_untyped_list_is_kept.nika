@@ -1,0 +1,39 @@
+// A view of the text `join` makes is returned when the list's type is not
+// written where it is joined (#3257): a list built in place, a struct's
+// field and a field of `self`. Before, Rust refused each (NK1343 "cannot
+// return value referencing local variable `t`").
+
+struct L {
+	parts: Vec[String],
+}
+
+impl L {
+	fn joined(ref self) -> String {
+		let t = self.parts.join("-")
+		return t.trim()
+	}
+}
+
+fn built_here() -> String {
+	let xs = [" x", "y "]
+	let t = xs.join("+")
+	return t.trim()
+}
+
+fn of_a_field(l: L) -> String {
+	let t = l.parts.join("+")
+	return t.trim()
+}
+
+fn owned(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+fn main() throws {
+	println(built_here())
+	let l = L { parts: [owned(" a"), owned("b ")] }
+	println(l.joined())
+	println(of_a_field(l))
+}

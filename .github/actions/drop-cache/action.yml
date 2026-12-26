@@ -1,0 +1,38 @@
+name: Drop the replaced cache entry
+description: >-
+  After a save under a new key, deletes the entry the job restored from, so
+  the repository's 10 GB hold one entry per tree instead of one per commit.
+  Deletes only when the new entry exists and the old one is this branch's;
+  a failed delete is a warning, never a red job.
+inputs:
+  old:
+    description: "the key the restore matched (`cache-matched-key`); empty: nothing to drop"
+    required: true
+  new:
+    description: "the key just saved"
+    required: true
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        OLD: ${{ inputs.old }}
+        NEW: ${{ inputs.new }}
+      run: |
+        if [ -z "$OLD" ] || [ "$OLD" = "$NEW" ]; then
+          echo "nothing to drop"; exit 0
+        fi
+        api="repos/$GITHUB_REPOSITORY/actions/caches"
+        uri() { jq -rn --arg k "$1" '$k|@uri'; }
+        # Saved? A save that failed (another job writing the key, a full
+        # repository) must not leave the next commit with nothing.
+        n=$(gh api "$api?key=$(uri "$NEW")&ref=$GITHUB_REF" --jq "[.actions_caches[] | select(.key == \"$NEW\")] | length" 2>/dev/null || echo 0)
+        if [ "$n" = 0 ]; then
+          echo "::warning::$NEW not found after the save; $OLD kept"; exit 0
+        fi
+        if gh api -X DELETE "$api?key=$(uri "$OLD")&ref=$GITHUB_REF" >/dev/null 2>&1; then
+          echo "dropped $OLD"
+        else
+          echo "::warning::could not drop $OLD (another branch's, or already gone)"
+        fi

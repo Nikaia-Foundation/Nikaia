@@ -1,0 +1,3 @@
+comptime BIG: u64 = 0xFFFFFFFFFFFFFFFF
+comptime TOP = BIG / 2
+fn main() throws { println(f"{TOP}") }

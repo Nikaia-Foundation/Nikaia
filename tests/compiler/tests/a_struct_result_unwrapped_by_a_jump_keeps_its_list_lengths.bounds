@@ -1,0 +1,7 @@
+bounds in tests/a_struct_result_unwrapped_by_a_jump_keeps_its_list_lengths.nika: 6 indexes, 5 proved; 0 operations, 0 proved
+    55  l.xs[0]  proved
+    55  s.xs[0]  proved
+    55  s.xs[1]  proved
+    55  o.xs[0]  proved
+    55  m.xs[0]  checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+    60  r.xs[4]  proved

@@ -1,0 +1,144 @@
+// A supervisor runs tasks and restarts them when they end (ADR-328, Part II
+// 12.8): what a child's kind and the strategy restart, at both settings. The
+// default policy's delays and its giving up are `std`'s own tests
+// (`crates/nikaia-std/src/supervision.rs`).
+
+use std::supervisor
+use std::time
+
+fn supervision_flaky(attempts: SharedMut[i64]) throws {
+    attempts.update fn(mut v) { v += 1 }
+    if attempts.get() < 3 {
+        panic("not yet")
+    }
+}
+
+// Crashes as `supervision_flaky` does, once its sibling has started: on a larger pool
+// the two run at once, and a crash before the sibling's first attempt ran
+// would cancel that attempt uncounted.
+fn supervision_flaky_after(attempts: SharedMut[i64], starts: SharedMut[i64]) throws {
+    while starts.get() == 0 {
+        time::sleep(1.millis())
+    }
+    supervision_flaky(attempts)
+}
+
+fn supervision_counted(starts: SharedMut[i64]) throws {
+    starts.update fn(mut v) { v += 1 }
+}
+
+test "a transient child is restarted until it ends normally" {
+    let attempts = SharedMut(0)
+    supervisor::run([
+        supervisor::child(fn { supervision_flaky(attempts) }; restart: supervisor::Kind::Transient),
+    ])
+    let tried = attempts.get()
+    assert(tried == 3)
+}
+
+test "one for all restarts the siblings of a child that crashed" {
+    let attempts = SharedMut(1)
+    let starts = SharedMut(0)
+    supervisor::run([
+        supervisor::child(fn { supervision_flaky_after(attempts, starts) }; restart: supervisor::Kind::Transient),
+        supervisor::child(fn { supervision_counted(starts) }; restart: supervisor::Kind::Transient),
+    ]; strategy: supervisor::Strategy::OneForAll)
+    let started = starts.get()
+    assert(started == 2)
+}
+
+test "a temporary child is not restarted" {
+    let attempts = SharedMut(0)
+    supervisor::run([
+        supervisor::child(fn { supervision_flaky(attempts) }; restart: supervisor::Kind::Temporary),
+    ])
+    let tried = attempts.get()
+    assert(tried == 1)
+}
+
+fn supervision_greets(name: String, greeted: SharedMut[i64]) throws {
+    greeted.update fn(mut v) { v += name.bytes.len() }
+}
+
+// **A child takes the text it captures, and every restart is lent it** (ADR-328
+// D7, #95 step 6): owned once, counted per attempt, never copied.
+test "a child lends its captured text to every attempt" {
+    let name = "Ada"
+    let greeted = SharedMut(0)
+    let attempts = SharedMut(0)
+    supervisor::run([
+        supervisor::child(fn { supervision_greets(name, greeted) }; restart: supervisor::Kind::Transient),
+        supervisor::child(fn { supervision_flaky(attempts) }; restart: supervisor::Kind::Transient),
+    ]; strategy: supervisor::Strategy::OneForAll)
+    let total = greeted.get()
+    assert(total == 9)
+}
+
+// **A supervised value is built again when a panic poisons it** (ADR-327 D3,
+// ADR-328 D9): the task that panicked inside its door ends, the holders keep
+// their handle, and the next door finds the value as its builder makes it.
+test "a supervised shared value is rebuilt after a panic in its door" {
+    let cache = SharedMut::supervised(fn { 10 })
+    cache.update fn(mut v) { v += 5 }
+    let crashing = async(detached) fn {
+        cache.update fn(mut v) { panic("half-changed") }
+    }
+    let mut crashed = false
+    crashing.join() catch { crashed = true }
+    let now = cache.get()
+    assert(crashed)
+    assert(now == 10)
+}
+
+// **A policy of the program's own** (ADR-328 D5, `policy:`): a type
+// implementing `supervisor::Restart`, asked at every restart with the history.
+struct SupervisionNever {
+    asked: SharedMut[i64],
+}
+
+impl supervisor::Restart for SupervisionNever {
+    fn decide(mut self, history: supervisor::Failures) -> supervisor::Next sync {
+        self.asked.update fn(mut v) { v += history.consecutive }
+        return supervisor::Next::Escalate
+    }
+}
+
+fn supervision_escalated(keep attempts: SharedMut[i64], keep asked: SharedMut[i64]) -> String throws {
+    supervisor::run([
+        supervisor::child(fn { supervision_flaky(attempts) }; restart: supervisor::Kind::Transient, policy: SupervisionNever { asked: asked }),
+    ]) catch { return f"{error.message}" }
+    return "finished"
+}
+
+test "a policy that gives up makes the first crash escalate" {
+    let attempts = SharedMut(0)
+    let asked = SharedMut(0)
+    let said = supervision_escalated(attempts, asked)
+    let tried = attempts.get()
+    let counted = asked.get()
+    assert(tried == 1)
+    assert(counted == 1)
+    assert(said == "not yet")
+}
+
+struct SupervisionLater {
+    limit: i64,
+}
+
+impl supervisor::Restart for SupervisionLater {
+    fn decide(mut self, history: supervisor::Failures) -> supervisor::Next sync {
+        if history.consecutive > self.limit {
+            return supervisor::Next::Escalate
+        }
+        return supervisor::Next::Delay(2.millis())
+    }
+}
+
+test "a policy that delays restarts after the delay" {
+    let attempts = SharedMut(0)
+    supervisor::run([
+        supervisor::child(fn { supervision_flaky(attempts) }; restart: supervisor::Kind::Transient, policy: SupervisionLater { limit: 5 }),
+    ])
+    let tried = attempts.get()
+    assert(tried == 3)
+}

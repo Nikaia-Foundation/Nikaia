@@ -1,0 +1,9 @@
+built: true, warned: false
+zlib answers: true
+maps libc.so: false, libz.so: false
+built: true, warned: false
+zlib answers: true
+maps libc.so: true, libz.so: true
+run
+zlib answers: true
+maps libc.so: true, libz.so: true

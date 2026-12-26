@@ -1,0 +1,7 @@
+lib built: exit 0
+signature = "(a: String, b: String, p: text::Pos from b) -> String from b"
+signature = "(a: String, b: String, keep p: text::Pos from a) -> text::Pos?"
+own texts: exit 0
+other texts: exit 1
+error[NK1214]: `lib::two` is handed `u.start()` for `p`, a position of `u`, but its positions belong to the text handed for `a`, `t`.
+error[NK1214]: `lib::rest` is handed `t.start()` for `p`, a position of `t`, but its positions belong to the text handed for `b`, `u`.

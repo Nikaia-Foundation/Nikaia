@@ -1,0 +1,32 @@
+// A hull made over an empty list whose only uses say nothing of its element
+// type is refused, and the type to write names the hull (ADR-135 D2, #3774).
+fn made() throws {
+    let a = Shared(Vec())
+    println(f"{a.len()}")
+}
+
+fn written() throws {
+    let b = Shared([])
+    println(f"{b.len()}")
+}
+
+fn locked() {
+    let _c = Locked(Vec())
+}
+
+fn changed() {
+    let _d = SharedMut([])
+}
+
+fn paired() throws {
+    let e = (Shared([]), 1)
+    println(f"{e.0.len()} {e.1}")
+}
+
+fn main() throws {
+    made()
+    written()
+    locked()
+    changed()
+    paired()
+}

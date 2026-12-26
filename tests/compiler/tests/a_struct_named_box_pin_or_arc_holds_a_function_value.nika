@@ -1,0 +1,41 @@
+// A program's own `Box`, `Pin` and `Arc` are its types, beside the ones the
+// Rust below writes around a kept function value, a task and a shared value
+// (#1119).
+struct Box {
+	run: fn(i64) -> i64,
+}
+
+struct Pin {
+	at: i64,
+}
+
+struct Arc {
+	from: i64,
+	to: i64,
+}
+
+fn adds(n: i64) -> fn(i64) -> i64 {
+	return fn(x) { x + n }
+}
+
+fn reach(pins: Vec[Pin], arc: Arc) -> i64 {
+	let mut sum = arc.to - arc.from
+	for pin in pins {
+		sum += pin.at
+	}
+	return sum
+}
+
+fn main() throws {
+	let b = Box { run: fn(x) { x + 1 } }
+	println(b.run(1))
+	let add = adds(3)
+	println(add(4))
+	println(reach([Pin { at: 1 }, Pin { at: 2 }], Arc { from: 5, to: 9 }))
+	let shared = SharedMut(Pin { at: 6 })
+	let task = async(detached) fn {
+		println("in the task")
+		shared.access fn(pin) { pin.at + 1 }
+	}
+	println(task.join())
+}

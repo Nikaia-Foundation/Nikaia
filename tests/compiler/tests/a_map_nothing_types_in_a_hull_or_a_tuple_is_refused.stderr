@@ -1,0 +1,41 @@
+error[NK1153]: `a` holds a map, and nothing says what it holds.
+  --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:6:5
+   |
+ 6 |     let a = Shared(collections::HashMap())
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
+   = help: Write the type, `let a: Shared[collections::HashMap[String, i64]] = Shared(collections::HashMap())`, or give the map a first entry.
+error[NK1153]: `_b` holds a map, and nothing says what it holds.
+   --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:11:5
+    |
+ 11 |     let _b = Locked(collections::BTreeMap())
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
+    = help: Write the type, `let _b: Locked[collections::HashMap[String, i64]] = Locked(collections::HashMap())`, or give the map a first entry.
+error[NK1153]: `c.0` is a map, and nothing says what it holds.
+   --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:15:5
+    |
+ 15 |     let c = (collections::HashMap(), 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
+    = help: Write the type of `c` on its `let`, with `collections::HashMap[String, i64]` (or the types you mean) for `c.0`, or give the map a first entry.
+error[NK1153]: `d` is a map, and nothing says what it holds.
+   --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:20:5
+    |
+ 20 |     let (d, e) = (collections::HashMap(), 1)
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
+    = help: Give the map a first entry, or bind the tuple to one name and write its type on that `let`, with `collections::HashMap[String, i64]` (or the types you mean) for the map.
+error[NK1153]: `f` is a map, and nothing says what it holds.
+   --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:25:5
+    |
+ 25 |     let f = collections::HashMap()
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
+    = help: Write the type, `let f: collections::HashMap[String, i64] = collections::HashMap()`, or write a first entry into it.
+5 type errors

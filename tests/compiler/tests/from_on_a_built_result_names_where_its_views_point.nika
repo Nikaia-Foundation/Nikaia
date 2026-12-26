@@ -1,0 +1,41 @@
+// Known defect: `-> T from p` on a struct or list built from `p` is refused as "of its own" (NK1104) (#4493)
+// ADR-views-v5 D8 and D16: a struct, list or tuple built from a lent
+// parameter and handed back holds views of it, its result is `from` it, and
+// that `from` may be written. The views it names are the ones inside the
+// value; the value itself is built here.
+
+struct Index { names: Vec[String] }
+
+struct Ctx { n: i64, index: ref Index }
+
+struct Pair { left: String, right: String }
+
+fn again(context: ref Ctx) -> Ctx from context {
+	return Ctx { n: context.n + 1, index: context.index }
+}
+
+fn make(ix: ref Index) -> Ctx from ix {
+	return Ctx { n: 1, index: ix }
+}
+
+fn pair(a: String, b: String) -> Pair from a | b {
+	return Pair { left: a, right: b }
+}
+
+fn names(n: String) -> Vec[String] from n {
+	return ["a", n]
+}
+
+fn main() throws {
+	let mut held = Vec()
+	held.push("a" + "b")
+	let ix = Index { names: held }
+	let c = make(ix)
+	let d = again(c)
+	println(f"{d.n} {d.index.names.len()} {c.n}")
+	let x = "p" + "q"
+	let y = "r" + "s"
+	let p = pair(x, y)
+	let v = names(x)
+	println(f"{p.left} {p.right} {v.len()} {v[1]}")
+}

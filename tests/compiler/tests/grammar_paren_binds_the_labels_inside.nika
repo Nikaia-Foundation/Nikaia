@@ -1,0 +1,18 @@
+// **`paren( p )` is the input's parenthesis around `p`** (Part II 10.8,
+// #3854): the labels inside `p` are the action's, and a label on the whole
+// binds what `p` yields.
+grammar Parens {
+	rule WS = " "* -> { }
+	entry rule one -> String = paren( s:text(raw_ident) ) eof -> { s.clone() }
+	entry rule pair -> String = paren(a:raw_ident "," b:raw_ident) eof -> { f"{a}+{b}" }
+	entry rule whole -> String = x:paren(text(raw_ident)) eof -> { x }
+	entry rule nested -> String = paren([ s:raw_ident ]) eof -> { s }
+}
+
+fn main() throws {
+	println(Parens::one("(ab)") catch { "refused" })
+	println(Parens::pair("( x , y )") catch { "refused" })
+	println(Parens::whole("(cd)") catch { "refused" })
+	println(Parens::nested("([ef])") catch { "refused" })
+	println(Parens::one("[ab]") catch { "refused" })
+}

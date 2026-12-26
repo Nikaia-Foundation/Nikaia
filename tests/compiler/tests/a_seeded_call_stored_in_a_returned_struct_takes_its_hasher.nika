@@ -1,0 +1,28 @@
+// A seeded call bound to a name that a returned struct literal stores takes
+// the function's hasher parameter, as one returned by name does (#3750).
+
+use std::collections
+
+pub struct F {
+	pub m: collections::HashMap[String, String],
+}
+
+pub struct W {
+	pub f: F,
+	pub s: collections::HashSet[String],
+}
+
+pub fn f_new() -> F {
+	return F { m: collections::HashMap() }
+}
+
+pub fn build() -> W {
+	let mut f = f_new()
+	f.m.insert("a", "b")
+	let s: collections::HashSet[String] = collections::HashSet()
+	return W { f: f, s: s }
+}
+
+fn main() throws {
+	println(build().f.m.len())
+}

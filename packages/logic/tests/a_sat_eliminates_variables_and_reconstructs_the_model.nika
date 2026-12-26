@@ -1,0 +1,102 @@
+// #4435: an inprocessing round eliminates a variable where the resolvents of
+// its clauses are no more than those clauses plus a bound, and a model gives
+// it a value again in which they hold. A sat answer is printed only where the
+// model holds against the file's own clauses, an unsat one only where
+// `sv_check` accepts the log; the stats line counts the eliminated variables,
+// and `elim=0` eliminates none.
+use logic
+use std::text
+
+// Pigeonhole: `p` pigeons into `h` holes, unsatisfiable where `p > h`.
+fn pigeons(p: i64, h: i64) -> String {
+	let mut clauses: Vec[String] = []
+	for i in 0..<p {
+		let mut line = ""
+		for j in 0..<h {
+			line = line + f"{i * h + j + 1} "
+		}
+		clauses.push(line + "0")
+	}
+	for j in 0..<h {
+		for a in 0..<p {
+			for b in (a + 1)..<p {
+				clauses.push(f"-{a * h + j + 1} -{b * h + j + 1} 0")
+			}
+		}
+	}
+	return f"p cnf {p * h} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// `m` clauses of three distinct variables of `n`, from `seed`.
+fn random3(n: i64, m: i64, seed: i64) -> Vec[String] {
+	let mut state = seed
+	let mut clauses: Vec[String] = []
+	for _ in 0..<m {
+		let mut vars: Vec[i64] = []
+		let mut line = ""
+		while vars.len() < 3 {
+			state = (state * 1103515245 + 12345) % 2147483648
+			let v = (state / 65536) % n + 1
+			if vars.contains(v) {
+				continue
+			}
+			vars.push(v)
+			state = (state * 1103515245 + 12345) % 2147483648
+			line = line + if (state / 65536) % 2 == 1 { f"-{v} " } else { f"{v} " }
+		}
+		clauses.push(line + "0")
+	}
+	return clauses
+}
+
+// A random 3-SAT file whose literals are read through a chain of definitions:
+// each variable `v` of `n` has `len` more, `x = y & v` and `x = y | v` in
+// turn, and the last of them joins clause after clause.
+fn chained(n: i64, m: i64, seed: i64, len: i64) -> String {
+	let mut clauses = random3(n, m, seed)
+	let mut fresh = n
+	for v in 1..<(n + 1) {
+		let mut last = v
+		for step in 0..<len {
+			fresh += 1
+			let s = if step % 2 == 0 { "" } else { "-" }
+			let t = if step % 2 == 0 { "-" } else { "" }
+			let other = v % n + 1
+			clauses.push(f"{t}{fresh} {s}{last} 0")
+			clauses.push(f"{t}{fresh} {s}{other} 0")
+			clauses.push(f"{s}{fresh} {t}{last} {t}{other} 0")
+			last = fresh
+		}
+		clauses.push(f"{last} {v} {(v + 1) % n + 1} 0")
+	}
+	return f"p cnf {fresh} {clauses.len()}\n" + clauses.join("\n") + "\n"
+}
+
+// The number after `name ` in the stats line of `line`.
+fn counted(line: String, name: String) -> i64 {
+	for piece in line.split(";") {
+		for part in piece.trim().split(", ") {
+			let figure = part.strip_prefix(name + " ") ?? continue
+			return text::parse_i64(figure) ?? 0
+		}
+	}
+	return 0
+}
+
+fn report(label: String, source: String) throws {
+	for elim in [0, 1] {
+		let line = logic::sv_line_stats(source, f"xor:rows=0,elim={elim}", true)
+		let answer = line.lines().next() ?? ""
+		let eliminated = counted(line, "variables eliminated")
+		let removed = counted(line, "clauses removed")
+		let resolvents = counted(line, "resolvents")
+		println(f"{label}, elim={elim}: {answer}, eliminated {eliminated}, clauses removed {removed}, resolvents {resolvents}")
+	}
+}
+
+fn main() throws {
+	report("definitions over 150/600 seed 7", chained(150, 600, 7, 6))
+	report("definitions over 170/610 seed 2", chained(170, 610, 2, 4))
+	report("pigeonhole 6-into-5", pigeons(6, 5))
+	report("pigeonhole 7-into-6", pigeons(7, 6))
+}

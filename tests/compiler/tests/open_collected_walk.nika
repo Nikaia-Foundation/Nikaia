@@ -1,0 +1,16 @@
+// A list collected from a walk of an open number holds that number
+// (ADR-285 D34, #3519): a walk of it copies its items, as one of a list
+// written in number literals does, in place or through a name.
+fn slow(n: i64) -> i64 {
+	return n
+}
+
+fn main() throws {
+	let a = (0..100000).collect().par_iter().map(fn(n) { slow(n) }).sum()
+	let b = (0..100000).collect().par_iter().map(slow).sum()
+	let c = (0..9).collect().iter().map(slow).sum()
+	let xs = (0..9).collect()
+	let d = xs.par_iter().map(slow).sum()
+	let e = xs.iter().map(slow).sum()
+	println(f"{a} {b} {c} {d} {e}")
+}

@@ -1,0 +1,22 @@
+// A seeded call whose result a seeded function returns takes that function's
+// hasher parameter, not the package hasher (#3750).
+
+use std::collections
+
+pub struct F {
+	pub m: collections::HashMap[String, String],
+}
+
+pub fn f_new() -> F {
+	return F { m: collections::HashMap() }
+}
+
+pub fn build() -> F {
+	let mut out = f_new()
+	out.m.insert("a", "b")
+	return out
+}
+
+fn main() throws {
+	println(build().m.len())
+}

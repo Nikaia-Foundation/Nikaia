@@ -1,0 +1,14 @@
+walked twice: 1010, 1
+indexed: 10 4, 1
+source changed: 10
+captured changed: 6 1000
+view changed: 3
+changed in the walk: 8 4
+made 1
+made 2
+between
+walked 2
+walked 3
+failed: 3 is too big
+in an outer loop: 30, 1
+left early: 3, 1

@@ -1,0 +1,25 @@
+// A `let` over a field of a borrowed `self` is a view of it, as one over a
+// field of a `ref` parameter is (ADR-views-v5 D5, #3801): nothing is given
+// away, so no NK1131.
+
+struct Gen {
+	current: String,
+}
+
+impl Gen {
+	fn name_len(ref self) -> i64 {
+		let rule = self.current
+		return rule.bytes.len()
+	}
+}
+
+fn make() -> String {
+	let mut g = String()
+	g.push_str("abc")
+	return g
+}
+
+fn main() throws {
+	let g = Gen { current: make() }
+	println(g.name_len())
+}

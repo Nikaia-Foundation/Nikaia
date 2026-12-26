@@ -1,0 +1,669 @@
+// The reference table of "How the map table's uninitialised slot memory is
+// written in Nikaia" (#3605, the owner's decision of 2026-12-12: A now as a
+// reference): hashbrown 0.17.1's `RawTable`, written in Nikaia with
+// `std::raw` inside `unsafe` (ADR-pointers-v1). The same 16-byte groups,
+// control bytes (`EMPTY` 0xFF, `DELETED` 0x80, else the hash's top seven
+// bits) with the 16 mirrored at the end, triangular probing, the small
+// tables' bucket counts and the 7/8 load, the match or the insert slot found
+// in one pass, erase by hashbrown's rule, growth, the in-place rehash of
+// tombstones, and iteration in bucket order.
+//
+// It is a program of its own, not `std`'s map: `std.rs`-free, so the ledger
+// of no other program turns fail-closed (ADR-pointers-v1 D8).
+//
+//     nikaia run benches/map/reference.nika -- knuc
+//     nikaia run benches/map/reference.nika -- churn
+//     nikaia run benches/map/reference.nika -- brc
+//
+// `benches/map/std_map.nika` runs the same workloads over
+// `collections::HashMap`; the outputs are the same, byte for byte.
+use std::cli
+use std::raw
+use std::simd
+
+/// What a key of the table answers: its hash. A program outside `std` has no
+/// hash of a value to call, so the keys bring their own.
+trait Key {
+	fn hash64(self) -> u64 sync
+}
+
+/// `std`'s Fx round of one word (`runtime/hash.nika`, `fx_add` then
+/// `fx_finish`).
+impl Key for i64 {
+	fn hash64(self) -> u64 sync {
+		return (self as u64).wrapping_mul(0x517c_c1b7_2722_0a95).rotate_left(26)
+	}
+}
+
+/// The Fx round a byte at a time, then the length.
+impl Key for String {
+	fn hash64(self) -> u64 sync {
+		let mut hash: u64 = 0
+		for b in self.bytes() {
+			hash = (hash.rotate_left(5) ^ (b as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
+		}
+		hash = (hash.rotate_left(5) ^ (self.bytes.len() as u64)).wrapping_mul(0x517c_c1b7_2722_0a95)
+		return hash.rotate_left(26)
+	}
+}
+
+/// The control byte of a full bucket: the hash's top seven bits.
+fn tag_of(hash: u64) -> u8 {
+	return (hash >> 57) as u8
+}
+
+/// How many items a table of `mask + 1` buckets holds: all but one below
+/// eight buckets, else seven in eight.
+fn capacity_of(mask: i64) -> i64 {
+	if mask < 8 {
+		return mask
+	}
+	return ((mask + 1) / 8) * 7
+}
+
+/// The buckets for `cap` items: at least 3 items for a slot of 16 bytes, so
+/// 4, 8 or 16 buckets below 15 items, else the next power of two of 8/7 of it.
+fn buckets_for(cap: i64) -> i64 {
+	if cap < 15 {
+		let at_least = if cap < 3 { 3 } else { cap }
+		if at_least < 4 {
+			return 4
+		}
+		if at_least < 8 {
+			return 8
+		}
+		return 16
+	}
+	let wanted = cap * 8 / 7
+	let mut buckets = 1
+	while buckets < wanted {
+		buckets *= 2
+	}
+	return buckets
+}
+
+/// A bucket's pair: hashbrown's `(K, V)`.
+struct Slot[K, V] {
+	key: K,
+	value: V,
+}
+
+/// A table of `K` keys and `V` values in one region of raw memory, as
+/// hashbrown's `TableLayout` lays it out: `mask + 1` slots, then the
+/// `mask + 17` control bytes. `end` is where the slots end and the control
+/// bytes start, kept as hashbrown keeps `ctrl`, so no method computes it;
+/// bucket `i`'s slot is the `i + 1`-th before it, and holds a pair exactly
+/// where control byte `i` is below 0x80. It is never null: the empty table
+/// points at one static group of `EMPTY` bytes (ADR-pointers-v1 D17), with
+/// `mask` and `growth_left` 0, so a lookup finds nothing there and the first
+/// insert finds no room and grows; nothing reads a slot of it, writes it or
+/// frees it.
+struct Table[K, V] {
+	end: raw::PointerMut[Slot[K, V]],
+	mask: i64,
+	items: i64,
+	growth_left: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "the mask is a power of two minus one"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
+}
+
+/// An empty table of `buckets` buckets: the slots, not written, and after
+/// them the control bytes, all `EMPTY`, in one allocation (ADR-pointers-v1
+/// D16). The region is counted in slots, the control bytes rounded up to
+/// whole ones.
+fn table_of[K, V](buckets: i64) -> Table[K, V] {
+	if buckets < 1 || buckets > 1_099_511_627_776 {
+		return empty_table()
+	}
+	let slot = raw::size_of[Slot[K, V]]()
+	let room = buckets + (buckets + 16 + slot - 1) / slot
+	let slots: raw::PointerMut[Slot[K, V]]? = unsafe { raw::alloc(room) }
+	let base = slots ?? return empty_table()
+	let end = unsafe { base.offset(buckets) }
+	unsafe {
+		let mut control = end.cast[u8]()[0..<buckets + 16]
+		control.fill(0xFF)
+	}
+	return Table {
+		end,
+		mask: buckets - 1,
+		items: 0,
+		growth_left: capacity_of(buckets - 1),
+	}
+}
+
+/// hashbrown's empty singleton, `Group::static_empty`: no region, the control
+/// bytes one static group of `EMPTY`, 17 of them as a table of one bucket
+/// reads `mask + 17`.
+fn empty_table[K, V]() -> Table[K, V] {
+	let end = unsafe { raw::static_bytes(0xFF, 17).writing().cast[Slot[K, V]]() }
+	return Table { end, mask: 0, items: 0, growth_left: 0 }
+}
+
+impl Table[K: Key + Eq + Clone, V] {
+	/// Whether this is the empty singleton, whose control bytes are the
+	/// static group: hashbrown's `is_empty_singleton`. Every table with a
+	/// region has at least 4 buckets.
+	fn is_empty_singleton(ref self) -> bool {
+		return self.mask == 0
+	}
+
+	/// Bucket `i`'s slot, of `slots`, the control bytes' address as a slot's:
+	/// the slots run backward from there, as hashbrown's `bucket(i)` counts
+	/// them, so slot `mask` is the region's start.
+	fn slot(self, slots: raw::PointerMut[Slot[K, V]], i: i64) -> raw::PointerMut[Slot[K, V]] {
+		unsafe {
+			return slots.offset(-1 - i)
+		}
+	}
+
+	/// The control byte of bucket `i` and its mirror among the last 16.
+	fn set_ctrl(mut self, control: raw::PointerMut[u8], i: i64, tag: u8) {
+		unsafe {
+			let mut ctrl = control[0..<self.mask + 17]
+			ctrl[i] = tag
+			ctrl[((i - 16) & self.mask) + 16] = tag
+		}
+	}
+
+	/// The first bucket of a group that is empty or deleted, from `pos`; in a
+	/// table smaller than a group that may be a mirror of a full one, and
+	/// then the first such of group 0 (`fix_insert_index`).
+	fn insert_index(self, control: raw::PointerMut[u8], hash: u64) -> i64 {
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				let free = group.ge(simd::splat(0x80))
+				let bit = free.first()
+				if bit != null {
+					return self.fixed(control, (pos + (bit ?? 0)) & self.mask)
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	fn fixed(self, control: raw::PointerMut[u8], index: i64) -> i64 {
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			if ctrl[index] < 0x80 {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, 0)
+				return group.ge(simd::splat(0x80)).first() ?? 0
+			}
+		}
+		return index
+	}
+
+	/// Whether bucket `index` holds `key`, compared in place (ADR-pointers-v1
+	/// D14).
+	fn holds(self, slots: raw::PointerMut[Slot[K, V]], index: i64, key: K) -> bool {
+		unsafe {
+			return self.slot(slots, index)[0].key == key
+		}
+	}
+
+	/// `(true, the bucket holding key)`, or `(false, the bucket to insert it
+	/// in)`: one pass, hashbrown's `find_or_find_insert_index_inner`, whose
+	/// `Ok` and `Err` the pair is.
+	fn find_or_insert_index(
+		self,
+		slots: raw::PointerMut[Slot[K, V]],
+		control: raw::PointerMut[u8],
+		key: K,
+		hash: u64,
+	) -> (bool, i64) {
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let mut insert = -1
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					if self.holds(slots, index, key) {
+						return (true, index)
+					}
+				}
+				if insert < 0 {
+					let bit = group.ge(simd::splat(0x80)).first()
+					if bit != null {
+						insert = (pos + (bit ?? 0)) & self.mask
+					}
+				}
+				if insert >= 0 && group.eq(simd::splat(0xFF)).any() {
+					return (false, self.fixed(control, insert))
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// The bucket holding `key`, or nothing.
+	fn find(self, key: K) -> i64? {
+		let hash = key.hash64()
+		let tag = tag_of(hash)
+		let mut pos = (hash & (self.mask as u64)) as i64
+		let mut stride = 0
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			while true {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, pos)
+				for bit in group.eq(simd::splat(tag)).positions() {
+					let index = (pos + bit) & self.mask
+					if self.holds(slots, index, key) {
+						return index
+					}
+				}
+				if group.eq(simd::splat(0xFF)).any() {
+					return null
+				}
+				stride = (stride + 16) & self.mask
+				pos = (pos + stride) & self.mask
+			}
+		}
+	}
+
+	/// `value` added by `plus` to the one `key` holds, in place, or a copy of
+	/// `key` put in with `value`: `*map.entry(key).or_insert(..) += value`.
+	///
+	/// Room is tested only where the key is put in, and only for an empty
+	/// bucket, as hashbrown's `insert` tests `growth_left`: a hit never asks.
+	fn add(mut self, key: K, value: V, plus: fn(mut V, V) sync) {
+		let hash = key.hash64()
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let (found, index) = self.find_or_insert_index(slots, control, key, hash)
+		if found {
+			unsafe {
+				plus(self.slot(slots, index)[0].value, value)
+			}
+			return
+		}
+		// A free bucket was found, so there are fewer items than buckets:
+		// the test never leaves, and says so to the prover.
+		if self.items > self.mask {
+			return
+		}
+		// The empty singleton's bucket is `EMPTY` with no room left, so it
+		// grows here and its group is never written.
+		let was = unsafe { control[0..<self.mask + 17][index] }
+		if was != 0xFF || self.growth_left > 0 {
+			if was == 0xFF {
+				self.growth_left -= 1
+			}
+			self.items += 1
+			self.set_ctrl(control, index, tag_of(hash))
+			unsafe {
+				self.slot(slots, index).write(Slot { key: key.clone(), value })
+			}
+			return
+		}
+		self.insert_grown(key, value, hash)
+	}
+
+	/// A copy of `key`, which the table does not hold, put in with `value`
+	/// after making room: `reserve_rehash`, then the first free bucket of its
+	/// probe, which is empty, since neither growth leaves a tombstone. Out of
+	/// line, as hashbrown's cold `reserve_rehash`, so `add` stays one loop.
+	fn insert_grown(mut self, key: K, value: V, hash: u64) {
+		self.reserve_rehash()
+		// The growth left room for one more, in a region of its own: the test
+		// leaves only where no memory was had, and says so to the prover.
+		if self.growth_left < 1 || self.items > self.mask {
+			return
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let index = self.insert_index(control, hash)
+		self.growth_left -= 1
+		self.items += 1
+		self.set_ctrl(control, index, tag_of(hash))
+		unsafe {
+			self.slot(slots, index).write(Slot { key: key.clone(), value })
+		}
+	}
+
+	/// The value `key` held, taken out by hashbrown's `erase`: `EMPTY` where
+	/// no probe can have passed the bucket while its group was full, else
+	/// `DELETED`.
+	fn remove(mut self, key: K) -> V? {
+		let index = self.find(key) ?? return null
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		// `key` was found, so the table holds an item: never leaves.
+		if self.items < 1 {
+			return null
+		}
+		self.items -= 1
+		let (leading, trailing) = unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			let before: simd::Fixed[u8, 16] = simd::load(ctrl, (index - 16) & self.mask)
+			let after: simd::Fixed[u8, 16] = simd::load(ctrl, index)
+			let empty_before = before.eq(simd::splat(0xFF)).last()
+			let empty_after = after.eq(simd::splat(0xFF)).first()
+			(if empty_before == null { 16 } else { 15 - (empty_before ?? 0) }, empty_after ?? 16)
+		}
+		if leading + trailing >= 16 {
+			self.set_ctrl(control, index, 0x80)
+		} else {
+			self.growth_left += 1
+			self.set_ctrl(control, index, 0xFF)
+		}
+		let pair = unsafe { self.slot(slots, index).read() }
+		return pair.value
+	}
+
+	/// Room for one more where none is left: an in-place rehash where half
+	/// the capacity would do, else a table twice as large
+	/// (`reserve_rehash_inner`). Asked only by `insert_grown`, when a new key
+	/// would fill an empty bucket and `growth_left` is 0.
+	fn reserve_rehash(mut self) {
+		let full = capacity_of(self.mask)
+		if self.items + 1 <= full / 2 {
+			self.rehash_in_place()
+			return
+		}
+		let wanted = if self.items + 1 > full + 1 { self.items + 1 } else { full + 1 }
+		self.resize(wanted)
+	}
+
+	/// Every pair moved into a table for `cap` items (`resize_inner`), in
+	/// bucket order, and the old region given back. The full buckets are
+	/// walked a group at a time where they stand, as hashbrown's
+	/// `full_buckets_indices` does, with no list of them built first.
+	fn resize(mut self, cap: i64) {
+		let mut grown: Table[K, V] = table_of(buckets_for(cap))
+		// No memory was had: the table stays as it is.
+		if grown.is_empty_singleton() {
+			return
+		}
+		let into = grown.end
+		let into_ctrl = unsafe { into.cast[u8]() }
+		// `buckets_for(cap)` holds `cap` items, and the caller asks for more
+		// than the table holds: the test never leaves, and says so to the
+		// prover.
+		let mask = grown.mask
+		if mask + 1 < self.items {
+			unsafe {
+				raw::free(grown.slot(into, mask))
+			}
+			return
+		}
+		// The static group is not freed.
+		if !self.is_empty_singleton() {
+			let old = self.end
+			let old_ctrl = unsafe { old.cast[u8]() }
+			let buckets = self.mask + 1
+			unsafe {
+				let ctrl = old_ctrl[0..<self.mask + 17]
+				let mut at = 0
+				while at < buckets {
+					let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+					for bit in group.lt(simd::splat(0x80)).positions() {
+						let i = at + bit
+						if i < buckets {
+							let pair = self.slot(old, i).read()
+							let hash = pair.key.hash64()
+							let index = grown.insert_index(into_ctrl, hash)
+							grown.set_ctrl(into_ctrl, index, tag_of(hash))
+							grown.slot(into, index).write(pair)
+						}
+					}
+					at += 16
+				}
+				raw::free(self.slot(old, self.mask))
+			}
+		}
+		self.end = grown.end
+		self.mask = mask
+		self.growth_left = capacity_of(mask) - self.items
+	}
+
+	/// The tombstones cleared without growing (`rehash_in_place`): every
+	/// full bucket marked `DELETED`, every special one `EMPTY`, then each
+	/// `DELETED` one put where its probe now finds room first.
+	fn rehash_in_place(mut self) {
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let buckets = self.mask + 1
+		unsafe {
+			let mut ctrl = control[0..<self.mask + 17]
+			let mut i = 0
+			while i < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, i)
+				let special = group.ge(simd::splat(0x80))
+				let empty: simd::Fixed[u8, 16] = simd::splat(0xFF)
+				let deleted: simd::Fixed[u8, 16] = simd::splat(0x80)
+				simd::store(ctrl, i, simd::select(special, empty, deleted))
+				i += 16
+			}
+			if buckets < 16 {
+				for j in 0..<buckets {
+					ctrl[j + 16] = ctrl[j]
+				}
+			} else {
+				for j in 0..<16 {
+					ctrl[buckets + j] = ctrl[j]
+				}
+			}
+		}
+		for at in 0..<buckets {
+			let marked = unsafe { control[0..<self.mask + 17][at] == 0x80 }
+			if !marked {
+				continue
+			}
+			let mut settled = false
+			while !settled {
+				let hash = unsafe { self.slot(slots, at)[0].key.hash64() }
+				let index = self.insert_index(control, hash)
+				let probe = (hash & (self.mask as u64)) as i64
+				if ((at - probe) & self.mask) / 16 == ((index - probe) & self.mask) / 16 {
+					self.set_ctrl(control, at, tag_of(hash))
+					settled = true
+				} else {
+					let previous = unsafe { control[0..<self.mask + 17][index] }
+					self.set_ctrl(control, index, tag_of(hash))
+					if previous == 0xFF {
+						self.set_ctrl(control, at, 0xFF)
+						unsafe {
+							self.slot(slots, index).write(self.slot(slots, at).read())
+						}
+						settled = true
+					} else {
+						unsafe {
+							let pair = self.slot(slots, at).read()
+							self.slot(slots, at).write(self.slot(slots, index).read())
+							self.slot(slots, index).write(pair)
+						}
+					}
+				}
+			}
+		}
+		self.growth_left = capacity_of(self.mask) - self.items
+	}
+
+	/// Each pair moved out and handed to `each` in bucket order, a group at
+	/// a time (`FullBucketsIndices`: the lanes below 0x80 of each group of
+	/// 16), where it stands; the region given back and the table left empty.
+	fn drain(mut self, each: fn(keep Slot[K, V]) sync) {
+		// The empty singleton holds nothing, and its group is not freed.
+		if self.is_empty_singleton() {
+			return
+		}
+		let slots = self.end
+		let control = unsafe { slots.cast[u8]() }
+		let buckets = self.mask + 1
+		unsafe {
+			let ctrl = control[0..<self.mask + 17]
+			let mut at = 0
+			while at < buckets {
+				let group: simd::Fixed[u8, 16] = simd::load(ctrl, at)
+				for bit in group.lt(simd::splat(0x80)).positions() {
+					if at + bit < buckets {
+						each(self.slot(slots, at + bit).read())
+					}
+				}
+				at += 16
+			}
+			raw::free(self.slot(slots, self.mask))
+		}
+		let empty: Table[K, V] = empty_table()
+		self.end = empty.end
+		self.mask = 0
+		self.items = 0
+		self.growth_left = 0
+	}
+}
+
+/// A step of splitmix64: the workload's numbers, the same in both programs.
+fn next(mut state: u64) -> u64 {
+	state = state.wrapping_add(0x9e37_79b9_7f4a_7c15)
+	let mut z = state
+	z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9)
+	z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb)
+	return z ^ (z >> 31)
+}
+
+/// k-nucleotide-like: 2,000,000 counts over 300,000 keys.
+fn knuc() throws {
+	let mut table: Table[i64, i64] = empty_table()
+	let mut state: u64 = 7
+	for _ in 0..<2_000_000 {
+		let r = next(state)
+		let key = ((r % 300_000) as i64) * 1_000_003
+		table.add(key, 1, fn(mut a, b) { a += b })
+	}
+	let keys = table.items
+	let mut sum: u64 = 0
+	let mut most = 0
+	table.drain(fn(pair) {
+		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
+		if pair.value > most {
+			most = pair.value
+		}
+	})
+	println(f"{keys} keys, most {most}, checksum {sum}")
+}
+
+/// Inserts and erases over few keys, so tombstones fill the table and the
+/// in-place rehash runs.
+fn churn() throws {
+	let mut table: Table[i64, i64] = empty_table()
+	let mut state: u64 = 11
+	let mut erased = 0
+	for _ in 0..<200_000 {
+		let r = next(state)
+		let key = (r % 5_000) as i64
+		if r % 3 == 0 {
+			if table.remove(key) != null {
+				erased += 1
+			}
+		} else {
+			table.add(key, 1, fn(mut a, b) { a += b })
+		}
+	}
+	let keys = table.items
+	let mut sum: u64 = 0
+	table.drain(fn(pair) {
+		sum = sum.wrapping_add((pair.key as u64).wrapping_mul(pair.value as u64))
+	})
+	println(f"{keys} keys, {erased} erased, checksum {sum}")
+}
+
+/// The 10,000 station names of `brc`, 3 to 26 bytes: the index in three
+/// letters, so no two are the same, then up to 23 more.
+fn station_names() -> Vec[String] {
+	let mut names: Vec[String] = []
+	let mut state: u64 = 13
+	for i in 0..<10_000 {
+		let mut name = String()
+		name.push((97 + i % 26) as u8 as scalar)
+		name.push((97 + i / 26 % 26) as u8 as scalar)
+		name.push((97 + i / 676) as u8 as scalar)
+		let r = next(state)
+		for _ in 0..<(r % 24) {
+			let c = next(state)
+			name.push((97 + c % 26) as u8 as scalar)
+		}
+		names.push(name)
+	}
+	return names
+}
+
+/// A station's readings: the lowest, the highest, their sum and count, in
+/// tenths of a degree.
+struct Stats {
+	min: i64,
+	max: i64,
+	sum: i64,
+	count: i64,
+}
+
+impl Stats {
+	/// `other`'s readings added to these, in place.
+	fn merge(mut self, other: Stats) {
+		if other.min < self.min {
+			self.min = other.min
+		}
+		if other.max > self.max {
+			self.max = other.max
+		}
+		self.sum += other.sum
+		self.count += other.count
+	}
+}
+
+/// 1brc-like: 1,000,000 readings over 10,000 stations, keyed by the
+/// station's name; the stations in name order, summed up.
+fn brc() throws {
+	let names = station_names()
+	let mut stations: Table[String, Stats] = empty_table()
+	let mut state: u64 = 17
+	for _ in 0..<1_000_000 {
+		let r = next(state)
+		let name = names[(r % 10_000) as i64]
+		let temp = ((r >> 32) % 1_999) as i64 - 999
+		stations.add(
+			name,
+			Stats { min: temp, max: temp, sum: temp, count: 1 },
+			fn(mut a, b) { a.merge(b) },
+		)
+	}
+	let count = stations.items
+	let mut pairs: Vec[Slot[String, Stats]] = []
+	stations.drain(fn(pair) { pairs.push(pair) })
+	pairs.sort_by fn(a, b) { a.key.compare(b.key) }
+	let mut sum: i64 = 0
+	let mut at = 0
+	for pair in pairs {
+		let stats = pair.value
+		sum = sum
+			.wrapping_mul(31)
+			.wrapping_add(stats.min + stats.max * 7 + stats.sum * 11 + stats.count * 13)
+		if at < 3 {
+			println(f"{pair.key}={stats.min}/{stats.sum / stats.count}/{stats.max} ({stats.count})")
+		}
+		at += 1
+	}
+	println(f"{count} stations, checksum {sum}")
+}
+
+fn main() throws {
+	let which = cli::args().nth(1) ?? "knuc"
+	if which == "churn" {
+		churn()
+	} else if which == "brc" {
+		brc()
+	} else {
+		knuc()
+	}
+}

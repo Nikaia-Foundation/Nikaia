@@ -1,0 +1,4 @@
+bounds in tests/a_whole_number_a_match_arm_binds_keeps_its_guards.nika: 3 indexes, 3 proved; 0 operations, 0 proved
+     9  xs[at]  proved
+    15  xs[at]  proved
+    25  xs[at]  proved

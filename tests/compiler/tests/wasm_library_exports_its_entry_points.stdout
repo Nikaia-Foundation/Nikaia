@@ -1,0 +1,10 @@
+build: exit 0
+library: DIR/target/nikaia/c-library/vcfcheck.wasm
+imports: env.nikaia_random function
+exports: __getrandom_v03_custom memory vcfcheck_alloc vcfcheck_count_lines vcfcheck_free vcfcheck_greet vcfcheck_init vcfcheck_last_error vcfcheck_shutdown
+init: 0
+count_lines: status 0, value 3
+greet: status 0, value Hello, Ren
+alloc of 0 bytes is a pointer: true
+shutdown: 0
+header written: false

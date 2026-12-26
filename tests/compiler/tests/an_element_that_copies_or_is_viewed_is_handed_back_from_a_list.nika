@@ -1,0 +1,34 @@
+struct P { s: String }
+
+fn maybe(xs: Vec[i64?]) -> i64? {
+	return xs[1]
+}
+
+fn pair(xs: Vec[(i64, bool)]) -> (i64, bool)? {
+	return xs[0]
+}
+
+fn word(xs: Vec[String]) -> String? {
+	return xs[1]
+}
+
+fn second[T](xs: Vec[T]) -> T {
+	return xs[1]
+}
+
+fn named(xs: Vec[P]) -> P {
+	return xs[0]
+}
+
+fn main() throws {
+	let ns: Vec[i64?] = [1, null]
+	println(maybe(ns) ?? 7)
+	let ps: Vec[(i64, bool)] = [(3, true)]
+	println((pair(ps) ?? (0, false)).0)
+	let ws: Vec[String] = ["a", "b"]
+	println(word(ws) ?? "")
+	let v: Vec[i64] = [1, 2]
+	println(second(v))
+	let qs: Vec[P] = [P { s: "q" }]
+	println(named(qs).s)
+}

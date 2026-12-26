@@ -1,0 +1,46 @@
+// `throw failed` of a `T?` a test proved not `null` throws the `T` (ADR-382), as
+// `return failed` hands it back: it threw a reference, and rustc refused the
+// program (`NK1343`, #4749).
+struct Bad {
+	at: i64,
+}
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return f"bad at {self.at}"
+	}
+}
+
+struct Reader {
+	failed: Bad?,
+}
+
+impl Reader {
+	fn end(ref self) throws {
+		let failed = self.failed?.clone()
+		if failed != null {
+			throw failed
+		}
+	}
+}
+
+fn check(at: i64) -> Bad? {
+	return if at > 0 { Bad { at: at } } else { null }
+}
+
+fn checked(at: i64) -> i64 throws {
+	let failed = check(at)
+	if failed == null {
+		return at
+	}
+	throw failed
+}
+
+fn main() throws {
+	Reader { failed: null }.end()
+	Reader { failed: Bad { at: 3 } }.end() catch {
+		println(f"{error}")
+	}
+	println(f"{checked(-1)}")
+	println(f"{checked(4) catch { -error.at }}")
+}

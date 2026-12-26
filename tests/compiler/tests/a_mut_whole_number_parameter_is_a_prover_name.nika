@@ -1,0 +1,54 @@
+// A `mut` whole-number parameter is a prover name, followed as a `let mut`
+// is (ADR-prover-walk-v1 D3, D15, #3427): its entry value until the first
+// write, the written value after it. So is a field path of a `mut self` the
+// method does not change (#2816, #3425).
+use std::cli
+
+struct P {
+	n: i64,
+}
+
+impl P {
+	fn m(mut self) -> i64 {
+		if self.n > 0 {
+			assert(self.n > 0)
+		}
+		return self.n
+	}
+}
+
+fn guarded(mut x: i64) -> i64 {
+	if x > 0 {
+		assert(x > 0)
+	}
+	return x
+}
+
+fn written(mut x: i64) -> i64 {
+	if x < 0 {
+		x = 0
+	}
+	assert(x >= 0)
+	x += 1
+	assert(x >= 1)
+	return x
+}
+
+fn counted(mut x: u32) -> u32 {
+	while x > 3 {
+		x -= 1
+	}
+	assert(x <= 3)
+	return x
+}
+
+fn main() throws {
+	let mut n = cli::args().len() as i64
+	let mut p = P { n: n }
+	println(p.m())
+	println(guarded(n))
+	let mut w = n - 5
+	println(written(w))
+	let mut c = n as u32 + 7
+	println(counted(c))
+}

@@ -1,0 +1,1988 @@
+// The writer of a map position's hidden seed parameters (`__S0`, ADR-010 D9,
+// #867): where the parameters of a written type come from, and the text of one
+// written type with them put in, and the tables the reader fills (which `pub`
+// structs hold maps, which functions are barriers) with the queries on them,
+// and the reader's decisions on them (the counting fixpoint, the barrier
+// closure), and the walks over the AST that collect the facts. The maps'
+// analysis (`contracts::maps::analyse_with`) is the caller's (`analysed`).
+
+use std::collections
+
+/// What the packages read declare (`emit/seeds.rs` fills it).
+pub struct EmitSeedsTables {
+	/// The hidden parameters of each `pub` struct, by name.
+	pub types: collections::BTreeMap[String, i64],
+	/// Calls that have to be filled by hand: a `pub` function with no type
+	/// parameter of its own whose hidden parameters are not all fixed by an
+	/// argument, with their number.
+	pub calls: collections::BTreeMap[String, (i64, i64)],
+	/// Some `pub` function holds a map position.
+	pub functions: bool,
+	/// The names of the methods of a trait that hold a map position in their
+	/// signature, and of the functions of a described Rust crate that do.
+	pub barriers: collections::BTreeSet[String],
+	/// The `pub` functions that hand a map position they were given to a
+	/// barrier: their positions are the keyed map.
+	pub fixed: collections::BTreeSet[String],
+	/// Some trait of the units, or an `impl` of one, holds a map position.
+	pub trait_maps: bool,
+	/// Private functions with a map of their own in the signature.
+	pub private: collections::BTreeSet[String],
+	/// `pub` types that declare no parameters because a method hands a map of
+	/// theirs to a barrier: their maps are the keyed one.
+	pub excluded: collections::BTreeSet[String],
+	/// **The field a method's result is written into** (#3782): `x.f =
+	/// x.m()` anywhere in the units, by the method's name.
+	pub method_fields: collections::BTreeMap[String, String],
+	/// Where each field's positions start among its struct's, and how many
+	/// it has, by `Type.field`.
+	pub field_starts: collections::BTreeMap[String, (i64, i64)],
+	/// The private structs and functions a `pub` item reaches (#3751,
+	/// #3752): a map flowing into them keeps the seed of the `pub` function
+	/// it came from, so they take the parameter too.
+	pub reached: collections::BTreeSet[String],
+	/// **The arguments a function's body joins** (#4929), by its name, a
+	/// method's after `::`: pairs of ordinals (-1 is `self`), the first an
+	/// argument all of whose maps have the hashers of the second's.
+	pub joins: collections::BTreeMap[String, Vec[(i64, i64)]],
+}
+
+pub fn emit_seeds_tables() -> EmitSeedsTables {
+	return EmitSeedsTables {
+		types: collections::BTreeMap(),
+		calls: collections::BTreeMap(),
+		functions: false,
+		barriers: collections::BTreeSet(),
+		fixed: collections::BTreeSet(),
+		trait_maps: false,
+		private: collections::BTreeSet(),
+		excluded: collections::BTreeSet(),
+		reached: collections::BTreeSet(),
+		method_fields: collections::BTreeMap(),
+		field_starts: collections::BTreeMap(),
+		joins: collections::BTreeMap(),
+	}
+}
+
+impl EmitSeedsTables {
+	/// Whether a `pub` struct of this name declares parameters, and how many.
+	pub fn arity(ref self, name: String) -> i64 {
+		let l = emit_seeds_last(name)
+		return self.types.get(l) ?? 0
+	}
+
+	pub fn is_empty(ref self) -> bool {
+		return self.types.len() == 0 && !self.functions
+	}
+
+	/// Whether a `pub` function's positions are the keyed map (a barrier).
+	pub fn is_fixed(ref self, name: String) -> bool {
+		return self.fixed.contains(name)
+	}
+
+	/// The names a call must not hand a fast map to.
+	pub fn barrier_names(ref self) -> collections::BTreeSet[String] {
+		let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+		out.extend(self.barriers.clone())
+		out.extend(self.fixed.clone())
+		return out
+	}
+
+	/// The map positions of a type, a `pub` struct's counted.
+	pub fn count(ref self, words: ref winnow_grammar::InternerContext, ty: ref Type) -> i64 {
+		let name = words.resolve(ty.name).clone()
+		let mut sum = 0
+		if ty.code == null && !ty.is_tuple {
+			if emit_seeds_is_map(name) {
+				sum = 1
+			} else {
+				sum = self.arity(name)
+			}
+		}
+		for g in ty.generics {
+			sum += self.count(words, g)
+		}
+		return sum
+	}
+
+	/// The parameters a type needs beyond those `seen` already has: a type
+	/// written twice in one item is one position's worth.
+	pub fn distinct(
+		ref self,
+		words: ref winnow_grammar::InternerContext,
+		ty: ref Type,
+		mut seen: collections::BTreeSet[String],
+	) -> i64 {
+		let name = words.resolve(ty.name).clone()
+		let mut own = 0
+		if ty.code == null && !ty.is_tuple {
+			if emit_seeds_is_map(name) {
+				own = 1
+			} else {
+				own = self.arity(name)
+			}
+		}
+		if own > 0 {
+			let k = emit_seeds_key(words, ty, true)
+			if seen.contains(k) {
+				return 0
+			}
+			seen.insert(k)
+		}
+		let mut sum = own
+		for g in ty.generics {
+			sum += self.distinct(words, g, seen)
+		}
+		return sum
+	}
+
+	/// Whether a type mentions a `pub` struct that declares parameters.
+	pub fn mentions_a_struct(
+		ref self,
+		words: ref winnow_grammar::InternerContext,
+		ty: ref Type,
+	) -> bool {
+		let name = words.resolve(ty.name).clone()
+		if !ty.is_tuple && ty.code == null && !emit_seeds_is_map(name) && self.arity(name) > 0 {
+			return true
+		}
+		for g in ty.generics {
+			if self.mentions_a_struct(words, g) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// The map positions of a type by the names of its parts
+	/// (`emit_seeds_words`): what `count` gives for that type.
+	fn count_words(ref self, words: ref Vec[String]) -> i64 {
+		let mut sum = 0
+		for w in words {
+			if emit_seeds_is_map(w) {
+				sum += 1
+			} else {
+				sum += self.arity(w)
+			}
+		}
+		return sum
+	}
+
+	/// The hidden parameters of each `pub` struct, until the counts stop
+	/// growing (a struct holds another one that holds a map).
+	fn count_types(ref mut self, declared: ref Vec[EmitSeedsDeclared]) {
+		self.types.clear()
+		for d in declared {
+			if !self.excluded.contains(d.name) {
+				self.types.insert(d.name.clone(), 0)
+			}
+		}
+		for _ in 0..<8 {
+			let mut changed = false
+			for d in declared {
+				if self.excluded.contains(d.name) {
+					continue
+				}
+				let n = self.count_words(d.words)
+				if (self.types.get(d.name) ?? -1) != n {
+					self.types.insert(d.name.clone(), n)
+					changed = true
+				}
+			}
+			if !changed {
+				break
+			}
+		}
+		let mut kept: collections::BTreeMap[String, i64] = collections::BTreeMap()
+		for (name, n) in self.types {
+			if n > 0 {
+				kept.insert(name.clone(), n)
+			}
+		}
+		self.types = kept
+	}
+
+	/// Whether calls hand one of `held` (a name, or a field of one) to a
+	/// barrier, to a function that is one, or to a private function with a
+	/// map of its own.
+	pub fn hands(ref self, calls: ref Vec[EmitSeedsCall], held: ref Vec[String]) -> bool {
+		// A private function with a map of its own takes the parameter
+		// (#3752, supervisor decision): no barrier.
+		for c in calls {
+			if self.barriers.contains(c.callee) || self.fixed.contains(c.callee) {
+				for r in c.roots {
+					if held.contains(r) {
+						return true
+					}
+				}
+			}
+		}
+		return false
+	}
+
+	/// The barrier closure: the `pub` functions and methods that hand a map
+	/// they were given to a barrier (or to another such function) are fixed,
+	/// until none is added.
+	fn close_barriers(ref mut self, bodies: ref Vec[EmitSeedsBody]) {
+		for _ in 0..<4 {
+			let mut changed = false
+			for b in bodies {
+				if !self.fixed.contains(b.name) && self.hands(b.calls, b.held) {
+					self.fixed.insert(b.name.clone())
+					self.functions = true
+					changed = true
+				}
+			}
+			if !changed {
+				break
+			}
+		}
+	}
+
+	/// The types with a method (not a trait's) that hands a map of `self`
+	/// on: one body per `impl`, named by its type.
+	fn self_handers(ref self, impls: ref Vec[EmitSeedsBody]) -> Vec[String] {
+		let mut out: Vec[String] = []
+		for i in impls {
+			if self.arity(i.name) == 0 || out.contains(i.name) {
+				continue
+			}
+			if self.hands(i.calls, i.held) {
+				out.push(i.name.clone())
+			}
+		}
+		return out
+	}
+}
+
+/// One call in a body: the name it calls, and the variables its arguments
+/// are field chains of (`m`, `t.counts`).
+pub struct EmitSeedsCall {
+	pub callee: String,
+	pub roots: Vec[String],
+}
+
+/// A body the reader looks at: whose it is, the names it holds maps in, and
+/// its calls.
+pub struct EmitSeedsBody {
+	pub name: String,
+	pub held: Vec[String],
+	pub calls: Vec[EmitSeedsCall],
+}
+
+/// A `pub` struct, and the names of the parts of its fields' types.
+pub struct EmitSeedsDeclared {
+	pub name: String,
+	pub words: Vec[String],
+}
+
+/// **Reads every file of every package in the build**: the `pub` structs that
+/// hold maps, the barriers, then the types a method of theirs keeps from
+/// declaring parameters, until none is added (at most four rounds). The
+/// `pub` functions' calls are `emit_seeds_fill_calls`, once the shapes are
+/// read. `analysed` is the ledger's analysis of the maps (`maps_analysed` in
+/// `ledger_columns.nika`) against the tables read so far: per `pub` function
+/// its key, whether two positions of its `impl`'s own type are joined
+/// (`conflict`), and how many hidden parameters it declares of its own and
+/// how many of them its parameters fix.
+pub fn emit_seeds_read(
+	analysed: fn(ref EmitSeedsTables) -> Vec[(String, bool, i64, i64)] sync,
+	units: ref Vec[ParsedView],
+	described: ref Vec[String],
+) -> EmitSeedsTables sync {
+	let mut tables = emit_seeds_tables()
+	tables.barriers.extend(described.clone())
+	// Fields of every public struct, then the count of each, until the
+	// counts stop growing (a struct holds another one that holds a map).
+	tables.reached = emit_seeds_reached(units)
+	let declared = emit_seeds_structs(units, tables.reached)
+	tables.count_types(declared)
+	emit_seeds_read_barriers(tables, units)
+	// **A method that hands a map of its type to a barrier**: the `impl`'s
+	// parameters are the type's and one method cannot fix them to std's
+	// hasher, so the type declares none - its maps are the keyed one - and
+	// a program that names it is no more trusted than the keyed hash.
+	let impls = emit_seeds_impls_of(units)
+	for _ in 0..<4 {
+		let mut bad = tables.self_handers(impls)
+		// And a method whose body makes two maps of its own type one: the
+		// type declares a parameter for each, no signature can say that
+		// two of the `impl`'s parameters are the same.
+		for (key, conflict, _, _) in analysed(tables) {
+			if !conflict {
+				continue
+			}
+			let at = key.find("::") ?? continue
+			let target = key.before(at.start).clone()
+			if tables.arity(target) > 0 && !bad.contains(target) {
+				bad.push(target)
+			}
+		}
+		if bad.is_empty() {
+			break
+		}
+		for name in bad {
+			tables.excluded.insert(name.clone())
+			tables.barriers.insert(name.clone())
+		}
+		tables.count_types(declared)
+		emit_seeds_read_barriers(tables, units)
+	}
+	emit_seeds_method_fields(tables, units)
+	return tables
+}
+
+/// **The fields methods' results are written into** (#3782), and where each
+/// field's positions start in its struct.
+fn emit_seeds_method_fields(mut tables: EmitSeedsTables, units: ref Vec[ParsedView]) {
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Struct { name, fields, .. } => {
+					let owner = unit.text(name)
+					if tables.arity(owner) == 0 {
+						continue
+					}
+					let mut at = 0
+					for f in fields {
+						let n = tables.count(unit.words, f.ty)
+						tables.field_starts.insert(f"{owner}.{unit.text(f.name)}", (at, n))
+						at += n
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { body, .. } => emit_seeds_method_fields_in(tables, unit, body),
+				Item::Impl { methods, .. } => {
+					for m in methods {
+						match m.node {
+							Item::Fn { body, .. } => emit_seeds_method_fields_in(
+								tables,
+								unit,
+								body,
+							),
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+fn emit_seeds_method_fields_in(mut tables: EmitSeedsTables, unit: ref ParsedView, body: ref Block) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Assign { target, value, op } => {
+				if op == null {
+					match target {
+						Expr::Field { name, .. } => {
+							match value {
+								Expr::MethodCall { method, .. } => {
+									tables.method_fields.insert(unit.text(method), unit.text(name))
+								},
+								else => {},
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_method_fields_in(tables, unit, inner)
+		}
+	}
+}
+
+/// **The `pub` functions a call has to fill**, and whether some function holds
+/// a map position, from the shapes the analysis gave (`analysed`, as
+/// `emit_seeds_read`'s `analysed` answers).
+pub fn emit_seeds_fill_calls(
+	mut tables: EmitSeedsTables,
+	units: ref Vec[ParsedView],
+	analysed: ref Vec[(String, bool, i64, i64)],
+) {
+	let mut owns: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	let mut fixes: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (key, _, own, fixed) in analysed {
+		owns.insert(key.clone(), own)
+		fixes.insert(key.clone(), fixed)
+	}
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { name, generics, args, ret_type, is_public, receiver, .. } => {
+					if receiver != null {
+						continue
+					}
+					let called = unit.text(name ?? continue)
+					if !is_public
+						&& !emit_seeds_private(tables, unit.words, called, args, ret_type) {
+						continue
+					}
+					let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+					let mut fixed = 0
+					for a in args {
+						fixed += tables.distinct(unit.words, a.ty, seen)
+					}
+					let mut total = fixed
+					if ret_type != null {
+						let ret = ret_type ?? continue
+						total += tables.distinct(unit.words, ret, seen)
+					}
+					if total > 0 {
+						tables.functions = true
+					}
+					if tables.fixed.contains(called) {
+						continue
+					}
+					// A `pub` function declares one parameter for each group
+					// of positions its body joins.
+					if (is_public || tables.reached.contains(called)) && owns.contains_key(called) {
+						total = owns.get(called) ?? 0
+						fixed = fixes.get(called) ?? 0
+					}
+					if total > fixed {
+						// A type parameter of its own comes first, and nothing
+						// fixes it from here: the call leaves it to `_`.
+						let own = generics.len() as i64
+						tables.calls.insert(called, (total + own, fixed + own))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+}
+
+/// Whether a signature mentions a `pub` struct that declares parameters.
+fn emit_seeds_mentions(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+) -> bool {
+	for a in args {
+		if tables.mentions_a_struct(words, a.ty) {
+			return true
+		}
+	}
+	if ret_type == null {
+		return false
+	}
+	let ret = ret_type ?? return false
+	return tables.mentions_a_struct(words, ret)
+}
+
+/// Whether a private function takes the parameter: one a `pub` item reaches
+/// does where its signature holds a map position (#3752), any other where
+/// it mentions a struct that declares parameters.
+fn emit_seeds_private(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	name: String,
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+) -> bool {
+	if tables.reached.contains(name) {
+		return emit_seeds_holds(tables, words, args, ret_type)
+	}
+	return emit_seeds_mentions(tables, words, args, ret_type)
+}
+
+/// **The private structs and functions a `pub` item reaches** (#3751,
+/// #3752): named in a reached struct's fields, or in a reached function's
+/// signature, its calls and its struct literals, until none is added. The
+/// methods of an `impl` of a reached type are reached.
+fn emit_seeds_reached(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
+	// Each item as its name, whether it is `pub`, and the names it mentions.
+	let mut items: Vec[(String, bool, Vec[String])] = []
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Struct { name, fields, is_public, .. } => {
+					let mut words: Vec[String] = []
+					for f in fields {
+						emit_seeds_words(unit.words, f.ty, words)
+					}
+					items.push((unit.text(name), is_public, words))
+				},
+				Item::Fn { name, args, ret_type, body, is_public, receiver, .. } => {
+					if receiver != null {
+						continue
+					}
+					let called = unit.text(name ?? continue)
+					items.push((called, is_public, emit_seeds_named(unit, args, ret_type, body)))
+				},
+				Item::Impl { target, methods, .. } => {
+					let mut words: Vec[String] = []
+					for m in methods {
+						match m.node {
+							Item::Fn { args, ret_type, body, .. } => {
+								words.extend(emit_seeds_named(unit, args, ret_type, body))
+							},
+							else => {},
+						}
+					}
+					items.push((f"impl {emit_seeds_last(unit.text(target.name))}", false, words))
+				},
+				else => {},
+			}
+		}
+	}
+	// **Each name looked up once, each item opened once** (#3110): the
+	// names declared `pub` and private, and the items a name opens when it
+	// is reached (an item of that name, an `impl` of that type), so the
+	// closure is a worklist, not rounds of scans over every item. Called
+	// for every unit of a build, the scans took most of a `check` of the
+	// compiler package.
+	let mut publics: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut privates: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut opens: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	for at in 0..<items.len() {
+		let name = items[at].0.clone()
+		if items[at].1 {
+			publics.insert(name.clone())
+		} else {
+			privates.insert(name.clone())
+		}
+		let key = match name.strip_prefix("impl ") {
+			target => target.clone(),
+			null => name,
+		}
+		opens.entry(key).or_insert([]).push(at as i64)
+	}
+	let mut todo: Vec[i64] = []
+	for at in 0..<items.len() {
+		let open = match items[at].0.strip_prefix("impl ") {
+			target => publics.contains(target),
+			null => items[at].1,
+		}
+		if open {
+			todo.push(at as i64)
+		}
+	}
+	let mut opened: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
+	while !todo.is_empty() {
+		let at = todo.pop() ?? break
+		if opened.contains(at) {
+			continue
+		}
+		opened.insert(at)
+		for w in items[at].2 {
+			if reached.contains(w) || !privates.contains(w) {
+				continue
+			}
+			reached.insert(w.clone())
+			let nexts = opens.get(w) ?? continue
+			for next in nexts {
+				if !opened.contains(next) {
+					todo.push(next)
+				}
+			}
+		}
+	}
+	return reached
+}
+
+/// The names a function mentions: its signature's types, the names it
+/// calls and the structs it writes literals of.
+fn emit_seeds_named(
+	unit: ref ParsedView,
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+	body: ref Block,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for a in args {
+		emit_seeds_words(unit.words, a.ty, out)
+	}
+	if ret_type != null {
+		let ret = ret_type ?? return out
+		emit_seeds_words(unit.words, ret, out)
+	}
+	for e in visited_in_block(body) {
+		match e {
+			Expr::Call { func, .. } => {
+				let callee = emit_seeds_callee(unit, func) ?? continue
+				out.push(callee)
+			},
+			Expr::StructLit { name, .. } => out.push(emit_seeds_last(unit.text(name))),
+			Expr::Path(segments, _) => {
+				for seg in segments {
+					out.push(unit.text(seg))
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// Whether a signature holds a map position.
+fn emit_seeds_holds(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+) -> bool {
+	for a in args {
+		if tables.count(words, a.ty) > 0 {
+			return true
+		}
+	}
+	if ret_type == null {
+		return false
+	}
+	let ret = ret_type ?? return false
+	return tables.count(words, ret) > 0
+}
+
+/// Every struct of the units (not an `extern` one) with the names of the
+/// parts of its fields' types: a private one that a `pub` item reaches
+/// (`reached`) takes the parameter as a `pub` one does (#3751, supervisor
+/// decision).
+fn emit_seeds_structs(
+	units: ref Vec[ParsedView],
+	reached: ref collections::BTreeSet[String],
+) -> Vec[EmitSeedsDeclared] {
+	let mut declared: Vec[EmitSeedsDeclared] = []
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Struct { name, fields, is_public, is_extern, .. } => {
+					if !is_extern && (is_public || reached.contains(unit.text(name))) {
+						let mut words: Vec[String] = []
+						for f in fields {
+							emit_seeds_words(unit.words, f.ty, words)
+						}
+						declared.push(EmitSeedsDeclared { name: unit.text(name), words: words })
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return declared
+}
+
+/// The traits' methods with a map position, and then the `pub` functions
+/// that hand a position they were given to one of them (or to another such
+/// function), until none is added.
+fn emit_seeds_read_barriers(mut tables: EmitSeedsTables, units: ref Vec[ParsedView]) {
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Trait { methods, .. } => {
+					for m in methods {
+						if emit_seeds_holds(tables, unit.words, m.node.args, m.node.ret_type) {
+							tables.trait_maps = true
+							tables.barriers.insert(unit.text(m.node.name))
+						}
+					}
+				},
+				Item::Impl { trait_name, methods, .. } => {
+					if trait_name == null {
+						continue
+					}
+					for m in methods {
+						match m.node {
+							Item::Fn { name, args, ret_type, .. } => {
+								if name != null
+									&& emit_seeds_holds(tables, unit.words, args, ret_type) {
+									tables.trait_maps = true
+									tables.barriers.insert(unit.text(name ?? continue))
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	// **A method whose result alone holds a map position**: a method call
+	// takes no turbofish here, so nothing could fill it. Its positions are
+	// the keyed map, like a barrier's.
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Impl { trait_name, methods, .. } => {
+					if trait_name != null {
+						continue
+					}
+					for m in methods {
+						match m.node {
+							Item::Fn { name, args, ret_type, is_public, .. } => {
+								if !is_public || name == null || ret_type == null {
+									continue
+								}
+								let ret = ret_type ?? continue
+								let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+								let mut given = 0
+								for a in args {
+									given += tables.distinct(unit.words, a.ty, seen)
+								}
+								if tables.distinct(unit.words, ret, seen) > 0 && given == 0 {
+									tables.fixed.insert(unit.text(name ?? continue))
+									tables.functions = true
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	// **A private function with a map of its own in its signature** has
+	// the package's class for it, not a hidden parameter: a `pub` function
+	// that hands it a map it was given cannot say that the two are one
+	// type, so its positions are the keyed map, as a trait method's are
+	// (the package writes the keyed map in its own bodies, `seeded()`).
+	tables.private.clear()
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { name, args, ret_type, is_public, receiver, .. } => {
+					if is_public || receiver != null || name == null {
+						continue
+					}
+					let mut bare = 0
+					for a in args {
+						bare += emit_seeds_bare(unit.words, a.ty)
+					}
+					if ret_type != null {
+						let ret = ret_type ?? continue
+						bare += emit_seeds_bare(unit.words, ret)
+					}
+					if bare > 0 {
+						tables.private.insert(unit.text(name ?? continue))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	// The bodies the barrier closure looks at: the `pub` functions, then the
+	// methods that hand a map they were given (not `self`'s) on.
+	let mut bodies: Vec[EmitSeedsBody] = []
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Fn { name, args, body, is_public, receiver, .. } => {
+					if is_public && receiver == null && name != null {
+						emit_seeds_body(
+							tables,
+							bodies,
+							unit,
+							unit.text(name ?? continue),
+							args,
+							body,
+						)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Impl { trait_name, methods, .. } => {
+					if trait_name != null {
+						continue
+					}
+					for m in methods {
+						match m.node {
+							Item::Fn { name, args, body, is_public, receiver, .. } => {
+								if is_public && receiver != null && name != null {
+									emit_seeds_body(
+										tables,
+										bodies,
+										unit,
+										unit.text(name ?? continue),
+										args,
+										body,
+									)
+								}
+							},
+							else => {},
+						}
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	tables.close_barriers(bodies)
+}
+
+/// A body for the barrier closure, if one of its parameters holds a map.
+fn emit_seeds_body(
+	tables: ref EmitSeedsTables,
+	mut bodies: Vec[EmitSeedsBody],
+	unit: ref ParsedView,
+	name: String,
+	args: ref Vec[FnArg],
+	body: ref Block,
+) {
+	let mut held: Vec[String] = []
+	for a in args {
+		if tables.count(unit.words, a.ty) > 0 {
+			held.push(unit.text(a.name))
+		}
+	}
+	if !held.is_empty() {
+		bodies.push(EmitSeedsBody {
+			name: name,
+			held: held,
+			calls: emit_seeds_calls_of(unit, body),
+		})
+	}
+}
+
+/// The `impl`s without a trait, each as one body of the calls of its methods
+/// with a receiver, held in `self`.
+fn emit_seeds_impls_of(units: ref Vec[ParsedView]) -> Vec[EmitSeedsBody] {
+	let mut out: Vec[EmitSeedsBody] = []
+	for unit in units {
+		for item in unit.items {
+			match item.node {
+				Item::Impl { trait_name, target, methods, .. } => {
+					if trait_name != null {
+						continue
+					}
+					let mut calls: Vec[EmitSeedsCall] = []
+					for m in methods {
+						match m.node {
+							Item::Fn { receiver, body, .. } => {
+								if receiver != null {
+									calls.extend(emit_seeds_calls_of(unit, body))
+								}
+							},
+							else => {},
+						}
+					}
+					out.push(EmitSeedsBody {
+						name: emit_seeds_last(unit.text(target.name)),
+						held: ["self"],
+						calls: calls,
+					})
+				},
+				else => {},
+			}
+		}
+	}
+	return out
+}
+
+/// The calls of a body (to a method, a path or a name) and the variables
+/// their arguments are field chains of, for `EmitSeedsTables::hands`.
+fn emit_seeds_calls_of(unit: ref ParsedView, body: ref Block) -> Vec[EmitSeedsCall] {
+	let mut out: Vec[EmitSeedsCall] = []
+	for e in visited_in_block(body) {
+		match e {
+			Expr::MethodCall { method, args, .. } => {
+				out.push(EmitSeedsCall {
+					callee: unit.text(method),
+					roots: emit_seeds_roots(unit, args),
+				})
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = emit_seeds_callee(unit, func) ?? continue
+				out.push(EmitSeedsCall { callee: callee, roots: emit_seeds_roots(unit, args) })
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The name a called value is written as: the last part of a path, or a name.
+fn emit_seeds_callee(unit: ref ParsedView, func: ref Expr) -> String? {
+	let mut out: String? = null
+	match func {
+		Expr::Path(segments, _) => {
+			if segments.len() > 0 {
+				out = unit.text(segments[segments.len() - 1])
+			}
+		},
+		Expr::Variable(one, _) => {
+			out = unit.text(one)
+		},
+		else => {},
+	}
+	return out
+}
+
+/// The variables the arguments are field chains of, in order.
+fn emit_seeds_roots(unit: ref ParsedView, args: ref Vec[Expr]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for a in args {
+		let root = emit_seeds_root(unit, a) ?? continue
+		out.push(root)
+	}
+	return out
+}
+
+/// The variable a value is a field chain of: `m`, `t.counts`.
+fn emit_seeds_root(unit: ref ParsedView, e: ref Expr) -> String? {
+	let mut out: String? = null
+	match e {
+		Expr::Variable(n, _) => {
+			out = unit.text(n)
+		},
+		Expr::Field { base, .. } => {
+			out = emit_seeds_root(unit, base)
+		},
+		else => {},
+	}
+	return out
+}
+
+/// The names of a type's parts that can hold a map position (neither a
+/// tuple nor code), in order.
+fn emit_seeds_words(
+	words: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	mut out: Vec[String],
+) {
+	if ty.code == null && !ty.is_tuple {
+		out.push(words.resolve(ty.name).clone())
+	}
+	for g in ty.generics {
+		emit_seeds_words(words, g, out)
+	}
+}
+
+/// The map types written in a type itself, a struct that holds some not
+/// counted.
+fn emit_seeds_bare(words: ref winnow_grammar::InternerContext, ty: ref Type) -> i64 {
+	let mut sum = 0
+	if ty.code == null && !ty.is_tuple && emit_seeds_is_map(words.resolve(ty.name).clone()) {
+		sum = 1
+	}
+	for g in ty.generics {
+		sum += emit_seeds_bare(words, g)
+	}
+	return sum
+}
+
+/// A type as the key of one written type: the same text for the same type.
+pub fn emit_seeds_key(
+	words: ref winnow_grammar::InternerContext,
+	ty: ref Type,
+	top: bool,
+) -> String {
+	let word = emit_seeds_last(words.resolve(ty.name).clone())
+	let name = match word {
+		"TrustedMap" => "HashMap",
+		"TrustedSet" => "HashSet",
+		other => other,
+	}
+	let mut inner: String = ""
+	let mut first = true
+	for g in ty.generics {
+		if !first {
+			inner = f"{inner},"
+		}
+		first = false
+		inner = f"{inner}{emit_seeds_key(words, g, false)}"
+	}
+	let mut flags: String = ""
+	if !top {
+		if ty.is_view {
+			flags = f"{flags}&"
+		}
+		if ty.is_nullable {
+			flags = f"{flags}?"
+		}
+		if ty.is_slice {
+			flags = f"{flags}[]"
+		}
+	}
+	return f"{flags}{name}<{inner}>"
+}
+
+/// A type written before in the item being declared, and what was written.
+pub struct EmitSeedsSeen {
+	pub key: String,
+	pub written: String,
+}
+
+/// Where the parameters of a type being written come from.
+pub struct EmitSeedsPlace {
+	/// An item that declares parameters is being written: its positions are
+	/// numbered from `next`, and a type written twice shares them (`seen`).
+	pub declaring: bool,
+	/// A function shares one parameter between positions of one written type;
+	/// a type declares one per position, in field order.
+	pub share: bool,
+	pub next: i64,
+	pub seen: Vec[EmitSeedsSeen],
+	/// A `pub` function declares one parameter per group of positions the
+	/// body joins: the groups, the position the written types are at, and the
+	/// name each group got (empty before it has one).
+	pub has_shape: bool,
+	pub groups: Vec[i64],
+	pub at: i64,
+	pub names: Vec[String],
+	/// Inside the `impl` of a type that declares parameters: a mention of the
+	/// type is `Self`'s.
+	pub within_target: String?,
+	pub within_params: Vec[String],
+	/// **A type written in a body whose positions are parameters** (#3752):
+	/// its hashers are left to Rust (`_`), which takes them from the values
+	/// the body hands it, the function's own parameters among them.
+	pub open: bool,
+}
+
+/// What one run over a written type holds: its characters, where it is, and
+/// what is written so far.
+struct EmitSeedsRun {
+	c: Vec[scalar],
+	at: i64,
+	out: Vec[scalar],
+}
+
+fn emit_seeds_place() -> EmitSeedsPlace {
+	return EmitSeedsPlace {
+		declaring: false,
+		share: false,
+		next: 0,
+		seen: [],
+		has_shape: false,
+		groups: [],
+		at: 0,
+		names: [],
+		within_target: null,
+		within_params: [],
+		open: false,
+	}
+}
+
+/// An item that declares parameters starts here, after `base` of its `impl`'s.
+fn emit_seeds_declare(mut place: EmitSeedsPlace, base: i64) {
+	place.share = true
+	place.declaring = true
+	place.next = base
+	place.seen.clear()
+}
+
+/// A `pub` function or method declares: one parameter for each group of
+/// positions its body joins. A position of the `impl`'s own type has that
+/// type's parameter: `within` is its ordinal, -1 where it is not one.
+fn emit_seeds_declare_fn(
+	mut place: EmitSeedsPlace,
+	base: i64,
+	groups: ref Vec[i64],
+	within: ref Vec[i64],
+	start: i64,
+) {
+	emit_seeds_declare(place, base)
+	place.share = false
+	let mut names: Vec[String] = []
+	for _group in groups {
+		names.push("")
+	}
+	for at in 0..<within.len() {
+		let j = within[at]
+		if j >= 0 {
+			names[groups[at]] = f"__S{j}"
+		}
+	}
+	place.has_shape = true
+	place.groups = groups.clone()
+	place.at = start
+	place.names = names
+}
+
+/// A type declares: one parameter for each map position, in field order.
+fn emit_seeds_declare_type(mut place: EmitSeedsPlace, base: i64) {
+	emit_seeds_declare(place, base)
+	place.share = false
+}
+
+/// The item is written: how many parameters it declared past `base`.
+fn emit_seeds_finish(mut place: EmitSeedsPlace, base: i64) -> i64 {
+	let mut n = place.next - base
+	if n < 0 {
+		n = 0
+	}
+	place.declaring = false
+	place.next = 0
+	place.seen.clear()
+	place.has_shape = false
+	place.groups = []
+	place.names = []
+	place.at = 0
+	return n
+}
+
+fn emit_seeds_enter(mut place: EmitSeedsPlace, target: String, params: ref Vec[String]) {
+	place.within_target = target.clone()
+	place.within_params = params.clone()
+}
+
+fn emit_seeds_leave(mut place: EmitSeedsPlace) {
+	place.within_target = null
+	place.within_params = []
+}
+
+fn emit_seeds_within(place: ref EmitSeedsPlace) -> bool {
+	return place.within_target != null
+}
+
+/// How a `pub` function or method declares its hidden parameters, as the
+/// maps' analysis gives it (`contracts::maps`, Part III 17.1): the group of
+/// each position, the ordinal of the `impl`'s own parameter a position has
+/// (-1 where it has none), and the position its written types start at.
+pub struct EmitSeedsShape {
+	pub groups: Vec[i64],
+	pub within: Vec[i64],
+	pub start: i64,
+	/// The parameters whose maps go into the result, by ordinal (#3783).
+	pub into_result: Vec[i64],
+}
+
+/// **The names a function hands back by name** (#3750): `return out`, in
+/// any block, and the body's last expression, and the names a returned
+/// struct literal stores. A seeded call bound to one is
+/// filled by the result, not by the package's hasher.
+pub fn emit_seeds_returned_names(
+	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	top: bool,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut at = 0
+	for stmt in body.stmts {
+		at += 1
+		match stmt.node {
+			Stmt::Return(value) => emit_seeds_returned_name(tables, flows, words, value, out),
+			Stmt::Expr(value) => if top && at == body.stmts.len() {
+				emit_seeds_returned_name(tables, flows, words, value, out)
+			},
+			else => {},
+		}
+		for e in check_visit_stmt(stmt.node) {
+			match e {
+				Expr::Return(value, _) => emit_seeds_returned_name(
+					tables,
+					flows,
+					words,
+					value,
+					out,
+				),
+				else => {},
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_returned_names(tables, flows, words, inner, false, out)
+		}
+	}
+}
+
+fn emit_seeds_returned_name(
+	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr?,
+	mut out: collections::BTreeSet[String],
+) {
+	let v = value ?? return
+	emit_seeds_handed(tables, flows, words, v, out)
+}
+
+/// **The names and fields a value hands into what it makes** (#3778,
+/// #3779): a name, a field of one (`work.memo`), a literal's fields and a
+/// call's arguments, as deep as they go.
+fn emit_seeds_handed(
+	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	value: ref Expr,
+	mut out: collections::BTreeSet[String],
+) {
+	match value {
+		Expr::Variable(name, _) => {
+			out.insert(words.resolve(name).clone())
+		},
+		Expr::Field { base, name, .. } => {
+			match base {
+				Expr::Variable(root, _) => {
+					out.insert(f"{words.resolve(root)}.{words.resolve(name)}")
+				},
+				else => {},
+			}
+		},
+		// A literal of a struct that holds no map hands none on.
+		Expr::StructLit { name, fields, .. } => {
+			if tables.arity(emit_seeds_last(words.resolve(name).clone())) == 0 {
+				return
+			}
+			for f in fields {
+				match f.value {
+					v => emit_seeds_handed(tables, flows, words, v, out),
+					null => {
+						out.insert(words.resolve(f.name).clone())
+					},
+				}
+			}
+		},
+		// A call hands on the arguments its callee's shape takes into its
+		// result (#3783), and no other.
+		Expr::Call { func, args, .. } => {
+			let callee: String = match func {
+				Expr::Variable(n, _) => words.resolve(n).clone(),
+				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+					words.resolve(segments[segments.len() - 1]).clone()
+				},
+				else => "",
+			}
+			let into = flows[callee] ?? return
+			for i in into {
+				if i >= 0 && i < args.len() {
+					emit_seeds_handed(tables, flows, words, args[i], out)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// **Everything that flows into the result** (#3778, #3779): the names a
+/// returned name's `let` hands into it, until none is added.
+pub fn emit_seeds_flowing(
+	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut returned: collections::BTreeSet[String],
+) {
+	for _ in 0..<4 {
+		let before = returned.len()
+		for value in emit_seeds_joined(tables, words, visited_in_block(body), returned) {
+			emit_seeds_handed(tables, flows, words, value, returned)
+		}
+		emit_seeds_flowing_in(tables, flows, words, body, returned)
+		if returned.len() == before {
+			break
+		}
+	}
+}
+
+fn emit_seeds_flowing_in(
+	tables: ref EmitSeedsTables,
+	flows: ref collections::BTreeMap[String, Vec[i64]],
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut returned: collections::BTreeSet[String],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = words.resolve(names[0]).clone()
+					if returned.contains(name) {
+						emit_seeds_handed(tables, flows, words, value, returned)
+					} else {
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if returned.contains(f"{name}.{words.resolve(f.name)}") {
+										emit_seeds_handed(tables, flows, words, v, returned)
+									}
+								}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_flowing_in(tables, flows, words, inner, returned)
+		}
+	}
+}
+
+/// **The arguments a call joins with a value whose hashers are fixed**
+/// (#4929): `one` of `newest(walk, one)`, where the body of `newest` puts it
+/// into a list of `walk`, and of `walk.rounds.push(one)`. `fixed` holds the names whose hashers the body does not
+/// choose: its parameters' and its result's.
+pub fn emit_seeds_joined(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	exprs: ref Vec[ref Expr],
+	fixed: ref collections::BTreeSet[String],
+) -> Vec[ref Expr] {
+	let mut out: Vec[ref Expr] = []
+	if fixed.is_empty() {
+		return out
+	}
+	for e in exprs {
+		match e {
+			Expr::Call { func, args, .. } => {
+				let callee: String = match func {
+					Expr::Variable(n, _) => words.resolve(n).clone(),
+					Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+						words.resolve(segments[segments.len() - 1]).clone()
+					},
+					else => "",
+				}
+				let pairs = tables.joins[callee] ?? continue
+				for (put, held) in pairs {
+					if put >= 0 && put < args.len() && held >= 0 && held < args.len()
+						&& fixed.contains(emit_seeds_first_name(words, args[held])) {
+						out.push(args[put])
+					}
+				}
+			},
+			Expr::MethodCall { receiver, method, args, .. } => {
+				let name = words.resolve(method).clone()
+				let own = emit_seeds_first_name(words, receiver)
+				match tables.joins[f"::{name}"] {
+					pairs => {
+						for (put, held) in pairs {
+							if put >= 0 && put < args.len() && held < args.len() {
+								let root = if held < 0 { own.clone() } else {
+									emit_seeds_first_name(words, args[held])
+								}
+								if fixed.contains(root) {
+									out.push(args[put])
+								}
+							}
+						}
+					},
+					// What is put into a list or a map has its element type.
+					null => if emit_seeds_puts(name) && !args.is_empty() && fixed.contains(own) {
+						out.push(args[args.len() - 1])
+					},
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// The methods of a collection that put their last argument into it.
+fn emit_seeds_puts(name: String) -> bool {
+	return match name {
+		"push" | "insert" | "extend" | "append" | "push_back" | "push_front" => true,
+		else => false,
+	}
+}
+
+/// The name a chain of fields starts at, or the empty text.
+fn emit_seeds_first_name(words: ref winnow_grammar::InternerContext, value: ref Expr) -> String {
+	return match value {
+		Expr::Variable(name, _) => words.resolve(name).clone(),
+		Expr::Field { base, .. } => emit_seeds_first_name(words, base),
+		else => "",
+	}
+}
+
+/// **The parameters that hold maps** (#4929): their hashers are the
+/// caller's. One a `let` of the body shadows is left out.
+pub fn emit_seeds_held(
+	tables: ref EmitSeedsTables,
+	words: ref winnow_grammar::InternerContext,
+	args: ref Vec[FnArg],
+	own: bool,
+	body: ref Block,
+	mut out: collections::BTreeSet[String],
+) {
+	if own {
+		out.insert("self")
+	}
+	for a in args {
+		if tables.count(words, a.ty) > 0 {
+			out.insert(words.resolve(a.name).clone())
+		}
+	}
+	if !out.is_empty() {
+		emit_seeds_unshadowed(words, body, out)
+	}
+}
+
+fn emit_seeds_unshadowed(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	mut out: collections::BTreeSet[String],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				for n in names {
+					out.remove(words.resolve(n))
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_unshadowed(words, inner, out)
+		}
+	}
+}
+
+/// **The map fields of a literal that go nowhere the result is** (#3779,
+/// supervisor decision): made with the package's hasher, by node.
+pub fn emit_seeds_pinned(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	returned: ref collections::BTreeSet[String],
+	mut pinned: collections::BTreeSet[i64],
+) {
+	for stmt in body.stmts {
+		match stmt.node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = words.resolve(names[0]).clone()
+					if !returned.contains(name) {
+						match value {
+							Expr::StructLit { fields, .. } => {
+								for f in fields {
+									let v = f.value ?? continue
+									if emit_seeds_makes_a_map(words, v)
+										&& !returned.contains(f"{name}.{words.resolve(f.name)}") {
+										pinned.insert(node_key(v))
+									}
+								}
+							},
+							else => {},
+						}
+					}
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			emit_seeds_pinned(words, inner, returned, pinned)
+		}
+	}
+}
+
+/// Whether a value makes a new map: `HashMap()`, `collections::HashSet()`.
+fn emit_seeds_makes_a_map(words: ref winnow_grammar::InternerContext, value: ref Expr) -> bool {
+	return match value {
+		Expr::Call { func, args, .. } => {
+			if args.len() != 0 {
+				return false
+			}
+			let name = match func {
+				Expr::Variable(n, _) => words.resolve(n).clone(),
+				Expr::Path(segments, _) => if segments.len() == 0 { "" } else {
+					words.resolve(segments[segments.len() - 1]).clone()
+				},
+				else => "",
+			}
+			name == "HashMap" || name == "HashSet"
+		},
+		else => false,
+	}
+}
+
+/// **The seed table at the start of a function** (ADR-010 D9, E10-4): where
+/// its hidden type parameters begin, whether it declares any, and whether the
+/// `impl` it stands in already does. A barrier's signature writes the keyed
+/// map (`walk.floor`).
+fn emit_seeds_begin[H: EmitHost](
+	tables: ref EmitSeedsTables,
+	world: ref EmitWorld,
+	mut walk: EmitWalk,
+	host: ref H,
+	written: ref Item,
+	owner_target: String?,
+	owner_declared: bool,
+) -> EmitSeedsBegin sync {
+	match written {
+		Item::Fn { name, args, ret_type, is_public, .. } => {
+			let in_seeded_impl = emit_seeds_within(walk.place)
+			let has_owner = owner_target != null
+			let target: String = owner_target?.clone() ?? ""
+			let mut base = 0
+			if has_owner && in_seeded_impl {
+				base = tables.arity(target)
+			}
+			let has_name = name != null
+			let own_name: String = match name {
+				each => emit_text(world, each),
+				null => "",
+			}
+			// **A signature of a barrier** (ADR-010 D9).
+			let barrier = (has_owner && owner_declared)
+				|| (!owner_declared && has_name && tables.is_fixed(own_name))
+			walk.floor = barrier
+			let mut seeded = !tables.is_empty() && !barrier && has_name && !owner_declared
+			if seeded {
+				if is_public {
+					seeded = emit_seeds_holds(tables, world.words, args, ret_type)
+				} else {
+					seeded = emit_seeds_private(tables, world.words, own_name, args, ret_type)
+				}
+			}
+			// **A method whose result is written into a field of its type**
+			// (#3782, supervisor decision): the result takes the type's
+			// parameters of that field.
+			let mut into_field: (i64, i64)? = null
+			if !seeded && !is_public && has_owner && in_seeded_impl && !owner_declared {
+				let field = tables.method_fields[own_name] ?? ""
+				let at = tables.field_starts[f"{target}.{field}"]
+				let mut params_hold = false
+				for a in args {
+					if tables.count(world.words, a.ty) > 0 {
+						params_hold = true
+					}
+				}
+				match at {
+					found => {
+						let ret_count = match ret_type {
+							r => tables.count(world.words, r),
+							null => 0,
+						}
+						if !params_hold && ret_count == found.1 && ret_count > 0 {
+							into_field = found
+							seeded = true
+						}
+					},
+					null => {},
+				}
+			}
+			// **A private method that takes maps and hands none back** takes a
+			// parameter for each (#3782): its arguments fix them at every call.
+			if !seeded && !is_public && has_owner && !owner_declared && !barrier && has_name {
+				let mut params_hold = false
+				for a in args {
+					if tables.count(world.words, a.ty) > 0 {
+						params_hold = true
+					}
+				}
+				let ret_count = match ret_type {
+					r => tables.count(world.words, r),
+					null => 0,
+				}
+				if params_hold && ret_count == 0 && !tables.is_empty() {
+					seeded = true
+				}
+			}
+			if seeded {
+				let mut shape: EmitSeedsShape? = null
+				if is_public || (!has_owner && tables.reached.contains(own_name)) {
+					let key: String = if has_owner { f"{target}::{own_name}" } else {
+						own_name.clone()
+					}
+					shape = host.seeds_shape(key)
+				}
+				match into_field {
+					found => {
+						let first = found.0
+						let n = found.1
+						let mut groups: Vec[i64] = []
+						let mut within: Vec[i64] = []
+						for j in 0..<base {
+							groups.push(j)
+							within.push(j)
+						}
+						for j in 0..<n {
+							groups.push(base + j)
+							within.push(first + j)
+						}
+						shape = EmitSeedsShape {
+							groups: groups,
+							within: within,
+							start: base,
+							into_result: [],
+						}
+					},
+					null => {},
+				}
+				match shape {
+					s => emit_seeds_declare_fn(walk.place, base, s.groups, s.within, s.start),
+					null => emit_seeds_declare(walk.place, base),
+				}
+			}
+			return EmitSeedsBegin { base: base, seeded: seeded, in_seeded_impl: in_seeded_impl }
+		},
+		else => return EmitSeedsBegin { base: 0, seeded: false, in_seeded_impl: false },
+	}
+}
+
+/// **The seed table at the end of a signature**: how many hidden parameters
+/// the function declared and what they are called.
+fn emit_seeds_end(mut walk: EmitWalk, seeded: bool, base: i64) -> EmitSeedsEnd {
+	walk.floor = false
+	let mut hidden = 0
+	if seeded {
+		hidden = emit_seeds_finish(walk.place, base)
+	}
+	return EmitSeedsEnd { hidden: hidden, declared: emit_seeds_declared(base, hidden, false) }
+}
+
+/// **A written type, with the hidden map parameters in** (ADR-010 D9). A
+/// barrier's signature is the keyed map: `std`'s `HashMap`, whatever the
+/// package, and the keyed hasher in a library type's arguments. `trusted`
+/// says the package's input is, so an ordinary mention is filled with `Fast`.
+pub fn emit_seeds_seeded(
+	tables: ref EmitSeedsTables,
+	mut walk: EmitWalk,
+	trusted: bool,
+	written: String,
+) -> String {
+	let floor = walk.floor
+	let mut text = written
+	if floor {
+		text = text.replace("TrustedMap", "HashMap").replace("TrustedSet", "HashSet")
+	}
+	if tables.is_empty() {
+		return text
+	}
+	walk.place.open = walk.unpinned && !floor && !walk.place.declaring
+	let out = emit_seeds_write(text, walk.place, trusted && !floor, tables)
+	walk.place.open = false
+	return out
+}
+
+/// The name of the parameter the next position has ("" where no group has
+/// one), and the position after it.
+fn emit_seeds_position(mut place: EmitSeedsPlace) -> String {
+	if !place.has_shape {
+		return ""
+	}
+	let me = place.at
+	place.at += 1
+	if me >= place.groups.len() {
+		return ""
+	}
+	let group = place.groups[me]
+	if place.names[group] == "" {
+		place.names[group] = f"__S{place.next}"
+		place.next += 1
+	}
+	return place.names[group].clone()
+}
+
+/// The next position's name, or a fresh one where no group fixes it.
+fn emit_seeds_own(mut place: EmitSeedsPlace) -> String {
+	let own = emit_seeds_position(place)
+	if own != "" {
+		return own
+	}
+	let fresh = f"__S{place.next}"
+	place.next += 1
+	return fresh
+}
+
+/// Where the last `::` segment of `name` starts.
+fn emit_seeds_last_start(c: ref Vec[scalar]) -> i64 {
+	let mut from = 0
+	let mut at = 0
+	while at + 1 < c.len() {
+		if c[at] == ':' && c[at + 1] == ':' {
+			from = at + 2
+			at += 2
+		} else {
+			at += 1
+		}
+	}
+	return from
+}
+
+fn emit_seeds_between(c: ref Vec[scalar], from: i64, to: i64) -> String {
+	let mut out: String = ""
+	for k in from..<to {
+		out.push(c[k])
+	}
+	return out
+}
+
+fn emit_seeds_last(name: String) -> String {
+	let c: Vec[scalar] = name.scalars.collect()
+	return emit_seeds_between(c, emit_seeds_last_start(c), c.len())
+}
+
+fn emit_seeds_is_map(name: String) -> bool {
+	let l = emit_seeds_last(name)
+	return l == "HashMap" || l == "HashSet" || l == "TrustedMap" || l == "TrustedSet"
+}
+
+/// `TrustedMap` is `HashMap` with a hasher of its own.
+fn emit_seeds_renamed(path: String) -> String {
+	let c: Vec[scalar] = path.scalars.collect()
+	let from = emit_seeds_last_start(c)
+	let head = emit_seeds_between(c, 0, from)
+	let word = emit_seeds_between(c, from, c.len())
+	let name = match word {
+		"TrustedMap" => "HashMap",
+		"TrustedSet" => "HashSet",
+		other => other,
+	}
+	return f"{head}{name}"
+}
+
+fn emit_seeds_within_hit(place: ref EmitSeedsPlace, path: String) -> bool {
+	let target = place.within_target?.clone() ?? ""
+	return place.within_target != null && emit_seeds_last(path) == target
+}
+
+/// **A map type whose hasher Rust infers** (#3733): `HashSet<String, _>`
+/// for the written `TrustedSet<String>` or `HashSet<String>`; any other type
+/// as it is.
+pub fn emit_seeds_open(text: String) -> String {
+	let c: Vec[scalar] = text.scalars.collect()
+	let mut open = 0
+	while open < c.len() && c[open] != '<' {
+		open += 1
+	}
+	if open == c.len() {
+		return text.clone()
+	}
+	let head = emit_seeds_between(c, 0, open)
+	if !emit_seeds_is_map(head) {
+		return text.clone()
+	}
+	let close = emit_seeds_closing(c, open)
+	if close != c.len() || c[close - 1] != '>' {
+		return text.clone()
+	}
+	let args = emit_seeds_between(c, open + 1, close - 1)
+	return f"{emit_seeds_renamed(head)}<{args}, _>"
+}
+
+/// The index just after the `>` that closes the `<` at `open`.
+fn emit_seeds_closing(c: ref Vec[scalar], open: i64) -> i64 {
+	let mut depth = 0
+	let mut at = open
+	while at < c.len() {
+		if c[at] == '<' {
+			depth += 1
+		} else if c[at] == '-' && at + 1 < c.len() && c[at + 1] == '>' {
+			at += 1
+		} else if c[at] == '>' {
+			depth -= 1
+			if depth == 0 {
+				return at + 1
+			}
+		}
+		at += 1
+	}
+	return c.len()
+}
+
+fn emit_seeds_put(mut run: EmitSeedsRun, text: String) {
+	for ch in text.scalars {
+		run.out.push(ch)
+	}
+}
+
+/// One written type, with the parameters in. `fast` says what the package
+/// fills an ordinary mention with; `tables` how many parameters a type name
+/// declares.
+pub fn emit_seeds_write(
+	text: String,
+	mut place: EmitSeedsPlace,
+	fast: bool,
+	tables: ref EmitSeedsTables,
+) -> String {
+	let mut run = EmitSeedsRun { c: text.scalars.collect(), at: 0, out: [] }
+	emit_seeds_run(run, place, fast, tables, false)
+	let mut out: String = ""
+	for ch in run.out {
+		out.push(ch)
+	}
+	return out
+}
+
+/// Copies until the end, or until the `>` that closes the arguments being
+/// read.
+fn emit_seeds_run(
+	mut run: EmitSeedsRun,
+	mut place: EmitSeedsPlace,
+	fast: bool,
+	tables: ref EmitSeedsTables,
+	inside: bool,
+) {
+	while run.at < run.c.len() {
+		let ch = run.c[run.at]
+		if inside && ch == '>' {
+			return
+		}
+		if ch == '-' && run.at + 1 < run.c.len() && run.c[run.at + 1] == '>' {
+			run.out.push('-')
+			run.out.push('>')
+			run.at += 2
+			continue
+		}
+		if ch == '\'' {
+			// A lifetime: the tick and its name.
+			run.out.push(ch)
+			run.at += 1
+			while run.at < run.c.len()
+				&& (run.c[run.at].is_alphanumeric() || run.c[run.at] == '_') {
+				run.out.push(run.c[run.at])
+				run.at += 1
+			}
+			continue
+		}
+		if ch.is_alphanumeric() || ch == '_' {
+			let start = run.at
+			let mut more = true
+			while more && run.at < run.c.len() {
+				let b = run.c[run.at]
+				if b.is_alphanumeric() || b == '_' {
+					run.at += 1
+				} else if b == ':' && run.at + 2 < run.c.len() && run.c[run.at
+						+ 1] == ':' && (run.c[run.at + 2].is_alphanumeric()
+								|| run.c[run.at + 2] == '_') {
+									run.at += 2
+								} else {
+									more = false
+								}
+			}
+			let path = emit_seeds_between(run.c, start, run.at)
+			emit_seeds_mention(run, path, place, fast, tables)
+			continue
+		}
+		run.out.push(ch)
+		run.at += 1
+	}
+}
+
+fn emit_seeds_mention(
+	mut run: EmitSeedsRun,
+	path: String,
+	mut place: EmitSeedsPlace,
+	fast: bool,
+	tables: ref EmitSeedsTables,
+) {
+	let has_args = run.at < run.c.len() && run.c[run.at] == '<'
+	let is_m = emit_seeds_is_map(path)
+	let map = is_m && has_args
+	let mut k = 0
+	if !is_m {
+		k = tables.arity(path)
+	}
+	if !map && k == 0 {
+		emit_seeds_put(run, path)
+		// **Its arguments are a run of their own** (#3733): the `>` that
+		// closes them is not the one that closes the arguments around it.
+		if has_args {
+			run.out.push('<')
+			run.at += 1
+			emit_seeds_run(run, place, fast, tables, true)
+			if run.at < run.c.len() && run.c[run.at] == '>' {
+				run.out.push('>')
+				run.at += 1
+			}
+		}
+		return
+	}
+	// The text of the whole mention, to know a type written before.
+	let after = run.at
+	let mut end = after
+	if has_args {
+		end = emit_seeds_closing(run.c, after)
+	}
+	let hit = emit_seeds_within_hit(place, path)
+	let key = f"{emit_seeds_last(emit_seeds_renamed(path))}{emit_seeds_between(run.c, after, end)}"
+	if place.declaring && place.share && !hit {
+		for seen in place.seen {
+			if seen.key == key {
+				emit_seeds_put(run, seen.written)
+				run.at = end
+				return
+			}
+		}
+	}
+	let before = run.out.len()
+	// What this mention adds, decided before its arguments are read: the
+	// numbers go in the order the types start.
+	let mut added: Vec[String] = []
+	let mut name = path.clone()
+	if map {
+		if place.declaring {
+			added.push(emit_seeds_own(place))
+			name = emit_seeds_renamed(path)
+		} else if place.open {
+			added.push("_")
+			name = emit_seeds_renamed(path)
+		}
+	} else if hit {
+		added = place.within_params.clone()
+		if place.has_shape {
+			for _step in 0..<k {
+				let skipped = emit_seeds_position(place)
+			}
+		}
+	} else if place.declaring && place.has_shape {
+		for _step in 0..<k {
+			added.push(emit_seeds_own(place))
+		}
+	} else if place.declaring {
+		for step in 0..<k {
+			added.push(f"__S{place.next + step}")
+		}
+		place.next += k
+	} else if place.open {
+		for _step in 0..<k {
+			added.push("_")
+		}
+	} else {
+		for _step in 0..<k {
+			if fast {
+				added.push("nikaia_std::hash::Fast")
+			} else {
+				added.push("nikaia_std::hash::Keyed")
+			}
+		}
+	}
+	emit_seeds_put(run, name)
+	if has_args {
+		run.out.push('<')
+		run.at += 1
+		emit_seeds_run(run, place, fast, tables, true)
+		for a in added {
+			emit_seeds_put(run, ", ")
+			emit_seeds_put(run, a)
+		}
+		if run.at < run.c.len() && run.c[run.at] == '>' {
+			run.out.push('>')
+			run.at += 1
+		}
+	} else if added.len() > 0 {
+		run.out.push('<')
+		let mut first = true
+		for a in added {
+			if !first {
+				emit_seeds_put(run, ", ")
+			}
+			first = false
+			emit_seeds_put(run, a)
+		}
+		run.out.push('>')
+	}
+	if place.declaring && place.share && !hit {
+		let mut written: String = ""
+		for at in before..<run.out.len() {
+			written.push(run.out[at])
+		}
+		place.seen.push(EmitSeedsSeen { key: key, written: written })
+	}
+}

@@ -1,0 +1,28 @@
+// What `(n - pos).min(4)` is known to be is known of the `pos` it read
+// (#3174): past `pos += take`, `take <= n - pos` no longer holds of the new
+// `pos`, so the read below, which runs past the end for `pos0` near `n`, is
+// not proved and keeps its check. Before the fix the walk kept the old
+// fact for the new value and dropped the check. The same past `pos = q`,
+// where the old value is forgotten.
+pub fn shifted(data: Vec[u8], pos0: i64) -> u8 {
+	let n = data.len()
+	assert(pos0 >= 0 && pos0 < n)
+	let mut pos = pos0
+	let take = (n - pos).min(4)
+	pos += take
+	return data[pos + take - 1]
+}
+
+pub fn set_anew(data: Vec[u8], pos0: i64, q: i64) -> u8 {
+	let n = data.len()
+	assert(pos0 >= 0 && pos0 < n && q >= 0 && q < n)
+	let mut pos = pos0
+	let take = (n - pos).min(4)
+	pos = q
+	return data[pos + take - 1]
+}
+
+fn main() throws {
+	let data: Vec[u8] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+	println(f"{shifted(data, 0)} {set_anew(data, 2, 3)}")
+}

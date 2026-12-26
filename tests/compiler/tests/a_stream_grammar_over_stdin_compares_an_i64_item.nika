@@ -1,0 +1,27 @@
+// A `@stream` entry over an `io::Stream` hands its items to the loop's
+// `each` by reference; a number is read out of it, so
+// comparing it builds as over a `String` (#4280).
+use std::io
+
+grammar Lengths {
+    @stream entry rule lines -> i64 = L*
+    rule L -> i64 = b:bytes(until("\n")) "\n" -> { b.len() as i64 }
+}
+
+fn main() throws {
+    let mut small = 0
+    let mut one = 0
+    let mut more = 0
+    for v in Lengths::lines(io::Stream::stdin()) {
+        if v < 2 {
+            small += 1
+        }
+        if v == 1 {
+            one += 1
+        }
+        if 2 < v {
+            more += 1
+        }
+    }
+    println(f"{small} {one} {more}")
+}

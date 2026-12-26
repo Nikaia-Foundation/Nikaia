@@ -1,0 +1,3 @@
+(name = "x", n = 3, tags = ["p", "q"], dep = [(path = "z", opt = )], m = <a = 1>, on = true, d = , e = (path = "w", opt = "o"))
+String;i64;Vec[String];Vec[Dep];BTreeMap[String, i64];bool;Dep?;Dep?;
+(path = "2", opt = "2")

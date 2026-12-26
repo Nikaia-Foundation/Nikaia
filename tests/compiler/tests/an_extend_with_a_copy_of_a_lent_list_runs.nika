@@ -1,0 +1,35 @@
+// #2701: the way out `NK1102` names for a lent list given to `extend`:
+// `.clone()` hands over a copy of each element (ADR-collections-v4 D4). A
+// lent list of elements that copy, and an owned list handed over whole,
+// need none.
+
+fn joined(path: ref Array[String]) -> String sync {
+	let mut shown: Vec[String] = []
+	shown.extend(path.clone())
+	return shown.join(" > ")
+}
+
+fn summed(counts: ref Array[i64]) -> i64 sync {
+	let mut all: Vec[i64] = [0]
+	all.extend(counts)
+	all.extend(counts[..<1])
+	let mut total = 0
+	for n in all {
+		total += n
+	}
+	return total
+}
+
+fn main() throws {
+	let p: Vec[String] = [f"a{1}", "b"]
+	let mut shown: Vec[String] = []
+	shown.extend(p[..<1].clone())
+	shown.push("x")
+	println(shown.join(" > "))
+	println(joined(p))
+	let counts: Vec[i64] = [1, 2]
+	println(f"{summed(counts)}")
+	let mut moved: Vec[String] = []
+	moved.extend(p)
+	println(moved.join(","))
+}

@@ -1,0 +1,11 @@
+// A SharedMut made with `any_order` says its updates may land in any order,
+// so a set beside an update is not refused (ADR-races-v1 D4, #3359).
+fn main() throws {
+	let n = SharedMut::any_order(1)
+	async {
+		async n.update fn(mut v) { v = v * 2 }
+		async n.set(3)
+	}
+	let v = n.get()
+	println(f"{v == 3 || v == 6}")
+}

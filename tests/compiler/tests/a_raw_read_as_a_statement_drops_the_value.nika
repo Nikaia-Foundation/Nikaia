@@ -1,0 +1,38 @@
+// A raw read as the last statement of an `unsafe` block, in a function that
+// returns nothing, is a statement: the value is moved out and dropped, as
+// anywhere else in a block (ADR-pointers-v1 D13, #3622).
+use std::raw
+
+fn drop_it(p: raw::PointerMut[String]) {
+	unsafe { p.read() }
+}
+
+fn drop_after(p: raw::PointerMut[String], i: i64) {
+	unsafe {
+		let at = p.offset(i)
+		at.read()
+	}
+}
+
+fn drop_if(p: raw::PointerMut[String], wanted: bool) {
+	if wanted {
+		unsafe { p.read() }
+	}
+}
+
+fn main() throws {
+	unsafe {
+		let p = raw::alloc[String](3) ?? return
+		p.write(f"written {1}")
+		p.offset(1).write(f"written {2}")
+		p.offset(2).write(f"written {3}")
+		drop_it(p)
+		drop_after(p, 1)
+		drop_if(p.offset(2), true)
+		p.write("written again")
+		let back = p.read()
+		println(back)
+		raw::free(p)
+	}
+	println("freed")
+}

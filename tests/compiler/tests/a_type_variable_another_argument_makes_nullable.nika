@@ -1,0 +1,34 @@
+// Part I 2.3, #2789: an argument that makes a type variable nullable makes
+// it nullable for the other arguments too: `first(null, 2)` binds `T` to
+// `i64?`, and the plain `2` goes inside its option.
+fn first[T](a: T, b: T) -> T {
+	return a
+}
+
+fn second[T](a: T, b: T) -> T {
+	return b
+}
+
+fn made() -> String {
+	let mut s = String()
+	s.push_str("hi")
+	return s
+}
+
+fn main() throws {
+	let a = first(null, 2)
+	println(f"{a ?? 1}")
+	let b: i64? = second(null, 2)
+	println(f"{b ?? 1}")
+	let x: i64? = null
+	let c = second(x, 3)
+	println(f"{c ?? 1}")
+	let d = first(x, 4)
+	println(f"{d ?? 5}")
+	let g = first(null, made())
+	println(f"{g ?? "none"}")
+	let h = second(6, null)
+	println(f"{h ?? 7}")
+	let k = first(8, null)
+	println(f"{k ?? 9}")
+}

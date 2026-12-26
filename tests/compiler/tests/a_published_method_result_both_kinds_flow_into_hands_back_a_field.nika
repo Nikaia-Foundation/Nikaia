@@ -1,0 +1,22 @@
+// #738, #3162, ADR-text-representation-v2 D13, D21, D22 (moved from the `it`
+// test `text_tiers::a_result_both_kinds_flow_into_owns_its_text`): a
+// published method whose result is a field of `self` or text of its own is
+// mixed, as a private one is, and hands the field back without a copy.
+pub struct Head {
+    pub path: String,
+}
+
+impl Head {
+    pub fn pick(ref self, c: bool) -> String {
+        if c {
+            return self.path
+        }
+        return f"own{1}"
+    }
+}
+
+fn main() throws {
+    let h = Head { path: f"/{1}" }
+    println(h.pick(true))
+    println(h.pick(false))
+}

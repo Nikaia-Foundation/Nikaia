@@ -1,0 +1,14 @@
+// A repeated group whose alternatives yield different types, none of them
+// read: a literal, and a literal with an `until` (#1001).
+grammar G {
+	rule WS = "" -> { }
+	entry rule w -> i64 = Fs "x" -> { 1 }
+	rule Fs = (" " | "#" until("\n") | "\n")* -> { }
+}
+
+fn main() throws {
+	println(G::w("  #ab\n x") catch {
+		println(f"{error}")
+		return
+	})
+}

@@ -1,0 +1,10 @@
+// #3920: `@likely(c)` takes a `bool` (ADR-370 D3): a number is the checker's
+// type error, in a condition (where the weight stands as `c` itself) and as a
+// value.
+fn main() throws {
+	if @likely(3) {
+		println("never")
+	}
+	let flag = @unlikely(4)
+	println(f"{flag}")
+}

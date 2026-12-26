@@ -1,0 +1,28 @@
+// **A part of a lent `self` that holds an `Array[T, N]` of numbers is copied
+// out where a value is wanted** (#4097, ADR-387 D1), as a struct of numbers
+// is: `let mut out = o` and `E::B(o)` were a reference to the array below,
+// and rustc refused them (NK1343).
+enum E {
+	A(Array[u8, 4]),
+	B(Array[u8, 16]),
+}
+
+impl E {
+	fn bumped(self) -> E sync {
+		match self {
+			E::A(o) => {
+				let mut out = o
+				out[0] = 9
+				return E::A(out)
+			},
+			E::B(o) => return E::B(o),
+		}
+	}
+}
+
+fn main() throws {
+	let o: Array[u8, 4] = [1, 2, 3, 4]
+	println(f"{E::A(o).bumped():?}")
+	let p: Array[u8, 16] = [5; 16]
+	println(f"{E::B(p).bumped() == E::B(p)}")
+}

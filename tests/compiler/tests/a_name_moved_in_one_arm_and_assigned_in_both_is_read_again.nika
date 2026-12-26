@@ -1,0 +1,21 @@
+// A name moved into `??` in one arm of an `if` and assigned again on every
+// path that moved it is read again after the `if` (#3985)
+
+struct S {
+	v: Vec[i64],
+}
+
+fn keep(s: S) -> i64 {
+	return s.v.len()
+}
+
+fn main() throws {
+	let mut n: S? = S { v: [1] }
+	let c = n != null
+	if c {
+		println(keep(n ?? S { v: [] }))
+		n = S { v: [4, 5, 6] }
+	} else { n = null }
+	let t = n ?? S { v: [2, 3] }
+	println(t.v.len())
+}

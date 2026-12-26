@@ -1,0 +1,17 @@
+use std::raw
+
+fn report(p: raw::Pointer[i64]) throws {
+	async(detached) fn {
+		unsafe {
+			println(p.read())
+		}
+	}
+}
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](1) } ?? return
+	unsafe {
+		p.write(1)
+	}
+	report(p.reading())
+}

@@ -1,0 +1,3743 @@
+// crates/nikaia-compiler/src/check_core_flow.nika
+//
+// **The arms that choose and the blocks with a rule of their own** (ADR-294,
+// #125, #558, C-6, U-c8): `Match`, `If`, `Select`, `TryCatch` and
+// `Unsafe` of the checker's walk (`Block` is the hub `check_core_block`). The
+// form is the pilot's (`check_core_pilot.nika`): a free function over the
+// state, the world and a host; the walk comes back through the hub
+// `check_core_expr`. What a test proves not `null` (ADR-382) is
+// `check_narrow.nika`'s. One function per arm, and a `match` arm in a
+// function of its own, so a deep expression's frames stay small.
+
+use std::collections
+
+/// A type by its bare name.
+fn check_core_flow_named(name: String) -> Ty {
+	return Ty::Named { name: name.clone(), args: [], view: false }
+}
+
+/// The last segment of a path, `ty::base`.
+fn check_core_flow_base(name: String) -> String {
+	let parts: Vec[ref String] = name.split("::").collect()
+	if parts.len() == 0 {
+		return name.clone()
+	}
+	let last = parts.len() as i64 - 1
+	return f"{parts[last]}"
+}
+
+/// Whether a type is `Unknown` itself.
+fn check_core_flow_unknown(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Unknown | Ty::OpenInteger => true,
+		else => false,
+	}
+}
+
+/// The name a variable reads, or the empty text.
+fn check_core_flow_variable(world: ref CheckWorld, value: ref Expr) -> String sync {
+	return match value {
+		Expr::Variable(name, _) => f"{world.words.resolve(name)}",
+		else => "",
+	}
+}
+
+/// Whether a pattern is the literal `null` (ADR-352 D1).
+fn check_core_flow_a_null_pattern(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Literal(literal) => match literal {
+			Expr::LitNull(_) => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// Whether a pattern is a list pattern (ADR-355).
+fn check_core_flow_a_list(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::List(_) => true,
+		else => false,
+	}
+}
+
+/// What is inside a `T?`, or the type itself.
+fn check_core_flow_inside(ty: ref Ty) -> Ty sync {
+	return match ty {
+		Ty::Nullable(inner) => check_core_flow_copied(inner),
+		else => ty.clone(),
+	}
+}
+
+/// A number, a `bool` or a `char` is copied out of a lent `T?`, never lent
+/// (`ref bool` is not a type): a bare name over `get(k)`'s `ref bool?` binds
+/// the `bool`, as `Some(b)` did.
+fn check_core_flow_copied(inner: ref Ty) -> Ty sync {
+	return match inner {
+		Ty::Named { name, args, view } => {
+			if view && (name == "bool" || name == "char" || kind_a_number_name(name)) {
+				return Ty::Named { name: name.clone(), args: args.clone(), view: false }
+			}
+			return inner.clone()
+		},
+		else => inner.clone(),
+	}
+}
+
+/// A view of a slice, `..rest` (ADR-355 D2).
+fn check_core_flow_a_slice(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, view, .. } => view && name == "Array",
+		else => false,
+	}
+}
+
+/// Owned text.
+fn check_core_flow_owned_text(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, view, .. } => !view && check_core_flow_base(name) == "String",
+		else => false,
+	}
+}
+
+/// Whether `ty` is a view of text (#3564): `ref String`, or the `str` a
+/// `String` is lent as.
+fn check_core_flow_viewed_text(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => view
+			&& args.len() == 0
+			&& (name == "str" || check_core_flow_base(name) == "String"),
+		else => false,
+	}
+}
+
+/// Whether `value` names a parameter of the function, not a binding that
+/// shadows it.
+fn check_core_flow_a_parameter(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let name = check_core_flow_variable(world, value)
+	if name == "" {
+		return false
+	}
+	let local = state.binding(name) ?? return false
+	let kind = local.without_mut?.kind ?? return false
+	return kind == CheckKind::Parameter
+}
+
+/// The place a chain of fields and brackets starts from.
+fn check_core_flow_root(value: ref Expr) -> ref Expr sync {
+	return match value {
+		Expr::Field { base, .. } => check_core_flow_root(base),
+		Expr::Index { base, .. } => check_core_flow_root(base),
+		else => value,
+	}
+}
+
+/// **A place read out of an element of a list**: `xs[i]`, `xs[i].field`.
+fn check_core_flow_reads_an_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => check_core_flow_reads_an_element(base),
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// The type a name is bound to in `parts`, where it is bound.
+fn check_core_flow_part(parts: ref collections::BTreeMap[String, Ty], wanted: String) -> Ty? {
+	return parts.get(wanted)?.clone()
+}
+
+/// Whether a block hands nothing on: it exits or jumps.
+fn check_core_flow_leaves(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+) -> bool sync {
+	return state.block_exits(world, block) || state.block_leaves(world, block)
+}
+
+/// **A block walked with what `cond` proves when it `holds`** (ADR-382), in a
+/// frame of its own where anything is proved.
+fn check_core_flow_proved_block[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	cond: ref Expr,
+	holds: bool,
+	block: ref Block,
+) -> Ty sync {
+	let markers = check_narrow_proved_here(state, world, cond, holds)
+	if markers.len() == 0 {
+		return check_core_block(state, world, host, block)
+	}
+	state.scope.push(markers)
+	let value = check_core_block(state, world, host, block)
+	state.scope.pop()
+	return value
+}
+
+/// The type a branch's tail is kept under, for the position the value goes
+/// into (#596).
+fn check_core_flow_arm_type(mut state: CheckState, block: ref Block, ty: ref Ty) sync {
+	let tail: ref Expr = tail_value_of(block) ?? return
+	state.arm_types.insert(id_of(check_peeled(tail)) as i64, ty.clone())
+}
+
+/// An open number beside a typed one takes its type.
+fn check_core_flow_number_open(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	typed: ref Ty,
+	open: ref Expr?,
+	span: ref Span,
+) -> Ty? sync {
+	let opened: ref Expr = open ?? return null
+	let number = value_of_a_copy(typed.unseen())
+	if integer_named(number) == null || !state.number_shaped(world, opened) {
+		return null
+	}
+	state.number_asked(world, opened, number, span, true)
+	return number
+}
+
+/// **One branch typed, the other an open number** (#497).
+fn check_core_flow_number_beside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	a_tail: ref Expr?,
+	a: ref Ty,
+	b_tail: ref Expr?,
+	b: ref Ty,
+	span: ref Span,
+) -> Ty? sync {
+	if !a.is_open() && b.is_open() {
+		return check_core_flow_number_open(state, world, a, b_tail, span)
+	}
+	if a.is_open() && !b.is_open() {
+		return check_core_flow_number_open(state, world, b, a_tail, span)
+	}
+	return null
+}
+
+/// Whether an arm's tail ends in text.
+fn check_core_flow_ends_in_text(tail: ref Expr?) -> bool sync {
+	let t: ref Expr = tail ?? return false
+	return ends_in_text(t)
+}
+
+/// **Arms that meet at text** (ADR-text-representation-v2 D4).
+fn check_core_flow_meet_at_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[CheckArm],
+	span: ref Span,
+) -> Ty? sync {
+	let text = check_core_flow_named("String")
+	let mut any = false
+	for arm in arms {
+		if arm.ty == text {
+			any = true
+		}
+	}
+	if !any {
+		return null
+	}
+	for arm in arms {
+		state.a_name_in_text(world, text, arm.tail, span)
+	}
+	for arm in arms {
+		if arm.ty != text && !check_core_flow_ends_in_text(arm.tail) {
+			return null
+		}
+	}
+	for arm in arms {
+		if arm.ty != text {
+			let tail: ref Expr = arm.tail ?? continue
+			state.text_literal(world, text, tail, true)
+		}
+	}
+	return text
+}
+
+/// **Tuples that meet at text part by part** (ADR-text-representation-v2 D4):
+/// `(1, "")` beside a call that answers `(i32, String)` builds its `""` as
+/// text of its own, as `""` alone beside a `String` does; at any depth. An
+/// open number beside a typed one takes its type. `null` where a part does
+/// not meet, and then nothing was built: `builds` is asked only once every
+/// part is known to meet. A tuple that is not written out, a name's or a
+/// call's, has no literal to build and meets only as what it is.
+fn check_core_flow_tuples_meet_at_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[CheckArm],
+	span: ref Span,
+	builds: bool,
+) -> Ty? sync {
+	let mut rows: Vec[Vec[Ty]] = []
+	for arm in arms {
+		match arm.ty {
+			Ty::Tuple(parts) => rows.push(parts.clone()),
+			else => return null,
+		}
+	}
+	if rows.len() < 2 {
+		return null
+	}
+	let width = rows[0].len()
+	for row in rows {
+		if row.len() != width {
+			return null
+		}
+	}
+	let mut out: Vec[Ty] = []
+	for p in 0..<width {
+		let mut column: Vec[CheckArm] = []
+		for (arm, row) in arms.iter().zip(rows.iter()) {
+			if p >= row.len() {
+				return null
+			}
+			for part in check_core_flow_arm_parts_at(arm.tail, width, p, row[p]) {
+				column.push(part)
+			}
+		}
+		out.push(check_core_flow_part_meets(state, world, column, span, builds) ?? return null)
+	}
+	return Ty::Tuple(out)
+}
+
+/// One part of an arm that is a tuple, one for each end it is written at.
+fn check_core_flow_arm_parts_at(
+	tail: ref Expr?,
+	width: i64,
+	at: i64,
+	ty: ref Ty,
+) -> Vec[CheckArm] sync {
+	let unwritten = [CheckArm { tail: null, ty: ty.clone() }]
+	let written: ref Expr = tail ?? return unwritten
+	let mut out: Vec[CheckArm] = []
+	for end in tuple_ends(written) {
+		let parts = literal_tuple_parts(end)
+		if parts.len() != width || at < 0 || at >= parts.len() {
+			return unwritten
+		}
+		out.push(CheckArm { tail: parts[at], ty: ty.clone() })
+	}
+	return if out.len() == 0 { unwritten } else { out }
+}
+
+/// What one part of such tuples comes to.
+fn check_core_flow_part_meets(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	column: ref Vec[CheckArm],
+	span: ref Span,
+	builds: bool,
+) -> Ty? sync {
+	let text = check_core_flow_named("String")
+	if column.len() == 0 {
+		return null
+	}
+	let mut typed = column[0].ty.clone()
+	for part in column {
+		if part.ty == text || (typed.is_open() && !part.ty.is_open()) {
+			typed = part.ty.clone()
+		}
+	}
+	let mut meets = true
+	for part in column {
+		if part.ty == typed {
+			continue
+		}
+		let tail: ref Expr = part.tail ?? {
+			meets = false
+			continue
+		}
+		if typed == text && ends_in_text(tail) {
+			if builds {
+				state.text_literal(world, text, tail, true)
+			}
+		} else if typed == text && state.flow.literal_reads.contains(node_key(tail)) {
+			// A name bound to a literal: its `let` is declared `String`
+			// (ADR-text-representation-v2 D17).
+			continue
+		} else if part.ty.is_open()
+			&& integer_named(typed) != null
+			&& state.number_shaped(world, tail) {
+				if builds {
+					check_core_flow_number_open(state, world, typed, part.tail, span)
+				}
+			} else {
+				meets = false
+			}
+	}
+	if meets {
+		return typed
+	}
+	return check_core_flow_tuples_meet_at_text(state, world, column, span, builds)
+}
+
+/// **A `match` arm whose value is not used** (#596): the arm, and the tail of
+/// the block it is, are statements.
+fn check_core_flow_arm_discarded(mut state: CheckState, body: ref Expr) sync {
+	state.discarded.insert(id_of(body) as i64)
+	state.discarded.insert(id_of(check_peeled(body)) as i64)
+	match body {
+		Expr::Block(block, _) => check_core_stmt_body_discarded(state, block),
+		Expr::AsyncGroup(block, _, _, _, _) => check_core_stmt_body_discarded(state, block),
+		else => {},
+	}
+}
+
+/// **Arms whose types differ**: said once, at the first arm that is not the
+/// first one's type.
+fn check_core_flow_disagree(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	arms: ref Vec[CheckArm],
+	span: ref Span,
+) sync {
+	if state.discarded.contains(id_of(expr) as i64) {
+		return
+	}
+	let is_if = match expr {
+		Expr::If { .. } => true,
+		else => false,
+	}
+	let mut finding: CheckFinding = arms_that_disagree(arms, is_if, span) ?? return
+	let mut at = check_span_at(world, expr, span)
+	if arms.len() > 0 {
+		let first = arms[0].ty.unseen()
+		let mut i = 1
+		while i < arms.len() as i64 {
+			if arms[i].ty.unseen() != first && arms[i].tail != null {
+				at = check_span_at(world, arms[i].tail ?? expr, span)
+				break
+			}
+			i += 1
+		}
+	}
+	finding.span = at
+	state.arm_disagreements.insert(id_of(expr) as i64, finding)
+}
+
+/// **What arms that disagree come to**: text, `null` beside a value, or
+/// nothing known, said.
+fn check_core_flow_meet(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	arms: ref Vec[CheckArm],
+	span: ref Span,
+) -> Ty sync {
+	let text = check_core_flow_meet_at_text(state, world, arms, span)
+	if text != null {
+		return text ?? Ty::Unknown
+	}
+	if check_core_flow_tuples_meet_at_text(state, world, arms, span, false) != null {
+		return check_core_flow_tuples_meet_at_text(state, world, arms, span, true) ?? Ty::Unknown
+	}
+	let at_null = state.arms_meet_at_null(world, arms)
+	if at_null != null {
+		return at_null ?? Ty::Unknown
+	}
+	// **Tuples with a `null` in one meet at a `T?` there** (#1164).
+	let met_tuples = state.tuples_meet_at_null(world, arms)
+	let mut met: Vec[CheckArm] = []
+	if met_tuples != null {
+		for (arm, ty) in arms.iter().zip((met_tuples ?? []).iter()) {
+			met.push(CheckArm { tail: arm.tail, ty: ty.clone() })
+		}
+	}
+	let with_holes = arms_meet_with_holes(if met.len() > 0 { met } else { arms })
+	if with_holes != null {
+		return with_holes ?? Ty::Unknown
+	}
+	check_core_flow_disagree(state, world, expr, arms, span)
+	return Ty::Unknown
+}
+
+/// **`unsafe { … }`** (ADR-c-boundary-v2 D3): a block whose calls may name an `extern`.
+fn check_core_flow_unsafe[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Block,
+) -> Ty sync {
+	let outer = state.inside_unsafe
+	state.inside_unsafe = true
+	let value = check_core_block(state, world, host, block)
+	state.inside_unsafe = outer
+	return value
+}
+
+/// The frame a `select` arm binds: its one name, or nothing for `_`.
+fn check_core_flow_select_frame(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	binding: winnow_grammar::Symbol?,
+	raced: Ty,
+) -> Vec[CheckLocal] sync {
+	let name = binding ?? return []
+	let id = state.a_new_binding()
+	return [CheckLocal::free(f"{world.words.resolve(name)}", raced, id)]
+}
+
+/// One arm of a `select`: its type, or `null` where it jumps or is of no
+/// known type.
+fn check_core_flow_select_arm[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	arm: ref SelectArm,
+	span: ref Span,
+) -> Ty? sync {
+	let saved = state.enter_boundary("`select` arm")
+	let raced = check_core_expr(state, world, host, arm.value, span)
+	state.leave_boundary(saved)
+	let frame = check_core_flow_select_frame(state, world, arm.binding, raced)
+	state.scope.push(frame)
+	let inner = state.enter_boundary("`select` arm")
+	let ty = check_core_block(state, world, host, arm.body)
+	state.leave_boundary(inner)
+	state.scope.pop()
+	if state.block_leaves(world, arm.body) {
+		return null
+	}
+	if ty.is_unknown() {
+		return null
+	}
+	return ty
+}
+
+/// **`select`** (Part II 12.4, ADR-292 D12): the `match` rule one construct
+/// over.
+fn check_core_flow_select[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	arms: ref Vec[SelectArm],
+	span: ref Span,
+) -> Ty sync {
+	let mut seen = Ty::Unknown
+	let mut any = false
+	let mut agree = true
+	for arm in arms {
+		let got = check_core_flow_select_arm(state, world, host, arm, span)
+		if got != null {
+			let ty = got ?? Ty::Unknown
+			if !any {
+				seen = ty
+				any = true
+			} else if seen != ty {
+				agree = false
+			}
+		}
+	}
+	if any && agree {
+		return seen
+	}
+	return Ty::Unknown
+}
+
+/// The `else` of an `if`, and what the two branches come to.
+fn check_core_flow_else[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	cond: ref Expr,
+	then_branch: ref Block,
+	then: ref Ty,
+	otherwise: ref Block,
+	choice: i64,
+	span: ref Span,
+) -> Ty sync {
+	state.branch.push((choice, 1))
+	state.flow.choice_arms.insert(choice, 2)
+	let from = state.taken_so_far()
+	let other = check_core_flow_proved_block(state, world, host, cond, false, otherwise)
+	let leaves = check_core_flow_leaves(state, world, otherwise)
+	state.a_branch_that_leaves(from, leaves, span)
+	state.branch.pop()
+	// **An arm that leaves gives no value** (#375).
+	// So does one whose value is never there (Part I 7.1, ADR-276 D20).
+	let then_leaves = check_core_flow_leaves(state, world, then_branch) || then.is_never()
+	let other_leaves = check_core_flow_leaves(state, world, otherwise) || other.is_never()
+	// **Each arm's type is kept for the position the value goes into** (#596).
+	if !then_leaves {
+		check_core_flow_arm_type(state, then_branch, then)
+	}
+	if !other_leaves {
+		check_core_flow_arm_type(state, otherwise, other)
+	}
+	let met = check_core_flow_branches_meet(
+		state,
+		world,
+		expr,
+		then_branch,
+		then,
+		then_leaves,
+		otherwise,
+		other,
+		other_leaves,
+		span,
+	)
+	if state.facts.walk.on {
+		let never = Ty::Never
+		let types = [
+			if then_leaves { never.shown() } else { then.shown() },
+			if other_leaves { never.shown() } else { other.shown() },
+		]
+		check_steps_joined(state, types, met)
+	}
+	return met
+}
+
+/// **What the two branches of an `if` come to**, `then` and `other` their
+/// types.
+fn check_core_flow_branches_meet(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	then_branch: ref Block,
+	then: ref Ty,
+	then_leaves: bool,
+	otherwise: ref Block,
+	other: ref Ty,
+	other_leaves: bool,
+	span: ref Span,
+) -> Ty sync {
+	// **Both arms jump**: the `if` has no value, and its type is a jump's,
+	// as a `match`'s is (Part I 7.1, ADR-276 D20).
+	if then_leaves && other_leaves {
+		return Ty::Never
+	}
+	if then == other || other_leaves {
+		return then.clone()
+	}
+	if then_leaves {
+		return other.clone()
+	}
+	// **A choice with an arm of no value has none** (Part I 3.2): `if a { x }
+	// else if b { y }` ends in an `if` without `else`, which is `()`.
+	let nothing = Ty::Tuple([])
+	if then == nothing || other == nothing {
+		return nothing
+	}
+	let typed = check_core_flow_number_beside(
+		state,
+		world,
+		tail_value_of(then_branch),
+		then,
+		tail_value_of(otherwise),
+		other,
+		span,
+	)
+	if typed != null {
+		return typed ?? Ty::Unknown
+	}
+	let arms: Vec[CheckArm] = [
+		CheckArm { tail: tail_value_of(then_branch), ty: then.clone() },
+		CheckArm { tail: tail_value_of(otherwise), ty: other.clone() },
+	]
+	return check_core_flow_meet(state, world, expr, arms, span)
+}
+
+/// **`if`** (Part I 3.2): a `bool` decides, a stamped condition reaches inward
+/// (ADR-281 D25), and what the test proves holds in each branch and, after an
+/// early exit, in the rest of the block (ADR-382).
+fn check_core_flow_if[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	cond: ref Expr,
+	then_branch: ref Block,
+	else_branch: ref Block?,
+	span: ref Span,
+) -> Ty sync {
+	// **The condition is walked at its own place** (#810): a value it hands
+	// over ends where the condition ends, so an `else if` after it, which is
+	// inside this statement's span, reads it again.
+	let at = check_span_at(world, cond, span)
+	let cond_ty = check_core_expr(state, world, host, cond, at)
+	state.expect_bool(cond_ty, at, "An `if` decides on a `bool`.")
+	let outer_condition = state.stamped_condition
+	if cond_ty.is_seen() {
+		state.stamped_condition = span.start as i64
+	}
+	// **An `if` whose value is not used hands that on to its arms** (#596):
+	// an `else if` and an arm's own tail `if` or `match` are statements too.
+	if state.discarded.contains(id_of(expr) as i64) {
+		check_core_stmt_body_discarded(state, then_branch)
+		if else_branch != null {
+			let otherwise: ref Block = else_branch ?? then_branch
+			check_core_stmt_body_discarded(state, otherwise)
+		}
+	}
+	let choice = state.flow.next_choice
+	state.flow.next_choice += 1
+	state.branch.push((choice, 0))
+	let from = state.taken_so_far()
+	// **A branch the condition rules out never runs** (#1588): a divisor
+	// folded to zero there is no certain `NK1118`; the walk reads the guard.
+	let folded = state.condition_constant(world, cond)
+	let then_dead = !(folded ?? true)
+	if then_dead {
+		state.flow.short_circuited += 1
+	}
+	let then = check_core_flow_proved_block(state, world, host, cond, true, then_branch)
+	if then_dead {
+		state.flow.short_circuited -= 1
+	}
+	// **A `continue` or a `break` leaves the turn as a `return` leaves the
+	// function**.
+	let leaves = check_core_flow_leaves(state, world, then_branch)
+	state.a_branch_that_leaves(from, leaves, span)
+	state.branch.pop()
+	// **An `if` without `else` has no value** (Part I 3.2): it is `()`, so
+	// `let x: i64 = if c { 1 }` is refused here, not by the language below.
+	let mut branches = Ty::Tuple([])
+	let mut else_leaves = false
+	if else_branch != null {
+		let otherwise: ref Block = else_branch ?? then_branch
+		let else_dead = folded ?? false
+		if else_dead {
+			state.flow.short_circuited += 1
+		}
+		branches = check_core_flow_else(
+			state,
+			world,
+			host,
+			expr,
+			cond,
+			then_branch,
+			then,
+			otherwise,
+			choice,
+			span,
+		)
+		if else_dead {
+			state.flow.short_circuited -= 1
+		}
+		else_leaves = check_core_flow_leaves(state, world, otherwise)
+	}
+	state.stamped_condition = outer_condition
+	// **An early exit proves the rest of the block** (ADR-382 D3).
+	let then_leaves = check_core_flow_leaves(state, world, then_branch)
+	if then_leaves && !else_leaves {
+		check_narrow_proved_from_here(state, world, cond, false)
+	} else if else_leaves && !then_leaves {
+		check_narrow_proved_from_here(state, world, cond, true)
+	}
+	return branches
+}
+
+/// **A lent copy handed on by an arm beside a value of its own is copied
+/// out** (ADR-294 D9.1, #4393): `tail` of a `tail: Tail` the body only
+/// reads is `&Tail` below, and `if c { Tail::Statement } else { tail }`
+/// met a `Tail` with a `&Tail`. Where every leaf is such a read, the
+/// choice stays the view it was.
+fn check_core_flow_copied_lent_arms(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) sync {
+	let leaves = state.value_leaves(world, expr)
+	let mut lent: Vec[i64] = []
+	let mut a_value = false
+	for leaf in leaves {
+		let named = check_peeled(leaf)
+		if state.flow.lent_copy_reads.contains(node_key(named)) {
+			lent.push(id_of(named) as i64)
+			continue
+		}
+		match named {
+			Expr::LitNull(_) => continue,
+			Expr::Variable(..) => {
+				if state.flow.lent_name_reads.contains(node_key(named))
+					|| state.flow.lent_value_reads.contains_key(node_key(named))
+				{
+					continue
+				}
+			},
+			else => {},
+		}
+		let ty = state.arm_type_of(named) ?? continue
+		if !ty.is_a_view() && !check_core_flow_unknown(ty) {
+			a_value = true
+		}
+	}
+	if a_value {
+		state.facts.copied_views.extend(lent)
+	}
+}
+
+/// The member of several errors an arm's pattern names (ADR-280 D30, D17).
+fn check_core_flow_member(
+	world: ref CheckWorld,
+	members: ref Vec[Ty],
+	pattern: ref MatchPattern,
+) -> Ty sync {
+	let path: Vec[winnow_grammar::Symbol] = match pattern {
+		MatchPattern::Path(p) => p.clone(),
+		MatchPattern::Tuple { path, .. } => path.clone(),
+		MatchPattern::Named { path, .. } => path.clone(),
+		else => [],
+	}
+	let mut owner: String = ""
+	if path.len() >= 2 {
+		let mut at = 0
+		while at < path.len() as i64 - 1 {
+			if at > 0 {
+				owner = f"{owner}::"
+			}
+			owner = f"{owner}{world.words.resolve(path[at])}"
+			at += 1
+		}
+	}
+	// **A type named whole** (`Bad`, `regex::Error`) is that member (ADR-357 D1).
+	let mut whole: Vec[String] = []
+	for symbol in path {
+		whole.push(world.words.resolve(symbol).clone())
+	}
+	let written = whole.join("::")
+	for member in members {
+		if member.text() == owner || member.text() == written {
+			return member.clone()
+		}
+	}
+	return Ty::Unknown
+}
+
+/// **A field reached through a view is matched as the view it is**, and so is
+/// one reached through the brackets of a view.
+/// A struct type of the program, not a word by its kind (ADR-279 D8).
+fn check_core_flow_a_struct(state: ref CheckState, world: ref CheckWorld, ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => !view
+			&& args.len() == 0
+			&& state.structs.contains_key(name)
+			&& !state.a_word_by_its_kind(world, ty),
+		else => false,
+	}
+}
+
+fn check_core_flow_through_a_view(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let a_place = match value {
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+	if !a_place {
+		return false
+	}
+	let root = check_core_flow_root(value)
+	let name = check_core_flow_variable(world, root)
+	if name == "" {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	// A name a `get` handed back past a jump is a view of the element (#1089).
+	// A place in a parameter the contract lends is one too (ADR-views-v5 D1):
+	// `match response.body` binds its parts through the reference, as the
+	// `ref Response` it replaces did.
+	return local.lent
+		|| local.ty.is_a_view()
+		|| state.a_lent_let(world, root)
+		|| state.got_past_a_jump.contains(name)
+		|| state.a_lent_parameter(world, root)
+}
+
+/// **A name lent to this function's walk** (`Local::lent`).
+fn check_core_flow_a_lent_name(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let name = check_core_flow_variable(world, value)
+	if name == "" {
+		return false
+	}
+	let local: CheckLocal = state.binding(name) ?? return false
+	return local.lent
+}
+
+/// **The guard is walked inside the arm's scope** (ADR-291 D2).
+fn check_core_flow_guard[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	pattern: ref MatchPattern,
+	guard: ref Expr,
+	span: ref Span,
+) sync {
+	let boxed = state.boxed_names(world, pattern)
+	let last = state.scope.len() as i64 - 1
+	let mut saved: Vec[CheckLocal] = []
+	// The frame a guard reads: a part bound whole out of a box is a view of
+	// it there (ADR-246 D5 item 2, #97); after the guard it is put back.
+	if last >= 0 {
+		saved = state.scope[last].clone()
+		for at in 0..<saved.len() {
+			if boxed.contains(saved[at].name) {
+				state.scope[last][at].ty = view_of_type(saved[at].ty)
+				state.scope[last][at].lent = true
+			}
+		}
+	}
+	let found = check_core_expr(state, world, host, guard, span)
+	if last >= 0 {
+		for at in 0..<saved.len() {
+			if at < state.scope[last].len() && boxed.contains(saved[at].name) {
+				state.scope[last][at].ty = saved[at].ty.clone()
+				state.scope[last][at].lent = saved[at].lent
+			}
+		}
+	}
+	let at = check_span_at(world, guard, span)
+	state.expect_bool(found, at, "A `match` guard is a condition.")
+}
+
+/// The box rule's question about a guard, where there is one.
+fn check_core_flow_guard_box[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	pattern: ref MatchPattern,
+	body: ref Expr,
+	guard: ref Expr?,
+) sync {
+	let g: ref Expr = guard ?? return
+	state.a_guard_reading_inside_a_box(world, host, pattern, body, g)
+}
+
+/// The guard walked, where there is one.
+fn check_core_flow_a_guard[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	pattern: ref MatchPattern,
+	guard: ref Expr?,
+	span: ref Span,
+) sync {
+	let g: ref Expr = guard ?? return
+	check_core_flow_guard(state, world, host, pattern, g, span)
+}
+
+/// **An arm's body sees what its guard proves** (ADR-382 D2, #879): in
+/// `(x, _) if x != null => x`, `x` is the `T` in the body, as after an `if`.
+fn check_core_flow_guarded_body[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	guard: ref Expr?,
+	body: ref Expr,
+	span: ref Span,
+) -> Ty sync {
+	let g: ref Expr = guard ?? return check_core_expr(state, world, host, body, span)
+	let markers = check_narrow_proved_here(state, world, g, true)
+	if markers.len() == 0 {
+		return check_core_expr(state, world, host, body, span)
+	}
+	state.scope.push(markers)
+	let found = check_core_expr(state, world, host, body, span)
+	state.scope.pop()
+	return found
+}
+
+/// The parts of a tuple pattern of `count` positions with no rest, where the
+/// pattern is one.
+fn check_core_flow_tuple_parts(pattern: ref MatchPattern, count: i64) -> Vec[MatchPattern]? sync {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() > 0 || parts.len() as i64 != count {
+				return null
+			}
+			for part in parts {
+				if pattern_is_rest(part) {
+					return null
+				}
+			}
+			return parts.clone()
+		},
+		else => return null,
+	}
+}
+
+/// Whether a part of a pattern matches whatever is at its place: `_`, or a
+/// bare name that is not one of the type's variants.
+fn check_core_flow_takes_all(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	part: ref MatchPattern,
+	ty: ref Ty,
+) -> bool sync {
+	match part {
+		MatchPattern::Otherwise => return true,
+		MatchPattern::Path(p) => {
+			if p.len() != 1 {
+				return false
+			}
+			let word = world.words.resolve(p[0]).clone()
+			return match check_core_flow_inside(ty) {
+				Ty::Named { name, .. } => !state.is_variant(name, word)
+					&& !state.variant_parts.contains_key(f"{name}::{word}"),
+				else => true,
+			}
+		},
+		else => return false,
+	}
+}
+
+/// Whether a part is a name that binds: a bare name, not `_`.
+fn check_core_flow_a_bare_name(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	part: ref MatchPattern,
+	ty: ref Ty,
+) -> bool sync {
+	return match part {
+		MatchPattern::Path(_) => check_core_flow_takes_all(state, world, part, ty),
+		else => false,
+	}
+}
+
+/// Whether a part matches only some values of the `T`: a variant, a literal
+/// other than `null`, a range, a tuple or a struct pattern. Not `_`, a name
+/// that binds, `null`, or an `|` (which may hold `null`).
+fn check_core_flow_a_value_part(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	part: ref MatchPattern,
+	ty: ref Ty,
+) -> bool sync {
+	return match part {
+		MatchPattern::Otherwise => false,
+		MatchPattern::Or(_) => false,
+		MatchPattern::Rest => false,
+		MatchPattern::RestNamed(_) => false,
+		MatchPattern::Path(_) => !check_core_flow_takes_all(state, world, part, ty),
+		else => !shapes_is_null(part),
+	}
+}
+
+/// Whether two parts say the same: both `null`, both the same literal
+/// (ADR-352 D1: one fixed value, compared by value, not spelling), or both
+/// the same path (`Color::Red`).
+fn check_core_flow_same_part(
+	world: ref CheckWorld,
+	one: ref MatchPattern,
+	other: ref MatchPattern,
+) -> bool sync {
+	if shapes_is_null(one) && shapes_is_null(other) {
+		return true
+	}
+	match one {
+		MatchPattern::Literal(left) => {
+			return match other {
+				MatchPattern::Literal(right) => check_core_flow_same_literal(left, right),
+				else => false,
+			}
+		},
+		else => {},
+	}
+	let a: Vec[String] = match one {
+		MatchPattern::Path(p) => check_core_flow_path_words(world, p),
+		else => return false,
+	}
+	let b: Vec[String] = match other {
+		MatchPattern::Path(p) => check_core_flow_path_words(world, p),
+		else => return false,
+	}
+	if a.len() == 0 || a.len() != b.len() {
+		return false
+	}
+	for at in 0..<a.len() {
+		if a[at] != b[at] {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether two literals are one value: text, a whole number, a `bool` or a
+/// `char`.
+fn check_core_flow_same_literal(left: ref Expr, right: ref Expr) -> bool sync {
+	return match left {
+		Expr::LitStr { text, .. } => match right {
+			Expr::LitStr { text: other, .. } => text == other,
+			else => false,
+		},
+		Expr::LitInt { value, negative, .. } => match right {
+			Expr::LitInt { value: other, negative: sign, .. } => value == other
+				&& (negative == sign || value == 0),
+			else => false,
+		},
+		Expr::LitBool(value, _) => match right {
+			Expr::LitBool(other, _) => value == other,
+			else => false,
+		},
+		Expr::LitChar(value, _) => match right {
+			Expr::LitChar(other, _) => value == other,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// The words of a pattern's path.
+fn check_core_flow_path_words(
+	world: ref CheckWorld,
+	path: ref Vec[winnow_grammar::Symbol],
+) -> Vec[String] sync {
+	let mut out: Vec[String] = []
+	for part in path {
+		out.push(world.words.resolve(part).clone())
+	}
+	return out
+}
+
+/// Whether the arm `earlier` takes every value `parts` meets with `null` at
+/// `at`: it has `null` there, and at each other position it takes all, or
+/// both say the same.
+fn check_core_flow_covers_null_at(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	earlier: ref Vec[MatchPattern],
+	parts: ref Vec[MatchPattern],
+	at: i64,
+	types: ref Vec[Ty],
+) -> bool sync {
+	if !shapes_is_null(earlier[at]) {
+		return false
+	}
+	let mut j: i64 = 0
+	while j < types.len() as i64 {
+		let all = j == at || check_core_flow_takes_all(state, world, earlier[j], types[j])
+		if !all && !check_core_flow_same_part(world, earlier[j], parts[j]) {
+			return false
+		}
+		j += 1
+	}
+	return true
+}
+
+/// **A tuple's position is its `T` once the arms before it cover `null`
+/// there** (ADR-352 D1 per position, #879): the arm `at`, typed with each
+/// position that meets only set values as the `T` (a bare name the arms
+/// before took `null` from, a variant, a literal), or `null` where none
+/// does. The positions are kept for the lowering, which writes
+/// them `Some(…)`.
+fn check_core_flow_set_tuple(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	typed: ref Ty,
+) -> Ty? sync {
+	let types: Vec[Ty] = match typed {
+		Ty::Tuple(types) => types.clone(),
+		else => return null,
+	}
+	let count = types.len() as i64
+	let parts: Vec[MatchPattern] = check_core_flow_tuple_parts(arms[at].pattern, count)
+		?? return null
+	let mut set: Vec[i64] = []
+	let mut narrowed: Vec[Ty] = []
+	for i in 0..<types.len() {
+		let nullable = match types[i] {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let mut covered = false
+		if nullable && check_core_flow_a_bare_name(state, world, parts[i], types[i]) {
+			let mut before = 0
+			while before < at && !covered {
+				let arm = arms[before]
+				before += 1
+				if arm.guard != null {
+					continue
+				}
+				let earlier: Vec[MatchPattern] = check_core_flow_tuple_parts(arm.pattern, count)
+					?? continue
+				covered = check_core_flow_covers_null_at(state, world, earlier, parts, i, types)
+			}
+		} else if nullable && check_core_flow_a_value_part(state, world, parts[i], types[i]) {
+			// A variant or a literal at a `T?` position meets only set values
+			// (ADR-352 D1, D4): it is matched against the `T`.
+			covered = true
+		}
+		if covered {
+			set.push(i)
+			narrowed.push(check_core_flow_inside(types[i]))
+		} else {
+			narrowed.push(types[i].clone())
+		}
+	}
+	if set.len() == 0 {
+		return null
+	}
+	state.facts.set_positions.insert(id_of(arms[at].body) as i64, set)
+	return Ty::Tuple(narrowed)
+}
+
+/// **A struct's field is its `T` once the arms before it cover `null`
+/// there** (ADR-352 D1 per position, #886), as a tuple's position is: a bare
+/// name at a `T?` field binds the `T` where an earlier unguarded arm of the
+/// same struct has `null` at that field and takes all, or says the same, at
+/// each other field it names; a variant or a literal there is matched
+/// against the `T`. The fields are kept for the lowering by their index in
+/// the pattern as written, which writes them `Some(…)`.
+fn check_core_flow_set_fields(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	typed: ref Ty,
+) sync {
+	let set = check_core_flow_fields_set(state, world, arms, at, arms[at].pattern, typed)
+	if set.len() > 0 {
+		state.facts.set_positions.insert(id_of(arms[at].body) as i64, set)
+	}
+}
+
+/// The fields of `pattern`, the arm `at` or one alternative of it, that meet
+/// only set values, by their index as written.
+fn check_core_flow_fields_set(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+) -> Vec[i64] sync {
+	let mut set: Vec[i64] = []
+	let fields: Vec[PatternField] = check_core_flow_named_parts(pattern) ?? return set
+	let key = check_core_flow_named_key(state, world, pattern, typed)
+	let declared: Vec[FieldContract] = state.structs[key]?.clone() ?? return set
+	for i in 0..<fields.len() {
+		let name = world.words.resolve(fields[i].name).clone()
+		let ty: Ty = check_core_flow_field_type(declared, name) ?? continue
+		let nullable = match ty {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let mut covered = false
+		if nullable && check_core_flow_a_bare_name(state, world, fields[i].pat, ty) {
+			let mut before = 0
+			while before < at && !covered {
+				let arm = arms[before]
+				before += 1
+				if arm.guard != null
+					|| check_core_flow_named_key(state, world, arm.pattern, typed) != key {
+					continue
+				}
+				let earlier: Vec[PatternField] = check_core_flow_named_parts(arm.pattern)
+					?? continue
+				covered = check_core_flow_covers_null_field(
+					state,
+					world,
+					earlier,
+					fields,
+					name,
+					declared,
+				)
+			}
+		} else if nullable && check_core_flow_a_value_part(state, world, fields[i].pat, ty) {
+			covered = true
+		}
+		if covered {
+			set.push(i)
+		}
+	}
+	return set
+}
+
+/// **A variant's value is its `T` once the arms before it cover `null`
+/// there** (ADR-352 D1 per position, #902), as a tuple's position and a
+/// struct's field are: a bare name at a `T?` value of `R::V(…)` binds the
+/// `T` where an earlier unguarded arm of the same variant has `null` there
+/// and takes all, or says the same, at each other value; a variant or a
+/// literal there is matched against the `T`. The values are kept for the
+/// lowering by their index, which writes them `Some(…)`.
+fn check_core_flow_set_variant(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	typed: ref Ty,
+) sync {
+	let set = check_core_flow_variant_set(state, world, arms, at, arms[at].pattern, typed)
+	if set.len() > 0 {
+		state.facts.set_positions.insert(id_of(arms[at].body) as i64, set)
+	}
+}
+
+/// The values of `pattern`, the arm `at` or one alternative of it, that
+/// meet only set values, by their index.
+fn check_core_flow_variant_set(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+) -> Vec[i64] sync {
+	let mut set: Vec[i64] = []
+	let parts: Vec[MatchPattern] = check_core_flow_variant_values(pattern) ?? return set
+	let key = check_core_flow_variant_key(state, world, pattern, typed)
+	let types: Vec[Ty] = state.variant_parts[key]?.clone() ?? return set
+	if types.len() != parts.len() {
+		return set
+	}
+	for i in 0..<types.len() {
+		let nullable = match types[i] {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let mut covered = false
+		if nullable && check_core_flow_a_bare_name(state, world, parts[i], types[i]) {
+			let mut before = 0
+			while before < at && !covered {
+				let arm = arms[before]
+				before += 1
+				if arm.guard != null
+					|| check_core_flow_variant_key(state, world, arm.pattern, typed) != key {
+					continue
+				}
+				let earlier: Vec[MatchPattern] = check_core_flow_variant_values(arm.pattern)
+					?? continue
+				if earlier.len() == types.len() {
+					covered = check_core_flow_covers_null_at(state, world, earlier, parts, i, types)
+				}
+			}
+		} else if nullable && check_core_flow_a_value_part(state, world, parts[i], types[i]) {
+			covered = true
+		}
+		if covered {
+			set.push(i)
+		}
+	}
+	return set
+}
+
+/// **Each alternative of an or-pattern is narrowed on its own** (#1127), as
+/// a whole arm is (#886, #902): the struct fields or variant values each
+/// alternative meets only set, kept by the arm's body and the alternative's
+/// index for the lowering, which writes them `Some(…)`. The names are typed
+/// with that narrowing where the alternatives then agree
+/// (`check_core_flow_or_parts`).
+fn check_core_flow_set_alternatives(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	at: i64,
+	typed: ref Ty,
+) sync {
+	let alternatives: Vec[MatchPattern] = match arms[at].pattern {
+		MatchPattern::Or(alternatives) => alternatives.clone(),
+		else => return,
+	}
+	let mut sets: Vec[Vec[i64]] = []
+	let mut any = false
+	for alternative in alternatives {
+		let mut set = check_core_flow_fields_set(state, world, arms, at, alternative, typed)
+		if set.len() == 0 {
+			set = check_core_flow_variant_set(state, world, arms, at, alternative, typed)
+		}
+		if set.len() > 0 {
+			any = true
+		}
+		sets.push(set)
+	}
+	if any {
+		state.facts.set_alternatives.insert(id_of(arms[at].body) as i64, sets)
+	}
+}
+
+/// The values of a variant's pattern `R::V(…)`, where it is one and has no
+/// `..` among them.
+fn check_core_flow_variant_values(pattern: ref MatchPattern) -> Vec[MatchPattern]? sync {
+	match pattern {
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() == 0 {
+				return null
+			}
+			for part in parts {
+				if pattern_is_rest(part) {
+					return null
+				}
+			}
+			return parts.clone()
+		},
+		else => return null,
+	}
+}
+
+/// The ledger's key of a variant's pattern; empty for another pattern.
+fn check_core_flow_variant_key(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+) -> String sync {
+	let owner = match typed {
+		Ty::Named { name, .. } => name.clone(),
+		else => return "",
+	}
+	return match pattern {
+		MatchPattern::Tuple { path, .. } => if path.len() > 0 {
+			state.pattern_variant(world, path, owner)
+		} else {
+			""
+		},
+		else => "",
+	}
+}
+
+/// The parts of a pattern `set_positions` counts in: a struct pattern's
+/// fields as written, a variant's values.
+fn check_core_flow_set_parts(pattern: ref MatchPattern) -> Vec[MatchPattern]? sync {
+	match pattern {
+		MatchPattern::Named { fields, .. } => {
+			let mut out: Vec[MatchPattern] = []
+			for field in fields {
+				out.push(field.pat.clone())
+			}
+			return out
+		},
+		else => return check_core_flow_variant_values(pattern),
+	}
+}
+
+/// The fields of a pattern with named fields, where the pattern is one.
+fn check_core_flow_named_parts(pattern: ref MatchPattern) -> Vec[PatternField]? sync {
+	return match pattern {
+		MatchPattern::Named { fields, .. } => fields.clone(),
+		else => null,
+	}
+}
+
+/// The ledger's key of a pattern with named fields; empty for another pattern.
+fn check_core_flow_named_key(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+) -> String sync {
+	return match pattern {
+		MatchPattern::Named { path, .. } => state.named_pattern_key(world, path, typed),
+		else => "",
+	}
+}
+
+/// The declared type of the field `name`.
+fn check_core_flow_field_type(declared: ref Vec[FieldContract], name: String) -> Ty? sync {
+	for field in declared {
+		if field.name == name {
+			return field.ty.clone()
+		}
+	}
+	return null
+}
+
+/// Whether the earlier arm's fields take every value `parts` meets with
+/// `null` at the field `at`: `null` there, and at each other field it names
+/// it takes all, or `parts` says the same there.
+fn check_core_flow_covers_null_field(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	earlier: ref Vec[PatternField],
+	parts: ref Vec[PatternField],
+	at: String,
+	declared: ref Vec[FieldContract],
+) -> bool sync {
+	let mut null_there = false
+	for each in earlier {
+		let name = world.words.resolve(each.name).clone()
+		if name == at {
+			null_there = shapes_is_null(each.pat)
+			continue
+		}
+		let ty: Ty = check_core_flow_field_type(declared, name) ?? return false
+		if check_core_flow_takes_all(state, world, each.pat, ty) {
+			continue
+		}
+		let mut same = false
+		for part in parts {
+			if world.words.resolve(part.name) == name {
+				same = check_core_flow_same_part(world, each.pat, part.pat)
+			}
+		}
+		if !same {
+			return false
+		}
+	}
+	return null_there
+}
+
+/// **What an arm's pattern binds, each struct field or variant's value found
+/// set as its `T`** (#886, #902): `check_core_flow_set_fields` and
+/// `check_core_flow_set_variant` kept them by their index.
+fn check_core_flow_arm_pattern_parts(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	body: ref Expr,
+) -> collections::BTreeMap[String, Ty] sync {
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			let sets: Vec[Vec[i64]]? = state.facts.set_alternatives.get(id_of(body) as i64)?.clone()
+			if sets != null {
+				return check_core_flow_or_parts(state, world, alternatives, sets ?? [], typed)
+			}
+		},
+		else => {},
+	}
+	let mut parts = state.pattern_parts(world, pattern, typed)
+	let set: Vec[i64] = state.facts.set_positions.get(id_of(body) as i64)?.clone() ?? return parts
+	check_core_flow_narrow_set(world, pattern, set, parts)
+	return parts
+}
+
+/// **The parts at the set positions of a pattern are their `T`** (#886,
+/// #902): what an earlier `null` arm left of a `T?`.
+fn check_core_flow_narrow_set(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	set: ref Vec[i64],
+	mut parts: collections::BTreeMap[String, Ty],
+) sync {
+	let written: Vec[MatchPattern] = check_core_flow_set_parts(pattern) ?? return
+	for i in set {
+		if i >= written.len() {
+			continue
+		}
+		let name: String = match written[i] {
+			MatchPattern::Path(one) => {
+				if one.len() == 0 {
+					continue
+				}
+				world.words.resolve(one[0]).clone()
+			},
+			else => continue,
+		}
+		let ty: Ty = parts.get(name)?.clone() ?? continue
+		parts.insert(name, check_core_flow_inside(ty))
+	}
+}
+
+/// **An or-pattern's names, each alternative narrowed on its own** (#1127):
+/// `R::A { name, .. } | R::B { name, .. }` after `R::A { name: null, .. }`
+/// binds `name` as the `String` both alternatives then give it. A name the
+/// alternatives still type differently is left as `pattern_parts` leaves it
+/// (ADR-291 D22).
+fn check_core_flow_or_parts(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	alternatives: ref Vec[MatchPattern],
+	sets: ref Vec[Vec[i64]],
+	typed: ref Ty,
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let mut at = 0
+	for alternative in alternatives {
+		let mut one = state.pattern_parts(world, alternative, typed)
+		if at < sets.len() as i64 {
+			check_core_flow_narrow_set(world, alternative, sets[at], one)
+		}
+		if at == 0 {
+			out = one
+		} else {
+			let mut kept: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+			for (name, ty) in out {
+				let other: Ty = one.get(name)?.clone() ?? continue
+				if other == ty {
+					kept.insert(name.clone(), ty.clone())
+				}
+			}
+			out = kept
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The parts a `match` arm binds, as its scope sees them (ADR-291, 0.0.252,
+/// #171).
+fn check_core_flow_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	lendable: bool,
+	body: ref Expr,
+) -> collections::BTreeMap[String, Ty] sync {
+	let parts = check_core_flow_arm_pattern_parts(state, world, pattern, typed, body)
+	if lendable {
+		return parts
+	}
+	let mut viewed: Vec[String] = []
+	check_core_flow_viewed_names(world, pattern, typed, viewed)
+	if viewed.is_empty() {
+		return parts
+	}
+	let mut out: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	for (name, ty) in parts {
+		if !viewed.contains(name)
+			|| state.copied(world, ty)
+			|| check_core_flow_a_copied_option(state, world, ty) {
+			out.insert(name.clone(), ty.clone())
+		} else {
+			out.insert(name.clone(), view_of_type(ty))
+		}
+	}
+	return out
+}
+
+/// **The names a pattern binds out of a view** (#2934): every name of a
+/// pattern over a view, and over a tuple the names of each part whose place
+/// holds a view, `(E::A(p), E::B)` over `(e, d)` of two `ref E`.
+fn check_core_flow_viewed_names(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	mut out: Vec[String],
+) sync {
+	if typed.is_a_view() {
+		for name in pattern_names(world, pattern) {
+			out.push(name)
+		}
+		return
+	}
+	let types: Vec[Ty] = match typed {
+		Ty::Tuple(types) => types.clone(),
+		else => return,
+	}
+	let parts: Vec[MatchPattern] = match pattern {
+		MatchPattern::Tuple { path, parts } => if path.len() == 0 { parts.clone() } else { return },
+		else => return,
+	}
+	let mut rest_at = -1
+	let mut at = 0
+	while at < parts.len() {
+		if pattern_is_rest(parts[at]) {
+			rest_at = at
+		}
+		at = at + 1
+	}
+	at = 0
+	while at < parts.len() {
+		let mut place = at
+		if rest_at >= 0 && at > rest_at {
+			place = types.len() - (parts.len() - at)
+		}
+		if (rest_at < 0 || at != rest_at) && place >= 0 && place < types.len() {
+			check_core_flow_viewed_names(world, parts[at], types[place], out)
+		}
+		at = at + 1
+	}
+}
+
+/// **A `T?` of a value that copies plainly** (#3736): an `i64?` bound out of
+/// a view is copied out as the `i64` is, so it is the option, not a
+/// reference to it.
+fn check_core_flow_a_copied_option(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Nullable(inner) => !inner.is_a_view() && state.copied(world, inner),
+		else => false,
+	}
+}
+
+/// **A part copied out at the head of the arm** (0.0.236, ADR-246 D5,
+/// ADR-355 D5).
+fn check_core_flow_copied_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arm: ref MatchArm,
+	typed: ref Ty,
+	through_the_reference: bool,
+) sync {
+	let at = id_of(arm.body) as i64
+	let mut parts = check_core_flow_arm_pattern_parts(state, world, arm.pattern, typed, arm.body)
+	state.typed_inside_boxes(world, arm.pattern, parts)
+	// `text => …` over a `ref T?` held by value: the name is the payload,
+	// which is already the view (`Some(text)` binds the `&T`), and nothing is
+	// copied out of it - a view copies, but `*text` would be the text itself.
+	// So is the name over a lent parameter, whose type was made the view
+	// (ADR-views-v5 D1): `Some(text)` through the `&Option<String>` binds the
+	// `&String`.
+	let viewed = match typed {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => typed.is_a_view(),
+	}
+	let the_payload = (!through_the_reference || viewed)
+		&& check_core_flow_binds_the_payload(arm.pattern, typed)
+	if the_payload {
+		return
+	}
+	for (name, ty) in parts {
+		// A view of a slice, `..rest`, is already the reference.
+		let a_slice = check_core_flow_a_slice(ty)
+		let copies = state.copied(world, ty) || check_core_flow_a_copied_option(state, world, ty)
+		if (copies || ty.is_a_view()) && !a_slice {
+			state.facts.copied_bindings.insert((at, name.clone()))
+		}
+	}
+}
+
+/// **A boxed part looked into in a field of a `mut` place** is bound `ref mut`
+/// and opened where it is (ADR-246 D5): a number bound inside it is behind that
+/// reference, and is copied out at the head of the arm.
+fn check_core_flow_boxes_in_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arm: ref MatchArm,
+) sync {
+	let at = id_of(arm.body) as i64
+	state.facts.in_place_boxes.insert(at)
+	let mut inside: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	state.typed_inside_boxes(world, arm.pattern, inside)
+	for (name, ty) in inside {
+		let copies = state.copied(world, ty)
+			|| check_core_flow_a_copied_option(state, world, ty)
+			|| ty.is_a_view()
+		if copies && !check_core_flow_a_slice(ty) {
+			state.facts.copied_bindings.insert((at, name.clone()))
+		}
+	}
+}
+
+/// **A part copied out of a view a tuple holds** (the fix forward of
+/// 43312d30): `match (a, b) { (T::N { view: x }, ..) => .. }` over two
+/// `ref T` takes each `ref T` apart as the arm over one does, so a number or
+/// a `bool` bound inside it is copied out at the head of the arm.
+fn check_core_flow_copied_in_views(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	at: i64,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	body: ref Expr,
+) sync {
+	for (name, inner) in check_core_flow_names_in_views(state, world, pattern, typed, body) {
+		if (state.copied(world, inner) || inner.is_a_view()) && !check_core_flow_a_slice(inner) {
+			state.facts.copied_bindings.insert((at, name.clone()))
+		}
+	}
+}
+
+/// **The names a tuple's pattern binds inside a view it holds**, with their
+/// types: bound by reference already, as over the one view, so they are
+/// neither written `ref` nor taken. A part of the tuple bound whole, `(a, b)`,
+/// is the view itself and is not among them.
+fn check_core_flow_names_in_views(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	body: ref Expr,
+) -> collections::BTreeMap[String, Ty] sync {
+	let mut names: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	let (path, parts) = match pattern {
+		MatchPattern::Tuple { path, parts } => (path.clone(), parts.clone()),
+		else => return names,
+	}
+	let types: Vec[Ty] = match typed {
+		Ty::Tuple(types) => types.clone(),
+		else => return names,
+	}
+	if !path.is_empty() || parts.len() != types.len() {
+		return names
+	}
+	for (part, ty) in parts.iter().zip(types.iter()) {
+		if ty.is_a_view() && check_core_flow_takes_apart(part) {
+			for (name, inner) in check_core_flow_arm_pattern_parts(state, world, part, ty, body) {
+				names.insert(name.clone(), inner.clone())
+			}
+		} else if !ty.is_a_view() {
+			for (name, inner) in check_core_flow_names_in_views(state, world, part, ty, body) {
+				names.insert(name.clone(), inner.clone())
+			}
+		}
+	}
+	return names
+}
+
+/// The names lent where they are bound by reference already
+/// (`check_core_flow_names_in_views`) are not written `ref` as well.
+fn check_core_flow_unlend_views(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	body: ref Expr,
+) sync {
+	let at = id_of(body) as i64
+	let mut lent: collections::BTreeSet[String] = state.facts.lent_bindings.get(at)?.clone()
+		?? return
+	for (name, _) in check_core_flow_names_in_views(state, world, pattern, typed, body) {
+		lent.remove(name)
+	}
+	if lent.is_empty() {
+		state.facts.lent_bindings.remove(at)
+	} else {
+		state.facts.lent_bindings.insert(at, lent)
+	}
+}
+
+/// Whether a pattern looks inside the value rather than naming it whole.
+fn check_core_flow_takes_apart(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Tuple { .. } => true,
+		MatchPattern::Named { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether `pattern` is `null`, `else` or one name, which say nothing of the
+/// type of what is matched (#5237).
+fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Otherwise => true,
+		MatchPattern::Path(segments) => segments.len() == 1,
+		else => check_core_flow_a_null_pattern(pattern),
+	}
+}
+
+/// Whether `pattern` names the whole payload of a nullable `typed`.
+fn check_core_flow_binds_the_payload(pattern: ref MatchPattern, typed: ref Ty) -> bool {
+	// Beside a `null` arm the arms are typed as what is inside, which is the
+	// view itself: `text =>` binds it as it is.
+	let nullable = match typed {
+		Ty::Nullable(_) => true,
+		else => typed.is_a_view(),
+	}
+	if !nullable {
+		return false
+	}
+	return match pattern {
+		MatchPattern::Path(p) => p.len() == 1,
+		else => false,
+	}
+}
+
+/// **Owned text bound through a lent value is a `&String` below** (#125).
+fn check_core_flow_owned_texts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	typed: ref Ty,
+	body: ref Expr,
+) -> collections::BTreeSet[String] sync {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let parts = check_core_flow_arm_pattern_parts(state, world, pattern, typed, body)
+	for (name, ty) in parts {
+		if check_core_flow_owned_text(ty) {
+			out.insert(name.clone())
+		}
+	}
+	return out
+}
+
+/// The frame a `match` arm binds.
+fn check_core_flow_frame(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	at: i64,
+	parts: ref collections::BTreeMap[String, Ty],
+	lent_parts: bool,
+	owned_text: ref collections::BTreeSet[String],
+) -> Vec[CheckLocal] sync {
+	let names = pattern_names(world, pattern)
+	let mut bound: Vec[CheckLocal] = []
+	for name in names {
+		let id = state.a_new_binding()
+		let mut local = CheckLocal::free(name.clone(), Ty::Unknown, id)
+		local.empty_list = state.flow.matched_null
+		bound.push(local)
+	}
+	let mut frame: Vec[CheckLocal] = []
+	for local in bound {
+		let found = check_core_flow_part(parts, local.name)
+		if found == null {
+			frame.push(local.clone())
+			continue
+		}
+		let ty = found ?? Ty::Unknown
+		let text = owned_text.contains(local.name)
+		let id = state.a_new_binding()
+		state.arm_bound.insert(id, at)
+		let mut kept = CheckLocal::free(local.name.clone(), ty.clone(), id)
+		kept.lent = lent_parts && (!state.copied(world, ty) || text)
+		kept.empty_list = state.flow.matched_null
+		frame.push(kept)
+	}
+	return frame
+}
+
+/// **A name an arm binds to an open number is that number** (ADR-285 D1,
+/// #4986): `match s.checked_add(4) { null => …, v => … }`, and a part of a
+/// tuple of them, by its place.
+fn check_core_flow_open_names(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	value: ref Expr,
+	mut frame: Vec[CheckLocal],
+) sync {
+	match pattern {
+		MatchPattern::Path(_) => {
+			let numbers = state.open_numbers_in(world, value)
+			check_core_flow_open_name(world, pattern, numbers.first() ?? -1, frame)
+			let parts = state.open_tuple_of(world, value)
+			if parts.len() > 0 {
+				let name = pattern_names(world, pattern).first()?.clone() ?? return
+				for local in frame {
+					if local.name == name {
+						state.flow.open_parts.insert(local.id, parts.clone())
+					}
+				}
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_core_flow_open_names(state, world, alternative, value, frame)
+			}
+		},
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() > 0 {
+				return
+			}
+			let written: Vec[ref Expr] = match value {
+				Expr::Tuple(values, _) => values.iter().collect(),
+				else => [],
+			}
+			let numbers = state.open_tuple_of(world, value)
+			let width = if written.len() > 0 { written.len() } else { numbers.len() }
+			let mut past = 0
+			for (at, part) in parts.iter().enumerate() {
+				if pattern_is_rest(part) {
+					past = width.saturating_sub(parts.len())
+					continue
+				}
+				let place = at.saturating_add(past)
+				// More parts than the value is known to have: the value's own type
+				// says what fits, and a part before its first is no part of it.
+				if place < 0 { continue }
+				let here = written.get(place)
+				if here != null {
+					check_core_flow_open_names(state, world, part, here ?? return, frame)
+				} else {
+					check_core_flow_open_name(world, part, numbers.get(place) ?? -1, frame)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// The name `pattern` binds, where it is one of no known type or a `T?` of
+/// none, is the open number `number`.
+fn check_core_flow_open_name(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	number: i64,
+	mut frame: Vec[CheckLocal],
+) sync {
+	let one = match pattern {
+		MatchPattern::Path(path) => path.len() == 1,
+		else => false,
+	}
+	if !one || !an_open_part(number) {
+		return
+	}
+	let name = pattern_names(world, pattern).first()?.clone() ?? return
+	for mut local in frame {
+		if local.name == name && number_option_inside(local.ty).is_open() {
+			local.open_number = number
+		}
+	}
+}
+
+/// **A part lent where it is not kept** (ADR-291).
+fn check_core_flow_lent_parts[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	body: ref Expr,
+	parts: ref collections::BTreeMap[String, Ty],
+	from: i64,
+	changed_from: i64,
+	bound_by_reference: bool,
+	a_list: bool,
+) sync {
+	let lent = state.parts_lent(world, body, parts, from, changed_from)
+	// **An element a list pattern keeps is taken** (ADR-355 D5, Part I 3.4,
+	// #622): the slice below lends it, so the arm opens with its clone, and
+	// the list, which the arm took, is gone afterwards as anywhere else.
+	if a_list {
+		for (name, part) in parts {
+			if !lent.contains(name) && !part.is_a_view() && !state.copied(world, part) {
+				state.facts.cloned_bindings.insert((id_of(body) as i64, name.clone()))
+			}
+		}
+	}
+	if lent.len() > 0 {
+		state.a_lent_part_is_handed_on_as_it_is(world, host, body, lent)
+		if !bound_by_reference {
+			check_core_flow_arm_names_compared(state, id_of(body) as i64, lent)
+			state.facts.lent_bindings.insert(id_of(body) as i64, lent)
+		}
+	}
+}
+
+/// **A name the arm writes `ref name` is a view below** (#954): a comparison
+/// that read it as a value beside a view reads the view as it is
+/// (`&String != &String`), and beside a value reads the name (`*got`).
+fn check_core_flow_arm_names_compared(
+	mut state: CheckState,
+	arm: i64,
+	lent: ref collections::BTreeSet[String],
+) sync {
+	let pending = state.arm_compared.clone()
+	let mut kept: Vec[(i64, String, i64, String, bool, bool)] = []
+	for each in pending {
+		if each.0 != arm {
+			kept.push(each.clone())
+			continue
+		}
+		if !lent.contains(each.1) {
+			continue
+		}
+		if each.4 {
+			let other = if each.3 == "lhs" { "rhs" } else { "lhs" }
+			let removed = state.facts.compared_views.remove((each.2, other))
+		} else if each.5 {
+			let added = state.facts.compared_views.insert((each.2, each.3.clone()))
+		}
+	}
+	state.arm_compared = kept
+}
+
+/// **A part an arm over a `mut` parameter bound in place is a `&mut`
+/// already** (#703, ADR-views-v5 D3): handed on to a `mut` parameter it is lent on
+/// as it is. Not in an arm that takes the parts out, where they are values.
+///
+/// **Where the arm takes the parts out they are values**: a part handed on
+/// to a call as the view it was bound as is lent again, with its `&`.
+fn check_core_flow_parts_handed_on_in_place(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	body: ref Expr,
+	in_place: ref collections::BTreeSet[i64],
+) sync {
+	if state.facts.taking_arms.contains_key(id_of(body) as i64) {
+		let frame = state.scope.last()?.clone() ?? return
+		let mut taken: collections::BTreeSet[String] = collections::BTreeSet()
+		for local in frame {
+			if in_place.contains(local.id) {
+				taken.insert(local.name.clone())
+			}
+		}
+		for expr in visited_in_expr(body) {
+			let args = match expr {
+				Expr::Call { args, .. } => args.clone(),
+				Expr::MethodCall { args, .. } => args.clone(),
+				else => continue,
+			}
+			for arg in args {
+				let named = match arg {
+					Expr::Variable(name, _) => taken.contains(world.words.resolve(name)),
+					else => false,
+				}
+				if named && state.facts.views_handed_on.remove(node_key(arg)) {
+					state.facts.lent_args.insert(node_key(arg))
+				}
+			}
+		}
+		return
+	}
+	let mut handed: Vec[i64] = []
+	for (node, binding) in state.facts.mut_arg_bindings {
+		if in_place.contains(binding) {
+			handed.push(node)
+		}
+	}
+	state.facts.reborrowed_args.extend(handed)
+}
+
+/// **A part an arm keeps in place out of a field of a `mut` parameter**
+/// (#1139): `match h.node` is a place, not a reference as `match h` is, so a
+/// part neither copied nor lent nor taken out is bound `ref mut`, the `&mut`
+/// of the part the arm changes in place. An arm that takes the parts out binds
+/// them so for its guard alone, which is asked before the taking (#1136).
+fn check_core_flow_kept_in_place(
+	mut state: CheckState,
+	body: ref Expr,
+	in_place: ref collections::BTreeSet[i64],
+) sync {
+	let at = id_of(body) as i64
+	let frame = state.scope.last()?.clone() ?? return
+	let lent: collections::BTreeSet[String] = state.facts.lent_bindings.get(at)?.clone()
+		?? collections::BTreeSet()
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	for local in frame {
+		if in_place.contains(local.id)
+			&& !local.lent
+			&& !lent.contains(local.name)
+			&& !state.facts.copied_bindings.contains((at, local.name.clone())) {
+			kept.insert(local.name.clone())
+		}
+	}
+	if kept.len() > 0 {
+		state.facts.in_place_bindings.insert(at, kept)
+	}
+}
+
+/// **A part copied out that the arm changes** (#730, Part I 3.4): a number
+/// the arm changes, or hands to a `mut` parameter, changes the arm's copy, so
+/// the copy is opened `mut`.
+///
+/// **A part bound by value that the arm changes is the arm's own as well**
+/// (#734): it is opened `let mut` again. A part bound in place out of a `mut`
+/// parameter is a `&mut` already, and is left as it is; one an arm took out of
+/// it is a value, and is opened `mut` as any other.
+fn check_core_flow_changed_copies(
+	mut state: CheckState,
+	body: ref Expr,
+	changed_from: i64,
+	in_place: ref collections::BTreeSet[i64],
+	over_a_mut_parameter: bool,
+) sync {
+	let at = id_of(body) as i64
+	let frame = state.scope.last()?.clone() ?? return
+	// **An arm that takes the parts out of a `mut` parameter** binds them by
+	// value (ADR-views-v5 D33): none is a `&mut` in place there.
+	let taking = state.facts.taking_arms.contains_key(at)
+	for local in frame {
+		let copied = state.facts.copied_bindings.contains((at, local.name.clone()))
+		if !copied
+			&& (local.lent || (over_a_mut_parameter && !taking && in_place.contains(local.id))) {
+			continue
+		}
+		let mut changed = false
+		let mut seen = changed_from
+		while seen < state.changed.len() as i64 {
+			if state.changed[seen] == local.name && !state.drained.contains(seen) {
+				changed = true
+			}
+			seen += 1
+		}
+		for (_, binding) in state.facts.mut_arg_bindings {
+			if binding == local.id {
+				changed = true
+			}
+		}
+		if changed && copied {
+			state.facts.changed_copies.insert((at, local.name.clone()))
+		} else if changed {
+			state.facts.changed_bindings.insert((at, local.name.clone()))
+		}
+	}
+}
+
+/// The binding's id where `value` names one an outer arm bound in place out
+/// of a `mut` parameter, else -1.
+fn check_core_flow_bound_in_place(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> i64 sync {
+	let name = check_core_flow_variable(world, value)
+	let local = state.binding(name) ?? return -1
+	return if state.narrowing.in_place_refs.contains(local.id) { local.id } else { -1 }
+}
+
+/// Whether `value` names a part an outer arm bound out of a parameter the
+/// contract lends (#1805), a reference like the parameter.
+fn check_core_flow_bound_out_of_a_lent(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let name = check_core_flow_variable(world, value)
+	let local = state.binding(name) ?? return false
+	return state.narrowing.lent_part_refs.contains(local.id)
+}
+
+/// **In the arm that names one of several errors, `error` is that one**
+/// (ADR-280 D30): `ParseError => error.offset()` calls what only that type
+/// has, as the lowering opens it. An arm that binds parts takes them out of
+/// the error, so there it stays one of several.
+fn check_core_flow_error_in_its_arm(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	on: ref Ty,
+	member: ref Ty,
+	pattern: ref MatchPattern,
+) -> bool sync {
+	let whole = match pattern {
+		MatchPattern::Path(_) => true,
+		MatchPattern::Tuple { .. } => pattern_names(world, pattern).is_empty(),
+		MatchPattern::Named { .. } => pattern_names(world, pattern).is_empty(),
+		else => false,
+	}
+	if !whole
+		|| check_core_flow_variable(world, value) != "error"
+		|| check_core_flow_unknown(member)
+		|| several_errors_of(on).is_empty() {
+		return false
+	}
+	check_core_flow_retype_error(state, member)
+	return true
+}
+
+/// Gives the innermost `error` the type `ty`.
+fn check_core_flow_retype_error(mut state: CheckState, ty: ref Ty) sync {
+	for frame in (0..<state.scope.len()).rev() {
+		if frame < 0 || frame >= state.scope.len() {
+			continue
+		}
+		for at in (0..<state.scope[frame].len()).rev() {
+			if at < 0 || at >= state.scope[frame].len() {
+				continue
+			}
+			if state.scope[frame][at].name == "error" {
+				state.scope[frame][at].ty = ty.clone()
+				return
+			}
+		}
+	}
+}
+
+/// **One arm of a `match`**: its type, or `null` where it jumps (ADR-276 D1).
+fn check_core_flow_arm[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	on: ref Ty,
+	arm: ref MatchArm,
+	typed: ref Ty,
+	lendable: bool,
+	through_the_reference: bool,
+	mut_subject: ref String?,
+	choice: i64,
+	taken: i64,
+	span: ref Span,
+) -> Ty? sync {
+	// **Every alternative of an or-pattern binds the same names** (ADR-291 D1).
+	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, span)
+	state.a_pattern_naming_a_member_a_type_does_not_have(world, arm.pattern, span)
+	state.a_pattern_inside_a_box(world, arm.pattern, span)
+	state.a_struct_pattern_that_leaves_fields_out(world, arm.pattern, typed, span)
+	check_core_flow_guard_box(state, world, host, arm.pattern, arm.body, arm.guard)
+	let parts = check_core_flow_parts(state, world, arm.pattern, typed, lendable, arm.body)
+	// **A whole number the arm binds is a number of the bounds walk**
+	// (#3309), as a `let`'s is: what a guard says of it is kept.
+	let mut wholes: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, ty) in parts {
+		match ty {
+			Ty::Named { name: of, args, .. } => {
+				if args.is_empty() && is_whole_number(of) {
+					wholes.insert(name.clone(), of.clone())
+				}
+			},
+			else => {},
+		}
+	}
+	if !wholes.is_empty() {
+		state.facts.whole_arms.insert(id_of(arm.body) as i64, wholes)
+	}
+	let a_list = check_core_flow_a_list(arm.pattern)
+	// **A list's `get` of a tuple is a view of the element below** (`Option<&T>`),
+	// and so are the arm's names for it and its parts; a map's too (#1181).
+	// **Unless the `get` copies a tuple of copies out** (#3982): the arm
+	// binds the value, as over a number's read.
+	let listed = (state.flow.lent_list_reads.contains(id_of(value) as i64)
+			|| (state.flow.std_gets.contains(id_of(value) as i64) && check_core_method_a_tuple(typed)))
+		&& !state.facts.copied_walks.contains(id_of(value) as i64)
+	// **A name a `get` handed back past a jump is the `&T` below** (D30,
+	// #2844): its arms bind by reference too, so a part that copies is
+	// copied out as through a lent parameter.
+	let got_subject = state.got_past_a_jump.contains(check_core_flow_variable(world, value))
+	// **So does a `match` on the read itself** (#4806): `match m.get(k)`, or a
+	// list's `first()`, beside a `null` arm is over the `Option<&T>`. A name
+	// for the whole of what was read is no part of it.
+	let read = id_of(value) as i64
+	let a_whole = match arm.pattern {
+		MatchPattern::Path(_) => true,
+		else => false,
+	}
+	let read_by_reference = !a_whole
+		&& (state.flow.std_gets.contains(read) || state.flow.list_ends.contains(read))
+		&& !state.facts.copied_walks.contains(read)
+		&& !state.facts.copied_reads.contains(read)
+	if typed.is_a_view()
+		|| through_the_reference
+		|| a_list
+		|| listed
+		|| got_subject
+		|| read_by_reference {
+		check_core_flow_copied_parts(state, world, arm, typed, through_the_reference || got_subject)
+	} else {
+		check_core_flow_copied_in_views(
+			state,
+			world,
+			id_of(arm.body) as i64,
+			arm.pattern,
+			typed,
+			arm.body,
+		)
+	}
+	if mut_subject != null && !through_the_reference {
+		check_core_flow_boxes_in_place(state, world, arm)
+	}
+	let lent_parts = !lendable && (typed.is_a_view() || listed)
+	let mut owned_text: collections::BTreeSet[String] = collections::BTreeSet()
+	if lent_parts {
+		owned_text = check_core_flow_owned_texts(state, world, arm.pattern, typed, arm.body)
+	}
+	let mut frame = check_core_flow_frame(
+		state,
+		world,
+		arm.pattern,
+		id_of(arm.body) as i64,
+		parts,
+		lent_parts,
+		owned_text,
+	)
+	check_core_flow_open_names(state, world, arm.pattern, value, frame)
+	let made = !check_core_stmt_a_read_place(value)
+	for local in frame {
+		state.declared_binding(local.id, span, local.name)
+		if made {
+			state.a_name_kept_to_its_end(world, id_of(arm.body) as i64, local)
+		}
+	}
+	// **A `T?` bound out of a view is a reference to the option** (#898),
+	// unless the arm copies it out.
+	if typed.is_a_view() || through_the_reference {
+		for local in frame {
+			let an_option = match local.ty {
+				Ty::Nullable(_) => true,
+				else => false,
+			}
+			if an_option
+				&& !state.facts.copied_bindings.contains((
+					id_of(arm.body) as i64,
+					local.name.clone(),
+				)) {
+					state.narrowing.option_refs.insert(local.id)
+				}
+		}
+	}
+	// **A name bound out of a `std` `get` is the `&T` it reads** (#1562).
+	if state.flow.std_gets.contains(id_of(value) as i64) && !typed.is_a_view() && !lent_parts {
+		for local in frame {
+			if state.takes_away(world, local.ty)
+				&& !check_owned_text(local.ty)
+				&& !state.facts.copied_bindings.contains((
+					id_of(arm.body) as i64,
+					local.name.clone(),
+				)) {
+					state.narrowing.got_refs.insert(local.id)
+				}
+		}
+	}
+	// **Text read from a map is a view of the map's** (#3735): `&String`, or
+	// `&&str` where the map's text lowered to views, so it is compared and
+	// joined as `str`, as a walk's lent text is (#688).
+	let read_from_a_map = state.flow.std_gets.contains(id_of(value) as i64)
+		|| state.flow.map_read_sites.contains(id_of(value) as i64)
+	if read_from_a_map {
+		for local in frame {
+			if check_owned_text(local.ty) {
+				state.flow.lent_text_params.insert(local.id)
+			}
+		}
+	}
+	let mut in_place: collections::BTreeSet[i64] = collections::BTreeSet()
+	for local in frame {
+		if !state.copied(world, local.ty) {
+			in_place.insert(local.id)
+			if mut_subject != null {
+				state.narrowing.in_place_refs.insert(local.id)
+			} else if through_the_reference && check_core_flow_bound_in_place(state,
+				world,
+				value) < 0 {
+					state.narrowing.lent_part_refs.insert(local.id)
+				}
+		}
+	}
+	// The part of an outer arm's place this arm is over, where it is one
+	// (#4969).
+	let within = check_core_flow_bound_in_place(state, world, value)
+	let out_of_a_place = mut_subject != null || within >= 0
+	if out_of_a_place {
+		state.flow.in_place_parts.extend(in_place.clone())
+		let subject = dotted_path(world, value) ?? ""
+		let around = state.binding_id(a_root_segment(subject)) ?? -1
+		for id in in_place {
+			state.flow.part_subjects.insert(id, (subject.clone(), around))
+			if within >= 0 {
+				state.flow.part_within.insert(id, within)
+			}
+		}
+	}
+	let reads_from = state.reads_on_paths.len() as i64
+	let gives_from = state.gives.len() as i64
+	state.scope.push(frame)
+	state.branch.push((choice, taken))
+	let from = state.taken_so_far()
+	let (_, handed_from) = state.taken_so_far()
+	let changed_from = state.changed.len() as i64
+	let pending_before = state.pending_coalesce_keys()
+	let taken_apart = check_core_flow_error_in_its_arm(state, world, value, on, typed, arm.pattern)
+	check_core_flow_a_guard(state, world, host, arm.pattern, arm.guard, span)
+	// **An arm of a loop's `catch` that ends the loop takes no `continue`**
+	// (ADR-loop-failure-v2 D8, `NK2706`).
+	let ended_before = state.flow.ended_at
+	if state.flow.ending_arms.contains(id_of(arm.body) as i64) {
+		state.flow.ended_at = state.flow.loops
+	}
+	let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
+	// **An arm made of the number its pattern bound comes to that number**
+	// (#4986), read before the name goes, as a block's last value is.
+	state.a_block_comes_to(world, arm.body)
+	state.flow.ended_at = ended_before
+	if taken_apart {
+		check_core_flow_retype_error(state, on)
+	}
+	state.pending_coalesces_of_an_arm_are_taken(world, pending_before)
+	// **A name that is a view binds by reference by itself** (D30), and so
+	// does a map's read, a view of what the map keeps (ADR-collections-v4 D26), and a
+	// list's `get` of a tuple.
+	let name = check_core_flow_variable(world, value)
+	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
+	// A subject lent through a view is written `&subject` (#1166): its arms
+	// bind by reference already, so no name is bound `ref` again.
+	let lent_subject = state.facts.lent_scrutinees.contains(id_of(value) as i64)
+		&& !state.facts.text_scrutinees.contains(id_of(value) as i64)
+	let by_reference = through_the_reference
+		|| a_list
+		|| a_map_read
+		|| listed
+		|| lent_subject
+		|| (name != "" && (on.is_a_view() || state.got_past_a_jump.contains(name)))
+	if out_of_a_place {
+		state.parts_an_arm_gives_out(
+			world,
+			dotted_path(world, value) ?? "",
+			within,
+			arm.body,
+			ty,
+			handed_from,
+			reads_from,
+			gives_from,
+			span,
+		)
+	}
+	check_core_flow_lent_parts(
+		state,
+		world,
+		host,
+		arm.body,
+		parts,
+		handed_from,
+		changed_from,
+		by_reference,
+		a_list,
+	)
+	// **So does a field matched** (#3325): `match stmt.node` whose arm keeps a
+	// part takes `stmt.node` out of `stmt`, as `let node = stmt.node` would.
+	let place = if name != "" { name } else { dotted_path(world, value) ?? "" }
+	if mut_subject == null && !by_reference && place != "" && !typed.is_a_view() {
+		check_core_flow_subject_taken(state, world, place, typed, parts, arm.body, span)
+	}
+	check_core_flow_unlend_views(state, world, arm.pattern, typed, arm.body)
+	let leaves = state.exits(world, arm.body)
+	state.a_branch_that_leaves(from, leaves, span)
+	if mut_subject != null {
+		// The place holds the `T?`, also where a `null` arm beside this one
+		// makes the arm match the `T` (#5075).
+		let held = match on {
+			Ty::Nullable(_) => on.clone(),
+			else => typed.clone(),
+		}
+		state.parts_taken_out_of_a_mut_parameter(
+			world,
+			mut_subject ?? "",
+			arm.body,
+			held,
+			parts,
+			state.boxes_bound_whole(world, arm.pattern),
+			handed_from,
+			gives_from,
+			span.start as i64,
+			if leaves { span.end as i64 } else { null },
+		)
+		check_core_flow_parts_handed_on_in_place(state, world, arm.body, in_place)
+	}
+	if by_reference || out_of_a_place || state.a_view_name(world, value) {
+		state.views_an_arm_comes_to(world, arm.pattern, arm.body)
+	}
+	// After the taking is known: an arm that takes the parts out binds them by
+	// value, so one it changes is opened `mut` (#734).
+	check_core_flow_changed_copies(state, arm.body, changed_from, in_place, mut_subject != null)
+	if mut_subject != null && !through_the_reference {
+		check_core_flow_kept_in_place(state, arm.body, in_place)
+	}
+	// **A boxed part the arm only moves into a box it builds keeps its box**
+	// (#4763), once the arm says what it lends, copies and changes.
+	if mut_subject == null && !by_reference && !typed.is_a_view() && !lent_parts {
+		state.boxes_passed_through(world, host, arm.pattern, arm.guard, arm.body)
+	}
+	state.branch.pop()
+	state.scope.pop()
+	// An arm whose value is never there (Part I 7.1, ADR-276 D20) is not
+	// one of the answers that have to agree, written as a jump or not.
+	if state.leaves(world, arm.body) || ty.is_never() {
+		return null
+	}
+	return ty
+}
+
+/// **An arm that keeps a part by value takes its subject** (#1158): a part
+/// that does not copy and that the arm does not lend is moved out of the
+/// name matched, so that name is handed over. An outer arm that bound the
+/// name then binds it by value, not `ref`.
+fn check_core_flow_subject_taken(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	subject: String,
+	typed: ref Ty,
+	parts: ref collections::BTreeMap[String, Ty],
+	body: ref Expr,
+	span: ref Span,
+) sync {
+	let lent: collections::BTreeSet[String] = state.facts.lent_bindings
+		.get(id_of(body) as i64)
+		?.clone()
+		?? collections::BTreeSet()
+	for (name, part) in parts {
+		if state.takes_away(world, part) && !part.is_a_view() && !lent.contains(name) {
+			if subject.contains(".") {
+				let seq = state.read_seq
+				state.hands_over_path(
+					world,
+					subject.clone(),
+					typed,
+					seq,
+					"taken apart by `match`",
+					span,
+				)
+			} else {
+				state.hands_over_name(world, subject, "taken apart by `match`", span)
+			}
+			return
+		}
+	}
+}
+
+/// Whether a `match` over a value of this type binds the value itself, out of
+/// a `mut` place too: a number, a `bool`, a `scalar`, one whose type its uses
+/// decide (ADR-285), and an option of one of those.
+fn check_core_flow_read_out(on: ref Ty) -> bool {
+	return match on {
+		Ty::Nullable(inner) => inner.is_open(),
+		else => on.is_open() || a_copy_by_value(on),
+	}
+}
+
+/// `error` in a handler, untyped at its binding, read as the one type that
+/// arrived.
+fn check_core_flow_caught(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	on: ref Ty,
+	value: ref Expr,
+) -> Ty sync {
+	if check_core_flow_unknown(on)
+		&& check_core_flow_variable(world, value) == "error"
+		&& !state.flow.caught_several {
+		return state.flow.caught_one?.clone() ?? Ty::Unknown
+	}
+	return on.clone()
+}
+
+/// **`match`** (Part I 3.4): the subject, read as what it is below; each arm
+/// in a scope of its own; and the arms' types, met.
+fn check_core_flow_match[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	value: ref Expr,
+	arms: ref Vec[MatchArm],
+	span: ref Span,
+) -> Ty sync {
+	// **Only a map read in the subject makes it a map's read** (#2938): a
+	// map read in a statement before it (`names.push(m[i]?.clone())`) left
+	// `read_a_map` set, a list's `ts[i]` after it was taken for a map's,
+	// its arms bound by reference, and the parts of a boxed field came out
+	// of the element read by value (rustc's E0308).
+	let outer_read = state.flow.read_a_map
+	state.flow.read_a_map = false
+	// **Arms that only ask for `null` or name what is there say nothing of
+	// its type** (#5237): the question passes to the names they bind.
+	let untyped_null = if arms.iter().all(fn(arm) { check_core_flow_types_nothing(arm.pattern) }) {
+		check_core_stmt_an_untyped_null(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
+	let on = check_core_expr(state, world, host, value, span)
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
+	state.flow.read_a_map = outer_read || state.flow.read_a_map
+	// **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
+	// lends it, the lowering matches what it points to.
+	let subject = check_core_flow_variable(world, value)
+	if subject != "" {
+		let bound = state.binding(subject)
+		if bound != null {
+			let id = bound?.id ?? -1
+			if state.arm_bound.contains_key(id) {
+				let arm = state.arm_bound.get(id) ?? -1
+				state.facts.arm_subjects.insert(id_of(value) as i64, arm)
+			}
+		}
+	}
+	let several: Vec[Ty] = several_errors_of(on)
+	let mut typed = check_core_flow_caught(state, world, on, value)
+	// Several: each arm's pattern names its member (D17, D18).
+	if !check_core_flow_unknown(on) && several.len() > 0 {
+		typed = Ty::Unknown
+	}
+	// **With a `null` arm, the other arms match the `T`** (ADR-352 D1).
+	let mut null_arm = false
+	for arm in arms {
+		if check_core_flow_a_null_pattern(arm.pattern) {
+			null_arm = true
+		}
+	}
+	if null_arm {
+		typed = check_core_flow_inside(typed)
+	}
+	// **A `match` over a `mut` parameter, or a place in one** (#576), and over
+	// a `for mut` element or a `let mut` view, which take and give back as a
+	// `mut` parameter does (ADR-views-v5 D18, D28, #1138).
+	// **A number, or a value nothing typed yet**, has no part to change: the
+	// arms bind the value, read out of the place.
+	let read_out = check_core_flow_read_out(on)
+	let mut_subject: String? = if read_out { null } else { state.a_changed_place(world, value) }
+	let a_type_of_its_own = match typed {
+		Ty::Named { .. } => !typed.is_a_view(),
+		else => false,
+	}
+	let lendable = state.an_owned_place(world, value, typed)
+		|| (mut_subject != null && a_type_of_its_own)
+	let a_variable = match value {
+		Expr::Variable(_, _) => true,
+		else => false,
+	}
+	if mut_subject != null && a_variable {
+		state.facts.matched_references.insert(id_of(value) as i64)
+	}
+	// A name an outer arm bound in place out of a `mut` parameter is a `&mut`
+	// of the part: its own arms bind through it as well.
+	let in_place_binding = if a_variable {
+		check_core_flow_bound_in_place(state, world, value)
+	} else {
+		-1
+	}
+	let in_place_name = in_place_binding >= 0
+	// **A parameter the contract lends arrives as a reference** (ADR-views-v5
+	// D1), a type that copies as well: its arms bind through it, without
+	// `ref`, and a copied part is read out of it.
+	// So does a part an arm bound out of one (#1805).
+	let a_lent_parameter = a_variable
+		&& !typed.is_a_view()
+		&& moves_away(typed)
+		&& (state.a_lent_parameter(world, value) || check_core_flow_bound_out_of_a_lent(
+			state,
+			world,
+			value,
+		))
+	let through_the_reference = (mut_subject != null && a_variable)
+		|| in_place_name
+		|| a_lent_parameter
+	let through_a_view = check_core_flow_through_a_view(state, world, value)
+	// **An owned `String` matched against a text literal is matched as a
+	// view** (#704): the language below compares a literal with a `&str`,
+	// so a name the arms bind is a view of the subject.
+	// So is a view of text (#3564), but for a parameter, which is a `&str`
+	// already (ADR-text-representation-v2 D5).
+	let viewed_text = check_core_flow_viewed_text(typed)
+		&& !check_core_flow_a_parameter(state, world, value)
+	let text = (check_core_flow_owned_text(typed) || viewed_text)
+		&& !shapes_has_a_null_arm(arms)
+		&& check_core_flow_text_arms(arms)
+	// A struct that copies is lent too (ADR-279 D8): with a `null` arm the
+	// name bound is the element read, a view of it (#1107).
+	let a_lent_copy = null_arm
+		&& !state.takes_away(world, typed)
+		&& check_core_flow_a_struct(state, world, typed)
+	// **An element of a list is lent to the `match` too** (#3015, NK1131):
+	// the list keeps it, so a part an arm binds is a view of it, as through
+	// a view, and an arm that keeps one copies it where the source says so.
+	// A `mut` parameter's element is taken out in place instead (#576), and
+	// a map's read is a view by itself.
+	let an_element = mut_subject == null
+		&& check_core_flow_reads_an_element(value)
+		&& !state.flow.map_read_sites.contains(id_of(value) as i64)
+	if ((through_a_view && mut_subject == null) || an_element)
+		&& !typed.is_a_view()
+		&& (state.takes_away(world, typed) || a_lent_copy) {
+		state.facts.lent_scrutinees.insert(id_of(value) as i64)
+		// **A tuple has no view, and stays the tuple it is** (#3561): its
+		// arms bind through the reference as a list's `get` of one does,
+		// so a part handed to a `ref` parameter is lent and one kept is
+		// refused.
+		let viewed: Ty? = a_view_of_type(typed)
+		if viewed == null {
+			let added = state.flow.lent_list_reads.insert(id_of(value) as i64)
+		} else {
+			typed = viewed ?? typed
+		}
+	}
+	if text {
+		state.facts.text_scrutinees.insert(id_of(value) as i64)
+		if viewed_text {
+			state.facts.viewed_text_scrutinees.insert(id_of(value) as i64)
+		}
+		if !typed.is_a_view() {
+			typed = view_of_type(typed)
+		}
+	}
+	// **So is a part of a tuple written in place, matched against a text
+	// literal at its position** (#890): `(a, b)` with `("out", 1)`.
+	match value {
+		Expr::Tuple(parts, _) => {
+			let mut patterns: Vec[MatchPattern] = []
+			for arm in arms {
+				patterns.push(arm.pattern.clone())
+			}
+			typed = check_core_flow_text_parts(state, parts, typed, patterns)
+		},
+		else => {},
+	}
+	// **And so is a name lent to this function's walk**, and a `let` over a
+	// place (#567).
+	let lent_name = mut_subject == null
+		&& (check_core_flow_a_lent_name(state, world, value) || state.a_lent_let(world, value))
+	if lent_name && !typed.is_a_view() && state.takes_away(world, typed) {
+		typed = a_view_of_type(typed) ?? typed
+	}
+	// Its parts are views of it.
+	let a_named_type = match typed {
+		Ty::Named { .. } => true,
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	if a_lent_parameter && a_named_type {
+		typed = a_view_of_type(typed) ?? typed
+	}
+	// **A `T?` of views of values that copy is matched as the values**
+	// (ADR-231 D1): `map.get(k)` of a `bool` binds the `bool`.
+	// **So is a map's read of a value that copies** (#1313): its type is
+	// the `T?`, and below it is the `Option<&T>` the map lends.
+	// Known before the arms are walked: what they bind is a value then (#4806).
+	let a_map_read = state.flow.map_read_sites.contains(id_of(value) as i64)
+	let copied = match on {
+		// **So is an enum of the package's own that copies** (#3737). Only
+		// an enum: a struct or a tuple read this way stays a view, as it may
+		// be handed on as one (`an_unwrapped_map_view_stays_a_view`).
+		Ty::Nullable(inner) => copies_as_a_view(inner)
+			|| (a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(
+				state,
+				world,
+				inner,
+			))),
+		else => false,
+	}
+	if copied {
+		state.facts.copied_walks.insert(id_of(value) as i64)
+	}
+	// **A `match` is a condition too** (ADR-281 D25).
+	let outer_condition = state.stamped_condition
+	if on.is_seen() {
+		state.stamped_condition = span.start as i64
+	}
+	let mut seen = Ty::Unknown
+	let mut any = false
+	let mut agree = true
+	let mut answered: Vec[CheckArm] = []
+	// Each arm's type, for `check --walk`.
+	let mut arms_seen: Vec[String] = []
+	let choice = state.flow.next_choice
+	state.flow.next_choice += 1
+	state.flow.choice_arms.insert(choice, arms.len() as i64)
+	let mut taken = 0
+	if state.discarded.contains(id_of(expr) as i64) {
+		for arm in arms {
+			check_core_flow_arm_discarded(state, arm.body)
+		}
+	}
+	let outer_null = state.flow.matched_null
+	state.flow.matched_null = if untyped_null.0 >= 0 { untyped_null.0 } else { null }
+	for arm in arms {
+		// **An error, one of several, is taken apart by member** (ADR-280 D30).
+		let mut arm_typed = typed.clone()
+		if several.len() > 0 {
+			arm_typed = check_core_flow_member(world, several, arm.pattern)
+		}
+		let set_tuple: Ty? = check_core_flow_set_tuple(state, world, arms, taken, arm_typed)
+		if set_tuple != null {
+			arm_typed = set_tuple ?? arm_typed
+		}
+		check_core_flow_set_fields(state, world, arms, taken, arm_typed)
+		check_core_flow_set_variant(state, world, arms, taken, arm_typed)
+		check_core_flow_set_alternatives(state, world, arms, taken, arm_typed)
+		if in_place_name {
+			state.narrowing.in_place_arms.push((in_place_binding, id_of(arm.body) as i64))
+		}
+		let got = check_core_flow_arm(
+			state,
+			world,
+			host,
+			value,
+			on,
+			arm,
+			arm_typed,
+			lendable,
+			through_the_reference,
+			mut_subject,
+			choice,
+			taken,
+			span,
+		)
+		taken += 1
+		if state.facts.walk.on {
+			arms_seen.push((got?.clone() ?? Ty::Never).shown())
+		}
+		if got != null {
+			let ty = got ?? Ty::Unknown
+			answered.push(CheckArm { tail: arm.body, ty: ty.clone() })
+			state.arm_types.insert(id_of(check_peeled(arm.body)) as i64, ty.clone())
+			if !any {
+				seen = ty
+				any = true
+			} else if seen != ty {
+				agree = false
+			}
+		}
+	}
+	state.flow.matched_null = outer_null
+	state.stamped_condition = outer_condition
+	check_core_flow_lent_options_beside_null(state, world, arms, answered)
+	let over = check_core_flow_caught(state, world, on, value)
+	state.a_match_over_several_error_types(world, over, value, arms, span)
+	let over_error = subject == "error"
+	// **`Some(x)` and `None` over a `T?`** are refused alone (ADR-352 D5): the
+	// cases they leave uncovered are not asked about.
+	if !state.a_some_or_none_over_a_nullable(world, over, value, arms, span)
+		&& !state.a_pattern_naming_nothing(world, over, value, arms, span) {
+		state.a_match_that_misses_a_case(world, over, arms, over_error, span)
+	}
+	state.a_variant_matched_on_a_nullable(world, over, value, arms, span)
+	state.a_null_arm_on_a_plain_value(world, over, value, arms, span)
+	state.a_pattern_of_another_type(world, over, value, arms, span)
+	if over_error {
+		state.a_type_that_cannot_arrive(world, over, value, arms, span)
+	}
+	let met = if any && agree {
+		seen
+	} else if !any && arms.len() > 0 {
+		// **Every arm jumps**: the `match` has no value, and its type is a
+		// jump's (Part I 7.1, ADR-276 D20).
+		Ty::Never
+	} else {
+		check_core_flow_meet(state, world, expr, answered, span)
+	}
+	if state.facts.walk.on {
+		check_steps_joined(state, arms_seen, met)
+	}
+	return met
+}
+
+/// **A lent `T?` part an arm hands out beside a `null` arm** is the option
+/// of a view (ADR-views-v5 D7, D8): `M::Call(b, _) => b` over a `ref` subject
+/// is a reference to the part's option, written `b.as_ref()` so that it meets
+/// the `None` of the other arm (`lent_option_results`).
+fn check_core_flow_lent_options_beside_null(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arms: ref Vec[MatchArm],
+	answered: ref Vec[CheckArm],
+) sync {
+	let mut beside_null = false
+	for arm in answered {
+		let tail = arm.tail ?? continue
+		if ends_in_null_literal(check_peeled(tail)) {
+			beside_null = true
+		}
+	}
+	if !beside_null {
+		return
+	}
+	for arm in arms {
+		let tail = check_peeled(arm.body)
+		let name = match tail {
+			Expr::Variable(n, _) => f"{world.words.resolve(n)}",
+			else => continue,
+		}
+		if !pattern_names(world, arm.pattern).contains(name)
+			|| state.facts.copied_bindings.contains((id_of(arm.body) as i64, name.clone())) {
+			continue
+		}
+		let ty = state.arm_types.get(id_of(tail) as i64) ?? continue
+		let lent = match ty {
+			Ty::Nullable(held) => held.is_a_view(),
+			else => false,
+		}
+		if lent {
+			state.facts.lent_option_results.insert(node_key(tail))
+		}
+	}
+}
+
+/// **The parts of a tuple written in place that a text literal is matched
+/// against** (#890): an owned `String` or `String?` part is read as its view,
+/// and kept for the lowering (`text_parts`); a tuple inside, part by part.
+/// `patterns` are what the arms have at this tuple.
+fn check_core_flow_text_parts(
+	mut state: CheckState,
+	parts: ref Vec[Expr],
+	typed: ref Ty,
+	patterns: ref Vec[MatchPattern],
+) -> Ty sync {
+	let types: Vec[Ty] = match typed {
+		Ty::Tuple(types) => types.clone(),
+		else => return typed.clone(),
+	}
+	if types.len() != parts.len() {
+		return typed.clone()
+	}
+	let mut out: Vec[Ty] = []
+	for at in 0..<types.len() {
+		let mut here: Vec[MatchPattern] = []
+		for pattern in patterns {
+			check_core_flow_parts_at(pattern, at, types.len() as i64, here)
+		}
+		let ty = types[at].clone()
+		let read: Ty = match parts[at] {
+			Expr::Tuple(inner, _) => check_core_flow_text_parts(state, inner, ty, here),
+			else => {
+				let nullable = match ty {
+					Ty::Nullable(held) => check_core_flow_owned_text(held),
+					else => false,
+				}
+				let mut seen = false
+				for part in here {
+					if check_core_flow_text_pattern(part) {
+						seen = true
+					}
+				}
+				if seen && (nullable || check_core_flow_owned_text(ty)) {
+					state.facts.text_parts.insert(id_of(parts[at]) as i64, nullable)
+					view_of_type(ty)
+				} else {
+					ty
+				}
+			},
+		}
+		out.push(read)
+	}
+	return Ty::Tuple(out)
+}
+
+/// What a pattern has at position `at` of a tuple of `count`, through `|`.
+fn check_core_flow_parts_at(
+	pattern: ref MatchPattern,
+	at: i64,
+	count: i64,
+	mut out: Vec[MatchPattern],
+) sync {
+	match pattern {
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_core_flow_parts_at(alternative, at, count, out)
+			}
+		},
+		else => {
+			let parts: Vec[MatchPattern] = check_core_flow_tuple_parts(pattern, count) ?? return
+			out.push(parts[at].clone())
+		},
+	}
+}
+
+/// Whether an arm's pattern is a text literal, or an `|` with one.
+fn check_core_flow_text_arms(arms: ref Vec[MatchArm]) -> bool {
+	for arm in arms {
+		if check_core_flow_text_pattern(arm.pattern) {
+			return true
+		}
+	}
+	return false
+}
+
+fn check_core_flow_text_pattern(pattern: ref MatchPattern) -> bool {
+	match pattern {
+		MatchPattern::Literal(literal) => {
+			return match literal {
+				Expr::LitStr { .. } => true,
+				else => false,
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				if check_core_flow_text_pattern(alternative) {
+					return true
+				}
+			}
+		},
+		else => {},
+	}
+	return false
+}
+
+/// Mark the nearest guard as one with no answer (ADR-308).
+fn check_core_flow_no_answer(mut state: CheckState) sync {
+	let mut guarded: CheckGuarded = state.flow.guarded?.clone() ?? return
+	guarded.unanswered = true
+	state.flow.guarded = guarded
+}
+
+/// Whether a nested guard's failures could not all be named (ADR-308): one
+/// with no answer, or a thrown set that is open (`?`, a given error type).
+fn check_core_flow_may_pass(held: ref CheckGuarded?) -> bool sync {
+	let guarded: ref CheckGuarded = held ?? return true
+	if guarded.unanswered {
+		return true
+	}
+	for name in guarded.thrown {
+		if name == "?" || throws_given(name) {
+			return true
+		}
+	}
+	return false
+}
+
+/// The lambda's own record of a `catch` (ADR-277 D7): set, and what it was.
+fn check_core_flow_lambda_caught(mut state: CheckState, caught: bool) -> bool? sync {
+	let mut handed: CheckHanded = state.handed_over?.clone() ?? return null
+	let was = handed.caught
+	handed.caught = caught
+	state.handed_over = handed
+	return was
+}
+
+/// **`error` is what the guarded calls throw** (Part I 7.1, #501, ADR-280
+/// D30).
+fn check_core_flow_caught_type(guarded: ref CheckGuarded) -> Ty sync {
+	if guarded.unanswered {
+		return Ty::Unknown
+	}
+	let mut thrown: Vec[String] = []
+	let mut unknown = false
+	for name in guarded.thrown {
+		if name == "?" || throws_given(name) {
+			unknown = true
+		}
+		thrown.push(name.clone())
+	}
+	if unknown {
+		return Ty::Unknown
+	}
+	if thrown.len() == 1 {
+		return check_core_flow_named(thrown[0])
+	}
+	if thrown.len() >= 2 {
+		let mut args: Vec[Ty] = []
+		for name in thrown {
+			args.push(check_core_flow_named(name))
+		}
+		return Ty::Named { name: "Error", args: args, view: false }
+	}
+	return Ty::Unknown
+}
+
+/// The text literal a handler ends in, built where the guarded value is
+/// (ADR-text-representation-v2 D3).
+fn check_core_flow_handler_text(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	answers: ref Ty,
+	handler: ref Block,
+) -> Ty? sync {
+	let tail: ref Expr = tail_value_of(handler) ?? return null
+	return state.text_literal(world, answers, tail, true)
+}
+
+/// Whether a handler of type `value` hands back `null` beside a guarded
+/// `answers` that is known and not `T?` (#884): `null`, or a `T?` of the
+/// guarded type.
+fn check_core_flow_widened_by_null(
+	mut state: CheckState,
+	value: ref Ty,
+	answers: ref Ty,
+) -> bool sync {
+	let guarded = answers.unseen()
+	let given = value.unseen()
+	let already = match guarded {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+	if guarded.is_open() || already {
+		return false
+	}
+	return match given {
+		Ty::Nullable(inner) => inner.is_unknown() || check_steps_fits(state, inner, guarded),
+		else => false,
+	}
+}
+
+/// Whether a handler of plain type `value` stands beside a guarded `T?`
+/// it fits as `T` (#3726): the handler's ends are made `Some`.
+fn check_core_flow_plain_beside_nullable(
+	mut state: CheckState,
+	value: ref Ty,
+	answers: ref Ty,
+) -> bool sync {
+	let guarded = answers.unseen()
+	let given = value.unseen()
+	let inner = match guarded {
+		Ty::Nullable(inner) => inner.clone(),
+		else => return false,
+	}
+	if inner.is_open() || given.is_unknown() || given.is_never() {
+		return false
+	}
+	return match given {
+		Ty::Nullable(_) => false,
+		else => check_steps_fits(state, given, inner),
+	}
+}
+
+/// **The value-form tasks of a guarded expression its `catch` does not
+/// enclose** (ADR-async-v7 D6, D22, #2829): a part of a tuple, an argument,
+/// an operand, outside its blocks and lambdas, is waited for before the
+/// tuple, the call or the operation. The `async` the `catch` is written
+/// directly after (`top`) is the fallback's own task (step 3), and a nested
+/// `catch` holds its own.
+fn check_core_flow_tasks_beside(
+	expr: ref Expr,
+	top: bool,
+	mut out: collections::BTreeSet[i64],
+) sync {
+	match expr {
+		Expr::Async(_, _, _, _, _) if !top => {
+			out.insert(id_of(expr) as i64)
+			return
+		},
+		Expr::Async(_, _, _, _, _) => return,
+		Expr::TryCatch { .. } if !top => return,
+		else => {},
+	}
+	for child in child_exprs_of(expr) {
+		check_core_flow_tasks_beside(child, false, out)
+	}
+}
+
+/// **`NK1134`'s help for tasks the `catch` does not enclose** (D22 step 3,
+/// #2829): each task that can fail written with its fallback, `async a()
+/// catch { … }`; a tuple whole, `(async a() catch { … }, async b() catch {
+/// … })`. Null where none of them can fail.
+fn check_core_flow_fallbacks_per_task(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	guarded: ref Expr,
+	past: ref collections::BTreeSet[i64],
+) -> String? sync {
+	let mut tasks: Vec[String] = []
+	check_core_flow_fallbacks_written(state, world, guarded, past, tasks)
+	if tasks.len() == 0 {
+		return null
+	}
+	match guarded {
+		Expr::Tuple(items, _) => {
+			let mut shown: Vec[String] = []
+			for item in items {
+				let mut own: Vec[String] = []
+				check_core_flow_fallbacks_written(state, world, item, past, own)
+				if own.len() == 1 && check_core_flow_a_task(item) {
+					shown.push(own[0].clone())
+				} else {
+					shown.push(written_expression(world.words, item))
+				}
+			}
+			return f"`({shown.join(", ")})`"
+		},
+		else => {},
+	}
+	let mut quoted: Vec[String] = []
+	for task in tasks {
+		quoted.push(f"`{task}`")
+	}
+	return quoted.join(", ")
+}
+
+/// **`NK1134`'s other rewrite** (D21, #990): the guarded expression in a
+/// group, `async { (async a(), async b()) } catch { … }`; a tuple is written
+/// part by part and a task as `async` and its call, which
+/// `written_expression` would each shorten to `…`.
+fn check_core_flow_grouped(world: ref CheckWorld, guarded: ref Expr) -> String sync {
+	let inner = match guarded {
+		Expr::Tuple(items, _) => {
+			let mut shown: Vec[String] = []
+			for item in items {
+				match item {
+					Expr::Async(task, _, _, _, _) => shown.push(f"async {written_expression(world.words, task)}"),
+					else => shown.push(written_expression(world.words, item)),
+				}
+			}
+			f"({shown.join(", ")})"
+		},
+		else => written_expression(world.words, guarded),
+	}
+	return f"async {{ {inner} }} catch {{ … }}"
+}
+
+fn check_core_flow_a_task(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Async(_, _, _, _, _) => true,
+		else => false,
+	}
+}
+
+/// The tasks of `past` in `expr` that can fail, each written with a fallback.
+fn check_core_flow_fallbacks_written(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	past: ref collections::BTreeSet[i64],
+	mut out: Vec[String],
+) sync {
+	match expr {
+		Expr::Async(inner, _, _, _, _) => {
+			let id = id_of(expr) as i64
+			if past.contains(id) && state.flow.fallible_tasks.contains(id) {
+				out.push(f"async {written_expression(world.words, inner)} catch {{ … }}")
+			}
+			return
+		},
+		Expr::TryCatch { .. } => return,
+		else => {},
+	}
+	for child in child_exprs_of(expr) {
+		check_core_flow_fallbacks_written(state, world, child, past, out)
+	}
+}
+
+/// **`expr catch { … }`** (Part I 7.1): the guarded expression needs no
+/// `throws` (`NK2605`), the handler binds `error`, and the value is the
+/// guarded one's type where the handler agrees (0.0.230).
+/// **The set a task's fallback takes** (ADR-async-v7 D22, D40): where the
+/// guarded half is a task started with a handle, what that handle carries;
+/// `null` elsewhere.
+fn check_core_flow_fallback_set(
+	guarded: ref Expr,
+	answers: ref Ty,
+) -> collections::BTreeSet[String]? {
+	return match guarded {
+		Expr::Spawn { written_async, .. } => if written_async { handle_set(answers, false) } else {
+			null
+		},
+		else => null,
+	}
+}
+
+/// **A value written in literals alone** (#3453): an integer sum of
+/// literals, or a tuple whose parts are such values or other literals. It
+/// names nothing, so it is measured after the handler's scope is gone.
+fn check_core_flow_written_literally(expr: ref Expr) -> bool sync {
+	return match expr {
+		Expr::Tuple(parts, _) => parts.iter().all(fn(part) {
+			check_core_flow_written_literally(part)
+		}),
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		else => written_in_literals(expr),
+	}
+}
+
+fn check_core_flow_try_catch[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	whole: ref Expr,
+	guarded_expr: ref Expr,
+	handler: ref Block,
+	span: ref Span,
+) -> Ty sync {
+	let outer = state.flow.caught
+	state.flow.caught = true
+	// **What a handler keeps is not the function's** (#725): the walk of
+	// `throws.nika` asks the same of the tree.
+	let swallowed_outer: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+	if swallowed_outer == null && !throws_handler_passes_on(handler, world.words) {
+		state.flow.swallowed = fatal_named(handler, world.words)
+	}
+	let lambda_outer = check_core_flow_lambda_caught(state, true)
+	// **A guard of its own, and the enclosing one set aside** (ADR-308).
+	let enclosing: CheckGuarded? = state.flow.guarded?.clone()
+	state.flow.guarded = CheckGuarded::nothing()
+	// A `catch` inside a task's walk is a handler again (`NK2402`).
+	let probing = state.flow.task_probe
+	state.flow.task_probe = false
+	// **The tasks this `catch` does not enclose** (ADR-async-v7 D6, D22,
+	// #2829): each is waited for before its tuple, call or operation.
+	let mut past: collections::BTreeSet[i64] = collections::BTreeSet()
+	check_core_flow_tasks_beside(guarded_expr, true, past)
+	for task in past {
+		state.flow.tasks_past_the_catch.insert(task, outer)
+	}
+	let escaped_outer: CheckGuarded? = state.flow.escaped?.clone()
+	state.flow.escaped = null
+	// A `join` in it is under this `catch` (ADR-async-v7 D40).
+	let task_held = state.flow.task_held
+	state.flow.task_held = false
+	let answers = check_core_expr(state, world, host, guarded_expr, span)
+	state.flow.task_held = task_held
+	state.flow.task_probe = probing
+	for task in past {
+		state.flow.tasks_past_the_catch.remove(task)
+	}
+	let mut held: CheckGuarded? = state.flow.guarded?.clone()
+	state.flow.guarded = enclosing
+	// What they met is the guard's outside this `catch`, as if walked there.
+	let escaped: CheckGuarded? = state.flow.escaped?.clone()
+	state.flow.escaped = escaped_outer
+	match escaped {
+		met => {
+			match state.flow.guarded?.clone() {
+				outside => {
+					let mut merged = outside
+					merged.fallible = merged.fallible || met.fallible
+					merged.unanswered = merged.unanswered || met.unanswered
+					merged.thrown.extend(met.thrown.clone())
+					state.flow.guarded = merged
+				},
+				null => {},
+			}
+		},
+		null => {},
+	}
+	// **A task's fallback takes what its handle holds** (ADR-async-v7 D22,
+	// D40): the task's set, which its walk kept from the start site.
+	let task_set: collections::BTreeSet[String]? = check_core_flow_fallback_set(
+		guarded_expr,
+		answers,
+	)
+	if task_set != null {
+		let set: collections::BTreeSet[String] = task_set?.clone() ?? collections::BTreeSet()
+		held = CheckGuarded { fallible: set.len() > 0, unanswered: set.contains("?"), thrown: set }
+	}
+	// **A nested `catch` fails the enclosing one only by what passes it**
+	// (Part I 7.1, ADR-308, #1641): its handler is walked under the
+	// enclosing guard, so a failing call or a `throw` there (`throw error`
+	// too, #1635) is counted as it is met, and a fatal error the handler
+	// does not name is handed on by `a_fatal_error_passes`. Only a guarded
+	// half whose failures could not all be named may pass an unnamed fatal
+	// one, and that stays unanswered rather than become *cannot fail*.
+	if state.flow.guarded != null && check_core_flow_may_pass(held) {
+		check_core_flow_no_answer(state)
+	}
+	state.flow.caught = outer
+	state.flow.swallowed = swallowed_outer
+	if lambda_outer != null {
+		check_core_flow_lambda_caught(state, lambda_outer ?? false)
+	}
+	let guarded: CheckGuarded = held ?? CheckGuarded::nothing()
+	state.a_fatal_error_passes(world, guarded, handler, span, node_key(guarded_expr))
+	let caught = check_core_flow_caught_type(guarded)
+	// **A pending binding named in it** (ADR-async-v7 D22): its task's
+	// failure arrives before the statement, where this `catch` is not.
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	names_in(guarded_expr, world.words, named)
+	let mut task: String? = null
+	for name in named {
+		if task == null {
+			match state.binding(name) {
+				bound => {
+					task = state.flow.pending_tasks.get(bound.id)?.clone()
+				},
+				null => {},
+			}
+		}
+	}
+	// **A box that holds one named error is opened as it** (#2952), unless a
+	// pending binding the expression names brings its own failure, which
+	// this set does not hold: the fallback of `async f(a) catch` takes
+	// `a`'s, whatever the walk of `f` counted.
+	let mut single: String = ""
+	if task == null && !guarded.unanswered && guarded.thrown.len() == 1 {
+		for name in guarded.thrown {
+			if name != "?" && !throws_given(name) {
+				single = name.clone()
+			}
+		}
+	}
+	let guarded_at = id_of(guarded_expr) as i64
+	match state.flow.unrolling {
+		turn => {
+			state.facts.turn_errors.insert(f"{guarded_at} {check_turn_named(turn)}", single)
+		},
+		null => {
+			if single != "" {
+				state.facts.caught_errors.insert(guarded_at, single)
+			}
+		},
+	}
+	let per_task = check_core_flow_fallbacks_per_task(state, world, guarded_expr, past)
+	let grouped = check_core_flow_grouped(world, guarded_expr)
+	// **A listed call fails where the function of its turn does**
+	// (ADR-function-reflection-v1 D3): the handler is written once for them all.
+	if !visited_in_expr(guarded_expr).iter().any(fn(each) {
+		emit_a_listed_call(state.facts, each)
+	}) {
+		state.nothing_here_can_fail(guarded, task, per_task, grouped, span)
+	}
+	let id = state.a_new_binding()
+	state.scope.push([CheckLocal::free("error", caught, id)])
+	// **A set that cannot be named is open** (ADR-351 D4): a `match` over it
+	// covers nothing without `else`, as one over several types does.
+	let mut open = false
+	for thrown in guarded.thrown {
+		if thrown == "?" || throws_given(thrown) {
+			open = true
+		}
+	}
+	let arriving = state.several_arrive(world, guarded_expr) || open
+	let one: Ty? = state.the_one_error(world, guarded_expr)
+	let several = state.flow.caught_several
+	state.flow.caught_several = arriving
+	let single: Ty? = state.flow.caught_one?.clone()
+	state.flow.caught_one = one
+	let from = state.taken_so_far()
+	// **A `catch` whose value is not used drops it** (#885): a call used as
+	// a statement has no value for the handler to match, so the block's
+	// tail is a statement too and is not asked for the guarded type.
+	let dropped = state.discarded.contains(id_of(whole) as i64)
+	if dropped {
+		check_core_stmt_body_discarded(state, handler)
+	}
+	// **The fallback runs in the join, or in the task** (ADR-async-v7 D40):
+	// what it throws is the handle's to hand on, not the start site's.
+	let fallback_held: CheckHeldTask? = if task_set != null {
+		check_core_expr_hold_a_task(state)
+	} else {
+		null
+	}
+	let handled = check_core_block(state, world, host, handler)
+	let mut fallback_set: collections::BTreeSet[String] = collections::BTreeSet()
+	match fallback_held {
+		saved => {
+			fallback_set = check_core_expr_task_held(state, saved)
+		},
+		null => {},
+	}
+	let literal = check_core_flow_handler_text(state, world, answers, handler)
+	let leaves = state.block_exits(world, handler)
+	state.a_branch_that_leaves(from, leaves, span)
+	state.flow.caught_several = several
+	state.flow.caught_one = single
+	state.scope.pop()
+	if dropped {
+		state.facts.dropped_catches.insert(node_key(guarded_expr))
+		return check_core_stmt_unit()
+	}
+	// **A tuple of text and other parts** (ADR-text-representation-v2 D4,
+	// #3281): `("x", 0)` beside a guarded `(String, i64)` builds its text.
+	let mut parts_built: Ty? = null
+	if literal == null {
+		match tail_value_of(handler) {
+			tail => {
+				parts_built = state.tuple_text_parts(world, answers, tail, handled)
+			},
+			null => {},
+		}
+	}
+	let value = literal ?? parts_built ?? handled
+	// **A fallback of literals fits what the guarded half answers**
+	// (ADR-285 D24, #3453): `one(5) catch { 300 }` of a `u8` is `NK1116`,
+	// as `let x: u8 = 300` is, and so is a part of a tuple.
+	if !leaves {
+		match tail_value_of(handler) {
+			tail => {
+				if check_core_flow_written_literally(tail) {
+					let want: Ty? = answers.clone()
+					state.constant_fits(world, tail, want, span)
+				}
+			},
+			null => {},
+		}
+	}
+	// **The fallback of a detached task** (Part I 8.1.2, ADR-async-v7 D22):
+	// `async(detached) fn { … } catch { f }` gives the handle, and `f`
+	// stands in for the task's value, so it is of the `T` of
+	// `TaskHandle[T]`.
+	match guarded_expr {
+		Expr::Spawn { written_async, .. } => {
+			if written_async {
+				match answers {
+					Ty::Named { name, args, .. } => {
+						if a_handle_name(name) && args.len() >= 1 {
+							if !state.block_leaves(world, handler)
+								&& !args[0].is_unknown()
+								&& value.text() != "()"
+								&& !check_steps_fits(state, value, args[0]) {
+								state.expect_type(
+									world,
+									value.owned(),
+									args[0],
+									span,
+									"catch",
+									fn(found, wanted) {
+										f"This fallback hands back `{found}`, but the task's value is `{wanted}`."
+									},
+								)
+							}
+							// A fallback narrows the set a `join` throws to
+							// its own (D40); the task holds its own failure
+							// for a `join` under a `catch` (D22, #2808), so
+							// the group carries both, where it can name
+							// each of the task's own.
+							let raw: collections::BTreeSet[String] = task_set?.clone()
+								?? collections::BTreeSet()
+							// **A crash or a full block reaches the fallback**
+							// (D19, D22, D35, #2809), so its block runs in
+							// `task::fell`.
+							if raw.contains("task::Crashed") || raw.contains("task::OverBudget") {
+								state.facts.crashing_fallbacks.insert(id_of(guarded_expr) as i64)
+							}
+							let mut carried = fallback_set.clone()
+							if !raw.contains("?") {
+								for member in raw {
+									carried.insert(member.clone())
+								}
+								state.facts.held_tasks.insert(id_of(guarded_expr) as i64)
+							}
+							check_core_expr_task_runs_with(
+								state,
+								id_of(guarded_expr) as i64,
+								carried,
+							)
+							return handle_carrying(
+								name,
+								args[0],
+								task_set ?? collections::BTreeSet(),
+								fallback_set,
+							)
+						}
+					},
+					else => {},
+				}
+			}
+		},
+		else => {},
+	}
+	// **A `null` from the block widens the guarded `T` to `T?`** (Part I
+	// 7.1, #884), as a `null` arm of an `if` does: the guarded value is
+	// `Some`. A `T` that is already `T?` stays `T?` and fits below.
+	if !state.block_leaves(world, handler)
+		&& check_core_flow_widened_by_null(state, value, answers) {
+		state.facts.nullable_catches.insert(node_key(guarded_expr))
+		return Ty::Nullable(answers.clone())
+	}
+	// **A plain `T` from the block beside a guarded `T?` is `Some`** (Part I
+	// 7.1, #3726): the handler's value is the `catch`'s, so each end of it
+	// that is not `null` is wrapped, as a plain arm beside a `null` is.
+	if !state.block_leaves(world, handler)
+		&& check_core_flow_plain_beside_nullable(state, value, answers) {
+		match tail_value_of(handler) {
+			tail => {
+				state.some_at_the_tails(tail)
+				return answers.clone()
+			},
+			null => {},
+		}
+	}
+	// **A view of text beside text of its own is owned** (ADR-text-representation-v2 D4, Part
+	// I 7.1, #2353), as the two arms of an `if` are: `bad.text() catch {
+	// error.message() }` copies the view the guarded call hands back.
+	if !state.block_leaves(world, handler) && a_plain_str_view(answers) && a_plain_string(value) {
+		state.facts.owned_catches.insert(node_key(guarded_expr))
+		return value
+	}
+	// **A guarded value that never arrives** (ADR-never-v1): `t.join()` of a
+	// task that only panics is `never`, so the only value the `catch` hands
+	// back is the block's, as the other arm of an `if` beside a `never` arm.
+	if answers.is_never() && !state.block_leaves(world, handler) {
+		return value
+	}
+	// An integer written out is asked whether it fits, as any value is
+	// (Part I 2.2, #3726): `-1` beside a `String` is refused below.
+	if state.block_leaves(world, handler)
+		|| value.is_unknown()
+		|| check_steps_fits(state, value, answers) {
+		// **A type not yet known beside text of its own** (ADR-text-representation-v2 D4): the
+		// body of a lambda ending in a text literal is a view, the
+		// handler's text is owned, so the guarded value is made owned.
+		if a_type_variable(answers) && a_plain_string(value) {
+			state.facts.owned_catches.insert(node_key(guarded_expr))
+			return value
+		}
+		return answers
+	}
+	// **The block supplies the replacement value** (Part I 7.1), so it is of
+	// the type the guarded value has (#704): `fs::read(…) catch { "" }` is
+	// refused, not handed to the backend. A block that ends in a statement
+	// hands back `()`, which is asked too where the value is used (#3127):
+	// a `catch` whose value is dropped took the `dropped` way above.
+	if !answers.is_unknown() {
+		state.expect_type(
+			world,
+			value.owned(),
+			answers,
+			span,
+			"catch",
+			fn(found, wanted) {
+				f"This `catch` hands back `{found}`, but the value it guards is `{wanted}`."
+			},
+		)
+	}
+	return Ty::Unknown
+}
+
+/// **`async(race) { … }`** (ADR-async-v7 D44, #1237): each statement one
+/// task, raced. The block gives a value only where every task gives the
+/// same type (kept in `race_values` for the lowering), else nothing; a task
+/// that leaves is passed over. `race: p` takes a `task::Race`; under
+/// `task::Race::FirstOk` a task's failure is passed over, and the block
+/// fails with `task::AllFailed` only when every task fails.
+fn check_core_flow_race[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	arms: ref Vec[SelectArm],
+	policy: ref Expr?,
+	within: ref Expr?,
+	limit: ref Expr?,
+	span: ref Span,
+) -> Ty sync {
+	if policy != null {
+		let p = policy ?? return Ty::Unknown
+		let walked = check_core_expr(state, world, host, p, span)
+		state.expect_type(
+			world,
+			walked,
+			Ty::Named { name: "task::Race", args: [], view: false },
+			span,
+			"argument",
+			fn(found_text, wanted_text) {
+				f"This policy is `{found_text}`, but `race:` takes a `{wanted_text}`."
+			},
+		)
+	}
+	check_core_async_within(state, world, host, within, span)
+	check_core_async_limit(state, world, host, limit, span)
+	let first_ok = race_first_ok(world, policy)
+	if first_ok {
+		state.facts.race_first_ok.insert(id_of(expr) as i64)
+	}
+	let mut seen = Ty::Unknown
+	let mut any = false
+	let mut agree = true
+	for arm in arms {
+		let saved = state.enter_boundary("`async(race)` task")
+		let mut got = Ty::Unknown
+		if first_ok {
+			let held = check_core_expr_hold_a_task(state)
+			got = check_core_expr(state, world, host, arm.value, span)
+			check_core_expr_task_held(state, held)
+		} else {
+			got = check_core_expr(state, world, host, arm.value, span)
+		}
+		state.leave_boundary(saved)
+		// A task that leaves, or of no known type, is passed over.
+		if got.is_unknown() {
+			continue
+		}
+		if !any {
+			seen = got
+			any = true
+		} else if seen != got {
+			agree = false
+		}
+	}
+	if first_ok {
+		let function = state.current?.clone() ?? ""
+		check_core_async_fails(
+			state,
+			span,
+			"task::AllFailed",
+			"This function can fail, because every task of `async(race: task::Race::FirstOk)` can fail.",
+			"When every task fails, the block fails with `task::AllFailed`, which keeps each failure in written order (ADR-async-v7 D44).",
+			f"Add `throws` to `{function}`, or write a fallback: `async(race: task::Race::FirstOk) {{ … }} catch {{ … }}`.",
+		)
+	}
+	if any && agree {
+		state.facts.race_values.insert(id_of(expr) as i64)
+		return seen
+	}
+	return Ty::Tuple([])
+}
+
+/// **`race: task::Race::FirstOk` written as the path** (ADR-async-v7 D44).
+fn race_first_ok(world: ref CheckWorld, policy: ref Expr?) -> bool {
+	let p = policy ?? return false
+	return match p {
+		Expr::Path(segments, _) => segments.len() > 0
+			&& f"{world.words.resolve(segments[segments.len() - 1])}" == "FirstOk",
+		else => false,
+	}
+}
+
+/// **An enum this package declares that copies** (#3737): read from a map,
+/// it is copied out of the match. A struct or a tuple that copies is not:
+/// its binding may be handed on as the view it is.
+fn check_core_flow_a_package_enum_copy(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+) -> bool sync {
+	return match ty {
+		Ty::Named { name, view, .. } => !view
+			&& state.enums.contains_key(name)
+			&& state.a_package_copy(world, ty),
+		else => false,
+	}
+}

@@ -1,0 +1,22 @@
+error[NK1103]: This value is `i64`, but the `let` declares `String`.
+   --> tests/a_call_typed_through_an_impl_s_arguments_is_checked.nika:44:22
+    |
+ 44 | 	let wrong: String = size(s)
+    |                      ^^^^^^^
+    |
+    = help: Make it a `String`, or change the declaration to `i64`.
+error[NK1103]: This value is `String`, but the `let` declares `i64`.
+   --> tests/a_call_typed_through_an_impl_s_arguments_is_checked.nika:45:19
+    |
+ 45 | 	let other: i64 = first(s)
+    |                   ^^^^^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+error[NK1103]: This value is `Vec[String]`, but the `let` declares `Vec[i64]`.
+   --> tests/a_call_typed_through_an_impl_s_arguments_is_checked.nika:47:25
+    |
+ 47 | 	let listed: Vec[i64] = none_of(p)
+    |                         ^^^^^^^^^^
+    |
+    = help: Make it a `Vec[i64]`, or change the declaration to `Vec[String]`.
+3 type errors

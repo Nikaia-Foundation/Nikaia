@@ -1,0 +1,40 @@
+// Only a lock a `wait_until` can see pays for waking (ADR-281 D39, owner
+// 2026-12-03): a lock nobody waits on is written through a quiet door, one
+// that never asks whether somebody waits. One case per rule: a lock that
+// stays in its function, a lock a wait sees, a lock two tasks write without
+// a wait, and a lock handed to a function, which stays watched.
+fn bump(n: SharedMut[i64]) {
+	n.update fn(mut v) { v += 1 }
+}
+
+fn main() throws {
+	let quiet = SharedMut(0)
+	for _ in 0..<1000 {
+		quiet.update fn(mut v) { v += 1 }
+	}
+	quiet.set(1001)
+	println(f"quiet reached {quiet.get()}")
+
+	let watched = SharedMut(0)
+	let t = async(detached) fn {
+		for _ in 0..<500 { watched.update fn(mut v) { v += 1 } }
+		0
+	}
+	watched.wait_until fn(v) { v >= 500 }
+	println(f"watched reached {watched.get()} ({t.join()})")
+
+	let crossing = SharedMut(0)
+	let c1 = async(detached) fn {
+		for _ in 0..<500 { crossing.update fn(mut v) { v += 1 } }
+		0
+	}
+	let c2 = async(detached) fn {
+		for _ in 0..<500 { crossing.update fn(mut v) { v += 1 } }
+		0
+	}
+	println(f"crossing reached {c1.join() + c2.join() + crossing.get()}")
+
+	let handed = SharedMut(0)
+	bump(handed)
+	println(f"handed reached {handed.get()}")
+}

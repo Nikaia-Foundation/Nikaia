@@ -1,0 +1,58 @@
+// `out.resize(m, v)` sets the length the bounds walk knows to `m`,
+// `truncate(m)` to `min(len, m)` and `clear()` to 0, and what was known of
+// the old length stays known of it (#3097). A write into the room `resize`
+// laid out is then proved; one past it stays checked.
+fn fill(mut out: Vec[u8], groups: i64) {
+    assert(0 <= groups)
+    let w0 = out.len()
+    out.resize(w0 + 4 * groups, 0)
+    let mut k = 0
+    while k < groups {
+        let w = w0 + 4 * k
+        out[w..<w + 4] = [1, 2, 3, 4]
+        k += 1
+    }
+}
+
+fn one_past(mut out: Vec[u8], groups: i64) {
+    assert(0 <= groups)
+    let w0 = out.len()
+    out.resize(w0 + 4 * groups, 0)
+    // Never run: the write would lie past the end.
+    if groups > 100 {
+        let w = w0 + 4 * groups
+        out[w..<w + 4] = [5, 6, 7, 8]
+    }
+}
+
+fn cut_short(mut out: Vec[u8], m: i64) {
+    assert(0 <= m)
+    let before = out.len()
+    out.truncate(m)
+    if m > 0 && before > 0 {
+        out[0] = 7
+    }
+}
+
+fn emptied(mut out: Vec[u8]) {
+    let before = out.len()
+    out.clear()
+    out.push(before as u8)
+    out[0] = 1
+}
+
+fn main() throws {
+    let mut out: Vec[u8] = [9]
+    fill(out, 3)
+    println(f"{out.len()} {out[1]} {out[12]}")
+    let mut past: Vec[u8] = [9]
+    one_past(past, 1)
+    println(f"{past.len()}")
+    cut_short(out, 2)
+    println(f"{out.len()} {out[0]} {out[1]}")
+    let mut short: Vec[u8] = [3]
+    cut_short(short, 10)
+    println(f"{short.len()} {short[0]}")
+    emptied(out)
+    println(f"{out.len()} {out[0]}")
+}

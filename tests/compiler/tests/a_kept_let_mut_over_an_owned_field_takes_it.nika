@@ -1,0 +1,57 @@
+// A `let mut` over a field of a `let mut` the function owns, returned or
+// put away, takes the field (ADR-views-v5 D23, #3958): it drew NK1131 "the
+// view of `t.items`, which is only borrowed", and one over a struct of
+// numbers rustc's NK1343.
+struct Code { pub n: i64, pub s: String }
+struct Count { pub n: i64 }
+struct Bag { pub items: Vec[i64], pub code: Code, pub count: Count }
+
+fn made() -> Bag {
+	return Bag { items: [1], code: Code { n: 1, s: "a" }, count: Count { n: 1 } }
+}
+
+fn items() -> Vec[i64] {
+	let mut t = made()
+	let mut xs = t.items
+	xs.push(4)
+	return xs
+}
+
+fn code() -> Code {
+	let mut t = made()
+	let mut c = t.code
+	c.n += 4
+	return c
+}
+
+fn count() -> Count {
+	let mut t = made()
+	let mut c = t.count
+	c.n += 6
+	c
+}
+
+fn put_away() -> Vec[Vec[i64]] {
+	let mut t = made()
+	let mut out: Vec[Vec[i64]] = []
+	let mut xs = t.items
+	xs.push(5)
+	out.push(xs)
+	return out
+}
+
+fn count_of(mut t: Bag) -> Count {
+	let mut c = t.count
+	c.n += 2
+	return c
+}
+
+fn main() throws {
+	println(f"{items().len()}")
+	let c = code()
+	println(f"{c.n} {c.s}")
+	println(f"{count().n}")
+	println(f"{put_away()[0].len()}")
+	let mut b = made()
+	println(f"{count_of(b).n} {b.count.n}")
+}

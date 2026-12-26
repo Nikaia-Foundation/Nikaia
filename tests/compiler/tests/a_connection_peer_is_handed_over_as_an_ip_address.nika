@@ -1,0 +1,17 @@
+// **`peer_addr()` hands the peer over as a `net::IpAddr` and a port**
+// (ADR-ip-address-v1 D3, #4097): a connection over loopback, accepted, names
+// `127.0.0.1`, and the port the connecting side was given.
+use std::net
+
+fn main() throws {
+	let listener = net::listen("127.0.0.1:0")
+	let at = listener.address()
+	let mut out = net::connect(at)
+	let into = listener.accept()
+	let (address, port) = into.peer_addr()
+	println(f"{address} {address.is_v4()} {port > 0}")
+	let (server, server_port) = out.peer_addr()
+	println(f"{server} {at.ends_with(f":{server_port}")}")
+	out.close()
+	into.close()
+}

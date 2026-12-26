@@ -1,0 +1,40 @@
+// A file outside any project, run again unchanged under a `NIKAIA_` variable
+// no part of the compiler reads (a script's own `NIKAIA_DRIVE_...`), runs
+// from the record the last run left, as a program cannot read the
+// environment while it is built (#2421). A variable the compiler reads,
+// `NIKAIA_OPTIMIZATION`, builds it again. The kept project's copy of the
+// file, which every run that reads the file writes again, shows which.
+// `NIKAIA_TEST_DIR`, which `nikaia test` sets anew for each test and only the
+// built program reads, builds nothing again either.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn read_again(tmp: ref fs::Root) -> bool throws {
+    let found = process::command("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f", tmp.path().to_text()]).run().stdout.trim().clone()
+    process::command("sh", ["-c", "find \"$0/cache/run\" -path '*/src/main.nika' -type f -delete", tmp.path().to_text()]).run()
+    return !found.is_empty()
+}
+
+fn run(nikaia: String, tmp: ref fs::Root, vars: String) throws {
+    let out = process::command("sh", ["-c", "cd \"$2\" && env $1 NIKAIA_CACHE_DIR=\"$2/cache\" \"$0\" run main.nika", nikaia, vars.clone(), tmp.path().to_text()]).run()
+    println(f"{vars}: {out.stdout.trim()}, read again: {read_again(tmp)}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("sh", ["-c", "printf 'fn main() throws {\\n    println(\"ran\")\\n}\\n' > \"$0/main.nika\"", tmp.path().to_text()]).run()
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=1")
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_STEP=2")
+    run(nikaia.clone(), tmp, "NIKAIA_DRIVE_OTHER=3")
+    run(nikaia.clone(), tmp, "NIKAIA_TEST_DIR=/nowhere/a")
+    run(nikaia.clone(), tmp, "NIKAIA_TEST_DIR=/nowhere/b")
+    run(nikaia, tmp, "NIKAIA_OPTIMIZATION=skip-free-at-exit:on")
+}

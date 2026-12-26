@@ -1,0 +1,49 @@
+error[NK1104]: You're returning a number, but the function is declared to return `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:11:16
+    |
+ 11 | 	return if c { id(3) } else { id(4) }
+    |                ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+error[NK1104]: You're returning a number, but the function is declared to return `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:11:31
+    |
+ 11 | 	return if c { id(3) } else { id(4) }
+    |                               ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+error[NK1104]: This function returns a number, but it's declared to return `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:15:9
+    |
+ 15 | 	if c { id(5) } else { id(6) }
+    |         ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+error[NK1104]: This function returns a number, but it's declared to return `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:15:24
+    |
+ 15 | 	if c { id(5) } else { id(6) }
+    |                        ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+error[NK1103]: This value is a number, but the `let` declares `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:19:29
+    |
+ 19 | 	let x: String? = if true { id(7) } else { id(8) }
+    |                             ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+error[NK1103]: This value is a number, but the `let` declares `String?`.
+   --> tests/a_branching_value_of_unknown_type_into_a_nullable_is_refused.nika:19:44
+    |
+ 19 | 	let x: String? = if true { id(7) } else { id(8) }
+    |                                            ^^^^^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String?`, or give the number to a place that holds one.
+6 type errors

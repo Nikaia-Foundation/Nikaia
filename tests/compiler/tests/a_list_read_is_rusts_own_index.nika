@@ -1,0 +1,43 @@
+// A list's read is Rust's own `&xs[i]`, not a call of `index::get` (#3558,
+// docs/generated-code.md): the call is the same `&self[key]` and cost a
+// program built at `opt-level=0` 30 instructions a read. A read of a read,
+// a negative-checked index and a literal one take the plain form; a map's
+// key, a cut and a fixed array (whose constant index past the end rustc
+// refuses to build) keep the call. What the program prints is unchanged.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write(
+		"reads.nika",
+		tmp,
+		"use std::collections\n\npub fn first(xs: ref Vec[i64]) -> i64 {\n\treturn xs[0]\n}\n\npub fn at(xs: ref Vec[i64], i: i64) -> i64 {\n\treturn xs[i]\n}\n\npub fn cell(grid: ref Vec[Vec[i64]], i: i64, j: i64) -> i64 {\n\treturn grid[i][j]\n}\n\npub fn keyed(ages: ref collections::BTreeMap[String, i64]) -> i64 {\n\treturn ages[\"ada\"] ?? 0\n}\n\npub fn cut(xs: ref Vec[i64], a: i64) -> i64 {\n\treturn xs[a..<xs.len()].len()\n}\n\nfn main() throws {\n\tlet xs = [4, 5, 6]\n\tlet grid = [[1, 2], [3, 4]]\n\tlet mut ages: collections::BTreeMap[String, i64] = collections::BTreeMap()\n\tages.insert(\"ada\", 36)\n\tprintln(f\"{first(xs)} {at(xs, 2)} {cell(grid, 1, 0)} {keyed(ages)} {cut(xs, 1)}\")\n}\n",
+	)
+	let file = f"{tmp.path().to_text()}/reads.nika"
+	let rust = f"{tmp.path().to_text()}/reads.rs"
+	let lowered = process::command(nikaia, ["lower", "-o", rust.clone(), file.clone()]).run()
+	println(f"lowered: exit {lowered.code}")
+	let text = process::command("cat", [rust]).run().stdout
+	for line in text.lines() {
+		if line.contains("xs[") || line.contains("grid[") || line.contains("index::get") {
+			println(line.trim())
+		}
+	}
+	let ran = process::command(nikaia, ["run", file]).run()
+	println(f"ran: exit {ran.code}")
+	print(ran.stdout)
+	for line in ran.stderr.lines() {
+		if line.contains("reads.nika") || line.contains("out of") {
+			println(line.replace(tmp.path().to_text(), "TMP"))
+		}
+	}
+}

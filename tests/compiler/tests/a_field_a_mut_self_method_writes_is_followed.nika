@@ -1,0 +1,60 @@
+// A field a `mut self` method writes is a name of the walk (ADR-prover-walk-v1
+// D15, #3652): before the first write it holds its entry value, with the
+// type's rule as a fact, after `p = e` and `p op= e` what was written, and
+// past a call that may change `self` a fresh value the rule speaks of again.
+// Every rule below is proved where the method leaves.
+
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0; message: "the mask is not negative"),
+	assert(items >= 0 && items <= mask + 1; message: "no more items than buckets"),
+}
+
+impl T {
+	/// The probe of #3652.
+	fn five(mut self) {
+		self.mask = 5
+		self.items = 0
+	}
+
+	/// The example of D15, with the overflow ruled out first.
+	fn grow(mut self) {
+		if self.mask > 1_000_000 {
+			return
+		}
+		self.mask = self.mask * 2 + 1
+	}
+
+	/// A write on one side of an `if`, then a step.
+	fn put(mut self) {
+		if self.items <= self.mask {
+			self.items += 1
+		}
+	}
+
+	/// A method that only reads `self` changes nothing of it.
+	fn half(ref self) -> i64 {
+		return self.mask / 2
+	}
+
+	/// The value is read again past a call that only lends `self`, and is
+	/// fresh past one that may change it, where the rule holds again.
+	fn after_calls(mut self) {
+		self.items = 0
+		self.mask = 7
+		let h = self.half()
+		self.items = self.mask + h - h
+		self.grow()
+		self.items = self.mask + 1
+	}
+}
+
+fn main() throws {
+	let mut t = T { mask: 1, items: 0 }
+	t.five()
+	t.grow()
+	t.put()
+	t.after_calls()
+	println(f"{t.mask} {t.items}")
+}

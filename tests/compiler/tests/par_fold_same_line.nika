@@ -1,0 +1,54 @@
+// A `par_fold` entry gives each piece the state its grammar asks for, as an
+// ordinary entry does, so a frame may use `same_line` (Part II 10.7 and 10.8,
+// ADR-grammar-syntax-v1 D17, #1151): `a [2]` is an index and counts by its number, `a\n[2]` is a
+// name and then a list. The answer is the same over text and over a `Bytes`,
+// in pieces of four bytes and in one piece, and
+// with the caller's `words:` table (ADR-grammar-input-v1 D10).
+use std::par
+use std::winnow_grammar
+
+grammar Small {
+	@frame(boundary: ";")
+	rule ROW -> i64 = xs:item* frame_end -> { xs.iter().sum() }
+	rule item -> i64 = alpha1 same_line "[" n:dec[i64](digit+) "]" -> { n }
+		| alpha1 -> { 1_000 }
+		| "[" n:dec[i64](digit+) "]" -> { n * 1_000_000 }
+	entry rule total -> i64 = par_fold(ROW, zero, fn(acc, m) { acc + m }, add; order: par::Order::Any, limit: 2, piece: 4)
+}
+
+grammar Whole {
+	@frame(boundary: ";")
+	rule ROW -> i64 = xs:item* frame_end -> { xs.iter().sum() }
+	rule item -> i64 = ident same_line "[" n:dec[i64](digit+) "]" -> { n }
+		| ident -> { 1_000 }
+		| "[" n:dec[i64](digit+) "]" -> { n * 1_000_000 }
+	entry rule total -> i64 = par_fold(ROW, zero, fn(acc, m) { acc + m }, add)
+}
+
+fn zero() -> i64 {
+	return 0
+}
+
+fn add(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn bytes_of(text: String) -> Bytes {
+	let mut all: Vec[u8] = []
+	for b in text.bytes() {
+		all.push(b)
+	}
+	return Bytes(all)
+}
+
+fn main() throws {
+	for s in ["a [2];", "a\n[2];", "a [2];b\n[3];c[4];", "a\n\n  [1] b [5];c;d [6]\n[7];", "a [2;"] {
+		let small = Small::total(s) catch { -1 }
+		let whole = Whole::total(s) catch { -1 }
+		let small_bytes = Small::total(bytes_of(s)) catch { -1 }
+		let whole_bytes = Whole::total(bytes_of(s)) catch { -1 }
+		println(f"{small} {whole} {small_bytes} {whole_bytes}")
+	}
+	let words = winnow_grammar::InternerContext()
+	println(f"{Whole::total("a [2];b\n[3];c[4];"; words: words)}")
+}

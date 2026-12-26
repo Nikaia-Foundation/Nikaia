@@ -1,0 +1,10 @@
+#xf plus one wraps to zero: proved 0
+bvadd commutes: proved 0
+bvadd of three: proved 1
+x plus its negation: proved 1
+bvsub is plus the negation: proved 1
+the negation of #x8 is itself: proved 0
+a sum that wraps: refuted 2
+zero minus one: refuted 2
+bvsub of three: malformed (bvsub of 3 operands: (bvsub x y x), in assertion 1) 0
+widths 4 and 3: malformed (bit-vectors of widths 4 and 3: (bvadd x #b101), in assertion 1) 0

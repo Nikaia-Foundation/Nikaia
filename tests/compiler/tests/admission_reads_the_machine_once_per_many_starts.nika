@@ -1,0 +1,52 @@
+// **Admission reads the machine once per many starts, not at every one**
+// (#3520): each ask of a strategy shows it the descriptors in use and allowed
+// and the memory the system reports, which the runtime reads from `/proc` and
+// `/sys`, about 40k instructions and several `read` calls. It read them at
+// every start, so a `par_iter` of 3000 elements whose strategy is asked at
+// each start made more than 10000 `read` calls; it now keeps the figures and
+// reads them once per 1024 asks, and again before a refusal. The process's
+// own count of `read` calls (`syscr` of `/proc/self/io`) shows it; where the
+// system offers no such count, the line is printed as it would be.
+use std::fs
+use std::task
+use std::text
+
+struct Four {}
+
+impl task::Admission for Four {
+	fn decide(mut self, load: task::Load) -> task::Decision sync {
+		return task::Decision { start: 4 - load.running, budget: 1000000 }
+	}
+}
+
+fn passing(n: i64) -> i64 {
+	task::yield()
+	return n
+}
+
+fn reads_so_far() -> i64 {
+	let io = fs::read_to_string("/proc/self/io", fs::Root::Anywhere) catch {
+		return -1
+	}
+	for line in io.lines() {
+		let count = line.strip_prefix("syscr: ") ?? continue
+		return text::parse_i64(count.trim()) ?? -1
+	}
+	return -1
+}
+
+fn main() throws {
+	let mut xs = [0]
+	for i in 1..<3000 {
+		xs.push(i)
+	}
+	let before = reads_so_far()
+	let s = xs.par_iter(limit: 4, admission: Four {}).map(fn(x) { passing(x) }).sum()
+	let after = reads_so_far()
+	println(f"sum {s}")
+	if before < 0 || after < 0 || after - before < 300 {
+		println("fewer than 300 reads for 3000 starts")
+	} else {
+		println(f"{after - before} reads for 3000 starts")
+	}
+}

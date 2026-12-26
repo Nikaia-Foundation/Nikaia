@@ -1,0 +1,39 @@
+bounds in tests/a_derived_claim_on_an_element_is_taken_among_many_facts.nika: 27 indexes, 27 proved; 7 operations, 7 proved
+   103  v += 1               proved
+   111  self.value[v]        proved
+   112  self.reason[v]       proved
+   113  self.phase[v]        proved
+   114  self.place[v]        proved
+   121  self.place[v]        proved
+   122  self.place[v]        proved
+   129  self.value[…]        proved
+   137  self.place[…]        proved
+   139  self.heap.len() - 1  proved
+   143  self.heap[0]         proved
+   144  self.heap.len() - 1  proved
+   145  self.heap[last]      proved
+   146  self.heap[0]         proved
+   147  self.place[…]        proved
+   149  self.place[…]        proved
+   158  self.heap[i]         proved
+   160  i - 1                proved
+   161  self.heap[parent]    proved
+   165  self.heap[i]         proved
+   166  self.place[…]        proved
+   169  self.heap[i]         proved
+   170  self.place[…]        proved
+   175  self.heap[i]         proved
+   178  2 * i + 1            proved
+   178  2 * i                proved
+   182  left + 1             proved
+   183  self.heap[right]     proved
+   183  self.heap[left]      proved
+   184  self.heap[child]     proved
+   188  self.heap[i]         proved
+   189  self.place[…]        proved
+   192  self.heap[i]         proved
+   193  self.place[…]        proved
+  derived  down: 0 <= start, start <= self.heap.len(), start < self.heap.len(), start <= self.place.len(), start < self.place.len(), proved at the calls on lines 151
+  derived  insert: v <= self.place.len(), v < self.place.len(), self.place[v] < 0, proved at the calls on lines 102, 115
+  derived  pop: 0 < self.heap.len(), proved at the calls on lines 128
+  derived  up: 0 <= start, start <= self.heap.len(), start < self.heap.len(), proved at the calls on lines 122, 139

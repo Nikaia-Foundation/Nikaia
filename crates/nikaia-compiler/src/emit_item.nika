@@ -1,0 +1,2227 @@
+// crates/nikaia-compiler/src/emit_item.nika
+//
+// **One item of a unit**, moved from `emit/mod.rs` (ADR-294, #125, #558,
+// E11-1): an enum, a struct, a function, an `impl` with its bridges (`Error`,
+// `Cleanup`, `Fatal`, `Eq`, `Ord`, a method narrower than its trait's
+// declaration), a trait, an import, a `comptime`, an `extern` block. What the
+// Rust side keeps is the seed table and its place (`seeds_arity`, `place_*`),
+// the barrier floor (`set_floor`) and the refusal of an item this lowering does
+// not write, which names the item's tree.
+use std::collections
+
+/// The declared hidden parameters of an item, `n` of them from `first`
+/// (ADR-010 D9), with `Keyed` as their default where `defaulted`.
+fn emit_seeds_declared(first: i64, n: i64, defaulted: bool) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut at = first
+	while at < first + n {
+		if defaulted {
+			out.push(f"__S{at}: nikaia_std::hash::Seed = nikaia_std::hash::Keyed")
+		} else {
+			out.push(f"__S{at}: nikaia_std::hash::Seed")
+		}
+		at += 1
+	}
+	return out
+}
+
+/// The same names, as arguments.
+fn emit_seeds_applied(first: i64, n: i64) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut at = first
+	while at < first + n {
+		out.push(f"__S{at}")
+		at += 1
+	}
+	return out
+}
+
+/// The text of a symbol that may be absent, empty where it is.
+fn emit_item_text_of(world: ref EmitWorld, name: winnow_grammar::Symbol?) -> String {
+	let symbol = name ?? return ""
+	return emit_text(world, symbol)
+}
+
+/// Whether the file declares a trait of this name.
+fn emit_item_declares_trait(world: ref EmitWorld, wanted: String) -> bool {
+	for item in world.items {
+		match item.node {
+			Item::Trait { name, .. } => {
+				if emit_text(world, name) == wanted {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether the file declares a `pub` struct or enum of this name.
+fn emit_item_public_type(world: ref EmitWorld, wanted: String) -> bool {
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, is_public, .. } => {
+				if is_public && emit_text(world, name) == wanted {
+					return true
+				}
+			},
+			Item::Enum { name, is_public, .. } => {
+				if is_public && emit_text(world, name) == wanted {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// The method `wanted` of the trait `trait_name` the file declares.
+fn emit_item_trait_method(
+	world: ref EmitWorld,
+	trait_name: String,
+	wanted: String,
+) -> TraitMethod? {
+	for item in world.items {
+		match item.node {
+			Item::Trait { name, methods, .. } => {
+				if emit_text(world, name) == trait_name {
+					for m in methods {
+						if emit_text(world, m.node.name) == wanted {
+							return m.node.clone()
+						}
+					}
+					return null
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// A trait method's parameter or result that `from` names, as the view it is
+/// lowered as (ADR-views-v5 D2, D14): text written plain is lent, as `ref` text
+/// is; a type already a view stays one. **A `from` result is a view of any
+/// type** (D8, #1327): what a free function's `from` makes a view
+/// (`hb_type_may_be_a_view`, `text_tiers.nika`) is lent here too, as the
+/// impl's is. Null for anything else, which keeps its ordinary lowering.
+fn emit_item_lent_view(world: ref EmitWorld, ty: ref Type) -> Type? {
+	if ty.code != null || ty.is_slice {
+		return null
+	}
+	if ty.is_view {
+		return ty.clone()
+	}
+	let text = emit_text(world, ty.name) == "String"
+		&& ty.generics.is_empty()
+		&& !ty.is_nullable
+		&& !ty.is_mut
+	if !text && !hb_type_may_be_a_view(ty, world.words, hb_plain_enums(world.items, world.words)) {
+		return null
+	}
+	let mut viewed = ty.clone()
+	viewed.is_view = true
+	return viewed
+}
+
+/// The receiver, as a declaration writes it.
+fn emit_item_receiver(given: ref Receiver?) -> String {
+	let receiver = given ?? return "self"
+	if receiver.is_ref && receiver.is_mut {
+		return "&mut self"
+	}
+	if receiver.is_ref {
+		return "&self"
+	}
+	return "self"
+}
+
+impl EmitState {
+	/// The names the input lifetime reaches a function through, at a method's offset.
+	fn emit_item_carries(ref self, at: i64) -> collections::BTreeSet[String] {
+		let found = self.carries_input.get(at) ?? return collections::BTreeSet()
+		return found.clone()
+	}
+
+	/// The view fields of a struct, in order (ADR-views-v5 D8).
+	fn emit_item_slots(ref self, name: String) -> Vec[String] {
+		let found = self.view_slots.get(name) ?? return []
+		return found.clone()
+	}
+
+	/// The type and the value the checker computed for a `comptime` item.
+	fn emit_item_comptime(ref self, at: i64) -> (String, String)? {
+		let found = self.facts.comptime_values.get(at) ?? return null
+		return found.clone()
+	}
+
+	/// Whether a function is one the build runs at build time only.
+	fn emit_item_built(ref self, world: ref EmitWorld, name: winnow_grammar::Symbol?) -> bool {
+		let symbol = name ?? return false
+		return self.built_at_build_time.contains(emit_text(world, symbol))
+	}
+
+	/// What a declaration returns: a handle as the address it is (ADR-c-boundary-v2
+	/// D12), text a C library owns as `Option<CText>` (ADR-218).
+	fn emit_trait_returned[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		given: ref Type?,
+		foreign: bool,
+	) -> String sync {
+		let ty = given ?? return "()"
+		if foreign && emit_base(emit_text(world, ty.name)) == "CStr" {
+			return f"{self.rust_option()}<nikaia_std::foreign::CText>"
+		}
+		if foreign && self.handle_named(world, ty) != null {
+			return f"*mut {self.pointed_at(world, ty)}"
+		}
+		if foreign {
+			return self.emit_foreign_ty(world, walk, host, ty)
+		}
+		let written = self.emit_item_ty(world, walk, host, ty, EmitLifetimes::Elided)
+		// **A list handed back as a view is a slice**, as the impl's is (#1016).
+		if emit_text(world, ty.name) == "Vec"
+			&& ty.generics.len() == 1
+			&& !ty.is_nullable
+			&& !ty.is_slice {
+			return a_list_read_as_a_slice(written)
+		}
+		return written
+	}
+
+	/// A type, with the atomic floor for any `Shared` inside it.
+	/// A generic parameter as it is declared, each bound with its arguments
+	/// (ADR-generic-traits-v1 D9): `S: Store<String>`.
+	fn emit_item_bounded[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		param: ref GenericParam,
+	) -> String sync {
+		let mut spelled: Vec[String] = []
+		for (at, written) in param.bound_args.iter().enumerate() {
+			let mut parts: Vec[String] = []
+			for t in written {
+				parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
+			}
+			// **A bound that fixes an associated type** (ADR-associated-types-v1
+			// D7): `Source<Item = i64>`, after the trait's arguments.
+			match param.fixes.get(at) {
+				null => {},
+				fixes => {
+					for f in fixes {
+						let fixed = self.emit_item_ty(
+							world,
+							walk,
+							host,
+							f.ty,
+							EmitLifetimes::Elided,
+						)
+						parts.push(f"{emit_text(world, f.name)} = {fixed}")
+					}
+				},
+			}
+			spelled.push(emit_angled(parts))
+		}
+		return emit_bounded_with(world, param, spelled)
+	}
+
+	/// **Each projection a function's parameters allow, as Rust writes it**
+	/// (ADR-associated-types-v1 D7): `S.Item` is `<S as Source>::Item` for
+	/// each associated type a trait bounding `S` declares. Always the
+	/// qualified form, so a second trait in scope cannot change the meaning.
+	fn emit_item_projections[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		generics: ref Vec[GenericParam],
+	) -> collections::BTreeMap[String, String] sync {
+		let mut out: collections::BTreeMap[String, String] = collections::BTreeMap()
+		for g in generics {
+			let name = emit_text(world, g.name)
+			if name.contains(".") {
+				continue
+			}
+			for (at, b) in g.bounds.iter().enumerate() {
+				let trait_text = emit_text(world, b)
+				// A described Rust trait's are its description's
+				// (ADR-associated-types-v1 D6), named by its crate path.
+				let mut members: Vec[String] = emit_item_trait_types(world, trait_text) ?? []
+				if members.is_empty() {
+					let declared: Vec[(String, Vec[String])] = self.described.trait_types[trait_text]?.clone()
+						?? []
+					for (member, _) in declared {
+						members.push(member.clone())
+					}
+				}
+				if members.is_empty() {
+					continue
+				}
+				let mut parts: Vec[String] = []
+				match g.bound_args.get(at) {
+					null => {},
+					args => {
+						for t in args {
+							parts.push(self.emit_item_ty(
+								world,
+								walk,
+								host,
+								t,
+								EmitLifetimes::Elided,
+							))
+						}
+					},
+				}
+				let written = if self.described.traits.contains_key(trait_text) {
+					f"::{trait_text}"
+				} else {
+					escaped_name(trait_text)
+				}
+				for member in members {
+					let key = f"{name}.{member}"
+					if !out.contains_key(key) {
+						out.insert(key, f"<{name} as {written}{emit_angled(parts)}>::{member}")
+					}
+				}
+			}
+		}
+		return out
+	}
+
+	fn emit_item_ty[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		ty: ref Type,
+		lifetimes: EmitLifetimes,
+	) -> String sync {
+		return self.emit_core_ty(
+			world,
+			walk,
+			host.crossings_are_possible(),
+			host.overlaps_user_code(),
+			ty,
+			lifetimes,
+		)
+	}
+
+	/// One method of an `impl`, recorded in the source map.
+	fn emit_item_method[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref Spanned[Item],
+		lifetimes: EmitLifetimes,
+		target: String,
+		declared_by: String?,
+		bridged: bool?,
+	) sync throws {
+		// **The copies of a method with a `comptime? self`, a `comptime?`
+		// or a `comptime` parameter** (ADR-specialization-1 D1, ADR-333 D3,
+		// #4115): one per set of values the checker found it called with,
+		// beside the method as written - but for a `comptime` parameter,
+		// which only its copies have.
+		if walk.value_copy == null {
+			for (copy, names) in self.emit_item_method_copies(world, method, target) {
+				walk.value_copy = copy.clone()
+				walk.value_bound = names.clone()
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes,
+					target,
+					declared_by?.clone(),
+					bridged,
+				)
+				out.push("\n")
+				walk.value_copy = null
+				walk.value_bound = []
+			}
+			if emit_takes_a_value_in(world, method.node) {
+				return
+			}
+		}
+		let carries = self.emit_item_carries(method.span.start)
+		let st = out.mark()
+		out.push("    ")
+		self.emit_function(
+			world,
+			walk,
+			out,
+			host,
+			method,
+			1,
+			lifetimes,
+			carries,
+			target.clone(),
+			declared_by,
+			bridged,
+		)
+		out.record(method.span, st)
+	}
+
+	/// The copies the checker made of `method` of `target` (#4115), each
+	/// with the parameters it binds: the receiver stays `self`, so a copy
+	/// binds only its other parameters.
+	fn emit_item_method_copies(
+		ref self,
+		world: ref EmitWorld,
+		method: ref Spanned[Item],
+		target: String,
+	) -> Vec[(EmitPair, Vec[String])] {
+		let named: winnow_grammar::Symbol? = match method.node {
+			Item::Fn { name, .. } => name,
+			else => null,
+		}
+		if self.facts.value_copies.is_empty() {
+			return []
+		}
+		let held = named ?? return []
+		let key = f"{target}::{world.words.resolve(held)}"
+		let mut copies: Vec[(EmitPair, Vec[String])] = []
+		for ((written, suffix), values) in self.facts.value_copies {
+			if written == key {
+				let mut lets: String = ""
+				let mut names: Vec[String] = []
+				for (parameter, below, value) in values {
+					if parameter != "self" {
+						lets.push_str(f"#[allow(unused_variables)] let {escaped_name(parameter)}: {below} = {value}; ")
+						names.push(parameter.clone())
+					}
+				}
+				copies.push((EmitPair { first: suffix.clone(), second: lets }, names))
+			}
+		}
+		return copies
+	}
+
+	/// An item of the unit (`emit/mod.rs` refuses the ones this does not write).
+	fn emit_item[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		written: ref Spanned[Item],
+	) sync throws {
+		let at = written.span.start
+		// **A type only tests reach is built with them** (#1160,
+		// `modules_only_tests_package`): its derives and impls too.
+		let only_in_tests = emit_fn_only_in_tests(world.words, written.attributes)
+		let test_gate = if only_in_tests { "#[cfg(test)]\n" } else { "" }
+		match written.node {
+			Item::Grammar(def) => {
+				self.emit_grammar(world, walk, out, host, def)
+			},
+			Item::Enum { name, variants, is_public, is_extern } => {
+				out.push(test_gate)
+				out.push(self.derives(world, name))
+				// **A tagged union in C's layout** (ADR-284 D32).
+				if is_extern {
+					out.push("#[repr(C)]\n")
+				}
+				let enum_name = emit_text(world, name)
+				// `pub` too where `main`'s signature names it in a program
+				// lowered as a module (#1582).
+				let vis = if is_public || self.every_item_public || self.named_by_main(
+					world,
+					enum_name,
+				) { "pub " } else {
+					""
+				}
+				let mut params = ""
+				if self.borrowing.contains(enum_name) {
+					params = "<'a>"
+				}
+				out.push(f"{vis}enum {escaped_name(enum_name)}{params} {{\n")
+				for variant in variants {
+					let owner = emit_text(world, variant.name)
+					let vname = escaped_name(owner)
+					match variant.fields {
+						VariantFields::Unit => { out.push(f"    {vname},\n") },
+						VariantFields::Tuple(types) => {
+							let mut parts: Vec[String] = []
+							let mut i = 0
+							for t in types {
+								let member = boxed_member(owner, i, "")
+								let lowered = self.emit_fn_ty(
+									world,
+									walk,
+									host,
+									t,
+									EmitLifetimes::Named,
+									"<field>",
+									variant_slot(enum_name, owner, i),
+								)
+								parts.push(self.boxed_ty(enum_name, member, lowered))
+								i += 1
+							}
+							out.push(f"    {vname}({parts.join(", ")}),\n")
+						},
+						VariantFields::Named(fields) => {
+							let mut parts: Vec[String] = []
+							for f in fields {
+								let member = boxed_member(owner, -1, emit_text(world, f.name))
+								let lowered = self.emit_item_ty(
+									world,
+									walk,
+									host,
+									f.ty,
+									EmitLifetimes::Named,
+								)
+								parts.push(f"{escaped_name(emit_text(world, f.name))}: {self.boxed_ty(enum_name, member, lowered)}")
+							}
+							out.push(f"    {vname} {{ {parts.join(", ")} }},\n")
+						},
+					}
+				}
+				out.push("}\n")
+				// **What it holds on the heap** (ADR-327 D9, decision (a)):
+				// each variant's fields, walked where their type has `DeepSize`.
+				if !self.is_std && !variants.is_empty() {
+					let mut arms: Vec[String] = []
+					for variant in variants {
+						let vname = escaped_name(emit_text(world, variant.name))
+						match variant.fields {
+							VariantFields::Unit => { arms.push(f"Self::{vname} => 0") },
+							VariantFields::Tuple(types) => {
+								let mut bound: Vec[String] = []
+								let mut walked: Vec[String] = []
+								for i in 0..<types.len() {
+									bound.push(f"f{i}")
+									walked.push(f" + nikaia_std::__nikaia_deep_size!(*f{i})")
+								}
+								arms.push(f"Self::{vname}({bound.join(", ")}) => 0{walked.join("")}")
+							},
+							VariantFields::Named(fields) => {
+								let mut bound: Vec[String] = []
+								let mut walked: Vec[String] = []
+								for f in fields {
+									let n = escaped_name(emit_text(world, f.name))
+									walked.push(f" + nikaia_std::__nikaia_deep_size!(*{n})")
+									bound.push(n)
+								}
+								arms.push(f"Self::{vname} {{ {bound.join(", ")} }} => 0{walked.join("")}")
+							},
+						}
+					}
+					out.push(test_gate)
+					out.push(f"#[automatically_derived]\nimpl{params} nikaia_std::block::DeepSize for {escaped_name(enum_name)}{params} {{\n    fn heap(&self) -> usize {{\n        match self {{ {arms.join(", ")} }}\n    }}\n}}\n")
+				}
+			},
+			Item::Struct { name, generics, fields, is_public, is_extern, .. } => {
+				let text = emit_text(world, name)
+				// **A `pub` struct's map positions are its hidden type
+				// parameters** (ADR-010 D9), numbered by the fields in order.
+				let seeded = !is_extern && self.seeds.arity(text) > 0
+				if seeded {
+					emit_seeds_declare_type(walk.place, 0)
+				}
+				let mut derives = self.derives(world, name)
+				// `Keyed` is `std`'s own hasher, which does not compare: the
+				// comparison is written by hand for the fields, over any seed.
+				let by_hand = seeded
+					&& generics.is_empty()
+					&& !self.borrowing.contains(text)
+					&& derives.contains("PartialEq")
+				if by_hand {
+					derives = derives.replace(", PartialEq", "").replace(", Eq", "").replace(
+						", Hash",
+						"",
+					)
+				}
+				out.push(test_gate)
+				out.push(derives)
+				// **C's layout** (ADR-284 D14), and every field `pub` (D15).
+				if is_extern {
+					out.push("#[repr(C)]\n")
+				}
+				let vis = if is_public || self.every_item_public || self.named_by_main(
+					world,
+					text,
+				) { "pub " } else {
+					""
+				}
+				let mut body = EmitOut::empty()
+				// **One lifetime per view field** (ADR-views-v5 D8): `'a`, `'a1`, ...
+				let slots = self.emit_item_slots(text)
+				let mut lowered_fields: Vec[(String, String)] = []
+				for field in fields {
+					let field_text = emit_text(world, field.name)
+					let slot = f"{text}.{field_text}"
+					// **A map field no untrusted key reaches keeps the fast
+					// hash** (ADR-010 D9, #1607), as a `let` of that class.
+					let outer = walk.trusting
+					walk.trusting = outer || (!is_public && self.fast_slots.contains(f"f:{slot}"))
+					let mut lowered = self.emit_fn_ty(
+						world,
+						walk,
+						host,
+						field.ty,
+						EmitLifetimes::Named,
+						"<field>",
+						slot,
+					)
+					walk.trusting = outer
+					// **A view of a list is a slice**, as a parameter's is
+					// (#458): what a `ref Vec[T]` parameter hands the field is
+					// a `&[T]`.
+					if lowered.starts_with("&'a Vec<") && lowered.ends_with(">") {
+						let element = (lowered.strip_prefix("&'a Vec<") ?? "").strip_suffix(">")
+							?? ""
+						lowered = f"&'a [{element}]"
+					}
+					let mut position = 0
+					for each in slots {
+						if each == field_text {
+							if position > 0 {
+								lowered = emit_renamed_lifetime(lowered, "'a", f"'a{position}")
+							}
+							break
+						}
+						position += 1
+					}
+					let field_vis = if field.is_public || is_extern || self.every_item_public {
+						"pub "
+					} else {
+						""
+					}
+					let written = self.boxed_ty(text, field_text, lowered)
+					lowered_fields.push((escaped_name(field_text), written.clone()))
+					body.push(f"    {field_vis}{escaped_name(field_text)}: {written},\n")
+				}
+				// **A type parameter no field names is held by a hidden
+				// field** (#3723): `fn() -> K` keeps the struct `Send`,
+				// `Sync` and copyable whatever `K` is.
+				match self.phantoms.get(text) {
+					null => {},
+					hidden => {
+						for (field, parameter) in hidden {
+							body.push(
+								f"    {field}: ::core::marker::PhantomData<fn() -> {escaped_name(parameter)}>,\n",
+							)
+						}
+					},
+				}
+				let mut hidden = 0
+				if seeded {
+					hidden = emit_seeds_finish(walk.place, 0)
+				}
+				// The input lifetime first and the type parameters after it,
+				// which is the order Rust wants them in (ADR-295 D3); the
+				// hidden ones last, where their defaults may stand.
+				let mut parts: Vec[String] = []
+				if self.borrowing.contains(text) {
+					parts.push("'a")
+					let mut more = 1
+					while more < slots.len() {
+						parts.push(f"'a{more}")
+						more += 1
+					}
+				}
+				for g in generics {
+					parts.push(self.emit_item_bounded(world, walk, host, g))
+				}
+				for s in emit_seeds_declared(0, hidden, true) {
+					parts.push(s)
+				}
+				out.push(f"{vis}struct {escaped_name(text)}{emit_angled(parts)} {{\n")
+				out.append(body)
+				out.push("}\n")
+				// **A copy kept past its buffer is a buffer of its own**
+				// (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): written
+				// for every struct of text views of a unit that copies one or
+				// publishes one, which another package may copy: one rule for
+				// the unit, as a struct's `__copied` calls its fields' own.
+				// **A struct of views thrown into the box owns its text there**
+				// (#3731): `__owned` is what `raise` hands the box.
+				if self.borrowing.contains(text)
+					&& generics.is_empty()
+					&& hidden == 0
+					&& !is_extern {
+					out.push(emit_item_owned(escaped_name(text), slots.len(), lowered_fields))
+				}
+				// The packages `lower-std` lowers are units of their own too
+				// (#4011): a file that copies or raises such a struct calls
+				// its `__copied` or `__owned`, so the file that declares it
+				// writes both.
+				let copied_by = self.facts.struct_copies.len() > 0
+					|| emit_item_publishes_views(world, self.borrowing)
+				if self.borrowing.contains(text)
+					&& generics.is_empty()
+					&& !is_extern
+					&& copied_by {
+					walk.copied.push(EmitCopied {
+						name: escaped_name(text),
+						lifetimes: slots.len(),
+						fields: lowered_fields,
+						public: vis != "",
+					})
+				}
+				if by_hand {
+					let declares = emit_angled(emit_seeds_declared(0, hidden, false))
+					let applied = emit_angled(emit_seeds_applied(0, hidden))
+					let me = escaped_name(text)
+					let mut same: Vec[String] = []
+					for f in fields {
+						let n = escaped_name(emit_text(world, f.name))
+						same.push(f"self.{n} == other.{n}")
+					}
+					let mut compared: String = "true"
+					if !same.is_empty() {
+						compared = same.join(" && ")
+					}
+					out.push(f"impl{declares} ::core::cmp::PartialEq for {me}{applied} {{\n    fn eq(&self, other: &Self) -> bool {{ {compared} }}\n}}\n")
+					if self.facts.compares_totally.contains(text) {
+						out.push(f"impl{declares} ::core::cmp::Eq for {me}{applied} {{}}\n")
+					}
+				}
+				// **What it holds on the heap** (ADR-327 D9, decision (a)):
+				// each field, walked where its type has `DeepSize`; a closure or
+				// a Rust-owned type counts its own size only.
+				if !self.is_std {
+					let mut declared: Vec[String] = []
+					let mut applied: Vec[String] = []
+					if self.borrowing.contains(text) {
+						declared.push("'a")
+						applied.push("'a")
+						let mut more = 1
+						while more < slots.len() {
+							declared.push(f"'a{more}")
+							applied.push(f"'a{more}")
+							more += 1
+						}
+					}
+					for g in generics {
+						declared.push(self.emit_item_bounded(world, walk, host, g))
+						applied.push(escaped_name(world.words.resolve(g.name)))
+					}
+					for s in emit_seeds_declared(0, hidden, false) {
+						declared.push(s)
+					}
+					for s in emit_seeds_applied(0, hidden) {
+						applied.push(s)
+					}
+					let mut walked: String = "0"
+					for f in fields {
+						walked = f"{walked} + nikaia_std::__nikaia_deep_size!(self.{escaped_name(emit_text(world, f.name))})"
+					}
+					out.push(test_gate)
+					out.push(f"#[automatically_derived]\nimpl{emit_angled(declared)} nikaia_std::block::DeepSize for {escaped_name(text)}{emit_angled(applied)} {{\n    fn heap(&self) -> usize {{\n        {walked}\n    }}\n}}\n")
+				}
+			},
+			Item::Fn { name, .. } => {
+				if self.emit_item_built(world, name) {
+					out.push("#[allow(dead_code)]\n")
+				}
+				let carries = self.emit_item_carries(at)
+				self.emit_function(
+					world,
+					walk,
+					out,
+					host,
+					written,
+					0,
+					EmitLifetimes::Elided,
+					carries,
+					null,
+					null,
+					null,
+				)
+			},
+			Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types } => {
+				self.emit_item_impl(
+					world,
+					walk,
+					out,
+					host,
+					trait_name,
+					target,
+					methods,
+					words,
+					impl_head_bounds(generics, bounds),
+					trait_args,
+					generics,
+					types,
+				)
+			},
+			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
+			// the method is a signature with a `;` where an `impl`'s has a body
+			// (ADR-295 D6). No method here is `async` (ADR-295 D9, #253).
+			Item::Trait { name, methods, is_public, generics, types } => {
+				let vis = if is_public || self.every_item_public { "pub " } else { "" }
+				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
+				let mut declared: Vec[String] = []
+				for g in generics {
+					declared.push(self.emit_item_bounded(world, walk, host, g))
+				}
+				out.push(f"{vis}trait {escaped_name(emit_text(world, name))}{emit_angled(declared)} {{\n")
+				// `type Slice: Eq` is `type Slice: Eq;` (ADR-associated-types-v1 D7).
+				for t in types {
+					out.push(f"    type {self.emit_item_bounded(world, walk, host, t)};\n")
+				}
+				for method in methods {
+					let st = out.mark()
+					out.push("    ")
+					self.emit_trait_method(
+						world,
+						walk,
+						out,
+						host,
+						emit_text(world, name),
+						method.node,
+						method.node.is_sync,
+						false,
+					)
+					out.record(method.span, st)
+				}
+				out.push("}\n")
+			},
+			Item::Import { path, alias } => {
+				// The names come in through `nikaia_std::prelude`; the import is
+				// kept as a comment. An alias is resolved away (ADR-286 D12).
+				let mut segments: Vec[String] = []
+				for s in path {
+					segments.push(emit_text(world, s))
+				}
+				// **Inside `std` there is no prelude to bring it in** (0.0.248):
+				// `use std::text` has to be the import itself.
+				if self.is_std && alias == null && segments.len() == 2 && segments[0] == "std" {
+					out.push(f"#[allow(unused_imports)]\nuse nikaia_std::{segments[1]};\n")
+					return
+				}
+				let joined = segments.join("::")
+				if alias != null {
+					out.push(f"// use {joined} as {emit_item_text_of(world, alias)}\n")
+				} else {
+					out.push(f"// use {joined}\n")
+				}
+				// **A package's traits come into Rust's scope with it** (#116):
+				// a method of `db::Statement` called on a `db::Raw` is Rust's
+				// trait method, found only where the trait is in scope.
+				if segments.len() == 1 && segments[0] != "std" {
+					let traits = emit_item_package_traits(
+						world,
+						self.own_contracts,
+						segments[0],
+						true,
+					)
+					if traits.len() > 0 {
+						out.push(f"#[allow(unused_imports)]\nuse {segments[0]}::{{{traits.join(", ")}}};\n")
+					}
+				}
+			},
+			// **The same `const` the body form writes, one level out**
+			// (ADR-287): the spelling is the checker's, keyed by the item's
+			// offset. `pub` reaches Rust as Rust's own (ADR-286 D2).
+			Item::Comptime { name, public, .. } => {
+				let bound = escaped_name(emit_text(world, name))
+				let found = self.emit_item_comptime(at)
+				if found == null {
+					throw EmitRefused {
+						message: f"`{bound}` has no value computed at build time. This is a compiler bug: the check should have reported it first.",
+						at: at,
+					}
+				}
+				let value = found ?? ("", "")
+				let vis = if public || self.every_item_public { "pub " } else { "" }
+				if self.facts.folded_comptimes.contains(emit_text(world, name)) {
+					out.push("#[allow(dead_code)]\n")
+				}
+				if names_a_lower_case(bound) {
+					out.push("#[allow(non_upper_case_globals)]\n")
+				}
+				out.push(f"{vis}const {bound}: {value.0} = {value.1};\n")
+			},
+			// **Rust's own `extern` block** (ADR-c-boundary-v2 D1), `extern "C"` whatever
+			// the source said (ADR-324 D6).
+			Item::Extern { abi, declarations, opaque, .. } => {
+				if abi != null {
+					throw EmitRefused {
+						message: "[NK1227] `extern` takes no convention: write `extern { … }`.",
+						at: at,
+					}
+				}
+				// **A handle is a type of its own, outside the block** (ADR-c-boundary-v2
+				// D7), written before the declarations, because they name it.
+				for handle in opaque {
+					let st = out.mark()
+					out.push(opaque_type_text(
+						escaped_name(emit_text(world, handle.node.name)),
+						escaped_name(emit_text(world, handle.node.released_by)),
+					))
+					out.record(handle.span, st)
+				}
+				out.push("unsafe extern \"C\" {\n")
+				for declaration in declarations {
+					let st = out.mark()
+					out.push("    ")
+					self.emit_trait_method(world, walk, out, host, "", declaration.node, true, true)
+					out.record(declaration.span, st)
+				}
+				out.push("}\n")
+				// **Memory handed back with its length is made a run here**
+				// (ADR-c-boundary-v2 D15), once per declaration, so that a
+				// call reads like any other.
+				for declaration in declarations {
+					if declaration.node.ret_len != null && declaration.node.ret_released != null {
+						// **Memory the caller owns is a list in a place of
+						// the declaration's own** (D16, D18).
+						let st = out.mark()
+						self.emit_item_extern_owned(
+							world,
+							walk,
+							out,
+							host,
+							declarations,
+							declaration.node,
+						)
+						out.record(declaration.span, st)
+					} else if declaration.node.ret_len != null {
+						let st = out.mark()
+						self.emit_item_extern_run(world, walk, out, host, declaration.node)
+						out.record(declaration.span, st)
+					}
+				}
+			},
+			else => {
+				throw EmitRefused { message: "The compiler can't translate this item yet", at: at }
+			},
+		}
+	}
+
+	/// An `impl`: the target's own methods, and the bridges a trait the
+	/// compiler reads asks for.
+	fn emit_item_impl[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		trait_name: winnow_grammar::Symbol?,
+		target: ref Type,
+		methods: ref Vec[Spanned[Item]],
+		words: ref Vec[String],
+		bounds: ref Vec[GenericParam],
+		trait_args: ref Vec[Type],
+		generics: ref Vec[GenericParam],
+		types: ref Vec[FixedType],
+	) sync throws {
+		// A type that holds a view carries the input lifetime, and the impl
+		// has to declare the lifetime its methods are written with.
+		let borrows = self.borrows(world, target.name)
+		let mut params = ""
+		let mut lifetimes = EmitLifetimes::Elided
+		if borrows {
+			params = "<'a>"
+			lifetimes = EmitLifetimes::Inner
+		}
+		let target_name = emit_text(world, target.name)
+		let trait_text = emit_item_text_of(world, trait_name)
+		let has_trait = trait_name != null
+		// Kap 7.1: `Error` is the one trait the compiler reads rather than
+		// relays: `Display` plus `Error` from the `message` the author wrote.
+		// The methods land in the type's own `impl`, so a public type's are
+		// `pub`: another package calls `message` on it (#1408).
+		if has_trait && trait_text == "Error" {
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{params} {target_name}{params} {{\n")
+			for method in methods {
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes,
+					target_name,
+					null,
+					public,
+				)
+			}
+			out.push("}\n")
+			out.push(f"impl{params} std::fmt::Display for {target_name}{params} {{\n    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        f.write_str(&self.message())\n    }}\n}}\n")
+			out.push(f"impl{params} std::error::Error for {target_name}{params} {{}}\n")
+			return
+		}
+		// `impl Stack[T]` declares `T` and writes `Stack<T>`; the lifetime
+		// stands in front of it (ADR-295 D4).
+		let declared = types_declared_in(world.items, world.words)
+		// The impl's own brackets first (ADR-rust-traits-v1 D4): `impl[T]
+		// Store[T] for Shelf` is `impl<T> Store<T> for Shelf`.
+		let declares_names = impl_declared_parameters(world.words, generics, target, declared)
+		let mut head_parts: Vec[String] = []
+		if borrows {
+			head_parts.push("'a")
+		}
+		// **A bounded slot declares its bounds** (ADR-295 D20):
+		// `impl Table[K: Hash, V]` is `impl<K: Hash + Eq, V> Table<K, V>`.
+		for g in declares_names {
+			let mut slot = g.clone()
+			for written in bounds {
+				if world.words.resolve(written.name) == g {
+					slot = self.emit_item_bounded(world, walk, host, written)
+				}
+			}
+			head_parts.push(slot)
+		}
+		let mut target_parts: Vec[String] = []
+		if borrows {
+			target_parts.push(self.lifetime_args(target_name, "'a"))
+		}
+		for g in target.generics {
+			target_parts.push(self.emit_item_ty(world, walk, host, g, EmitLifetimes::Elided))
+		}
+		let mut declares = emit_angled(head_parts)
+		let mut applied = emit_angled(target_parts)
+		// **`impl Fatal for T` is a marker** (ADR-345 D1); it answers `Ending`
+		// for the status it sets (ADR-345 D4, ADR-346 D6).
+		if has_trait && trait_text == "Fatal" && !emit_item_declares_trait(world, "Fatal") {
+			out.push(f"impl{declares} nikaia_std::process::Ending for {target_name}{applied} {{\n    fn exit_code(&self) -> {self.rust_option()}<i32> {{\n        None\n    }}\n    fn fatal_code(&self) -> {self.rust_option()}<i32> {{\n        Some(1)\n    }}\n}}\n\n")
+			return
+		}
+		// **`impl Cleanup for T` is the type's own `cleanup` and a one-line
+		// bridge to std's trait** (ADR-297 D1).
+		if has_trait && trait_text == "Cleanup" {
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			for method in methods {
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes,
+					target_name,
+					null,
+					null,
+				)
+			}
+			out.push("}\n")
+			let awaited = if call_pauses(
+				self.own_contracts,
+				f"{target_name}::cleanup",
+			) { ".await" } else {
+				""
+			}
+			let mut bridge = "Cleanup"
+			let mut send = ""
+			if host.overlaps_user_code() {
+				bridge = "CleanupSend"
+				send = " + ::core::marker::Send"
+			}
+			out.push(f"impl{declares} nikaia_std::cleanup::{bridge} for {target_name}{applied} {{\n    fn cleanup(&mut self) -> std::pin::Pin<std::boxed::Box<dyn std::future::Future<Output = {self.rust_result()}<(), ::std::string::String>>{send} + '_>> {{\n        std::boxed::Box::pin(async move {{ nikaia_std::cleanup::Outcome::reported({target_name}::cleanup(self){awaited}) }})\n    }}\n}}\n")
+			return
+		}
+		// **`impl Eq`, `impl Ord` and `impl Hash` are the language's**
+		// (ADR-traits-order-v1 D1, ADR-010 D12), unless the program declares a trait of
+		// the name.
+		if has_trait
+			&& (trait_text == "Eq" || trait_text == "Ord" || trait_text == "Hash")
+			&& !emit_item_declares_trait(world, trait_text) {
+			// The methods are callable as `a.compare(b)` (Part I, Ord), so a
+			// public type's are `pub`: a caller outside its crate reaches
+			// them (#2832).
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			for method in methods {
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes,
+					target_name,
+					null,
+					public,
+				)
+			}
+			out.push("}\n")
+			let me = f"{target_name}{applied}"
+			if trait_text == "Eq" {
+				out.push(f"impl{declares} ::core::cmp::PartialEq for {me} {{\n    fn eq(&self, other: &Self) -> bool {{ {target_name}::eq(self, other) }}\n}}\nimpl{declares} ::core::cmp::Eq for {me} {{}}\n")
+			} else if trait_text == "Hash" {
+				out.push(f"impl{declares} std::hash::Hash for {me} {{\n    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {{ {target_name}::hash(self, state) }}\n}}\n")
+			} else {
+				out.push(f"impl{declares} ::core::cmp::PartialOrd for {me} {{\n    fn partial_cmp(&self, other: &Self) -> {self.rust_option()}<std::cmp::Ordering> {{ Some(std::cmp::Ord::cmp(self, other)) }}\n}}\nimpl{declares} ::core::cmp::Ord for {me} {{\n    fn cmp(&self, other: &Self) -> std::cmp::Ordering {{ {target_name}::compare(self, other) }}\n}}\n")
+			}
+			return
+		}
+		// **`impl Iterator` is the language's** (ADR-iterator-v2 D1, D6): the
+		// methods are the type's own, and std's traits reach them through a
+		// bridge, `DoubleEndedIterator` where the head says `ends` and
+		// `ExactSizeIterator` where it says `sized`.
+		if has_trait && trait_text == "Iterator" && !emit_item_declares_trait(world, trait_text) {
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			let mut item: String = "()"
+			let mut throws_ = false
+			for method in methods {
+				match method.node {
+					Item::Fn { name, ret_type, can_throw, .. } => {
+						let named: String = match name {
+							null => "",
+							n => emit_text(world, n).clone(),
+						}
+						if can_throw && named == "next" {
+							throws_ = true
+						}
+						match ret_type {
+							null => {},
+							// **A type that holds a view hands out views of
+							// what it views** (#3949): the item is written over
+							// the impl's `'a`, as `next`'s result is.
+							written => if named == "next" {
+								let over = if borrows {
+									EmitLifetimes::Named
+								} else {
+									EmitLifetimes::Elided
+								}
+								item = self.emit_item_ty(
+									world,
+									walk,
+									host,
+									written.clone() with { is_nullable: false },
+									over,
+								)
+							},
+						}
+					},
+					else => {},
+				}
+				self.emit_item_method(
+					world,
+					walk,
+					out,
+					host,
+					method,
+					lifetimes,
+					target_name,
+					null,
+					public,
+				)
+			}
+			out.push("}\n")
+			let me = f"{target_name}{applied}"
+			let sized = words.contains("sized")
+			let hint = if sized {
+				f"\n    fn size_hint(&self) -> (usize, {self.rust_option()}<usize>) {{ let n = {target_name}::len(self) as usize; (n, Some(n)) }}"
+			} else {
+				""
+			}
+			// **A `next` that throws hands each failure as an item** (D2):
+			// the item is a `Result`, as a step of a sequence that throws is.
+			let mut stepped = ""
+			if throws_ {
+				let channel = self.error_channel(world, f"{target_name}::next", true, "", "", true)
+				item = f"{self.rust_result()}<{item}, {channel}>"
+				stepped = ".transpose()"
+			}
+			out.push(f"impl{declares} ::core::iter::Iterator for {me} {{\n    type Item = {item};\n    fn next(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next(self){stepped} }}{hint}\n}}\n")
+			if words.contains("ends") {
+				out.push(f"impl{declares} ::core::iter::DoubleEndedIterator for {me} {{\n    fn next_back(&mut self) -> {self.rust_option()}<{item}> {{ {target_name}::next_back(self){stepped} }}\n}}\n")
+			}
+			if sized {
+				out.push(f"impl{declares} ::core::iter::ExactSizeIterator for {me} {{}}\n")
+			}
+			return
+		}
+		// **The methods of a type that declares map parameters take them**
+		// (ADR-010 D9): the `impl` is generic over them.
+		let hidden = self.seeds.arity(target_name)
+		if hidden > 0 {
+			for s in emit_seeds_declared(0, hidden, false) {
+				head_parts.push(s)
+			}
+			for s in emit_seeds_applied(0, hidden) {
+				target_parts.push(s)
+			}
+			declares = emit_angled(head_parts)
+			applied = emit_angled(target_parts)
+			emit_seeds_enter(walk.place, target_name, emit_seeds_applied(0, hidden))
+		}
+		// **A method narrower than the trait's declaration is the type's own,
+		// and the trait reaches it through a bridge** (ADR-288 D2, D25).
+		let mut declared_by: String? = null
+		if has_trait {
+			declared_by = trait_text.clone()
+		}
+		let mut wider: Vec[TraitMethod?] = []
+		let mut any_wider = false
+		for method in methods {
+			let w = self.emit_declared_wider(world, has_trait, trait_text, target_name, method.node)
+			if w != null {
+				any_wider = true
+			}
+			wider.push(w)
+		}
+		if any_wider {
+			let public = emit_item_public_type(world, target_name)
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+			let mut i = 0
+			for method in methods {
+				if wider[i] != null {
+					self.emit_item_method(
+						world,
+						walk,
+						out,
+						host,
+						method,
+						lifetimes,
+						target_name,
+						declared_by?.clone(),
+						public,
+					)
+				}
+				i += 1
+			}
+			out.push("}\n")
+		}
+		if has_trait {
+			// `impl Store[T] for Shelf[T]` is `impl<T> Store<T> for Shelf<T>`
+			// (ADR-generic-traits-v1 D9).
+			let mut given: Vec[String] = []
+			for a in trait_args {
+				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
+			}
+			// A described Rust trait is named by its crate path,
+			// `impl ::shapes::Area for Square` (ADR-rust-traits-v1 D7).
+			let rust_trait = if self.described.traits.contains_key(trait_text) {
+				f"::{trait_text}"
+			} else {
+				trait_text.clone()
+			}
+			out.push(f"impl{declares} {rust_trait}{emit_angled(given)} for {target_name}{applied} {{\n")
+			// `type Item = i64` is `type Item = i64;` (ADR-associated-types-v1 D7).
+			for fixed in types {
+				let ty = self.emit_item_ty(world, walk, host, fixed.ty, EmitLifetimes::Elided)
+				out.push(f"    type {escaped_name(emit_text(world, fixed.name))} = {ty};\n")
+			}
+		} else {
+			out.push(f"impl{declares} {target_name}{applied} {{\n")
+		}
+		let mut i = 0
+		let mut copied: Vec[Spanned[Item]] = []
+		for method in methods {
+			let w = wider[i]?.clone()
+			i += 1
+			// **A method that is a shape walk is written once per type**
+			// (ADR-type-kinds-v1 D11, #3575), below, not here.
+			if !has_trait && self.emit_item_method_walks(world, target_name, method.node) != "" {
+				copied.push(method.clone())
+				continue
+			}
+			match w {
+				null => {
+					self.emit_item_method(
+						world,
+						walk,
+						out,
+						host,
+						method,
+						lifetimes,
+						target_name,
+						declared_by?.clone(),
+						null,
+					)
+				},
+				declared => {
+					out.push("    ")
+					self.emit_bridge(
+						world,
+						walk,
+						out,
+						host,
+						trait_text,
+						declared,
+						target_name,
+						method.node,
+					)
+				},
+			}
+		}
+		emit_seeds_leave(walk.place)
+		out.push("}\n")
+		for method in copied {
+			self.emit_item_shape_walk_copies(
+				world,
+				walk,
+				out,
+				host,
+				method,
+				target,
+				head_parts,
+				lifetimes,
+				borrows,
+				hidden,
+			)
+		}
+	}
+
+	/// **The parameter a method that is a shape walk is copied on**
+	/// (ADR-type-kinds-v1 D11), empty where it is none.
+	fn emit_item_method_walks(
+		ref self,
+		world: ref EmitWorld,
+		target_name: String,
+		method: ref Item,
+	) -> String {
+		return match method {
+			Item::Fn { name, .. } => {
+				let held = name ?? return ""
+				self.facts.walks_fields.get(f"{target_name}::{emit_text(world, held)}")?.clone()
+					?? ""
+			},
+			else => "",
+		}
+	}
+
+	/// **A method that is a shape walk, once per type it was called on**
+	/// (ADR-type-kinds-v1 D11, #3575): each copy stands in an `impl` of its
+	/// own type, `impl Box<P>`, which writes the type for the parameter, so it
+	/// keeps the method's name and a call goes to it by its receiver's type.
+	fn emit_item_shape_walk_copies[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref Spanned[Item],
+		target: ref Type,
+		head_parts: ref Vec[String],
+		lifetimes: EmitLifetimes,
+		borrows: bool,
+		hidden: i64,
+	) sync throws {
+		let target_name = emit_text(world, target.name)
+		let parameter = self.emit_item_method_walks(world, target_name, method.node)
+		let key: String = match method.node {
+			Item::Fn { name, .. } => match name {
+				null => return,
+				held => f"{target_name}::{emit_text(world, held)}",
+			},
+			else => return,
+		}
+		let mut copies: Vec[String] = []
+		for ((written, on), _) in self.facts.unrolled {
+			if written == key {
+				copies.push(on.clone())
+			}
+		}
+		let mut declares: Vec[String] = []
+		for part in head_parts {
+			let mut taken = false
+			for one in check_walk_names(parameter) {
+				if part == one || part.starts_with(f"{one}:") {
+					taken = true
+				}
+			}
+			if !taken {
+				declares.push(part.clone())
+			}
+		}
+		for on in copies {
+			walk.specialising = EmitPair { first: parameter.clone(), second: on.clone() }
+			walk.slotted = true
+			let mut applied: Vec[String] = []
+			if borrows {
+				applied.push(self.lifetime_args(target_name, "'a"))
+			}
+			for g in target.generics {
+				applied.push(self.emit_item_ty(world, walk, host, g, EmitLifetimes::Elided))
+			}
+			for s in emit_seeds_applied(0, hidden) {
+				applied.push(s)
+			}
+			if hidden > 0 {
+				emit_seeds_enter(walk.place, target_name, emit_seeds_applied(0, hidden))
+			}
+			out.push(f"impl{emit_angled(declares)} {target_name}{emit_angled(applied)} {{\n")
+			let copy = self.copied_item(world, method, key, parameter, on)
+			host.refuse_unwritten_item(copy)
+			self.emit_item_method(
+				world,
+				walk,
+				out,
+				host,
+				copy,
+				lifetimes,
+				target_name,
+				null,
+				null,
+			)
+			if hidden > 0 {
+				emit_seeds_leave(walk.place)
+			}
+			out.push("}\n")
+			walk.specialising = null
+			walk.slotted = false
+		}
+	}
+
+	/// One method of a `trait` or an `extern` block: a signature and a `;`.
+	/// `sync` is the caller's: a trait method without the word may pause
+	/// (ADR-288 D24), a C declaration never can (ADR-c-boundary-v2 D2). A trait's
+	/// methods are barriers (ADR-010 D9): the keyed map.
+	fn emit_trait_method[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		trait_name: String,
+		method: ref TraitMethod,
+		is_sync: bool,
+		foreign: bool,
+	) sync throws {
+		walk.floor = true
+		let key = f"{trait_name}::{emit_text(world, method.name)}"
+		// **A result that says `from` shares one named lifetime with the
+		// parameters it names** (ADR-views-v5 D2, D8, D14, #1230): a plain
+		// parameter is lent, so `a: String` there is `&'r str` as `ref String`
+		// is, and the result is a view of them even without a written `ref`.
+		// A union `from a | b` is one lifetime over all of them (D8).
+		let mut from_names: Vec[String] = []
+		if !foreign {
+			for source in method.ret_from {
+				from_names.push(emit_text(world, source).clone())
+			}
+			// **What a `mut` parameter receives views the parameter its `from`
+			// names** (ADR-views-v5 D32): `mut out: Vec[E] from n` shares the
+			// lifetime with `n` as a result's `from` does.
+			for arg in method.args {
+				if arg.mutable {
+					let source = arg.from_param ?? continue
+					from_names.push(emit_text(world, source).clone())
+				}
+			}
+		}
+		let mut shares_a_lifetime = false
+		let mut params: Vec[String] = []
+		let mut at = 0
+		if method.receiver != null {
+			let mut receiver = emit_item_receiver(method.receiver)
+			if from_names.contains("self") && receiver.starts_with("&") {
+				receiver = f"&'r {receiver.strip_prefix("&") ?? ""}"
+				shares_a_lifetime = true
+			}
+			params.push(receiver)
+			at = 1
+		}
+		for arg in method.args {
+			// **`mut` lowers to `&mut T` here as it does in the impl** (ADR-views-v5 D3).
+			let mut reference = if arg.mutable && !foreign { "&mut " } else { "" }
+			let mut written: String = ""
+			let lent_source = if !arg.mutable && !arg.keep && from_names.contains(emit_text(
+				world,
+				arg.name,
+			)) { emit_item_lent_view(world, arg.ty) } else {
+				null
+			}
+			if lent_source != null {
+				let source = lent_source ?? arg.ty.clone()
+				written = a_list_read_as_a_slice(self.emit_item_ty(
+					world,
+					walk,
+					host,
+					source,
+					EmitLifetimes::Shared,
+				))
+				shares_a_lifetime = true
+			} else if arg.mutable && arg.from_param != null && !foreign {
+				// The views it receives live as long as their source (D32).
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Shared)
+				shares_a_lifetime = shares_a_lifetime || written.contains("'r")
+			} else if foreign {
+				written = self.emit_foreign_ty(world, walk, host, arg.ty)
+			} else if arg.ty.code != null && !arg.mutable && !arg.ty.is_view {
+				// **Run is the absence of `keeps`** (ADR-277 D11, D17), read
+				// from the trait method's own column as the impl reads its
+				// own; an absent entry keeps (fail closed).
+				let held = walk.code_parameter_runs
+				let inside = walk.in_parameter
+				let walk_runs = self.own_contracts.functions.contains_key(key)
+					&& !self.emit_fn_keeps(key, emit_text(world, arg.name))
+				walk.code_parameter_runs = walk_runs
+				walk.in_parameter = true
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
+				walk.in_parameter = inside
+				walk.code_parameter_runs = held
+				// **A run callback is lent, as the impl's is** (`lends_in_own`).
+				if self.emit_fn_lends(world, key, at) {
+					reference = "&"
+				}
+				// **And lent to change what it captures, as the impls'
+				// is, unless run at once** (ADR-views-v5 D17): `&mut impl
+				// FnMut`.
+				if walk_runs
+					&& reference == "&"
+					&& !arg.ty.is_nullable
+					&& !self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
+					written = emit_fn_code_that_changes(written)
+					reference = "&mut "
+				}
+				// **Run from tasks at once, it is shared between threads**
+				// where user code overlaps, as the impls' is (ADR-292 D6).
+				if walk_runs
+					&& !arg.ty.is_nullable
+					&& host.overlaps_user_code()
+					&& self.emit_fn_code_at_once(key, emit_text(world, arg.name)) {
+					written = emit_fn_code_that_crosses(written)
+				}
+			} else if !arg.mutable && !arg.keep && !arg.ty.is_view && self.emit_fn_lends(world,
+				key,
+				at) {
+					// **A by-value data parameter the column runs is lent**
+					// (ADR-277 D17, #1498), as the impl's and the call's are:
+					// `text: String` is `&str`, `x: T?` the option of a view.
+					let mut viewed = arg.ty.clone()
+					viewed.is_view = true
+					viewed.either = false
+					written = a_list_read_as_a_slice(self.emit_item_ty(
+						world,
+						walk,
+						host,
+						viewed,
+						EmitLifetimes::Elided,
+					))
+				} else {
+					written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Elided)
+				}
+			// **A list the method only reads is a slice**, as it is in the impl.
+			let plain_list = !foreign
+				&& emit_text(world, arg.ty.name) == "Vec"
+				&& arg.ty.generics.len() == 1
+				&& !arg.ty.is_nullable
+				&& !arg.ty.is_slice
+			if plain_list && written.starts_with("&Vec<") && written.ends_with(">") {
+				let element = (written.strip_prefix("&Vec<") ?? "").strip_suffix(">") ?? ""
+				written = f"&[{element}]"
+			}
+			params.push(f"{escaped_name(emit_text(world, arg.name))}: {reference}{written}")
+			at += 1
+		}
+		// Kap 5.1: an option is an ordinary parameter here too.
+		for option in method.config {
+			params.push(f"{escaped_name(emit_text(world, option.name))}: {self.emit_item_ty(world, walk, host, option.ty, EmitLifetimes::Elided)}")
+		}
+		let mut returned = self.emit_trait_returned(world, walk, host, method.ret_type, foreign)
+		// **Memory the caller owns comes back as C's address** (D16): the
+		// list is made of it in `emit_item_extern_owned`.
+		if foreign && method.ret_released != null {
+			let mut element: String = "u8"
+			let given = method.ret_type?.clone() ?? return
+			if given.generics.len() > 0 {
+				element = self.emit_foreign_ty(world, walk, host, given.generics[0])
+			}
+			returned = f"*mut {element}"
+		}
+		if !from_names.is_empty() {
+			match method.ret_type {
+				ty => {
+					let viewed = emit_item_lent_view(world, ty) ?? ty.clone()
+					returned = a_list_read_as_a_slice(self.emit_item_ty(
+						world,
+						walk,
+						host,
+						viewed,
+						EmitLifetimes::Shared,
+					))
+					shares_a_lifetime = shares_a_lifetime || returned.contains("'r")
+				},
+				null => {},
+			}
+		}
+		let mut outcome = returned.clone()
+		if method.can_throw {
+			outcome = f"{self.rust_result()}<{returned}, std::boxed::Box<dyn std::error::Error>>"
+		}
+		// **A method that may pause is declared in the return-position form**
+		// (ADR-288 D26), with no `+ Send` at either setting: a task at `yes`
+		// runs on one worker to its end and asks no `Send` of its body
+		// (#2830), and a method whose body holds a group could not keep the
+		// promise (ADR-async-v7 D20), as one that awaits code it is handed
+		// could not (#2054). A call on a known type still leaks the impl's
+		// own `Send`.
+		let mut ret: String = ""
+		if !is_sync {
+			ret = f" -> impl std::future::Future<Output = {outcome}>"
+		} else if method.ret_type != null || method.can_throw {
+			ret = f" -> {outcome}"
+		}
+		let mut generics: Vec[String] = []
+		if shares_a_lifetime {
+			generics.push("'r")
+		}
+		for g in method.generics {
+			generics.push(self.emit_item_bounded(world, walk, host, g))
+		}
+		// **A declaration whose memory comes back with its length is called
+		// through its run** (ADR-c-boundary-v2 D15): the C symbol keeps its
+		// name, and the function of that name is `emit_item_extern_run`'s.
+		let mut named = escaped_name(emit_text(world, method.name))
+		if foreign && method.ret_len != null {
+			out.push(f"#[link_name = \"{emit_text(world, method.name)}\"] ")
+			named = f"__c_{emit_text(world, method.name)}"
+		}
+		out.push(f"fn {named}{emit_angled(generics)}({params.join(", ")}){ret};\n")
+		walk.floor = false
+	}
+
+	/// **The run of memory a C function hands back with its length**
+	/// (ADR-c-boundary-v2 D15, D19): a function of the declaration's name
+	/// that calls it, then reads or calls for the length, in that order, and
+	/// makes the run of that many elements. A null address is `None` where
+	/// the result says `?`, else D12's abort; a length below 0 ends the
+	/// program with a message naming the declaration. A handle it is handed
+	/// is the caller's lent one, so it is never released here.
+	///
+	/// The run's lifetime is the caller's to pick: it is a view of the handle
+	/// `of` names, which the views analysis ends at the handle's next change
+	/// (`NK2305`), where the language below cannot see it.
+	fn emit_item_extern_run[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		method: ref TraitMethod,
+	) sync {
+		let name = emit_text(world, method.name).clone()
+		let result = method.ret_type?.clone() ?? return
+		let mut element: String = "u8"
+		if result.generics.len() > 0 {
+			element = self.emit_foreign_ty(world, walk, host, result.generics[0])
+		}
+		let option = self.rust_option()
+		let mut params: Vec[String] = []
+		let mut handles: Vec[String] = []
+		for arg in method.args {
+			let parameter = escaped_name(emit_text(world, arg.name))
+			params.push(f"{parameter}: {self.emit_foreign_ty(world, walk, host, arg.ty)}")
+			if !arg.ty.is_view
+				&& self.opaque_handles.contains_key(emit_text(world, arg.ty.name)) {
+				handles.push(parameter)
+			}
+		}
+		let mut call_args: Vec[String] = []
+		for arg in method.args {
+			call_args.push(emit_item_handed(handles, escaped_name(emit_text(world, arg.name))))
+		}
+		let length = self.emit_item_extern_length(world, method, handles)
+		let empty = if result.is_nullable {
+			f"return {option}::None"
+		} else {
+			f"nikaia_std::foreign::nothing_came_back(\"{name}\")"
+		}
+		let returned = if result.is_nullable { f"{option}<&'v [{element}]>" } else {
+			f"&'v [{element}]"
+		}
+		let made = if result.is_nullable { f"{option}::Some(run)" } else { "run" }
+		out.push("#[allow(dead_code)]\n#[track_caller]\n")
+		out.push(f"unsafe fn {escaped_name(name)}<'v>({params.join(", ")}) -> {returned} {{\n")
+		for handle in handles {
+			out.push(f"    let {handle} = core::mem::ManuallyDrop::new({handle});\n")
+		}
+		out.push(f"    let address = unsafe {{ __c_{name}({call_args.join(", ")}) }};\n")
+		out.push(f"    let length = {length} as i64;\n")
+		out.push(f"    if address.is_null() {{\n        {empty};\n    }}\n")
+		out.push(f"    if length < 0 {{\n        panic!(\"`{name}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n")
+		out.push(f"    let run = unsafe {{ core::slice::from_raw_parts(address, length as usize) }};\n")
+		out.push(f"    {made}\n}}\n")
+	}
+
+	/// **Where a result's length is read** (ADR-c-boundary-v2 D15): a
+	/// literal, a number parameter or a constant is read as it is; a call or
+	/// an out-parameter's read is C's, inside `unsafe`.
+	fn emit_item_extern_length(
+		ref self,
+		world: ref EmitWorld,
+		method: ref TraitMethod,
+		handles: ref Vec[String],
+	) -> String sync {
+		let mut length: String = "0"
+		let mut read_by_c = false
+		let source = method.ret_len ?? return "0"
+		match source {
+			Expr::LitInt { value, negative, .. } => {
+				length = if negative { f"(-{value})" } else { f"{value}" }
+			},
+			Expr::Variable(named, _) => {
+				let written = emit_text(world, named)
+				length = escaped_name(written)
+				for arg in method.args {
+					if emit_text(world, arg.name) == written && arg.ty.is_view {
+						length = f"*{escaped_name(written)}"
+						read_by_c = true
+					}
+				}
+			},
+			Expr::Call { func, args, .. } => {
+				let callee = match func {
+					Expr::Variable(called, _) => escaped_name(emit_text(world, called)),
+					else => "",
+				}
+				let mut given_args: Vec[String] = []
+				for one in args {
+					match one {
+						Expr::Variable(passed, _) => given_args.push(emit_item_handed(
+							handles,
+							escaped_name(emit_text(world, passed)),
+						)),
+						else => {},
+					}
+				}
+				length = f"{callee}({given_args.join(", ")})"
+				read_by_c = true
+			},
+			else => {},
+		}
+		if read_by_c {
+			length = f"unsafe {{ {length} }}"
+		}
+		return length
+	}
+
+	/// **Memory the caller owns from the call on, a list in a place of the
+	/// declaration's own** (ADR-c-boundary-v2 D16, D18): beside the
+	/// declaration, the place, a type of no size whose release is the
+	/// `released by` declaration's and whose growth is the `grown by` one's
+	/// (none without it: a growth is a full block, which `NK2510` refuses
+	/// while building); the list's owner, which grows it there and gives it
+	/// back with that release where it ends; and a function of the
+	/// declaration's name that calls it, reads the length after it, and makes
+	/// the list of that many elements, its capacity its length. A null
+	/// address is `None` where the result says `?`, else D12's abort; a length
+	/// below 0 gives the memory back and ends the program naming the
+	/// declaration, and a length of 0 gives it back at once, the list empty.
+	fn emit_item_extern_owned[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		declarations: ref Vec[Spanned[TraitMethod]],
+		method: ref TraitMethod,
+	) sync {
+		let name = emit_text(world, method.name).clone()
+		let result = method.ret_type?.clone() ?? return
+		let mut element: String = "u8"
+		if result.generics.len() > 0 {
+			element = self.emit_foreign_ty(world, walk, host, result.generics[0])
+		}
+		let option = self.rust_option()
+		let mut params: Vec[String] = []
+		let mut handles: Vec[String] = []
+		for arg in method.args {
+			let parameter = escaped_name(emit_text(world, arg.name))
+			params.push(f"{parameter}: {self.emit_foreign_ty(world, walk, host, arg.ty)}")
+			if !arg.ty.is_view
+				&& self.opaque_handles.contains_key(emit_text(world, arg.ty.name)) {
+				handles.push(parameter)
+			}
+		}
+		let mut call_args: Vec[String] = []
+		for arg in method.args {
+			call_args.push(emit_item_handed(handles, escaped_name(emit_text(world, arg.name))))
+		}
+		let length = self.emit_item_extern_length(world, method, handles)
+		// The release's address is `?` where it takes a null too.
+		let release_name = emit_text(world, method.ret_released ?? return)
+		let mut freed = "ptr.cast()"
+		for other in declarations {
+			if emit_text(world, other.node.name) == release_name
+				&& other.node.args.len() == 1
+				&& other.node.args[0].ty.is_nullable {
+				freed = f"{option}::Some(ptr.cast())"
+			}
+		}
+		let release = escaped_name(emit_text(world, method.ret_released ?? return))
+		let place = f"__NikaiaPlace_{name}"
+		let owner = f"__NikaiaOwned_{name}"
+		let list = f"nikaia_std::block::List<{element}>"
+		let layout = "core::alloc::Layout"
+		let refused = "nikaia_std::block::AllocError"
+		let made = f"Result<core::ptr::NonNull<[u8]>, {refused}>"
+		// The growth: `g(address, size)`, its address `?` where it takes
+		// none for a list with no memory yet, its answer `?` where null is
+		// a refusal.
+		let mut from_nothing = f"let _ = layout;\n        Err({refused})"
+		let mut grows = f"Err({refused})"
+		match method.ret_grown {
+			null => {},
+			given => {
+				let growth_name = emit_text(world, given)
+				let mut address_nullable = false
+				let mut answer_nullable = false
+				for other in declarations {
+					if emit_text(world, other.node.name) != growth_name {
+						continue
+					}
+					if other.node.args.len() > 0 {
+						address_nullable = other.node.args[0].ty.is_nullable
+					}
+					match other.node.ret_type {
+						null => {},
+						given => {
+							answer_nullable = given.is_nullable
+						},
+					}
+				}
+				let growth = escaped_name(growth_name)
+				let answered = if answer_nullable {
+					f"match at {{ {option}::Some(at) => Ok(core::ptr::NonNull::slice_from_raw_parts(at.cast(), new.size())), {option}::None => Err({refused}) }}"
+				} else {
+					"Ok(core::ptr::NonNull::slice_from_raw_parts(at.cast(), new.size()))"
+				}
+				let handed = if address_nullable { f"{option}::Some(ptr.cast())" } else {
+					"ptr.cast()"
+				}
+				grows = f"let at = unsafe {{ {growth}({handed}, new.size() as _) }};\n        {answered}"
+				if address_nullable {
+					from_nothing = f"let new = layout;\n        let at = unsafe {{ {growth}({option}::None, new.size() as _) }};\n        {answered}"
+				}
+			},
+		}
+		out.push("#[allow(non_camel_case_types, dead_code)]\n#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]\n")
+		out.push(f"struct {place};\n")
+		out.push(f"// SAFETY: the declaration's claim (ADR-c-boundary-v2 D16, D18): `{release}` gives back what `{name}` and its growth hand back.\n")
+		out.push(f"unsafe impl nikaia_std::block::Allocator for {place} {{\n")
+		out.push(f"    fn allocate(&self, layout: {layout}) -> {made} {{\n        {from_nothing}\n    }}\n")
+		out.push(f"    unsafe fn deallocate(&self, ptr: core::ptr::NonNull<u8>, _: {layout}) {{\n        let _ = unsafe {{ {release}({freed}) }};\n    }}\n")
+		out.push(f"    unsafe fn grow(&self, ptr: core::ptr::NonNull<u8>, _: {layout}, new: {layout}) -> {made} {{\n        {grows}\n    }}\n}}\n")
+		out.push(f"impl nikaia_std::block::Place for {place} {{\n    fn at(self) -> nikaia_std::block::Where {{\n        nikaia_std::block::Where::Outside\n    }}\n}}\n")
+		// The list's owner: read and changed as a list, grown in the place,
+		// given back where it ends.
+		out.push(f"#[allow(non_camel_case_types, dead_code)]\nstruct {owner}(core::mem::ManuallyDrop<{list}>);\n")
+		out.push(f"impl core::ops::Deref for {owner} {{\n    type Target = {list};\n    fn deref(&self) -> &{list} {{\n        &self.0\n    }}\n}}\n")
+		out.push(f"impl core::ops::DerefMut for {owner} {{\n    fn deref_mut(&mut self) -> &mut {list} {{\n        &mut self.0\n    }}\n}}\n")
+		out.push(f"impl ::core::ops::Drop for {owner} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {release}({freed}) }};\n        }}\n    }}\n}}\n")
+		out.push(f"impl Default for {owner} {{\n    fn default() -> {owner} {{\n        {owner}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n")
+		out.push(f"impl core::fmt::Debug for {owner} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n")
+		out.push(f"impl ::core::convert::From<Vec<{element}>> for {owner} {{\n    #[track_caller]\n    fn from(items: Vec<{element}>) -> {owner} {{\n        let mut list = {owner}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n")
+		out.push(f"#[allow(dead_code)]\nimpl {owner} {{\n")
+		out.push(f"    #[track_caller]\n    fn push(&mut self, item: {element}) {{\n        self.0.push_in(item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn insert(&mut self, at: usize, item: {element}) {{\n        self.0.insert_in(at, item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn reserve(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn reserve_exact(&mut self, more: usize) {{\n        self.0.reserve_in(more, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn extend<I: IntoIterator<Item = {element}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn extend_from_slice(&mut self, run: &[{element}]) {{\n        self.0.extend_from_slice_in(run, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn resize(&mut self, len: usize, item: {element}) {{\n        self.0.resize_in(len, item, {place})\n    }}\n")
+		out.push(f"    #[track_caller]\n    fn append(&mut self, other: &mut {list}) {{\n        self.extend_from_slice(other);\n        other.clear()\n    }}\n")
+		out.push("    fn shrink_to_fit(&mut self) {}\n")
+		out.push(f"    fn clone(&self) -> {list} {{\n        (*self.0).clone()\n    }}\n}}\n")
+		let empty = if result.is_nullable {
+			f"return {option}::None"
+		} else {
+			f"nikaia_std::foreign::nothing_came_back(\"{name}\")"
+		}
+		let returned = if result.is_nullable { f"{option}<{owner}>" } else { owner }
+		let handed_back = if result.is_nullable { f"{option}::Some(owned)" } else { "owned" }
+		out.push("#[allow(dead_code)]\n#[track_caller]\n")
+		out.push(f"unsafe fn {escaped_name(name)}({params.join(", ")}) -> {returned} {{\n")
+		for handle in handles {
+			out.push(f"    let {handle} = core::mem::ManuallyDrop::new({handle});\n")
+		}
+		out.push(f"    let address = unsafe {{ __c_{name}({call_args.join(", ")}) }};\n")
+		out.push(f"    let length = {length} as i64;\n")
+		out.push(f"    if address.is_null() {{\n        {empty};\n    }}\n")
+		out.push(f"    if length <= 0 {{\n        // SAFETY: memory `{name}` handed back, given back once.\n        let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(address) }};\n        let _ = unsafe {{ {release}({freed}) }};\n    }}\n")
+		out.push(f"    if length < 0 {{\n        panic!(\"`{name}` handed back a length below 0 ({{length}}), and its declaration says `len` is how many elements it holds\");\n    }}\n")
+		out.push(f"    let owned = if length == 0 {{\n        {owner}::default()\n    }} else {{\n        // SAFETY: the declaration's claim: `length` elements at `address`, given back by `{release}`.\n        {owner}(core::mem::ManuallyDrop::new(unsafe {{ nikaia_std::block::List::from_raw_parts(address, length as usize, length as usize) }}))\n    }};\n")
+		out.push(f"    {handed_back}\n}}\n")
+	}
+
+	/// **A type in an `extern "C"` declaration, as the pointer C wants**
+	/// (ADR-c-boundary-v2 D5): a view or a run (ADR-184 D3, D4) is `*const T` or
+	/// `*mut T`, anything else the ordinary lowering.
+	fn emit_foreign_ty[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		ty: ref Type,
+	) -> String sync {
+		if self.writes_a_run(world, ty) {
+			let mut element: String = "u8"
+			if ty.generics.len() > 0 {
+				element = self.emit_foreign_ty(world, walk, host, ty.generics[0])
+			}
+			return f"*{pointing(ty.is_mut)} {element}"
+		}
+		if ty.is_view {
+			let mut pointed = ty.clone()
+			pointed.is_view = false
+			pointed.is_mut = false
+			return f"*{pointing(ty.is_mut)} {self.emit_foreign_ty(world, walk, host, pointed)}"
+		}
+		return self.emit_item_ty(world, walk, host, ty, EmitLifetimes::Elided)
+	}
+
+	/// The trait's declaration of `method`, where it is wider than the method
+	/// itself (ADR-288 D2, D25): it may pause and the method's own body does
+	/// not, or it may fail and the method does not.
+	fn emit_declared_wider(
+		ref self,
+		world: ref EmitWorld,
+		has_trait: bool,
+		trait_name: String,
+		target: String,
+		method: ref Item,
+	) -> TraitMethod? {
+		if !has_trait {
+			return null
+		}
+		match method {
+			Item::Fn { name, can_throw, .. } => {
+				let symbol = name ?? return null
+				let text = emit_text(world, symbol)
+				let declared = emit_item_trait_method(world, trait_name, text) ?? return null
+				let pauses_less = !declared.is_sync
+					&& !call_pauses(self.own_contracts, f"{target}::{text}")
+				let fails_less = declared.can_throw && !can_throw
+				if pauses_less || fails_less {
+					return declared
+				}
+				return null
+			},
+			else => { return null },
+		}
+	}
+
+	/// The trait's half of a bridged method: the declaration's signature and
+	/// a body that calls the type's own method, awaited where that one pauses
+	/// and wrapped in `Ok` where only the declaration fails.
+	fn emit_bridge[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		trait_name: String,
+		declared: ref TraitMethod,
+		target: String,
+		method: ref Item,
+	) sync throws {
+		let mut own_throws = false
+		match method {
+			Item::Fn { can_throw, .. } => { own_throws = can_throw },
+			else => {},
+		}
+		let name = emit_text(world, declared.name)
+		let mut written = EmitOut::empty()
+		self.emit_trait_method(
+			world,
+			walk,
+			written,
+			host,
+			trait_name,
+			declared,
+			declared.is_sync,
+			false,
+		)
+		let trimmed = written.buf.trim_end()
+		let signature = (trimmed.strip_suffix(";") ?? trimmed).clone()
+		let mut passed: Vec[String] = []
+		if declared.receiver != null {
+			passed.push("self")
+		}
+		for a in declared.args {
+			passed.push(escaped_name(emit_text(world, a.name)))
+		}
+		for o in declared.config {
+			passed.push(escaped_name(emit_text(world, o.name)))
+		}
+		let awaited = if call_pauses(self.own_contracts, f"{target}::{name}") { ".await" } else {
+			""
+		}
+		let called = f"Self::{escaped_name(name)}({passed.join(", ")}){awaited}"
+		let mut body = called.clone()
+		if declared.can_throw && !own_throws {
+			body = f"Ok({called})"
+		}
+		if !declared.is_sync {
+			body = f"async move {{ {body} }}"
+		}
+		out.push(f"{signature} {{ {body} }}\n")
+	}
+}
+
+/// The traits of the package `package`, each as `Name as _`: what brings
+/// their methods into Rust's scope. A dependency's ledger is absorbed under
+/// its name into the unit's own contracts `own` (`modules::absorb_into`);
+/// the library ledger is read too, for what `std` ships beside it. A trait
+/// the package keeps to itself is left out: Rust refuses to import it into
+/// another crate (`trait SvDist is private`, #2020), and its methods are
+/// the package's own to call (Part I 4.7); a trait is public when its
+/// methods are (`ledger_items`, `declared_trait_method`). Those it keeps to
+/// itself are the answer where `offered` is false (`emit_program_private_traits`).
+fn emit_item_package_traits(
+	world: ref EmitWorld,
+	own: ref Ledger,
+	package: String,
+	offered: bool,
+) -> Vec[String] {
+	let prefix = f"{package}::"
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for ledger in [own, world.library] {
+		for (key, methods) in ledger.traits {
+			let name = key.strip_prefix(prefix) ?? ""
+			let public = methods.iter().any(fn(m) {
+				ledger.functions.get(f"{key}::{m}")?.public ?? false
+			})
+			if !name.contains("::") && !name.is_empty() && public == offered {
+				names.insert(f"{name} as _")
+			}
+		}
+	}
+	return names.iter().cloned().collect()
+}
+
+/// **`__copied`, a copy of a struct of text views into a keep** (owner,
+/// 2026-12-02, ADR-grammar-typed-read-v2 D7, ADR-tether-v1 D9-D11, D24): each
+/// view field's text copied once with `Keep::copied`, a struct of views
+/// copied by its own `__copied`, every other field cloned. Nothing where a
+/// field holds a view of something that is not text, which has no copy into
+/// a keep.
+fn emit_item_copied(
+	name: String,
+	lifetimes: i64,
+	fields: ref Vec[(String, String)],
+	vis: String,
+	borrowing: ref collections::BTreeSet[String],
+) -> String {
+	let count = if lifetimes > 0 { lifetimes } else { 1 }
+	let mut own: Vec[String] = []
+	let mut kept: Vec[String] = []
+	let mut k = 0
+	while k < count {
+		own.push(if k == 0 { "'a" } else { f"'a{k}" })
+		kept.push("'k")
+		k += 1
+	}
+	let mut parts: Vec[String] = []
+	for (field, ty) in fields {
+		let mut plain = ty.clone()
+		let mut n = 1
+		while n < count {
+			plain = emit_renamed_lifetime(plain, f"'a{n}", "'a")
+			n += 1
+		}
+		let copied = emit_item_copied_field(f"self.{field}", plain, borrowing) ?? return ""
+		parts.push(f"{field}: {copied}")
+	}
+	let a = own.join(", ")
+	let target = kept.join(", ")
+	return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    {vis}fn __copied<'k>(&self, keep: &'k nikaia_std::tether::Keep) -> {name}<{target}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
+}
+
+/// **`__owned`, a struct of views made to own its text** (#3731, supervisor
+/// decision): a value thrown into `Box<dyn Error>` outlives every frame, so
+/// each `EitherText` field becomes text of its own and the struct is
+/// `'static`. Where a field is a view of something else, which has no such
+/// form, the value is handed on as it is.
+fn emit_item_owned(name: String, lifetimes: i64, fields: ref Vec[(String, String)]) -> String {
+	let count = if lifetimes > 0 { lifetimes } else { 1 }
+	let mut own: Vec[String] = []
+	let mut lasting: Vec[String] = []
+	let mut k = 0
+	while k < count {
+		own.push(if k == 0 { "'a" } else { f"'a{k}" })
+		lasting.push("'static")
+		k += 1
+	}
+	let a = own.join(", ")
+	let mut parts: Vec[String] = []
+	let mut owns = true
+	for (field, ty) in fields {
+		if !ty.contains("'a") {
+			parts.push(f"{field}: self.{field}")
+		} else if ty.starts_with("nikaia_std::either_text::EitherText<'a") && ty.ends_with(">") {
+			parts.push(f"{field}: nikaia_std::either_text::EitherText::from(std::string::String::from(self.{field}.as_str()))")
+		} else {
+			owns = false
+		}
+	}
+	if !owns {
+		return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> Self {{ self }}\n}}\n"
+	}
+	return f"impl<{a}> {name}<{a}> {{\n    #[allow(dead_code)]\n    fn __owned(self) -> {name}<{lasting.join(", ")}> {{\n        {name} {{ {parts.join(", ")} }}\n    }}\n}}\n"
+}
+
+/// One field's copy for `__copied`, or nothing where it has none.
+fn emit_item_copied_field(
+	at: String,
+	ty: String,
+	borrowing: ref collections::BTreeSet[String],
+) -> String? {
+	if !ty.contains("'a") {
+		// A scalar copies by itself; `.clone()` on it is the lint
+		// `clone_on_copy` in the Rust the unit becomes.
+		let scalars = [
+			"i8",
+			"i16",
+			"i32",
+			"i64",
+			"i128",
+			"isize",
+			"u8",
+			"u16",
+			"u32",
+			"u64",
+			"u128",
+			"usize",
+			"f32",
+			"f64",
+			"bool",
+			"char",
+		]
+		if scalars.contains(ty) {
+			return at
+		}
+		return f"{at}.clone()"
+	}
+	if ty == "&'a str" {
+		// An element of a list of views is a `&&str`, which `copied`
+		// takes as it is: `(*x)` there is the lint `explicit_auto_deref`.
+		if at == "(*__nikaia_one)" {
+			return "keep.copied(__nikaia_one)"
+		}
+		return f"keep.copied({at})"
+	}
+	let either = "nikaia_std::either_text::EitherText<'a>"
+	if ty == either {
+		return f"nikaia_std::either_text::EitherText::from(keep.copied(&{at}))"
+	}
+	// `rust_option` writes the path where the program has an `Option` of its own.
+	let inner = emit_item_copied_inner(ty, "Option<")
+		?? emit_item_copied_inner(ty, "::core::option::Option<")
+		?? emit_item_copied_inner(ty, "Vec<")
+		?? ""
+	if !inner.is_empty() {
+		let element = emit_item_copied_field("(*__nikaia_one)", inner, borrowing) ?? return null
+		let collected = if ty.starts_with("Vec<") { ".collect()" } else { "" }
+		let walked = if ty.starts_with("Vec<") { "iter" } else { "as_ref" }
+		return f"{at}.{walked}().map(|__nikaia_one| {element}){collected}"
+	}
+	// A struct of views with one lifetime or several, each renamed to `'a`
+	// above (`N<'a>`, `N<'a, 'a>`): its own `__copied` gives it with `'k`.
+	let open = ty.find("<") ?? return null
+	let named = ty.before(open.start).clone()
+	let lifetimes = (ty.after(open.end).strip_suffix(">") ?? return null).clone()
+	for one in lifetimes.split(",") {
+		if one.trim() != "'a" {
+			return null
+		}
+	}
+	if borrowing.contains(named) {
+		return f"{at}.__copied(keep)"
+	}
+	return null
+}
+
+fn emit_item_copied_inner(ty: String, open: String) -> String? {
+	let rest = ty.strip_prefix(open) ?? return null
+	return (rest.strip_suffix(">") ?? return null).clone()
+}
+
+/// Whether the unit publishes a struct of views: `__copied` is then written
+/// for each of its structs of views, so a published one's reaches its fields'.
+fn emit_item_publishes_views(
+	world: ref EmitWorld,
+	borrowing: ref collections::BTreeSet[String],
+) -> bool {
+	for item in world.items {
+		match item.node {
+			Item::Struct { name, is_public, .. } => {
+				if is_public && borrowing.contains(emit_text(world, name)) {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The `__copied` of each gathered struct whose every field has a copy**:
+/// a fixpoint, as a struct's copy calls the copy of each struct it holds,
+/// so a struct holding one with no copy (an enum of views, a view of a
+/// list) has none either, and nothing calls a copy that is not written.
+fn emit_item_copied_all(gathered: ref Vec[EmitCopied]) -> String {
+	let mut copyable: collections::BTreeSet[String] = collections::BTreeSet()
+	for one in gathered {
+		copyable.insert(one.name.clone())
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for one in gathered {
+			if copyable.contains(one.name)
+				&& emit_item_copied(
+					one.name.clone(),
+					one.lifetimes,
+					one.fields,
+					if one.public { "pub " } else { "" },
+					copyable,
+				)
+				== "" {
+					copyable.remove(one.name)
+					changed = true
+				}
+		}
+	}
+	let mut out: Vec[String] = []
+	for one in gathered {
+		if copyable.contains(one.name) {
+			out.push(emit_item_copied(
+				one.name.clone(),
+				one.lifetimes,
+				one.fields,
+				if one.public { "pub " } else { "" },
+				copyable,
+			))
+		}
+	}
+	return out.join("\n")
+}
+
+/// The associated types a trait this file declares names
+/// (ADR-associated-types-v1 D1), or null for a trait it does not declare.
+fn emit_item_trait_types(world: ref EmitWorld, trait_text: String) -> Vec[String]? {
+	for item in world.items {
+		match item.node {
+			Item::Trait { name, types, .. } => {
+				if world.words.resolve(name) == trait_text {
+					return types.iter().map(fn(t) { world.words.resolve(t.name).clone() }).collect()
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// A parameter of a declaration whose memory comes back with its length, as
+/// the run hands it on to a C call (ADR-c-boundary-v2 D15): a handle is the
+/// caller's lent one, copied as the address it is and never released here.
+fn emit_item_handed(handles: ref Vec[String], given: String) -> String {
+	if handles.contains(given) {
+		return f"core::ptr::read(&*{given})"
+	}
+	return given
+}

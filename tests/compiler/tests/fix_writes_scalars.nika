@@ -1,0 +1,35 @@
+// #1974: `nikaia fix` writes `.scalars` for each `.chars()` on text of
+// `fix_chars_to_scalars.nika` (`NK1353`) and leaves a type's own `chars`.
+// `NK1353` is an error, so the file does not check; `--dry-run` names each
+// edit and prints the diff, writing nothing; `fix` makes them although the
+// finding is an error, and the file then checks and runs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let file = f"{tmp.path().to_text()}/main.nika"
+    let source = "struct W { n: i64 }\n\nimpl W {\n    fn chars(ref self) -> i64 {\n        return self.n\n    }\n}\n\nfn vowels(s: ref str) -> i64 {\n    let mut n = 0\n    for c in s.chars() {\n        if c == 'a' || c == 'e' {\n            n += 1\n        }\n    }\n    return n\n}\n\nfn main() throws {\n    let s = \"tea\"\n    println(vowels(s))\n    println(s.chars().count())\n    let v: Vec[scalar] = \"abc\".chars().collect()\n    println(v.len())\n    println(\"  hi \".trim().chars().all(fn(c) { c.is_alphabetic() }))\n    let w = W { n: 7 }\n    println(w.chars())\n}\n"
+    fs::write("main.nika", tmp, source)
+    let before = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
+    let refusals = before.stderr.split("error[NK1353]").count() - 1
+    println(f"refused before: {!before.ok}, NK1353 {refusals} times")
+    let dry = process::command(nikaia, ["fix", "--dry-run", f"{tmp.path().to_text()}/main.nika"]).run()
+    print(f"dry run: {dry.stdout}{dry.stderr}".replace(tmp.path().to_text(), "TMP"))
+    println(f"unchanged after the dry run: {fs::read_to_string("main.nika", tmp) == source}")
+    let fixed = process::command(nikaia, ["fix", f"{tmp.path().to_text()}/main.nika"]).run()
+    print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+    print(fs::read_to_string("main.nika", tmp))
+    let checked = process::command(nikaia, ["check", f"{tmp.path().to_text()}/main.nika"]).run()
+    print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
+    let after = process::command(nikaia, ["run", f"{tmp.path().to_text()}/main.nika"]).run()
+    print(after.stdout)
+}

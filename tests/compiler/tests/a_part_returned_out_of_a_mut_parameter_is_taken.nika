@@ -1,0 +1,17 @@
+// Known defect: an arm that returns the part it took out of a `mut` parameter is NK1343 (#4969)
+enum Kind { Text(Vec[i64]), None }
+
+fn f(mut kind: Kind) -> Vec[i64] {
+	match kind {
+		Kind::Text(list) => {
+			kind = Kind::None
+			return list
+		},
+		Kind::None => return [],
+	}
+}
+
+fn main() throws {
+	let mut k = Kind::Text([7, 8])
+	println(f"{f(k).len()}")
+}

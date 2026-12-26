@@ -1,0 +1,9 @@
+error[NK2302]: The lambda keeps `run`, but its type does not mark `run` `keep`.
+   --> tests/a_lambda_that_keeps_a_lent_code_parameter_is_refused.nika:16:37
+    |
+ 16 |     println(f"{twice(fn(_at, run) { return Box { f: run } })}")
+    |                                     ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so; a function type's parameter says it as a signature's does, and a plain one is lent (ADR-views-v5 D2).
+    = help: Write `keep` before that parameter in the type: `fn(i64, keep fn() -> i64 sync) -> Box sync`.
+1 view kept past the call that was given it

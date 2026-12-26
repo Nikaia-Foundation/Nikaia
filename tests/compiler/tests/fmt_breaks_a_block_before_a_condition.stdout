@@ -1,0 +1,15 @@
+fn order_of(order: i64) -> Ordering sync {
+	return if order < 0 { Ordering::Less } else if order > 0 { Ordering::Greater } else {
+		Ordering::Equal
+	}
+}
+
+fn main() throws {
+	let mut remaining_count_of_steps = 2
+	while remaining_count_of_steps > 0 && remaining_count_of_steps < 10 {
+		remaining_count_of_steps = remaining_count_of_steps - 1
+	}
+	println(f"{order_of(3) == Ordering::Greater} {remaining_count_of_steps}")
+}
+idempotent: true
+true 0

@@ -1,0 +1,23 @@
+// A lane operator takes a vector a `for` binds over a list of vectors: a view
+// of a vector is the vector, which copies as a number does (ADR-279 D8,
+// ADR-377, #3084).
+use std::simd
+
+fn main() throws {
+    let v: simd::Fixed[u8, 4] = simd::Fixed::from([1, 2, 3, 4])
+    let mut held: Vec[simd::Fixed[u8, 4]] = []
+    held.push(simd::splat(2))
+    held.push(simd::splat(4))
+    let mut least: simd::Fixed[u8, 4] = simd::splat(255)
+    let mut both: simd::Fixed[u8, 4] = simd::splat(255)
+    let mut any: simd::Fixed[u8, 4] = simd::splat(0)
+    let mut equal = 0
+    for r in held {
+        least = least.min(v ^ r)
+        both = both & r
+        any = any | r
+        equal += v.eq(r).count()
+    }
+    println(f"{least.lane(0)} {least.lane(1)} {least.lane(3)}")
+    println(f"{both.lane(0)} {any.lane(0)} {equal}")
+}

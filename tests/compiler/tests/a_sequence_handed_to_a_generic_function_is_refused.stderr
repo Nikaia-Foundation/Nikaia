@@ -1,0 +1,37 @@
+error[NK1102]: `hand` expects `x` to be `$T`, but you're passing `Seq[i64] ends sized`, which is or holds a sequence.
+   --> tests/a_sequence_handed_to_a_generic_function_is_refused.nika:22:15
+    |
+ 22 | 	let s = hand(xs.iter().map(fn(x) { x + 1 }))
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.
+    = note: It's declared as `hand(x: $T) -> $T`.
+    = help: Collect the sequence into a list first and pass the list: `.collect()`.
+error[NK1102]: `pass` expects `h` to be `Holder[$T]`, but you're passing `Holder[Seq[i64] ends sized]`, which is or holds a sequence.
+   --> tests/a_sequence_handed_to_a_generic_function_is_refused.nika:24:15
+    |
+ 24 | 	let h = pass(Holder { v: xs.iter().map(fn(x) { x + 1 }) })
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.
+    = note: It's declared as `pass(h: Holder[$T]) -> Holder[$T]`.
+    = help: Collect the sequence into a list first and pass the list: `.collect()`.
+error[NK1102]: `hand` expects `x` to be `$T`, but you're passing `Par[i64] sync ends sized`, which is or holds a sequence.
+   --> tests/a_sequence_handed_to_a_generic_function_is_refused.nika:26:15
+    |
+ 26 | 	let p = hand(xs.par_iter(within: 1.millis()))
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.
+    = note: It's declared as `hand(x: $T) -> $T`.
+    = help: Collect the sequence into a list first and pass the list: `.collect()`.
+error[NK1102]: `hand` expects `x` to be `$T`, but you're passing `Seq[String] pauses throws`, which is or holds a sequence.
+   --> tests/a_sequence_handed_to_a_generic_function_is_refused.nika:28:19
+    |
+ 28 | 	let lines = hand(io::lines().filter(fn(l) { l.bytes.len() > 1 }))
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A program cannot write `Seq[T]` or `Par[T]` (ADR-105 D4), so a function of its own takes no sequence, through a type parameter neither: its elements are made as they're asked for, and the function's signature does not say when that is.
+    = note: It's declared as `hand(x: $T) -> $T`.
+    = help: Collect the sequence into a list first and pass the list: `.collect()`.
+4 type errors

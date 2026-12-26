@@ -1,0 +1,84 @@
+// **A small copy of views takes its read-only `self` by value** (#3939,
+// #3938): a struct whose one part is a `ref Array[T]` is a copy of 16 bytes,
+// a pointer and a length, so its method takes Rust's by-value `self`. A
+// result that is a view, or a copy holding one, could view that `self` and
+// keeps `&self`, as does a struct of two views (32 bytes).
+use std::env
+use std::fs
+use std::process
+
+struct Class {
+	ranges: ref Array[(u8, u8)],
+}
+
+struct Two {
+	a: ref Array[(u8, u8)],
+	b: ref Array[(u8, u8)],
+}
+
+comptime DIGITS: Class = Class { ranges: [(48, 57)] }
+
+impl Class {
+	fn count(self) -> i64 sync {
+		return self.ranges.len()
+	}
+
+	fn first(self) -> ref Array[(u8, u8)] sync {
+		return self.ranges
+	}
+
+	fn again(self) -> Class sync {
+		return self
+	}
+}
+
+impl Two {
+	fn both(self) -> i64 sync {
+		return self.a.len() + self.b.len()
+	}
+}
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// How the lowered text declares `method`'s receiver, up to its `)`.
+fn signature(rust: String, method: String) -> String {
+	for line in rust.lines() {
+		let (_, after) = line.split_once(f"fn {method}(") ?? continue
+		if line.contains("{") {
+			let (params, _) = after.split_once(")") ?? continue
+			return f"fn {method}({params})"
+		}
+	}
+	return f"no {method}"
+}
+
+fn main() throws {
+	let c = DIGITS
+	let t = Two { a: c.ranges, b: c.again().first() }
+	println(f"{c.count()} {c.first().len()} {c.again().count()} {t.both()}")
+
+	let tmp = fs::scratch()
+	fs::write(
+		"p.nika",
+		tmp,
+		"struct Class {\n\tranges: ref Array[(u8, u8)],\n}\n\nstruct Two {\n\ta: ref Array[(u8, u8)],\n\tb: ref Array[(u8, u8)],\n}\n\ncomptime DIGITS: Class = Class { ranges: [(48, 57)] }\n\nimpl Class {\n\tfn count(self) -> i64 sync {\n\t\treturn self.ranges.len()\n\t}\n\n\tfn first(self) -> ref Array[(u8, u8)] sync {\n\t\treturn self.ranges\n\t}\n\n\tfn again(self) -> Class sync {\n\t\treturn self\n\t}\n}\n\nimpl Two {\n\tfn both(self) -> i64 sync {\n\t\treturn self.a.len() + self.b.len()\n\t}\n}\n"
+			+ "fn main() {}\n",
+	)
+	let lowered = process::command(
+		toolchain(),
+		["lower", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
+	if !lowered.stdout.contains("Lowered p.nika") {
+		println(lowered.stderr)
+	}
+	let rust = fs::read_to_string("p.rs", tmp)
+	for method in ["count", "first", "again", "both"] {
+		println(signature(rust, method))
+	}
+}

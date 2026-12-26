@@ -1,0 +1,41 @@
+// **A `sized` iterator's `resumes(…)` is proved by its length** (ADR-iterator-v2
+// D9, #3847): before the resumable throw `next` leaves `len()` one less than
+// it found it, so the loop reads on past the element that failed.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Countdown {
+	left: i64,
+}
+
+impl Iterator for Countdown resumes(Hiccup::Again) sized {
+	fn next(mut self) -> i64? throws {
+		if self.left <= 0 {
+			return null
+		}
+		self.left -= 1
+		if self.left == 1 {
+			throw Hiccup::Again
+		}
+		return self.left
+	}
+	fn len(self) -> i64 {
+		return self.left
+	}
+}
+
+fn main() throws {
+	let c = Countdown { left: 4 }
+	for t in c {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => println("again")
+	}
+}

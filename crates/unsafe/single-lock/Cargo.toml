@@ -1,0 +1,14 @@
+[package]
+name = "single-lock"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "A lock that is never waited on: a value behind an atomic flag, where locking a held lock panics."
+publish = false
+
+[dependencies]
+
+# Its own workspace: its own lock file, its own checks, its own toolchain for
+# them (see README.md). Nikaia's workspace reaches it as a path dependency.
+[workspace]

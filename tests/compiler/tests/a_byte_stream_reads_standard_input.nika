@@ -1,0 +1,37 @@
+// **A byte stream reads standard input a buffer at a time** (#2853,
+// ADR-stream-buffers-v1 D1): `io::Stream::stdin()` reads the input in order,
+// `read` fills a buffer with the next bytes and says how many, `0` at the end.
+// What `io::read_line` read ahead comes first, so a header read with it
+// leaves the rest to the stream. A file is opened as a stream with
+// `io::Stream::file`, which fails where the file cannot be opened.
+use std::fs
+use std::io
+
+fn main() throws {
+	let header = io::read_line() ?? ""
+	println(f"header: {header}")
+	let mut stream = io::Stream::stdin()
+	let mut buf: Vec[u8] = [0; 16]
+	let mut total = 0
+	let mut newlines = 0
+	while true {
+		let n = stream.read(buf)
+		if n == 0 {
+			break
+		}
+		total += n
+		for i in 0..<n {
+			if buf[i] == 10 {
+				newlines += 1
+			}
+		}
+	}
+	println(f"bytes: {total}")
+	println(f"lines: {newlines}")
+	let mut missing = io::Stream::file("no/such/file.txt", fs::Root::Anywhere) catch {
+		println("no such file")
+		return
+	}
+	missing.read(buf)
+	println("opened")
+}

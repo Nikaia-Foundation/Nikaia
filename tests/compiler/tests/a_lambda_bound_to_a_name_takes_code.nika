@@ -1,0 +1,25 @@
+// A lambda bound by `let` whose parameter is code itself is written with that
+// code's type (ADR-lambdas-v2 D5, #5119): a plain number, a view, nothing
+// handed back, and code that may fail.
+struct Person { name: String }
+
+fn with_number(f: fn(ref Person, fn(i64) -> i64 sync) -> i64 sync) -> i64 {
+	return f(Person { name: "ann" }, fn(n) { n * 2 })
+}
+
+fn with_view(f: fn(fn(ref Person) -> i64 sync) -> i64 sync) -> i64 {
+	return f(fn(p) { p.name.bytes.len() })
+}
+
+fn with_owned_text(f: fn(fn(String) -> i64 sync) -> i64 sync) -> i64 {
+	return f(fn(text) { text.bytes.len() })
+}
+
+fn main() throws {
+	let doubled = fn(p, change) { change(p.name.bytes.len()) }
+	println(f"a number: {with_number(doubled)}")
+	let asked = fn(ask) { ask(Person { name: "cyra" }) }
+	println(f"a view: {with_view(asked)}")
+	let measured = fn(measure) { measure("hello") }
+	println(f"text: {with_owned_text(measured)}")
+}

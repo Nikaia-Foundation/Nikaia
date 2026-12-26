@@ -1,0 +1,27 @@
+// A cut of a view field views what the field views, not the struct, so a
+// new value of the field leaves the cut alone (ADR-views-v5 D5, #3529).
+
+struct Lines { rest: String }
+
+impl Lines {
+	fn next(mut self) -> String? {
+		if self.rest.is_empty() { return null }
+
+		let m = self.rest.find("\n") ?? return null
+		let line = self.rest.before(m.start)
+		self.rest = self.rest.after(m.end)
+		return line
+	}
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("a\n")
+	t.push_str("b\n")
+	let mut l = Lines { rest: t }
+	while true {
+		let x = l.next() ?? break
+		print(f"[{x}]")
+	}
+	println("")
+}

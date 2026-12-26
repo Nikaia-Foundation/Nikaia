@@ -1,0 +1,24 @@
+// #3190: a by-value parameter handed whole through a call into a field whose
+// text is mixed moves in (ADR-text-representation-v2 D13, D24); it is no view
+// of the parameter, so the struct is no NK2302. A view of the parameter
+// (`cut(line)`) still is.
+struct Ev { text: String, n: i64 }
+
+fn pick(s: String, fold: bool) -> String {
+	if fold {
+		return f"{s} folded"
+	}
+	return s
+}
+
+fn ev(line: String, fold: bool) -> Ev {
+	return Ev { text: pick(line, fold), n: 1 }
+}
+
+fn main() throws {
+	let base = " a "
+	println(pick(base.trim(), false))
+	let e = ev(f"x{1}", false)
+	let g = ev(f"y{2}", true)
+	println(f"{e.text} {g.text} {e.n + g.n}")
+}

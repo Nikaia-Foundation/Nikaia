@@ -1,0 +1,25 @@
+error[NK1116]: `300` doesn't fit in an `i8`.
+  --> tests/a_number_splatted_into_i8_u16_or_i16_lanes_beyond_their_range_is_refused.nika:8:2
+   |
+ 8 | 	let a: simd::Fixed[i8, 16] = simd::splat(300)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: An `i8` holds -128 to 127.
+   = help: Splat a number inside the lanes' range, or choose lanes of a wider type (ADR-377 D7).
+error[NK1116]: `70000` doesn't fit in a `u16`.
+  --> tests/a_number_splatted_into_i8_u16_or_i16_lanes_beyond_their_range_is_refused.nika:9:2
+   |
+ 9 | 	let b: simd::Fixed[u16, 8] = simd::splat(70000)
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A `u16` holds 0 to 65535.
+   = help: Splat a number inside the lanes' range, or choose lanes of a wider type (ADR-377 D7).
+error[NK1116]: `40000` doesn't fit in an `i16`.
+   --> tests/a_number_splatted_into_i8_u16_or_i16_lanes_beyond_their_range_is_refused.nika:10:2
+    |
+ 10 | 	let c: simd::Fixed[i16, 8] = simd::splat(40000)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: An `i16` holds -32768 to 32767.
+    = help: Splat a number inside the lanes' range, or choose lanes of a wider type (ADR-377 D7).
+3 type errors

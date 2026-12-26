@@ -1,0 +1,6 @@
+bounds in tests/a_guarded_field_index_lacks_its_floor.nika: 3 indexes, 1 proved; 2 operations, 1 proved
+    16  self.c[self.at]  checked: an index held in a field, which its loop's guard bounds below the list's length and no rule of its type keeps at or above 0: a found floor of the field (ADR-369 D4) would
+    17  self.at += 1     proved
+    23  self.c[self.at]  checked: an index held in a field, which no rule of its type bounds against the list's length: a found rule between two fields (ADR-369 D4) would
+    28  self.ends[0]     proved
+    37  f + k.sum()      checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)

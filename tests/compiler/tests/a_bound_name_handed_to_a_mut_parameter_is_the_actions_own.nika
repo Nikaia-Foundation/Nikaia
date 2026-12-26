@@ -1,0 +1,25 @@
+// A name a rule's pattern binds is the action's own (Part I 3.4, #3197),
+// as a part a `match` arm took is: handed to a `mut` parameter, the lowering
+// opens it `mut`, since a binding has no place to write it. It wrote
+// `grow(&mut k)` over a `k` Rust saw as not mutable.
+struct Node {
+	raw: String,
+	items: Vec[i64],
+}
+
+fn grow(mut n: Node) sync {
+	n.items.push(1)
+}
+
+grammar G {
+	rule WS = "" -> { }
+	entry rule top -> i64 = k:Key eof -> {
+		grow(k)
+		k.items.len() as i64
+	}
+	rule Key -> Node = r:text("a"+) -> { Node { raw: r, items: [] } }
+}
+
+fn main() throws {
+	println(G::top("a") catch { -1 })
+}

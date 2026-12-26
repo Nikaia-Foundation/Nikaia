@@ -1,0 +1,45 @@
+// Several `members[S](..; name: f)` in one program: each reads its fields by
+// the names its own function gives them (ADR-grammar-typed-read-v2 D4), and
+// the program they are computed in is built once for all of them (#3607).
+@meta::Attribute(field)
+pub struct Wire { value: String }
+struct Point { x: i64, @Wire("why") y: i64 = 0, }
+struct Size { width_cm: i64, height_cm: i64, }
+struct Pair { left: Point, right: Size, }
+fn wire_name(f: meta::Field) -> String? {
+	return f.attribute(Wire)?.value ?? f.name
+}
+fn dashed(f: meta::Field) -> String? {
+	return f.name.replace("_", "-")
+}
+fn upper(f: meta::Field) -> String? {
+	return f.name.to_uppercase()
+}
+grammar J {
+	entry rule point -> Point = "{" => m:members[Point](Key, Value[_], ","; name: wire_name) "}" eof -> {
+		m
+	}
+	entry rule size -> Size = "{" => m:members[Size](Key, Value[_], ","; name: dashed) "}" eof -> {
+		m
+	}
+	entry rule pair -> Pair = "{" => m:members[Pair](Key, Inner[_], ","; name: upper) "}" eof -> {
+		m
+	}
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Inner[T] -> T = match T::kind {
+		Struct(_) => "{" => m:members[T](Key, Value[_], ","; name: dashed) "}" -> { m }
+		else => v:Value[T] -> { v }
+	}
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+fn main() throws {
+	let p: Point = J::point("{\"x\":1,\"why\":2}")
+	println(f"point {p.x} {p.y}")
+	let s: Size = J::size("{\"width-cm\":3,\"height-cm\":4}")
+	println(f"size {s.width_cm} {s.height_cm}")
+	let q: Pair = J::pair("{\"LEFT\":{\"x\":5,\"y\":6},\"RIGHT\":{\"width-cm\":7,\"height-cm\":8}}")
+	println(f"pair {q.left.x} {q.left.y} {q.right.width_cm} {q.right.height_cm}")
+}

@@ -1,0 +1,1599 @@
+// crates/nikaia-compiler/src/traits.nika
+//
+// Kap 4.7: **what an `impl` owes the `trait` it names** - moved from the
+// compiler's `traits.rs` (ADR-294, #125): the first check written in Nikaia,
+// handing back `Finding`s (`findings.nika`).
+//
+// **A walk of its own, and the reason is the ledger's `sync` column.** The type
+// checker runs *before* `sync::infer` - that order is what keeps ADR-288 sound,
+// because the checker resolves method calls and the inference reads the result
+// - so a rule that needs the finished `sync` cannot live inside it. This runs
+// afterwards, from `check_program`, beside `dsl::check` and `views::check`.
+
+use std::collections
+
+/// Every way an `impl` can fail the `trait` it names.
+pub fn check_impls(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	own: ref Ledger,
+	library: ref Ledger,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	for item in items {
+		match item.node {
+			Item::Impl { trait_name, target, methods, words, .. } => {
+				let named: String = match trait_name {
+					null => "",
+					t => names.resolve(t).clone(),
+				}
+				// **The words after the type are `Iterator`'s** (ADR-iterator-v2
+				// D3): they say what a sequence is as a whole, and nothing else
+				// is one.
+				let language_iterator = named == "Iterator" && !own.traits.contains_key(ref named)
+				if !language_iterator && !words.is_empty() {
+					let target_text = names.resolve(target.name).clone()
+					found.push(words_outside_iterator(named, target_text, words, item.span.clone()))
+				}
+				if trait_name == null {
+					continue
+				}
+				for one in receivers(names, items, named, methods) {
+					found.push(one)
+				}
+				if language_iterator {
+					let target_text = names.resolve(target.name).clone()
+					for one in iterator_trait(
+						names,
+						own,
+						target_text,
+						methods,
+						words,
+						item.span.clone(),
+					) {
+						found.push(one)
+					}
+					continue
+				}
+				// **`Eq`, `Ord` and `Hash` are the language's** (ADR-traits-order-v1 D1,
+				// ADR-010 D12): a program that declares a trait of the name has
+				// its own, and one that does not owes the one method each names.
+				if (named == "Eq" || named == "Ord" || named == "Hash")
+					&& !own.traits.contains_key(ref named) {
+					let target_text = names.resolve(target.name).clone()
+					for one in language_trait(
+						names,
+						own,
+						named,
+						target_text,
+						methods,
+						item.span.clone(),
+					) {
+						found.push(one)
+					}
+					continue
+				}
+				// **`Error` is the language's too** (ADR-023 D3), and its
+				// `message` never pauses (ADR-288 D25).
+				if named == "Error" && !own.traits.contains_key(ref named) {
+					let target_text = names.resolve(target.name).clone()
+					for one in error_trait(names, own, target_text, methods) {
+						found.push(one)
+					}
+					continue
+				}
+				// A trait this unit does not declare is one nothing here can
+				// check against: a trait a package publishes cannot be reached at
+				// all yet (ADR-295). Silence is the only correct answer about a
+				// declaration that is not here.
+				if !own.traits.contains_key(ref named) {
+					if described_trait(library, named) {
+						let target_name = names.resolve(target.name).clone()
+						for one in described_impl(
+							names,
+							own,
+							library,
+							named,
+							target_name,
+							methods,
+							item.span.clone(),
+						) {
+							found.push(one)
+						}
+					}
+					continue
+				}
+				let declared = own.traits[named]?.clone() ?? collections::BTreeSet()
+				let target_name = names.resolve(target.name).clone()
+				let mut given: Vec[String] = []
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => {
+							let symbol = name ?? continue
+							let written = names.resolve(symbol).clone()
+							given.push(written.clone())
+							if !declared.contains(ref written) {
+								found.push(not_in_the_trait(
+									named,
+									target_name,
+									written,
+									method.span.clone(),
+								))
+								continue
+							}
+							for one in pausing(
+								own,
+								named,
+								target_name,
+								written,
+								method.span.clone(),
+							) {
+								found.push(one)
+							}
+						}
+						else => {}
+					}
+				}
+				let mut missing: Vec[String] = []
+				for wanted in declared {
+					if !given.contains(wanted.clone()) {
+						missing.push(wanted.clone())
+					}
+				}
+				if !missing.is_empty() {
+					found.push(incomplete(named, target_name, missing, item.span.clone()))
+				}
+			}
+			else => {}
+		}
+	}
+	return found
+}
+
+/// **A trait a crate description describes** (ADR-rust-traits-v1 D1): the
+/// library holds it, and its methods carry the Rust signature recorded.
+pub fn described_trait(library: ref Ledger, named: String) -> bool sync {
+	let methods = library.traits[named] ?? return false
+	for method in methods {
+		let contract = library.functions[f"{named}::{method}"] ?? continue
+		if !contract.rust_signature.is_empty() {
+			return true
+		}
+	}
+	return false
+}
+
+/// **A Rust impl the description records** (ADR-rust-traits-v1 D5):
+/// `[impl."shapes::Area for shapes::Circle"]` is `shapes::Circle` meeting
+/// `[T: shapes::Area]`.
+pub fn recorded_rust_impl(library: ref Ledger, named: String, ty: String) -> bool sync {
+	let types = library.implementations[named] ?? return false
+	return types.contains(ty)
+}
+
+/// **What an `impl` of a described Rust trait owes it** (ADR-rust-traits-v1
+/// D3): each method the description does not mark `default = true`, no
+/// method the trait lacks (`NK1130`), `self` taken as the trait takes it
+/// (`NK1196`), no pause under a `sync` method (`NK1129`) and no failure
+/// under one without `throws` (`NK1140`); and the type is the package's own,
+/// since Rust's orphan rule refuses an impl of a foreign trait for a foreign
+/// type (`NK1398`), here at the Nikaia source.
+fn described_impl(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	library: ref Ledger,
+	named: String,
+	target_name: String,
+	methods: ref Vec[Spanned[Item]],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	if !own.types.contains_key(target_name) {
+		let notes: Vec[String] = [
+			f"`{named}` is a trait of a Rust crate and `{target_name}` is no type this package declares: Rust refuses an `impl` of a foreign trait for a foreign type (its orphan rule), so Nikaia refuses it here.",
+		]
+		found.push(refusal(
+			"NK1398",
+			span,
+			f"`impl {named} for {target_name}` implements a trait of another crate for a type that is not this package's.",
+			notes,
+			f"Declare a type of this package that holds a `{target_name}`, and implement `{named}` for that type.",
+		))
+		return found
+	}
+	let declared = library.traits[named]?.clone() ?? collections::BTreeSet()
+	let mut given: Vec[String] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, receiver, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				given.push(written.clone())
+				if !declared.contains(ref written) {
+					found.push(not_in_the_trait(named, target_name, written, method.span.clone()))
+					continue
+				}
+				let wanting = library.functions[f"{named}::{written}"]?.clone() ?? continue
+				let wanted = described_receiver(wanting)
+				if !same_receiver(wanted?.clone(), receiver?.clone()) {
+					let theirs = receiver_text(wanted?.clone())
+					let ours = receiver_text(receiver?.clone())
+					let notes: Vec[String] = ["The Rust trait declares how its method takes `self`, and Rust code calls it that way."]
+					found.push(refusal(
+						"NK1196",
+						method.span.clone(),
+						f"`{named}`'s `{written}` takes {theirs}, but this one takes {ours}.",
+						notes,
+						f"Take it as {theirs}, like `{named}` declares.",
+					))
+				}
+				for one in pausing_against(
+					own,
+					wanting,
+					named,
+					target_name,
+					written,
+					method.span.clone(),
+				) {
+					found.push(one)
+				}
+			}
+			else => {}
+		}
+	}
+	let mut missing: Vec[String] = []
+	for wanted in declared {
+		let contract = library.functions[f"{named}::{wanted}"]?.clone() ?? continue
+		if !contract.default_body && !given.contains(wanted.clone()) {
+			missing.push(wanted.clone())
+		}
+	}
+	if !missing.is_empty() {
+		found.push(incomplete(named, target_name, missing, span))
+	}
+	return found
+}
+
+// How a described method takes `self`, read off its Nikaia signature: null
+// where it takes none.
+fn described_receiver(contract: ref FnContract) -> Receiver? {
+	let signature = contract.signature?.clone() ?? return null
+	if signature.params.len() == 0 || signature.params[0].0 != "self" {
+		return null
+	}
+	let is_ref = match signature.params[0].1 {
+		Ty::Named { view, .. } => view,
+		else => false,
+	}
+	return Receiver {
+		is_ref: is_ref,
+		is_mut: contract.mutates,
+		is_keep: false,
+		maybe_comptime: false,
+	}
+}
+
+/// **What an `impl Eq`, `impl Ord` or `impl Hash` owes the language**
+/// (ADR-traits-order-v1 D1, ADR-010 D12): `eq`, `compare` or `hash`, and no other method.
+fn language_trait(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	trait_name: String,
+	target: String,
+	methods: ref Vec[Spanned[Item]],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let mut wanted: String = "eq"
+	if trait_name == "Ord" {
+		wanted = "compare"
+	} else if trait_name == "Hash" {
+		wanted = "hash"
+	}
+	let mut given = false
+	for method in methods {
+		match method.node {
+			Item::Fn { name, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				if written == wanted {
+					given = true
+				} else {
+					found.push(not_in_the_trait(trait_name, target, written, method.span.clone()))
+				}
+			}
+			else => {}
+		}
+	}
+	if !given {
+		let missing: Vec[String] = [wanted.clone()]
+		found.push(incomplete(trait_name, target, missing, span))
+	}
+	// **The bridge to the standard library's trait is not asynchronous**
+	// (ADR-traits-order-v1 D1): a body that can pause cannot answer `==` or `<`, nor
+	// hash a key the map is looking up (ADR-010 D12).
+	let key = f"{target}::{wanted}"
+	if own.functions.contains_key(ref key) {
+		let contract = own.functions[key]?.clone() ?? FnContract::empty()
+		if !contract.sync_claim.is_sync() {
+			let mut notes: Vec[String] = [f"`{trait_name}` is the language's, and an operator such as `==` or `<` cannot wait for anything."]
+			if trait_name == "Hash" {
+				notes = ["`Hash` is the language's: a map hashes a key in the middle of a lookup, which cannot wait for anything."]
+			}
+			found.push(refusal(
+				"NK1129",
+				span,
+				f"`{key}` can pause, but `{trait_name}`'s `{wanted}` is `sync`.",
+				notes,
+				"Take out the part that waits (a read, a lock, a call that pauses) and compare what is already in hand.",
+			))
+		}
+	}
+	return found
+}
+
+/// **What an `impl Error` owes the language** (ADR-288 D25): a `message` that
+/// never pauses. An error is shown where nothing can wait - an `f"{error}"`,
+/// the report of an error nobody caught - so the bridge to Rust's `Display`
+/// reads it without a pause.
+fn error_trait(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	target: String,
+	methods: ref Vec[Spanned[Item]],
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, .. } => {
+				let symbol = name ?? continue
+				if names.resolve(symbol) != "message" {
+					continue
+				}
+				let key = f"{target}::message"
+				let contract = own.functions[key] ?? continue
+				if contract.sync_claim.is_sync() {
+					continue
+				}
+				let notes: Vec[String] = [
+					"`Error` is the language's: an error's text is read wherever the error is shown, such as in `f\"{error}\"`, which cannot wait for anything.",
+					"A call into another package counts as one that can pause unless its source says `sync`.",
+				]
+				found.push(refusal(
+					"NK1129",
+					method.span.clone(),
+					f"`{key}` can pause, but `Error`'s `message` is `sync`.",
+					notes,
+					"Do what waits (a read, a lock, a call that pauses) before the error is made, and keep its result in a field.",
+				))
+			}
+			else => {}
+		}
+	}
+	return found
+}
+
+/// **What an `impl Iterator` owes the language** (ADR-iterator-v2 D1, D3,
+/// D5, D6): `next(mut self) -> T?`; `next_back` beside it exactly where the
+/// head says `ends`, `len(self) -> i64` exactly where it says `sized`, a
+/// `len` that neither pauses nor fails, and no other method.
+fn iterator_trait(
+	names: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+	target: String,
+	methods: ref Vec[Spanned[Item]],
+	words: ref Vec[String],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let mut said: Vec[String] = []
+	for written in words {
+		let word: String = if written.starts_with("resumes(") { "resumes" } else { written.clone() }
+		if said.contains(word.clone()) {
+			let notes: Vec[String] = ["Each of `replays`, `ends`, `sized` and `resumes` is one claim about the whole sequence, said once (ADR-iterator-v2 D3, D9)."]
+			found.push(refusal(
+				"NK1130",
+				span,
+				f"`{word}` stands twice after `impl Iterator for {target}`.",
+				notes,
+				f"Write `{word}` once.",
+			))
+		}
+		said.push(word)
+	}
+	let ends = said.contains("ends")
+	let sized = said.contains("sized")
+	let mut given: Vec[String] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, args, ret_type, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				given.push(written.clone())
+				if written == "next" || written == "next_back" {
+					if written == "next_back" && !ends {
+						let notes: Vec[String] = ["`next_back` walks the sequence from its back end, and `ends` after the type is what says it has one (ADR-iterator-v2 D5)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`impl Iterator for {target}` writes `next_back` without `ends`.",
+							notes,
+							f"Write `impl Iterator for {target} ends`, or leave `next_back` out.",
+						))
+						continue
+					}
+					let optional = match ret_type {
+						null => false,
+						t => t.is_nullable,
+					}
+					if args.len() > 0 || !optional {
+						let notes: Vec[String] = [f"`{written}` hands back the next element, or `null` once there is none: `fn {written}(mut self) -> T?`, and `T` is what a `for` binds (ADR-iterator-v2 D1)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`{target}::{written}` is not `Iterator`'s `{written}(mut self) -> T?`.",
+							notes,
+							f"Write it as `fn {written}(mut self) -> T?`, with the element type for `T`.",
+						))
+					}
+				} else if written == "len" {
+					if !sized {
+						let notes: Vec[String] = ["`len` says how many elements are still to come, and `sized` after the type is the claim it answers (ADR-iterator-v2 D6)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`impl Iterator for {target}` writes `len` without `sized`.",
+							notes,
+							f"Write `impl Iterator for {target} sized`, or move `len` to `impl {target}`.",
+						))
+						continue
+					}
+					let counted = match ret_type {
+						null => false,
+						t => !t.is_nullable
+							&& t.generics.is_empty()
+							&& names.resolve(t.name) == "i64",
+					}
+					if args.len() > 0 || !counted {
+						let notes: Vec[String] = ["`len` is the number of elements still to come: `fn len(self) -> i64` (ADR-iterator-v2 D6)."]
+						found.push(refusal(
+							"NK1130",
+							method.span.clone(),
+							f"`{target}::len` is not `Iterator`'s `len(self) -> i64`.",
+							notes,
+							"Write it as `fn len(self) -> i64`.",
+						))
+					}
+					// **`len` is a fact, so it neither pauses nor fails** (D6).
+					let key = f"{target}::len"
+					if own.functions.contains_key(ref key) {
+						let contract = own.functions[key]?.clone() ?? FnContract::empty()
+						if !contract.sync_claim.is_sync() || !contract.fails_with.is_empty() {
+							let notes: Vec[String] = ["With `sized` the length is known before the walk, and a length that has to wait for something or can fail is not known (ADR-iterator-v2 D6)."]
+							found.push(refusal(
+								"NK1130",
+								method.span.clone(),
+								f"`{key}` can pause or fail, but a `sized` sequence's `len` may do neither.",
+								notes,
+								"Count from what the value already holds.",
+							))
+						}
+					}
+				} else {
+					found.push(not_in_the_trait("Iterator", target, written, method.span.clone()))
+				}
+			}
+			else => {}
+		}
+	}
+	let mut missing: Vec[String] = []
+	if !given.contains("next") {
+		missing.push("next")
+	}
+	if ends && !given.contains("next_back") {
+		missing.push("next_back")
+	}
+	if sized && !given.contains("len") {
+		missing.push("len")
+	}
+	if !missing.is_empty() {
+		found.push(incomplete("Iterator", target, missing, span))
+	}
+	if given.contains("next") {
+		for one in resumed_unthrown(own, target, words, span) {
+			found.push(one)
+		}
+	}
+	return found
+}
+
+/// **The names of `resumes(…)` after `impl Iterator for X`** (ADR-iterator-v2
+/// D9), as written: variants (`Hiccup::Again`) or whole error types. The
+/// parser keeps the clause as one word, `resumes(A::B, C)`.
+pub fn iterator_resumed(words: ref Vec[String]) -> Vec[String] sync {
+	let mut names: Vec[String] = []
+	for word in words {
+		let inside = word.strip_prefix("resumes(") ?? continue
+		let listed = inside.strip_suffix(")") ?? continue
+		for name in listed.split(", ") {
+			names.push(name.clone())
+		}
+	}
+	return names
+}
+
+/// **`NK1130` for a name in `resumes(…)` that `next` cannot throw**, and for
+/// `resumes` over a `next` that cannot throw at all (ADR-iterator-v2 D9): a
+/// name is an error type `next` throws, or a variant of one.
+fn resumed_unthrown(
+	own: ref Ledger,
+	target: String,
+	words: ref Vec[String],
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let names = iterator_resumed(words)
+	if names.is_empty() {
+		return found
+	}
+	let key = f"{target}::next"
+	let thrown: Vec[String] = own.functions[key]?.fails_with?.clone() ?? []
+	if thrown.is_empty() {
+		let notes: Vec[String] = ["`resumes` names errors after which the sequence can be asked again, and this `next` throws none (ADR-iterator-v2 D9)."]
+		found.push(refusal(
+			"NK1130",
+			span,
+			f"`impl Iterator for {target}` says `resumes`, but `{key}` cannot throw.",
+			notes,
+			"Leave `resumes(…)` out.",
+		))
+		return found
+	}
+	for name in names {
+		if !resumed_is_thrown(own, thrown, name) {
+			let listed = thrown.join("`, `")
+			let notes: Vec[String] = [f"`{key}` can throw `{listed}`; `resumes` names one of these types or a variant of it (ADR-iterator-v2 D9)."]
+			found.push(refusal(
+				"NK1130",
+				span,
+				f"`resumes({name})` after `impl Iterator for {target}` names an error `{key}` cannot throw.",
+				notes,
+				f"Leave `{name}` out of `resumes(…)`, or name an error `next` throws.",
+			))
+		}
+	}
+	return found
+}
+
+/// Whether `name` is one of `thrown`, or a variant of one: a variant this
+/// unit's ledger lists where the type is its own.
+fn resumed_is_thrown(own: ref Ledger, thrown: ref Vec[String], name: String) -> bool sync {
+	if thrown.contains(name.clone()) {
+		return true
+	}
+	for one in thrown {
+		let variant = name.strip_prefix(f"{one}::") ?? continue
+		let declared = own.types[one] ?? return true
+		for each in declared.variants {
+			if each.name == variant {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+
+/// **`NK1130` too: `replays`, `ends` or `sized` after an `impl` that is not
+/// the language's `Iterator`** (ADR-iterator-v2 D3): the words say what a
+/// sequence is as a whole, and only an `impl Iterator` makes one.
+fn words_outside_iterator(
+	trait_name: String,
+	target: String,
+	words: ref Vec[String],
+	span: Span,
+) -> Finding {
+	let first = words[0]
+	let head = if trait_name == "" { f"impl {target}" } else { f"impl {trait_name} for {target}" }
+	let notes: Vec[String] = ["`replays`, `ends` and `sized` say what a sequence is as a whole, and only an `impl Iterator` makes a type one (ADR-iterator-v2 D3)."]
+	return refusal(
+		"NK1130",
+		span,
+		f"`{first}` after `{head}` says nothing: it is not an `impl Iterator`.",
+		notes,
+		f"Leave `{first}` out, or write it after `impl Iterator for {target}`.",
+	)
+}
+
+/// What a trait says one of its methods takes as `self`, where this can know:
+/// `known` is false for a method of a trait declared elsewhere.
+struct Wanted {
+	known: bool,
+	receiver: Receiver?,
+}
+
+/// **`NK1196`: a method takes its `self` another way than the trait says**
+/// (0.0.240). `impl Error for E { fn message(self) … }` against `Error`'s
+/// `message(ref self)` lowered as written, and `rustc` refused the generated
+/// file - *cannot move out of `*self`* - about a line nobody wrote (Part III
+/// C.1). Asked of the three traits the language names and of a trait declared
+/// in this file.
+fn receivers(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	trait_name: String,
+	methods: ref Vec[Spanned[Item]],
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	for method in methods {
+		match method.node {
+			Item::Fn { name, receiver, .. } => {
+				let symbol = name ?? continue
+				let written = names.resolve(symbol).clone()
+				let wanted = wanted_receiver(names, items, trait_name, written)
+				if !wanted.known || same_receiver(wanted.receiver?.clone(), receiver?.clone()) {
+					continue
+				}
+				let theirs = receiver_text(wanted.receiver?.clone())
+				let ours = receiver_text(receiver?.clone())
+				let notes: Vec[String] = ["Callers go through the trait, so they pass the value the way the trait declares."]
+				found.push(refusal(
+					"NK1196",
+					method.span.clone(),
+					f"`{trait_name}`'s `{written}` takes {theirs}, but this one takes {ours}.",
+					notes,
+					f"Take it as {theirs}, like `{trait_name}` declares.",
+				))
+			}
+			else => {}
+		}
+	}
+	return found
+}
+
+// The receiver a trait declares for one method: the trait's own declaration
+// where this file has one, the language's for `Error`, `Drop` and `Cleanup`.
+fn wanted_receiver(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	trait_name: String,
+	method: String,
+) -> Wanted {
+	for item in items {
+		match item.node {
+			Item::Trait { name, methods, .. } => {
+				if names.resolve(name) == trait_name {
+					for declared in methods {
+						if names.resolve(declared.node.name) == method {
+							return Wanted { known: true, receiver: declared.node.receiver?.clone() }
+						}
+					}
+					return Wanted { known: false, receiver: null }
+				}
+			}
+			else => {}
+		}
+	}
+	let shared = Receiver { is_ref: true, is_mut: false, is_keep: false, maybe_comptime: false }
+	let changed = Receiver { is_ref: true, is_mut: true, is_keep: false, maybe_comptime: false }
+	if (trait_name == "Error" && method == "message")
+		|| (trait_name == "Eq" && method == "eq")
+		|| (trait_name == "Ord" && method == "compare")
+		|| (trait_name == "Hash" && method == "hash") {
+		return Wanted { known: true, receiver: shared }
+	}
+	if trait_name == "Iterator" && method == "len" {
+		return Wanted { known: true, receiver: shared }
+	}
+	if (trait_name == "Drop" && method == "drop")
+		|| (trait_name == "Cleanup" && method == "cleanup")
+		|| (trait_name == "Iterator" && (method == "next" || method == "next_back")) {
+		return Wanted { known: true, receiver: changed }
+	}
+	return Wanted { known: false, receiver: null }
+}
+
+// Whether two receivers are the same way of taking `self`.
+fn same_receiver(a: Receiver?, b: Receiver?) -> bool {
+	if a == null || b == null {
+		return a == null && b == null
+	}
+	let one = a ?? Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
+	let other = b
+		?? Receiver { is_ref: false, is_mut: false, is_keep: false, maybe_comptime: false }
+	return one.is_ref == other.is_ref && one.is_mut == other.is_mut
+}
+
+// How a receiver is written, for the message.
+fn receiver_text(receiver: Receiver?) -> String {
+	let taken = receiver ?? return "no `self`"
+	if taken.is_ref && taken.is_mut {
+		return "`ref mut self`"
+	}
+	if taken.is_ref {
+		return "`ref self`"
+	}
+	if taken.is_mut {
+		return "`mut self`"
+	}
+	// The only receiver taken by value (ADR-views-v5 D1).
+	return "`keep self`"
+}
+
+/// **`NK1129`: the implementation pauses and the declaration says `sync`**
+/// (ADR-288 D25), and **`NK1140`**: it fails and the declaration has no
+/// `throws`. Both are ADR-288's `NK2202` asked of somebody else's signature.
+/// **The other direction fits and says nothing**: a body that never pauses
+/// under a declaration that may, or one that cannot fail under `throws`, is
+/// correct - the declaration is the wider claim and a narrower body honours it.
+fn pausing(
+	own: ref Ledger,
+	trait_name: String,
+	target: String,
+	method: String,
+	span: Span,
+) -> Vec[Finding] {
+	let implemented = f"{target}::{method}"
+	let declaring = f"{trait_name}::{method}"
+	if !own.functions.contains_key(ref implemented) || !own.functions.contains_key(ref declaring) {
+		return []
+	}
+	let declared = own.functions[declaring]?.clone() ?? FnContract::empty()
+	return pausing_against(own, declared, trait_name, target, method, span)
+}
+
+// `pausing` asked against the declaring entry `declared`, wherever it is
+// written: this unit's trait, or a described Rust trait (ADR-rust-traits-v1
+// D3).
+fn pausing_against(
+	own: ref Ledger,
+	declared: ref FnContract,
+	trait_name: String,
+	target: String,
+	method: String,
+	span: Span,
+) -> Vec[Finding] {
+	let mut found: Vec[Finding] = []
+	let implemented = f"{target}::{method}"
+	let contract = own.functions[implemented]?.clone() ?? return found
+	if declared.sync_claim.is_sync() && !contract.sync_claim.is_sync() {
+		let notes: Vec[String] = ["`sync` in a trait promises that every implementation never pauses. (The opposite is fine: a body that never pauses can implement a method that may.)"]
+		found.push(refusal(
+			"NK1129",
+			span,
+			f"`{target}::{method}` can pause, but `{trait_name}` declares `{method}` as `sync`.",
+			notes,
+			f"Remove `sync` from `{trait_name}`'s `{method}`, or take out what pauses in the body, such as a file read, a sleep or a `.join()`.",
+		))
+	}
+	if declared.fails_with.is_empty() && !contract.fails_with.is_empty() {
+		let notes: Vec[String] = ["A trait method without `throws` promises that no implementation fails. (The opposite is fine: a body that can't fail can implement one with `throws`.)"]
+		found.push(refusal(
+			"NK1140",
+			span,
+			f"`{target}::{method}` can fail, but `{trait_name}` declares `{method}` without `throws`.",
+			notes,
+			f"Add `throws` to `{trait_name}`'s `{method}`, or handle the failure in the body with `catch`.",
+		))
+	}
+	return found
+}
+
+/// **`NK1130`: the `impl` and the `trait` do not agree on which methods
+/// exist** - a method the trait does not declare, or one it declares that the
+/// `impl` leaves out. Two messages rather than one code per direction, because
+/// a reader is doing two different things.
+fn not_in_the_trait(
+	trait_name: String,
+	target: String,
+	method: String,
+	span: Span,
+) -> Finding {
+	let notes: Vec[String] = [f"`impl {trait_name} for {target}` can only hold `{trait_name}`'s methods. The type's own methods go in a separate `impl {target}`."]
+	return refusal(
+		"NK1130",
+		span,
+		f"`{trait_name}` has no method called `{method}`.",
+		notes,
+		f"Move it to `impl {target}`, or add `{method}` to `{trait_name}` if every type that implements it should have one.",
+	)
+}
+
+fn incomplete(
+	trait_name: String,
+	target: String,
+	missing: ref Vec[String],
+	span: Span,
+) -> Finding {
+	let mut listed: String = ""
+	for at in 0..<missing.len() {
+		if at > 0 {
+			listed.push_str(", ")
+		}
+		let one = missing[at]
+		let quoted = f"`{one}`"
+		listed.push_str(ref quoted)
+	}
+	let pronoun = if missing.len() == 1 { "it" } else { "them" }
+	let notes: Vec[String] = ["A trait promises that all its methods are there, which is what lets code call them through a bound."]
+	return refusal(
+		"NK1130",
+		span,
+		f"`{target}` is missing {listed} from `{trait_name}`.",
+		notes,
+		f"Add {listed} to this `impl`, or remove {pronoun} from `{trait_name}`.",
+	)
+}
+
+/// **What a generic trait's `impl`s and bounds owe it** (ADR-generic-traits-v1
+/// D4, D1, D6), asked by the checker, which knows what a type copies, hashes
+/// and orders: a type implements a trait once, whatever the arguments
+/// (`NK1398`, at the later `impl`, over the program's files and the ledgers
+/// it reads), and every argument written for a trait's parameter meets the
+/// bound that parameter carries (`NK1164`), at an `impl`'s head and at a
+/// function's bound.
+fn generic_trait_refusals(asking: ref CheckComparable, world: ref CheckWorld) -> Vec[CheckFinding] {
+	let mut refused: Vec[CheckFinding] = []
+	let view = world.here
+	// The `impl`s of a generic trait this file wrote so far, by `Trait for
+	// Type`, as written.
+	let mut seen: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for item in view.items {
+		match item.node {
+			Item::Fn { generics, args, ret_type, .. } => {
+				bounds_counted(world, view, generics, item.span, refused)
+				bound_arguments_met(asking, world, view, generics, item.span, refused)
+				projections_declared(world, view, generics, args, ret_type, "", item.span, refused)
+			},
+			Item::Struct { generics, .. } => bounds_counted(
+				world,
+				view,
+				generics,
+				item.span,
+				refused,
+			),
+			Item::Trait { name, generics, methods, .. } => {
+				bounds_counted(world, view, generics, item.span, refused)
+				for method in methods {
+					bounds_counted(world, view, method.node.generics, method.span, refused)
+					projections_declared(
+						world,
+						view,
+						method.node.generics,
+						method.node.args,
+						method.node.ret_type,
+						view.text(name),
+						method.span,
+						refused,
+					)
+				}
+			},
+			Item::Impl { trait_name, target, trait_args, bounds, methods, generics, types, .. } => {
+				let head = impl_head_bounds(generics, bounds)
+				bounds_counted(world, view, head, item.span, refused)
+				impl_parameters_used(view, generics, trait_args, target, item.span, refused)
+				let own_trait: String = match trait_name {
+					null => "",
+					named => view.text(named),
+				}
+				for method in methods {
+					match method.node {
+						Item::Fn { generics, args, ret_type, .. } => {
+							bounds_counted(world, view, generics, method.span, refused)
+							bound_arguments_met(asking, world, view, generics, method.span, refused)
+							projections_declared(
+								world,
+								view,
+								generics,
+								args,
+								ret_type,
+								own_trait,
+								method.span,
+								refused,
+							)
+						},
+						else => {},
+					}
+				}
+				let symbol = trait_name ?? continue
+				associated_types_fixed(
+					asking,
+					world,
+					view,
+					view.text(symbol),
+					types,
+					target,
+					generics,
+					head,
+					item.span,
+					refused,
+				)
+				arguments_counted(
+					world,
+					view.text(symbol),
+					trait_args.len(),
+					"`impl`'s head",
+					item.span,
+					refused,
+				)
+				if trait_args.len() == 0 {
+					continue
+				}
+				let trait_text = view.text(symbol)
+				let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+					view.words,
+					generics,
+					target,
+					collections::BTreeSet(),
+				).iter().cloned().collect()
+				let mut args: Vec[Ty] = []
+				for a in trait_args {
+					args.push(written_ty(view.words, view.aliases, a).parameterise(parameters))
+				}
+				let written = impl_written(view, trait_text, trait_args, target)
+				let short = f"{type_last_segment(trait_text)} for {type_last_segment(view.text(target.name))}"
+				let mut first: String? = seen[short]?.clone()
+				if first == null {
+					first = first_impl_elsewhere(world, short)
+				}
+				if first != null {
+					refused.push(implemented_twice(written, first ?? "", item.span))
+				} else {
+					seen.insert(short, written)
+				}
+				// What each slot of the head is declared to be (ADR-295 D20).
+				let mut slots: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				for p in parameters {
+					slots.insert(p.clone(), [])
+				}
+				for g in head {
+					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					slots.insert(view.text(g.name), named)
+				}
+				let target_text = written_ty(view.words, view.aliases, target).shown()
+				arguments_meet_parameters(
+					asking,
+					world,
+					trait_text,
+					args,
+					slots,
+					target_text,
+					item.span,
+					refused,
+				)
+			},
+			else => {},
+		}
+	}
+	return refused
+}
+
+// **`NK1403`** (ADR-rust-traits-v1 D4): each parameter of an `impl`'s
+// brackets that neither the trait's arguments nor the target name. No use of
+// the `impl` could tell what it stands for (Rust's E0207).
+fn impl_parameters_used(
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	trait_args: ref Vec[Type],
+	target: ref Type,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	for g in generics {
+		let name = view.text(g.name)
+		if type_names_parameter(view, target, name) {
+			continue
+		}
+		let mut in_arguments = false
+		for a in trait_args {
+			if type_names_parameter(view, a, name) {
+				in_arguments = true
+			}
+		}
+		if in_arguments {
+			continue
+		}
+		let target_text = written_ty(view.words, view.aliases, target).shown()
+		refused.push(check_refusal(
+			"NK1403",
+			span,
+			f"`{name}` is declared in this `impl`'s brackets, but neither the trait's arguments nor the target `{target_text}` name it.",
+			["Each parameter an `impl`'s brackets declare is used in the trait's arguments or the target, so a use of the `impl` tells what it stands for (ADR-rust-traits-v1 D4)."],
+			f"Remove `{name}` from the brackets, or name it in the target or the trait's arguments.",
+		))
+	}
+}
+
+// Whether the written type `ty` names the parameter `name` anywhere: itself,
+// an argument, a part, a projection `name.Item` or the result of code.
+fn type_names_parameter(view: ref ParsedView, ty: ref Type, name: String) -> bool {
+	if !ty.is_tuple && ty.count == null {
+		let written = view.text(ty.name)
+		if written == name || written.starts_with(f"{name}.") {
+			return true
+		}
+	}
+	for inner in ty.generics {
+		if type_names_parameter(view, inner, name) {
+			return true
+		}
+	}
+	let code = ty.code ?? return false
+	let result = code.result ?? return false
+	return type_names_parameter(view, result, name)
+}
+
+// `NK1399` for each bound of `generics` that names its trait with another
+// number of arguments than the trait declares (D2). A parameter the compiler
+// built itself, with no list of arguments beside its bounds, is not asked.
+fn bounds_counted(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	for g in generics {
+		if g.bound_args.len() != g.bounds.len() {
+			continue
+		}
+		for (at, b) in g.bounds.iter().enumerate() {
+			arguments_counted(world, view.text(b), g.bound_args[at].len(), "bound", span, refused)
+		}
+	}
+}
+
+// **`NK1399`** (D2): a generic trait named without its arguments, with too
+// few or too many, or a trait without parameters named with brackets, at
+// `place` (a bound, an `impl`'s head). A trait nothing here declares fails
+// open (Part III C.4).
+fn arguments_counted(
+	world: ref CheckWorld,
+	trait_text: String,
+	given: i64,
+	place: String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let declared = trait_parameter_names(world, trait_text) ?? return
+	if declared.len() == given {
+		return
+	}
+	let note = "A generic trait is always named with its arguments, in a bound and in an `impl`'s head, and a trait without parameters without brackets, so each says which trait it means (ADR-generic-traits-v1 D2)."
+	if declared.len() == 0 {
+		refused.push(check_refusal(
+			"NK1399",
+			span,
+			f"`{trait_text}` declares no parameters, but this {place} names it with {counted(given, "argument")}.",
+			[note],
+			f"Write `{trait_text}` without brackets.",
+		))
+		return
+	}
+	let written = f"{trait_text}[{declared.join(", ")}]"
+	let message = if given == 0 {
+		f"`{trait_text}` is a generic trait, `{written}`, and this {place} names it without its arguments."
+	} else {
+		f"`{trait_text}` declares {counted(declared.len(), "parameter")}, `{written}`, but this {place} names it with {given}."
+	}
+	refused.push(check_refusal(
+		"NK1399",
+		span,
+		message,
+		[note],
+		f"Name it `{written}`, with a type, or a parameter declared here, in place of each parameter.",
+	))
+}
+
+// The parameters the trait `trait_text` declares, in order: from a file of
+// the program, or else from a ledger; null where nothing here declares the
+// trait.
+fn trait_parameter_names(world: ref CheckWorld, trait_text: String) -> Vec[String]? {
+	let here = trait_parameters_in(world.here, trait_text)
+	if here != null {
+		return trait_parameters_named(here ?? [])
+	}
+	for other in world.beside {
+		let found = trait_parameters_in(other, trait_text)
+		if found != null {
+			return trait_parameters_named(found ?? [])
+		}
+	}
+	for ledger in [world.own, world.library] {
+		let written = ledger.trait_params[trait_text]
+		if written != null {
+			return trait_parameters_named(written ?? return [])
+		}
+	}
+	if world.own.traits.contains_key(trait_text) || world.library.traits.contains_key(trait_text) {
+		return []
+	}
+	return null
+}
+
+fn trait_parameters_named(params: ref Vec[(String, Vec[String])]) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for (name, _) in params {
+		out.push(name.clone())
+	}
+	return out
+}
+
+// `impl Store[T] for Shelf[T]`, as written.
+fn impl_written(
+	view: ref ParsedView,
+	trait_text: String,
+	args: ref Vec[Type],
+	target: ref Type,
+) -> String {
+	let shown: Vec[String] = args.iter().map(fn(a) {
+		written_ty(view.words, view.aliases, a).shown()
+	}).collect()
+	return f"impl {trait_text}[{shown.join(", ")}] for {written_ty(view.words, view.aliases, target).shown()}"
+}
+
+// An `impl` of the trait for the type (`short` is `Trait for Type`, last
+// segments) written before this file, in a file of the program before it, or
+// in a ledger the program reads; as written, or null.
+fn first_impl_elsewhere(world: ref CheckWorld, short: String) -> String? {
+	for (at, other) in world.beside.iter().enumerate() {
+		if at == world.here_at || (world.here_at >= 0 && at > world.here_at) {
+			continue
+		}
+		for item in other.items {
+			match item.node {
+				Item::Impl { trait_name, target, trait_args, .. } => {
+					let symbol = trait_name ?? continue
+					if trait_args.len() == 0 {
+						continue
+					}
+					let trait_text = other.text(symbol)
+					let key = f"{type_last_segment(trait_text)} for {type_last_segment(other.text(target.name))}"
+					if key == short {
+						return impl_written(other, trait_text, trait_args, target)
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	for (key, written) in world.library.impl_keys {
+		let (trait_part, type_part) = key.split_once(" for ") ?? continue
+		if f"{type_last_segment(trait_part)} for {type_last_segment(type_part)}" == short {
+			// `impl[T] Store[T] for Shelf` where the key starts with the
+			// impl's own brackets (ADR-rust-traits-v1 D4).
+			if written.starts_with("[") {
+				return f"impl{written}"
+			}
+			return f"impl {written}"
+		}
+	}
+	return null
+}
+
+// **`NK1398`** (D4): the second `impl` of one trait for one type.
+fn implemented_twice(written: String, first: String, span: ref Span) -> CheckFinding {
+	return check_refusal(
+		"NK1398",
+		span,
+		f"`{written}` is a second `impl` of the trait for the type: `{first}` stands already.",
+		["A type implements a trait once, whatever the arguments, so a bound reads the arguments off the type's one `impl` (ADR-generic-traits-v1 D4)."],
+		"Keep one of the two `impl`s; for a second list of arguments, declare a second trait.",
+	)
+}
+
+// Each bound with arguments a function's brackets write: each argument meets
+// the bound the trait's parameter carries (D1).
+fn bound_arguments_met(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let mut scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut parameters: collections::BTreeSet[String] = collections::BTreeSet()
+	for g in generics {
+		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+		scope.insert(view.text(g.name), named)
+		parameters.insert(view.text(g.name))
+	}
+	for g in generics {
+		for (at, b) in g.bounds.iter().enumerate() {
+			if at >= g.bound_args.len() || g.bound_args[at].len() == 0 {
+				continue
+			}
+			let mut args: Vec[Ty] = []
+			for t in g.bound_args[at] {
+				args.push(written_ty(view.words, view.aliases, t).parameterise(parameters))
+			}
+			arguments_meet_parameters(
+				asking,
+				world,
+				view.text(b),
+				args,
+				scope,
+				"",
+				span,
+				refused,
+			)
+		}
+	}
+}
+
+// The bounds each parameter of the trait `trait_text` carries, in order:
+// from a file of the program, or else from a ledger.
+fn trait_parameter_bounds(
+	world: ref CheckWorld,
+	trait_text: String,
+) -> Vec[(String, Vec[String])] {
+	let here = trait_parameters_in(world.here, trait_text)
+	if here != null {
+		return here ?? []
+	}
+	for other in world.beside {
+		let found = trait_parameters_in(other, trait_text)
+		if found != null {
+			return found ?? []
+		}
+	}
+	let written = world.own.trait_params[trait_text]
+		?? world.library.trait_params[trait_text]
+		?? return []
+	return written.clone()
+}
+
+// The same, where one file declares the trait.
+fn trait_parameters_in(
+	view: ref ParsedView,
+	trait_text: String,
+) -> Vec[(String, Vec[String])]? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, generics, .. } => {
+				if view.text(name) != trait_text {
+					continue
+				}
+				let mut out: Vec[(String, Vec[String])] = []
+				for g in generics {
+					let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					out.push((view.text(g.name), named))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+// `NK1164` for each argument that does not meet its parameter's bound;
+// `scope` is the type parameters standing there, with their bounds, and
+// `head` the `impl`'s target where the argument stands in one (else empty).
+fn arguments_meet_parameters(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	trait_text: String,
+	args: ref Vec[Ty],
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	head: String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let wanted = trait_parameter_bounds(world, trait_text)
+	for (n, arg) in args.iter().enumerate() {
+		if n >= wanted.len() {
+			break
+		}
+		let (parameter, bounds) = wanted[n]
+		for b in bounds {
+			if bound_met(asking, world, scope, arg, b) {
+				continue
+			}
+			let note = f"`{trait_text}` declares `[{parameter}: {b}]`, so every argument written for `{parameter}` has to be one (ADR-generic-traits-v1 D1)."
+			match arg {
+				Ty::Var { name, .. } => {
+					let mut help = f"Add the bound to the function's brackets: `[{name}: {b}]`."
+					if head != "" {
+						help = f"Bound the slot that declares `{name}` in `{head}`: `{name}: {b}`."
+					}
+					refused.push(check_refusal(
+						"NK1164",
+						span,
+						f"`{trait_text}` needs its `{parameter}` to be a `{b}`, and `{name}` isn't declared to be one.",
+						[note],
+						help,
+					))
+				},
+				else => refused.push(check_refusal(
+					"NK1164",
+					span,
+					f"`{trait_text}` needs its `{parameter}` to be a `{b}`, but `{arg.shown()}` isn't one.",
+					[note],
+					f"Write a type that is a `{b}` for `{parameter}`.",
+				)),
+			}
+		}
+	}
+}
+
+// Whether `ty` meets the bound `b`: a type parameter by what it is declared
+// to be, a type by the language (`Eq`, `Ord`, `Hash`, `Clone`) or by the
+// program's `impl`s. A trait nothing here declares fails open (Part III C.4).
+fn bound_met(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	scope: ref collections::BTreeMap[String, Vec[String]],
+	ty: ref Ty,
+	b: String,
+) -> bool {
+	let language = (b == "Eq" || b == "Ord" || b == "Hash" || b == "Clone")
+		&& !world.own.traits.contains_key(b)
+	match ty {
+		Ty::Var { name, .. } => {
+			let declared = scope[name] ?? return true
+			if declared.contains(b.clone()) {
+				return true
+			}
+			return language && b == "Eq" && (declared.contains("Ord") || declared.contains("Hash"))
+		},
+		else => {},
+	}
+	if language {
+		if b == "Eq" {
+			return asking.totally(ty)
+		}
+		if b == "Ord" {
+			return asking.orders(ty)
+		}
+		if b == "Hash" {
+			return asking.hashes(ty)
+		}
+		return asking.clones(ty, scope)
+	}
+	let base = match ty {
+		Ty::Named { name, .. } => name.clone(),
+		else => return true,
+	}
+	// **A described Rust trait fails closed** (ADR-rust-traits-v1 D5): met by
+	// this package's `impl` of it or a Rust impl its description records.
+	if !world.own.traits.contains_key(b) && described_trait(world.library, b) {
+		if recorded_rust_impl(world.library, b, base) {
+			return true
+		}
+		let own = world.own.implementations[b] ?? return false
+		return own.contains(base)
+	}
+	let types = world.own.implementations[b]
+		?? world.library.implementations[b]
+		?? return !world.own.traits.contains_key(b)
+	return types.contains(base) || types.contains(type_last_segment(base))
+}
+
+/// **What an `impl` owes a trait's associated types** (ADR-associated-types-v1
+/// D2): each one the trait declares fixed once, no name the trait does not
+/// declare (`NK1396`), and each fixed type meeting the bounds the trait
+/// declares it with (`NK1164`). A trait neither this program nor a ledger
+/// declares (a described Rust trait) is not asked.
+fn associated_types_fixed(
+	asking: ref CheckComparable,
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	trait_text: String,
+	types: ref Vec[FixedType],
+	target: ref Type,
+	generics: ref Vec[GenericParam],
+	head: ref Vec[GenericParam],
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let declared = trait_associated_types(world, trait_text) ?? return
+	let target_text = written_ty(view.words, view.aliases, target).shown()
+	let fixed: Vec[String] = types.iter().map(fn(t) { view.text(t.name) }).collect()
+	for name in fixed {
+		if !declared.iter().any(fn(d) { d.0 == name }) {
+			refused.push(check_refusal(
+				"NK1396",
+				span,
+				f"`impl {trait_text} for {target_text}` fixes `{name}`, which `{trait_text}` doesn't declare.",
+				[f"An `impl` fixes the associated types its trait declares, and only those (ADR-associated-types-v1 D2)."],
+				f"Remove `type {name} = …`, or declare `type {name}` in `{trait_text}`.",
+			))
+		}
+	}
+	for (name, _) in declared {
+		if !fixed.contains(name) {
+			refused.push(check_refusal(
+				"NK1396",
+				span,
+				f"`impl {trait_text} for {target_text}` leaves out the associated type `{name}`.",
+				[f"`{trait_text}` declares `type {name}`, and each `impl` fixes each one (ADR-associated-types-v1 D2)."],
+				f"Fix it in the `impl`'s body: `type {name} = …`.",
+			))
+		}
+	}
+	let parameters: collections::BTreeSet[String] = impl_declared_parameters(
+		view.words,
+		generics,
+		target,
+		collections::BTreeSet(),
+	).iter().cloned().collect()
+	let mut scope: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	for p in parameters {
+		scope.insert(p.clone(), [])
+	}
+	for g in head {
+		let named: Vec[String] = g.bounds.iter().map(fn(b) { view.text(b) }).collect()
+		scope.insert(view.text(g.name), named)
+	}
+	for t in types {
+		let name = view.text(t.name)
+		let wanted: Vec[String] = declared.iter().find(fn(d) { d.0 == name })?.1?.clone() ?? []
+		let ty = if view.text(t.ty.name) == "Self" && t.ty.generics.is_empty() {
+			written_ty(view.words, view.aliases, target).parameterise(parameters)
+		} else {
+			written_ty(view.words, view.aliases, t.ty).parameterise(parameters)
+		}
+		for b in wanted {
+			if bound_met(asking, world, scope, ty, b) {
+				continue
+			}
+			refused.push(check_refusal(
+				"NK1164",
+				span,
+				f"`{trait_text}` needs its `{name}` to be a `{b}`, but `{ty.shown()}` isn't one.",
+				[f"`{trait_text}` declares `type {name}: {b}`, so every type an `impl` fixes for `{name}` has to be one (ADR-associated-types-v1 D2)."],
+				f"Fix `{name}` to a type that is a `{b}`, or implement `{b}` for `{ty.shown()}`.",
+			))
+		}
+	}
+}
+
+/// **The associated types a trait declares, each with its bounds**
+/// (ADR-associated-types-v1 D1, D5): from the program's files first, then
+/// the ledgers. Null for a trait none of them declares.
+fn trait_associated_types(
+	world: ref CheckWorld,
+	trait_text: String,
+) -> Vec[(String, Vec[String])]? {
+	let here = trait_associated_types_in(world.here, trait_text)
+	if here != null {
+		return here
+	}
+	for other in world.beside {
+		let found = trait_associated_types_in(other, trait_text)
+		if found != null {
+			return found
+		}
+	}
+	let written: Vec[(String, Vec[String])] = world.own.trait_types[trait_text]?.clone()
+		?? world.library.trait_types[trait_text]?.clone()
+		?? []
+	if written.len() > 0
+		|| world.own.traits.contains_key(trait_text)
+		|| world.library.traits.contains_key(trait_text) {
+		return written
+	}
+	return null
+}
+
+// The same, where one file declares the trait.
+fn trait_associated_types_in(
+	view: ref ParsedView,
+	trait_text: String,
+) -> Vec[(String, Vec[String])]? {
+	for item in view.items {
+		match item.node {
+			Item::Trait { name, types, .. } => {
+				if view.text(name) != trait_text {
+					continue
+				}
+				let mut out: Vec[(String, Vec[String])] = []
+				for t in types {
+					let named: Vec[String] = t.bounds.iter().map(fn(b) { view.text(b) }).collect()
+					out.push((view.text(t.name), named))
+				}
+				return out
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// **A projection names one associated type** (ADR-associated-types-v1 D3):
+/// `S.Item` in a signature, or `S.Item: Eq` in its brackets (D4), where
+/// exactly one bound of the parameter `S` declares `Item`, and `Self.Item`
+/// where the trait being declared or implemented (`own_trait`) does. None or
+/// two is `NK1402`. A projection of anything else is not asked here.
+fn projections_declared(
+	world: ref CheckWorld,
+	view: ref ParsedView,
+	generics: ref Vec[GenericParam],
+	args: ref Vec[FnArg],
+	ret_type: ref Type?,
+	own_trait: String,
+	span: ref Span,
+	mut refused: Vec[CheckFinding],
+) {
+	let mut named: Vec[String] = []
+	for g in generics {
+		let text = view.text(g.name)
+		if text.contains(".") {
+			named.push(text)
+		}
+	}
+	for a in args {
+		projections_in(view, a.ty, named)
+	}
+	match ret_type {
+		null => {},
+		ty => projections_in(view, ty, named),
+	}
+	let mut said: collections::BTreeSet[String] = collections::BTreeSet()
+	for projection in named {
+		if said.contains(projection) {
+			continue
+		}
+		said.insert(projection.clone())
+		let (prefix, member) = projection.split_once(".") ?? continue
+		let mut traits: Vec[String] = []
+		if prefix == "Self" {
+			if own_trait == "" {
+				continue
+			}
+			traits.push(own_trait.clone())
+		} else {
+			let parameter = generics.iter().find(fn(g) { view.text(g.name) == prefix }) ?? continue
+			for b in parameter.bounds {
+				traits.push(view.text(b))
+			}
+		}
+		let mut declaring: Vec[String] = []
+		for t in traits {
+			let declared = trait_associated_types(world, t) ?? continue
+			if declared.iter().any(fn(d) { d.0 == member }) {
+				declaring.push(t.clone())
+			}
+		}
+		if declaring.len() == 1 {
+			continue
+		}
+		if declaring.is_empty() {
+			let mut help = f"Bound `{prefix}` by a trait that declares `type {member}`, or write the type itself."
+			if prefix == "Self" {
+				help = f"Declare `type {member}` in `{own_trait}`, or write the type itself."
+			}
+			refused.push(check_refusal(
+				"NK1402",
+				span,
+				f"`{projection}` names no associated type: no bound of `{prefix}` declares `{member}`.",
+				[f"A signature names an associated type through a parameter one of whose bounds declares it (ADR-associated-types-v1 D3)."],
+				help,
+			))
+		} else {
+			let first = declaring[0].clone()
+			let second = declaring[1]
+			refused.push(check_refusal(
+				"NK1402",
+				span,
+				f"`{projection}` is ambiguous: `{first}` and `{second}` both declare `{member}`, and `{prefix}` is bound by both.",
+				[f"A projection names one associated type; a qualified form for a name two bounds declare is not decided (ADR-associated-types-v1 D3, §6)."],
+				f"Bound `{prefix}` by only one of `{first}` and `{second}`, or rename `{member}` in one of the two traits.",
+			))
+		}
+	}
+}
+
+// Each projection a written type names, its arguments included: `S.Item` of
+// `Vec[S.Item]`.
+fn projections_in(view: ref ParsedView, ty: ref Type, mut named: Vec[String]) {
+	let text = view.text(ty.name)
+	if text.contains(".") {
+		named.push(text)
+	}
+	for inner in ty.generics {
+		projections_in(view, inner, named)
+	}
+}

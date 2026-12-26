@@ -1,0 +1,12 @@
+error[NK2720]: These tasks can wait on each other in a circle: `main` waits on room in `tx_c` while it holds `tx_b`; task `d` waits on `rx_b` while it holds `rx_c`.
+   --> tests/a_diamond_of_two_channels_is_refused.nika:15:2
+    |
+ 10 | 		let x = rx_b.recv() ?? return 0
+    |           ----------- task `d` waits on `rx_b` while it holds `rx_c`
+    ...
+ 15 | 	tx_c.send(1)
+    |  ^^^^^^^^^^^^ `main` waits on room in `tx_c` while it holds `tx_b`
+    |
+    = note: A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.
+    = help: Ways out: drop the end before the wait (move the wait after its last use); merge the channels into one channel of an enum; return the result through `join` instead of a channel; use `try_send` on one edge; start the work as a task of its own.
+1 other error

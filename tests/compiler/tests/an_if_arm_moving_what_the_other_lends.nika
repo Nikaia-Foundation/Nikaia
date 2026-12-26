@@ -1,0 +1,14 @@
+// Known defect: An assignment from an if whose one arm moves a text and whose other lends it is an internal compiler error (NK1343) (#4716)
+fn warn(n: i64) -> String { return f"w{n}" }
+
+fn both(first: String, n: i64) -> String {
+	let mut failed = first
+	let warned = warn(n)
+	if warned != "" { failed = if failed == "" { warned } else { failed.trim_end() + "/" + warned } }
+	return failed
+}
+
+fn main() throws {
+	println(both("", 1))
+	println(both("a ", 2))
+}

@@ -1,0 +1,37 @@
+// A list handed by value to a call that is the receiver of a method call
+// (`process::command("echo", add).run()`) is moved there: the list of views
+// is not dropped again after that statement (#490's `view_list_drops`,
+// found moving `scripts/drive.nika` to `process::command`, #4274). Rust
+// refused the drop of the moved list (E0382) before the fix.
+use std::process
+
+struct Holder {
+	items: Vec[String],
+}
+
+impl Holder {
+	fn count(self) -> i64 {
+		return self.items.len() as i64
+	}
+}
+
+fn held(items: Vec[String]) -> Holder {
+	return Holder { items: items }
+}
+
+fn listed() -> Vec[String] {
+	return ["a", "b"]
+}
+
+fn main() throws {
+	let paths = listed()
+	let mut add: Vec[String] = ["x"]
+	let mut kept: Vec[String] = ["y"]
+	for p in paths {
+		add.push("./" + p)
+		kept.push("./" + p)
+	}
+	process::command("echo", add).stdout(process::Stream::Inherited).run()
+	held(kept).count()
+	println(paths.join(" "))
+}

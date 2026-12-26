@@ -1,0 +1,39 @@
+// **A `throw` checked against a type rule still leaves its branch** (ADR-369
+// D3, #3860): the rule is written before it as `{ assert(…); throw … }`, and
+// past the `if` the prover keeps what the branch rules out, as after a bare
+// `throw`: `self.left` fell by one since `at`.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Countdown {
+	left: i64,
+	assert(left >= 0)
+}
+
+impl Countdown {
+	fn step(mut self) -> i64 throws {
+		let at = self.left
+		if self.left <= 0 {
+			return 0
+		}
+		if self.left == 30 {
+			self.left -= 1
+			throw Hiccup::Again
+		}
+		self.left -= 1
+		assert(self.left == at - 1)
+		return self.left
+	}
+}
+
+fn main() throws {
+	let mut c = Countdown { left: 4 }
+	println(f"{c.step()}")
+}

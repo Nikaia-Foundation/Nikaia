@@ -1,0 +1,1 @@
+tests/an_index_past_an_unmade_call_is_checked.nika:14: the program stopped: index out of bounds: the index is -3

@@ -1,0 +1,39 @@
+// A lent list of views whose elements are pushed into a place (#3324):
+// the list is lent for the call alone, so the caller clears and fills it
+// again while the place still holds what its elements viewed.
+
+struct Node {
+	name: String,
+	kids: Vec[Node],
+}
+
+fn kids_of(nodes: ref Vec[ref Node], mut out: Vec[ref Node]) {
+	for node in nodes {
+		for kid in node.kids {
+			out.push(kid)
+		}
+	}
+}
+
+fn walk(root: ref Node) -> Vec[String] {
+	let mut out: Vec[ref Node] = []
+	let mut nodes: Vec[ref Node] = []
+	for _ in 0..<2 {
+		nodes.clear()
+		nodes.push(root)
+		kids_of(nodes, out)
+	}
+	let mut names: Vec[String] = []
+	for node in out {
+		names.push(node.name.clone())
+	}
+	return names
+}
+
+fn main() throws {
+	let root = Node {
+		name: "r",
+		kids: [Node { name: "a", kids: [] }, Node { name: "b", kids: [] }],
+	}
+	println(walk(root).join(" "))
+}

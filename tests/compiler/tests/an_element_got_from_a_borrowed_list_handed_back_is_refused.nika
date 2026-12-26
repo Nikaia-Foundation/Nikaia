@@ -1,0 +1,47 @@
+// An element a borrowed list's or map's `get` reads, bound by a match arm,
+// is the element below, as the arm over `slots[0]` binds it (#1562). Handed
+// back whole, at a `return` or as the last value, where the function
+// returns one of its own, it is refused with `NK1104` (ADR-views-v5 D1,
+// #3979); it reached rustc before.
+use std::collections
+
+struct P {
+	name: String,
+	n: i64,
+}
+
+fn returned(pairs: ref Vec[P]) -> P? sync {
+	match pairs.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn last(pairs: ref Vec[P]) -> P? sync {
+	match pairs.get(0) {
+		null => null,
+		e => e,
+	}
+}
+
+fn listed(lists: ref Vec[Vec[i64]]) -> Vec[i64]? sync {
+	match lists.get(0) {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn mapped(m: ref collections::BTreeMap[String, P]) -> P? sync {
+	match m.get("a") {
+		null => return null,
+		e => return e,
+	}
+}
+
+fn main() throws {
+	let pairs: Vec[P] = [P { name: "a", n: 1 }]
+	let lists: Vec[Vec[i64]] = [[1]]
+	let mut m: collections::BTreeMap[String, P] = collections::BTreeMap()
+	m.insert("a", P { name: "a", n: 1 })
+	println(f"{returned(pairs)?.n ?? 0} {last(pairs)?.n ?? 0} {listed(lists)?.len() ?? 0} {mapped(m)?.n ?? 0}")
+}

@@ -1,0 +1,8 @@
+warning[NK1350]: `part` is a copy of a part of `line` that is only read: nothing changes `line` while `part` is in use.
+   --> tests/a_cloned_run_only_read_is_a_view_and_warned.nika:15:13
+    |
+ 15 | 	let part = line[1..<4].clone()
+    |             ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `let` over a field or an element is a view of it (ADR-views-v5 D5), so it can read the place itself.
+    = help: Delete `.clone()`; the copy is only read.

@@ -1,0 +1,21 @@
+// #1347: `nikaia lsp` answers the lifecycle. Its standard input is this
+// test's own `.stdin`, a framed transcript: `initialize`, `initialized`, a
+// notification and a request it does not know, `shutdown`, `exit`. What it
+// writes is the framed answers, and it ends with 0 after a `shutdown`.
+use std::env
+use std::io
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let transcript = io::read_to_string()
+    let out = process::command(toolchain(), ["lsp"]).stdin(process::Input::Text(transcript)).run()
+    println(out.stdout.replace("\r\n", "\\r\\n\n"))
+    println(f"exit {out.code}")
+    print(out.stderr)
+}

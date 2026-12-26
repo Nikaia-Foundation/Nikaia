@@ -1,0 +1,40 @@
+// A text a task builds for itself grows in the task's block (ADR-327 D9,
+// D12): one that reads more than the block holds ends that task with
+// `task::OverBudget`, and the task beside it runs on (ADR-327 D6, D13). Its
+// strategy gives it one segment (D15).
+// A strategy that gives each task one segment, 64 KiB (ADR-327 D15).
+struct Small {}
+
+impl task::Admission for Small {
+    fn decide(mut self, load: task::Load) -> task::Decision sync {
+        return task::Decision { start: 1, budget: 65536 }
+    }
+}
+
+fn read_all() -> i64 {
+    let mut body = String()
+    for _ in 0..<100000 {
+        body.push_str("a line of the request\n")
+    }
+    return body.bytes.len()
+}
+
+fn count() -> i64 {
+    let mut seen = String()
+    for _ in 0..<100 {
+        seen.push_str("ok")
+    }
+    return seen.bytes.len()
+}
+
+fn main() throws {
+    let big = async(admission: Small {}) read_all() catch {
+        match error {
+            task::OverBudget => println(f"over budget: {error}"),
+            else => println(f"failed: {error}"),
+        }
+        0
+    }
+    let small = async count() catch { -1 }
+    println(f"read: {big}, beside: {small}")
+}

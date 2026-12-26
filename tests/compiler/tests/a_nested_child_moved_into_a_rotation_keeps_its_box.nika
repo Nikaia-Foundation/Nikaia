@@ -1,0 +1,34 @@
+// #4763 (ADR-246 D2, D3): the children bound out of an inner node's boxed
+// part (`a`, `b` of the left child) move into the rotated nodes in their
+// boxes; only the inner node's own box is opened (its reuse is #577). The
+// rotation asks for one box, the new right node; the order shows each child
+// in its place.
+use std::mem
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+// A right rotation: the inner node's children move into the new nodes.
+fn rotate(t: Tree) -> Tree {
+	return match t {
+		Tree::Node(Tree::Node(a, x, b), y, c) => Tree::Node(a, x, Tree::Node(b, y, c)),
+		other => other,
+	}
+}
+
+fn leaf(k: i64) -> Tree { return Tree::Node(Tree::Leaf, k, Tree::Leaf) }
+
+fn order(t: Tree) -> String {
+	return match t {
+		Tree::Node(l, x, r) => f"({order(l)} {x} {order(r)})",
+		Tree::Leaf => ".",
+	}
+}
+
+fn main() throws {
+	let t = Tree::Node(Tree::Node(leaf(1), 2, leaf(3)), 4, leaf(5))
+	let before = mem::allocations()
+	let u = rotate(t)
+	let after = mem::allocations()
+	println(order(u))
+	println(f"allocations: {after - before}")
+}

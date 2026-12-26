@@ -1,0 +1,60 @@
+// #3861, ADR-270 D19: the book a build writes depends on the sources alone,
+// not on the user cache. packages/yaml's option default `default_limits()`
+// is computed by a sub-program (`comptime_run::compute`) only where its
+// value is not in the user cache's `comptime-value/`; that sub-program's
+// walk kept its questions in the build's book, so a build with a fresh
+// cache wrote three lines more (a refuted `0 <= v0` and two traces) than
+// one that found the value cached, and
+// packages_yaml_reaches_its_book_fixpoint_in_one_build failed under load.
+// Fixed by proving the sub-program apart (`proofs::apart`). Both builds
+// here start from no book; the first with an empty cache, the second with
+// what the first left in it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok {
+		println(f"setup failed: {script}\n{out.stderr}")
+	}
+	return out.stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let repo = root()
+	let at = tmp.path().to_text()
+	sh(
+		at.clone(),
+		f"mkdir yaml cache && cd {repo}/packages/yaml && tar --exclude=./target -cf - . | tar -xf - -C {at}/yaml && : > {at}/yaml/nikaia.proofs",
+	)
+	let p = f"{at}/yaml"
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", f"{at}/cache")]
+	let computed = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env.clone()).run()
+	println(f"built with an empty cache: {computed.code}")
+	if computed.code != 0 {
+		println(computed.stderr.replace(p.clone(), "yaml"))
+	}
+	sh(p, "cp nikaia.proofs computed.proofs && : > nikaia.proofs && rm -rf target")
+	let cached = process::command(nikaia, ["build", "--no-cache"]).dir(p).envs(env).run()
+	println(f"built with the value cached: {cached.code}")
+	if cached.code != 0 {
+		println(cached.stderr.replace(p.clone(), "yaml"))
+	}
+	println(f"same book: {sh(p, "test -s computed.proofs && cmp -s nikaia.proofs computed.proofs && echo yes || echo no")}")
+}

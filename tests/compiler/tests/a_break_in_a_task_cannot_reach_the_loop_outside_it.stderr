@@ -1,0 +1,9 @@
+error[NK1132]: `break` leaves the innermost loop around it, but the nearest loop is outside this task.
+  --> tests/a_break_in_a_task_cannot_reach_the_loop_outside_it.nika:9:67
+   |
+ 9 | 			let text = fs::read_to_string("a", fs::Root::Anywhere) catch { break }
+   |                                                                   ^^^^^
+   |
+   = note: A task runs as a function of its own, and `break` can't jump out of a function.
+   = help: Decide inside the task and act on the answer outside it: return a `bool` and test it in the loop.
+1 type error

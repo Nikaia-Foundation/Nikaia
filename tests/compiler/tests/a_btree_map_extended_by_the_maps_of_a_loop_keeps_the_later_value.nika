@@ -1,0 +1,39 @@
+// `extend` on a `BTreeMap` (#1172): the map field of each value a closure makes
+// goes into one map, keys in order, and a later value replaces an earlier one.
+use std::collections
+
+struct Found {
+    names: collections::BTreeMap[String, String],
+    pairs: collections::BTreeMap[(String, String), Vec[i64]],
+}
+
+fn found(at: i64) -> Found {
+    let mut names: collections::BTreeMap[String, String] = collections::BTreeMap()
+    names.insert("shared", f"from {at}")
+    names.insert(f"own {at}", f"once in {at}")
+    let mut pairs: collections::BTreeMap[(String, String), Vec[i64]] = collections::BTreeMap()
+    pairs.insert((f"a{at / 2}", f"b"), [at, at + 1])
+    return Found { names, pairs }
+}
+
+fn merged(units: i64, of: fn(i64) -> Found) throws {
+    let mut names: collections::BTreeMap[String, String] = collections::BTreeMap()
+    let mut pairs: collections::BTreeMap[(String, String), Vec[i64]] = collections::BTreeMap()
+    names.insert("shared", "at first")
+    for at in 0..<units {
+        let one = of(at)
+        names.extend(one.names)
+        pairs.extend(one.pairs)
+    }
+    for (key, value) in names {
+        println(f"{key}: {value}")
+    }
+    for ((a, b), values) in pairs {
+        println(f"{a} {b}: {values.len()} from {values[0]}")
+    }
+}
+
+fn main() throws {
+    merged(0, fn(at) { found(at) })
+    merged(3, fn(at) { found(at) })
+}

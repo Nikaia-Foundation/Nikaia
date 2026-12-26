@@ -1,0 +1,5 @@
+bounds in tests/a_length_kept_across_a_growing_call_in_a_loop_is_never_negative.nika: 0 indexes, 0 proved; 2 operations, 2 proved
+    24  before - 5                proved
+    35  positions.len() - before  proved
+  derived  below: 0 <= p, proved at the calls on lines 43
+  derived  once: 0 <= n, proved at the calls on lines 23

@@ -1,0 +1,4 @@
+two files: exit 0
+     2  xs[i]      checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+     4  xs[1]      proved
+  derived  at: 0 <= i, proved at the calls on lines 11 and in the package's other files

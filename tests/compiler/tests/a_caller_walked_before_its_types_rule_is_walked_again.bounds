@@ -1,0 +1,7 @@
+bounds in tests/a_caller_walked_before_its_types_rule_is_walked_again.nika: 4 indexes, 3 proved; 0 operations, 0 proved
+    23  self.items[i]  proved
+    36  self.marks[v]  proved
+    41  self.marks[m]  proved
+    51  s.marks[1]     checked: a fixed index into a list no fact gives a length: a guard on its length, a precondition (ADR-269 D5) or a found length of the list (ADR-prover-found-facts-v1 D3, D4) would
+  derived  mark: 0 <= m, m <= self.marks.len(), m < self.marks.len(), proved at the calls on lines 23
+  derived  put: 0 <= v, v <= self.marks.len(), v < self.marks.len(), proved at the calls on lines 29

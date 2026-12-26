@@ -1,0 +1,58 @@
+// #3624, ADR-010 D9, ADR-316 D1: a map's hasher follows where its own keys
+// come from. A closure or a range anywhere in a function made its every map
+// keyed once `cli::args` was read: the walk of `trust.nika` gave up on them.
+// Now a closure is read as a block and a range as its ends. `counts`, counted
+// over `0..<10` with `entry(..).and_modify fn (n) { .. }`, holds numbers the
+// program makes and keeps the fast hash beside `cli::args`; so does `sized`,
+// whose values, not keys, come from the command line; `seen` holds a word of
+// the command line and stays keyed; `given` takes its keys from a closure's
+// parameter, whose origin the walk does not see, and stays keyed too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let source = "use std::cli
+use std::collections
+
+fn main() throws {
+	let name = cli::args().nth(1) ?? \"x\"
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap()
+	for i in 0..<10 {
+		counts.entry(i % 3).and_modify fn (n) { n += 1 }.or_insert(1)
+	}
+	let mut sized: collections::HashMap[i64, i64] = collections::HashMap()
+	sized.insert(1, name.bytes.len())
+	let mut seen: collections::HashMap[String, i64] = collections::HashMap()
+	seen.insert(name, 1)
+	let mut given: collections::HashMap[i64, i64] = collections::HashMap()
+	let keys = [4, 5]
+	keys.iter().for_each fn (k) { given.insert(k, 1) }
+	println(f\"{counts.len()} {counts[0] ?? 0} {seen.len()} {given.len()} {sized[1] ?? 0}\")
+}
+"
+	fs::write("p.nika", tmp, source)
+	let out = process::command(nikaia, ["lower", "-o", "p.rs", "p.nika"]).dir(tmp.path().to_text()).run()
+	println(out.stderr.trim())
+	println("-- the maps")
+	for line in fs::read_to_string("p.rs", tmp).lines() {
+		if line.contains("let mut counts")
+			|| line.contains("let mut seen")
+			|| line.contains("let mut given")
+			|| line.contains("let mut sized") {
+			println(line.trim())
+		}
+	}
+	let ran = process::command(nikaia, ["run", "p.nika", "--", "w"]).dir(tmp.path().to_text()).run()
+	println(f"-- run\n{ran.stdout.trim()}{ran.stderr.trim()}")
+}

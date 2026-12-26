@@ -1,0 +1,9 @@
+use std::raw
+
+fn main() throws {
+	let p = unsafe { raw::alloc[i64](1) } ?? return
+	println(p.to_address() > 0)
+	unsafe {
+		raw::free(p)
+	}
+}

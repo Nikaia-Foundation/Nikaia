@@ -1,0 +1,249 @@
+// Known defect: a view of text that came out of a `String?`, given to a name declared outside the block, is accepted and rustc refuses it (#5131)
+//
+// The text a `T?` holds is a buffer of the block as a `String` a call hands
+// back is: a view of it that outlives the block keeps it (ADR-tether-v1 D9).
+
+use std::collections
+
+struct Failed {
+	line: String,
+}
+
+impl Error for Failed {
+	fn message(ref self) -> String {
+		return f"failed at {self.line}"
+	}
+}
+
+struct Host {
+	open: bool,
+}
+
+impl Host {
+	fn look(ref self, line: String) -> String? {
+		if !self.open {
+			return null
+		}
+		return line.clone()
+	}
+}
+
+fn found(line: String) -> String? {
+	return line.clone()
+}
+
+fn made(line: String) -> String {
+	return line.clone()
+}
+
+fn read(line: String) -> String throws {
+	if line == "x/y " {
+		throw Failed { line: line.clone() }
+	}
+	return line.clone()
+}
+
+// A view of it leaves the function.
+fn trimmed(line: String) -> ref String {
+	let file = found(line) ?? return ""
+	return file.trim()
+}
+
+fn trimmed_or_null(line: String) -> ref String? {
+	let file = found(line)
+	return file?.trim()
+}
+
+fn trimmed_or_the_line(line: String) -> ref String {
+	let file = found(line) ?? line.trim()
+	return file.trim()
+}
+
+fn size(text: String?) -> i64 {
+	if text == null {
+		return 0
+	}
+	return text.scalars.count()
+}
+
+fn out_of_a_coalesce() throws {
+	let mut name = ""
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? continue
+		name = file.trim()
+	}
+	println(f"continue: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? "none"
+		name = file.trim()
+	}
+	println(f"a literal: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? made(line)
+		name = file.trim()
+	}
+	println(f"text made here: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? line
+		name = file.trim()
+	}
+	println(f"the item: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? found(line) ?? continue
+		name = file.trim()
+	}
+	println(f"two of them: {name}")
+	for line in ["a/b ", "c/d "] {
+		let maybe = found(line)
+		let file = maybe ?? continue
+		name = file.trim()
+	}
+	println(f"a name first: {name}")
+	let mut once = ""
+	if true {
+		let file = found("e/f ") ?? "none"
+		once = file.trim()
+	}
+	println(f"no loop: {once}")
+	let host = Host { open: true }
+	for line in ["a/b ", "c/d "] {
+		let file = host.look(line) ?? continue
+		name = file.trim()
+	}
+	println(f"a method: {name}")
+}
+
+fn out_of_a_test_for_null() throws {
+	let mut name = ""
+	for line in ["a/b ", "c/d "] {
+		let file = found(line)
+		if file != null {
+			name = file.trim()
+		}
+	}
+	println(f"in an if: {name}")
+	for line in ["a/b", "c/d"] {
+		let file = found(line)
+		if file != null {
+			name = file.split("/").last() ?? ""
+		}
+	}
+	println(f"the last part: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = found(line)
+		if file == null {
+			continue
+		}
+		name = file.trim()
+	}
+	println(f"after an if: {name}")
+	let mut sizes = 0
+	for line in ["a/b ", "c/d "] {
+		let file: String? = found(line)
+		name = file?.trim() ?? ""
+		sizes += size(file)
+	}
+	println(f"a safe call: {name} {sizes}")
+	for line in ["a/b ", "c/d "] {
+		let file = if line == "a/b " { null } else { made(line) }
+		name = file?.trim() ?? "none"
+	}
+	println(f"null in an arm: {name}")
+	for line in ["a/b ", "c/d "] {
+		let file = read(line) catch { null }
+		name = file?.trim() ?? "none"
+	}
+	println(f"null in a catch: {name}")
+}
+
+fn kept_in_a_list_and_a_map() throws {
+	let mut names: Vec[ref String] = []
+	for line in ["a/b ", "c/d "] {
+		let file = found(line) ?? continue
+		names.push(file.trim())
+	}
+	println(f"a list: {names[0]} {names[1]}")
+	let mut seen: collections::HashMap[ref String, i64] = collections::HashMap()
+	for line in ["a/b ", "c/d "] {
+		let file = found(line)
+		if file != null {
+			seen.remove("a/b")
+			seen.insert(file.trim(), 1)
+		}
+	}
+	println(f"a map: {seen.len()}")
+}
+
+fn changed_and_assigned_again() throws {
+	let mut name = ""
+	for line in ["a/b ", "c/d "] {
+		let mut file = found(line)
+		if file != null {
+			file.push_str("! ")
+		}
+		if file != null {
+			name = file.trim()
+		}
+	}
+	println(f"changed: {name}")
+	for line in ["a/b ", "c/d "] {
+		let mut file = found(line)
+		if file != null {
+			name = file.trim()
+		}
+		file = found(line)
+		println(f"again: {file ?? "none"}")
+		file = "literal"
+		println(f"a literal: {file ?? "none"}")
+		file = null
+		println(f"null: {file ?? "none"}")
+	}
+	println(f"kept: {name}")
+}
+
+// **Text moved out of it is a move, no view**, and needs no keep.
+fn moved_on() throws {
+	let mut out: Vec[String] = []
+	for line in ["a/b", "c/d"] {
+		let file = found(line)
+		if file != null {
+			out.push(file ?? "")
+		}
+		let left = if line == "a/b" { line.clone() } else {
+			let put = found(line) ?? continue
+			if put.starts_with("q") {
+				continue
+			}
+			put
+		}
+		out.push(left)
+		let other = found(line) ?? continue
+		out.push((other.strip_prefix("a/") ?? continue).clone())
+	}
+	println(f"moved: {out.join(",")}")
+}
+
+// **A name an arm moves out makes the arm's text**, which the `let` keeps.
+fn moved_out_of_an_arm() throws {
+	let mut name = ""
+	for line in ["a/b ", "c/d "] {
+		let left = if line == "a/b " { "x " } else {
+			let put = made(line)
+			put
+		}
+		name = left.trim()
+	}
+	println(f"an arm: {name}")
+}
+
+fn main() throws {
+	println(trimmed("a/b "))
+	println(trimmed_or_null("a/b ") ?? "none")
+	println(trimmed_or_the_line("a/b "))
+	out_of_a_coalesce()
+	out_of_a_test_for_null()
+	kept_in_a_list_and_a_map()
+	changed_and_assigned_again()
+	moved_on()
+	moved_out_of_an_arm()
+}

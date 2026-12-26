@@ -1,0 +1,19 @@
+// A private struct holding a map takes the seed parameter like a public one,
+// so a map parameter stored in it keeps its hasher (#3751).
+
+use std::collections
+
+struct Cx {
+	names: collections::HashSet[String],
+}
+
+pub fn count(names: ref collections::HashSet[String]) -> i64 {
+	let cx = Cx { names: names.clone() }
+	return cx.names.len()
+}
+
+fn main() throws {
+	let mut s: collections::HashSet[String] = collections::HashSet()
+	s.insert("a")
+	println(count(s))
+}

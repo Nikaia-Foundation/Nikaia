@@ -1,0 +1,53 @@
+str(foo)
+str(foo)
+str(yes)
+error 1:8
+error 3:1
+!yaml!str str(foo)
+error 3:1
+!!int str(1 - 3)
+error 3:1
+!e!foo str(bar)
+[!e!foo str(bar)]
+error 1:11
+error 1:10: expected a tag handle a %TAG directive declares; found unexpected token ` `
+error 4:9
+!e!x int(1) | !e!y int(2)
+error 3:9
+error 2:1
+str(a %YAML 1.2) | str(b)
+# %TAG !e! tag:example.com,2000:\n%TAG !! tag:example.com,2000:app/\n---\n- !e!foo "bar"\n- !!str x\n- !local y\n- !<tag:v> z\n- ! w\n
++STR
++DOC ---
++SEQ
+=VAL <tag:example.com,2000:foo> "bar
+=VAL <tag:example.com,2000:app/str> :x
+=VAL <!local> :y
+=VAL <tag:v> :z
+=VAL <!> :w
+-SEQ
+-DOC
+-STR
+# %TAG ! tag:example.com,2000:local/\n--- !local [!!str x]\n--- !local [!!str x]\n
++STR
++DOC ---
++SEQ [] <tag:example.com,2000:local/local>
+=VAL <tag:yaml.org,2002:str> :x
+-SEQ
+-DOC
++DOC ---
++SEQ [] <!local>
+=VAL <tag:yaml.org,2002:str> :x
+-SEQ
+-DOC
+-STR
+# %TAG !e! tag:example.com,2000:app/\n---\n- !e!tag%21 a\n- !!x%2Fy b\n- !l%C3%A9 c\n
++STR
++DOC ---
++SEQ
+=VAL <tag:example.com,2000:app/tag!> :a
+=VAL <tag:yaml.org,2002:x/y> :b
+=VAL <!lé> :c
+-SEQ
+-DOC
+-STR

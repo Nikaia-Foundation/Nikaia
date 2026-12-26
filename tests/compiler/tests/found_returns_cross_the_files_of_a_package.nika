@@ -1,0 +1,29 @@
+// ADR-prover-found-facts-v1 D4, D10 (#3840): what a function is found to
+// return holds at a call from another file of its package, as at a call
+// from its own file. `free` in `src/book.nika` builds a struct whose list
+// holds two elements and whose `id` is 3; `read` and `slot` in
+// `src/main.nika` index by them, and both reads are proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+    fs::write("nikaia.toml", tmp, "[package]\nname = \"pk\"\nversion = \"0.1.0\"\n")
+    fs::write("src/book.nika", tmp, "pub struct S {\n    pub id: i64,\n    pub xs: Vec[i64],\n}\n\npub fn free(a: i64) -> S {\n    return S { id: 3, xs: [a, a] }\n}\n")
+    fs::write("src/main.nika", tmp, "pub fn read(a: i64) -> i64 {\n    let f = free(a)\n    return f.xs[1]\n}\n\npub fn slot(a: i64) -> i64 {\n    let ys = [0, 1, 2, 3, 4]\n    let f = free(a)\n    return ys[f.id]\n}\n\nfn main() throws {}\n")
+    let out = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(tmp.path().to_text()).run()
+    for line in f"{out.stdout}{out.stderr}".lines() {
+        if line.contains("f.xs[") || line.contains("ys[") {
+            println(line.trim())
+        }
+    }
+}

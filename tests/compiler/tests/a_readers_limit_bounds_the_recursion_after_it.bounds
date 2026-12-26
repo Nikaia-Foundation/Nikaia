@@ -1,0 +1,10 @@
+bounds in tests/a_readers_limit_bounds_the_recursion_after_it.nika: 0 indexes, 0 proved; 4 operations, 2 proved
+     8  depth + 1                  proved
+    14  v % 100 + 1                proved
+    21  sum(l) + v % 100 + sum(r)  checked: a call's result, which the walk knows nothing of (#382)
+    21  sum(l) + v % 100           checked: a call's result, which the walk knows nothing of (#382)
+  derived  read: 0 <= depth, depth < 1152921504606846976, proved at the calls on lines 8, 26
+  derived  sum: t.height <= 512, proved at the calls on lines 19, 19, 26
+  derived  up: t.height <= 512, proved at the calls on lines 12, 12, 26
+  derived  read: result.height <= 512 - depth where depth <= 512
+  derived  up: result.height <= t.height

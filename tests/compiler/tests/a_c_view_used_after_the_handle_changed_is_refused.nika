@@ -1,0 +1,23 @@
+// Memory a handle owns is a view of the handle (ADR-c-boundary-v2 D19): a
+// call that takes the handle `mut` ends it, and a use of the blob after
+// `sqlite3_step` is `NK2305`, naming the call that changed `stmt`.
+
+extern {
+	opaque type sqlite3_stmt released by sqlite3_finalize
+	fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+	fn sqlite3_step(mut stmt: sqlite3_stmt) -> i32
+	fn sqlite3_column_bytes(ref stmt: sqlite3_stmt, column: i32) -> i32
+	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+		len sqlite3_column_bytes(stmt, column)
+}
+
+fn first_bytes(mut stmt: sqlite3_stmt) -> i64 {
+	let blob = unsafe { sqlite3_column_blob(stmt, 0) } ?? []
+	let n = blob.len()
+	unsafe { sqlite3_step(stmt) }
+	return n + blob.len()
+}
+
+fn main() throws {
+	println("never built")
+}

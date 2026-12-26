@@ -1,0 +1,46 @@
+// A name that keeps a value with something to end, a `Drop` or a `Cleanup`,
+// its own or one it holds, is there for that alone, so nobody says that
+// nothing reads it (ADR-291 D26): the `.stderr` is empty.
+use std::fs
+
+struct Guard {
+	name: String,
+}
+
+impl Drop for Guard {
+	fn drop(mut self) {
+		println(f"free {self.name}") catch {}
+	}
+}
+
+fn guard(name: String) -> Guard {
+	return Guard { name: name.clone() }
+}
+
+fn pair() -> (Guard, i64) {
+	return (guard("part"), 1)
+}
+
+fn maybe() -> Guard? {
+	return guard("arm")
+}
+
+fn several() -> Vec[Guard] {
+	return [guard("walked")]
+}
+
+fn main() throws {
+	let own = guard("own")
+	let list = [guard("element")]
+	let nullable = maybe()
+	let (part, n) = pair()
+	let out = fs::create("kept_to_its_end.txt", fs::scratch())
+	for each in several() {
+		println(f"in the walk {n}")
+	}
+	match maybe() {
+		null => println("none"),
+		found => println("in the arm"),
+	}
+	println("work")
+}

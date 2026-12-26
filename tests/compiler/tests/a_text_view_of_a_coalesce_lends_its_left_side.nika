@@ -1,0 +1,22 @@
+// #1608: a view of text read off a `??`, `(p.name ?? "").bytes`, only reads
+// the `??`: its left side is lent, as for the method `(p.name ?? "").len()`
+// (ADR-279 D5). It was taken, and Rust refused the move out of the lent `p`.
+struct P {
+	name: String?,
+}
+
+fn changed(mut p: P) -> i64 {
+	p.name = null
+	return (p.name ?? "").bytes.len()
+}
+
+fn counted(p: P) -> i64 {
+	return (p.name ?? "").scalars.count() + (p.name ?? "").bytes.len()
+}
+
+fn main() throws {
+	let mut q = P { name: f"yz{3}" }
+	let r = P { name: f"hä{4}" }
+	println(changed(q))
+	println(counted(r))
+}

@@ -1,0 +1,36 @@
+// **`resumes(…)` is proved, never believed** (ADR-iterator-v2 D9, #3847):
+// before a throw of a resumable error, `next` must leave some field of
+// `self` with a value other than the one it found. `Stuck` throws with
+// `self.n` unchanged, so a loop that reads on would ask the same failure
+// for ever: NK1300 at the throw.
+enum Hiccup {
+	Again,
+}
+
+impl Error for Hiccup {
+	fn message(ref self) -> String {
+		return "hiccup"
+	}
+}
+
+struct Stuck {
+	n: i64,
+}
+
+impl Iterator for Stuck resumes(Hiccup::Again) {
+	fn next(mut self) -> i64? throws {
+		if self.n == 0 {
+			throw Hiccup::Again
+		}
+		return null
+	}
+}
+
+fn main() throws {
+	let s = Stuck { n: 0 }
+	for t in s {
+		println(f"{t}")
+	} catch {
+		Hiccup::Again => println("again")
+	}
+}

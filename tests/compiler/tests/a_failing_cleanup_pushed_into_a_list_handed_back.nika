@@ -1,0 +1,44 @@
+use std::fs
+
+// #3048: a value whose cleanup may pause and fail, pushed into a list the
+// function hands back, dies in the caller with the list, not there
+// (ADR-297 D2): a `let` or a kept parameter pushed, into a list declared
+// with its type or bound to `Vec()`, from a function that is `sync` and
+// does not fail is neither NK2202 nor NK2605.
+struct Res {
+    name: String,
+}
+
+impl Cleanup for Res {
+    fn cleanup(ref mut self) throws {
+        fs::write(f"nk3048-{self.name}", fs::scratch(), "x")
+        println(f"cleaned {self.name}")
+    }
+}
+
+fn made_here(name: String) -> Vec[Res] sync {
+    let r = Res { name: name }
+    let mut all: Vec[Res] = []
+    all.push(r)
+    all
+}
+
+fn kept(keep r: Res) -> Vec[Res] sync {
+    let mut all: Vec[Res] = []
+    all.push(r)
+    all
+}
+
+fn into_an_open_list(name: String) -> Vec[Res] sync {
+    let r = Res { name: name }
+    let mut all = Vec()
+    all.push(r)
+    return all
+}
+
+fn main() throws {
+    let a = made_here("a")
+    let b = kept(Res { name: "b" })
+    let c = into_an_open_list("c")
+    println(f"{a[0].name} {b[0].name} {c[0].name}")
+}

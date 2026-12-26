@@ -1,0 +1,20 @@
+// ADR-views-v5 D14: an argument a function type's `from` names is lent, so an
+// owned `String` given there, its type written or not, goes in as a view
+// whose view comes back (#1254).
+fn same(s: String) -> String from s {
+    return s
+}
+
+fn apply(f: fn(s: String) -> String from s, s: String) -> String from s {
+    return f(s)
+}
+
+fn main() throws {
+    let g: String = "hi ".trim()
+    println(apply(same, g))
+    let h = "ho ".trim()
+    println(apply(same, h))
+    let f: fn(s: String) -> String from s = same
+    let k: String = " ha".trim()
+    println(f(k))
+}

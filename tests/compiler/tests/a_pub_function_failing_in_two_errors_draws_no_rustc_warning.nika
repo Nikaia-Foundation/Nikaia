@@ -1,0 +1,20 @@
+// A `pub` function whose failures are two errors fails with one generated
+// sum (ADR-280 D15). Its signature names the sum, so the sum is `pub` as
+// the function is, and rustc says nothing about a type more private than
+// the item (#2761). The run's error output is empty.
+use std::cli
+use std::process
+
+pub fn list_checked(dir: String) throws {
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	process::command("ls", [dir]).run()
+}
+
+fn main() throws {
+	if cli::args().nth(5) != null {
+		list_checked("src")
+	}
+	println("built")
+}

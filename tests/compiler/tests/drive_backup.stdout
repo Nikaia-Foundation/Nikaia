@@ -1,0 +1,45 @@
+== backup
+BACKUP HEAD and docs/briefs/x pushed to drive-backup/x
+== backup, nothing changed
+
+== backup after a commit
+BACKUP HEAD and docs/briefs/x pushed to drive-backup/x
+base
+1
+2
+== resume where the backup was made, files handled since
+RESUME HEAD from drive-backup/x: 0 commits, 0 lane files
+ESCALATE
+issue-1.md
+qa
+== resume on a fresh clone
+RESUME HEAD from drive-backup/x: 2 commits, 6 lane files
+more
+docs/briefs/x:
+check-again.txt
+check-result.txt
+check-rounds.txt
+issue-1.md
+qa
+unpushed.txt
+
+docs/briefs/x/qa:
+r.md
+issue-1.md
+issue-2.md
+== resume again
+RESUME HEAD from drive-backup/x: 0 commits, 0 lane files
+== resume where develop moved on
+RESUME OURS from drive-backup/x: 2 commits, 5 lane files
+Merge commit 'SHA' into develop
+base
+more
+ours
+theirs
+kept
+check-again.txt
+check-result.txt
+check-rounds.txt
+issue-1.md
+qa
+unpushed.txt

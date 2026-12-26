@@ -1,0 +1,15 @@
+// ADR-views-v5 D23, D28: an arm takes a part out of a `for mut` element and
+// the turn ends without giving it back.
+enum Shape { Many { xs: Vec[i64] }, One(i64) }
+
+fn main() throws {
+	let mut all = [Shape::Many { xs: [1] }, Shape::One(3)]
+	let mut kept: Vec[Vec[i64]] = []
+	for mut w in all {
+		match w {
+			Shape::Many { xs } => kept.push(xs),
+			Shape::One(n) => println(f"one {n}"),
+		}
+	}
+	println(kept.len())
+}

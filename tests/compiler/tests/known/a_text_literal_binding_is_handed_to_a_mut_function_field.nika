@@ -1,0 +1,18 @@
+// Known defect: A `let mut name = "ab"` handed to a function field of type `fn(mut String)` is refused by rustc (#4963)
+struct Step {
+	run: fn(mut String) -> i64 sync,
+}
+
+fn grow(mut t: String) sync {
+	t.push_str("xyz")
+}
+
+fn main() throws {
+	let s = Step { run: fn(mut t) {
+		grow(t)
+		return 1
+	} }
+	let mut name = "ab"
+	let got = s.run(name)
+	println(f"{got} {name}")
+}

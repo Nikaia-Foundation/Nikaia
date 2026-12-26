@@ -1,0 +1,80 @@
+// What a Nikaia programmer writes first for the One Billion Row Challenge, as
+// `src/bin/naive.rs` is for Rust: the whole file as text, `lines`, a cut at
+// the `;`, and the map `std` gives you. No grammar, no fold, no parallelism;
+// `examples/1brc.nika` is the program that has them. See `README.md`.
+//
+// The temperature is read in tenths, digit by digit, as `naive.rs` reads it:
+// its bytes, `'-'` and `'.'` as bytes, and the same integer arithmetic, so the
+// two print the same, and the comparison is of the languages and not of two
+// algorithms.
+
+use std::fs
+use std::cli
+use std::collections
+
+struct Stats {
+    min: i32,
+    max: i32,
+    sum: i64,
+    count: i64,
+}
+
+fn main() throws {
+    // The command line is untrusted too (ADR-399 D1); `args = true` under
+    // `[trust]` in the manifest says the challenge's runner chose it, so the
+    // maps keep the fast hash (ADR-trust-v1 D1).
+    let path = cli::args().nth(1) ?? "measurements.txt"
+    // The measurements are the file `brc.nika` generated: who wrote them is known,
+    // so its manifest says `files = true` and the map takes the fast hash
+    // (ADR-trust-v1 D2).
+    let data = fs::read_to_string(path, fs::Root::Anywhere)
+    // A size hint of 413, the stations of the challenge's real file, as
+    // `naive.rs` has it: the map is made once at that size, and grows only
+    // where a file has more.
+    let mut stations: collections::HashMap[String, Stats] = collections::HashMap(capacity: 413)
+
+    for line in data.lines() {
+        let at = line.find(";") ?? panic("a separator")
+        let (name, _) = line.split_at(at.start)
+        let (_, reading) = line.split_at(at.end)
+        let mut temp = 0
+        for b in reading.bytes {
+            if b != '-' && b != '.' { temp = temp * 10 + (b - '0') as i32 }
+        }
+        if reading.starts_with("-") { temp = -temp }
+        stations.entry(name)
+            .and_modify fn(s) {
+                s.min = s.min.min(temp)
+                s.max = s.max.max(temp)
+                s.sum += temp as i64
+                s.count += 1
+            }
+            .or_insert(Stats { min: temp, max: temp, sum: temp as i64, count: 1 })
+    }
+
+    let mut names = stations.keys().collect()
+    names.sort()
+    let body = names
+        .map fn(name) {
+            let s = stations[name] ?? panic("a key")
+            f"{name}={tenths(s.min as i64)}/{tenths(mean_tenths(s.sum, s.count))}/{tenths(s.max as i64)}"
+        }
+        .join(", ")
+    println(f"{{{body}}}")
+}
+
+// The official rounding (the Java baseline's `Math.round(x * 10.0) / 10.0`): a
+// tie goes toward +infinity. The sum is in tenths, so the mean in tenths is
+// `floor((2 * sum + count) / (2 * count))`, exact and with no float.
+fn mean_tenths(sum: i64, count: i64) -> i64 {
+    return (2 * sum + count).div_euclid(2 * count)
+}
+
+// A value in tenths as the challenge prints it: one decimal, never `-0.0`.
+fn tenths(t: i64) -> String {
+    if t < 0 {
+        let a = -t
+        return f"-{a / 10}.{a % 10}"
+    }
+    return f"{t / 10}.{t % 10}"
+}

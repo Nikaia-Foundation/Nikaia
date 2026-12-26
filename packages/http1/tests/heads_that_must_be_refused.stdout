@@ -1,0 +1,37 @@
+two lengths: 400 more than one content-length
+two equal lengths: 400 more than one content-length
+a list of lengths: 400 a content-length that is not a count
+a signed length: 400 a content-length that is not a count
+a negative length: 400 a content-length that is not a count
+an empty length: 400 a content-length that is not a count
+a hexadecimal length: 400 a content-length that is not a count
+a length past 64 bits: 400 a content-length that is not a count
+a no-break space before a length: 400 a content-length that is not a count
+a blank before the colon: 400 a header name with a blank beside it, or none
+a tab before the colon: 400 a header name with a blank beside it, or none
+a line without a colon: 400 a header line without a colon
+a folded line: 400 a header line without a colon
+a folded line with a colon: 400 a header name with a blank beside it, or none
+a header without a name: 400 a header name with a blank beside it, or none
+a line feed inside a value: 400 a control character in a header
+a carriage return inside a value: 400 a control character in a header
+a line feed inside the target: 400 a control character in the request line
+a fourth word: 400 a request line that is not three words
+a longer version: 400 a version this does not speak
+no host: 400 a head without exactly one host
+two hosts: 400 a head without exactly one host
+two hosts in HTTP/1.0: 400 a head without exactly one host
+transfer-encoding: 400 a transfer-encoding this does not speak
+PUT: 501 a method this does not answer
+HEAD: 501 a method this does not answer
+no host in HTTP/1.0: read, body 0, stays open false, 0 headers
+a length with blanks around it: read, body 3, stays open true, 2 headers
+a line that ends in its colon: read, body 0, stays open true, 2 headers
+connection: close, te: read, body 0, stays open false, 2 headers
+connection: te, close: read, body 0, stays open false, 2 headers
+connection: te: read, body 0, stays open true, 2 headers
+close, then keep-alive: read, body 0, stays open false, 3 headers
+keep-alive, then close: read, body 0, stays open false, 3 headers
+te, keep-alive in HTTP/1.0: read, body 0, stays open true, 1 headers
+expect in HTTP/1.1: read, body 0, stays open true, 2 headers
+expect in HTTP/1.0, not heard: read, body 0, stays open false, 0 headers

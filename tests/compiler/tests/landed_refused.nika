@@ -1,0 +1,375 @@
+// #4773 (ADR-views-v5 D37): what ends the reading of a value where it landed.
+// The number in a name is the one of the issue's list: 1 the list is changed
+// other than by a push at its end, 2 it is handed over, ends or its name is
+// taken anew, 3 the push stands on one path only or in a loop, 4 the value is
+// handed over again or changed, 5 it is read in a lambda, a task or a call that
+// changes the list, 6 the function that took it is not known to push it once.
+// `view_…`: a view of the value is one of the list (`NK2305`).
+
+struct Person {
+	name: String,
+	tags: Vec[String],
+	nick: String?,
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: f"Ada{n}", tags: [f"t{n}", "x"], nick: f"nick{n}" }
+}
+
+fn enrol(mut team: Vec[Person], keep p: Person) {
+	team.push(p)
+}
+
+enum Full {
+	Yes,
+}
+
+impl Error for Full {
+	fn message(ref self) -> String {
+		return "full"
+	}
+}
+
+struct Wrap {
+	p: Person,
+}
+
+fn enrol_some(mut team: Vec[Person], keep p: Person, c: bool) {
+	if c {
+		team.push(p)
+	}
+}
+
+fn enrol_twice(mut team: Vec[Person], keep p: Person) {
+	team.push(p)
+	team.push(person(9))
+}
+
+fn enrol_fails(mut team: Vec[Person], keep p: Person) throws {
+	if team.len() > 5 {
+		throw Full::Yes
+	}
+	team.push(p)
+}
+
+fn use_up(keep team: Vec[Person]) -> Vec[Person] {
+	return team
+}
+
+fn keeps(keep p: Person, mut out: Vec[Person]) {
+	out.push(p)
+}
+
+fn count(mut team: Vec[Person], name: String) {
+	team.push(person(name.bytes.len()))
+}
+
+fn n1_popped() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let gone = team.pop()
+	println(p.name)
+}
+
+fn n1_cleared() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team.clear()
+	println(p.name)
+}
+
+fn n1_sorted() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team.sort_by(fn(a, b) { a.name.compare(b.name) })
+	println(p.name)
+}
+
+fn n1_replaced() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team[0] = person(2)
+	println(p.name)
+}
+
+fn n1_written() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team[0].name = "x"
+	println(p.name)
+}
+
+fn n1_part_grown() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team[0].tags.push("x")
+	println(p.name)
+}
+
+fn n1_assigned() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team = []
+	println(p.name)
+}
+
+fn n1_on_a_way(c: bool) throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	if c {
+		team.clear()
+	}
+	println(p.name)
+}
+
+fn n1_next_round() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	for i in 0..<2 {
+		println(p.name)
+		team.clear()
+	}
+}
+
+fn n1_for_mut() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	for mut x in team {
+		x.name = "z"
+	}
+	println(p.name)
+}
+
+fn n1_let_mut() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let mut x = team[0]
+	x.name = "z"
+	println(p.name)
+}
+
+fn n2_handed() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	println(use_up(team).len())
+	println(p.name)
+}
+
+fn n2_moved() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let other = team
+	println(p.name)
+	println(other.len())
+}
+
+fn n2_scope() throws {
+	let p = person(1)
+	{
+		let mut team: Vec[Person] = []
+		team.push(p)
+	}
+	println(p.name)
+}
+
+fn n2_shadowed() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let mut team: Vec[Person] = []
+	println(p.name)
+	println(team.len())
+}
+
+fn n3_one_path(c: bool) throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	if c {
+		team.push(p)
+	}
+	println(p.name)
+}
+
+fn n3_loop() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	for i in 0..<2 {
+		team.push(p)
+	}
+	println(p.name)
+}
+
+fn n4_second_list() throws {
+	let mut team: Vec[Person] = []
+	let mut other: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	other.push(p)
+	println(other.len())
+}
+
+fn n4_returned() -> Person {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	return p
+}
+
+fn n4_kept() {
+	let mut team: Vec[Person] = []
+	let mut other: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	keeps(p, other)
+}
+
+fn n4_changed() throws {
+	let mut team: Vec[Person] = []
+	let mut p = person(1)
+	team.push(p)
+	p.name = "x"
+	println(p.name)
+}
+
+fn n4_grown() throws {
+	let mut team: Vec[Person] = []
+	let mut p = person(1)
+	team.push(p)
+	p.tags.push("x")
+	println(p.name)
+}
+
+fn n4_part() throws {
+	let mut team: Vec[Person] = []
+	let mut names: Vec[String] = []
+	let p = person(1)
+	team.push(p)
+	names.push(p.name)
+	println(p.name)
+}
+
+fn n4_literal() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let w = Wrap { p: p }
+	println(w.p.name)
+}
+
+fn n4_returned_name() -> String {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	return p.name
+}
+
+fn n5_lambda() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let f = fn() { p.name.bytes.len() }
+	println(f())
+}
+
+fn n5_lambda_in_place() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	println([1, 2].iter().map(fn(x) { x + p.name.bytes.len() }).sum())
+}
+
+fn n5_task() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let t = async(handle) fn { p.name.bytes.len() }
+	println(t.join())
+}
+
+fn n5_same_call() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	count(team, p.name)
+	println(team.len())
+}
+
+fn n5_same_push() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	team.push(person(p.name.bytes.len()))
+	println(team.len())
+}
+
+fn n6_value() throws {
+	let mut team: Vec[Person] = []
+	let f: fn(mut Vec[Person], keep Person) = enrol
+	let p = person(1)
+	f(team, p)
+	println(p.name)
+}
+
+fn n6_one_path() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	enrol_some(team, p, true)
+	println(p.name)
+}
+
+fn n6_twice() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	enrol_twice(team, p)
+	println(p.name)
+}
+
+fn n6_caught() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	enrol_fails(team, p) catch {}
+	println(p.name)
+}
+
+fn n6_lambda_push() throws {
+	let mut team: Vec[Person] = []
+	for i in 0..<1 {
+		let p = person(1)
+		[1].iter().for_each(fn(x) { team.push(p) })
+		println(p.name)
+	}
+}
+
+fn view_held() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	let v = p.name
+	team.push(person(2))
+	println(v)
+}
+
+fn view_walked() throws {
+	let mut team: Vec[Person] = []
+	let p = person(1)
+	team.push(p)
+	for t in p.tags {
+		team.push(person(t.bytes.len()))
+	}
+}
+
+fn main() throws {
+}

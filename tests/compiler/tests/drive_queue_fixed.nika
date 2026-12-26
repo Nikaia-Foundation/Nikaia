@@ -1,0 +1,25 @@
+// scripts/drive.nika --fixed-in LOG N...: the queued numbers that a commit
+// message in LOG already finishes with a `Fixes #N[, #M]` line; the driver
+// leaves them out of the lane's batch (#1678). `Part of #N` and a prose
+// mention finish nothing. A newer `Reopens #N` takes an older `Fixes #N`
+// back, and a newer `Fixes` wins over an older `Reopens` (#2152).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--fixed-in", "1662", "1400", "1501", "1300", "166", "1500", "1700", "1800"]).dir(repo).stdin(process::Input::Text("redo: the bundle again\n\nFixes #1800\nrevert: the bundle\n\nReopens #1700, #1800\ndocs: a citation\n\nFixes #1662\n\nCo-Authored-By: x\ndrive: two\n\nFixes #1500, #1501\nPart of #1400\nthe fix for #1300 waits\nbundle: lean\n\nFixes #1700\n")).run()
+    println(out.stdout.trim())
+}

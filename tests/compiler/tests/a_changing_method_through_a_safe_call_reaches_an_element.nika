@@ -1,0 +1,18 @@
+// `?.` with a method that changes its receiver reaches a field of an element in
+// place, over one hop and over two (#4764).
+
+struct Inner {
+	list: Vec[i64]?,
+}
+
+struct Outer {
+	list: Vec[i64]?,
+	inner: Inner?,
+}
+
+fn main() throws {
+	let mut v = [Outer { list: [1], inner: Inner { list: [1, 2] } }]
+	v[0].list?.push(7)
+	v[0].inner?.list?.push(8)
+	println(f"{v[0].list?.len() ?? 0} {v[0].inner?.list?.len() ?? 0}")
+}

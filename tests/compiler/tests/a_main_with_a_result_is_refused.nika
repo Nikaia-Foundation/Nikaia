@@ -1,0 +1,5 @@
+// **`main` hands back nothing, or is `-> never`** (ADR-never-v1 D11, Part I
+// 5.5): any other declared result is `NK1393`, where it was an internal error.
+fn main() -> i64 {
+	return 1
+}

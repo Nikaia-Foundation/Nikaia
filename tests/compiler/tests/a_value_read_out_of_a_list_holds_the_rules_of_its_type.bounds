@@ -1,0 +1,7 @@
+bounds in tests/a_value_read_out_of_a_list_holds_the_rules_of_its_type.nika: 3 indexes, 3 proved; 2 operations, 1 proved
+    27  sum + row.ks[i] % 1000  checked: a counter the loop on line 26 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    27  row.ks[i]               proved
+    28  i += 1                  proved
+    38  self.rows[r]            proved
+    42  row.ks[0]               proved
+  derived  first_k: 0 <= r, r <= self.rows.len(), r < self.rows.len(), proved at the calls on lines 51

@@ -1,0 +1,71 @@
+// scripts/shards.nika (#2477): CI's `compiler-*` shards are dealt by the
+// measured times, longest first onto the shard with the least so far; a
+// name without a time goes round-robin as before. `record` takes the times
+// from the `test-time` lines of a run's logs, the mean where several logs
+// time a name. `--arch` names the file of one architecture (#3158). A name
+// without a time is dealt in the same pass, as if it took the shortest time
+// of the slowest tenth of the recorded ones (#3374).
+use std::env
+use std::fs
+use std::process
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+// The script run in `dir`, where the files it is given lie.
+fn shards(nikaia: String, repo: String, dir: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["run", f"{repo}/scripts/shards.nika", "--"]
+    for a in args { all.push(a.clone()) }
+    let ran = process::command(nikaia, all).dir(dir).run()
+    return ran.stdout + ran.stderr + f"exit {ran.code}\n"
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    let here = fs::scratch()
+    let dir = here.path().to_text()
+    fs::write("names", here, "f\ne\nd\nc\nb\na\n")
+    fs::write("a.log", here, "2026-12-03T14:30:41.6Z test-time\tb\t300\n2026-12-03T14:30:41.6Z test-time\ta\t100\nnoise\n")
+    fs::write("b.log", here, "2026-12-03T14:31:00.0Z test-time\tc\t250\n2026-12-03T14:31:00.0Z test-time\ta\t201\n")
+    let ks: Vec[String] = ["0", "1", "2"]
+    println("round-robin, no times:")
+    for k in ks.iter() {
+        print(shards(nikaia, repo, dir, ["pick", k.clone(), "3", "names", "none.tsv"]))
+    }
+    println("record:")
+    print(shards(nikaia, repo, dir, ["record", "--to", "times.tsv", "a.log", "b.log"]))
+    print(fs::read_to_string("times.tsv", here))
+    println("dealt by the times:")
+    for k in ks.iter() {
+        print(shards(nikaia, repo, dir, ["pick", k.clone(), "3", "names", "times.tsv"]))
+    }
+    println("names without a time, dealt by the estimate:")
+    fs::write("new", here, "a\nb\nx\ny\nz\n")
+    fs::write("two.tsv", here, "a\t500\nb\t100\n")
+    let halves: Vec[String] = ["0", "1"]
+    for k in halves.iter() {
+        print(shards(nikaia, repo, dir, ["pick", k.clone(), "2", "new", "two.tsv"]))
+    }
+    println("by architecture, from its own file:")
+    process::command("mkdir", ["-p", f"{dir}/.github"]).run()
+    fs::write(".github/test-durations-arm64.tsv", here, "a\t900\nb\t10\nc\t10\n")
+    for k in ks.iter() {
+        print(shards(nikaia, repo, dir, ["pick", "--arch", "arm64", k.clone(), "3", "names"]))
+    }
+    print(shards(nikaia, repo, dir, ["record", "--arch", "arm64", "a.log"]))
+    print(fs::read_to_string(".github/test-durations-arm64.tsv", here))
+    println("an architecture CI does not have:")
+    print(shards(nikaia, repo, dir, ["pick", "--arch", "riscv", "0", "3", "names"]))
+    println("no time in the logs:")
+    print(shards(nikaia, repo, dir, ["record", "--to", "times.tsv", "names"]))
+    println("a path outside:")
+    print(shards(nikaia, repo, dir, ["pick", "0", "3", "/etc/hostname"]))
+}

@@ -1,0 +1,14 @@
+error[NK2305]: `sqlite3_step` changed `stmt`, but `blob`, memory `stmt` owns, is still read afterwards.
+   --> tests/a_c_view_used_after_the_handle_changed_is_refused.nika:17:24
+    |
+ 15 | 	let blob = unsafe { sqlite3_column_blob(stmt, 0) } ?? []
+    |      ---- `blob` is memory `stmt` owns
+    ...
+ 17 | 	unsafe { sqlite3_step(stmt) }
+    |                        ^^^^ `sqlite3_step` takes `stmt` `mut` and may change what it holds
+ 18 | 	return n + blob.len()
+    |             ---- `blob` is read here
+    |
+    = note: `sqlite3_column_blob` says `of stmt`: what it hands back is memory the library keeps for the handle until a call that takes the handle `mut` (ADR-c-boundary-v2 D19).
+    = help: Use `blob` before `sqlite3_step`, or copy its elements into a list of their own before it.
+1 change to data a view still to be used may point into

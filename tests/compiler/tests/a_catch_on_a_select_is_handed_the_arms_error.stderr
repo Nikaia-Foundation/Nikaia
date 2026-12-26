@@ -1,0 +1,16 @@
+warning[NK2126]: `select` is replaced by `async(race)`, which races each statement as a task.
+   --> tests/a_catch_on_a_select_is_handed_the_arms_error.nika:21:5
+    |
+ 21 |     select {
+    |     ^^^^^^^^
+    |
+    = note: A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten.
+    = help: Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win. An arm whose body uses its value becomes a statement of the block on its own line: `x = a()`.
+warning[NK2126]: `select` is replaced by `async(race)`, which races each statement as a task.
+   --> tests/a_catch_on_a_select_is_handed_the_arms_error.nika:34:5
+    |
+ 34 |     return select {
+    |     ^^^^^^^^^^^^^^^
+    |
+    = note: A race starts every task like `async { … }` and differs only in its policy: `async(race) { … }` lets the first task that ends win and cancels the others (ADR-async-v7 D44). `select` is removed once every use is rewritten.
+    = help: Write `async(race) { … }` with each arm's call as a statement of its own line: the first task to end wins, and the others are cancelled; `async(race: task::Race::FirstOk) { … }` lets the first value win. `nikaia fix --only NK2126` makes the edit.

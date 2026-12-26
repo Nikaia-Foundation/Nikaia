@@ -1,0 +1,18 @@
+// **A plain number in a rule that takes types still warns** (`NK1350`, #4671):
+// `d` is an `i64` in every copy, so its `.clone()` is said once; `v`, whose
+// type the rule takes, is text in one copy and draws nothing.
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T] -> (i64, T) = d:dec[i64](digit+) ":" v:Value[T] -> { (d.clone(), v.clone()) }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Value[T] -> T = match T::kind {
+		Text => "\"" s:text(Ch*) "\"" -> { s }
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+
+fn main() throws {
+	let (a, b) = G::read[i64]("12:3") catch { (0, 0) }
+	let (c, e) = G::read[String]("12:\"x\"") catch { (0, "") }
+	println(f"{a} {b} {c} {e}")
+}

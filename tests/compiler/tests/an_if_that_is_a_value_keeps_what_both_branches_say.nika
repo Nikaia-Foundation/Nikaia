@@ -1,0 +1,42 @@
+// An `if` that is a value keeps the facts both its branches keep, as one that
+// is a statement does (#4755): two lists each branch grows by one stay as long
+// as each other. Where a branch grows only one of them, they do not.
+fn both(c: bool, i: i64) -> i64 {
+	let mut xs: Vec[i64] = []
+	let mut ys: Vec[i64] = []
+	let r = if c {
+		xs.push(3)
+		ys.push(3)
+		1
+	} else {
+		xs.push(4)
+		ys.push(4)
+		2
+	}
+	if i >= 0 && i < xs.len() {
+		return ys[i]
+	}
+	return r
+}
+
+fn one(c: bool, i: i64) -> i64 {
+	let mut xs: Vec[i64] = [1]
+	let mut ys: Vec[i64] = [1]
+	let r = if c {
+		xs.push(3)
+		ys.push(3)
+		1
+	} else {
+		ys.push(4)
+		2
+	}
+	if i >= 0 && i < ys.len() {
+		return xs[i]
+	}
+	return r
+}
+
+fn main() throws {
+	println(f"{both(true, 0)} {both(false, 0)} {both(true, 5)}")
+	println(f"{one(true, 1)} {one(false, 0)}")
+}

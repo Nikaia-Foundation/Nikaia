@@ -1,0 +1,31 @@
+// A field of 1 to 40 bytes, found by `until(";" | "\n")`: the search reads
+// the head of the input 16 or 32 bytes at a time (winnow-grammar's
+// `src/rt/find.rs`), so each length on either side of a 16-byte step is
+// here, with the field's end at the input's last byte as well (#3547).
+grammar Rows {
+	rule NAME -> ref Bytes = s:bytes(until(";" | "\n")) -> { s }
+	rule ROW -> i64 = n:NAME ";" "\n" -> { n.len() }
+	entry rule rows -> i64 = s:fold(ROW, 0, fn(acc, n) { acc * 41 % 1000000007 + n }) -> { s }
+	entry rule last -> i64 = n:NAME ";" -> { n.len() }
+}
+
+fn field(len: i64) -> String {
+	let mut s = String()
+	for i in 0..<len {
+		s.push_str(if i % 2 == 0 { "a" } else { "b" })
+	}
+	return s
+}
+
+fn main() throws {
+	let mut all = String()
+	for len in 1..<41 {
+		let one = f"{field(len)};\n"
+		let got = Rows::rows(one) catch { -1 }
+		let end = Rows::last(f"{field(len)};") catch { -1 }
+		println(f"{len}: {got} {end}")
+		all.push_str(one)
+	}
+	let folded = Rows::rows(all) catch { -1 }
+	println(f"all: {folded}")
+}

@@ -1,0 +1,8 @@
+// #3417: `task::Crashed`'s runtime fields are private to `task` (Part I 9.2),
+// so a program neither reads one nor names one in a literal (NK1110).
+use std::task
+
+fn main() throws {
+	let c = task::Crashed { message: "a", site: "b", over_budget: true }
+	println(c.cancelled)
+}

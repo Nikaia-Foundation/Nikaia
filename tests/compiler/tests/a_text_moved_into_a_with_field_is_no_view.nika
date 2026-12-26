@@ -1,0 +1,51 @@
+// A text a block made, given whole to a field of a `with`, moves there, as
+// into a struct literal: the block's own name keeps nothing (#4360; it was
+// held in the function's keep and moved out of a view, rustc's NK1343).
+struct Scope {
+	channel: String?,
+	depth: i64,
+}
+
+fn made(n: i64) -> String {
+	return f"ch{n}"
+}
+
+fn read(name: String) -> i64 {
+	return name.bytes.len()
+}
+
+fn copied(scope: ref Scope, n: i64) -> String {
+	let mut inside = scope.clone()
+	if n > 0 {
+		let channel = made(n)
+		println(f"{read(channel)}") catch {}
+		inside = scope.clone() with { channel: channel }
+	}
+	return f"{inside.channel ?? "-"} {inside.depth}"
+}
+
+fn in_place(n: i64) -> String {
+	let mut inside = Scope { channel: null, depth: 2 }
+	for k in 0..<n {
+		let channel = made(k)
+		inside = inside with { channel: channel, depth: k }
+	}
+	return f"{inside.channel ?? "-"} {inside.depth}"
+}
+
+fn through_a_name(scope: ref Scope, n: i64) -> String {
+	let mut inside = scope.clone()
+	if n > 0 {
+		let channel: String? = made(n)
+		let next = scope.clone() with { channel: channel }
+		inside = next
+	}
+	return inside.channel?.clone() ?? "-"
+}
+
+fn main() throws {
+	let scope = Scope { channel: "top", depth: 1 }
+	println(f"{copied(scope, 0)}, {copied(scope, 12)}")
+	println(f"{in_place(0)}, {in_place(3)}")
+	println(f"{through_a_name(scope, 0)}, {through_a_name(scope, 7)}")
+}

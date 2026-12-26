@@ -1,0 +1,91 @@
+// #2608, ADR-platform-layer-v1 D5: the outer build chooses the directory
+// Cargo builds in, and sweeps the programs of gone projects out of the shared
+// one, in Nikaia (`project_drive_target_dir`, `project_drive_sweep_programs`).
+// Through a Cargo that records `--target-dir` and `NIKAIA_TARGET_DIR` and
+// builds nothing: a shared build, a gone project's program in the shared
+// tree swept by the next one, and a build that asked for its own directory
+// with a relative `CARGO_TARGET_DIR`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+/// What the shim recorded since the last call, and the log emptied.
+fn recorded(log: String) -> String throws {
+	let said = process::command("sh", ["-c", f"cat {log}; rm -f {log}"]).run().stdout.trim().clone()
+	return said
+}
+
+fn shown(said: String, at: String) -> String {
+	return said.replace(f"{at}/cache", "CACHE").replace(at, "TMP")
+}
+
+fn there(path: String) -> String throws {
+	return process::command("sh", ["-c", f"test -e {path} && echo yes || echo no"]).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{at}/p/src", f"{at}/bin"]).run()
+	let shim = tmp.join("bin/cargo")
+	fs::write("bin/cargo", tmp, SHIM)
+	process::command("chmod", ["+x", shim.path().to_text()]).run()
+	let log = f"{at}/cargo.log"
+	let p = tmp.join("p")
+	fs::write("nikaia.toml", p, "[package]\nname = \"aimed\"\nversion = \"0.1.0\"\n")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"built\")\n}\n")
+	let env = [
+		("RUST_BACKTRACE", "0"),
+		("CARGO_TERM_COLOR", "never"),
+		("NIKAIA_CACHE_DIR", f"{at}/cache"),
+		("CARGO", shim.path().to_text()),
+		("SHIM_LOG", log.clone()),
+	]
+
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let rlib = process::command("cat", [f"{log}.dir"]).run().stdout.trim().clone()
+	println(f"shared: {recorded(log).replace(rlib, "CACHE/rlib/KEY")}")
+	let in_rlib = rlib.starts_with(f"{at}/cache/rlib/")
+	println(f"in the cache's rlib tree: {in_rlib}")
+	println(f"this project recorded: {there(f"{rlib}/.nikaia-projects")}")
+
+	// A project whose root is gone left its program in the shared tree. The tree's
+	// place comes from the shim, outside the program: it is checked and joined
+	// under the scratch root, so no argument of `process::command` starts with it
+	// (ADR-raw-sinks-1 D18).
+	let below = rlib.strip_prefix(f"{at}/") ?? ""
+	if !process::is_operand(below) || below.is_empty() {
+		eprintln("the shared tree is not below the scratch directory")
+		process::exit(2)
+	}
+	let tree = tmp.join(below).path().to_text()
+	process::command("mkdir", ["-p", f"{tree}/debug/deps", f"{tree}/debug/build/gone_deadbeef/1"]).run()
+	process::command("sh", ["-c", f"echo {at}/no-such-project > {rlib}/.nikaia-projects/deadbeef"]).run()
+	process::command("touch", [f"{tree}/debug/deps/libgone_deadbeef.rlib", f"{tree}/debug/gone-deadbeef", f"{tree}/debug/deps/liblive_cafe.rlib"]).run()
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	recorded(log)
+	println(f"gone project's library: {there(f"{rlib}/debug/deps/libgone_deadbeef.rlib")}")
+	println(f"gone project's program: {there(f"{rlib}/debug/gone-deadbeef")}")
+	println(f"gone project's build directory: {there(f"{rlib}/debug/build/gone_deadbeef")}")
+	println(f"gone project's record: {there(f"{rlib}/.nikaia-projects/deadbeef")}")
+	println(f"another crate: {there(f"{rlib}/debug/deps/liblive_cafe.rlib")}")
+
+	let mut own = env
+	own.push(("CARGO_TARGET_DIR", "own"))
+	process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(own).run()
+	println(f"CARGO_TARGET_DIR=own: {shown(recorded(log), at)}")
+}
+
+// Cargo, recording for `build` the `NIKAIA_TARGET_DIR` it got and the
+// `--target-dir` (or `none`), and failing without building.
+comptime SHIM: String = "#!/bin/bash\ngot=none\nprev=\nfor a in \"$@\"; do\n  if [ \"$prev\" = --target-dir ]; then got=\"$a\"; fi\n  prev=\"$a\"\ndone\nif [ \"$1\" = build ]; then echo \"NIKAIA_TARGET_DIR=$NIKAIA_TARGET_DIR --target-dir=$got\" >> \"$SHIM_LOG\"; echo \"$NIKAIA_TARGET_DIR\" > \"$SHIM_LOG.dir\"; fi\nexit 3\n"

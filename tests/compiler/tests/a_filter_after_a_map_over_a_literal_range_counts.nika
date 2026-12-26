@@ -1,0 +1,16 @@
+// A range between two literals walks a number of its own (ADR-285 D1, D34,
+// #2968): a step after a `map` over it, and a step over it kept in a name,
+// hand their lambda the item as a copy, as over a range of a typed end.
+fn big(i: i64) -> bool { return i > 50 }
+
+fn main() throws {
+	let f = (0..<100).map(fn(i) { i * i }).filter(fn(x) { x > 40 }).count()
+	println(f"{f}")
+	// In place, a lambda handing the item on to a function.
+	let u = (0..<100).map(fn(i) { i + 1 }).find(fn(i) { big(i) }) ?? 0
+	println(f"{u}")
+	// Kept in a name.
+	let r = 0..<100
+	let v = r.find(fn(i) { big(i) }) ?? 0
+	println(f"{v}")
+}

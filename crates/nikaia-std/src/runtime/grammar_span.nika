@@ -1,0 +1,257 @@
+// crates/nikaia-std/src/runtime/grammar_span.nika
+//
+// **Turning a byte offset into a place a person can find** (#3933, step 1 of
+// #3931): winnow-grammar's `winnow-grammar-rt/src/span.rs`, item for item, in
+// Nikaia. Nothing calls it yet; the engine switches to it in step 5 of #3931.
+//
+// A `@` binding of a grammar yields a span of byte offsets, and that is what
+// it should yield: it is what the parse knows, it costs nothing to produce, and
+// it cuts the source directly. Line and column are a different thing: they
+// cannot be computed without the source, and computing them *during* the parse
+// would scan back for line breaks once per span, work done for spans nobody
+// looks at. So they are a presentation step, and this is where it lives; the
+// error engine uses the same function for its own offsets.
+//
+// **An offset is a number, and it reaches the text through a move in bytes**
+// (ADR-text-positions-v3 D1, D4): `t.start().forward(bytes: n)`, which is
+// `null` inside a scalar, where Rust's `&t[..n]` panics; both stop the program
+// there. Where a position is read back as a number it is `p.bytes()` (D11).
+//
+// **A span is two offsets, `start` and `end`**, not a value of a range type:
+// Rust's `SpanExt` on `Range<usize>` is the three `span_*` functions. A range
+// here is a sequence, `Seq[i64] sync ends sized replays` (ADR-collections-v4
+// D29), with no `start` or `end` to read and no type `Range[i64]` to write a
+// trait's `impl` for (`NK1135`).
+
+/// How much of a long line is shown around the caret, in scalars. A minified
+/// document is one line; a caret four thousand columns to the right of a
+/// terminal is not a diagnostic. Past this width the line is windowed around
+/// the position and the cut ends are marked with `…`.
+comptime WINDOW: i64 = 96
+
+/// **Line and column, both counted from 1, of `offset` in `source`.** The
+/// column counts **scalars**, not bytes, so it is the column a person sees. An
+/// offset past the end of `source` is taken as its end.
+pub fn line_column(source: String, offset: i64) -> (i64, i64) sync {
+	let end = offset.min(source.bytes.len())
+	let before = source.before(source.start().forward(bytes: end) ?? panic("offset is not a char boundary"))
+	let line = before.matches('\n').count() + 1
+	let column = (before.rsplit('\n').next()?.scalars?.count() ?? 0) + 1
+	return (line, column)
+}
+
+/// **The text the span `start..<end` covers**, its ends taken into `source`.
+pub fn span_text(source: String, start: i64, end: i64) -> String sync {
+	let start = start.min(source.bytes.len())
+	let end = end.clamp(start, source.bytes.len())
+	let from = source.start().forward(bytes: start) ?? panic("start is not a char boundary")
+	let to = source.start().forward(bytes: end) ?? panic("end is not a char boundary")
+	return source.between(from, to)
+}
+
+/// **Line and column of the span's start and of its end**: the pair an editor
+/// or a diagnostic needs.
+pub fn span_line_columns(source: String, start: i64, end: i64) -> ((i64, i64), (i64, i64)) sync {
+	return (line_column(source, start), line_column(source, end))
+}
+
+/// **The span's line with a caret under the part it covers**: what a
+/// diagnostic about the span prints beneath its message. A span over more than
+/// one line gets a caret to the end of the first, where the reader has to look.
+pub fn span_caret(source: String, start: i64, end: i64) -> String sync {
+	return caret(source, start, span_text(source, start, end).scalars.count())
+}
+
+/// **The source line `offset` is on, with a caret under it**: the two lines a
+/// compiler prints beneath its message. `width` is how many scalars the caret
+/// spans, taken down to what is left of the line and up to at least one. The
+/// text ends without a line break, so it can be joined into a message.
+///
+/// The caret is aligned by copying the line's own leading scalars, each but a
+/// tab replaced by a space, so a tab-indented line points at the right scalar
+/// in a terminal that renders tabs as anything at all.
+pub fn caret(source: String, offset: i64, width: i64) -> String sync {
+	let offset = offset.min(source.bytes.len())
+	let at = source.start().forward(bytes: offset) ?? panic("offset is not a char boundary")
+	let start = source.before(at).rfind('\n')?.end?.bytes() ?? 0
+	let end = source.find('\n'; from: at)?.start?.bytes() ?? source.bytes.len()
+	let from = source.start().forward(bytes: start) ?? panic("start is not a char boundary")
+	let to = source.start().forward(bytes: end) ?? panic("end is not a char boundary")
+	let text = source.between(from, to).trim_end_matches('\r')
+	let (line, _) = line_column(source, offset)
+	return caret_line(text, line, (offset - start).min(text.bytes.len()), width)
+}
+
+/// `caret` for one line already cut out: `text` is the line without its
+/// ending, `line` its number, `at` the byte offset in it. Column and length
+/// are counted in scalars, because that is what a reader counts.
+fn caret_line(text: String, line: i64, at: i64, width: i64) -> String sync {
+	let place = text.start().forward(bytes: at) ?? panic("at is not a char boundary")
+	let column = text.before(place).scalars.count()
+	let len = text.scalars.count()
+	let (from, to) = if len <= WINDOW {
+		(0, len)
+	} else {
+		// Centre the caret, but never scroll past either end of the line.
+		let from = (column - WINDOW / 2).max(0).min(len - WINDOW)
+		(from, from + WINDOW)
+	}
+	let shown: String = text.scalars.skip(from).take(to - from).collect()
+	let gutter = f"{line:>4} | "
+	let mut out = String(capacity: gutter.bytes.len() * 2 + shown.bytes.len() * 2 + 8)
+	out.push_str(gutter)
+	if from > 0 {
+		out.push('…')
+	}
+	out.push_str(shown)
+	if to < len {
+		out.push('…')
+	}
+	out.push('\n')
+	out.push_str(" ".repeat(gutter.scalars.count()))
+	if from > 0 {
+		out.push(' ')
+	}
+	for c in shown.scalars.take((column - from).max(0)) {
+		out.push(if c == '\t' { '\t' } else { ' ' })
+	}
+	let width = width.clamp(1, (to - column).max(1))
+	for _ in 0..<width {
+		out.push('^')
+	}
+	return out
+}
+
+/// The scalar a caret line's first `^` stands under, in the line above it.
+fn under_caret(out: String) -> scalar? sync {
+	let (text, carets) = out.split_once("\n") ?? return null
+	let at = carets.scalars.position(fn(c) { return c == '^' }) ?? return null
+	return text.scalars.nth(at)
+}
+
+/// Line and column of an offset, counted from 1; a span's text and its two
+/// places, and its line with a caret under it (the examples of `span.rs`).
+test "a byte offset names a line and a column" {
+	let src = "let x = 1;\nlet yy = 2;\n"
+	let start = line_column(src, 0)
+	assert(start == (1, 1))
+	let x = line_column(src, 4)
+	assert(x == (1, 5))
+	let yy = line_column(src, 15)
+	assert(yy == (2, 5))
+	let two = "alpha\nbeta gamma\n"
+	let text = span_text(two, 11, 16)
+	assert(text == "gamma")
+	let places = span_line_columns(two, 11, 16)
+	assert(places == ((2, 6), (2, 11)))
+	let out = span_caret(two, 11, 16)
+	assert(out == "   2 | beta gamma\n            ^^^^^")
+}
+
+/// A span cuts the source and names a place: line 2, column 3.
+test "a span slices the source and names a place" {
+	let src = "alpha\n  beta"
+	let text = span_text(src, 8, 12)
+	assert(text == "beta")
+	let places = span_line_columns(src, 8, 12)
+	assert(places == ((2, 3), (2, 7)))
+}
+
+/// `ü` is two bytes; the column a reader sees is the fifth scalar.
+test "columns count scalars not bytes" {
+	let place = line_column("füür x", 6)
+	assert(place == (1, 5))
+}
+
+/// An offset past the end is taken as the end, for a place and for a span.
+test "an offset past the end is clamped" {
+	let src = "ab\n"
+	let place = line_column(src, 999)
+	assert(place == (2, 1))
+	let text = span_text(src, 1, 999)
+	assert(text == "b\n")
+}
+
+/// The two lines a compiler prints: the line, and what part of it.
+test "line and caret" {
+	let src = "struct S {\n    id: i32\n    temp: f64,\n}\n"
+	let out = caret(src, 27, 4)
+	assert(out == "   3 |     temp: f64,\n           ^^^^")
+}
+
+/// A tab is copied as a tab, not measured as one space: the width a terminal
+/// gives a tab is the terminal's business.
+test "tabs are reproduced" {
+	let out = caret("fn f() {\n\t\tx = ;\n}\n", 15, 1)
+	let (_, carets) = out.split_once("\n") ?? ("", "")
+	assert(carets == "       \t\t    ^")
+}
+
+/// The column counts scalars, so a caret after a word that is not ASCII still
+/// lands on the right one.
+test "multibyte characters count once" {
+	let src = "let café = ;\n"
+	let offset = src.find(";")?.start?.bytes() ?? -1
+	let under = under_caret(caret(src, offset, 1)) ?? ' '
+	assert(under == ';')
+}
+
+/// A line too long to print is windowed around the position, and the cut ends
+/// say so.
+test "a long line is windowed around the caret" {
+	let src = f"{"a".repeat(200)}X{"b".repeat(200)}"
+	let out = caret(src, 200, 1)
+	let (text, _) = out.split_once("\n") ?? ("", "")
+	assert(text.contains("…") && text.ends_with("…"); message: text)
+	assert(text.scalars.count() <= 96 + "   1 | ".bytes.len() + 2; message: text)
+	let under = under_caret(out) ?? ' '
+	assert(under == 'X')
+}
+
+/// ... and never scrolls past an end it does not need to: a position near the
+/// start of a long line keeps the start visible.
+test "a long line is not scrolled when the caret is at its start" {
+	let src = f"abc{"b".repeat(300)}"
+	let out = caret(src, 1, 1)
+	let (text, _) = out.split_once("\n") ?? ("", "")
+	assert(text.starts_with("   1 | abc"); message: text)
+	let under = under_caret(out) ?? ' '
+	assert(under == 'b')
+}
+
+/// At the end of the input there is no scalar to point at, and the caret goes
+/// where the missing one would be.
+test "end of input points past the last character" {
+	let src = "fn f() {\n"
+	let out = caret(src, src.bytes.len(), 1)
+	assert(out == "   2 | \n       ^")
+}
+
+/// A `\r\n` line ending is not part of the line.
+test "carriage return is not printed" {
+	let src = "let x = 1;\r\nlet y = ;\r\n"
+	let offset = src.rfind(";")?.start?.bytes() ?? -1
+	let out = caret(src, offset, 1)
+	let (text, _) = out.split_once("\n") ?? ("", "")
+	assert(text == "   2 | let y = ;")
+}
+
+/// A caret wider than what is left of the line stops at the line's end rather
+/// than running into the next one.
+test "the caret stops at the end of the line" {
+	let out = caret("ab\ncd\n", 1, 40)
+	assert(out == "   1 | ab\n        ^")
+}
+
+/// A span carries its own width, so a caret about one underlines the whole.
+test "a span underlines what it covers" {
+	let out = span_caret("alpha\nbeta gamma\n", 11, 16)
+	assert(out == "   2 | beta gamma\n            ^^^^^")
+}
+
+/// A span across a line break underlines to the end of the first line: that is
+/// where the reader has to look.
+test "a span across lines stops at the first" {
+	let out = span_caret("alpha\nbeta\n", 3, 8)
+	assert(out == "   1 | alpha\n          ^^")
+}

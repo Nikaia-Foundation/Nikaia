@@ -1,0 +1,65 @@
+/// **`mut self` is a `mut` parameter to a `match` over its place**
+/// (ADR-views-v5 D3, D33, #4969): an arm changes a part where it stands,
+/// takes one out and gives the place a new value, or only reads.
+enum Kind { Text(Vec[i64]), Pair(i64, String), None }
+struct Inner { kind: Kind }
+struct Held { kind: Kind, inner: Inner, n: i64 }
+
+impl Held {
+	fn grow(mut self) {
+		match self.kind {
+			Kind::Text(list) => list.push(1),
+			else => {},
+		}
+	}
+
+	fn take(mut self) -> Vec[i64] {
+		match self.kind {
+			Kind::Text(list) => {
+				self.kind = Kind::None
+				return list
+			},
+			else => return [],
+		}
+	}
+
+	fn take_deeper(mut self) -> (Vec[i64], i64) {
+		match self.inner.kind {
+			Kind::Text(list) => {
+				self.inner.kind = Kind::None
+				return (list, self.n)
+			},
+			else => return ([], self.n),
+		}
+	}
+
+	fn count(mut self) {
+		let more = match self.kind {
+			Kind::Text(list) => self.plus(list),
+			Kind::Pair(n, word) => n + self.plus([word.bytes.len()]),
+			Kind::None => 0,
+		}
+		self.n = more
+	}
+
+	fn plus(self, list: Vec[i64]) -> i64 {
+		return self.n + list.len()
+	}
+}
+
+fn main() throws {
+	let mut held = Held {
+		kind: Kind::Text([7, 8]),
+		inner: Inner { kind: Kind::Text([9]) },
+		n: 10,
+	}
+	held.grow()
+	held.count()
+	println(f"{held.n}")
+	println(f"{held.take().len()} {held.take().len()}")
+	println(f"{held.take_deeper().0.len()} {held.take_deeper().0.len()}")
+	held.kind = Kind::Pair(3, f"w{1}")
+	held.grow()
+	held.count()
+	println(f"{held.n}")
+}

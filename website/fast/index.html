@@ -1,0 +1,88 @@
+---
+layout: home
+title: Very fast
+description: >-
+  Programs written in Nikaia run in the league of the fastest languages there are. This is where that comes from, and how it is measured.
+---
+<!--
+  Level 2 of the home page's "Very fast": every topic a little more fully,
+  each with a link to its own page. The tiles on the home page jump to the
+  anchors here.
+-->
+
+<section class="home-section" id="top">
+  <div class="home-inner">
+    <p class="home-eyebrow home-eyebrow-center"><a href="{{ "/#fast" | relative_url }}">Nikaia</a></p>
+    <h1 class="home-heading">Very fast</h1>
+    <p class="safe-lead home-intro">Programs written in Nikaia run in the league of the fastest languages there are. This is where that comes from, and how it is measured.</p>
+    <p class="safe-lead home-intro">Four things that make Nikaia programs fast, and what each of them does and does not promise.</p>
+    <p class="safe-others">Also: <a href="{{ "/safe/" | relative_url }}">Safe, secure, reliable</a><a href="{{ "/easy/" | relative_url }}">Easy to understand</a><a href="{{ "/good/" | relative_url }}">Made for good</a></p>
+  </div>
+</section>
+
+<section class="home-section home-code-section" id="tuned">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">Measured</span>
+      <h2>1BRC study: the Nikaia compiler vs. human vs. AI</h2>
+      <p><strong>The study sets Nikaia's programs for the One Billion Row Challenge against Rust written by people and by an AI assistant.</strong></p>
+      <p>It shows how well the compiler optimises a plain program on its own, what hand-tuned Nikaia reaches today, safe and unsafe, and where the journey goes. Along the way it shows what Rust can do, who is ahead, and which tricks the fastest programs use, such as searching sixteen bytes at once, a name read as two words, a temperature without a branch and checks proved instead of made. And how Nikaia lets a program use each of them, most without <code>unsafe</code>.</p>
+    </div>
+    <div class="home-code-side">
+<div class="safe-stat"><p class="stat-value stat-words">Less work than the fastest Rust</p><p class="stat-label">Safe Nikaia needs fewer instructions a row than the fastest Rust a person wrote, once the checks the compiler proved are removed.</p></div>
+<div class="safe-stat"><p class="stat-value stat-words">Fewer wrong guesses</p><p class="stat-label">The processor mispredicts fewer of safe Nikaia's branches than of the fastest Rust a person wrote.</p></div>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/against-tuned-rust.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt home-code-section" id="cores">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">Parallelism by configuration</span>
+      <h2>One core or all of them</h2>
+      <p><strong>Code written for one core usually has to be rewritten, or at least re-checked, to use several.</strong></p>
+      <p>One build serves every number of threads. How many run your code is <code>user-pool</code> in <code>nikaia-runtime.toml</code>, read when the program starts. At <code>1</code>, every task runs on the program&rsquo;s own thread in one deterministic order, and two pieces of your code are never running at the same moment. At <code>0</code> (the default), a pool of as many threads as the process may run on spreads the work over the cores. Thread safety is checked at compile time, and the checks do not read the number, so a program accepted once is checked for every <code>user-pool</code>.</p>
+      <p>At <code>1</code>, only your own code is limited to one thread, since waiting for I/O happens on the runtime&rsquo;s own threads and the standard library may still use every core. A value that the compiler cannot prove stays on one thread is counted and locked for several, even in a run at <code>1</code>.</p>
+    </div>
+    <div class="home-code-side">
+<div class="home-code markdown-body"><pre><code class="language-toml"># nikaia-runtime.toml
+user-pool = 1    # 0, the default: every core</code></pre></div>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/one-core-or-all.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-code-section" id="memory">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">Compile-time memory management</span>
+      <h2>Memory released where the code shows it</h2>
+      <p>A garbage collector pauses your program at moments you do not choose. Freeing memory by hand hands you the bugs.</p>
+      <p>Built today: Nikaia has no garbage collector and no <code>free</code>, and you write no lifetimes. The compiler works out for every function which arguments it keeps, and releases memory at a point the code shows. Nikaia turns your program into a Rust crate, and Rust&rsquo;s compiler checks memory safety again; an error from that step is reported against your <code>.nika</code> line.</p>
+      <p>The target: a dead value&rsquo;s memory is reused where it lies, what lives and dies together is freed at once, a value still in use is pointed at rather than copied where that is sound, and a deep recursion does not end the program. The compiler decides all of it, with no count tested at run time.</p>
+    </div>
+    <div class="home-code-side">
+<p class="safe-note">6 of the 22 parts of the target are built. The in-depth page lists each part, its issue and its state, and the measurements with the cases where Nikaia is still behind.</p>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/no-garbage-collector.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+
+<section class="home-section home-section-alt home-code-section" id="checks">
+  <div class="home-inner home-split">
+    <div class="home-split-text">
+      <span class="safe-chip safe-chip-build">On by default</span>
+      <h2>Runtime index and overflow checks removed where proved safe</h2>
+      <p><strong>Safety checks cost time, such as an index check on every access and an overflow check on every calculation.</strong></p>
+      <p>Nikaia keeps the checks, and drops one only where it has proved it cannot fail. <code>proven-bounds-checks:remove</code> writes an index without its check where the compiler has proved <code>0 &lt;= i &lt; xs.len()</code>. <code>proven-overflow-checks:remove</code> does the same for a <code>+</code>, <code>-</code> or <code>*</code> whose result stays inside its type. A check that is not proved is not dropped.</p>
+      <p><code>remove</code> is the default for both. What is proved does not depend on them; they only choose what is written. A build that should keep every check says <code>keep</code> in <code>nikaia.toml</code>. At <code>keep</code> a proved check that fails says that the proof was wrong.</p>
+    </div>
+    <div class="home-code-side">
+<div class="home-code markdown-body"><pre><code class="language-toml">[build]
+checks = "proven-bounds-checks:keep,proven-overflow-checks:keep"</code></pre></div>
+    </div>
+    <p class="home-split-more"><a class="safe-in-depth" href="{{ "/fast/proved-checks-dropped.html" | relative_url }}">In depth →</a></p>
+  </div>
+</section>
+

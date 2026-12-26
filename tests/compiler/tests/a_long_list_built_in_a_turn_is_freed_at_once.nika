@@ -1,0 +1,20 @@
+// **A list a loop builds in a turn is given back with the turn** (ADR-327 D18,
+// #4778): a million cells, and no drop walks them, so the stack holds them.
+struct Cell { value: i64, next: Cell? }
+
+fn chain(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn main() throws {
+	let mut total = 0
+	for _ in 0..<3 {
+		let list = chain(1000000)
+		total = total + list.value
+	}
+	println(f"{total}")
+}

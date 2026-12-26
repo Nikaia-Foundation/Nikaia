@@ -1,0 +1,64 @@
+// A generic struct states its rule as any struct does (ADR-369 D6, #3648):
+// the rule is proved once in the generic method that changes the value, at
+// its end, and in the generic construction; at the entry of a generic
+// method, of a generic function and of an element taken from a list it is a
+// fact, so `self.mask + 17`, `self.slots[i & self.mask]` and `t.mask + 1`
+// need no check, for every argument the type is given.
+
+struct T[K] {
+	keys: Vec[K],
+	slots: Vec[i64],
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_000_000; message: "the mask is small"),
+	assert(slots.len() == mask + 17; message: "a slot per bucket and the mirror"),
+}
+
+fn table_of[K](mask: i64) -> T[K]? {
+	if mask < 0 || mask >= 1_000_000 {
+		return null
+	}
+	let slots: Vec[i64] = [0; mask + 17]
+	return T { keys: [], slots: slots, mask: mask, items: 0 }
+}
+
+impl T[K] {
+	fn put(mut self, i: i64, keep key: K) {
+		self.slots[i & self.mask] = self.keys.len()
+		self.keys.push(key)
+		self.items = self.mask + 1
+	}
+
+	fn room(self) -> i64 {
+		return self.mask + 17
+	}
+
+	fn at(self, i: i64) -> i64 {
+		return self.slots[i & self.mask]
+	}
+}
+
+fn buckets[K](t: T[K]) -> i64 {
+	return t.mask + 1
+}
+
+fn widest[K](tables: Vec[T[K]]) -> i64 {
+	let mut most = 0
+	for t in tables {
+		if t.mask + 17 > most {
+			most = t.mask + 17
+		}
+	}
+	return most
+}
+
+fn main() throws {
+	let mut words: T[String] = table_of(15) ?? return
+	words.put(19, "nineteen")
+	println(f"{words.room()} {buckets(words)} {words.items} {words.at(3)}")
+	let mut numbers: T[i64] = table_of(3) ?? return
+	numbers.put(2, 7)
+	numbers.put(6, 8)
+	println(f"{numbers.room()} {buckets(numbers)} {numbers.at(2)}")
+	println(widest([numbers]))
+}

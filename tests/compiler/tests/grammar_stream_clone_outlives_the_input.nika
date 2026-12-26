@@ -1,0 +1,39 @@
+// A copy of a `@stream` item that views its input outlives the input and the
+// walk's turn (owner, 2026-12-02, ADR-grammar-typed-read-v2 D7): `.clone()`
+// is a buffer of its own, its text copied into the keep of what keeps it -
+// the caller's for a list handed back, the frame's for one kept in `main`
+// (ADR-tether-v1 D9-D11, D24). Before, the copy kept the view and the build
+// failed in rustc (NK1343, "borrowed data escapes outside of closure").
+struct Item {
+	word: String,
+	at: i64,
+}
+
+grammar Words {
+	@stream entry rule items -> Item = item*
+	rule item -> Item = "[" w:until("]") "]" ";" -> { Item { word: w, at: 0 } }
+}
+
+fn words(n: i64) -> Vec[Item] throws {
+	let input = f"[a{n}];[bb];[c{n}c];"
+	let mut kept: Vec[Item] = []
+	for it in Words::items(input) {
+		if it.word != "bb" {
+			kept.push(it.clone())
+		}
+	}
+	return kept
+}
+
+fn main() throws {
+	let kept = words(7)
+	for it in kept {
+		println(f"{it.word} {it.at}")
+	}
+	let input = "[x];[yy];"
+	let mut here: Vec[Item] = []
+	for it in Words::items(input) {
+		here.push(it.clone())
+	}
+	println(f"{here.len()} kept, last {here[1].word}")
+}

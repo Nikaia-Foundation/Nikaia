@@ -1,0 +1,45 @@
+// scripts/drive.nika --pickup DIR (#1885): a builder run the time limit cut
+// off after its report was written (BRIEF.running left beside the report)
+// gets the follow-up of `builder done` at the next start: its run posted on
+// its issue, its `wip` label settled, the brief appended to unpushed.txt, the
+// marker removed. A marker without a report (a run not yet at its end) is
+// left for the cycle to run the brief again. `gh` is a stub that logs.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+    let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+    if !out.ok { println(f"setup failed: {script}\n{out.stderr}") }
+    return out.stdout.trim().clone()
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain()
+    let tmp = fs::scratch()
+    let bin = tmp.join("bin")
+    let work = tmp.join("work")
+    sh(tmp.path().to_text(), "mkdir -p bin work/lane; printf '#!/bin/sh\\necho \"$1 $2 $3\" >> \"$GH_LOG\"\\n' > bin/gh; chmod +x bin/gh")
+    sh(work.path().to_text(), "git init -q -b develop; echo 'Result: partial: item 2 left\\nFixes: none\\nFound: none\\nIssue: complete\\nFriction: none' > lane/issue-1620.md.report.md; echo brief > lane/issue-1620.md; echo 3 > lane/issue-1620.md.running; echo brief > lane/issue-1621.md; echo 0 > lane/issue-1621.md.running")
+    let path = env::var("PATH") ?? ""
+    let out = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pickup", "lane"]).dir(work.path().to_text()).env("PATH", f"{bin.path().to_text()}:{path}").env("GH_LOG", f"{tmp.path().to_text()}/gh.log").run()
+    if !out.ok { println(f"drive.nika failed, code {out.code}: {out.stderr.trim()}") }
+    println(out.stdout.trim())
+    println(f"left: {sh(work.path().to_text(), "ls lane | grep running || true")}")
+    println(f"unpushed: {sh(work.path().to_text(), "cat lane/unpushed.txt")}")
+    println(sh(tmp.path().to_text(), "cat gh.log"))
+    // A second start finds nothing more to pick up.
+    let again = process::command(nikaia, ["run", f"{repo}/scripts/drive.nika", "--", "--pickup", "lane"]).dir(work.path().to_text()).env("PATH", f"{bin.path().to_text()}:{path}").env("GH_LOG", f"{tmp.path().to_text()}/gh.log").run()
+    println(f"again: [{again.stdout.trim()}]")
+}

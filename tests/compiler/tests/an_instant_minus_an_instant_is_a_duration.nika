@@ -1,0 +1,13 @@
+// Known defect: `Instant - Instant` is typed `time::Instant` and `Instant ± Duration` is typed unknown (#3640)
+use std::time
+
+fn main() throws {
+	let a = time::now()
+	let b = a + 2.seconds()
+	let later: time::Instant = b
+	let between: time::Duration = b - a
+	let back: time::Instant = b - 1.seconds()
+	println(f"{between.in_seconds()}")
+	println(f"{back.since(a).in_seconds()}")
+	println(f"{later.since(a).in_seconds()}")
+}

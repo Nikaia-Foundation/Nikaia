@@ -1,0 +1,7 @@
+bounds in tests/a_list_returning_change_drops_only_the_rule_walks_that_asked_it.nika: 1 indexes, 1 proved; 3 operations, 3 proved
+    19  self.used += 1   proved
+    27  done += 1        proved
+    62  self.taken += 1  proved
+    72  ten[k]           proved
+  derived  budget: 0 <= n, proved at the calls on lines 88
+  derived  pool: 0 <= n, proved at the calls on lines 90

@@ -1,0 +1,29 @@
+// #3666: `nikaia check --constructs FILE` lists each `Item`, `Stmt`, `Expr`
+// and `MatchPattern` variant the file uses, one `Kind::Variant LINE` each,
+// sorted by line, as the parser read it (for the specification's coverage
+// analysis, #3659). A pattern stands on its arm's body's line, a block body
+// included (`else => {}`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write(
+		"a.nika",
+		tmp,
+		"fn main() throws {\n\tlet x = 1\n\tmatch x {\n\t\t1 => println(\"a\")\n\t\telse => {}\n\t}\n}\n",
+	)
+	let out = process::command(nikaia, ["check", "--constructs", "a.nika"]).dir(tmp.path().to_text()).run()
+	print(out.stdout)
+	print(out.stderr.replace(tmp.path().to_text(), "TMP"))
+}

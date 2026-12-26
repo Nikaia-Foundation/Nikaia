@@ -1,0 +1,24 @@
+// The slices `windows` hands are lists of the same open number as the list
+// they are taken from (ADR-285 D34): `total` is an `i64` by `/ n`, so the
+// readings are too, through a lambda's parameter and through a `for`.
+fn main() throws {
+    let readings = [12, 14, 13, 17]
+    let n = 3
+    let averages = readings.windows(n).map(fn(w) {
+        let mut total = 0
+        for x in w {
+            total += x
+        }
+        total / n
+    })
+    for average in averages {
+        println(f"{average}")
+    }
+    let mut sum = 0
+    for w in readings.windows(n) {
+        for x in w {
+            sum += x
+        }
+    }
+    println(f"{sum / n}")
+}

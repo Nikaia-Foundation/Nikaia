@@ -1,0 +1,50 @@
+// A lent list of views whose elements alone are stored, then handed on
+// (#3327): the place filled from it views what the elements view, not the
+// list, so a recursive walk hands both lists down and the callee clears the
+// first while the caller still reads the second.
+
+struct Node {
+	name: String,
+	kids: Vec[Node],
+}
+
+fn kids_into(node: ref Node, mut out: Vec[ref Node]) {
+	for kid in node.kids {
+		out.push(kid)
+	}
+}
+
+fn kids_of(nodes: ref Vec[ref Node], mut out: Vec[ref Node]) {
+	for node in nodes {
+		kids_into(node, out)
+	}
+}
+
+fn walk(node: ref Node, mut nodes: Vec[ref Node], mut kids: Vec[ref Node], mut names: Vec[String]) {
+	names.push(node.name.clone())
+	nodes.clear()
+	nodes.push(node)
+	let start = kids.len()
+	kids_of(nodes, kids)
+	let end = kids.len()
+	for at in start..<end {
+		let kid = kids[at]
+		walk(kid, nodes, kids, names)
+	}
+	kids.truncate(start)
+}
+
+fn main() throws {
+	let root = Node {
+		name: "r",
+		kids: [
+			Node { name: "a", kids: [Node { name: "c", kids: [] }] },
+			Node { name: "b", kids: [] },
+		],
+	}
+	let mut nodes: Vec[ref Node] = []
+	let mut kids: Vec[ref Node] = []
+	let mut names: Vec[String] = []
+	walk(root, nodes, kids, names)
+	println(names.join(" "))
+}

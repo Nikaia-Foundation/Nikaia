@@ -1,0 +1,61 @@
+error[NK2104]: This statement changes `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:29:3
+    |
+ 28 | 		let t = async total(cfg)
+    |                       --- the task reads it
+ 29 | 		cfg.count = 3
+    |   ^^^ changed here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+error[NK2104]: This statement changes `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:34:3
+    |
+ 33 | 		let t = async total(cfg)
+    |                       --- the task reads it
+ 34 | 		cfg.items.push(4)
+    |   ^^^ changed here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+error[NK2104]: This statement changes `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:39:8
+    |
+ 38 | 		let t = async total(cfg)
+    |                       --- the task reads it
+ 39 | 		bump(cfg)
+    |        ^^^ changed here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+error[NK2104]: This statement changes `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:44:3
+    |
+ 43 | 		let t = async sum(cfg.items)
+    |                     --- the task reads it
+ 44 | 		cfg.count = 4
+    |   ^^^ changed here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+error[NK2104]: This statement changes `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:48:2
+    |
+ 47 | 	let h = async(handle) fn { let n = total(cfg) }
+    |                                           --- the task reads it
+ 48 | 	cfg.count = 5
+    |  ^^^ changed here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+error[NK2104]: This statement moves `cfg`, which a task before it reads.
+   --> tests/async_main_changes_a_binding_a_task_reads.nika:52:12
+    |
+ 51 | 		let t = async total(cfg)
+    |                       --- the task reads it
+ 52 | 		all.push(cfg)
+    |            ^^^ moved here
+    |
+    = note: The task reads `cfg` while it runs, and it runs beside the statements after it until it is waited for: the end of its group, or where its value is read.
+    = help: Change `cfg` after the group's end or after the read of the task's value, or hand the task a copy of what it needs.
+6 branches that cannot run beside the others

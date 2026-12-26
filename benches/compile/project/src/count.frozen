@@ -1,0 +1,46 @@
+// Figures over a list of numbers, index by index.
+pub fn total(numbers: ref Vec[i64]) -> i64 {
+	let mut sum = 0
+	let mut i = 0
+	while i < numbers.len() {
+		sum += numbers[i]
+		i += 1
+	}
+	return sum
+}
+
+pub fn highest(numbers: ref Vec[i64]) -> i64 {
+	let mut best = 0
+	for n in numbers {
+		if n > best {
+			best = n
+		}
+	}
+	return best
+}
+
+pub fn sorted(numbers: ref Vec[i64]) -> Vec[i64] {
+	let mut out = numbers.clone()
+	let mut i = 1
+	while i < out.len() {
+		let mut k = i
+		while k > 0 && out[k - 1] > out[k] {
+			let held = out[k]
+			out[k] = out[k - 1]
+			out[k - 1] = held
+			k -= 1
+		}
+		i += 1
+	}
+	return out
+}
+
+pub fn running(numbers: ref Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	let mut sum = 0
+	for n in numbers {
+		sum += n
+		out.push(sum)
+	}
+	return out
+}

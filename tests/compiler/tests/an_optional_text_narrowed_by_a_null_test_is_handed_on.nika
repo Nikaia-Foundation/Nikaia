@@ -1,0 +1,48 @@
+// An optional text a `match` on a lent value binds, narrowed by `!= null`, is
+// handed to a `String?` parameter as the un-narrowed one is (#3730): lent out
+// as `Option<&str>`, not as the reference to the option.
+
+enum P {
+	A(String?),
+	B,
+}
+
+struct F {
+	binding: String?,
+}
+
+fn push_some(mut acc: Vec[String], b: String?) {
+	match b {
+		s => acc.push(s.clone())
+		null => {}
+	}
+}
+
+fn collect(p: ref P, mut acc: Vec[String]) {
+	match p {
+		P::A(b) => if b != null {
+			push_some(acc, b)
+		}
+		P::B => {}
+	}
+}
+
+fn collect_field(f: ref F, mut acc: Vec[String]) {
+	if f.binding != null {
+		push_some(acc, f.binding)
+	}
+}
+
+fn main() throws {
+	let mut x = String()
+	x.push_str("x")
+	let p = P::A(x)
+	let mut acc: Vec[String] = []
+	collect(p, acc)
+	collect(P::A(null), acc)
+	collect(P::B, acc)
+	println(acc.len())
+	let f = F { binding: "y" }
+	collect_field(f, acc)
+	println(acc.join(","))
+}

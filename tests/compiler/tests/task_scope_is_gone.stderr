@@ -1,0 +1,9 @@
+error[NK1171]: `task` has no function called `scope`.
+  --> tests/task_scope_is_gone.nika:6:5
+   |
+ 6 |     task::scope fn(s) {
+   |     ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: What can be called is what is written down: `task::scope` is in no declaration, ledger or description this program reads.
+   = help: Only what is written down for `task` can be called; a Rust function or method of the same name is not reached.
+1 type error

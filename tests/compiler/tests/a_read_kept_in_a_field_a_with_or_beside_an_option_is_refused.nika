@@ -1,0 +1,31 @@
+// A map's or a list's read kept as a `T?` of its own is refused with the copy
+// to write where the element does not copy (ADR-collections-v4 D26, #4586): in
+// a struct's field, in the field a `with` names, in a variant's field, and
+// beside another `T?` of its own in `??`.
+use std::collections
+
+struct Kept {
+	s: String?
+}
+
+enum Found {
+	At { s: String? },
+	Nowhere
+}
+
+fn main() throws {
+	let mut m: collections::BTreeMap[String, String] = collections::BTreeMap()
+	m.insert("k", f"{5}")
+	let ys: Vec[String] = [f"{1}"]
+	let a = Kept { s: m["k"] }
+	let b = a with { s: ys.first() }
+	println(b.s ?? "-")
+	let at = Found::At { s: ys.get(0) }
+	match at {
+		Found::At { s } => println(s ?? "-"),
+		Found::Nowhere => println("nowhere"),
+	}
+	let other: String? = f"{8}"
+	let c = ys.last() ?? other
+	println(c ?? "-")
+}

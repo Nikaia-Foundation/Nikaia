@@ -1,0 +1,33 @@
+// A type rule over a list's length holds at the end of a method that writes
+// one element of the list at an index masked by a field the rule reads
+// (ADR-369 D2, #3636): reading `self.mask` as a value, as `i & self.mask`
+// and `let m = self.mask` do, changes no field, and writing an element keeps
+// the length, so the rule needs no check where `set` ends.
+
+struct T {
+	ctrl: Vec[u8],
+	mask: i64,
+	assert(mask >= 0 && ctrl.len() == mask + 17)
+}
+
+impl T {
+	fn set(mut self, i: i64, tag: u8) {
+		let j = i & self.mask
+		self.ctrl[j] = tag
+	}
+
+	fn set_twice(mut self, i: i64, tag: u8) {
+		let m = self.mask
+		if i >= 0 && i <= m {
+			self.ctrl[i] = tag
+			self.ctrl[i + 16] = tag
+		}
+	}
+}
+
+fn main() throws {
+	let mut t = T { ctrl: [0 as u8; 32], mask: 15 }
+	t.set(19, 7 as u8)
+	t.set_twice(2, 9 as u8)
+	println(f"{t.ctrl[3]} {t.ctrl[2]} {t.ctrl[18]} {t.ctrl.len()}")
+}

@@ -1,0 +1,11 @@
+// `io::read_line` and `io::read_exact` take no `trusted:` option
+// (ADR-raw-sinks-1 D16.1, ADR-trust-v1 D4): a line from standard input is
+// proved by a guard, or the program's manifest says `stdin = true` under
+// `[trust]`, which the help names.
+use std::io
+
+fn main() throws {
+    let line = io::read_line(trusted: true) ?? ""
+    let body = io::read_exact(4; trusted: true)
+    println(f"{line} {body.len()}")
+}

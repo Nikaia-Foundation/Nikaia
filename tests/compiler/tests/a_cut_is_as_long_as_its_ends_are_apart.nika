@@ -1,0 +1,69 @@
+// A cut is as long as its ends are apart (ADR-prover-walk-v1 D1, #3605):
+// `let c = xs[a..<b]` holds `c.len() == b - a`, so `c[i]` under `i < b - a`
+// is proved, and so is `xs[a..<b][i]` read in place. Where the cut is bound
+// to the name it cuts, the new length is the ends' span, and a position at
+// the old end stays checked. Proved, an element of a `mut` cut changed in
+// place and a vector stored into one are written through the cut's `&mut`
+// (ADR-views-v5 D11).
+use std::simd
+
+fn kept(v: Vec[i64], n: i64, i: i64) -> i64 {
+	if n < 1 || n > v.len() || i < 0 || i >= n {
+		return 0
+	}
+	let c = v[0..<n]
+	return c[i]
+}
+
+fn in_place(v: Vec[i64], n: i64, i: i64) -> i64 {
+	if n < 1 || n > v.len() || i < 0 || i >= n {
+		return 0
+	}
+	return v[0..<n][i]
+}
+
+fn shadowed(v: Vec[i64], n: i64) -> i64 {
+	if n < 2 || n > v.len() {
+		return 0
+	}
+	let v = v[1..<n]
+	return v[n - 2]
+}
+
+fn past_the_end(v: Vec[i64], n: i64) -> i64 {
+	if n < 2 || n > v.len() {
+		return 0
+	}
+	let v = v[1..<n]
+	return v[n - 1]
+}
+
+fn inclusive(v: Vec[i64], n: i64) -> i64 {
+	if n < 1 || n >= v.len() {
+		return 0
+	}
+	let c = v[0..n]
+	return c[n]
+}
+
+fn changed(mut v: Vec[u8]) -> u8 {
+	if v.len() < 32 {
+		return 0
+	}
+	let mut run = v[0..<32]
+	run[3] += 1
+	let seven: simd::Fixed[u8, 16] = simd::splat(7)
+	simd::store(run, 16, seven)
+	return v[3] + v[16]
+}
+
+fn main() throws {
+	let v = [10, 20, 30, 40]
+	println(f"{kept(v, 3, 2)} {in_place(v, 3, 1)} {shadowed(v, 3)} {inclusive(v, 2)}")
+	let mut bytes: Vec[u8] = []
+	bytes.resize(32, 1)
+	println(f"{changed(bytes)}")
+	if v.len() > 9 {
+		println(f"{past_the_end(v, 3)}")
+	}
+}

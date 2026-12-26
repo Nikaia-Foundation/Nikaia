@@ -1,0 +1,35 @@
+// A line of standard input that is not UTF-8 fails with `NotText`, and its
+// `io::BadText` says where it was: the source, its line counted from 1, its
+// first bad byte's offset from the start of the input and the bad line itself
+// (ADR-not-text-v1 D1, D3, D4). The first line is read with `io::read_line`,
+// whose count the loop goes on from; after the catch the next walk reads on.
+use std::io
+
+fn walk() -> i64 throws {
+	let mut n = 0
+	for line in io::lines() {
+		n += 1
+		println(f"read: {line}")
+	}
+	return n
+}
+
+fn main() throws {
+	let first = io::read_line() ?? ""
+	println(f"first: {first}")
+	let mut done = false
+	while !done {
+		let got = walk() catch {
+			match error {
+				io::IoError::NotText(t) => {
+					println(f"{t.what}: line {t.line ?? 0}, byte {t.offset}, {t.bytes.len()} bytes, starting {t.bytes[0]}")
+				}
+				else => println("another failure"),
+			}
+			println(error.message())
+			continue
+		}
+		println(f"the last walk read {got}")
+		done = true
+	}
+}

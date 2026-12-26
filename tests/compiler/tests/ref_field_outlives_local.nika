@@ -1,0 +1,36 @@
+// A view of a local that is no text, handed back bare or in a struct's
+// field, moves the local into the caller's keep (ADR-views-v5 D9, D10,
+// ADR-tether-v1 D23; #1218): nothing is copied and the view is read after the
+// call. Before, it was refused at the `return` (NK2304, #1155).
+struct L { n: i64 }
+struct W { own: ref L, k: i64 }
+
+fn make() -> W {
+	let xs = [L { n: 3 }]
+	let first: ref L = xs[0]
+	return W { own: first, k: 1 }
+}
+
+fn first() -> ref Array[i64] {
+	let v: Vec[i64] = [1, 2, 3]
+	return v[0..1]
+}
+
+// The probe of #1273: a list built from a parameter, cut open-ended.
+fn rest(n: i64) -> ref Array[i64] {
+	let xs: Vec[i64] = [n, n + 1, n + 2]
+	return xs[1..]
+}
+
+fn built() -> W {
+	let xs = [L { n: 4 }]
+	let one: ref L = xs[0]
+	let w = W { own: one, k: 2 }
+	return w
+}
+
+fn main() throws {
+	println(make().own.n + built().k)
+	println(first().len())
+	println(rest(1).len())
+}

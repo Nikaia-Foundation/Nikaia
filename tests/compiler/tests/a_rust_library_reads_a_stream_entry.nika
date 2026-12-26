@@ -1,0 +1,93 @@
+// A Rust user reads a grammar's `@stream` entry from a `std::io::Read`
+// (ADR-grammar-typed-read-v2 D7 and ADR-393 D4, amended 2026-11-08, #1442): the package
+// `rust_library_stream/lines` names the entry `lines::Words::items` as the
+// root of its feature `stream`, which gates `Words::items_reader` alone; the
+// in-crate walk of `counted` is core. The crate `user` reads items from a
+// `Cursor`, stops early, and gets the parse error last; the crate `private`
+// calls the engine's `parse_items_reader`, which stays private to the
+// grammar's module (#1464), and its build fails with E0603. Then the grammar
+// as a root takes all its entries, and without `[features]` the crate holds
+// no reader.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+// The tests' cache entry cargo builds in, `<kind>/<toolchain key>` under
+// target/nikaia-project-tests: stamped as `use_entry` stamps one
+// (`.nikaia-used`), so `nikaia cache prune` counts it and removes it when it
+// was used longest ago (#1521); cargo's lock on it keeps it while it builds.
+// One per toolchain, so what an older compiler built goes as a whole.
+fn cache_entry(repo: String, nikaia: String, kind: String) -> String throws {
+    let key = process::command("sha256sum", [nikaia]).run().stdout.split(" ").collect()[0].clone()
+    let entry = f"{repo}/target/nikaia-project-tests/{kind}/{key}"
+    process::command("mkdir", ["-p", entry.clone()]).run()
+    fs::write(f"target/nikaia-project-tests/{kind}/{key}/.nikaia-used", fs::Root::Dir(repo.clone()), "")
+    return entry
+}
+
+fn shown(made: ref fs::Root) throws {
+    let manifest = fs::read_to_string("Cargo.toml", made)
+    let mut inside = false
+    for line in manifest.lines() {
+        if line.starts_with("[") { inside = line == "[features]" }
+        if inside && !line.is_empty() { println(f"  {line}") }
+    }
+    let lib = fs::read_to_string("src/lib.rs", made)
+    let mut readers = 0
+    for line in lib.lines() {
+        let text = line.trim()
+        if text.starts_with("#[cfg(") { println(f"  {text.split(" {").next() ?? ""}") }
+        if text.contains("__nikaia_reader_") { readers += 1 }
+    }
+    println(f"  lines naming a reader: {readers}")
+}
+
+fn main() throws {
+    let repo = root()
+    let nikaia = toolchain(repo)
+    let tmp = fs::scratch()
+    let from = f"{repo}/tests/compiler/rust_library_stream"
+    process::command("cp", ["-r", f"{from}/lines", f"{from}/user", f"{from}/private", tmp.path().to_text()]).run()
+    process::command("rm", ["-rf", f"{tmp.path().to_text()}/lines/target"]).run()
+    let mut env: Vec[(String, String)] = []
+    env.push(("CARGO_TARGET_DIR", cache_entry(repo, nikaia.clone(), "rust-library-user")))
+    env.push(("CARGO_NET_OFFLINE", "true"))
+    env.push(("CARGO_TERM_COLOR", "never"))
+    let made = tmp.join("lines/target/rust-library/nikaia_lines")
+    let toml = fs::read_to_string("lines/nikaia.toml", tmp)
+    let whole = (toml.split("[features]").next() ?? "").clone()
+    for features in ["stream = [\"lines::Words::items\"]\n", "all = [\"lines::Words\"]\n", ""] {
+        if !features.is_empty() {
+            fs::write("lines/nikaia.toml", tmp, f"{whole}[features]\n{features}")
+            println(f"with `{features.trim()}`:")
+        } else {
+            fs::write("lines/nikaia.toml", tmp, whole.clone())
+            println("without `[features]`:")
+        }
+        let built = process::command(nikaia, ["build"]).dir(f"{tmp.path().to_text()}/lines").envs(env.clone()).run()
+        if built.code != 0 { println(built.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
+        shown(made)
+        if features.starts_with("stream") {
+            let ran = process::command("cargo", ["run", "-q"]).dir(f"{tmp.path().to_text()}/user").envs(env.clone()).run()
+            println(ran.stdout.trim())
+            if ran.code != 0 { println(ran.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
+            let refused = process::command("cargo", ["build", "-q"]).dir(f"{tmp.path().to_text()}/private").envs(env.clone()).run()
+            println(f"private builds: {refused.code == 0}")
+            let mut said = 0
+            for line in refused.stderr.lines() {
+                if line.starts_with("error[E0603]") { println(line); said += 1 }
+            }
+            if said == 0 { println(refused.stderr.trim().replace(tmp.path().to_text(), "TMP")) }
+        }
+    }
+}

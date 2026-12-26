@@ -1,0 +1,23 @@
+// A `for` over a list that holds its views (one that drops entries, held as
+// `Held` below) binds each entry as a view of it, never a copy of the `Held`
+// (ADR-tether-v1 D12, #2857)
+fn main() throws {
+	let mut kept: Vec[String] = []
+	let mut inside = 0
+	for i in 0..<100 {
+		let text = "word" + f"{i}" + " rest"
+		let (w, _) = text.split_once(" ") ?? ("", "")
+		kept.push(w)
+		if kept.len() > 8 { kept.remove(0) }
+		for k in kept { inside = inside + k.bytes.len() }
+	}
+	println(inside)
+	let mut n = 0
+	for w in kept { n = n + w.bytes.len() }
+	println(n)
+	let mut found = 0
+	for w in kept {
+		if w == "word99" || w.starts_with("word92") { found += 1 }
+	}
+	println(found)
+}

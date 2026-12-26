@@ -1,0 +1,29 @@
+// Generic traits, step 4 (ADR-generic-traits-v1 D5, D8; #3963): the `impl`
+// a parameter named only in a bound is read off may stand in a package: its
+// ledger keys `impl Store[T] for StoreShelf[T: Clone]` with its arguments,
+// and `size(s)` reads `T = String` from it with no brackets at the call.
+// `T: Clone` is written because the trait asks it of its parameter.
+use compiler_tests
+
+fn fill[S: compiler_tests::Store[String]](mut s: S) {
+	s.put("a")
+	s.put("b")
+}
+
+fn size[S: compiler_tests::Store[T], T: Clone](s: S) -> i64 {
+	return s.count()
+}
+
+// `T` handed back: typed only where it was read off the `impl`.
+fn none_of[S: compiler_tests::Store[T], T: Clone](s: S) -> Vec[T] {
+	let out: Vec[T] = []
+	return out
+}
+
+fn main() throws {
+	let mut s = compiler_tests::empty_store_shelf()
+	fill(s)
+	let n: i64 = size(s)
+	let empty = none_of(s)
+	println(f"{n} {empty.len()}")
+}

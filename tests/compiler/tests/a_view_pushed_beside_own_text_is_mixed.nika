@@ -1,0 +1,17 @@
+// #1261, #3190: a view pushed into a `Vec[String]` that text of its own also
+// goes into makes the list's items mixed (ADR-text-representation-v2 D13,
+// D16): each is kept as it is, and nothing is copied. A cut of a literal
+// (`names[0].trim()`) is such a view too, though static: it cannot be built
+// where it is kept as the literal itself is (D4). Before #3190 it was refused
+// with NK1102, while a view of text made at run time went through.
+fn blocking(dir: String) -> String { dir.trim() + "x" }
+
+fn main() throws {
+    let names = [" a b ", "c d"]
+    let mut briefs: Vec[String] = []
+    let urgent = names[0].trim()
+    briefs.push(urgent)
+    briefs.push(blocking(" b "))
+    println(briefs.len())
+    println(f"{briefs[0]}|{briefs[1]}")
+}

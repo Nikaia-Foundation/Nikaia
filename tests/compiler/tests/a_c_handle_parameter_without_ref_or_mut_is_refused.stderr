@@ -1,0 +1,9 @@
+error[NK1405]: `sqlite3_column_type` doesn't say whether it reads the handle `stmt` or changes it.
+  --> tests/a_c_handle_parameter_without_ref_or_mut_is_refused.nika:9:25
+   |
+ 9 | 	fn sqlite3_column_type(stmt: sqlite3_stmt, column: i32) -> i32
+   |                         ^^^^^^^^^^^^^^^^^^
+   |
+   = note: `stmt` is a `sqlite3_stmt`, a handle declared `opaque`: what the C function does to it is in C's code, which the compiler doesn't see, so the declaration says it.
+   = help: Write `ref stmt` if `sqlite3_column_type` only reads the handle, or `mut stmt` if it changes what the handle holds; the library's documentation says which.
+1 type error

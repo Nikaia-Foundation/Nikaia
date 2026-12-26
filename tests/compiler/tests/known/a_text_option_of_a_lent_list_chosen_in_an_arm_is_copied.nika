@@ -1,0 +1,15 @@
+// Known defect: a match arm that yields an element of a `ref Vec[String?]` by value lowers to a move rustc refuses (#3741)
+// Text chosen in arms is copied where an arm is no view
+// (ADR-text-representation-v2 D13): `v[j]` beside `null` is copied out.
+fn pick(v: ref Vec[String?], j: i64, b: bool) -> String? {
+	let n = match b {
+		true => null,
+		else => v[j],
+	}
+	return n
+}
+
+fn main() throws {
+	let v: Vec[String?] = ["a", null]
+	print(pick(v, 0, false) ?? "-")
+}

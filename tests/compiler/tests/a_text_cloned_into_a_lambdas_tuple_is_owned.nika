@@ -1,0 +1,8 @@
+fn conv(xs: ref Vec[(i64, String)]) -> Vec[(i64, String)] {
+	return xs.iter().map(fn((at, ty)) { (at, ty.clone()) }).collect()
+}
+fn main() throws {
+	let xs: Vec[(i64, String)] = [(1, "a"), (2, f"b{1}")]
+	let ys: Vec[(i64, String)] = xs.iter().map(fn((at, ty)) { (at, ty.clone()) }).collect()
+	println(f"{ys[1].1} {conv(xs)[0].1}")
+}

@@ -1,0 +1,9 @@
+// Wide::of written inside a print's argument comes out without the
+// parentheses rustc warned about (#2739, fixed with #2668): the program
+// prints -1 and builds without `Unnecessary parentheses around assigned value.`
+fn main() throws {
+	let v: i64 = -5
+	println(Wide::of(v).sign())
+	println(Wide::product(v, v).narrow() ?? 0)
+	println(Wide::from_halves(5, 0).sign())
+}

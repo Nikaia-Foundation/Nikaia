@@ -1,0 +1,8 @@
+run: ok false, code 2, stderr said something true
+text: hello
+text failing: ProcessError from ls, code 2, stderr names the file true
+text of a program not there: ProcessError code -1: no such file or directory: no-such-program-4274
+text past its deadline: ProcessError code -1
+spawn: ok true, handed in
+stdout into itself: refused when it runs
+spawn with a deadline: refused when it runs

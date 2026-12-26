@@ -1,0 +1,64 @@
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:21:2
+    |
+ 21 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:26:2
+    |
+ 26 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it; no invariant found for the loop that changes `self.cols.len()`, `i` carries it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:32:2
+    |
+ 32 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it; no invariant found for the loop that changes `self.cols.len()`, `self.ks.len()`, `i` carries it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:42:2
+    |
+ 42 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:49:2
+    |
+ 49 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it; no invariant found for the loop that changes `self.cols.len()`, `self.ks.len()`, `i` carries it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:59:2
+    |
+ 59 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+error[NK1300]: `assert(self.cols.len() == self.ks.len(); message: "the rule of `Row`")` is not proved: nothing before it shows it.
+   --> tests/a_method_that_grows_one_list_breaks_the_type_rule.nika:63:2
+    |
+ 63 | 	}
+    |  ^
+    |
+    = note: Not proved is not false: the compiler could not show the claim from what it knows where it stands, and it may well hold.
+    = note: `nikaia check --asserts` lists every claim and why it is not proved.
+    = help: Give the compiler what it needs to prove it, or build with `unproved-claims = "warn"` to have it checked when the program runs.
+7 type errors

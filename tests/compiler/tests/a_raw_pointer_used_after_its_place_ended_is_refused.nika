@@ -1,0 +1,36 @@
+// ADR-pointers-v1 D4, #3868: a pointer into a place holds until the place
+// ends. A use after that is NK2306, which names the place, the line that took
+// the pointer and the line where the place ended: a `let` of the block whose
+// value the pointer is, a value a call gave, and a `let` of an `if` or a loop
+// body whose pointer a variable outside it keeps.
+use std::raw
+
+fn make() -> Vec[i64] {
+	return [5, 6]
+}
+
+fn main() throws {
+	let a = {
+		let xs: Vec[i64] = [1, 2]
+		unsafe { raw::address(xs[0]) }
+	}
+	println(f"{unsafe { a.read() }}")
+
+	let b = unsafe { raw::address(make()[0]) }
+	println(f"{unsafe { b.read() }}")
+
+	let ys: Vec[i64] = [3]
+	let mut c = unsafe { raw::address(ys[0]) }
+	if ys.len() > 0 {
+		let zs: Vec[i64] = [4]
+		c = unsafe { raw::address(zs[0]) }
+	}
+	println(f"{unsafe { c.read() }}")
+
+	let mut d = unsafe { raw::address(ys[0]) }
+	for i in 0..<2 {
+		let ws: Vec[i64] = [i]
+		d = unsafe { raw::address(ws[0]) }
+	}
+	println(f"{unsafe { d.read() }}")
+}

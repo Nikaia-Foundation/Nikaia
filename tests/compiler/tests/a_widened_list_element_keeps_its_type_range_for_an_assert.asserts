@@ -1,0 +1,4 @@
+asserts in tests/a_widened_list_element_keeps_its_type_range_for_an_assert.nika: 3 - not proved 0 (refused 0, checked at run time 0, checked by a test 0); checked where the words arrive 0; proved 3 (proved 3, preconditions proved at every call 0)
+  tests/a_widened_list_element_keeps_its_type_range_for_an_assert.nika:8  assert(x >= 0)  proved
+  tests/a_widened_list_element_keeps_its_type_range_for_an_assert.nika:15  assert(x >= 0)  proved
+  tests/a_widened_list_element_keeps_its_type_range_for_an_assert.nika:22  assert(x >= 0)  proved

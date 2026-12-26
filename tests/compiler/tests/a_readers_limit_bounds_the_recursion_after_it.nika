@@ -1,0 +1,27 @@
+// The depth a reader stops at bounds every recursion over what it read
+// (ADR-recursion-depth-v1 D3): `up` gives back a tree no higher than its own,
+// and `sum` is called with one of at most 512 levels.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn read(xs: ref Vec[i64], depth: i64) -> Tree {
+	if depth >= 512 || depth >= xs.len() { return Tree::Leaf }
+	return Tree::Node(read(xs, depth + 1), depth, Tree::Leaf)
+}
+
+fn up(t: ref Tree) -> Tree {
+	return match t {
+		Tree::Leaf => Tree::Leaf,
+		Tree::Node(l, v, r) => Tree::Node(up(l), v % 100 + 1, up(r)),
+	}
+}
+
+fn sum(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Leaf => 0,
+		Tree::Node(l, v, r) => sum(l) + v % 100 + sum(r),
+	}
+}
+
+fn main() throws {
+	println(sum(up(read([1, 2, 3], 0))))
+}

@@ -1,0 +1,6 @@
+bounds in tests/a_field_writer_reading_a_field_found_later_is_walked_again.nika: 3 indexes, 3 proved; 0 operations, 0 proved
+    22  self.steps[at]        proved
+    30  names[self.picks[k]]  proved
+    30  self.picks[k]         proved
+  derived  name: 0 <= k, k <= 2, proved at the calls on lines 39, 40, 41
+  derived  pick: 0 <= at, proved at the calls on lines 37, 38

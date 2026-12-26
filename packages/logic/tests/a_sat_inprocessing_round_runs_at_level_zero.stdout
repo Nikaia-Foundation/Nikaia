@@ -1,0 +1,8 @@
+pigeonhole 4-into-3: unsat
+  fewer than 500 conflicts, rounds 0
+pigeonhole 7-into-6: unsat
+  rounds run, at most one per 500 conflicts
+random 3-SAT 150/639 seed 7: sat
+  rounds run, at most one per 500 conflicts
+random 3-SAT 200/852 seed 3: unsat
+  rounds run, at most one per 500 conflicts

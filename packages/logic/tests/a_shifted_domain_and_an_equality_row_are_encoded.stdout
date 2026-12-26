@@ -1,0 +1,4 @@
+sum at least 14, each pair at most 7: proved 0/pre:l8f0+enc:o4a4c0p7
+sum 11, x + y = 7: refuted 1/pre:l8f0+enc:o3a3c0p4
+covers, sum at least 14: proved 11/pre:l8f0+enc:o4a4c10
+covers, sum 11, x + y = 7: refuted 7/pre:l8f0+enc:o3a3c6

@@ -1,0 +1,108 @@
+// #3161: `i + len`, past the guard `n - i < len` that throws, lies within
+// `n`, the stream's length, and is proved, though a table is filled in place
+// by a counter before it. The guard and `n == chars.len()` prove it; the
+// facts the loops leave on `n` and `i` stood nearer to the goal than
+// `n == chars.len()`, more of them than a question takes, until a name's
+// definition came with the name (ADR-prover-walk-v1 D7).
+
+comptime RSET_LEN: i64 = 13
+comptime DP_SIGNAL_BASE: u64 = 4294967296
+comptime FILL_SIGNAL_BASE: u64 = 4429185024
+comptime TAIL_SIGNAL_BASE: u64 = 4429709312
+comptime FUTURE_SIGNAL_BASE: u64 = 4433903616
+comptime RANKED: Array[u8, 104] = bytes(104)
+comptime VALUE8: Array[u8, 256] = bytes(256)
+comptime RSET: Array[u8, 13] = bytes(13)
+comptime BACK: Array[u8, 256] = bytes(256)
+
+fn bytes(n: i64) -> Vec[u8] {
+    let mut out: Vec[u8] = []
+    for k in 0..<n {
+        out.push((k % 85).truncating_u8())
+    }
+    return out
+}
+
+pub enum DecodeErrorKind {
+    UnexpectedEndOfStream,
+    UndefinedSignal,
+}
+
+pub struct DecodeError {
+    pub kind: DecodeErrorKind,
+}
+
+impl Error for DecodeError {
+    fn message(self) -> String {
+        return "not a stream"
+    }
+}
+
+fn failure(kind: DecodeErrorKind) -> DecodeError {
+    return DecodeError { kind: kind }
+}
+
+pub fn decode_stream(_text: String, chars: Bytes, _raw: bool) -> Vec[u8]? throws {
+    let n = chars.len()
+    let mut out: Vec[u8] = []
+    let mut i = 0
+    while i < n {
+        while i + 5 <= n {
+            let v0 = VALUE8[chars[i] as i64]
+            let v1 = VALUE8[chars[i + 1] as i64]
+            if ((v0 | v1) & 128) != 0 {
+                break
+            }
+            out.extend([v0, v1, v0, v1])
+            i += 5
+        }
+        if i >= n {
+            break
+        }
+        let have = (n - i).min(5)
+        if have < 5 {
+            return out
+        }
+        let mut v: u64 = 0
+        for g in 0..<5 {
+            v = v * 85 + (chars[i + g] as u64)
+        }
+        i += 5
+        if v >= FUTURE_SIGNAL_BASE {
+            throw failure(DecodeErrorKind::UndefinedSignal)
+        }
+        if v >= TAIL_SIGNAL_BASE {
+            let p = v - TAIL_SIGNAL_BASE
+            let _zeros = (((p >> 16) & 31) + 1) as i64
+        } else if v >= FILL_SIGNAL_BASE {
+            let p = v - FILL_SIGNAL_BASE
+            let _len = ((p & 2047) + 1) as i64
+        } else if v >= DP_SIGNAL_BASE {
+            let p = v - DP_SIGNAL_BASE
+            let len = ((p & 2047) + 1) as i64
+            let mask = ((p >> 11) & 255) as i64
+            if n - i < len {
+                throw failure(DecodeErrorKind::UnexpectedEndOfStream)
+            }
+            let mut back: Array[u8, 256] = BACK
+            let mut rank = 0
+            for j in 0..<RSET_LEN {
+                if (mask >> j & 1) == 1 {
+                    back[RANKED[rank] as i64] = RSET[j]
+                    rank += 1
+                }
+            }
+            let to = (i + len).min(chars.len())
+            for g in i..<to {
+                out.push(back[chars[g] as i64])
+            }
+            i += len
+        }
+    }
+    return out
+}
+
+fn main() throws {
+    let o = decode_stream("abc", "abcdefgh".bytes, true) ?? []
+    println(f"{o.len()} bytes")
+}

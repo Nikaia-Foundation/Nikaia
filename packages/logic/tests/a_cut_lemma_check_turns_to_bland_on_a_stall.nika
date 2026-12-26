@@ -1,0 +1,20 @@
+// A check of the simplex picks its entering variable by the smallest
+// coefficient times the rows it lies in (D11, #2401), and on Griggio's
+// `cut_lemma` files that rule stalls: a variable that entered leaves
+// again, and the check spent 64 pivots before Bland's rule took over,
+// 60 pivots per branch-and-bound case on this file (245578 work, #4287).
+// On a conjunction with large coefficients (the lattice's pick) the
+// second move of a variable in one check handed it to Bland's rule at
+// once (40008 work), and now Bland's rule runs from the first pivot
+// (22406 work, #4373); the work pins that, and the first word that the
+// answer holds.
+use logic
+use std::fs
+
+fn main() throws {
+	let root = fs::Root::Dir("tests")
+	let source = fs::read_to_string("smtlib/cut_lemma_01_002.smt2", root)
+	let line = logic::sv_line_stats(source, "new:cases=1099511627776", false)
+	let head = line.split("/").next() ?? ""
+	println(head)
+}

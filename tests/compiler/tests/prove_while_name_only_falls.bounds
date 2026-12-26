@@ -1,0 +1,12 @@
+bounds in tests/prove_while_name_only_falls.nika: 4 indexes, 2 proved; 6 operations, 4 proved
+    11  k -= 1     proved
+    12  pieces[k]  proved
+    21  pieces[k]  proved
+    22  k += 1     proved
+    31  k -= 1     proved
+    32  pieces[k]  checked: a counter the loop on line 30 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    34  k += 1     proved
+    45  k - d      checked: a counter the loop on line 44 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    47  pieces[k]  checked: a counter the loop on line 44 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    49  k -= 1     checked: a counter the loop on line 44 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+  derived  rise: 0 <= n, n <= pieces.len(), n < pieces.len(), proved at the calls on lines 56

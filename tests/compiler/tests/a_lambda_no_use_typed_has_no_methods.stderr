@@ -1,0 +1,25 @@
+error[NK1171]: `h` is code, and code has no method called `nope`.
+  --> tests/a_lambda_no_use_typed_has_no_methods.nika:6:5
+   |
+ 6 |     let y = h.nope()
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: A lambda is called, `h(…)`; no declaration, ledger or description gives it methods.
+   = help: Call it first, `h(…).nope()`, for a method of what it hands back.
+error[NK1171]: `h` is code, and code has no method called `len`.
+  --> tests/a_lambda_no_use_typed_has_no_methods.nika:7:5
+   |
+ 7 |     let n = h.len()
+   |     ^^^^^^^^^^^^^^^
+   |
+   = note: A lambda is called, `h(…)`; no declaration, ledger or description gives it methods.
+   = help: Call it first, `h(…).len()`, for a method of what it hands back.
+error[NK1171]: This lambda is code, and code has no method called `nope`.
+  --> tests/a_lambda_no_use_typed_has_no_methods.nika:8:5
+   |
+ 8 |     let z = (fn(b) { b * 2 }).nope()
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A lambda is called; no declaration, ledger or description gives it methods.
+   = help: Bind it, `let f = fn(…) { … }`, and call `nope` on what `f(…)` hands back.
+3 type errors

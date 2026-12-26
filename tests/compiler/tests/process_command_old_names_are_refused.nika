@@ -1,0 +1,14 @@
+// One way to start a program (ADR-process-command-v1 D6, #4274): the
+// functions `process::command` replaced, `process::run` and
+// `process::spawn`, are refused while building, `NK2732`, each with the
+// edit to the chain.
+
+use std::process
+
+fn main() throws {
+    let out = process::run("echo", ["hi"]; dir: ".")
+    print(out.stdout)
+    let mut child = process::spawn("true", [])
+    let done = child.wait()
+    println(done.code)
+}

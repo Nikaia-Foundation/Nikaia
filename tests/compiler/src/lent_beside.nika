@@ -1,0 +1,14 @@
+/// A type and the functions that lend it to a parameter of code, for the
+/// `let`-bound lambdas a program of the package's hands them (#4704).
+pub struct LentItem {
+	pub n: i64,
+	pub name: String,
+}
+
+pub fn lent_beside_one(x: ref LentItem, f: fn(ref LentItem) -> i64 sync) -> i64 {
+	return f(x)
+}
+
+pub fn lent_beside_all(xs: ref Vec[LentItem], f: fn(ref Vec[LentItem]) -> i64 sync) -> i64 {
+	return f(xs)
+}

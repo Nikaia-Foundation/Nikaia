@@ -1,0 +1,574 @@
+// crates/nikaia-compiler/src/emit_entry.nika
+//
+// **The text the emitter writes around the program rather than for a statement
+// of it**, moved from `emit/mod.rs` (ADR-294, #125, #558, step E8): the `main`
+// the runtime starts, which `main` of the program that is, and the types that
+// hold one handle per buffer. Methods of `EmitState` that hand back the text;
+// the Rust `Emitter` writes it.
+
+use std::collections
+
+impl EmitState {
+	/// The program's own `main`, if this file carries one the runtime can
+	/// wrap: `Some(throws)` for `fn main(…)` or `fn main(…) throws` with no
+	/// receiver and no returned value or `-> never` (ADR-never-v1 D11), whose
+	/// parameters are the command line (ADR-cli-v1 D1) - and `None` for
+	/// anything else. A `main` this does not recognise is emitted as
+	/// written and keeps its name.
+	fn user_main(ref self, world: ref EmitWorld) -> bool? {
+		if !self.entry {
+			return null
+		}
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, receiver, spread, ret_type, can_throw, .. } => {
+					let called = name ?? continue
+					if world.words.resolve(called) == "main"
+						&& receiver == null
+						&& spread == null
+						&& (ret_type == null || main_never(world, ret_type)) {
+							return can_throw
+						}
+				},
+				else => {},
+			}
+		}
+		return null
+	}
+
+	/// Whether the program's `main` the runtime wraps is declared `-> never`
+	/// (ADR-never-v1 D11).
+	fn main_is_never(ref self, world: ref EmitWorld) -> bool {
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, receiver, ret_type, .. } => {
+					let called = name ?? continue
+					if world.words.resolve(called) == "main" && receiver == null {
+						return main_never(world, ret_type)
+					}
+				},
+				else => {},
+			}
+		}
+		return false
+	}
+
+	/// **The program is lowered as a module of another crate** (#1582):
+	/// its root is not the crate's (`Build::crate_root`), as `nikaia test`'s
+	/// batch build lowers each program into the module `p{k}` of one crate.
+	/// Then `main` and what its signature names are `pub`, since the crate's
+	/// own `main` calls it, and the allocator is the crate's, declared once.
+	fn as_a_module(ref self) -> bool {
+		return !self.is_std && self.crate_root != "crate"
+	}
+
+	/// **A type the signature of `main` names** (#1582): one of the errors
+	/// it fails with, where the program is lowered as a module
+	/// ([`as_a_module`]). The crate root calling `main` needs it `pub`, as
+	/// Rust refuses a value whose type it may not name.
+	fn named_by_main(ref self, world: ref EmitWorld, name: String) -> bool {
+		if !self.as_a_module() || self.user_main(world) == null {
+			return false
+		}
+		let contract = self.own_contracts.functions.get("main") ?? return false
+		return contract.fails_with.contains(name)
+	}
+
+	/// The `fn main` Rust runs (ADR-303 D4), as the lines of generated code.
+	/// `channel` is the failure channel of the program's `main`, `concurrent`
+	/// whether user code may run on a pool; `types` are the types of
+	/// `main`'s parameters in the language below, subjects then options, and
+	/// `passing` how each is handed to the body, `{}` standing for the local.
+	/// `task_view`: the program keeps a view of its tasks (ADR-tasks-view-v1),
+	/// `main` its first. `plain`: its allocator counts nothing (ADR-327 D9
+	/// as amended).
+	fn entry_point(
+		ref self,
+		world: ref EmitWorld,
+		concurrent: bool,
+		task_view: bool,
+		plain: bool,
+		channel: String,
+		types: ref Vec[String],
+		passing: ref Vec[String],
+	) -> String {
+		let fails = self.user_main(world) ?? return ""
+		let (reads, passed) = self.main_words(world, types, passing)
+		let mut user_code: String = "Sequential"
+		if concurrent {
+			user_code = "Concurrent"
+		}
+		let mut ret: String = ""
+		if fails {
+			ret = f" -> {self.rust_result()}<(), {channel}>"
+		}
+		// ADR-303 D4 as amended (supervisor, 2026-12-06): every `main` starts
+		// the runtime when something first needs it, not before its first
+		// statement, a `main` that pauses too (ADR-270 D8 had this for one that
+		// cannot); the pool starts at the first spawn that needs it
+		// (ADR-threads-v3 D2), and the wrapper still drains at exit.
+		let mut text: String = "\n// ADR-303 D4: the runtime starts when the program first needs it; the\n// I/O worker at the first operation queued, a pool for user code at the\n// first spawn where `user-pool` asks for more than one (ADR-threads-v3\n// D2). The drain after the program's last statement is this wrapper's.\n"
+		let vis = if self.as_a_module() { "pub " } else { "" }
+		text = f"{text}#[allow(dead_code)]\n{vis}fn main(){ret} {{\n"
+		text = f"{text}    nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);\n"
+		// ADR-397 D3: a program started with more rights than its caller
+		// ends here, before anything of it runs, unless the build takes the
+		// environment as data from outside (D4).
+		if !self.environment_untrusted {
+			text = f"{text}    nikaia_std::env::stop_a_privileged_start();\n"
+		}
+		// ADR-cli-v1 D4: the words are read and `main`'s preconditions checked
+		// before anything starts; a wrong word ends the program here.
+		text = f"{text}{reads}"
+		// `main`'s preconditions were checked where the words arrive, and
+		// its body is its one entry (ADR-269 D20, #3254).
+		let body: String = "__nikaia_main"
+		// **A `main` declared `-> never` hands back `nikaia_std::Never`**
+		// (ADR-never-v1 D11): `.absurd()` makes it Rust's `!`, which the
+		// wrapper's `()` takes; with `throws`, the value of its `Ok`.
+		let never = self.main_is_never(world)
+		let closing: String = if !never {
+			""
+		} else if fails { f".map(|never| -> () {{ never.absurd() }})" } else {
+			".absurd()"
+		}
+		let returns: String = if never && !fails { " -> ()" } else { "" }
+		text = f"{text}{self.fatal_registrations(world)}{self.crossing_registrations(world)}"
+		// ADR-327 D9 as amended (#4245): a program on the plain allocator
+		// counts nothing outside its blocks, before `main`'s is in place.
+		if plain {
+			text = f"{text}    nikaia_std::block::count_nothing_outside();\n"
+		}
+		text = f"{text}{runtime_installs(self.own_contracts, concurrent)}"
+		text = f"{text}    let nikaia_runtime = nikaia_std::rt::on_demand(nikaia_std::rt::UserCode::{user_code});\n"
+		// ADR-345 D4: where `process::Exit` may leave `main`, the process ends
+		// with its code after the drain.
+		let exits = main_exits(self.own_contracts)
+		// ADR-output-buffering-v1 D3.5: the body runs in `rt::main_body`, so
+		// what a panic's unwind prints is written before the process ends.
+		// ADR-327 D14, D15: `main` is the root task, in a block of its own
+		// while it runs, with the budget of the first decision, taken before
+		// `main` runs (`nikaia_std::rt::Started::root`).
+		let enter: String = "let _nikaia_main_block = nikaia_std::block::enter(nikaia_runtime.root()); "
+		if call_pauses(self.own_contracts, "main") {
+			// **`main` is the first task of the view** (ADR-tasks-view-v1 D2,
+			// D4): its record made and `SIGQUIT`'s handler installed first.
+			let run: String = if task_view {
+				f"nikaia_std::task_view::main(&__NIKAIA_SITES, &nikaia_std::task_view::Place {{ call: \"main\", file: \"\", line: 0 }}, {body}({passed}))"
+			} else {
+				f"{body}({passed})"
+			}
+			// **A blocking call lends its thread's queue** (ADR-blocking-calls-v1
+			// D1, #4402): what runs inside one is C's or `std`'s, which touches
+			// no value of the program's tasks; that is the licence's promise,
+			// granted inside `std` so the emitted code has no `unsafe` (ADR-378).
+			text = f"{text}    nikaia_std::rt::exec::licensed_by_main();\n"
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}nikaia_std::rt::exec::block_on({run}){closing} }});\n"
+		} else {
+			text = f"{text}    let outcome = nikaia_std::rt::main_body(||{returns} {{ {enter}{body}({passed}){closing} }});\n"
+		}
+		if exits {
+			text = f"{text}    nikaia_runtime.finish();\n    nikaia_std::process::ended(outcome)\n}}\n"
+		} else {
+			text = f"{text}    nikaia_runtime.finish();\n    outcome\n}}\n"
+		}
+		return text
+	}
+
+	/// **`main`'s parameters are the command line** (ADR-cli-v1 D1-D5): the
+	/// lines that read the words into locals named as the parameters and
+	/// check `main`'s preconditions, and the arguments the body is called
+	/// with. Nothing for a `main` without parameters.
+	fn main_words(
+		ref self,
+		world: ref EmitWorld,
+		types: ref Vec[String],
+		passing: ref Vec[String],
+	) -> (String, String) {
+		for item in world.items {
+			match item.node {
+				Item::Fn { name, receiver, args, config, .. } => {
+					let called = name ?? continue
+					if receiver != null || world.words.resolve(called) != "main" {
+						continue
+					}
+					if args.len() == 0 && config.len() == 0 {
+						return ("", "")
+					}
+					let about = (item.doc ?? "").clone()
+					return self.main_words_of(world, args, config, about, types, passing)
+				},
+				else => {},
+			}
+		}
+		return ("", "")
+	}
+
+	fn main_words_of(
+		ref self,
+		world: ref EmitWorld,
+		args: ref Vec[FnArg],
+		config: ref Vec[ConfigParam],
+		about: String,
+		types: ref Vec[String],
+		passing: ref Vec[String],
+	) -> (String, String) {
+		let mut checks: Vec[PreconditionCheck] = []
+		if self.facts.entries.contains_key("main") {
+			checks = (self.facts.entries.get("main") ?? return ("", "")).clone()
+		}
+		let mut options: Vec[ConfigContract] = []
+		if self.own_contracts.functions.contains_key("main") {
+			let contract = self.own_contracts.functions.get("main") ?? return ("", "")
+			let signature = contract.signature?.clone() ?? Signature::empty()
+			options = signature.config.clone()
+		}
+		let mut params: Vec[String] = []
+		let mut reads: String = ""
+		let mut passed: Vec[String] = []
+		for index in 0..<args.len() {
+			let arg = args[index]
+			let param = world.words.resolve(arg.name).clone()
+			let local = escaped_name(param)
+			let ty = main_written_type(arg.ty, world.words)
+			let mut rust: String = "_"
+			if index < types.len() {
+				rust = types[index].clone()
+			}
+			let mut kind: String = "Subject"
+			let mut read: String = "subject"
+			if words_vec(arg.ty, world.words) {
+				kind = "Rest"
+				read = "rest"
+			} else if arg.ty.is_nullable {
+				kind = "Maybe"
+				read = "maybe"
+			}
+			let mut binding: String = ""
+			if arg.mutable {
+				binding = "mut "
+				passed.push(f"&mut {local}")
+			} else if index < passing.len() {
+				passed.push(passing[index].replace("{}", local))
+			} else {
+				passed.push(local.clone())
+			}
+			reads = f"{reads}    let {binding}{local}: {rust} = __nikaia_words.{read}({index});\n"
+			params.push(f"nikaia_std::cli::Param {{ name: {rust_string(param)}, ty: {rust_string(ty)}, kind: nikaia_std::cli::Kind::{kind}, default: \"\", pre: &[{main_claims_of(checks, param)}] }}")
+		}
+		for k in 0..<config.len() {
+			let option = config[k]
+			let at = args.len() + k
+			let param = world.words.resolve(option.name).clone()
+			let local = escaped_name(param)
+			let ty = main_written_type(option.ty, world.words)
+			let mut rust: String = "_"
+			if at < types.len() {
+				rust = types[at].clone()
+			}
+			let mut default: String = ""
+			let mut shown: String = ""
+			for declared in options {
+				if declared.name == param {
+					default = held_literal(declared.default, declared.ty)
+					shown = declared.default.clone()
+					if shown == "None" {
+						shown = "null"
+					}
+				}
+			}
+			let mut kind: String = "Option"
+			if ty == "bool" {
+				kind = "Flag"
+			}
+			reads = f"{reads}    let {local}: {rust} = match __nikaia_words.option({at}) {{ Some(__nikaia_word) => __nikaia_word, None => {default} }};\n"
+			if at < passing.len() {
+				passed.push(passing[at].replace("{}", local))
+			} else {
+				passed.push(local)
+			}
+			params.push(f"nikaia_std::cli::Param {{ name: {rust_string(param)}, ty: {rust_string(ty)}, kind: nikaia_std::cli::Kind::{kind}, default: {rust_string(shown)}, pre: &[{main_claims_of(checks, param)}] }}")
+		}
+		let mut text: String = f"    static __NIKAIA_INTERFACE: nikaia_std::cli::Interface = nikaia_std::cli::Interface {{ about: {rust_string(about)}, params: &[{params.join(", ")}] }};\n"
+		text = f"{text}    let __nikaia_words = nikaia_std::cli::Words::read(&__NIKAIA_INTERFACE);\n{reads}"
+		for check in checks {
+			let mut operands: String = ""
+			for (name, value) in check.operands {
+				operands.push_str(f"({rust_string(name)}, (&&nikaia_std::abort::Operand(&{value})).shown()), ")
+			}
+			text = f"{text}    if !{check.rust} {{ __nikaia_words.breach({rust_string(main_claim(check.written))}, &[{operands}]) }}\n"
+		}
+		return (text, passed.join(", "))
+	}
+
+	/// **The program's own fatal types** (ADR-345 D1), registered so that the
+	/// opaque channel knows them: a detached task's or a supervisor's child's
+	/// error arrives there (ADR-346 D6, D7). A type with parameters or a view
+	/// is not registered.
+	fn fatal_registrations(ref self, world: ref EmitWorld) -> String {
+		let mut text: String = ""
+		// **A sum with a fatal member is registered too** (#1360): a function
+		// that throws its own fatal type and prints fails in a sum, and the
+		// box a child or a detached task hands on holds that sum, not the
+		// member. Only a sum without lifetime parameters can be asked. A sum
+		// holding `std`'s `Exit` is one too (#1820): boxed by a caller whose
+		// set has an unnamed member, its `Exit` still ends `main` with the
+		// code.
+		for (members, name) in self.sums {
+			let mut fatal_member = false
+			let mut borrows = false
+			for member in members {
+				if emit_is_fatal(self.own_contracts, member)
+					|| emit_is_fatal(world.library, member) {
+						fatal_member = true
+					}
+				if self.borrows_named(world, member) {
+					borrows = true
+				}
+			}
+			if fatal_member && !borrows {
+				text = f"{text}    nikaia_std::process::fatal::<{self.sum_root()}{name}>();\n"
+			}
+			// **Every sum a box can hold opens through it** (#1372): a
+			// `catch` arm naming a member finds it inside the box a child,
+			// a supervisor or a joined task hands on.
+			if !borrows {
+				text = f"{text}    nikaia_std::error::sum::<{self.sum_root()}{name}>();\n"
+			}
+		}
+		let fatal = self.own_contracts.implementations.get("Fatal") ?? return text
+		for item in world.items {
+			match item.node {
+				Item::Struct { name, generics, .. } => {
+					let bare = world.words.resolve(name)
+					if fatal.contains(bare)
+						&& generics.len() == 0
+						&& !self.borrowing.contains(bare) {
+							text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
+						}
+				},
+				Item::Enum { name, .. } => {
+					let bare = world.words.resolve(name)
+					if fatal.contains(bare) && !self.borrowing.contains(bare) {
+						text = f"{text}    nikaia_std::process::fatal::<{escaped_name(bare)}>();\n"
+					}
+				},
+				else => {},
+			}
+		}
+		return text
+	}
+
+	/// **The program's own error types** (ADR-346 D5), registered so that a
+	/// task on the pool hands one to its joiner as itself, where a typed
+	/// `catch` takes it. One that cannot cross threads passes over and crosses
+	/// as its message.
+	fn crossing_registrations(ref self, world: ref EmitWorld) -> String {
+		let errors = self.own_contracts.implementations.get("Error") ?? return ""
+		let mut text: String = ""
+		for bare in self.crossing_candidates {
+			if errors.contains(bare) && !self.borrowing.contains(bare) {
+				text = f"{text}    {{ #[allow(unused_imports)] use nikaia_std::task::{{CrossNot as _, CrossSend as _}}; (&&nikaia_std::task::Cross::<{escaped_name(bare)}>::new()).register(); }}\n"
+			}
+		}
+		return text
+	}
+
+	/// The types that hold one handle per buffer (ADR-tether-v1): for each struct of
+	/// the file that holds a view and has no type parameters, the `Views`,
+	/// `Rebase` and `Hold` implementations. Nothing, unless some plan keeps an
+	/// element or a task's keep.
+	fn held_structs(ref self, world: ref EmitWorld) -> String {
+		let mut pays = false
+		for (_, plan) in self.keep_plans {
+			if plan.element_keepers.len() > 0 || plan.task_keep {
+				pays = true
+			}
+		}
+		if !pays {
+			return ""
+		}
+		let mut text: String = ""
+		for item in world.items {
+			match item.node {
+				Item::Struct { name, generics, fields, .. } => {
+					let bare = world.words.resolve(name)
+					if self.borrowing.contains(bare) && generics.len() == 0 {
+						text = f"{text}{self.emit_held_struct(world, escaped_name(bare), self.lifetime_args(bare, "'a"), self.lifetime_args(bare, "'_"), self.lifetime_args(bare, "'long"), self.lifetime_args(bare, "'s"), fields)}"
+					}
+				},
+				else => {},
+			}
+		}
+		return text
+	}
+
+	fn emit_held_struct(
+		ref self,
+		world: ref EmitWorld,
+		ty: String,
+		a: String,
+		any: String,
+		long: String,
+		short: String,
+		fields: ref Vec[FieldDef],
+	) -> String {
+		let mut parts: Vec[String] = []
+		// **Each view checked against the buffer the compiler names**
+		// (ADR-tether-v1 D15, #2848): at one place for all of them, or at one
+		// per field, `[At; fields]`, in the order the struct declares them.
+		let mut near: Vec[String] = []
+		let mut at: Vec[String] = []
+		let mut k = 0
+		for field in fields {
+			let field_name = escaped_name(world.words.resolve(field.name))
+			if holds_view(field.ty) || self.names_borrowing(world, field.ty) {
+				parts.push(f"{field_name}: nikaia_std::tether::Rebase::rebase(self.{field_name}, keeps)")
+				near.push(f"{field_name}: nikaia_std::tether::Rebase::rebase_near(self.{field_name}, keeps, at)")
+				at.push(f"{field_name}: nikaia_std::tether::Rebase::rebase_at(self.{field_name}, keeps, at[{k}])")
+			} else {
+				parts.push(f"{field_name}: self.{field_name}")
+				near.push(f"{field_name}: self.{field_name}")
+				at.push(f"{field_name}: self.{field_name}")
+			}
+			k += 1
+		}
+		let rebased = parts.join(", ")
+		let rebased_near = near.join(", ")
+		let rebased_at = at.join(", ")
+		let mut text: String = f"\n/// `{ty}` held one handle per buffer (ADR-tether-v1).\n"
+		text = f"{text}#[allow(non_camel_case_types)]\nenum __Views_{ty} {{}}\n\n"
+		text = f"{text}impl nikaia_std::tether::Views for __Views_{ty} {{\n    type Of<'a> = {ty}<{a}>;\n"
+		text = f"{text}    fn shorten<'long: 's, 's>(x: &'s {ty}<{long}>) -> &'s {ty}<{short}> {{\n        x\n    }}\n}}\n\n"
+		text = f"{text}impl<'a> nikaia_std::tether::Rebase<'a> for {ty}<{any}> {{\n    type At = {ty}<{a}>;\n"
+		text = f"{text}    fn rebase<const N: usize>(self, keeps: &nikaia_std::tether::Keeps<'a, N>) -> {ty}<{a}> {{\n        {ty} {{ {rebased} }}\n    }}\n"
+		text = f"{text}    fn rebase_near<const N: usize>(self, keeps: &nikaia_std::tether::Keeps<'a, N>, at: nikaia_std::tether::Place) -> {ty}<{a}> {{\n        {ty} {{ {rebased_near} }}\n    }}\n}}\n\n"
+		text = f"{text}impl<const N: usize> nikaia_std::tether::Hold<N> for {ty}<{any}> {{\n    type Held = nikaia_std::tether::Holding<__Views_{ty}, N>;\n"
+		text = f"{text}    fn hold(self, keeps: [std::sync::Arc<nikaia_std::tether::Keep>; N]) -> Self::Held {{\n        nikaia_std::tether::Holding::new(keeps, move |keeps| nikaia_std::tether::Rebase::rebase(self, &keeps))\n    }}\n"
+		text = f"{text}    fn hold_near(self, keeps: [std::sync::Arc<nikaia_std::tether::Keep>; N], at: nikaia_std::tether::Place) -> Self::Held {{\n        nikaia_std::tether::Holding::new(keeps, move |keeps| nikaia_std::tether::Rebase::rebase_near(self, &keeps, at))\n    }}\n}}\n\n"
+		text = f"{text}impl {ty}<{any}> {{\n    #[allow(dead_code)]\n    fn __rebase_at<'a, const N: usize>(self, keeps: &nikaia_std::tether::Keeps<'a, N>, at: [nikaia_std::tether::At; {k}]) -> {ty}<{a}> {{\n        {ty} {{ {rebased_at} }}\n    }}\n\n"
+		text = f"{text}    #[allow(dead_code)]\n    fn __hold_at<const N: usize>(self, keeps: [std::sync::Arc<nikaia_std::tether::Keep>; N], at: [nikaia_std::tether::At; {k}]) -> nikaia_std::tether::Holding<__Views_{ty}, N> {{\n        nikaia_std::tether::Holding::new(keeps, move |keeps| self.__rebase_at(&keeps, at))\n    }}\n}}\n"
+		return text
+	}
+}
+
+/// **The runtime parts the program installs** (ADR-threads-v3 D9): the lines
+/// that install exactly the parts `main`'s `reaches` names, over the whole
+/// program. Any part brings the I/O threads and admission, since something
+/// else may then be in flight; `tasks` at a concurrent `user-pool` the pool.
+/// A `main` the ledger does not describe installs every part (fail closed).
+/// A program that reaches none links none of them: its file operations run
+/// on its own thread (ADR-263 D1).
+fn runtime_installs(own: ref Ledger, concurrent: bool) -> String {
+	let (any, tasks) = main_reaches(own)
+	let mut text: String = ""
+	if any {
+		text.push_str("    nikaia_std::rt::install_io();\n    nikaia_std::rt::install_admission();\n")
+	}
+	if concurrent && tasks {
+		text.push_str("    nikaia_std::rt::install_pool();\n")
+	}
+	return text
+}
+
+/// Whether `main` reaches any runtime part, and whether it reaches tasks
+/// (ADR-threads-v3 D9); both where the ledger does not describe `main`.
+/// `counts` is no runtime part: it installs nothing.
+fn main_reaches(own: ref Ledger) -> (bool, bool) {
+	let contract = own.functions.get("main") ?? return (true, true)
+	let mut any = false
+	let mut tasks = false
+	for part in contract.reaches {
+		if part == "tasks" {
+			tasks = true
+		}
+		if part != "counts" {
+			any = true
+		}
+	}
+	return (any, tasks)
+}
+
+/// **Whether the program counts what its tasks hold outside their blocks**
+/// (ADR-327 D9 as amended, #4244): where `main` can start a child task (an
+/// explicit `admission:` strategy is passed only where one starts) or read
+/// `std::mem::allocations` / `usage`, its `reaches` naming `tasks` or
+/// `counts`; and where the ledger does not describe `main` (fail closed).
+pub fn emit_entry_counts_outside(own: ref Ledger) -> bool {
+	let contract = own.functions.get("main") ?? return true
+	for part in contract.reaches {
+		if part == "tasks" || part == "counts" {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `process::Exit` may leave `main` (ADR-345 D4): named in its set, or
+/// among what the set cannot name (`?`, the opaque channel, which answers
+/// `Ending`: a joined task's `Exit` arrives so, ADR-346 D5, ADR-async-v7 D40).
+fn main_exits(own: ref Ledger) -> bool {
+	let contract = own.functions.get("main") ?? return false
+	for error in contract.fails_with {
+		if error == "process::Exit" || error == "supervisor::Handed" || error == "?" {
+			return true
+		}
+	}
+	return false
+}
+
+/// A parameter's type as the program wrote it: `int`, `i64?`, `Vec[String]`.
+fn main_written_type(ty: ref Type, words: ref winnow_grammar::InternerContext) -> String {
+	let mut text = words.resolve(ty.name).clone()
+	if ty.generics.len() > 0 {
+		let mut inner: Vec[String] = []
+		for arg in ty.generics {
+			inner.push(main_written_type(arg, words))
+		}
+		text = f"{text}[{inner.join(", ")}]"
+	}
+	if ty.is_nullable {
+		text = f"{text}?"
+	}
+	return text
+}
+
+/// Whether a parameter of `main` takes every positional word left: the last
+/// subject, a `Vec[T]` (ADR-cli-v1 D2).
+fn words_vec(ty: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
+	return words.resolve(ty.name) == "Vec" && !ty.is_nullable
+}
+
+/// A precondition's claim as `main`'s messages write it: `` `a > 0` ``, or
+/// `` `10 + a > 0`, from `assert(whole > 0)` in `positive` ``.
+fn main_claim(written: String) -> String {
+	return (written.strip_prefix("precondition of `main`: ") ?? written).clone()
+}
+
+/// The claims among `checks` that read `param`, as the help lists them.
+fn main_claims_of(checks: ref Vec[PreconditionCheck], param: String) -> String {
+	let mut claims: Vec[String] = []
+	let length = f"{param}."
+	for check in checks {
+		let mut reads = false
+		for (name, _) in check.operands {
+			if name == param || name.starts_with(length) {
+				reads = true
+			}
+		}
+		if reads {
+			claims.push(rust_string(main_claim(check.written)))
+		}
+	}
+	return claims.join(", ")
+}
+
+/// Whether `ret_type` is `never` as written (ADR-never-v1 D1, D11).
+fn main_never(world: ref EmitWorld, ret_type: ref Type?) -> bool {
+	let ty = ret_type ?? return false
+	return world.words.resolve(ty.name) == "never"
+		&& ty.generics.len() == 0
+		&& !ty.is_nullable
+		&& !ty.is_view
+		&& !ty.is_tuple
+}

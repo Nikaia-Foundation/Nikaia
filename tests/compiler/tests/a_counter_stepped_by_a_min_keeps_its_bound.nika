@@ -1,0 +1,41 @@
+// A loop counter stepped by a `min` keeps its bound (#3085): under
+// `while pos < n`, `pos += take` with `take = (n - pos).min(4)` steps by at
+// least one and at most `n - pos`, so `0 <= pos` holds at each turn, as for
+// `pos += 2`; written in place it is the same.
+fn step(data: Vec[u8], pos: i64) -> i64 {
+    assert(0 <= pos && pos < data.len())
+    return (data[pos] as i64) % 3 + 1
+}
+
+fn walk(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut pos = 0
+    let mut count = 0
+    while pos < n {
+        let s = step(data, pos)
+        if s == 1 {
+            pos += 1
+            count += 1
+        } else {
+            let take = (n - pos).min(4)
+            pos += take
+        }
+    }
+    return count
+}
+
+fn in_place(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut pos = 0
+    let mut count = 0
+    while pos < n {
+        count += step(data, pos)
+        pos += (n - pos).min(4)
+    }
+    return count
+}
+
+fn main() throws {
+    let d: Vec[u8] = [1, 2, 3, 4, 5, 6, 7]
+    println(f"{walk(d)} {in_place(d)}")
+}

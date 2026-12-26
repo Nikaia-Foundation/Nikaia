@@ -1,0 +1,31 @@
+// ADR-367 D3: a fold's counter that grows by the folded rule's result grows
+// by what that result is proved within, `max(|lo|, |hi|)`. `V` hands back
+// 0..=999, so `sum` grows by at most 999 a step over rows of at least 2 bytes:
+// that does not fit an i64 for every input length, and D4 proves it below
+// L = (i64::MAX / 999 + 1) * 2 bytes. `count` grows by 1 and is proved.
+grammar W {
+	rule V -> i32 = d:dec[i32](digit{1,3}) -> { d }
+	rule ROW -> i32 = v:V "\n" -> { v }
+	entry rule file -> Acc = fold(ROW, Acc, fn(acc, r) { acc.add(r) })
+}
+
+struct Acc {
+	sum: i64,
+	count: i64,
+}
+
+impl Acc {
+	fn() -> Acc {
+		return Acc { sum: 0, count: 0 }
+	}
+
+	fn add(mut self, r: i32) {
+		self.sum += r as i64
+		self.count += 1
+	}
+}
+
+fn main() throws {
+	let a = W::file("12\n345\n") catch { return }
+	println(f"{a.sum} {a.count}")
+}

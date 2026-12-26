@@ -1,0 +1,40 @@
+// Every row of a three-colouring is pseudo-Boolean (over `0..1` columns), so
+// the pick encodes it (#4018, `sv_encode.nika`): an order literal per column
+// and a clause per minimal cover of each row, each clause a Farkas lemma of
+// the row and the bounds. K4 has no three-colouring: the log of the
+// encoded search is checked (`proved`); K4 less an edge has one, and its
+// model is checked against the file (`refuted`). `encode=false` searches
+// without the clauses. The pick hands the rows to the SAT core as
+// pseudo-Boolean constraints (#4075, `p`) in place of the covers;
+// `pb=off` keeps the covers.
+use logic
+
+// The SMT-LIB file of the three-colouring of `edges` over `n` vertices,
+// `c{v}{k}` true where vertex `v` has colour `k`.
+fn colouring(status: String, n: i64, edges: Vec[(i64, i64)]) -> String {
+	let mut text = f"(set-logic QF_LIA)\n(set-info :status {status})\n"
+	let mut v = 0
+	while v < n {
+		for k in [0, 1, 2] {
+			text = text + f"(declare-const c{v}{k} Int)\n(assert (<= 0 c{v}{k} 1))\n"
+		}
+		text = text + f"(assert (>= (+ c{v}0 c{v}1 c{v}2) 1))\n"
+		v += 1
+	}
+	for (a, b) in edges {
+		for k in [0, 1, 2] {
+			text = text + f"(assert (<= (+ c{a}{k} c{b}{k}) 1))\n"
+		}
+	}
+	return text + "(check-sat)\n"
+}
+
+fn main() throws {
+	let k4 = colouring("unsat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)])
+	let less = colouring("sat", 4, [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3)])
+	println(f"K4: {logic::sv_line_stats(k4, "new", false)}")
+	println(f"K4, encode=false: {logic::sv_line_stats(k4, "new:encode=false", false)}")
+	println(f"K4 less an edge: {logic::sv_line_stats(less, "new", false)}")
+	println(f"K4, pb=off: {logic::sv_line_stats(k4, "new:pb=off", false)}")
+	println(f"K4 less an edge, pb=off: {logic::sv_line_stats(less, "new:pb=off", false)}")
+}

@@ -1,0 +1,18 @@
+// A rule that takes types and values is called with its types in brackets
+// before its values, `Tagged[T](n)` (Part II 10.8; ADR-grammar-typed-read-v2
+// D1, ADR-grammar-syntax-v1 D12): the call is copied per type as a call
+// without values is, and the value reaches the copy (#2602).
+grammar G {
+	rule WS = "" -> { }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	entry rule read[T] -> T = v:Tagged[T](2) eof -> { v }
+	rule Tagged[T](n: i64) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d * n }
+		Text => s:text(L+) -> { s.repeat(n) }
+	}
+}
+fn main() throws {
+	let a: i64 = G::read[i64]("21")
+	let b: String = G::read[String]("ab")
+	println(f"{a} {b}")
+}

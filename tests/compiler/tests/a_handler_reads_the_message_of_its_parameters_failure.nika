@@ -1,0 +1,64 @@
+// Part I 7.1, ADR-280 D11, ADR-351 D4: `error.message()` reads the failure of
+// a parameter of code in its handler, which passes it on with `throw error`:
+// in a function, a method, a loop and a caller's handler around them (#3845,
+// mended by "emit: a handler passes a function value's failure on into a sum"
+// and "emit: a method's failure is caught and handed on in its own channel").
+struct Boom { n: i64 }
+
+impl Error for Boom {
+	fn message(ref self) -> String { f"boom {self.n}" }
+}
+
+struct Bang { n: i64 }
+
+impl Error for Bang {
+	fn message(ref self) -> String { f"bang {self.n}" }
+}
+
+fn run(body: fn() sync throws) sync throws {
+	body() catch {
+		println(f"run: {error.message()}")
+		throw error
+	}
+}
+
+struct Out { tag: String }
+
+impl Out {
+	fn whole(ref self, body: fn() throws) throws {
+		body() catch {
+			println(f"{self.tag}: {error.message()}")
+			throw error
+		}
+	}
+}
+
+fn looped(body: fn(i64) -> i64 throws) -> i64 throws {
+	for i in 0..<3 {
+		let v = body(i) catch {
+			if error.message() == "boom 1" { continue }
+			throw error
+		}
+		println(f"turn {v}")
+	}
+	return body(5) catch {
+		println(f"looped: {error.message()}")
+		throw error
+	}
+}
+
+fn main() throws {
+	run fn { throw Boom { n: 1 } } catch { println("caught") }
+	run fn { throw Bang { n: 2 } } catch { println(f"caught {error.message()}") }
+	let out = Out { tag: "whole" }
+	out.whole fn { throw Boom { n: 3 } } catch { println(f"caught {error.message()}") }
+	out.whole fn { throw Bang { n: 4 } } catch { println(f"caught {error.message()}") }
+	let last = looped(fn(x) {
+		if x == 1 || x > 3 { throw Boom { n: x } }
+		x
+	}) catch {
+		println(f"caught {error.message()}")
+		0
+	}
+	println(f"{last}")
+}

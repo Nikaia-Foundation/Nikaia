@@ -1,0 +1,4 @@
+main (keeps):
+    `text` lives in a keep of this function until it returns, because something outside the loop or block keeps views of it
+8 76608 w3 395
+exit 0 0

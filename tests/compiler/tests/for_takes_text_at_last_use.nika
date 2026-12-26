@@ -1,0 +1,81 @@
+// A `for` over a whole list of text the function owns, at the list's last
+// use, takes the elements (ADR-views-v5 D34, #3769): each is text of its
+// own, handed to a `keep` parameter, pushed, put into a struct or assigned
+// without `.clone()`. Where a list filled from the walked list is read after
+// the loop, the loop lends, so that list's views stay good.
+struct E {
+	v: String,
+}
+
+// Holds views of `pairs` below: a struct a view goes into holds views
+// wherever it is used (ADR-views-v5 D5), so `E` stays apart from it.
+struct V {
+	v: String,
+}
+
+fn make(text: String) -> String {
+	let mut g = String()
+	g.push_str(text)
+	return g
+}
+
+fn keep_word(keep w: String, mut into: Vec[String]) {
+	into.push(w)
+}
+
+fn gather(keep words: Vec[String], mut out: Vec[String]) {
+	for w in words {
+		out.push(w)
+	}
+}
+
+fn wrap(keep words: Vec[String]) -> Vec[E] {
+	let mut es: Vec[E] = []
+	for w in words {
+		es.push(E { v: w })
+	}
+	return es
+}
+
+fn main() throws {
+	let words: Vec[String] = ["a", "b"]
+	let mut kept: Vec[String] = []
+	for w in words {
+		keep_word(w, kept)
+	}
+	println(kept.len())
+	let lit: Vec[String] = ["c", "dd"]
+	let mut es: Vec[E] = []
+	for w in lit {
+		es.push(E { v: w })
+	}
+	println(es[1].v)
+	gather([make("x"), make("y")], kept)
+	println(kept.len())
+	println(wrap([make("p"), make("q")])[1].v)
+	let mut last = String()
+	let names = [make("k"), make("l")]
+	for n in names {
+		last = n
+	}
+	println(last)
+	let more = [make("m"), make("n")]
+	if kept.len() > 1 {
+		for m in more {
+			kept.push(m)
+		}
+	}
+	println(kept.len())
+	// `seen` views the elements of `pairs`, and is read after the second
+	// loop: that loop lends.
+	let pairs = [make("s"), make("t")]
+	let mut seen: Vec[V] = []
+	for p in pairs {
+		seen.push(V { v: p })
+	}
+	let mut both: Vec[V] = []
+	for p in pairs {
+		both.push(V { v: p })
+	}
+	println(f"{seen[0].v} {both[1].v}")
+}

@@ -1,0 +1,31 @@
+// A generic type is a type argument of a call (ADR-type-kinds-v1 D9, #3610):
+// `make[Slot[i64]](3)` is not an index into `Slot`.
+use std::raw
+
+fn make[T](n: i64) -> Vec[T] {
+	let mut v: Vec[T] = []
+	v.reserve(n)
+	return v
+}
+
+struct Slot[V] {
+	v: V,
+}
+
+fn main() throws {
+	let a = make[Slot[i64]](3)
+	println(a.len())
+	let b = make[Vec[Slot[String]]](2)
+	println(b.len())
+	// What the brackets alone say is the result's type: a literal pushed is
+	// the `String` the list holds.
+	let mut c = make[String](1)
+	c.push("pushed")
+	println(c[0])
+	unsafe {
+		let p = raw::alloc[Slot[i64]](4) ?? return
+		p.write(Slot { v: 41 })
+		println(p.read().v + 1)
+		raw::free(p)
+	}
+}

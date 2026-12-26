@@ -1,0 +1,9 @@
+filter: 1
+for_each: done
+fold: 3
+a bound step: 3 7
+a race: true
+no element was over its budget
+handed on: 2
+handed on: the task is over its memory budget
+handed on: 0

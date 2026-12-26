@@ -1,0 +1,23 @@
+// **A struct holding a byte stream builds** (#3457): `io::Stream` is a
+// handle the library below never copies, like a file or a socket (#2238),
+// so a struct with a stream field gets no `Clone` and builds, where it was
+// an internal error (NK1343, `io::Stream: Clone` not satisfied).
+use std::io
+
+struct Chunks {
+	stream: io::Stream,
+}
+
+fn main() throws {
+	let mut chunks = Chunks { stream: io::Stream::stdin() }
+	let mut buf: Vec[u8] = [0; 64]
+	let mut total = 0
+	while true {
+		let n = chunks.stream.read(buf)
+		if n == 0 {
+			break
+		}
+		total += n
+	}
+	println(f"bytes: {total}")
+}

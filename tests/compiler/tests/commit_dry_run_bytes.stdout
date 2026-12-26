@@ -1,0 +1,9 @@
+hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):
+  a.stdin @@ -1,0 +2 @@ GET /a
+git add a.stdin
+a subject
+
+Co-Authored-By: Test <t@example.com>
+
+
+a subject

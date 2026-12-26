@@ -1,0 +1,26 @@
+// Each copy of a rule that takes types types its own actions (ADR-grammar-typed-read-v2
+// D1): `Value[T]` copied for a map of text and a map of integers inserts
+// each copy's own values, as each copy's nodes take ids of their own (#2602).
+use std::collections
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T] eof -> { v }
+	rule L -> i64 = x:any if(x >= 'a' && x <= 'z') -> { 1 }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => s:text(L+) -> { s }
+		Map(K, V) => "{" es:list(Entry[V], ",") "}" -> {
+			let mut m: T = T()
+			for (k, x) in es {
+				m.insert(k.clone(), x.clone())
+			}
+			m
+		}
+	}
+	rule Entry[V] -> (String, V) = k:text(L+) "=" v:Value[V] -> { (k.clone(), v.clone()) }
+}
+fn main() throws {
+	let a: collections::BTreeMap[String, String] = G::read[collections::BTreeMap[String, String]]("{a=x,b=y}")
+	let b: collections::BTreeMap[String, i64] = G::read[collections::BTreeMap[String, i64]]("{a=1,b=2}")
+	println(f"{a.len()} {b.len()}")
+}

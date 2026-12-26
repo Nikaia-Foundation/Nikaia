@@ -1,0 +1,44 @@
+// The parts a `match` or a field hands out are lower than the value they
+// are taken from (ADR-recursion-depth-v1 D2): a recursion over them keeps the
+// bound its first call proved, `c.height <= 50`, through a pattern inside a
+// pattern, a part that may be `null` and a `let` past a `??` that leaves.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+struct Chain { v: i64, next: Chain? }
+
+fn read(depth: i64) -> Tree {
+	if depth >= 100 { return Tree::Leaf }
+	return Tree::Node(read(depth + 1), depth, Tree::Leaf)
+}
+
+fn inner(t: ref Tree) -> i64 {
+	return match t {
+		Tree::Node(Tree::Node(l, a, _), b, _) => inner(l) % 9 + a % 9 + b % 9,
+		Tree::Node(l, _, r) => inner(l) % 9 + inner(r) % 9,
+		else => 0,
+	}
+}
+
+fn links(at: i64) -> Chain {
+	if at >= 50 { return Chain { v: at, next: null } }
+	return Chain { v: at, next: links(at + 1) }
+}
+
+fn count(c: ref Chain) -> i64 {
+	return match c.next {
+		null => 1,
+		rest => count(rest) % 1000 + 1,
+	}
+}
+
+fn last(c: ref Chain) -> i64 {
+	let rest = c.next ?? return c.v
+	return last(rest)
+}
+
+fn main() throws {
+	println(inner(read(0)))
+	let c = links(0)
+	println(count(c))
+	println(last(c))
+}

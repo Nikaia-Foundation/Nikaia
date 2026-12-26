@@ -1,0 +1,10 @@
+use std::raw
+
+fn main() throws {
+	let p = unsafe { raw::alloc[u8](8) } ?? return
+	let run = p[0..<8]
+	println(run.len())
+	unsafe {
+		raw::free(p)
+	}
+}

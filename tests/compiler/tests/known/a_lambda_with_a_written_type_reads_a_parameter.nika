@@ -1,0 +1,15 @@
+// Known defect: A lambda that reads a parameter is an internal compiler error when its `let` writes a function type (#4870)
+
+struct Tree { n: i64 }
+struct F { code: fn(i64) -> i64 }
+
+fn g(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let f = F { code: code }
+	let h = f.code
+	return h(1)
+}
+
+fn main() throws {
+	println(g(Tree { n: 2 }))
+}

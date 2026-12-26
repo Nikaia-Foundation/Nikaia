@@ -1,0 +1,16 @@
+== one within, one above (exit 1)
+WORK examples/a/src/main.nika walks 11000 10000 asks 550 500 worst A.f 2000
+WORK examples/b/src/main.nika walks 20000 10000 asks 500 500 worst g 150 over
+Work: red examples/b/src/main.nika
+== a walk over the ceiling (exit 1)
+WORK it-0f3a.nika walks 13000 0 asks 40 0 worst doubled 12001 over
+Work: red it-0f3a.nika
+== no line (exit 2)
+Work: error no WORK line in work.log
+== bless (exit 0)
+Work: blessed 2 files into work.baseline
+# the test's baseline
+file examples/a/src/main.nika 11000 520 A.f 3100
+file it-0f3a.nika 900 40 p 70
+== blessed (exit 0)
+Work: green

@@ -1,0 +1,27 @@
+// A method of `impl Keyed[K: Key]` called on a `Keyed` whose `K` has no
+// `impl Key` is `NK1164`, as for a function (ADR-295 D20, D16).
+
+trait Key {
+	fn hash64(ref self) -> u64 sync
+}
+
+impl Key for i64 {
+	fn hash64(ref self) -> u64 sync {
+		return self as u64
+	}
+}
+
+struct Keyed[K] {
+	key: K,
+}
+
+impl Keyed[K: Key] {
+	fn hashed(ref self) -> u64 {
+		return self.key.hash64()
+	}
+}
+
+fn main() throws {
+	let a = Keyed { key: true }
+	println(a.hashed())
+}

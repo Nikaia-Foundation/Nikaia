@@ -1,0 +1,11 @@
+// A count written as a literal above `i32` is converted as any other count
+// (ADR-collections-v4 D45, #4084): `reserve(1000000000000)` asks for room for
+// a trillion numbers, more than `main`'s budget, and the program stops as
+// `xs.reserve(more)` with that number in `more` does, instead of Rust refusing
+// the `i64` literal where it wants a `usize`.
+fn main() throws {
+	println("before")
+	let mut xs: Vec[i64] = []
+	xs.reserve(1000000000000)
+	println(f"after: {xs.len()}")
+}

@@ -1,0 +1,120 @@
+// The bytes C hands an entry point that only reads them, a function or a
+// method, are lent as they are, not copied into a `Bytes` first (ADR-284 D5:
+// the caller keeps them, #4750). `keep` stores its bytes past the call, so it
+// has a copy of its own, which C's later change of the buffer does not reach.
+// The host counts the library's allocations of the chunk's size through
+// `set_allocator` (D6). Before the fix `size` and `feed` made one each.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn library() -> String {
+	let lines: Vec[String] = [
+		"pub struct Tally {",
+		"\tseen: i64,",
+		"\tlast: Bytes,",
+		"}",
+		"",
+		"impl Tally {",
+		"\tpub extern fn new() -> Tally sync {",
+		"\t\treturn Tally { seen: 0, last: Bytes([0]) }",
+		"\t}",
+		"",
+		"\tpub extern fn feed(ref mut self, chunk: Bytes) sync {",
+		"\t\tself.seen = self.seen + chunk.len()",
+		"\t}",
+		"",
+		"\tpub extern fn keep(ref mut self, chunk: Bytes) sync {",
+		"\t\tself.last = chunk",
+		"\t}",
+		"",
+		"\tpub extern fn first(ref self) -> i64 sync {",
+		"\t\treturn self.last[0] + self.seen",
+		"\t}",
+		"}",
+		"",
+		"pub extern fn size(chunk: Bytes) -> i64 sync {",
+		"\treturn chunk.len()",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn host() -> String {
+	let lines: Vec[String] = [
+		"#include <stdio.h>",
+		"#include <stdlib.h>",
+		"#include <string.h>",
+		"#include \"target/nikaia/c-library/lent.h\"",
+		"static long large = 0;",
+		"static void *take(size_t size, size_t align, void *ctx) {",
+		"    (void)align; (void)ctx;",
+		"    if (size >= 1000000) large++;",
+		"    return malloc(size);",
+		"}",
+		"static void give(void *at, size_t size, size_t align, void *ctx) {",
+		"    (void)size; (void)align; (void)ctx;",
+		"    free(at);",
+		"}",
+		"static uint8_t data[1000000];",
+		"int main(void) {",
+		"    lent_Tally *t;",
+		"    int64_t n = 0;",
+		"    memset(data, 7, sizeof data);",
+		"    lent_set_allocator(take, give, NULL);",
+		"    lent_init();",
+		"    lent_Tally_new(&t);",
+		"    lent_size(data, sizeof data, &n);",
+		"    printf(\"size: %lld, copies %ld\\n\", (long long)n, large);",
+		"    large = 0;",
+		"    lent_Tally_feed(t, data, sizeof data);",
+		"    printf(\"feed: copies %ld\\n\", large);",
+		"    large = 0;",
+		"    lent_Tally_keep(t, data, sizeof data);",
+		"    memset(data, 9, sizeof data);",
+		"    lent_Tally_first(t, &n);",
+		"    printf(\"keep: %lld, copies %ld\\n\", (long long)n, large);",
+		"    lent_Tally_free(t);",
+		"    return lent_shutdown();",
+		"}",
+		"",
+	]
+	return lines.join("\n")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{dir}/src"]).run()
+	fs::write(
+		"nikaia.toml",
+		tmp,
+		"[package]\nname = \"lent\"\nversion = \"0.1.0\"\n\n[build]\nartifact = \"c-library\"\n",
+	)
+	fs::write("src/main.nika", tmp, library())
+	fs::write("host.c", tmp, host())
+	let built = process::command(toolchain(), ["build"]).dir(dir).env("RUST_BACKTRACE", "0").run()
+	println(f"build: exit {built.code}")
+	if built.code != 0 {
+		println(built.stderr)
+		return
+	}
+	let linked = process::command(
+		"cc",
+		["-o", "host", "host.c", "target/nikaia/c-library/liblent.a", "-lm", "-lpthread", "-ldl"],
+	).dir(dir).run()
+	if linked.code != 0 {
+		println(linked.stderr)
+		return
+	}
+	let ran = process::command(f"{dir}/host", []).dir(dir).run()
+	print(ran.stdout)
+	println(f"host: exit {ran.code}")
+}

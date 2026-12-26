@@ -1,0 +1,43 @@
+// A `select`'s arms take their failure apart themselves where the handler is
+// on the block: a `?` there would leave the function (ADR-280 D2). The
+// `.stderr` pins `NK2126`, which says `async(race)` replaces it (moved here
+// from `tests/language`, #4360).
+struct Missing {
+    what: String,
+}
+
+impl Error for Missing {
+    fn message(ref self) -> String {
+        return f"{self.what} is missing"
+    }
+}
+
+fn load(keep which: String) -> String throws {
+    throw Missing { what: which }
+}
+
+fn raced() -> String {
+    let mut got = ""
+    select {
+        x = load("a") => { got = f"got {x}" }
+        y = load("a") => { got = f"got {y}" }
+    } catch {
+        got = f"caught: {error}"
+    }
+    return got
+}
+
+fn one() -> i64 { return 1 }
+
+// Arms that cannot pause still make the `select` a pause.
+fn no_pause() -> i64 {
+    return select {
+        x = one() => { x }
+        y = one() => { y }
+    }
+}
+
+fn main() throws {
+    println(raced())
+    println(no_pause())
+}

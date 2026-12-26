@@ -1,0 +1,9 @@
+// The core's walk of `Words::items` from another file of the package (#5073).
+
+pub fn counted_beside(text: String) -> i64 sync throws {
+	let mut n = 0
+	for _ in Words::items(text) {
+		n += 1
+	}
+	return n
+}

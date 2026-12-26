@@ -1,0 +1,1884 @@
+// crates/nikaia-compiler/src/check_core_comptime.nika
+//
+// **A `comptime`, wherever it stands, and a `dsl` block over a grammar of this
+// program** (ADR-294, #125, #558, C-6, U-c2): `comptime_binding` and
+// `a_block_over_a_grammar`. The form is the pilot's (`check_core_pilot.nika`):
+// a free function over the state, the world and a host; the walk comes back
+// through the hub `check_core_expr`.
+
+use std::collections
+use std::regex
+
+/// Which shape a computed value has: 0 none, 1 an integer, 2 a float, 3 a
+/// `bool`, 4 a list, 5 text, 6 a tuple, 7 a struct, 8 a variant, 9 a `std`
+/// constant.
+fn check_core_comptime_shape(evaluated: ref BuildValue?) -> i64 {
+	let value = evaluated ?? return 0
+	return match value {
+		BuildValue::Int(_) => 1,
+		BuildValue::Float(_) => 2,
+		BuildValue::Bool(_) => 3,
+		BuildValue::List(_) => 4,
+		BuildValue::Text(_) => 5,
+		BuildValue::Tuple(_) => 6,
+		BuildValue::Struct { .. } => 7,
+		BuildValue::Variant { .. } => 8,
+		BuildValue::Constant { .. } => 9,
+	}
+}
+
+/// A tuple's parts nothing typed, typed by the numbers they hold.
+fn check_core_comptime_tuple_parts(found: ref Ty, evaluated: ref BuildValue?) -> Ty {
+	let value = evaluated ?? return found.clone()
+	let parts: Vec[BuildValue] = match value {
+		BuildValue::Tuple(each) => each.clone(),
+		else => return found.clone(),
+	}
+	let tys: Vec[Ty] = match found {
+		Ty::Tuple(each) => each.clone(),
+		else => return found.clone(),
+	}
+	if tys.len() != parts.len() {
+		return found.clone()
+	}
+	let mut out: Vec[Ty] = []
+	let mut at = 0
+	for t in tys {
+		let mut one = t.clone()
+		if t.is_open() {
+			match parts[at] {
+				BuildValue::Int(n) => {
+					one = Ty::Named {
+						name: check_core_comptime_first_type(n, false),
+						args: [],
+						view: false,
+					}
+				},
+				else => {},
+			}
+		}
+		out.push(one)
+		at = at + 1
+	}
+	return Ty::Tuple(out)
+}
+
+/// The type a number with nothing declaring one takes: the first of `i32` and
+/// `i64` that holds it (Part I 2.4).
+fn check_core_comptime_first_type(n: ref Integer, beyond: bool) -> String {
+	if !beyond && integer_fits(n, "i32") {
+		return "i32"
+	}
+	return "i64"
+}
+
+/// The type below for a `comptime` that declares one: Part I 2.2's, a type of
+/// this program, or the struct the value names.
+fn check_core_comptime_declared_below(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	evaluated: ref BuildValue?,
+) -> String? {
+	let arrives = check_core_comptime_arrives(want)
+	match arrives {
+		Ty::Nullable(inner) => {
+			let none: BuildValue? = null
+			let held = check_core_comptime_declared_below(state, world, inner, none) ?? return null
+			return f"::core::option::Option<{held}>"
+		},
+		else => {},
+	}
+	return rust_constant_type(world.library, want)
+		?? state.declared_below(world, want)
+		?? check_core_comptime_struct_named(want, evaluated)
+}
+
+/// **The type a `comptime` arrives as** (Part II 10.2, #1087): a `String?`
+/// as a `ref String?`, a `String` however computed as a view of the
+/// program's text (#3922: a call's owned `String` was handed over at each
+/// read), every other type as itself.
+fn check_core_comptime_arrives(want: ref Ty) -> Ty {
+	return match want {
+		Ty::Named { name, args, view } if name == "String"
+			&& args.len() == 0
+			&& !view => Ty::Named { name: "String", args: [], view: true },
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, view } if name == "String"
+				&& args.len() == 0
+				&& !view => Ty::Nullable(Ty::Named { name: "str", args: [], view: true }),
+			else => want.clone(),
+		},
+		else => want.clone(),
+	}
+}
+
+/// The struct the value names, where it is the type `want` names.
+fn check_core_comptime_struct_named(want: ref Ty, evaluated: ref BuildValue?) -> String? {
+	let value = evaluated ?? return null
+	let mut named: String = ""
+	match value {
+		BuildValue::Struct { name, .. } => { named = name.clone() },
+		else => {},
+	}
+	if named == "" {
+		return null
+	}
+	let mut same = false
+	match want {
+		Ty::Named { name, args, view } => {
+			same = !view && name == named && args.len() == 0
+		},
+		else => {},
+	}
+	if same {
+		return named
+	}
+	return null
+}
+
+/// The type below for a `comptime` nothing declares and nothing folded: the
+/// expression's where the value is a number (ADR-287 D21), the value's shape
+/// otherwise.
+fn check_core_comptime_value_below(
+	world: ref CheckWorld,
+	found: ref Ty,
+	evaluated: ref BuildValue?,
+) -> String? {
+	let value = evaluated ?? return null
+	match value {
+		BuildValue::Float(_) => { return "f64" },
+		BuildValue::Bool(_) => { return "bool" },
+		BuildValue::Int(n) => {
+			let named = integer_named(found)
+			if named != null {
+				return named
+			}
+			return check_core_comptime_first_type(n, false)
+		},
+		BuildValue::List(items) => {
+			// **A vector is spelled as itself** (ADR-311 D17).
+			if check_simd_kind(found) == "Fixed" {
+				return rust_constant_type(world.library, found)
+			}
+			let mut element: String? = element_below(world.library, found)
+			if element == null {
+				element = rust_array_type(items)
+			}
+			let ty = element ?? return null
+			return f"[{ty}; {items.len()}]"
+		},
+		BuildValue::Text(_) => { return "&str" },
+		BuildValue::Tuple(parts) => {
+			let declared: Vec[Ty] = match found {
+				Ty::Tuple(each) => each.clone(),
+				else => [],
+			}
+			let mut each: Vec[String] = []
+			let mut at = 0
+			for part in parts {
+				let part_found: Ty = (nth_type(declared, at) ?? Ty::Unknown).clone()
+				let one: BuildValue? = part.clone()
+				let held = check_core_comptime_value_below(world, part_found, one) ?? return null
+				each.push(held)
+				at = at + 1
+			}
+			return tuple_spelled(each)
+		},
+		BuildValue::Struct { name, .. } => { return name.clone() },
+		BuildValue::Variant { ty, .. } => { return ty.clone() },
+		BuildValue::Constant { constructor, .. } => { return constructed(constructor) },
+	}
+}
+
+/// The elements of a computed list, or none.
+fn check_core_comptime_items(evaluated: ref BuildValue?) -> Vec[BuildValue] {
+	let value = evaluated ?? return []
+	return match value {
+		BuildValue::List(items) => items.clone(),
+		else => [],
+	}
+}
+
+/// **A declared `comptime` type in its view form** (ADR-views-v5 D11, D15,
+/// #3719): text the build fixed is a view of it, and an `Array[T]` with no
+/// length a view of a run, wherever they stand in a list, a table or a pair,
+/// with no `ref` written. An `Array[T]?` is the view, which may be absent
+/// (#4201); any other `T?` is left as written: it arrives as its `T` does
+/// (`check_core_comptime_arrives`, #1087). A type the build cannot fix is left
+/// as written, for `NK1167` to name.
+fn check_core_comptime_viewed(declared: ref Ty) -> Ty {
+	return match declared {
+		Ty::Named { name, args, view } => if view {
+			declared.clone()
+		} else if name == TEXT && args.len() == 0 {
+			Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
+		} else if name == ARRAY && args.len() == 1 {
+			Ty::Pointed { item: check_core_comptime_viewed(args[0]), slice: true, mutable: false }
+		} else if (name == ARRAY || name == "Fixed") && args.len() == 2 {
+			Ty::Named {
+				name: name.clone(),
+				args: [check_core_comptime_viewed(args[0]), check_core_comptime_viewed(args[1])],
+				view: false,
+			}
+		} else {
+			declared.clone()
+		},
+		Ty::Tuple(parts) => {
+			let mut viewed: Vec[Ty] = []
+			for part in parts {
+				viewed.push(check_core_comptime_viewed(part))
+			}
+			Ty::Tuple(viewed)
+		},
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, view } if name == ARRAY
+				&& !view => Ty::Nullable(check_core_comptime_viewed(inner)),
+			else => declared.clone(),
+		},
+		else => declared.clone(),
+	}
+}
+
+/// **What a declared `comptime` that does not cross as it is gets told**
+/// (ADR-311 D1, D2): a field that owns memory, a growable value, or the
+/// ordinary mismatch.
+fn check_core_comptime_other(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	bound: String,
+	narrowed: ref Ty,
+	want: ref Ty,
+	evaluated: ref BuildValue?,
+	span: ref Span,
+) sync {
+	let shape = check_core_comptime_shape(evaluated)
+	if shape == 7 {
+		let field = state.unwritable_field(world, want)
+		if field.len() == 2 {
+			state.a_field_that_owns_memory(bound, field[0], field[1], "a `comptime`", span)
+			return
+		}
+	}
+	if (shape == 4 || shape == 5) && is_growable(want) {
+		let computed = evaluated ?? return
+		state.a_constant_that_owns_memory(bound, want, computed, "a `comptime`", span)
+		return
+	}
+	// **A value where its `T?` is declared** is the value present: it arrives
+	// as what the `T?` arrives as (Part II 10.2, #1087).
+	if check_core_comptime_nullable(want)
+		&& check_steps_fits(state, narrowed, check_core_comptime_arrives(want)) {
+		return
+	}
+	state.expect_type(
+		world,
+		narrowed,
+		want,
+		span,
+		"const",
+		fn(found_text, wanted_text) {
+			f"This value is `{found_text}`, but the `comptime` declares `{wanted_text}`."
+		},
+	)
+}
+
+// Whether `expr` is a local that holds the reflected field (Part II 10.3).
+fn check_core_comptime_a_field_local(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => check_reflect_a_field(state.lookup(world.words.resolve(name)) ?? Ty::Unknown),
+		else => false,
+	}
+}
+
+// Whether `expr` is a local a walk holds: a reflected field, or a function of
+// `S::functions` (ADR-function-reflection-v1 D2).
+fn check_core_comptime_a_walked_local(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool {
+	return match expr {
+		Expr::Variable(name, _) => {
+			let ty = state.lookup(world.words.resolve(name)) ?? Ty::Unknown
+			check_reflect_a_field(ty) || check_functions_is_listed(ty)
+		},
+		else => false,
+	}
+}
+
+// Every local `value` reads that a walk holds, the holes of its `f"…"`
+// literals included, in order.
+fn check_core_comptime_walked_locals(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for read in check_visit_preorder(value) {
+		match read {
+			Expr::Variable(name, _) => {
+				if check_core_comptime_a_walked_local(state, world, read) {
+					out.push(world.words.resolve(name).clone())
+				}
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							for one in check_core_comptime_walked_locals(state, world, expr) {
+								out.push(one)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+// The turn a value that reads `locals` is worked out for: that of the
+// function's parameter where it reads one, or else that of the first; `null`
+// where one of them waits for a turn of its own.
+fn check_core_comptime_turn(state: ref CheckState, locals: ref Vec[String]) -> CheckUnrolling? {
+	let mut found: CheckUnrolling? = null
+	for local in locals {
+		let turn = check_core_turn_of(state, local) ?? return null
+		if found == null || turn.walks == "$params" {
+			found = turn
+		}
+	}
+	return found
+}
+
+/// **A turn's field, read for its name** (Part II 10.3, #1087): in an
+/// unrolled turn `f.name` is the name of the field the turn stands at, a
+/// literal the build can compute with, and `f.changes` of a listed function a
+/// `bool`; the rest of `value` is kept as it is.
+fn check_core_comptime_turned(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> Expr {
+	return match value {
+		Expr::Field { base, name, id } => {
+			let kept = Expr::Field {
+				base: check_core_comptime_turned(state, world, base),
+				name: name,
+				id: id,
+			}
+			if !check_core_comptime_a_walked_local(state, world, base) {
+				return kept
+			}
+			let turn = check_core_turn_of(state, check_core_local_named(world, base))
+				?? return kept
+			let read = world.words.resolve(name)
+			if read == "name" {
+				return Expr::LitStr { text: turn.field.name.clone(), id: fresh_id() }
+			}
+			// **`f.changes`** (ADR-function-reflection-v1 D2).
+			if read == "changes" && turn.walks.ends_with("::functions") {
+				let key = f"{turn.on.replace("::functions", "")}::{turn.field.name}"
+				let contract = ledger_function(world, key) ?? return kept
+				return Expr::LitBool(touches_change(contract), fresh_id())
+			}
+			kept
+		},
+		Expr::Call { func, args, config, id } => Expr::Call {
+			func: func.clone(),
+			args: check_core_comptime_all_turned(state, world, args),
+			config: config.clone(),
+			id: id,
+		},
+		Expr::MethodCall { receiver, method, types, args, config, id } => Expr::MethodCall {
+			receiver: check_core_comptime_turned(state, world, receiver),
+			method: method,
+			types: types.clone(),
+			args: check_core_comptime_all_turned(state, world, args),
+			config: config.clone(),
+			id: id,
+		},
+		Expr::Binary { op, lhs, rhs, span, grouped, id } => Expr::Binary {
+			op: op.clone(),
+			lhs: check_core_comptime_turned(state, world, lhs),
+			rhs: check_core_comptime_turned(state, world, rhs),
+			span: span.clone(),
+			grouped: grouped,
+			id: id,
+		},
+		Expr::Unary { op, expr, id } => Expr::Unary {
+			op: op.clone(),
+			expr: check_core_comptime_turned(state, world, expr),
+			id: id,
+		},
+		Expr::Coalesce { value: inner, fallback, id } => Expr::Coalesce {
+			value: check_core_comptime_turned(state, world, inner),
+			fallback: check_core_comptime_turned(state, world, fallback),
+			id: id,
+		},
+		Expr::LitInterpolated { parts, id } => {
+			let mut kept: Vec[FPart] = []
+			for part in parts {
+				match part {
+					FPart::Hole { expr, spec, at } => {
+						let written: String? = spec?.clone()
+						kept.push(FPart::Hole {
+							expr: check_core_comptime_turned(state, world, expr),
+							spec: written,
+							at: at,
+						})
+					},
+					FPart::Text(text) => kept.push(FPart::Text(text.clone())),
+				}
+			}
+			Expr::LitInterpolated { parts: kept, id: id }
+		},
+		else => value.clone(),
+	}
+}
+
+fn check_core_comptime_all_turned(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	values: ref Vec[Expr],
+) -> Vec[Expr] {
+	let mut out: Vec[Expr] = []
+	for value in values {
+		out.push(check_core_comptime_turned(state, world, value))
+	}
+	return out
+}
+
+/// **Every name a build-time value reads**, the holes of its texts and the
+/// blocks inside it included (#836, #4066): a `comptime` or a function read
+/// only here reaches the language below as a value, and is used all the same.
+fn check_core_comptime_reads[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+) sync {
+	check_core_comptime_reads_in(state, world, host, check_visit_preorder(value))
+	for held in check_visit_expr_blocks(value) {
+		for block in check_visit_blocks_within(held) {
+			for stmt in block.stmts {
+				check_core_comptime_reads_in(state, world, host, check_visit_stmt(stmt.node))
+			}
+		}
+	}
+}
+
+fn check_core_comptime_reads_in[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	reads: ref Vec[ref Expr],
+) sync {
+	for read in reads {
+		match read {
+			Expr::Variable(name, _) => {
+				state.facts.folded_comptimes.insert(world.words.resolve(name).clone())
+			},
+			else => {},
+		}
+		if check_visit_has_holes(read) {
+			for hole in host.literal_holes(read) {
+				check_core_comptime_reads(state, world, host, hole)
+			}
+		}
+	}
+}
+
+/// **One `comptime`, wherever it stands** (ADR-287 D3): the two places differ
+/// only in which frame the name lands in, so there is one function - a second
+/// copy of the fold, the refusal and the emitter's spelling would be three
+/// chances for the two places to disagree about what a constant is.
+fn check_core_comptime_binding[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: winnow_grammar::Symbol,
+	ty: ref Type?,
+	value: ref Expr,
+	bounds: ref Vec[ConfigArg],
+	span: ref Span,
+) -> Ty sync {
+	// **A `dsl` block over a grammar is the call it stands for** (#518), so
+	// `comptime X = dsl G { … } eod` is `comptime X = G::entry("…")`.
+	match value {
+		Expr::Dsl { target, package, entry, context, content, .. } => {
+			let written = world.words.resolve(target).clone()
+			if context == null && !is_deferred(written, content) {
+				let over = check_core_dsl_named(world, target, package, entry)
+				if over != null {
+					let named = over ?? return Ty::Unknown
+					let runs: String? = named.runs()
+					if runs != null {
+						let call = named.call(host, runs ?? "", content)
+						return check_core_comptime_binding(
+							state,
+							world,
+							host,
+							name,
+							ty,
+							call,
+							bounds,
+							span,
+						)
+					}
+				}
+			}
+		},
+		else => {},
+	}
+	// **The bounds this one raises** (ADR-321 D11), read before anything
+	// runs: a bound that is refused runs nothing.
+	let raised: CheckRaised? = state.raised_bounds(world, bounds, span)
+	// **`asset("…")` is a name only here** (ADR-310 D3): the evaluator answers
+	// it, so the ordinary walk's refusal is off while the initialiser is read.
+	let outside = state.flow.inside_a_comptime
+	state.flow.inside_a_comptime = true
+	let walked_from = state.findings.len()
+	let (seen, met) = check_core_comptime_walked(state, world, host, value, span)
+	state.flow.inside_a_comptime = outside
+	// **A view of a value that copies is the value** (ADR-387 D1, #4817):
+	// what the build computed is written down as itself, and the run that
+	// computes it hands back a value of its own.
+	let found = if state.a_view_that_copies(world, seen) { unviewed_type(seen) } else { seen }
+	// **A `comptime` another one reads is used** (#836): the reader is written
+	// below as its folded value, so the language below sees no read and is
+	// told so.
+	check_core_comptime_reads(state, world, host, value)
+	// **A name nothing declares is the one error** (ADR-287 D19, #380).
+	let mut said_a_name = false
+	let mut at = walked_from
+	while at < state.findings.len() {
+		if state.findings[at].code == "NK1117"
+			&& state.findings[at].message.ends_with("` isn't declared anywhere.") {
+			said_a_name = true
+		}
+		at = at + 1
+	}
+	let bound = world.words.resolve(name).clone()
+	let fails = !check_defaults_errors_since(state, walked_from)
+		&& check_core_comptime_can_fail(
+			state,
+			world,
+			value,
+			met,
+			f"`{bound}`",
+			f"Handle the failure in the value, `… catch {{ … }}`, or write `let {bound} = …` to compute it while the program runs.",
+			span,
+		)
+	state.nameable(bound, span, "a `comptime`")
+	let mut want: Ty? = null
+	if ty != null {
+		let written = ty ?? return Ty::Unknown
+		want = check_core_comptime_viewed(check_walked_declared(state, world, written, span))
+	}
+
+	// What the emitter writes, spelled in the language below: before the type
+	// check, because whether a growable value crosses as a fixed one is a
+	// question about the value (ADR-311 D1).
+	// **A `comptime` that reads the turn's field** (Part II 10.3, #1087) is
+	// worked out once per turn, with the field the turn stands at; the walk
+	// that knows no field yet leaves it to the turns.
+	let walked = check_core_comptime_walked_locals(state, world, value)
+	let turn: CheckUnrolling? = check_core_comptime_turn(state, walked)
+	let reads_a_field = walked.len() > 0
+	// **A `comptime` that reads a `comptime` parameter** (ADR-333 D3, #4105)
+	// is worked out once per copy, with the value the copy binds it to; the
+	// walk of the function as written knows no value yet and leaves it to the
+	// copies, as the generic walk leaves a field to the turns.
+	// A field of another walked parameter waits for that one's turns (#4711).
+	let mut waits_for_a_turn = reads_a_field && turn == null
+		|| check_core_comptime_waits_for_a_copy(state, world, value)
+	let mut read: Expr = value.clone()
+	let mut at_turn: String? = null
+	let mut marked = false
+	if reads_a_field && turn != null {
+		let here = turn ?? return Ty::Unknown
+		read = check_core_comptime_turned(state, world, value)
+		// Keyed as the emitter names what the turn walks: `S::functions` where
+		// it stands at a function (ADR-function-reflection-v1 D2).
+		let listed = if here.walks.ends_with("::functions") && !here.on.ends_with("::functions") {
+			"::functions"
+		} else {
+			""
+		}
+		at_turn = f"{span.start}:{here.on}{listed}:{here.field.name}"
+		// **The field itself is read** - handed to a function, asked for an
+		// attribute: the run goes through the same turn (`TURN_MARK`).
+		let local: String? = check_core_comptime_walked_locals(state, world, read).first()?.clone()
+		if local != null && (here.walks == "$params" || here.walks.ends_with("::functions")) {
+			// **What a listed function answers besides its name and whether it
+			// changes** (ADR-function-reflection-v1 D2) the build's own
+			// program has no list for.
+			let named = local ?? ""
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				[
+					f"It reads more of `{named}` than a `comptime` can: in a loop over `{state.flow.unrolling?.walks ?? ""}`, that is `.name` of a function and of its parameters, and `.changes`.",
+				],
+				f"Write `let {bound} = …` to compute it while the program runs.",
+			))
+			waits_for_a_turn = true
+		} else if local != null && here.on.starts_with("fn(") {
+			// **A function without a name has nothing the build's own
+			// program could be handed** (ADR-function-reflection-v1 D1).
+			let named = local ?? ""
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				[
+					f"It reads the parameter `{named}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.",
+				],
+				f"Give the function a name (`fn …` beside the others) and hand that over, or write `let {bound} = …` to compute it while the program runs.",
+			))
+			waits_for_a_turn = true
+		} else if local != null {
+			read = comptime_turn_marked(here.on, here.field.name, local ?? "", read)
+			marked = true
+		}
+	}
+	let mut folded: CheckConstant? = null
+	if !waits_for_a_turn && !marked && !fails {
+		folded = state.constant_of(world, read)
+	}
+	let mut fold_type: String? = null
+	let mut evaluated: BuildValue? = null
+	let mut said = waits_for_a_turn || fails
+	let is_null = match read {
+		Expr::LitNull(_) => true,
+		else => false,
+	}
+	if waits_for_a_turn || fails {
+	} else if is_null && check_core_comptime_nullable(want ?? Ty::Unknown) {
+		// **`null` is a `const`** (Part II 10.2, #1087): nothing to run.
+		evaluated = BuildValue::Variant { ty: "Option", variant: "None", payload: [] }
+	} else if folded != null {
+		let one = folded ?? return Ty::Unknown
+		let pinned: String? = one.pinned?.clone()
+		if pinned != null {
+			fold_type = pinned
+		} else {
+			fold_type = check_core_comptime_first_type(one.value, one.beyond)
+		}
+		// A fold past the 65 bits has been refused already.
+		if !one.beyond {
+			evaluated = BuildValue::Int(one.value)
+		}
+	} else {
+		if raised == null {
+			said = true
+		} else {
+			let more = raised ?? return Ty::Unknown
+			let kept = state.flow.raised.clone()
+			state.flow.raised = (more.steps, more.ram)
+			let compiled = state.compiled_build_time_value(world, host, read, found, bound, span)
+			if compiled.answered {
+				evaluated = compiled.value
+				said = compiled.said
+			} else {
+				let (built, refused) = state.build_time_value(host, read, bound, span)
+				evaluated = built
+				said = refused
+			}
+			state.flow.raised = kept
+		}
+	}
+	// **The text a library's `comptime` parameter is handed** (ADR-333 D3).
+	if state.flow.wants_known_text {
+		match evaluated?.clone() ?? BuildValue::Bool(false) {
+			BuildValue::Text(text) => {
+				state.flow.known_text = text.clone()
+			},
+			else => {},
+		}
+	}
+	// Counted rather than returned, so that every refusal below suppresses
+	// `NK1127` the same way: one mistake, one error.
+	let before = state.findings.len()
+	if want != null {
+		let wanted: Ty = want?.clone() ?? Ty::Unknown
+		state.constant_fits(world, value, want, span)
+		// **The annotation is a use, and a use answers the literal** (ADR-152 D4).
+		let mut narrowed: Ty = found.clone()
+		let literal = state.array_literal(world, found, wanted, value, span)
+		if literal != null {
+			narrowed = literal ?? Ty::Unknown
+		}
+		// **Growable going in, fixed coming out** (ADR-311 D1).
+		match state.crosses_as_fixed(narrowed, wanted, evaluated, span) {
+			CheckCrossing::Other => check_core_comptime_other(
+				state,
+				world,
+				bound,
+				narrowed,
+				wanted,
+				evaluated,
+				span,
+			),
+			else => {},
+		}
+	} else {
+		let none: Ty? = null
+		state.constant_fits(world, value, none, span)
+	}
+	let said_a_type = state.findings.len() > before
+
+	let mut below: String? = null
+	if want != null {
+		let wanted: Ty = want?.clone() ?? Ty::Unknown
+		below = check_core_comptime_declared_below(state, world, wanted, evaluated)
+	} else {
+		if fold_type != null {
+			below = fold_type
+		} else if check_core_comptime_nullable(found) {
+			below = check_core_comptime_declared_below(state, world, found, evaluated)
+		} else {
+			below = check_core_comptime_value_below(world, found, evaluated)
+		}
+	}
+
+	// **A map the build can see** (ADR-311 D1): a list of pairs, and the
+	// declared type is what says it is a table.
+	let mut said_a_table = false
+	let mut crossed = false
+	let mut table_below: String = ""
+	let mut table_written: String = ""
+	if want != null && check_core_comptime_shape(evaluated) == 4 {
+		let wanted: Ty = want?.clone() ?? Ty::Unknown
+		if is_fixed(wanted) {
+			let pairs = check_core_comptime_items(evaluated)
+			let table = state.a_table_that_crosses(
+				world,
+				bound,
+				wanted,
+				pairs,
+				span,
+				fn(of, variant) { check_walked_payload_of(world, of, variant) },
+				fn(number) { host.float_text(number) },
+			)
+			if table.found {
+				crossed = true
+				table_below = table.below.clone()
+				table_written = table.written.clone()
+			} else {
+				said_a_table = table.said
+			}
+		}
+	}
+
+	// **The value, spelled below, read against the declaration** (ADR-179 D2).
+	let mut written: String? = null
+	if evaluated != null {
+		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
+		// **A vector nothing declared is written as the vector it was**
+		// (ADR-311 D17): its lanes alone would be an array.
+		let mut shaped: Ty? = want?.clone()
+		if want == null && check_simd_fixed_within(found) {
+			shaped = found.clone()
+		}
+		written = written_below(
+			state,
+			world,
+			computed,
+			shaped,
+			fn(of, variant) { check_walked_payload_of(world, of, variant) },
+			fn(number) { host.float_text(number) },
+		)
+		// **A `T?` given its `T`** - the literal the sub-program carries - is
+		// the value present.
+		let optional = match computed {
+			BuildValue::Variant { ty, .. } => ty == "Option",
+			else => false,
+		}
+		if written != null && !optional && check_core_comptime_nullable(want ?? Ty::Unknown) {
+			let text = written ?? ""
+			written = f"::core::option::Option::Some({text})"
+		}
+	}
+	if crossed {
+		below = table_below
+		written = table_written
+	}
+	// **A part of the value the language below cannot write**, asked of the
+	// value: `Shape::Empty` is a `const` and `Shape::Many([1, 2])` is not.
+	let mut said_a_part = false
+	if evaluated != null {
+		let computed: BuildValue = evaluated?.clone() ?? return Ty::Unknown
+		let part = unwritable_in(
+			state,
+			world,
+			computed,
+			fn(of, variant) { check_walked_payload_of(world, of, variant) },
+		)
+		if part.len() == 2 {
+			state.a_field_that_owns_memory(bound, part[0], part[1], "a `comptime`", span)
+			said_a_part = true
+		}
+	}
+	if below != null && written != null && !said_a_part {
+		let spelled = below ?? return Ty::Unknown
+		let text = written ?? return Ty::Unknown
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		if at_turn != null {
+			state.facts.turn_comptime_values.insert(at_turn ?? "", (spelled, text))
+		} else if copy != null {
+			// **Once per copy** (#4105): the copies of one body differ here.
+			let suffix = (copy?.suffix ?? "").clone()
+			state.facts.turn_comptime_values.insert(f"{span.start}:{suffix}", (spelled, text))
+		} else {
+			state.facts.comptime_values.insert(span.start as i64, (spelled, text))
+		}
+	} else {
+		// **A `comptime?` parameter is a run-time value in the function as
+		// written** (ADR-specialization-1 D3): `NK1305` names it.
+		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, value)
+		let quiet = !(said || said_a_type || said_a_table || said_a_part || said_a_name)
+		if maybe_read != null && quiet {
+			let read = maybe_read ?? ""
+			state.findings.push(check_core_maybe_comptime_refusal(
+				read,
+				f"the `comptime` `{bound}`",
+				span,
+			))
+		} else if quiet {
+			let notes: Vec[String] = [
+				"A `comptime` has to be computed while the program is built.",
+				"At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f\"…\"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.",
+			]
+			state.findings.push(check_refusal(
+				"NK1127",
+				span,
+				f"`{bound}` can't be computed while the program is built.",
+				notes,
+				f"Write `let {bound} = …` to compute it while the program runs instead.",
+			))
+		}
+	}
+
+	// **An integer with no written type is an open number** (ADR-287 D21).
+	let shape = check_core_comptime_shape(evaluated)
+	let declared = want != null
+	let open = !declared && shape == 1
+	let mut held: Ty = Ty::Unknown
+	if !open {
+		held = check_core_comptime_arrives(want ?? found)
+	}
+	// **A tuple of numbers nothing typed** (#837): each part is the type a
+	// lone number of its value takes, the one its `const` is written with.
+	if !open && !declared && shape == 6 {
+		held = check_core_comptime_tuple_parts(held, evaluated)
+	}
+	// **The lanes the build computed bound a lookup's index** (ADR-377 D10,
+	// ADR-311 D17): the most of them, for a byte vector or a list of them.
+	let mut lanes: i64? = null
+	if check_simd_byte_vectors(held) {
+		lanes = check_simd_most_built(evaluated)
+	}
+	let id = state.a_new_binding()
+	if open {
+		state.open_comptimes.insert(id, Span { start: span.start, end: span.end })
+	}
+	let mut constant: Integer? = null
+	if shape == 1 {
+		let computed = evaluated?.clone() ?? return Ty::Unknown
+		match computed {
+			BuildValue::Int(n) => { constant = n },
+			else => {},
+		}
+	}
+	// **What the name is worth is what was evaluated, not what folded**, and
+	// the whole value, which is what a call one `comptime` later needs.
+	state.bind_local(CheckLocal {
+		written_mut: false,
+		id: id,
+		literal: null,
+		name: bound,
+		ty: held,
+		lent: false,
+		view_of: "",
+		changing: false,
+		constant: constant,
+		built: evaluated,
+		// **A `comptime` is never changed** (ADR-287 D7, #3707): it is a value, not a place,
+		// so a change has nowhere to land.
+		without_mut: CheckImmutable {
+			at: Span { start: span.start, end: span.end },
+			kind: CheckKind::Comptime,
+			over: "",
+		},
+		empty_list: null,
+		open_number: null,
+		lanes_at_most: lanes,
+	})
+	return Ty::Tuple([])
+}
+
+/// **A value computed while the program is built, walked under a guard of its
+/// own** (Part I 7.1, Part II 10.2, #4125): its calls run before the program
+/// does, so a failure in it reaches neither the function it stands in nor a
+/// `catch` or lambda around it. What it can fail with is handed back.
+fn check_core_comptime_walked[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+) -> (Ty, CheckGuarded) sync {
+	let saved = check_core_expr_hold_a_task(state)
+	let found = check_core_expr(state, world, host, value, span)
+	let met: CheckGuarded = state.flow.guarded?.clone() ?? CheckGuarded::nothing()
+	check_core_expr_task_held(state, saved)
+	return (found, met)
+}
+
+/// **`NK2605`: a value computed while the program is built can fail** (#4125),
+/// `met` being what its walk came to; whether it was refused. A grammar run by
+/// the value itself is no such failure: input it refuses fails the build, in
+/// the parser's own words (Part II 10.2, `NK1178`).
+fn check_core_comptime_can_fail(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	met: ref CheckGuarded,
+	subject: String,
+	help: String,
+	span: ref Span,
+) -> bool sync {
+	if !met.fallible {
+		return false
+	}
+	// **A callee the build may not run at all is that refusal** (`NK1152`,
+	// ADR-287 D13, D14): a `catch` would not let it run either.
+	let forbidden = comptime_culprit(world.words, value, world.own, fn(key) {
+		let contract = world.own.functions.get(key)
+			?? world.library.functions.get(key)
+			?? return false
+		bt_may_not_run(contract) != null
+	})
+	if forbidden != null {
+		return false
+	}
+	let (grammars, _) = host_grammars_and_enums(world)
+	let runs = host_runs_a_grammar(world, value, grammars)
+	if runs && met.thrown.iter().all(fn(error) { a_grammar_error(error) }) {
+		return false
+	}
+	let mut errors: Vec[String] = []
+	let mut named = true
+	for error in met.thrown {
+		if error == "?" || throws_given(error) {
+			named = false
+		} else {
+			errors.push(error.clone())
+		}
+	}
+	let mut what: String = ""
+	if named && errors.len() > 0 {
+		what = f" with {names_listed(errors)}"
+	}
+	state.findings.push(check_refusal(
+		"NK2605",
+		span,
+		f"{subject} can't be computed while the program is built, because it can fail{what}.",
+		["It is computed before the program runs, so there is no function its failure could pass to, not even one that declares `throws` around it."],
+		help,
+	))
+	return true
+}
+
+/// **The grammar a `dsl` block names**, and what may run of it
+/// (ADR-database-v2 D20, D21).
+struct CheckDslNamed {
+	/// The grammar's path as the block writes it: `[G]` or `[package, G]`.
+	path: Vec[winnow_grammar::Symbol],
+	/// That path as text.
+	written: String,
+	/// The entry the block names, where it names one.
+	entry: String?,
+	/// The grammar's entries that take no types, in its order: a block has no
+	/// place to say a type, so the copies of one that does are not among them.
+	entries: Vec[String],
+	/// Those marked `main`.
+	mains: Vec[String],
+	/// Every rule's name.
+	rules: Vec[String],
+}
+
+impl CheckDslNamed {
+	/// The entry the block runs: the one it names, the only one, or the one
+	/// marked `main`. `null` where there is none; which entry of several is
+	/// never picked here (ADR-database-v2 D21).
+	fn runs(ref self) -> String? sync {
+		if self.entry != null {
+			let named: String = self.entry?.clone() ?? return null
+			return if self.entries.contains(named) { named } else { null }
+		}
+		if self.entries.len() == 1 {
+			return self.entries[0].clone()
+		}
+		if self.mains.len() == 1 {
+			return self.mains[0].clone()
+		}
+		return null
+	}
+
+	/// The block as the call it is: `G::entry("<its text>")`.
+	fn call[H: CheckHost](ref self, host: ref H, entry: String, content: String) -> Expr sync {
+		let mut path = self.path.clone()
+		path.push(host.intern(entry))
+		return Expr::Call {
+			func: Expr::Path(path, fresh_id()),
+			args: [Expr::LitStr { text: as_a_literal(content.trim()), id: fresh_id() }],
+			config: [],
+			id: fresh_id(),
+		}
+	}
+}
+
+/// **The grammar a `dsl` block names**, or `null` where nothing here declares
+/// it. `A::B` is entry `B` where `A` is a grammar of this package, and grammar
+/// `B` of the package `A` otherwise (ADR-database-v2 D21).
+fn check_core_dsl_named(
+	world: ref CheckWorld,
+	target: winnow_grammar::Symbol,
+	package: winnow_grammar::Symbol?,
+	entry: winnow_grammar::Symbol?,
+) -> CheckDslNamed? sync {
+	let own: String = world.here.package?.clone() ?? ""
+	let first = package ?? return check_core_dsl_grammar(world, own, [target], null)
+	if entry == null {
+		let named: String? = world.words.resolve(target).clone()
+		let here = check_core_dsl_grammar(world, own, [first], named)
+		if here != null {
+			return here
+		}
+	}
+	let mut named: String? = null
+	if entry != null {
+		named = world.words.resolve(entry ?? target).clone()
+	}
+	// The package by the name it has, not the one `use … as` gives it here.
+	let called = world.here.unaliased(f"{world.words.resolve(first)}::{world.words.resolve(target)}")
+	let at = called.find("::") ?? return null
+	return check_core_dsl_grammar(world, called.before(at.start).clone(), [first, target], named)
+}
+
+/// The grammar `path` ends on, in the files of `package` (`""` for the
+/// program's own).
+fn check_core_dsl_grammar(
+	world: ref CheckWorld,
+	package: String,
+	path: Vec[winnow_grammar::Symbol],
+	entry: String?,
+) -> CheckDslNamed? sync {
+	if path.is_empty() {
+		return null
+	}
+	let named = world.words.resolve(path[path.len() - 1]).clone()
+	let written = check_core_call_joined(world, path)
+	let def = check_core_dsl_grammar_in(world.here, package, named)
+	if def != null {
+		return check_core_dsl_rules(world.here, def ?? return null, path, written, entry)
+	}
+	for view in world.beside {
+		let theirs = check_core_dsl_grammar_in(view, package, named) ?? continue
+		return check_core_dsl_rules(view, theirs, path, written, entry)
+	}
+	return null
+}
+
+/// The grammar `named` of the file `view`, where that is a file of `package`.
+fn check_core_dsl_grammar_in(
+	view: ref ParsedView,
+	package: String,
+	named: String,
+) -> ref GrammarDef? from view {
+	let from: String = view.package?.clone() ?? ""
+	if from != package {
+		return null
+	}
+	for item in view.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if view.text(def.name) == named {
+					return def
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// What a block may run of the grammar `def` of the file `view`.
+fn check_core_dsl_rules(
+	view: ref ParsedView,
+	def: ref GrammarDef,
+	path: Vec[winnow_grammar::Symbol],
+	written: String,
+	entry: String?,
+) -> CheckDslNamed sync {
+	let mut entries: Vec[String] = []
+	let mut mains: Vec[String] = []
+	let mut rules: Vec[String] = []
+	for rule in def.rules {
+		let name = view.text(rule.name)
+		if rule.is_entry && rule.generics.is_empty() && rule.copied_for.is_empty() {
+			entries.push(name.clone())
+			if rule.is_main {
+				mains.push(name.clone())
+			}
+		}
+		rules.push(name)
+	}
+	for name in def.closed {
+		rules.push(view.text(name))
+	}
+	return CheckDslNamed {
+		path: path,
+		written: written,
+		entry: entry,
+		entries: entries,
+		mains: mains,
+		rules: rules,
+	}
+}
+
+/// What a rule that is no entry is refused with, called or run by a block
+/// (ADR-grammar-syntax-v1 D6).
+fn a_rule_that_is_no_entry(owner: String, rule: String) -> String {
+	return f"`{rule}` in grammar `{owner}` isn't an entry, so the program can't call it. Write `entry rule {rule}`."
+}
+
+/// What an entry a grammar does not have is refused with.
+fn a_grammar_without_the_entry(owner: String, rule: String) -> String {
+	return f"Grammar `{owner}` has no entry called `{rule}`."
+}
+
+/// What a call of `rule` of the grammar `owner` of `package` is refused with
+/// where that rule is no entry; `null` where it is one, or nothing here holds
+/// it. A rule not found is not said to be missing: an entry that takes types
+/// is taken out of its grammar before the check (`grammar_types_def`).
+fn a_grammar_not_entered(
+	world: ref CheckWorld,
+	package: String,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	let here = check_core_dsl_grammar_in(world.here, package, owner)
+	if here != null {
+		return a_rule_not_entered(world.here, here ?? return null, owner, rule)
+	}
+	for view in world.beside {
+		let theirs = check_core_dsl_grammar_in(view, package, owner) ?? continue
+		return a_rule_not_entered(view, theirs, owner, rule)
+	}
+	return null
+}
+
+fn a_rule_not_entered(
+	view: ref ParsedView,
+	def: ref GrammarDef,
+	owner: String,
+	rule: String,
+) -> String? sync {
+	for one in def.rules {
+		if view.text(one.name) == rule {
+			return if one.is_entry { null } else { a_rule_that_is_no_entry(owner, rule) }
+		}
+	}
+	if def.closed.iter().any(fn(name) { view.text(name) == rule }) {
+		return a_rule_that_is_no_entry(owner, rule)
+	}
+	return null
+}
+
+/// **`dsl G { … } eod` over a grammar of this program or of a package**
+/// (#518): the entry it names, the only one or the `main` one, run on the
+/// block's text while the program is built, as `comptime … = G::entry("…")`
+/// would be. The value is recorded for the emitter under the block's own node:
+/// two blocks in one statement are two values.
+fn check_core_a_block_over_a_grammar[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	block: ref Expr,
+	over: ref CheckDslNamed,
+	content: String,
+	span: ref Span,
+) -> Ty sync {
+	let runs: String? = over.runs()
+	if runs == null {
+		check_core_expr_unanswered(state)
+		check_core_dsl_not_run(state, block, over, span)
+		return Ty::Unknown
+	}
+	let entry = runs ?? return Ty::Unknown
+	let call = over.call(host, entry, content)
+	let name = host.intern("__nikaia_dsl")
+	let key = span.start as i64
+	let outer = state.facts.comptime_values.remove(key)
+	let none: Type? = null
+	let bounds: Vec[ConfigArg] = []
+	check_core_comptime_binding(state, world, host, name, none, call, bounds, span)
+	let value = state.facts.comptime_values.remove(key)
+	if value != null {
+		let recorded = value ?? return Ty::Unknown
+		state.facts.dsl_values.insert(node_key(block), recorded)
+	}
+	if outer != null {
+		let kept = outer ?? return Ty::Unknown
+		state.facts.comptime_values.insert(key, kept)
+	}
+	// The block's type is the entry's result, as the call's would be.
+	let called = world.here.unaliased(f"{over.written}::{entry}")
+	let contract = world.own.functions.get(called) ?? return Ty::Unknown
+	let signature = contract.signature ?? return Ty::Unknown
+	return signature.result?.clone() ?? Ty::Unknown
+}
+
+/// **Why a block over a known grammar runs none of its rules**: `NK1242` where
+/// it has several entries, none `main`, and the block names none; the words a
+/// call is refused with where the rule it names is no entry. Two `main`
+/// entries are `NK1243`, said at the grammar.
+fn check_core_dsl_not_run(
+	mut state: CheckState,
+	block: ref Expr,
+	over: ref CheckDslNamed,
+	span: ref Span,
+) sync {
+	let owner = over.written.clone()
+	if over.entry != null {
+		let rule: String = over.entry?.clone() ?? return
+		let said = if over.rules.contains(rule) {
+			a_rule_that_is_no_entry(owner, rule)
+		} else {
+			a_grammar_without_the_entry(owner, rule)
+		}
+		state.facts.dsl_refused.insert(node_key(block), said)
+		return
+	}
+	if over.entries.is_empty() {
+		state.facts.dsl_refused.insert(
+			node_key(block),
+			f"Grammar `{owner}` has no entry a `dsl` block can run. Write `entry rule` for the rule it starts from.",
+		)
+		return
+	}
+	if over.mains.len() > 1 {
+		return
+	}
+	let listed = over.entries.iter().map(fn(entry) { f"`{entry}`" }).collect().join(", ")
+	state.findings.push(check_refusal(
+		"NK1242",
+		span,
+		f"`{owner}` has several entries, and this `dsl` block doesn't say which one it runs.",
+		[f"Its entries are {listed}, and none is marked `main`."],
+		f"Name the entry, `dsl {owner}::{over.entries[0]} {{ … }} eod`, or mark the one a block runs by default in the grammar, `main entry rule {over.entries[0]}`.",
+	))
+}
+
+/// **`NK1243`: a grammar with two `main` entries** (ADR-database-v2 D21), at
+/// each one after the first.
+fn check_core_two_main_entries(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	gram: ref GrammarDef,
+) sync {
+	let mut first: String? = null
+	for rule in gram.rules {
+		// The copies of an entry that takes types are one entry as written.
+		if !rule.is_main || !rule.copied_for.is_empty() {
+			continue
+		}
+		let name = world.words.resolve(rule.name).clone()
+		if first == null {
+			first = name
+			continue
+		}
+		let owner = world.words.resolve(gram.name).clone()
+		state.findings.push(check_refusal(
+			"NK1243",
+			rule.span,
+			f"Grammar `{owner}` marks both `{first ?? ""}` and `{name}` as its `main` entry.",
+			[f"The `main` entry is the one `dsl {owner} {{ … }} eod` runs, so a grammar has at most one."],
+			f"Write `entry rule {name}`, without `main`; a block runs it as `dsl {owner}::{name} {{ … }} eod`.",
+		))
+	}
+}
+
+/// **Whether a `comptime`'s value waits for the copies** (ADR-333 D3, #4105):
+/// in a function with a `comptime` parameter, it reads that parameter, or a
+/// `comptime` that waits itself, and no copy has bound it to a value yet. A
+/// `comptime?` parameter is a run-time value in the function as written
+/// (ADR-specialization-1 D3), so a read of it does not wait.
+fn check_core_comptime_waits_for_a_copy(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	let current: String = state.current?.clone() ?? return false
+	let mut comptimes: Vec[String] = []
+	for param in check_core_comptime_fn_args(world, current) {
+		if param.is_comptime && !param.maybe_comptime {
+			comptimes.push(world.here.text(param.name).clone())
+		}
+	}
+	if comptimes.is_empty() {
+		return false
+	}
+	for read in check_visit_preorder(value) {
+		match read {
+			Expr::Variable(read_name, _) => {
+				let name = world.words.resolve(read_name)
+				let local = state.binding(name) ?? continue
+				if local.built != null {
+					continue
+				}
+				let held = local.without_mut ?? continue
+				let waits = match held.kind {
+					CheckKind::Parameter => comptimes.contains(name),
+					CheckKind::Comptime => true,
+					else => false,
+				}
+				if waits {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// Whether a type is a `T?`.
+fn check_core_comptime_nullable(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Nullable(_) => true,
+		else => false,
+	}
+}
+
+/// **A call of a function with a `comptime` parameter** (ADR-333 D3): each
+/// such argument is held to what a `comptime` binding's initialiser is held to
+/// (a literal, a `comptime`, a call the build may run), refused at the
+/// argument otherwise, and the call goes to the copy of the function made for
+/// the values, one copy per distinct set of them.
+fn check_core_value_copies[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+	receiver: ref Expr?,
+) sync {
+	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? []
+	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
+	let mut values: Vec[(String, String, String)] = []
+	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
+	let mut whole = true
+	// **A `comptime? self` on a build-time receiver** (ADR-specialization-1
+	// D1, #4115) is one more value of the copy, named `self`.
+	if receiver != null {
+		let on = receiver ?? return
+		if check_core_receiver_maybe(world, name) && check_core_known_by_rule(state, world, on) {
+			check_core_receiver_value(state, world, host, on, span, values, built)
+		}
+	}
+	for slot in slots {
+		if slot >= args.len() as i64 || slot >= params.len() as i64 {
+			whole = false
+			continue
+		}
+		let param: FnArg = params[slot].clone()
+		let parameter = world.here.text(param.name)
+		// **A `comptime?` argument the rule does not know goes to the
+		// function as written** (ADR-specialization-1 D1): a `let` the
+		// compiler happens to fold is no build-time value.
+		let maybe = param.maybe_comptime
+		if maybe && !check_core_known_by_rule(state, world, args[slot]) {
+			continue
+		}
+		let at = check_span_at(world, args[slot], span)
+		let key = at.start as i64
+		let outer = state.facts.comptime_values.remove(key)
+		let from = state.findings.len()
+		let bounds: Vec[ConfigArg] = []
+		let want: Type? = param.ty.clone()
+		let maybe_read: String? = check_core_a_maybe_comptime_read(state, world, args[slot])
+		// **The argument is read as a `comptime` of its own frame**: the
+		// parameter's name is no local of the caller after the call.
+		// The value is the argument's, read once: inside a copy too, where
+		// a `comptime` of the body is kept once per copy (#4105).
+		let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+		state.flow.value_copy = null
+		state.scope.push([])
+		check_core_comptime_binding(
+			state,
+			world,
+			host,
+			param.name,
+			want,
+			args[slot],
+			bounds,
+			at,
+		)
+		// **What the parameter came to** (#4105), for the walk of the copy.
+		let came_to: BuildValue? = state.binding(parameter)?.built?.clone()
+		state.scope.pop()
+		state.flow.value_copy = copy
+		let value = state.facts.comptime_values.remove(key)
+		if outer != null {
+			let kept = outer ?? return
+			state.facts.comptime_values.insert(key, kept)
+		}
+		// **One mistake, one error**: the argument is walked as any other
+		// too, so only what says it is no build-time value, or one a build
+		// can't hold (`NK1166`, `NK1167`), is kept here, and the first names
+		// the parameter rather than the binding it was read as.
+		// **A `comptime?` argument the build can't compute or hold** goes
+		// to the function as written, and nothing is said.
+		if maybe {
+			state.findings.truncate(from)
+			let (below, written) = value ?? continue
+			values.push((parameter.clone(), below, written))
+			// **What it came to, for the walk of the copy** (#4115): a
+			// call there hands it on as known (ADR-specialization-1 D1).
+			if came_to != null {
+				built.insert(parameter.clone(), came_to ?? continue)
+			}
+			continue
+		}
+		let mut kept: Vec[CheckFinding] = []
+		let mut i = from
+		while i < state.findings.len() {
+			let one: CheckFinding = state.findings[i].clone()
+			let unknown = one.code == "NK1127" || one.code == "NK1152" || one.code == "NK1305"
+			if unknown && maybe_read != null {
+				// **A `comptime?` parameter is a run-time value in the
+				// function as written** (ADR-specialization-1 D3).
+				let read: String = maybe_read?.clone() ?? ""
+				kept.push(check_core_maybe_comptime_refusal(
+					read,
+					f"the argument of the `comptime` parameter `{parameter}` of `{name}`",
+					at,
+				))
+			} else if one.code == "NK1127" || one.code == "NK1152" {
+				let mut said = one
+				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{name}` can't be computed while the program is built."
+				said.help = f"Hand `{parameter}` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs."
+				kept.push(said)
+			} else if one.code == "NK1166" || one.code == "NK1167" {
+				kept.push(one)
+			}
+			i += 1
+		}
+		state.findings.truncate(from)
+		let refused = kept.len() > 0
+		for one in kept {
+			state.findings.push(one.clone())
+		}
+		if refused {
+			whole = false
+			continue
+		}
+		if value == null {
+			whole = false
+			continue
+		}
+		let (below, written) = value ?? continue
+		values.push((parameter.clone(), below, written))
+		if came_to != null {
+			built.insert(parameter, came_to ?? continue)
+		}
+	}
+	// **No build-time value for any**: the function as written
+	// (ADR-specialization-1 D1).
+	if !whole || values.len() == 0 {
+		return
+	}
+	check_core_record_copy(state, name, node_key(func), values, built)
+}
+
+/// **The copy a call goes to** (ADR-333 D3): one copy per distinct set of
+/// values, a call with the values of an earlier one goes to its copy. `at`
+/// is the node the emitter writes the call's name at.
+fn check_core_record_copy(
+	mut state: CheckState,
+	name: String,
+	at: i64,
+	values: Vec[(String, String, String)],
+	built: collections::BTreeMap[String, BuildValue],
+) sync {
+	let mut count: i64 = 0
+	let mut found: String? = null
+	for ((function, suffix), made) in state.facts.value_copies {
+		if function == name {
+			if made == values {
+				found = suffix.clone()
+				break
+			}
+			count += 1
+		}
+	}
+	let mut suffix = f"__comptime_{count}"
+	if found != null {
+		suffix = found ?? ""
+	} else {
+		state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
+		state.facts.value_copy_built.insert((name.clone(), suffix.clone()), built)
+	}
+	// **A call inside a copy goes to the copy for its own values** (#4105):
+	// the copies of one body may call different ones.
+	let caller: CheckValueCopy? = state.flow.value_copy?.clone()
+	if caller != null {
+		let within = (caller?.suffix ?? "").clone()
+		state.facts.value_copy_calls_in.insert(f"{at}:{within}", suffix)
+	} else {
+		state.facts.value_copy_calls.insert(at, suffix)
+	}
+}
+
+/// **The value of a `comptime? self`** (ADR-specialization-1 D1, #4115),
+/// read as a `comptime` of its own frame, as an argument of a `comptime?`
+/// parameter is: one the build can't compute or hold goes to the method as
+/// written, and nothing is said.
+fn check_core_receiver_value[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	span: ref Span,
+	mut values: Vec[(String, String, String)],
+	mut built: collections::BTreeMap[String, BuildValue],
+) sync {
+	let at = check_span_at(world, receiver, span)
+	let start = at.start as i64
+	let outer = state.facts.comptime_values.remove(start)
+	let from = state.findings.len()
+	let bounds: Vec[ConfigArg] = []
+	let want: Type? = null
+	let copy: CheckValueCopy? = state.flow.value_copy?.clone()
+	state.flow.value_copy = null
+	state.scope.push([])
+	check_core_comptime_binding(state, world, host, host.intern("self"), want, receiver, bounds, at)
+	let came_to: BuildValue? = state.binding("self")?.built?.clone()
+	state.scope.pop()
+	state.flow.value_copy = copy
+	state.findings.truncate(from)
+	let value = state.facts.comptime_values.remove(start)
+	if outer != null {
+		let kept = outer ?? return
+		state.facts.comptime_values.insert(start, kept)
+	}
+	let (below, written) = value ?? return
+	values.push(("self", below, written))
+	if came_to != null {
+		built.insert("self", came_to ?? return)
+	}
+}
+
+/// Whether `key` (`Type::method`) names a method of this file with a
+/// `comptime? self`.
+fn check_core_receiver_maybe(world: ref CheckWorld, key: String) -> bool {
+	for item in world.here.items {
+		match item.node {
+			Item::Impl { target, methods, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, receiver, .. } => {
+							let called = written ?? continue
+							let lent = receiver ?? continue
+							if lent.maybe_comptime && f"{owner}::{world.here.text(called)}" == key {
+								return true
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// The parameters of the function of this file called `name`.
+fn check_core_comptime_fn_args(world: ref CheckWorld, name: String) -> Vec[FnArg] {
+	for item in world.here.items {
+		match item.node {
+			Item::Fn { name: written, args, .. } => {
+				let called = written ?? continue
+				if world.here.text(called) == name {
+					return args.clone()
+				}
+			},
+			// A method's, keyed `Type::method` (#4115).
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				let owner = world.here.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, .. } => {
+							let called = written ?? continue
+							if f"{owner}::{world.here.text(called)}" == name {
+								return args.clone()
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return []
+}
+
+/// **Whether `expr` is a build-time value by rule** (ADR-specialization-1
+/// D1): a literal, a `comptime`, a part of one, an operator over such values
+/// and a call over them the build may run. A `let`, folded or not, and a
+/// parameter are not.
+fn check_core_known_by_rule(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	return match expr {
+		Expr::LitInt { .. } => true,
+		Expr::LitStr { .. } => true,
+		Expr::LitChar(_, _) => true,
+		Expr::LitBool(_, _) => true,
+		Expr::LitFloat(_, _) => true,
+		Expr::Variable(name, _) => check_core_a_comptime_named(state, world, name),
+		Expr::Unary { expr: inner, .. } => check_core_known_by_rule(state, world, inner),
+		Expr::Binary { lhs, rhs, .. } => {
+			check_core_known_by_rule(state, world, lhs)
+				&& check_core_known_by_rule(state, world, rhs)
+		},
+		Expr::Field { base, .. } => check_core_known_by_rule(state, world, base),
+		Expr::Index { base, index, .. } => {
+			check_core_known_by_rule(state, world, base)
+				&& check_core_known_by_rule(state, world, index)
+		},
+		Expr::Tuple(items, _) => check_core_all_known_by_rule(state, world, items),
+		Expr::ListLit { items, .. } => check_core_all_known_by_rule(state, world, items),
+		Expr::Call { func, args, .. } => {
+			match func {
+				Expr::Variable(_, _) => check_core_all_known_by_rule(state, world, args),
+				Expr::Path(_, _) => check_core_all_known_by_rule(state, world, args),
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+fn check_core_all_known_by_rule(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	items: ref Vec[Expr],
+) -> bool sync {
+	for each in items {
+		if !check_core_known_by_rule(state, world, each) {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether `name` is a `comptime` here: a binding in scope, or one of the
+/// file's when no binding of that name is in scope.
+fn check_core_a_comptime_named(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	name: winnow_grammar::Symbol,
+) -> bool sync {
+	let written = world.words.resolve(name)
+	let local: CheckLocal? = state.binding(written)
+	if local != null {
+		let held = local ?? return false
+		// **A `comptime` or `comptime?` parameter inside its copy** is
+		// known (ADR-specialization-1 D1): the copy binds it to its value.
+		if held.built != null {
+			return true
+		}
+		let kept = held.without_mut ?? return false
+		return match kept.kind {
+			CheckKind::Comptime => true,
+			else => false,
+		}
+	}
+	for item in world.here.items {
+		match item.node {
+			Item::Comptime { name: bound, .. } => {
+				if world.here.text(bound) == written {
+					return true
+				}
+			},
+			else => {},
+		}
+	}
+	return false
+}
+
+/// **The first `comptime?` parameter of the function being walked that
+/// `expr` reads** (ADR-specialization-1 D3), by name: in the function as
+/// written it is a run-time value.
+fn check_core_a_maybe_comptime_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> String? sync {
+	let current: String = state.current?.clone() ?? return null
+	let params: Vec[FnArg] = check_core_comptime_fn_args(world, current)
+	let mut marked: Vec[String] = []
+	for each in params {
+		if each.maybe_comptime {
+			marked.push(world.here.text(each.name))
+		}
+	}
+	if marked.len() == 0 {
+		return null
+	}
+	for read in check_visit_preorder(expr) {
+		match read {
+			Expr::Variable(read_name, _) => {
+				let written = world.words.resolve(read_name).clone()
+				if marked.contains(written) {
+					let held: CheckLocal = state.binding(written) ?? continue
+					// Inside its copy it is its value (#4115).
+					if held.built != null {
+						continue
+					}
+					let kept = held.without_mut ?? continue
+					match kept.kind {
+						CheckKind::Parameter => return written,
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// `NK1305`: a `comptime?` parameter where only a build-time value is
+/// allowed (ADR-specialization-1 D1, D3).
+fn check_core_maybe_comptime_refusal(
+	parameter: String,
+	place: String,
+	span: ref Span,
+) -> CheckFinding {
+	return check_refusal(
+		"NK1305",
+		span,
+		f"`{parameter}` is a `comptime?` parameter, and {place} has to be known while the program is built.",
+		[
+			f"A call that hands `{parameter}` a run-time value runs the function as written, where `{parameter}` is a run-time value.",
+		],
+		f"Mark `{parameter}` `comptime` to take only build-time values, or compute this with `let` while the program runs.",
+	)
+}
+
+/// **A call of a library's function with a `comptime` parameter** (ADR-333
+/// D3): each such argument is held to what a `comptime` binding's initialiser
+/// is held to and refused at the argument otherwise. The function is the
+/// library's, not a copy per value: what knowing the value buys is the
+/// library's to say, and `regex::compile` says it (ADR-regex-v2 D3, D4): its
+/// pattern is compiled while the program is built, by the engine the program
+/// runs, and one that does not compile stops the build (`NK1244`).
+fn check_core_known_arguments[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: String,
+	callee: ref FnContract?,
+	func: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let signature: Signature = callee?.signature?.clone() ?? return
+	let symbol: winnow_grammar::Symbol = match func {
+		Expr::Path(path, _) => path.last()?.clone() ?? return,
+		Expr::Variable(written, _) => written,
+		else => return,
+	}
+	let mut slot: i64 = 0
+	for (parameter, _) in signature.params {
+		if parameter == "self" {
+			continue
+		}
+		let at_slot = slot
+		slot += 1
+		if !signature.comptime_params.contains(parameter) || at_slot >= args.len() as i64 {
+			continue
+		}
+		let at = check_span_at(world, args[at_slot], span)
+		let key_at = at.start as i64
+		let outer = state.facts.comptime_values.remove(key_at)
+		let from = state.findings.len()
+		let bounds: Vec[ConfigArg] = []
+		let want: Type? = null
+		let wanted_before = state.flow.wants_known_text
+		state.flow.wants_known_text = true
+		state.flow.known_text = null
+		check_core_comptime_binding(state, world, host, symbol, want, args[at_slot], bounds, at)
+		state.flow.wants_known_text = wanted_before
+		let known: String? = state.flow.known_text?.clone()
+		state.flow.known_text = null
+		state.facts.comptime_values.remove(key_at)
+		if outer != null {
+			let kept = outer ?? return
+			state.facts.comptime_values.insert(key_at, kept)
+		}
+		// **One mistake, one error**, as for a function of this file.
+		let mut kept: Vec[CheckFinding] = []
+		let mut i = from
+		while i < state.findings.len() {
+			let found = state.findings.get(i) ?? break
+			let one: CheckFinding = found.clone()
+			if one.code == "NK1127" || one.code == "NK1152" {
+				let mut said = one
+				said.message = f"The argument of the `comptime` parameter `{parameter}` of `{key}` can't be computed while the program is built."
+				said.help = f"Hand `{parameter}` a literal, a `comptime` or a call the build may run."
+				if key == "regex::compile" {
+					said.help = "Hand the pattern as a literal or a `comptime`, or compile a pattern known only while the program runs with `regex::dynamic`, which throws `regex::Error` where it does not compile."
+				}
+				kept.push(said)
+			} else if one.code == "NK1166" || one.code == "NK1167" {
+				kept.push(one)
+			}
+			i += 1
+		}
+		state.findings.truncate(from)
+		let refused = kept.len() > 0
+		for one in kept {
+			state.findings.push(one.clone())
+		}
+		if refused || key != "regex::compile" {
+			continue
+		}
+		let pattern = known ?? continue
+		regex::dynamic(pattern) catch {
+			state.a_known_pattern_that_does_not_compile(key, f"{error}", at)
+		}
+	}
+}

@@ -1,0 +1,36 @@
+// A cut whose bounds are a counter nothing typed yet takes a method, off a
+// list and off bytes, in a name and directly (#4744).
+fn of_a_list(b: ref Vec[i64]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	while i < 2 {
+		let value = b[i..<i + 2]
+		n += value.len()
+		n += value.clone().len()
+		n += b[i..i + 2].len()
+		n += b[i..<b.len()].len()
+		i += 1
+	}
+	return n
+}
+
+fn of_bytes(b: ref Bytes) -> i64 {
+	let mut n = 0
+	let mut id = b[0..<0]
+	let mut i = 0
+	while i < 2 {
+		let value = b[i..<i + 2]
+		id = value.clone()
+		n += value.len() + id.len()
+		n += b[i..i + 2].clone().len()
+		let rest = b[i..<b.len()]
+		n += rest.len()
+		i += 1
+	}
+	return n
+}
+
+fn main() throws {
+	println(of_a_list([1, 2, 3, 4]))
+	println(of_bytes("ID=x,ID=y".bytes))
+}

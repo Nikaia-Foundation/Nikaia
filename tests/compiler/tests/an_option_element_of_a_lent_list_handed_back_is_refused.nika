@@ -1,0 +1,16 @@
+// An element of a lent `Vec[String?]` handed back by value is refused, not
+// an internal compiler error (#3741): what the list keeps is lent.
+
+fn first(v: ref Vec[String?]) -> String? {
+	return v[0]
+}
+
+fn either(v: ref Vec[String?], b: bool) -> String? {
+	return if b { null } else { v[1] }
+}
+
+fn main() throws {
+	let v: Vec[String?] = ["a", null]
+	print(first(v) ?? "-")
+	print(either(v, false) ?? "-")
+}

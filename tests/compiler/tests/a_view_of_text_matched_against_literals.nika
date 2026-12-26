@@ -1,0 +1,54 @@
+// A view of text matched against text literals compares as text (#3564): a
+// name an arm binds out of a lent value, a `String` parameter, and a view
+// a method hands back.
+
+enum Shape {
+	Named { name: String, size: i64 },
+	Other,
+}
+
+struct Box {
+	label: String,
+}
+
+impl Box {
+	fn label(ref self) -> String {
+		return self.label
+	}
+}
+
+fn word(shape: ref Shape) -> String {
+	return match shape {
+		Shape::Named { name, .. } => {
+			let head: String = match name {
+				"scalar" => "char",
+				else => name.clone(),
+			}
+			head
+		},
+		else => "_",
+	}
+}
+
+fn said(text: String) -> i64 {
+	return match text {
+		"one" => 1,
+		"two" | "three" => 2,
+		else => 0,
+	}
+}
+
+fn labelled(b: ref Box) -> bool {
+	return match b.label() {
+		"x" => true,
+		else => false,
+	}
+}
+
+fn main() throws {
+	println(word(Shape::Named { name: "scalar", size: 1 }))
+	println(word(Shape::Named { name: "list", size: 2 }))
+	println(word(Shape::Other))
+	println(f"{said("one")} {said("three")} {said("four")}")
+	println(f"{labelled(Box { label: "x" })} {labelled(Box { label: "y" })}")
+}

@@ -1,0 +1,21 @@
+error[NK2720]: These tasks can wait on each other in a circle: `main` waits on the end of a task while it holds `rx`; a task waits on room in `tx` before it ends.
+   --> tests/async_two_sends_on_one_sender_meet.nika:12:2
+    |
+  7 | 	tx.send(n)
+    |  ---------- a task waits on room in `tx` before it ends
+    ...
+ 12 | 	async {
+    |  ^^^^^^^ `main` waits on the end of a task while it holds `rx`
+    |
+    = note: A task may wait only on what nothing it still holds is owed to (ADR-wait-order-v1 D1, D2): every end it holds is owed above the wait, and these waits leave no order.
+    = help: Ways out: drop the end before the wait (move the wait after its last use); return the result through `join` instead of a channel; use `try_send` on one edge; merge the channels into one channel of an enum; start the work as a task of its own.
+error[NK2104]: These two tasks can't run at the same time.
+   --> tests/async_two_sends_on_one_sender_meet.nika:14:3
+    |
+ 14 | 		async put(tx, 2)
+    |   ^^^^^^^^^^^^^^^^
+    |
+    = note: Both use the channel `tx`, and one changes it.
+    = note: The tasks of a group run at the same time, so they can't depend on each other.
+    = help: If they should run in order, wait for the first before the second starts, or write them without `async`.
+1 branch that cannot run beside the others, 1 other error

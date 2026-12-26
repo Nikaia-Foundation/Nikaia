@@ -1,0 +1,51 @@
+// #3768: a chain of 64 additions to one variable keeps what the walk knows
+// of it at one size. `open` adds a parameter nothing bounds, so every
+// `s + k` stays checked; `kept` bounds it by an `assert`, so every sum is
+// proved, and still is with the sums collected. The trace of each last
+// addition shows the one fact over `s`: `s - 63 * k == 0`, not a sum of 63
+// parts, which made each question as long as the chain before it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn chain(name: String, guard: String) -> String {
+    let mut out = f"pub fn {name}(k: i64) -> i64 {{\n{guard}    let mut s = 0\n"
+    for _ in 0..<64 {
+        out.push_str("    s = s + k\n")
+    }
+    out.push_str("    return s\n}\n\n")
+    return out
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let nikaia = toolchain()
+    let mut program = chain("open", "")
+    program.push_str(chain("kept", "    assert(k >= 0 && k <= 1000)\n"))
+    fs::write("main.nika", tmp, program)
+    // The last addition of `open` is on line 66, of `kept` on line 136.
+    for asked in ["66", "136"] {
+        let out = process::command(nikaia, ["check", "--bounds", "--bounds-trace", asked.clone(), "main.nika"]).dir(tmp.path().to_text()).run().stdout.clone()
+        let mut shown = false
+        for line in out.lines() {
+            if line.starts_with("bounds in") && asked == "66" {
+                println(line)
+            }
+            if line.starts_with("bounds trace") {
+                shown = true
+            }
+            if line.starts_with("Checked") {
+                shown = false
+            }
+            if shown {
+                println(line)
+            }
+        }
+    }
+}

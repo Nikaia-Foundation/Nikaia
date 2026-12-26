@@ -1,0 +1,42 @@
+// A pausing chain collected into a declared BTreeSet, HashMap or BTreeMap builds it, kept in a name or not, and a failing one builds it where nothing fails (#2993, ADR-collections-v4 D35).
+use std::collections
+use std::time
+
+enum Bad { Neg }
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"neg"
+	}
+}
+
+fn p(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x * 2
+}
+
+fn pp(x: i64) -> bool {
+	time::sleep(0.millis())
+	return x % 2 == 0
+}
+
+fn sf(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	if x < 0 { throw Bad::Neg }
+	return x * 2
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2, 3, 4, 5, 6, 6]
+	let ys: collections::BTreeSet[i64] = xs.iter().filter(fn(x) { pp(x) }).collect()
+	println(f"{ys.len()}")
+	let ms: collections::HashMap[i64, i64] = xs.iter().map(fn(x) { (x, p(x)) }).collect()
+	println(f"{ms.len()} {ms[3] ?? 0}")
+	let bs: collections::BTreeMap[i64, i64] = xs.iter().map(fn(x) { (x, p(x)) }).collect()
+	println(f"{bs.len()}")
+	let u = xs.iter().map(fn(x) { p(x) })
+	let kept: collections::HashSet[i64] = u.collect()
+	println(f"{kept.len()}")
+	let failing: collections::HashSet[i64] = xs.iter().map(fn(x) { sf(x) }).collect()
+	println(f"{failing.len()}")
+}

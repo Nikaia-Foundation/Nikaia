@@ -1,0 +1,18 @@
+// An impl declares its own parameters (ADR-rust-traits-v1 D4, #4108):
+// `impl[T] Store[T] for Shelf` implements the trait for every `T`.
+trait Store[T] {
+	fn put(ref mut self, item: T)
+}
+struct Shelf {
+	n: i64,
+}
+impl[T] Store[T] for Shelf {
+	fn put(ref mut self, item: T) {
+		self.n += 1
+	}
+}
+fn main() throws {
+	let mut s = Shelf { n: 0 }
+	s.put(3)
+	println(s.n)
+}

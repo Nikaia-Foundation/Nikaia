@@ -1,0 +1,77 @@
+// An inner loop's counter keeps the bounds it starts with from the enclosing
+// loop, and the enclosing loop takes them back (#3094): `q` starts at `pos`
+// under `pos < n` and steps by 4 under `q + 4 <= n`, so `q <= n` holds past
+// the inner loop; the outer loop steps `pos = q` under `q > pos` or by one,
+// so `0 <= pos` holds at each turn, and `use_run`'s precondition is proved.
+// The same with the inner loop written as `while true` that breaks, and with
+// `pos = q` stepped without the test, by the inner loop's `q >= pos`.
+fn use_run(data: Vec[u8], from: i64, to: i64) -> i64 {
+    assert(0 <= from && from <= to && to <= data.len())
+    return to - from
+}
+
+fn odd(b: u8) -> bool {
+    return b % 2 == 1
+}
+
+fn runs(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut total = 0
+    let mut pos = 0
+    while pos < n {
+        let mut q = pos
+        while q + 4 <= n && !odd(data[q]) {
+            q += 4
+        }
+        if q > pos {
+            total += use_run(data, pos, q)
+            pos = q
+            continue
+        }
+        pos += 1
+    }
+    return total
+}
+
+fn runs_breaking(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut total = 0
+    let mut pos = 0
+    while pos < n {
+        let mut q = pos
+        while true {
+            if q + 4 <= n && !odd(data[q]) {
+                q += 4
+                continue
+            }
+            break
+        }
+        if q > pos {
+            total += use_run(data, pos, q)
+            pos = q
+            continue
+        }
+        pos += 1
+    }
+    return total
+}
+
+fn runs_stepped(data: Vec[u8]) -> i64 {
+    let n = data.len()
+    let mut total = 0
+    let mut pos = 0
+    while pos < n {
+        let mut q = pos
+        while q + 4 <= n && !odd(data[q]) {
+            q += 4
+        }
+        total += use_run(data, pos, q)
+        pos = q + 1
+    }
+    return total
+}
+
+fn main() throws {
+    let d: Vec[u8] = [2, 2, 2, 2, 1, 4, 4, 4, 4, 4]
+    println(f"{runs(d)} {runs_breaking(d)} {runs_stepped(d)}")
+}

@@ -1,0 +1,11 @@
+// A full block in `main` ends the program as a panic in `main` does, with
+// the message of `task::OverBudget` (ADR-327 D14): room for a trillion
+// numbers is more than `main`'s budget, and the program says so instead of
+// ending without a word. What it printed before stays printed.
+fn main() throws {
+	println("before")
+	let more: i64 = 1000000000000
+	let mut xs: Vec[i64] = []
+	xs.reserve(more)
+	println(f"after: {xs.len()}")
+}

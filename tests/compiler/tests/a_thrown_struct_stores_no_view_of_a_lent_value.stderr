@@ -1,0 +1,21 @@
+error[NK1106]: `Error.text` holds a `String` of its own, but you're giving it a view of a `String`.
+   --> tests/a_thrown_struct_stores_no_view_of_a_lent_value.nika:25:66
+    |
+ 25 | 	return Error { message: f"`{n.raw}` does not fit {core}", text: n.raw }
+    |                                                                  ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Error` keeps its `text` after this line, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1106]: `Error.text` holds a `String` of its own, but you're giving it a view of a `String`.
+   --> tests/a_thrown_struct_stores_no_view_of_a_lent_value.nika:59:38
+    |
+ 59 | 	return Error { message: "no", text: n.raw }
+    |                                      ^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Error` keeps its `text` after this line, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+2 type errors

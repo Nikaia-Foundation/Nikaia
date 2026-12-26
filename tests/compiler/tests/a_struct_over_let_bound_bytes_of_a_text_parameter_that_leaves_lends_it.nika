@@ -1,0 +1,29 @@
+// A struct whose `Bytes` field is given a local bound to the bytes of a text
+// parameter lends the parameter where the struct leaves the function, as the
+// literal over `t.bytes` written in place does (Part I 6.6, #3831): returned
+// as built or through the name a `let` bound it to, the field holds bytes of
+// its own, so the caller still has its value after the call.
+
+struct L {
+	bs: Bytes,
+	pos: i64,
+}
+
+fn made(t: String) -> L {
+	let bs = t.bytes
+	return L { bs: bs, pos: 0 }
+}
+
+fn bound(t: String) -> L {
+	let bs = t.bytes
+	let l = L { bs: bs, pos: 1 }
+	return l
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("abc")
+	println(f"{made(s).bs[0]}")
+	println(f"{bound(s).bs[2]}")
+	println(s)
+}

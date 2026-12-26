@@ -1,0 +1,4 @@
+exit 1
+Building for `wasm32-unknown-unknown` isn't possible yet: a program for this target has no entry: nothing starts a `main` on wasm32-unknown-unknown, a host calls into a module. Set `artifact = "c-library"` in `[build]` to build the package's `pub extern fn`s as a WebAssembly module (ADR-284 D22)
+names the artifact: true
+blames a thread pool: false

@@ -1,0 +1,4 @@
+struct B { name: String }
+fn make(name: String) -> B { return B { name } }
+fn own(n: i64) -> B { return B { name: f"o{n}" } }
+fn main() throws { println(f"{make("a").name} {make("b").name} {own(1).name}") }

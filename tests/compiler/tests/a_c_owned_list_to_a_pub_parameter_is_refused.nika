@@ -1,0 +1,21 @@
+// A list in a C library's place goes on only where the compiler follows it
+// (ADR-c-boundary-v2 D16, D17): handed to a parameter a `pub`
+// function keeps, whose callers the compiler doesn't see, it is `NK2509`.
+
+use std::raw
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free len count
+}
+
+pub fn store(mut all: Vec[Vec[u8]], bytes: Vec[u8]) {
+	all.push(bytes)
+}
+
+fn main() throws {
+	let bytes = unsafe { calloc(4, 1) } ?? []
+	let mut all: Vec[Vec[u8]] = []
+	store(all, bytes)
+	println(f"{all.len()} {all[0].len()}")
+}

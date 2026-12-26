@@ -1,0 +1,24 @@
+bounds in tests/a_generic_struct_s_rule_is_kept_by_its_mut_self_method_and_a_fact.nika: 2 indexes, 2 proved; 18 operations, 18 proved
+    14  t.mask + 17                proved
+    14  self.mask + 17             proved
+    14  self.mask + 17             proved
+    14  self.mask + 17             proved
+    14  self.mask + 17             proved
+    14  t.mask + 17                proved
+    14  t.mask + 17                proved
+    14  words.mask + 17            proved
+    14  words.mask + 17            proved
+    14  numbers.mask + 17          proved
+    14  numbers.mask + 17          proved
+    14  numbers.mask + 17          proved
+    21  mask + 17                  proved
+    27  self.slots[i & self.mask]  proved
+    29  self.mask + 1              proved
+    33  self.mask + 17             proved
+    37  self.slots[i & self.mask]  proved
+    42  t.mask + 1                 proved
+    48  t.mask + 17                proved
+    49  t.mask + 17                proved
+  derived  at: 0 <= i, i <= self.slots.len(), i < self.slots.len(), proved at the calls on lines 58, 62
+  derived  put: 0 <= i, proved at the calls on lines 57, 60, 61
+  derived  table_of: 0 <= mask, mask < 1152921504606846976, proved at the calls on lines 56, 59

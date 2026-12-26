@@ -1,0 +1,5 @@
+the keep of `line` counts atomically: `line` over `io::lines()` is held in `std`'s pool, whose keeps `std` counts atomically
+the keep of `text` counts plainly: no view of it and no handle on it reaches another thread
+exit 0
+16 768 w4
+ran 0

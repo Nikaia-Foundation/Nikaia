@@ -1,0 +1,68 @@
+// A part read through `?.` that leaves the function keeps its parameter, or is
+// refused where it is handed on (#4788): the read alone keeps nothing, where
+// the part goes decides. Each `list` read again after such a call is refused.
+struct Cell {
+	value: i64,
+	next: Cell?,
+}
+
+struct Holder {
+	held: Cell?,
+}
+
+fn store(c: Cell?, mut out: Vec[Cell?]) {
+	out.push(c)
+}
+
+fn returned(c: Cell?) -> Cell? {
+	return c?.next
+}
+
+fn returned_deeper(c: Cell?) -> Cell? {
+	return c?.next?.next
+}
+
+fn returned_by_name(c: Cell?) -> Cell? {
+	let n = c?.next
+	return n
+}
+
+fn pushed(c: Cell?, mut out: Vec[Cell?]) {
+	out.push(c?.next)
+}
+
+fn held(c: Cell?) -> Holder {
+	return Holder { held: c?.next }
+}
+
+fn passed(c: Cell?, mut out: Vec[Cell?]) {
+	store(c?.next, out)
+}
+
+fn chosen(c: Cell?, other: Cell) -> Cell {
+	return c?.next ?? other
+}
+
+fn made() -> Cell? {
+	return Cell { value: 1, next: Cell { value: 2, next: null } }
+}
+
+fn main() throws {
+	let mut out: Vec[Cell?] = []
+	let a = made()
+	println(f"{returned(a) == null} {a == null}")
+	let b = made()
+	println(f"{returned_deeper(b) == null} {b == null}")
+	let c = made()
+	println(f"{returned_by_name(c) == null} {c == null}")
+	let d = made()
+	pushed(d, out)
+	println(f"{d == null}")
+	let e = made()
+	println(f"{held(e).held == null} {e == null}")
+	let f = made()
+	passed(f, out)
+	println(f"{f == null}")
+	let g = made()
+	println(f"{chosen(g, Cell { value: 3, next: null }).value} {g == null}")
+}

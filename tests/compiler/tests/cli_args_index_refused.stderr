@@ -1,0 +1,17 @@
+error[NK1245]: `cli::Args` has no index, so `args[1]` can't be read.
+  --> tests/cli_args_index_refused.nika:5:5
+   |
+ 5 |     println(args[1])
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.
+   = help: Read an argument with `args.nth(i) ?? default`.
+error[NK1245]: `cli::Args` has no index, so `cli::args()[1]` can't be read.
+  --> tests/cli_args_index_refused.nika:6:5
+   |
+ 6 |     println(cli::args()[1])
+   |     ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `cli::args()` hands an iterator: an argument that may be missing is read with `nth`, which answers `String?`, so the absence shows where it is read.
+   = help: Read an argument with `cli::args().nth(i) ?? default`.
+2 type errors

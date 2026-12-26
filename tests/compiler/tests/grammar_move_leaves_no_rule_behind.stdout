@@ -1,0 +1,9 @@
+exit 0
+left out: mut_name
+not the Rust grammar's words: NK2115: `async` before `fn`
+not the Rust grammar's words: NK1307: `mut` before one name
+not the Rust grammar's words: NK2115: `async` before `let`
+not the Rust grammar's words: NK2115: `async` before `for`
+not the Rust grammar's words: NK2115: `async` before `while`
+not the Rust grammar's words: NK2112: `limit:` on one task
+refusals compared: true

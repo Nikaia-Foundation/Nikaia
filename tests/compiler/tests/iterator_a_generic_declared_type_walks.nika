@@ -1,0 +1,34 @@
+// ADR-iterator-v2 D1, D2: a generic type with `impl Iterator` is a `Seq` of
+// what its `next` hands back with the receiver's arguments for its
+// parameters: a `Walk[String]` walks in a `for`, collects into a
+// `Vec[String]` and takes a chain, as a type without parameters does.
+struct Walk[T] {
+	items: Vec[T],
+}
+
+/// The items from the last one back.
+impl Iterator for Walk[T] {
+	fn next(mut self) -> T? {
+		self.items.pop()
+	}
+}
+
+fn words() -> Vec[String] {
+	let mut a = String()
+	a.push_str("one")
+	let mut b = String()
+	b.push_str("two")
+	return [a, b]
+}
+
+fn main() throws {
+	let walk = Walk { items: words() }
+	for word in walk {
+		println(word)
+	}
+	let all: Vec[String] = Walk { items: words() }.collect()
+	println(all.len())
+	let numbers: Walk[i64] = Walk { items: [1, 2, 3] }
+	let doubled: Vec[i64] = numbers.map(fn(x) { x * 2 }).collect()
+	println(doubled[2])
+}

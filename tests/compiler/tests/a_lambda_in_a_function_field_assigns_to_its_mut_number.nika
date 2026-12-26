@@ -1,0 +1,13 @@
+// Known defect: A lambda in a function field that assigns to its `mut` number fails in rustc (NK1343) (#4789)
+struct Step {
+	run: fn(mut i64) -> i64 sync,
+}
+
+fn main() throws {
+	let s = Step { run: fn(mut a) {
+		a = 7
+		return 1
+	} }
+	let mut at = 0
+	println(f"{s.run(at)} {at}")
+}

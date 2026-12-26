@@ -1,0 +1,21 @@
+// A map of mixed text collected straight from a walk of lent tuples
+// copies each tuple out before the tier pass's `either_pairs()` (#3271).
+
+use std::collections
+
+fn own(s: String) -> String {
+	let mut g = String()
+	g.push_str(s)
+	return g
+}
+
+fn main() throws {
+	let ps: Vec[(String, String)] = [("a", "1"), ("b", "2")]
+	let mut m: collections::HashMap[String, String] = ps.iter().collect()
+	m.insert(own("c"), own("3"))
+	println(f"{m.len()}")
+	let ks: Vec[(String, i64)] = [("a", 1), ("b", 2)]
+	let mut k: collections::HashMap[String, i64] = ks.iter().collect()
+	k.insert(own("c"), 3)
+	println(f"{k.len()} {k["c"] ?? 0}")
+}

@@ -1,0 +1,36 @@
+// The arms of an `if` or a `match` hand on a view of a tuple a map holds, so
+// taking it apart copies the number out and lends the text (#5120).
+use std::collections
+
+enum Key { Name(String), Other }
+
+fn by_match(all: ref collections::BTreeMap[String, (i64, bool)], key: ref Key) -> i64 {
+	let (n, _) = match key {
+		Key::Name(name) => all.get(name) ?? return -1,
+		else => return -2,
+	}
+	let half = n / 2
+	return if n > half { n + 1 } else { half }
+}
+
+fn by_if(all: ref collections::BTreeMap[String, (i64, String)], first: bool) -> i64 {
+	let (n, text) = if first { all.get("a") ?? return -1 } else { all.get("z") ?? return -1 }
+	let same: i64 = n
+	return same + text.bytes.len()
+}
+
+fn beside_a_literal(all: ref collections::BTreeMap[String, (i64, bool)], first: bool) -> i64 {
+	let (n, on) = if first { all.get("a") ?? return -1 } else { (7, true) }
+	let same: i64 = n
+	return if on { same } else { 0 - same }
+}
+
+fn main() throws {
+	let mut flags: collections::BTreeMap[String, (i64, bool)] = collections::BTreeMap()
+	flags.insert("a", (4, false))
+	println(f"{by_match(flags, Key::Name("a"))} {by_match(flags, Key::Name("z"))} {by_match(flags, Key::Other)}")
+	println(f"{beside_a_literal(flags, true)} {beside_a_literal(flags, false)}")
+	let mut texts: collections::BTreeMap[String, (i64, String)] = collections::BTreeMap()
+	texts.insert("a", (5, "xyz"))
+	println(f"{by_if(texts, true)} {by_if(texts, false)}")
+}

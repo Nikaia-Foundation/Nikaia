@@ -1,0 +1,34 @@
+// A task that waits for a later sibling ends at one worker (ADR-async-v7 D51,
+// #3517, #3537): `std`'s strategy delays starts and never withholds them, and
+// a paused task holds no place, so the sibling that sends starts and the
+// group ends. Run as a child with `nikaia run` at `user-pool = 1` and at
+// `user-pool = 4` in the runtime config named by `NIKAIA_RUNTIME_CONFIG`
+// (ADR-303 D5).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("one.toml", tmp, "user-pool = 1\n")
+	fs::write("four.toml", tmp, "user-pool = 4\n")
+	fs::write(
+		"child.nika",
+		tmp,
+		"use std::channel\n\nfn first(rx: channel::Receiver[i64]) -> i64 {\n\treturn rx.recv() ?? -1\n}\n\nfn later(tx: channel::Sender[i64]) {\n\ttx.send(41)\n}\n\nfn main() throws {\n\tlet (tx, rx) = channel::bounded(1)\n\tlet got = async {\n\t\tlet a = async first(rx)\n\t\tasync later(tx)\n\t\ta + 1\n\t}\n\tprintln(f\"got {got}\")\n}\n",
+	)
+	for pool in ["one", "four"] {
+		let out = process::command(
+			toolchain(),
+			["run", "child.nika"],
+		).dir(tmp.path().to_text()).env("NIKAIA_RUNTIME_CONFIG", f"{tmp.path().to_text()}/{pool}.toml").run()
+		println(f"user-pool {pool}, exit {out.code}: {out.stdout.trim()}")
+		if out.code != 0 { eprintln(out.stderr) }
+	}
+}

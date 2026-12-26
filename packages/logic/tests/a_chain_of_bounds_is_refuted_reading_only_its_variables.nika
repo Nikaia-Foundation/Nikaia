@@ -1,0 +1,25 @@
+// The Fourier-Motzkin check reads, each round, only the bounds on the
+// variable it eliminates (#4356), never every live bound: on a chain
+// x0 <= x1 <= ... <= x39 with x0 >= 0 and x39 <= -1 the count stays linear
+// in the chain (each bound admitted once, a few read per round).
+use logic
+use std::collections
+
+fn lin(pairs: Vec[(String, i64)], constant: i64) -> logic::LgLin {
+	let mut terms: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (name, coefficient) in pairs {
+		terms.insert(name.clone(), coefficient)
+	}
+	return logic::LgLin { terms: terms, constant: constant }
+}
+
+fn main() throws {
+	let n = 40
+	let mut bounds: Vec[logic::LgLin] = []
+	for at in 0..<(n - 1) {
+		bounds.push(lin([(f"x{at}", 1), (f"x{at + 1}", -1)], 0))
+	}
+	bounds.push(lin([("x0", -1)], 0))
+	bounds.push(lin([(f"x{n - 1}", 1)], 1))
+	println(f"bounds read {logic::lg_bounds_read(bounds)}")
+}

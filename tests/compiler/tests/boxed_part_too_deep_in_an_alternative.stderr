@@ -1,0 +1,17 @@
+error[NK1193]: This pattern looks inside part 0 of `Expr::Add`, which holds its own type, inside a part that is itself behind a pointer, and patterns can't look that far yet.
+   --> tests/boxed_part_too_deep_in_an_alternative.nika:11:2
+    |
+ 11 | 	return match e {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.
+    = help: Bind the part to a name here, and `match` on that name inside the arm.
+error[NK1193]: This pattern looks inside part 0 of `Expr::Add`, which holds its own type, in one alternative of an `|` below the top of the arm's pattern, and patterns can't look that far yet.
+   --> tests/boxed_part_too_deep_in_an_alternative.nika:18:2
+    |
+ 18 | 	return match e {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A part that holds its own type is stored behind a pointer. A pattern can look one level inside such parts, from the arm's pattern or from an alternative of an `|` at its top.
+    = help: Bind the part to a name here, and `match` on that name inside the arm.
+2 type errors

@@ -1,0 +1,8 @@
+crossing: 194588, again 194588
+five at once: 83482
+leaving by `continue`: 29222, by `return`: 9761
+throwing: 40914
+calling: 105403
+held after the loops: 0
+under `par_iter`: 8 of 8 as on one thread, the first true
+deep 16615

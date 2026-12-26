@@ -1,0 +1,46 @@
+// Eleven pigeons do not fit into ten holes, with each pigeon's place a
+// clause, `x{i}_0 >= 1 or ... or x{i}_9 >= 1`, and each hole's room a
+// pseudo-Boolean row, `x0_h + ... + x10_h <= 1`. A conflict over the rows
+// meets a literal whose reason is a pigeon's clause: with `pb=through` the
+// cut reads that clause as the bound `x{i}_0 + ... + x{i}_9 >= 1`
+// (`ClauseBound`, #4075, each literal's domain bound its guard; the clause
+// linking the order literal `x <= 0` to the atom `x >= 1` is followed to
+// the pigeon's clause) and goes on, so the cuts refute it in a few
+// conflicts, the log of the search checked (`proved`). With `pb=cuts` and
+// `pb=clauses` (the pick, every row at most one, #4408) such conflicts
+// learn clauses, and resolution needs more conflicts than the budget
+// allows.
+use logic
+
+// The SMT-LIB file of `n + 1` pigeons in `n` holes, `x{i}_{h}` true where
+// pigeon `i` sits in hole `h`.
+fn pigeons(n: i64) -> String {
+	let mut text = "(set-logic QF_LIA)\n(set-info :status unsat)\n"
+	for i in 0..<n + 1 {
+		for h in 0..<n {
+			text = text + f"(declare-const x{i}_{h} Int)\n(assert (<= 0 x{i}_{h} 1))\n"
+		}
+	}
+	for i in 0..<n + 1 {
+		let mut place = ""
+		for h in 0..<n {
+			place = place + f" (>= x{i}_{h} 1)"
+		}
+		text = text + f"(assert (or{place}))\n"
+	}
+	for h in 0..<n {
+		let mut sum = ""
+		for i in 0..<n + 1 {
+			sum = sum + f" x{i}_{h}"
+		}
+		text = text + f"(assert (<= (+{sum}) 1))\n"
+	}
+	return text + "(check-sat)\n"
+}
+
+fn main() throws {
+	let file = pigeons(10)
+	println(f"through: {logic::sv_line_stats(file.clone(), "new:pb=through", false)}")
+	println(f"cuts: {logic::sv_line_stats(file.clone(), "new:pb=cuts", false)}")
+	println(f"clauses: {logic::sv_line_stats(file, "new:pb=clauses", false)}")
+}

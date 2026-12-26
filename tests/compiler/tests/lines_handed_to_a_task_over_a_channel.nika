@@ -1,0 +1,30 @@
+// Lines of a stream handed to another task over a bounded channel are views
+// of the stream's buffers, not copies (ADR-stream-buffers-v1 D2's third row):
+// the pool counts the channel's capacity and what the receiving task holds,
+// the line of its turn and the one it keeps as `prev` (D3), and a full
+// channel stops the reading until the task takes a line (D4). More lines
+// than the pool holds go through it, in order.
+use std::channel
+use std::io
+
+fn main() throws {
+    let (tx, rx) = channel::bounded(8)
+    async(detached) fn {
+        let mut prev: String = ""
+        let mut n = 0
+        while true {
+            let line = rx.recv() ?? break
+            n += 1
+            if line == prev {
+                println(f"{n}: again {line}")
+            } else {
+                println(f"{n}: {line}")
+            }
+            prev = line
+        }
+        println(f"{n} lines, the last {prev}")
+    }
+    for line in io::lines() {
+        tx.send(line)
+    }
+}

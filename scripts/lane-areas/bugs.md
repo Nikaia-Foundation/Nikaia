@@ -1,0 +1,1 @@
+In the bug lane your area is any compiler, lowering or `std` defect: one that fits the rest of this run (about a third of it), needs no decision and is not another lane's topic (async, CI or performance) you fix with its own `tests/compiler/tests/` test as its own commit, named in `Body:`; only the rest is a `Found:`.

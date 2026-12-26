@@ -1,0 +1,15 @@
+// A `len` names one of four sources (ADR-c-boundary-v2 D15): a number
+// parameter, an out-parameter of a number, a constant, or a call of another
+// declaration of the block. A length worked out of an expression is none of
+// them, and is `NK1407`.
+
+extern {
+	opaque type sqlite3_stmt released by sqlite3_finalize
+	fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, n: i32) -> ref Array[u8]? of stmt
+		len n + 1
+}
+
+fn main() throws {
+	println("never built")
+}

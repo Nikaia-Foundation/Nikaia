@@ -1,0 +1,105 @@
+// A `let mut` of a call's result of a struct of the program is read
+// through its fields (ADR-prover-walk-v1 D3, D15; ADR-369 D3, #3651): the
+// type's rule, given after the `let` and after each call that changes the
+// value, is a fact over `grown.mask` and `grown.items`, so `self.mask =
+// grown.mask` keeps `self`'s rule - after a call, after a loop that changes
+// `grown` only through the type's own methods (ADR-369 D7), and for a
+// generic struct (ADR-369 D6). A write of `grown.mask` in a method of `G`
+// or `H` is a write of their own field, never of `T`'s, so `T`'s `mask`
+// is still looked for (#3684).
+struct T {
+	mask: i64,
+	items: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "mask"),
+	assert(items >= 0 && items <= mask + 1; message: "items"),
+}
+
+fn made(m: i64) -> T {
+	if m < 0 || m > 1000 {
+		return T { mask: 0, items: 0 }
+	}
+	return T { mask: m, items: 0 }
+}
+
+impl T {
+	fn touch(mut self, i: i64) {
+		self.items = self.items + i - i
+	}
+
+	fn grow(mut self) {
+		let mut grown: T = made(self.mask * 2 + 1)
+		grown.touch(1)
+		if self.items > grown.mask + 1 {
+			return
+		}
+		self.mask = grown.mask
+	}
+
+	fn grow_looped(mut self) {
+		let mut grown: T = made(self.mask * 2 + 1)
+		for at in 0..<3 {
+			grown.touch(at)
+		}
+		if self.items > grown.mask + 1 {
+			return
+		}
+		self.mask = grown.mask
+	}
+}
+
+struct G[K] {
+	keys: Vec[K],
+	mask: i64,
+	assert(mask >= 0 && mask < 1_099_511_627_776; message: "mask"),
+}
+
+fn g_of[K](mask: i64) -> G[K] {
+	if mask < 0 || mask > 1000 {
+		return G { keys: [], mask: 0 }
+	}
+	return G { keys: [], mask }
+}
+
+impl G[K] {
+	fn bump(mut self) {
+		self.mask = self.mask / 2
+	}
+
+	fn grow(mut self) {
+		let mut grown: G[K] = g_of(self.mask * 2 + 1)
+		grown.bump()
+		self.mask = grown.mask
+	}
+}
+
+struct H {
+	keys: Vec[i64],
+	mask: i64,
+}
+
+fn h_of(mask: i64) -> H {
+	return H { keys: [], mask }
+}
+
+impl H {
+	fn bump(mut self) {
+		self.mask = self.mask / 2
+	}
+
+	fn grow(mut self) {
+		let mut grown: H = h_of(self.mask * 2 + 1)
+		grown.bump()
+		self.mask = grown.mask
+	}
+}
+
+fn main() throws {
+	let mut t = T { mask: 7, items: 5 }
+	t.grow()
+	t.grow_looped()
+	let mut g: G[i64] = G { keys: [], mask: 3 }
+	g.grow()
+	let mut h = H { keys: [], mask: 3 }
+	h.grow()
+	println("grown")
+}

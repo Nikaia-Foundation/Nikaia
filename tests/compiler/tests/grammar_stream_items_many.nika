@@ -1,0 +1,40 @@
+// **A `@stream` rule hands many short items one at a time** (#3469): a
+// scrubber over standard input whose grammar emits nothing yields each piece
+// - an address, a run of digits, a run of other bytes - in order, across
+// every refill of the window, and the pieces put together are the input
+// with each address replaced.
+use std::io
+
+grammar Scrub {
+	rule WS = "" -> { }
+	@stream entry rule pieces -> String = P*
+	rule P -> String =
+		Ip4 -> { "0.0.0.0" }
+		| t:text(digit+) -> { t }
+		| t:text((not(digit) any)+) -> { t }
+	rule Ip4 -> i64 = digit{1,3} "." digit{1,3} "." digit{1,3} "." digit{1,3} not(digit) -> { 0 }
+}
+
+fn main() throws {
+	let mut items = 0
+	let mut scrubbed = 0
+	let mut bytes = 0
+	let mut lines = 0
+	for p in Scrub::pieces(io::Stream::stdin()) {
+		items += 1
+		if p == "0.0.0.0" {
+			scrubbed += 1
+		}
+		bytes += p.bytes.len()
+		if lines < 3 || items % 997 == 0 {
+			print(p)
+		}
+		if p.contains("\n") {
+			lines += 1
+		}
+	}
+	println("")
+	println(f"items: {items}")
+	println(f"scrubbed: {scrubbed}")
+	println(f"bytes: {bytes}")
+}

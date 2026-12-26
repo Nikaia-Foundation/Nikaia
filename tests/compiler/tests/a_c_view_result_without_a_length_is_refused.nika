@@ -1,0 +1,13 @@
+// Memory a C function hands back says how many elements it holds
+// (ADR-c-boundary-v2 D15, D19): a `ref Array[T]` result without `len` is
+// `NK1408`.
+
+extern {
+	opaque type sqlite3_stmt released by sqlite3_finalize
+	fn sqlite3_finalize(stmt: sqlite3_stmt) -> i32
+	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+}
+
+fn main() throws {
+	println("never built")
+}

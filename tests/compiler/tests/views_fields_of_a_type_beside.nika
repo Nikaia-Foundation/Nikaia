@@ -1,0 +1,18 @@
+use compiler_tests
+
+/// The fields of a type declared in another file of the package are read
+/// when a result's source is judged (#585 item 2, `src/fields_beside.nika`,
+/// `src/fields_beside_caller.nika`): each result is a view of `w` and runs.
+fn main() throws {
+	let w = compiler_tests::FieldsWorld {
+		words: compiler_tests::FieldsInterner { names: [f"a{1}", f"b{2}"] },
+		key: f"k{3}",
+	}
+	println(compiler_tests::fields_beside_key(w))
+	println(compiler_tests::fields_beside_first(w.words))
+	println(compiler_tests::fields_beside_word(w, 0))
+	let mut other = f"o"
+	let r = compiler_tests::fields_beside_word_or(w, other)
+	other.push_str("!")
+	println(f"{r} {other}")
+}

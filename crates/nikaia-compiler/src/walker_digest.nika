@@ -1,0 +1,1341 @@
+// crates/nikaia-compiler/src/walker_digest.nika
+//
+// **Which bounds walker a compiler holds** (ADR-prover-loops-v1 D19, #4715):
+// a digest of the code its walks run, by declaration, so that `lower-std`
+// takes a walk an earlier pass kept where the walker did not change between
+// them, and walks again in every doubt.
+//
+// Two sources are read, both as they were compiled in (`walker_digest`
+// compares them with what `build.rs` read):
+//
+// * **the hand-written Rust** counts whole, comments too: a change of any
+//   file of it is another walker. It is read here only for what it calls.
+// * **the compiler's lowered Nikaia** counts by declaration: the text of
+//   each one a walk reaches. The lowered text and not the `.nika`, because a
+//   changed emitter changes the walker a compiler holds and not its source.
+//
+// **What a walk reaches is worked out, never listed.** It starts at the
+// functions of `bounds.rs` that walk and follows, in the Rust, what each
+// declaration names (`walker_rust_words`), and from there in the lowered
+// files every declaration of every name read, an `impl` with its type, a name
+// declared twice for both. What no name reaches (an `impl` for a type of
+// `std`, a `grammar!`) always counts.
+
+use std::collections
+use std::hash
+
+/// The file of the compiler's own crate the walks are called from.
+comptime WALKER_HOST: ref String = "nikaia/src/bounds.rs"
+
+/// What `lower-std` says where it cannot name its walker.
+comptime WALKER_UNNAMED: ref String = "lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)"
+
+/// The functions of [`WALKER_HOST`] that walk, followed as far as names lead.
+comptime WALKER_WALKS: ref Array[ref String] = ["proven_run", "found_walked"]
+
+/// The compiler's lowered set: its index and the directory beside it.
+comptime WALKER_INDEX: ref String = "nikaia-compiler/src/lowered.rs"
+comptime WALKER_LOWERED: ref String = "nikaia-compiler/src/lowered/"
+
+/// The line of an index that names its set.
+comptime WALKER_SET: ref String = "pub const LOWERED_DIGEST: &str = \""
+
+/// The kinds of a [`WalkerToken`]: a word, a mark, a text.
+comptime WALKER_WORD: i64 = 0
+comptime WALKER_MARK: i64 = 1
+comptime WALKER_TEXT: i64 = 2
+
+/// A token of a Rust file by its bytes; a comment, a number, a character and
+/// a lifetime are none.
+pub struct WalkerToken {
+	pub kind: i64,
+	pub start: i64,
+	pub end: i64,
+}
+
+/// One Rust file, by its path below the sysroot.
+pub struct WalkerFile {
+	pub path: String,
+	/// The module its path names: the stem, a `mod.rs`'s directory.
+	pub stem: String,
+	pub text: String,
+	pub tokens: Vec[WalkerToken],
+}
+
+/// One declaration: the tokens `from` to `to` of a file, the word it starts
+/// with (`fn`, `impl`, a macro's name), its name (empty where it has none)
+/// and, of an `impl`, the words of the type it is for.
+pub struct WalkerItem {
+	pub file: i64,
+	/// The file's path and module.
+	pub path: String,
+	pub stem: String,
+	pub from: i64,
+	pub to: i64,
+	pub kind: String,
+	pub name: String,
+	pub owner: Vec[String],
+	pub of_trait: bool,
+}
+
+fn walker_slice(text: String, a: i64, b: i64) -> String {
+	if a < 0 || a > b || b > text.bytes.len() {
+		return ""
+	}
+	let cut = text.bytes[a..<b].text() catch { "" }
+	return cut.clone()
+}
+
+fn walker_word_byte(b: i64) -> bool {
+	return (b >= 48 && b <= 57)
+		|| (b >= 65 && b <= 90)
+		|| (b >= 97 && b <= 122)
+		|| b == 95
+		|| b >= 128
+}
+
+fn walker_digit(b: i64) -> bool {
+	return b >= 48 && b <= 57
+}
+
+/// The byte at `at`, `0` past the end.
+fn walker_byte(text: String, at: i64) -> i64 {
+	if at < 0 || at >= text.bytes.len() {
+		return 0
+	}
+	return text.bytes[at] as i64
+}
+
+/// Past the text whose opening quote is at `at`.
+fn walker_text_end(text: String, at: i64) -> i64 {
+	let n = text.bytes.len()
+	let mut k = at + 1
+	while k < n {
+		let b = walker_byte(text, k)
+		if b == 92 {
+			k += 2
+		} else if b == 34 {
+			return k + 1
+		} else {
+			k += 1
+		}
+	}
+	return n
+}
+
+/// Past the raw text whose first `#` or quote is at `at`, or `at` where none
+/// starts there.
+fn walker_raw_end(text: String, at: i64) -> i64 {
+	let n = text.bytes.len()
+	if at < 0 || at >= n {
+		return at
+	}
+	let mut k = at
+	while k < n && walker_byte(text, k) == 35 {
+		k += 1
+	}
+	let marks = k - at
+	if walker_byte(text, k) != 34 {
+		return at
+	}
+	k += 1
+	while k < n {
+		if walker_byte(text, k) == 34 {
+			let mut past = k + 1
+			while past < n && past - k <= marks && walker_byte(text, past) == 35 {
+				past += 1
+			}
+			if past - k > marks {
+				return past
+			}
+		}
+		k += 1
+	}
+	return n
+}
+
+/// Past the block comment that starts at `at`; one may hold another.
+fn walker_comment_end(text: String, at: i64) -> i64 {
+	let n = text.bytes.len()
+	let mut depth = 0
+	let mut k = at
+	while k < n {
+		let b = walker_byte(text, k)
+		let next = walker_byte(text, k + 1)
+		if b == 47 && next == 42 {
+			depth += 1
+			k += 2
+		} else if b == 42 && next == 47 {
+			depth -= 1
+			k += 2
+			if depth == 0 {
+				return k
+			}
+		} else {
+			k += 1
+		}
+	}
+	return n
+}
+
+/// Past the character or the lifetime whose `'` is at `at`.
+fn walker_quote_end(text: String, at: i64) -> i64 {
+	let n = text.bytes.len()
+	if at < 0 || at >= n {
+		return n
+	}
+	if walker_byte(text, at + 1) == 92 {
+		let mut k = at + 3
+		while k < n && walker_byte(text, k) != 39 {
+			k += 1
+		}
+		return if k < n { k + 1 } else { n }
+	}
+	// A character is one scalar of at most four bytes, then the `'`.
+	let lead = walker_byte(text, at + 1)
+	let mut width = 1
+	if lead >= 240 {
+		width = 4
+	} else if lead >= 224 {
+		width = 3
+	} else if lead >= 192 {
+		width = 2
+	}
+	if walker_byte(text, at + 1 + width) == 39 {
+		return at + 2 + width
+	}
+	let mut k = at + 1
+	while k < n && walker_word_byte(walker_byte(text, k)) {
+		k += 1
+	}
+	return k
+}
+
+/// Whether a number goes on at `at`: a digit or letter, or a point before one.
+fn walker_number_byte(text: String, at: i64) -> bool {
+	let b = walker_byte(text, at)
+	return walker_word_byte(b) || b == 46 && walker_digit(walker_byte(text, at + 1))
+}
+
+/// **The tokens of a Rust file.** The words inside a text count as words of
+/// the declaration that holds it (a format string names what it prints).
+pub fn walker_tokens(text: String) -> Vec[WalkerToken] {
+	let mut out: Vec[WalkerToken] = []
+	let n = text.bytes.len()
+	let mut at = 0
+	while at < n {
+		let b = walker_byte(text, at)
+		let next = walker_byte(text, at + 1)
+		if b <= 32 {
+			at += 1
+		} else if b == 47 && next == 47 {
+			while at < n && walker_byte(text, at) != 10 {
+				at += 1
+			}
+		} else if b == 47 && next == 42 {
+			at = walker_comment_end(text, at)
+		} else if b == 34 {
+			let end = walker_text_end(text, at)
+			out.push(WalkerToken { kind: WALKER_TEXT, start: at, end: end })
+			at = end
+		} else if b == 39 {
+			at = walker_quote_end(text, at)
+		} else if walker_digit(b) {
+			while at < n && walker_number_byte(text, at) {
+				at += 1
+			}
+		} else if walker_word_byte(b) {
+			let start = at
+			while at < n && walker_word_byte(walker_byte(text, at)) {
+				at += 1
+			}
+			let word = walker_slice(text, start, at)
+			let raw = word == "r" || word == "br" || word == "cr"
+			let end = if raw { walker_raw_end(text, at) } else { at }
+			if end > at {
+				out.push(WalkerToken { kind: WALKER_TEXT, start: start, end: end })
+				at = end
+			} else {
+				out.push(WalkerToken { kind: WALKER_WORD, start: start, end: at })
+			}
+		} else {
+			out.push(WalkerToken { kind: WALKER_MARK, start: at, end: at + 1 })
+			at += 1
+		}
+	}
+	return out
+}
+
+/// The byte of the mark at token `at`, `0` where it is no mark or past `to`.
+fn walker_mark(file: ref WalkerFile, at: i64, to: i64) -> i64 {
+	if at < 0 || at >= to || at >= file.tokens.len() {
+		return 0
+	}
+	let token = file.tokens[at]
+	if token.kind != WALKER_MARK {
+		return 0
+	}
+	return walker_byte(file.text, token.start)
+}
+
+/// The word at token `at`, empty where it is none or past `to`.
+fn walker_word(file: ref WalkerFile, at: i64, to: i64) -> String {
+	if at < 0 || at >= to || at >= file.tokens.len() {
+		return ""
+	}
+	let token = file.tokens[at]
+	if token.kind != WALKER_WORD {
+		return ""
+	}
+	return walker_slice(file.text, token.start, token.end)
+}
+
+/// Past the bracket group that opens at token `at`.
+fn walker_group_end(file: ref WalkerFile, at: i64, to: i64) -> i64 {
+	let mut depth = 0
+	let mut k = at
+	while k < to {
+		let b = walker_mark(file, k, to)
+		if b == 40 || b == 91 || b == 123 {
+			depth += 1
+		} else if b == 41 || b == 93 || b == 125 {
+			depth -= 1
+			if depth <= 0 {
+				return k + 1
+			}
+		}
+		k += 1
+	}
+	return to
+}
+
+/// Whether `word` starts a declaration that ends at its `;`, whatever braces
+/// its value holds.
+fn walker_ends_with_mark(word: String) -> bool {
+	return word == "const" || word == "static" || word == "type" || word == "use"
+}
+
+/// The token a declaration's own word stands at: past its attributes, its
+/// `pub`, and `async`, `unsafe`, `extern "C"` and the `const` of a `const fn`.
+fn walker_head(file: ref WalkerFile, from: i64, to: i64) -> i64 {
+	let mut k = from
+	while k < to {
+		if walker_mark(file, k, to) == 35 {
+			let open = if walker_mark(file, k + 1, to) == 33 { k + 2 } else { k + 1 }
+			k = walker_group_end(file, open, to)
+			continue
+		}
+		let word = walker_word(file, k, to)
+		if word == "pub" {
+			k += 1
+			if walker_mark(file, k, to) == 40 {
+				k = walker_group_end(file, k, to)
+			}
+			continue
+		}
+		let next = walker_word(file, k + 1, to)
+		if word == "const"
+			&& (next == "fn" || next == "unsafe" || next == "async" || next == "extern") {
+			k += 1
+			continue
+		}
+		if word == "async" || word == "unsafe" || word == "extern" {
+			k += 1
+			if k < to && (file.tokens.get(k)?.kind ?? WALKER_MARK) == WALKER_TEXT {
+				k += 1
+			}
+			continue
+		}
+		return k
+	}
+	return to
+}
+
+/// The words of the type an `impl` whose word is at `at` is for: after its
+/// `for`, else its whole head.
+fn walker_owner(file: ref WalkerFile, at: i64, to: i64) -> (Vec[String], bool) {
+	let mut words: Vec[String] = []
+	let mut of_trait = false
+	if at < 0 || at >= to {
+		return (words, of_trait)
+	}
+	let mut k = at + 1
+	while k < to && walker_mark(file, k, to) != 123 {
+		let word = walker_word(file, k, to)
+		if word == "for" && walker_mark(file, k + 1, to) != 60 {
+			words.clear()
+			of_trait = true
+		} else if word != "" {
+			words.push(word)
+		}
+		k += 1
+	}
+	return (words, of_trait)
+}
+
+/// The name of the declaration whose word is at `head`, empty where it has
+/// none.
+fn walker_item_name(file: ref WalkerFile, head: i64, end: i64) -> String {
+	if head < 0 || head >= end {
+		return ""
+	}
+	let word = walker_word(file, head, end)
+	let at = head + 1
+	if at >= end {
+		return ""
+	}
+	let named = word == "fn"
+		|| word == "struct"
+		|| word == "enum"
+		|| word == "trait"
+		|| word == "union"
+		|| word == "mod"
+		|| walker_ends_with_mark(word) && word != "use"
+	if word == "macro_rules" || named && walker_word(file, at, end) == "mut" {
+		return walker_word(file, at + 1, end)
+	}
+	return if named { walker_word(file, at, end) } else { "" }
+}
+
+/// **The declarations of the tokens `from` to `to`**, each with everything
+/// between it and the one before, so that no token is outside one.
+pub fn walker_items(file: ref WalkerFile, index: i64, from: i64, to: i64) -> Vec[WalkerItem] {
+	let mut out: Vec[WalkerItem] = []
+	let mut start = from
+	while start < to {
+		let head = walker_head(file, start, to)
+		let word = walker_word(file, head, to)
+		let until_mark = walker_ends_with_mark(word)
+		let mut k = head
+		let mut end = to
+		while k < to {
+			let b = walker_mark(file, k, to)
+			if b == 40 || b == 91 || b == 123 {
+				k = walker_group_end(file, k, to)
+				if b == 123 && !until_mark {
+					end = k
+					break
+				}
+				continue
+			}
+			k += 1
+			if b == 59 {
+				end = k
+				break
+			}
+		}
+		let name = walker_item_name(file, head, end)
+		let mut owner: Vec[String] = []
+		let mut of_trait = false
+		if word == "impl" {
+			let (words, for_one) = walker_owner(file, head, end)
+			owner = words
+			of_trait = for_one
+		}
+		out.push(WalkerItem {
+			file: index,
+			path: file.path.clone(),
+			stem: file.stem.clone(),
+			from: start,
+			to: end,
+			kind: word,
+			name: name,
+			owner: owner,
+			of_trait: of_trait,
+		})
+		start = end
+	}
+	return out
+}
+
+/// Every word of `text`, added to `out`.
+fn walker_words_of_text(
+	text: String,
+	start: i64,
+	end: i64,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut at = start
+	while at < end {
+		if walker_word_byte(walker_byte(text, at)) {
+			let from = at
+			while at < end && walker_word_byte(walker_byte(text, at)) {
+				at += 1
+			}
+			out.insert(walker_slice(text, from, at).clone())
+		} else {
+			at += 1
+		}
+	}
+}
+
+/// Every word the tokens of `item` hold, those inside its texts too.
+fn walker_item_words(file: ref WalkerFile, item: ref WalkerItem) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for k in item.from..<item.to {
+		let token = file.tokens.get(k) ?? break
+		if token.kind == WALKER_WORD {
+			out.insert(walker_slice(file.text, token.start, token.end).clone())
+		} else if token.kind == WALKER_TEXT {
+			walker_words_of_text(file.text, token.start, token.end, out)
+		}
+	}
+	return out
+}
+
+/// The source text of `item`, from its first token to its last.
+fn walker_item_text(file: ref WalkerFile, item: ref WalkerItem) -> String {
+	let to = item.to
+	if item.from >= to || to < 1 {
+		return ""
+	}
+	let first = file.tokens.get(item.from) ?? return ""
+	let last = file.tokens.get(to - 1) ?? return ""
+	return walker_slice(file.text, first.start, last.end)
+}
+
+/// The module a path names: its stem, and for a `mod.rs` its directory.
+pub fn walker_stem(path: String) -> String {
+	let parts: Vec[String] = path.split("/").map(fn(part) { part.clone() }).collect()
+	let last = parts.len() - 1
+	if last < 0 {
+		return ""
+	}
+	if parts[last] == "mod.rs" && last > 0 {
+		return parts[last - 1].clone()
+	}
+	return parts[last].strip_suffix(".rs")?.clone() ?? parts[last].clone()
+}
+
+/// The hand-written Rust of the compiler's own crate, its declarations and
+/// what finds one by name.
+struct WalkerRust {
+	files: Vec[WalkerFile],
+	/// Every declaration, a method of an inherent `impl` too.
+	items: Vec[WalkerItem],
+	/// The declarations of a name, methods left out.
+	named: collections::BTreeMap[String, Vec[i64]],
+	/// The trait `impl`s of a type, and its methods by name.
+	impls: collections::BTreeMap[String, Vec[i64]],
+	methods: collections::BTreeMap[String, Vec[(String, i64)]],
+	/// The methods of the trait `impl`s by name, each with its `impl`.
+	of_traits: collections::BTreeMap[String, Vec[(i64, i64)]],
+	/// Per file, the words of its `use` lines that bring a name in.
+	uses: Vec[collections::BTreeMap[String, collections::BTreeSet[String]]],
+	/// Per file, whether a `use` that may be of this crate ends in `*`.
+	globs: Vec[bool],
+	stems: collections::BTreeSet[String],
+	/// What a `use X as Y` of any file calls each `Y`.
+	renamed: collections::BTreeMap[String, collections::BTreeSet[String]],
+}
+
+fn walker_listed(mut map: collections::BTreeMap[String, Vec[i64]], name: String, at: i64) {
+	if name == "" {
+		return
+	}
+	map.entry(name.clone()).or_default().push(at)
+}
+
+/// Whether the tokens of `item` before its word say `cfg(test)`.
+fn walker_only_tests(file: ref WalkerFile, item: ref WalkerItem) -> bool {
+	let head = walker_head(file, item.from, item.to)
+	// `cfg`, the mark after it, `test`: the two words before the one looked at.
+	let mut second: String = ""
+	let mut first: String = ""
+	for k in item.from..<head {
+		let word = walker_word(file, k, head)
+		if second == "cfg" && word == "test" {
+			return true
+		}
+		second = first
+		first = word
+	}
+	return false
+}
+
+/// The token the braces of `item` open at, `item.to` where it has none.
+fn walker_opens(file: ref WalkerFile, item: ref WalkerItem) -> i64 {
+	let mut open = item.from
+	while open < item.to && walker_mark(file, open, item.to) != 123 {
+		open += 1
+	}
+	return open
+}
+
+/// The declarations inside the braces of `item`, none where it has none.
+fn walker_held(file: ref WalkerFile, item: ref WalkerItem) -> Vec[WalkerItem] {
+	let open = walker_opens(file, item)
+	let to = item.to
+	if open < 0 || open >= to {
+		return []
+	}
+	return walker_items(file, item.file, open + 1, to - 1)
+}
+
+/// What each `Y` of a `use X as Y` is called where it is declared, over all
+/// `files` (a `pub use` renames for the others).
+fn walker_renamed(
+	files: ref Vec[WalkerFile],
+) -> collections::BTreeMap[String, collections::BTreeSet[String]] {
+	let mut out: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+	for file in files.iter() {
+		let to = file.tokens.len()
+		let mut within = false
+		for k in 0..<to {
+			let word = walker_word(file, k, to)
+			if word == "use" {
+				within = true
+			} else if walker_mark(file, k, to) == 59 {
+				within = false
+			} else if within && word == "as" {
+				let now = walker_word(file, k + 1, to)
+				if now != "" && now != "_" {
+					out.entry(now).or_default().insert(walker_word(file, k - 1, to).clone())
+				}
+			}
+		}
+	}
+	return out
+}
+
+fn walker_rust(files: Vec[WalkerFile]) -> WalkerRust {
+	let mut items: Vec[WalkerItem] = []
+	let mut named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut impls: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut methods: collections::BTreeMap[String, Vec[(String, i64)]] = collections::BTreeMap()
+	let mut of_traits: collections::BTreeMap[String, Vec[(i64, i64)]] = collections::BTreeMap()
+	let mut uses: Vec[collections::BTreeMap[String, collections::BTreeSet[String]]] = []
+	let mut globs: Vec[bool] = []
+	let mut stems: collections::BTreeSet[String] = collections::BTreeSet()
+	let renamed = walker_renamed(files)
+	for (index, file) in files.iter().enumerate() {
+		stems.insert(file.stem.clone())
+		let mut brought: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+		let mut glob = false
+		let mut every: Vec[WalkerItem] = walker_items(file, index, 0, file.tokens.len())
+		let mut next = 0
+		while next < every.len() {
+			let item = every[next].clone()
+			next += 1
+			if walker_only_tests(file, item) {
+				continue
+			}
+			if item.kind == "mod" && walker_opens(file, item) < item.to {
+				// A module written in place: what it holds, as a file's.
+				stems.insert(item.name.clone())
+				for held in walker_held(file, item) {
+					let mut one = held.clone()
+					one.stem = item.name.clone()
+					every.push(one)
+				}
+				continue
+			}
+			let at = items.len()
+			if item.kind == "use" {
+				let words = walker_item_words(file, item)
+				for word in words.iter() {
+					brought.entry(word.clone()).or_default().extend(words.clone())
+				}
+				for k in item.from..<item.to {
+					if walker_mark(file, k, item.to) == 42 && !walker_compilers(words) {
+						glob = true
+					}
+				}
+				continue
+			}
+			if item.kind == "impl" {
+				// A type is named by its other names too.
+				let mut owner: Vec[String] = []
+				for word in item.owner.iter() {
+					owner.push(word.clone())
+					for was in renamed[word]?.clone() ?? collections::BTreeSet() {
+						owner.push(was.clone())
+					}
+				}
+				if item.of_trait {
+					let mut of_type = item.clone()
+					of_type.owner = owner.clone()
+					for owner in owner.iter() {
+						walker_listed(impls, owner, at)
+					}
+					items.push(of_type)
+					for found in walker_held(file, item) {
+						of_traits.entry(found.name.clone()).or_default().push((at, items.len()))
+						items.push(found)
+					}
+					continue
+				}
+				for found in walker_held(file, item) {
+					let mut method = found.clone()
+					method.owner = owner.clone()
+					for owner in owner.iter() {
+						methods.entry(method.name.clone()).or_default().push((
+							owner.clone(),
+							items.len(),
+						))
+					}
+					items.push(method)
+				}
+				continue
+			}
+			walker_listed(named, item.name, at)
+			if item.kind == "thread_local" {
+				// Each `static` of it leads to all of it.
+				for k in item.from..<item.to {
+					if walker_word(file, k, item.to) == "static" {
+						walker_listed(named, walker_word(file, k + 1, item.to), at)
+					}
+				}
+			}
+			items.push(item)
+		}
+		uses.push(brought)
+		globs.push(glob)
+	}
+	return WalkerRust {
+		files: files,
+		items: items,
+		named: named,
+		impls: impls,
+		methods: methods,
+		of_traits: of_traits,
+		uses: uses,
+		globs: globs,
+		stems: stems,
+		renamed: renamed,
+	}
+}
+
+/// Whether the `use` line of `words` brings names of the compiler's lowered
+/// crate and none of this one's.
+fn walker_compilers(words: ref collections::BTreeSet[String]) -> bool {
+	return words.contains("nikaia_compiler")
+		&& !words.contains("crate")
+		&& !words.contains("super")
+		&& !words.contains("self")
+}
+
+/// Whether the module `stem`, which does not declare `name`, has it from the
+/// lowered crate: every file of that module brings it in from there by name,
+/// or by a `*` where no `use` line names it and no `*` is of this crate.
+fn walker_passes_on(rust: ref WalkerRust, name: String, stem: String) -> bool {
+	let mut found = false
+	for (at, file) in rust.files.iter().enumerate() {
+		if file.stem != stem {
+			continue
+		}
+		found = true
+		let uses = rust.uses.get(at) ?? return false
+		let brought = uses[name]?.clone() ?? collections::BTreeSet()
+		if brought.is_empty() && (rust.globs.get(at) ?? true) {
+			return false
+		}
+		if !brought.is_empty() && !walker_compilers(brought) {
+			return false
+		}
+	}
+	return found
+}
+
+/// **What `name` may be, written in the file `from` after `before::`** (empty
+/// where it stands alone): by the module it is written with, by the file
+/// itself, by what the file's `use` lines bring; where a module only passes a
+/// name on, every declaration of it. A name of another crate is none.
+fn walker_meant(rust: ref WalkerRust, name: String, before: String, from: i64) -> Vec[i64] {
+	let all: Vec[i64] = rust.named[name]?.clone() ?? []
+	if all.is_empty() {
+		return []
+	}
+	if before != "" {
+		if before == "super" || before == "self" || before == "crate" {
+			return all
+		}
+		let there: Vec[i64] = all.iter().filter(fn(at) {
+			(rust.items.get(at)?.stem ?? "") == before
+		}).collect()
+		if !there.is_empty() {
+			return there
+		}
+		if walker_passes_on(rust, name, before) {
+			return []
+		}
+		// A module under another name, where it is one of these.
+		let ours = rust.stems.contains(before)
+			|| (rust.renamed[before]?.clone() ?? collections::BTreeSet()).iter().any(fn(was) {
+				rust.stems.contains(was) || was == "self" || was == "super" || was == "crate"
+			})
+		return if ours { all } else { [] }
+	}
+	let own: Vec[i64] = all.iter().filter(fn(at) {
+		(rust.items.get(at)?.file ?? -1) == from
+	}).collect()
+	if !own.is_empty() {
+		return own
+	}
+	let glob = rust.globs.get(from) ?? true
+	let uses = rust.uses.get(from) ?? return all
+	let brought = uses[name]?.clone() ?? return if glob { all } else { [] }
+	let there: Vec[i64] = all.iter().filter(fn(at) {
+		brought.contains(rust.items.get(at)?.stem ?? "")
+	}).collect()
+	if !there.is_empty() {
+		return there
+	}
+	let ours = brought.contains("crate") || brought.contains("super") || brought.contains("self")
+	return if ours { all } else { [] }
+}
+
+/// Whether the `impl` or the method `one` is of the type `declared`, as the
+/// header of its `impl` names it: several files declare a `Host`. In doubt,
+/// where the name says none of them, it is.
+fn walker_of_type(rust: ref WalkerRust, one: i64, declared: i64) -> bool {
+	let item = rust.items.get(one) ?? return true
+	let name = rust.items.get(declared)?.name ?? return true
+	let mut before: String = ""
+	for word in item.owner.iter() {
+		if word == name {
+			let meant = walker_meant(rust, name, before, item.file)
+			if meant.is_empty() || meant.contains(declared) {
+				return true
+			}
+		}
+		let leads = rust.stems.contains(word)
+			|| word == "crate"
+			|| word == "super"
+			|| word == "self"
+		before = if leads { word.clone() } else { "" }
+	}
+	return false
+}
+
+/// Whether no name leads to `item`, so that it always counts: a macro called
+/// outside a function (the parser's `grammar!`), and an `impl` for a type of
+/// another crate, but for one of this crate's traits ([`walker_by_method`]).
+fn walker_unnamed(rust: ref WalkerRust, item: ref WalkerItem) -> bool {
+	if item.kind == "impl" {
+		return !item.owner.iter().any(fn(owner) { rust.named.contains_key(owner) })
+			&& !walker_by_method(rust, item)
+	}
+	return item.name == "" && item.kind != "include" && item.kind != "thread_local"
+}
+
+/// Whether the `impl` `item` is of a trait declared here for a type that is
+/// not: only its methods' names lead to it, since no other crate knows the
+/// trait.
+fn walker_by_method(rust: ref WalkerRust, item: ref WalkerItem) -> bool {
+	if item.owner.iter().any(fn(owner) { rust.named.contains_key(owner) }) {
+		return false
+	}
+	let file = rust.files.get(item.file) ?? return false
+	for k in item.from..<item.to {
+		let word = walker_word(file, k, item.to)
+		if word == "for" {
+			return false
+		}
+		for at in rust.named[word]?.clone() ?? [] {
+			if (rust.items.get(at)?.kind ?? "") == "trait" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+/// **The words of the Rust a walk runs that may name a lowered declaration**:
+/// of what the walking functions ([`WALKER_WALKS`]) reach, and of what the
+/// rest of their file names, one step on (what keeps a walk and reads it
+/// back). A method counts where its type is reached and something reached
+/// calls its name. `null` where a walking function is not there.
+fn walker_rust_words(rust: ref WalkerRust) -> collections::BTreeSet[String]? {
+	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut types: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut queue: Vec[(i64, i64)] = []
+	let mut found = 0
+	for (at, item) in rust.items.iter().enumerate() {
+		if walker_unnamed(rust, item) {
+			seen.insert(at)
+			queue.push((at, -1))
+			continue
+		}
+		if item.path != WALKER_HOST {
+			continue
+		}
+		if WALKER_WALKS.contains(item.name) {
+			found += 1
+			seen.insert(at)
+			queue.push((at, -1))
+		} else {
+			// The rest of the file, and what it names.
+			queue.push((at, 1))
+		}
+	}
+	if found != WALKER_WALKS.len() {
+		return null
+	}
+	let mut next = 0
+	while true {
+		while next < queue.len() {
+			let (at, steps) = queue[next]
+			next += 1
+			let item = rust.items.get(at) ?? return null
+			let file = rust.files.get(item.file) ?? return null
+			for k in item.from..<item.to {
+				let name = walker_word(file, k, item.to)
+				if name == "" {
+					continue
+				}
+				let after = walker_mark(file, k + 1, item.to)
+				if k > item.from
+					&& walker_mark(file, k - 1, item.to) == 46
+					&& walker_mark(file, k - 2, item.to) != 46 {
+					if steps < 0 {
+						called.insert(name.clone())
+					}
+					continue
+				}
+				words.insert(name.clone())
+				let others: Vec[String] = (rust.renamed[name]?.clone() ?? collections::BTreeSet())
+					.iter()
+					.map(fn(was) {
+						was.clone()
+					}).collect()
+				words.extend(others.clone())
+				let path = after == 58 && walker_mark(file, k + 2, item.to) == 58
+				let large = name != name.to_lowercase()
+				if path && !large {
+					continue
+				}
+				let mut before: String = ""
+				if k > 0
+					&& walker_mark(file, k - 1, item.to) == 58
+					&& walker_mark(file, k - 2, item.to) == 58 {
+					before = walker_word(file, k - 3, item.to).clone()
+					if steps < 0 {
+						called.insert(name.clone())
+					}
+				}
+				let handed = after == 41 || after == 44
+				if before == "" && !large && after != 40 && after != 33 && !handed {
+					continue
+				}
+				if steps == 0 {
+					continue
+				}
+				let mut every = walker_meant(rust, name, before, item.file)
+				for was in others.iter() {
+					every.extend(rust.named[was]?.clone() ?? [])
+				}
+				for meant in every {
+					let name = rust.items.get(meant)?.name ?? ""
+					if steps > 0 {
+						queue.push((meant, 0))
+						continue
+					}
+					if !seen.insert(meant) {
+						continue
+					}
+					queue.push((meant, -1))
+					let kind = rust.items.get(meant)?.kind ?? ""
+					if kind == "struct" || kind == "enum" || kind == "trait" || kind == "type" {
+						walker_listed(types, name, meant)
+						for one in rust.impls[name]?.clone() ?? [] {
+							if walker_of_type(rust, one, meant) && seen.insert(one) {
+								queue.push((one, -1))
+							}
+						}
+					}
+				}
+			}
+		}
+		// Once nothing new is named: the methods of the types reached.
+		for name in called.iter() {
+			for (owner, at) in rust.methods[name]?.clone() ?? [] {
+				let reached: Vec[i64] = types[owner]?.clone() ?? []
+				if reached.iter().any(fn(one) { walker_of_type(rust, at, one) })
+					&& seen.insert(at) {
+					queue.push((at, -1))
+				}
+			}
+		}
+		for name in called.iter() {
+			for (of, at) in rust.of_traits[name]?.clone() ?? [] {
+				let one = rust.items.get(of) ?? return null
+				if !seen.contains(of) && walker_by_method(rust, one) && seen.insert(at) {
+					queue.push((at, -1))
+				}
+			}
+		}
+		if next == queue.len() {
+			return words
+		}
+	}
+}
+
+/// The stem whose file the module `name` of an index holds, or `null`.
+fn walker_module_of(name: String) -> String? {
+	return name.strip_suffix("_lowered")?.clone()
+}
+
+/// **The lowered declarations `words` reach**, as one text: each one's file
+/// and its own text, in the order of the files; `null` is no answer, and
+/// every walk is made again.
+fn walker_reached(files: ref Vec[WalkerFile], words: ref collections::BTreeSet[String]) -> String? {
+	let mut items: Vec[WalkerItem] = []
+	for (index, file) in files.iter().enumerate() {
+		items.extend(walker_items(file, index, 0, file.tokens.len()))
+	}
+	let mut types: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in items.iter() {
+		if item.kind == "struct"
+			|| item.kind == "enum"
+			|| item.kind == "trait"
+			|| item.kind == "type"
+			|| item.kind == "union" {
+			types.insert(item.name.clone())
+		}
+	}
+	let mut named: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	let mut queue: Vec[i64] = []
+	let mut seen: collections::BTreeSet[i64] = collections::BTreeSet()
+	for (at, item) in items.iter().enumerate() {
+		if item.kind == "impl" {
+			let mut owned = false
+			for owner in item.owner.iter() {
+				if types.contains(owner) {
+					walker_listed(named, owner, at)
+					owned = true
+				}
+			}
+			if owned {
+				continue
+			}
+		} else if item.kind == "mod" {
+			// An index's module: with its file, below.
+			continue
+		} else if item.kind == "use" {
+			// What an index brings every file. A lowered file's own names
+			// are one namespace, so `use x_lowered::*` says nothing.
+			let file = files.get(item.file) ?? return null
+			if walker_item_words(file, item).iter().any(fn(word) {
+				word.ends_with("_lowered")
+			}) {
+				continue
+			}
+		} else if item.name != "" {
+			walker_listed(named, item.name, at)
+			continue
+		}
+		seen.insert(at)
+		queue.push(at)
+	}
+	let mut asked: collections::BTreeSet[String] = words.clone()
+	let mut fresh: Vec[String] = words.iter().map(fn(word) { word.clone() }).collect()
+	let mut next = 0
+	while true {
+		for word in fresh {
+			for at in named[word]?.clone() ?? [] {
+				if seen.insert(at) {
+					queue.push(at)
+				}
+			}
+		}
+		fresh = []
+		if next >= queue.len() {
+			break
+		}
+		let item = items.get(queue[next]) ?? return null
+		let file = files.get(item.file) ?? return null
+		next += 1
+		for word in walker_item_words(file, item).iter() {
+			if asked.insert(word.clone()) {
+				fresh.push(word.clone())
+			}
+		}
+	}
+	let mut stems: collections::BTreeSet[String] = collections::BTreeSet()
+	for at in seen.iter() {
+		let item = items.get(at) ?? return null
+		stems.insert(item.stem.clone())
+	}
+	let mut out: String = ""
+	for (at, item) in items.iter().enumerate() {
+		let file = files.get(item.file) ?? return null
+		let mut counts = seen.contains(at)
+		if item.kind == "mod" {
+			let held = walker_module_of(item.name)
+			let whole = held == null && walker_item_words(file, item).contains("include")
+			counts = whole || stems.contains(held ?? "")
+		}
+		// The set's name moves with every lowered file, reached or not.
+		if counts
+			&& !(file.path == WALKER_INDEX && walker_item_text(
+				file,
+				item,
+			).starts_with(WALKER_SET)) {
+				out.push_str(f"{file.path}\n{walker_item_text(file, item)}\n")
+			}
+	}
+	return out
+}
+
+/// What the walker's digest asks of the compiler: the files of the sysroot's
+/// `crates/`, a directory the host chose and nobody else.
+pub trait WalkerHost {
+	/// The names in the directory `within` of `crates/`, each with whether it
+	/// is a directory; none where it cannot be read. A platform primitive
+	/// (ADR-platform-layer-v1 D2, #4715).
+	fn entries(ref self, within: String) -> Vec[(String, bool)] sync
+	/// The text of the file `path` of `crates/`, `null` where it has none to
+	/// read. A platform primitive, as `entries` is.
+	fn text(ref self, path: String) -> String? sync
+}
+
+/// Every Rust file and ledger below `within` of `crates/`, by its path; not
+/// what a build wrote (`target`) nor what only tests compile.
+fn walker_listing[H: WalkerHost](host: ref H, within: String, mut out: Vec[String]) sync {
+	for (name, directory) in host.entries(within) {
+		let path = if within == "" { name.clone() } else { f"{within}/{name}" }
+		if directory {
+			if name != "target" && name != "tests" && name != "benches" && name != "examples" {
+				walker_listing(host, path, out)
+			}
+		} else if name.ends_with(".rs") || name.ends_with(".contracts") {
+			out.push(path)
+		}
+	}
+}
+
+/// **[`walker_digest`], said on standard error where there is none**: every
+/// walk is then made again, which costs only time and would go unnoticed.
+pub fn walker_named[H: WalkerHost](
+	host: ref H,
+	built: String,
+	lowered: String,
+	compiler: String,
+) -> String? sync {
+	let named = walker_digest(host, built, lowered, compiler)
+	if named == null {
+		eprintln(WALKER_UNNAMED) catch {}
+	}
+	return named
+}
+
+/// **The walker of the compiler that was built from the `crates/` of
+/// `host`** (#4715), or
+/// `null` where that cannot be said, and every walk is made again:
+///
+/// * the Rust sources there are not those `build.rs` read (`built`:
+///   a line per file, its path and the SHA-256 of its bytes, hashed), as
+///   where a file changed since the build;
+/// * the index there names another lowered set than the one compiled in
+///   (`lowered`), as where a `lower-std` wrote it while the compiler was
+///   built.
+///
+/// `compiler` is the fingerprint of what else decides (`rustc`, the
+/// dependencies of `Cargo.lock`).
+fn walker_digest[H: WalkerHost](
+	host: ref H,
+	built: String,
+	lowered: String,
+	compiler: String,
+) -> String? sync {
+	let mut paths: Vec[String] = []
+	walker_listing(host, "", paths)
+	paths.sort()
+	let mut said: String = ""
+	let mut whole: String = ""
+	let mut rust: Vec[WalkerFile] = []
+	let mut ours: Vec[WalkerFile] = []
+	for path in paths {
+		let text = host.text(path) ?? return null
+		let line = f"{path} {hash::sha256_hex(text.bytes().collect())}\n"
+		said.push_str(line)
+		let set = path == WALKER_INDEX || path.starts_with(WALKER_LOWERED)
+		if path == WALKER_INDEX && !text.contains(f"{WALKER_SET}{lowered}\"") {
+			return null
+		}
+		if !set {
+			whole.push_str(line)
+		}
+		if !path.ends_with(".rs") || !(set || path.starts_with("nikaia/src/")) {
+			continue
+		}
+		let tokens = walker_tokens(text)
+		let file = WalkerFile {
+			path: path.clone(),
+			stem: walker_stem(path),
+			text: text,
+			tokens: tokens,
+		}
+		if set {
+			ours.push(file)
+		} else {
+			rust.push(file)
+		}
+	}
+	if hash::sha256_hex(said.bytes().collect()) != built {
+		return null
+	}
+	return walker_digest_of(rust, ours, f"{compiler}\n{whole}")
+}
+
+/// [`walker_digest`] of the files read: `rust` the hand-written Rust of the
+/// compiler's crate, `ours` its lowered Nikaia, `whole` what counts whole.
+pub fn walker_digest_of(
+	rust: Vec[WalkerFile],
+	ours: ref Vec[WalkerFile],
+	whole: String,
+) -> String? {
+	let words = walker_rust_words(walker_rust(rust)) ?? return null
+	let reached = walker_reached(ours, words) ?? return null
+	return hash::sha256_hex(f"walker 1\n{whole}\n{reached}".bytes().collect())
+}
+
+/// A `crates/` of a few files, for the tests below.
+struct WalkerTried {
+	files: collections::BTreeMap[String, String],
+}
+
+impl WalkerHost for WalkerTried {
+	fn entries(ref self, within: String) -> Vec[(String, bool)] sync {
+		let mut out: Vec[(String, bool)] = []
+		let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+		for path in self.files.keys() {
+			let rest = if within == "" { path } else { path.strip_prefix(f"{within}/") ?? continue }
+			let name = rest.split("/").next() ?? continue
+			if seen.insert(name.clone()) {
+				out.push((name.clone(), rest.contains("/")))
+			}
+		}
+		return out
+	}
+
+	fn text(ref self, path: String) -> String? sync {
+		return self.files[path]?.clone()
+	}
+}
+
+/// One: `body` is what the method the walks call returns, `beside` what a
+/// function they do not call does, `hand` a line of the hand-written Rust and
+/// `index` the digest the index names.
+fn walker_tried(body: String, beside: String, hand: String, index: String) -> WalkerTried {
+	let mut files: collections::BTreeMap[String, String] = collections::BTreeMap()
+	files.insert(
+		WALKER_HOST.clone(),
+		f"use nikaia_compiler::prove_words::walks;\n{hand}\npub fn proven_run() -> bool {{\n    walks(1)\n}}\nfn found_walked() -> bool {{\n    proven_run()\n}}\n",
+	)
+	files.insert(
+		WALKER_INDEX.clone(),
+		f"{WALKER_SET}{index}\";\n#[path = \"lowered/prove_words.rs\"]\npub mod prove_words_lowered;\n#[path = \"lowered/fmt.rs\"]\npub mod fmt_lowered;\n",
+	)
+	files.insert(
+		f"{WALKER_LOWERED}prove_words.rs",
+		"pub fn walks(n: i64) -> bool {\n    Asked { n }.holds()\n}\npub struct Asked {\n    pub n: i64,\n}\n",
+	)
+	files.insert(
+		f"{WALKER_LOWERED}fmt.rs",
+		f"impl Asked {{\n    pub fn holds(&self) -> bool {{\n        {body}\n    }}\n}}\npub fn formatted() -> i64 {{\n    {beside}\n}}\n",
+	)
+	files.insert("nikaia/tests/it.rs", "fn left_out() {}\n")
+	return WalkerTried { files: files }
+}
+
+/// What `build.rs` bakes in for `tried` (`sources_read`).
+fn walker_built(tried: ref WalkerTried) -> String {
+	let mut said: String = ""
+	for (path, text) in tried.files {
+		if !path.contains("/tests/") {
+			said.push_str(f"{path} {hash::sha256_hex(text.bytes().collect())}\n")
+		}
+	}
+	return hash::sha256_hex(said.bytes().collect())
+}
+
+/// The digest of `tried` by the compiler built from it.
+fn walker_tried_digest(tried: ref WalkerTried) -> String? {
+	return walker_digest(tried, walker_built(tried), "one", "rustc")
+}
+
+test "a change of what a walk calls is another walker, one elsewhere is not" {
+	let was = walker_tried_digest(walker_tried("true", "1", "", "one")) ?? ""
+	assert(was != "")
+	// A function beside the method the walks call, in the same file.
+	let beside = walker_tried_digest(walker_tried("true", "2", "", "one")) ?? ""
+	assert(beside == was)
+	// The method, reached by its type and written in another file.
+	let called = walker_tried_digest(walker_tried("false", "1", "", "one")) ?? ""
+	assert(called != "" && called != was)
+	// The hand-written Rust counts whole.
+	let hand = walker_tried_digest(walker_tried("true", "1", "// by hand", "one")) ?? ""
+	assert(hand != "" && hand != was)
+}
+
+test "a walk reaches what its own type, a renamed name and a macro lead to" {
+	// The walks' `Host` and another file's, which formats.
+	let mut tried = walker_tried(
+		"true",
+		"1",
+		"use nikaia_compiler::prove_words::steps as goes;",
+		"one",
+	)
+	let walks = "pub struct Host;\nimpl Seen for Host {}\nfn found_walked() -> bool {\n    goes(Host)\n}\n"
+	let host = (tried.files[WALKER_HOST]?.clone() ?? "").replace(
+		"fn found_walked() -> bool {\n    proven_run()\n}\n",
+		walks,
+	)
+	assert(host.contains("goes(Host)"))
+	tried.files.insert(WALKER_HOST.clone(), host)
+	tried.files.insert(
+		"nikaia/src/fmt.rs",
+		"pub struct Host;\nimpl Seen for Host {\n    fn seen() {\n        formatted()\n    }\n}\n",
+	)
+	let words = f"{WALKER_LOWERED}prove_words.rs"
+	let had = tried.files[words]?.clone() ?? ""
+	tried.files.insert(words.clone(), f"{had}pub fn steps() -> bool {{\n    true\n}}\n")
+	// A macro no name leads to.
+	tried.files.insert(
+		"nikaia/src/parser.rs",
+		"grammar! {\n    rule sum = head:one -> { folded(head) }\n}\n",
+	)
+	let folds = f"{WALKER_LOWERED}folds.rs"
+	tried.files.insert(folds.clone(), "pub fn folded(n: i64) -> i64 {\n    n\n}\n")
+	let was = walker_tried_digest(tried) ?? ""
+	assert(was != "")
+	// What only the other file's `Host` calls.
+	let fmt = f"{WALKER_LOWERED}fmt.rs"
+	let formats = (tried.files[fmt]?.clone() ?? "").replace("    1\n", "    2\n")
+	assert(formats.contains("    2\n"))
+	tried.files.insert(fmt, formats)
+	let beside = walker_tried_digest(tried) ?? ""
+	assert(beside == was)
+	// What the walks call by another name.
+	tried.files.insert(words, f"{had}pub fn steps() -> bool {{\n    false\n}}\n")
+	let renamed = walker_tried_digest(tried) ?? ""
+	assert(renamed != "" && renamed != was)
+	// What the macro calls.
+	tried.files.insert(folds, "pub fn folded(n: i64) -> i64 {\n    n + 1\n}\n")
+	let by_macro = walker_tried_digest(tried) ?? ""
+	assert(by_macro != "" && by_macro != renamed)
+}
+
+test "a walker that is not the one on the disk has no digest" {
+	let tried = walker_tried("true", "1", "", "one")
+	let built = walker_built(tried)
+	let held = walker_digest(tried, built, "one", "rustc") ?? ""
+	assert(held != "")
+	// A file changed since the build, reached or not.
+	let changed = walker_digest(walker_tried("true", "2", "", "one"), built, "one", "rustc")
+	assert(changed == null)
+	// The index names another lowered set than the one compiled in.
+	let index = walker_digest(tried, built, "two", "rustc")
+	assert(index == null)
+	// Another set is the same walker where no declaration of it is another.
+	let set = walker_tried("true", "2", "", "two")
+	let same = walker_digest(set, walker_built(set), "two", "rustc") ?? ""
+	assert(same == held)
+	// Another `rustc` or dependency is another walker.
+	let other = walker_digest(tried, built, "one", "another rustc") ?? ""
+	assert(other != "" && other != held)
+}

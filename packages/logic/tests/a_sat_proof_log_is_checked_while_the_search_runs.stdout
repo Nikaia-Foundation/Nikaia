@@ -1,0 +1,5 @@
+pigeonhole 6-into-5: unsat, the same with the log checked on the way
+pigeonhole 5-into-5: sat, the same with the log checked on the way
+pigeonhole 7-into-6 with fresh atoms: unsat, the same with the log checked on the way
+pigeonhole 6-into-5, at most 100 steps: unknown (steps), the same with the log checked on the way
+two XOR lines that clash: unsat, the same with the log checked on the way

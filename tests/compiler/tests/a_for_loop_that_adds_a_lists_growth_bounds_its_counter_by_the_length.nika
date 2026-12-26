@@ -1,0 +1,21 @@
+// Known defect: A loop that adds each turn's growth of a list to a counter finds no invariant (#3909)
+fn gather(n: i64, mut positions: Vec[i64]) {
+	for k in 0..<n {
+		positions.push(k)
+	}
+}
+
+fn shape(params: ref Vec[i64]) -> i64 {
+	let mut positions: Vec[i64] = []
+	let mut of_params = 0
+	for p in params {
+		let before = positions.len()
+		gather(p, positions)
+		of_params = of_params + positions.len() - before
+	}
+	return of_params
+}
+
+fn main() throws {
+	println(shape([2, 1]))
+}

@@ -1,0 +1,17 @@
+enum Node { Leaf(i64), Many { items: Vec[i64], tag: String } }
+struct Held { node: Node }
+fn bump(mut n: i64) { n = n + 1 }
+fn grow(mut h: Held) {
+	match h.node {
+		Node::Many { items, .. } => { for mut one in items { bump(one) } },
+		else => {},
+	}
+}
+fn main() throws {
+	let mut h = Held { node: Node::Many { items: [1, 2], tag: "t" } }
+	grow(h)
+	match h.node {
+		Node::Many { items, tag } => println(f"{items[0]} {items[1]} {tag}"),
+		Node::Leaf(n) => println(n),
+	}
+}

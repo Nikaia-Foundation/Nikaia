@@ -1,0 +1,27 @@
+/// A generic trait and its `impl` of this package, for
+/// `tests/a_package_generic_trait_is_called_through_a_bound.nika` (generic
+/// traits step 2, ADR-generic-traits-v1 D8): the ledger carries the trait's
+/// `params` (`["T: Clone"]`) and the `impl` keyed with its arguments
+/// (`Store[T] for StoreShelf[T]`).
+pub trait Store[T: Clone] {
+	fn put(mut self, item: T) sync
+	fn count(self) -> i64 sync
+}
+
+pub struct StoreShelf[T] {
+	pub items: Vec[T],
+}
+
+impl Store[T] for StoreShelf[T: Clone] {
+	fn put(mut self, item: T) sync {
+		self.items.push(item)
+	}
+
+	fn count(self) -> i64 sync {
+		return self.items.len()
+	}
+}
+
+pub fn empty_store_shelf() -> StoreShelf[String] {
+	return StoreShelf { items: [] }
+}

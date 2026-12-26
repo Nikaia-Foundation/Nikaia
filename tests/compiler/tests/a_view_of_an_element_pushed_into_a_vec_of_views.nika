@@ -1,0 +1,12 @@
+struct E { n: i64 }
+
+fn f(given: Vec[E]) -> i64 {
+    let mut v: Vec[E?] = []
+    v.push(given[1])
+    return v.len()
+}
+
+fn main() throws {
+    let g = [E { n: 1 }, E { n: 2 }]
+    println(f"{f(g)}")
+}

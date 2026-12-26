@@ -1,0 +1,35 @@
+// Two frames up, and a pause after the buffer exists: the keep is forwarded,
+// and a field of a `for` element handed back is a view the caller's keep
+// holds (ADR-tether-v1 D2, #2849, #2860; was `tether_keep::chain`)
+use std::fs
+
+struct Setting { key: String, value: String }
+
+fn load(dir: String) -> Vec[Setting] throws {
+	let text = fs::read_to_string(f"{dir}/app.conf", fs::Root::Anywhere)
+	let stamp = fs::read_to_string(f"{dir}/extra.conf", fs::Root::Anywhere)
+	let mut settings: Vec[Setting] = []
+	for line in text.lines() {
+		let parts: Vec[String] = line.split("=").collect()
+		if parts.len() == 2 {
+			settings.push(Setting { key: parts[0].trim(), value: parts[1].trim() })
+		}
+	}
+	println(f"stamp has {stamp.bytes.len()} bytes")
+	return settings
+}
+
+fn host_of(dir: String) -> String throws {
+	let settings = load(dir)
+	for s in settings {
+		if s.key == "host" { return s.value }
+	}
+	return "localhost"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("app.conf", tmp, "# settings\nhost = example.org\nport = 8080\ninclude = extra.conf\n")
+	fs::write("extra.conf", tmp, "mode = fast\nhost = override.org\n")
+	println(host_of(tmp.path().to_text()))
+}

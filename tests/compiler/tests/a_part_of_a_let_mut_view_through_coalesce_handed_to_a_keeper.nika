@@ -1,0 +1,33 @@
+// A `let mut` through `??` is a view of its place (ADR-views-v5 D18, #3929):
+// a part of it handed to a keeper and not put back leaves the view without
+// it, so the `return` is refused by the checker, as it is for `let mut code
+// = t.code`, and not by Rust.
+
+struct Code {
+    pub result: Type?,
+}
+
+struct Type {
+    pub name: String,
+}
+
+struct Outer {
+    pub code: Code?,
+}
+
+fn held(t: Type?) -> i64 {
+    let mut all: Vec[Type?] = []
+    all.push(t)
+    return all.len()
+}
+
+fn inner() -> i64 {
+    let mut t = Outer { code: Code { result: Type { name: "c" } } }
+    let mut code = t.code ?? return 0
+    let n = held(code.result)
+    return n
+}
+
+fn main() throws {
+    println(f"{inner()}")
+}

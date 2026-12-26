@@ -1,0 +1,15 @@
+// **Two equal addresses are one key** (ADR-ip-address-v1 D1, #4097): an
+// address compares and hashes by its bytes, however it was written.
+use std::collections
+use std::net
+
+fn main() throws {
+	let mut seen: collections::HashMap[net::IpAddr, i64] = collections::HashMap()
+	for written in ["2001:db8::1", "2001:0DB8:0:0:0:0:0:1", "10.1.2.3", "2001:db8::2"] {
+		let a = net::IpAddr::parse(written.bytes) ?? continue
+		seen[a] = (seen.get(a) ?? 0) + 1
+	}
+	let one = net::IpAddr::parse("2001:db8::1".bytes) ?? return
+	let other = net::IpAddr::parse("2001:db8:0::1".bytes) ?? return
+	println(f"{seen.len()} keys, {seen.get(one) ?? 0} of 2001:db8::1, equal: {one == other}")
+}

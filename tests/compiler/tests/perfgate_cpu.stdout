@@ -1,0 +1,15 @@
+Perf: basis callgrind-x86_64
+PERF plain.nikaia 1000 1000 +0.00 not recorded
+PERF v3.nikaia 1000 1000 +0.00 not recorded
+Perf: red plain.nikaia v3.nikaia
+exit 1
+== plain: build
+== v3: build --cpu=x86-64-v3
+== both: build --cpu=x86-64-v2
+[dependencies]
+logic = { path = "REPO/packages/logic" }
+
+[trust]
+stdin = true
+build
+build --cpu=x86-64-v3

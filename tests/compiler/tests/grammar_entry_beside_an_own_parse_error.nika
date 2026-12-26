@@ -1,0 +1,27 @@
+// A package may declare a type named `ParseError` of its own (the name is not
+// reserved): a grammar entry still fails with the grammar's error, and a
+// function that calls the entry throws that one, not the package's type.
+grammar G {
+	entry rule word -> String = t:text(letter+) -> { t.clone() }
+	rule letter = x:any if(x >= 'a' && x <= 'z') -> { }
+}
+
+struct ParseError {
+	pub line: i64,
+}
+
+fn read(s: String) -> String throws {
+	return G::word(s)
+}
+
+fn main() throws {
+	let own = ParseError { line: 3 }
+	for input in ["ab", "a1"] {
+		let w = read(input) catch {
+			println(f"{input}: failed")
+			continue
+		}
+		println(f"{input}: {w}")
+	}
+	println(own.line)
+}

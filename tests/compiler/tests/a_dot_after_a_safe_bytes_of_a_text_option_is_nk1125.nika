@@ -1,0 +1,15 @@
+// **A `.` after a `?.bytes` of a text option is NK1125** (Part I 2.3, *A
+// `?.` guards its own member and no more*; #2912): `label?.bytes` has the
+// type `Bytes?`, so `.len()` on it reaches into a `Bytes?` and is refused
+// where it is written, naming `?.len()`; it is not NK1245, which said the
+// type of `label?.bytes` was unknown. `label?.bytes?.len()` is the program
+// (`safe_text_view_of_an_option_lends`).
+
+fn maybe(x: i64, label: String?) -> i64 {
+    let n = label?.bytes.len() ?? 0
+    return n + x
+}
+
+fn main() throws {
+    println(maybe(1, null))
+}

@@ -1,0 +1,48 @@
+// #3348: a map reads a text key of four to sixteen bytes as one class, its
+// two words taken by four 4-byte reads whose places a conditional move picks
+// (`runtime/hash.nika`'s `quarter_words`), with no branch on whether the key
+// is shorter than eight. Every length from 0 to 17 is stored and found, under
+// the fast hash (the program's own keys, ADR-010 D5); a key of the same
+// length changed at any one byte, and a key one byte shorter or longer, is
+// not found.
+use std::collections
+
+fn key(len: i64, at: i64) -> String {
+    let letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m", "n", "o", "p", "q", "r"]
+    let mut s = String()
+    for i in 0..<len {
+        s = if i == at { f"{s}#" } else { f"{s}{letters[i]}" }
+    }
+    return s
+}
+
+fn main() throws {
+    let mut names: collections::HashMap[String, i64] = collections::HashMap()
+    for len in 0..<18 {
+        names.insert(key(len, -1), len)
+    }
+    let mut found = 0
+    let mut wrong = 0
+    for len in 0..<18 {
+        if (names.get(key(len, -1)) ?? -1) == len {
+            found += 1
+        } else {
+            println(f"length {len} not found")
+        }
+        for at in 0..<len {
+            if names.get(key(len, at)) != null {
+                println(f"length {len} changed at {at} wrongly found")
+                wrong += 1
+            }
+        }
+    }
+    let mut longer = 0
+    for len in 0..<18 {
+        let more = f"{key(len, -1)}z"
+        if (names.get(more) ?? len) != len {
+            longer += 1
+        }
+    }
+    println(f"{found} of 18 lengths found, {wrong} changed keys found")
+    println(f"{longer} keys with a byte past a stored key found")
+}

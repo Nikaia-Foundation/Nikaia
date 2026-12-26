@@ -1,0 +1,102 @@
+// ADR-text-representation-v2 D23, Part III 13.5 `mixed`, #3187: a library
+// hands both kinds of text to a published parameter it keeps, a `String` and
+// a `String?`, so its ledger lists them in `mixed`. A program in another
+// package reads that column and hands each a view, text of its own and
+// `null`: the view is lent, the text moved, nothing copied.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn shown(text: String, root: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in text.lines() {
+		if line.starts_with("error") || line.starts_with("   = note") {
+			out.push(line.replace(root, "TMP"))
+		}
+	}
+	return out
+}
+
+fn mixed_lines(ledger: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	let mut entry: String = ""
+	for line in ledger.lines() {
+		if line.starts_with("[") {
+			entry = line.clone()
+		}
+		if line.starts_with("mixed") {
+			out.push(f"{entry} {line}")
+		}
+	}
+	return out
+}
+
+/// The lowered lines of the user's calls into the library: no copy.
+fn calls(lowered: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	for line in lowered.lines() {
+		if line.contains("xlib::keep(") || line.contains("xlib::maybe(") {
+			out.push(line.trim().clone())
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let root = tmp.path().to_text()
+	let nikaia = toolchain()
+	process::command("mkdir", ["-p", f"{root}/xlib/src", f"{root}/xuse/src"]).run()
+	fs::write("xlib/nikaia.toml", tmp, "[package]\nname = \"xlib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"xuse/nikaia.toml",
+		tmp,
+		"[package]\nname = \"xuse\"\nversion = \"0.1.0\"\n\n[dependencies]\nxlib = { path = \"../xlib\" }\n",
+	)
+	fs::write("xlib/src/lib.nika", tmp, "pub fn keep(who: String) -> int {
+    let mut all: Vec[String] = []
+    all.push(who)
+    return all[0].bytes.len()
+}
+
+pub fn maybe(who: String?) -> int {
+    let mut all: Vec[String?] = []
+    all.push(who)
+    return (all[0] ?? \"-\").bytes.len()
+}
+
+pub fn both(line: String, n: i64) -> int {
+    return keep(line.trim()) + keep(f\"{n}\") + maybe(line.trim()) + maybe(f\"{n}\") + maybe(null)
+}
+")
+	fs::write("xuse/src/main.nika", tmp, "use xlib
+
+fn main() throws {
+    let base = f\" a b {1} \"
+    let line = base.trim()
+    let a = xlib::keep(line)
+    let b = xlib::keep(f\"x{2}\")
+    let c = xlib::maybe(line)
+    let d = xlib::maybe(f\"y{3}\")
+    let e = xlib::maybe(null)
+    println(f\"{a} {b} {c} {d} {e} [{line}] {xlib::both(line, 42)}\")
+    let f = xlib::keep(base)
+    println(f\"{f}\")
+}
+")
+	let run = process::command(nikaia, ["run"]).dir(f"{root}/xuse").run()
+	println("-- the program in another package")
+	print(run.stdout)
+	for line in shown(run.stderr, root) { println(line) }
+	println("-- its calls, lowered")
+	process::command(nikaia, ["lower", "src/main.nika"]).dir(f"{root}/xuse").run()
+	for line in calls(fs::read_to_string("xuse/src/main.rs", tmp)) { println(line) }
+	println("-- the library's ledger")
+	for line in mixed_lines(fs::read_to_string("xlib/nikaia.contracts", tmp)) { println(line) }
+}

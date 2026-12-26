@@ -1,0 +1,66 @@
+// **Kani mode hands a scaled loop the bound it holds by** (ADR-proof-kani-v1
+// D2, D5; ADR-prover-loops-v1 D13; #4039): the prover bounds a name each
+// turn scales by a constant, in a loop of at most `k` turns, by a closed
+// constant (`cap <= 16 * 2^40`), true at every head but not what makes it
+// hold, so Kani refuted it after a step. With `--kani`, a factor `2^p`
+// becomes `x + c <= (on_entry(x) + c) << (p * turns)` (`c` covers the
+// added constant: `2 * v + 1` keeps `v + 1`, `4 * cap + 5` keeps
+// `cap + 2`), the turns a `while`'s step-1 counter or a `for`'s
+// `kani::index`, and the closed bound is left out; a factor that is no
+// power of two (`3 * cap`) leaves the loop unwound with its reason.
+// `NIKAIA_KANI_WEAKEN=grow` drops the shifted bound of `grow`, without
+// which `cap * 2` is not proved.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The lines only Kani reads: each loop's invariant and each unwound loop.
+fn kani_lines(rust: String) -> Vec[String] {
+	let mut kept: Vec[String] = []
+	for line in rust.lines() {
+		let bare = line.trim()
+		if bare.starts_with("#[cfg_attr(kani, kani::loop_invariant(")
+			|| bare.contains("unwound:") {
+				kept.push(bare.clone())
+			}
+	}
+	return kept
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let source = "use std::cli\n\nfn grow(requested: i64) -> i64 {\n\tlet mut cap: i64 = 16\n\tlet mut tries: i64 = 0\n\twhile cap < requested && tries < 40 {\n\t\tcap = cap * 2\n\t\ttries += 1\n\t}\n\treturn cap\n}\n\nfn grow4(requested: i64) -> i64 {\n\tlet mut cap: i64 = 1\n\tlet mut tries: i64 = 0\n\twhile cap < requested && tries < 20 {\n\t\tcap = 4 * cap + 5\n\t\ttries += 1\n\t}\n\treturn cap\n}\n\nfn grow_from(start: i64) -> i64 {\n\tif start < 0 || start > 255 {\n\t\treturn 0\n\t}\n\tlet mut cap: i64 = start\n\tlet mut tries: i64 = 0\n\twhile tries < 30 {\n\t\tcap = 3 * cap\n\t\ttries += 1\n\t}\n\treturn cap + 1\n}\n\nfn grow_for() -> i64 {\n\tlet mut cap: i64 = 1\n\tfor _ in 0..<50 {\n\t\tcap *= 2\n\t}\n\treturn cap - 1\n}\n\nfn affine(flags: Vec[bool]) -> i64 {\n\tlet mut v: i64 = 0\n\tlet mut turns: i64 = 0\n\twhile turns < 20 {\n\t\tif flags.len() > 0 && flags[0] {\n\t\t\tv = 2 * v + 1\n\t\t}\n\t\tturns += 1\n\t}\n\treturn v + 1\n}\n\nfn main() throws {\n\tlet n = cli::args().len() as i64\n\tprintln(f\"{grow(1000 + n)} {grow4(1000 + n)} {grow_from(3 + n)} {grow_for()} {affine([n == 0])}\")\n}\n"
+	fs::write("p.nika", tmp, source)
+	let plain = process::command(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "p.rs"],
+	).dir(tmp.path().to_text()).run()
+	if !plain.stdout.contains("Lowered p.nika") {
+		println(plain.stderr)
+	}
+	for line in kani_lines(fs::read_to_string("p.rs", tmp)) {
+		println(line)
+	}
+	println("weakened:")
+	let weakened = process::command(
+		toolchain(),
+		["lower", "--kani", "p.nika", "-o", "w.rs"],
+	).dir(tmp.path().to_text()).env("NIKAIA_KANI_WEAKEN", "grow").run()
+	if !weakened.stdout.contains("Lowered p.nika") {
+		println(weakened.stderr)
+	}
+	for line in kani_lines(fs::read_to_string("w.rs", tmp)) {
+		if line.contains("loop_invariant") {
+			println(line)
+			break
+		}
+	}
+}

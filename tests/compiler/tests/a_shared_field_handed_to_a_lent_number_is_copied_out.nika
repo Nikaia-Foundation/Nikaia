@@ -1,0 +1,35 @@
+// A `Shared` field handed to a parameter of its number is copied out of it
+// (Part I 6.2, #3521): the parameter reads the value inside the hull, as it
+// does for a name (#3334), and the emitter writes `*s.c`.
+
+struct Box {
+	c: Shared[i64],
+	on: Shared[bool],
+}
+
+struct Outer {
+	inner: Box,
+}
+
+impl Box {
+	fn big(self) -> bool {
+		peek(self.c)
+	}
+}
+
+fn peek(c: i64) -> bool {
+	c > 2
+}
+
+fn flag(b: bool) -> bool {
+	!b
+}
+
+fn main() throws {
+	let s = Box { c: Shared(3 as i64), on: Shared(true) }
+	println(peek(s.c))
+	println(flag(s.on))
+	let o = Outer { inner: Box { c: Shared(1 as i64), on: Shared(false) } }
+	println(peek(o.inner.c))
+	println(s.big())
+}

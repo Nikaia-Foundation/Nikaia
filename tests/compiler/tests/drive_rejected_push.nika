@@ -1,0 +1,47 @@
+// scripts/drive.nika --rewrite: a builder's `Pushed: rejected` becomes the sha
+// when the driver's log holds the report's commit; no git here.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(nikaia: String, repo: String, tmp: ref fs::Root, lane: String, name: String, report: String) throws {
+    fs::write("r.md", tmp, report)
+    let out = process::command(nikaia, ["run", "scripts/drive.nika", "--", "--rewrite", f"{lane}/r.md", f"{lane}/log"]).dir(repo).run()
+    println(f"== {name}")
+    println(out.stdout.trim())
+}
+
+// A lane of this test's own under the checkout's target/drive-test/ (#2577):
+// drive opens every name under fs::Root::Dir("."), the checkout it runs in, so
+// it gets the lane's names relative to it. The scratch directory's name keeps
+// the two runs of `--both-settings` apart.
+fn test_lane(repo: String, name: String) -> String throws {
+    let id = fs::scratch().path().file_name()?.to_text() ?? "run"
+    let lane = f"target/drive-test/{name}/{id}"
+    fs::create_dir(lane, fs::Root::Dir(repo); recursive: true)
+    return lane
+}
+
+fn main() throws {
+    let repo = root()
+    let lane = test_lane(repo.clone(), "drive_rejected_push")
+    let tmp = fs::Root::Dir(f"{repo}/{lane}")
+    let nikaia = toolchain()
+    fs::write("log", tmp, "abc1234\tother subject\ndef5678\tdrive: the subject\n")
+    case(nikaia, repo, tmp, lane, "found", "Result: done\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "none found", "Result: done\nCommit: drive: the subject\nPushed: none\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "not found", "Result: done\nCommit: another subject\nPushed: rejected\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "pushed", "Result: done\nCommit: drive: the subject\nPushed: 9999999\nTests: ok\n")
+    case(nikaia, repo, tmp, lane, "partial", "Result: partial\nCommit: drive: the subject\nPushed: rejected\nTests: ok\n")
+    fs::remove(lane, fs::Root::Dir(repo); recursive: true)
+}

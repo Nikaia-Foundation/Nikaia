@@ -1,0 +1,47 @@
+error[NK1244]: `Y` stopped while the program was built: index out of bounds: the len is 3 but the index is 7.
+  --> tests/a_folded_index_past_the_end_is_nk1244.nika:6:1
+   |
+ 6 | comptime Y = XS[7]
+   | ^^^^^^^^^^^^^^^^^^
+   |
+   = note: The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs.
+   = help: Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`.
+error[NK1244]: `N` stopped while the program was built: index out of bounds: the index is -1.
+  --> tests/a_folded_index_past_the_end_is_nk1244.nika:7:1
+   |
+ 7 | comptime N = XS[-1]
+   | ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs.
+   = help: Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`.
+error[NK1244]: `CALLED` stopped while the program was built: index out of bounds: the len is 3 but the index is 7.
+   --> tests/a_folded_index_past_the_end_is_nk1244.nika:11:2
+    |
+ 11 | 	return xs[i]
+    |  ^ it stopped here
+    ...
+ 14 | comptime CALLED = at(7)
+    |          ------ computed while the program is built
+    |
+    = note: The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs.
+    = help: Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`.
+error[NK1244]: `CALLED_N` stopped while the program was built: index out of bounds: the index is -1.
+   --> tests/a_folded_index_past_the_end_is_nk1244.nika:11:2
+    |
+ 11 | 	return xs[i]
+    |  ^ it stopped here
+    ...
+ 15 | comptime CALLED_N = at(-1)
+    |          -------- computed while the program is built
+    |
+    = note: The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs.
+    = help: Fix it as you would fix the program stopping there, or compute the value while the program runs, with `let` instead of `comptime`.
+error[NK1244]: `a` stopped while the program was built: index out of bounds: the len is 3 but the index is 3.
+   --> tests/a_folded_index_past_the_end_is_nk1244.nika:17:26
+    |
+ 17 | fn with_default(a: i64 = XS[3]) -> i64 {
+    |                          ^^^^^
+    |
+    = note: The code a `comptime` runs is the program's own, and it stops where the program would stop when it runs.
+    = help: Fix it as you would fix the program stopping there, or make the option a `T?` and compute the value in the body.
+5 type errors

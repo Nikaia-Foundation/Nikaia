@@ -1,0 +1,50 @@
+// #3007: a dependency's public function that fails with two or more of its
+// own errors is called from another package: the dependency's sum is `pub`,
+// and the call opens it into the caller's own (ADR-280 D15), so a `catch`
+// takes what the callee throws and matches its members by their paths, and
+// a `?` hands it on, beside `io::IoError` too.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command(
+		"mkdir",
+		["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"],
+	).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"use std::fs\n\npub struct NotIdentifier {\n\tpub part: String,\n}\n\nimpl Error for NotIdentifier {\n\tfn message(ref self) -> String {\n\t\treturn f\"not an identifier: {self.part}\"\n\t}\n}\n\npub struct TooLong {\n\tpub size: i64,\n}\n\nimpl Error for TooLong {\n\tfn message(ref self) -> String {\n\t\treturn f\"too long: {self.size}\"\n\t}\n}\n\npub fn check(part: String) -> String throws {\n\tif part.contains(\" \") {\n\t\tthrow NotIdentifier { part: part.clone() }\n\t}\n\tif part.bytes.len() > 10 {\n\t\tthrow TooLong { size: part.bytes.len() as i64 }\n\t}\n\treturn part\n}\n\npub fn load(name: String) -> String throws {\n\tlet text = fs::read_to_string(name, fs::Root::Dir(\".\"))\n\treturn check(text.trim())\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tfor part in [\"fine\", \"x y\", \"abcdefghijklmn\"] {\n\t\tlet checked = lib::check(part.clone()) catch {\n\t\t\tmatch error {\n\t\t\t\tlib::NotIdentifier { part } => println(f\"caught not an identifier: {part}\"),\n\t\t\t\tlib::TooLong { size } => println(f\"caught too long: {size}\"),\n\t\t\t}\n\t\t\tcontinue\n\t\t}\n\t\tprintln(checked)\n\t}\n\tlet loaded = lib::load(\"missing.txt\") catch {\n\t\tprintln(\"caught load\")\n\t\t\"\"\n\t}\n\tprintln(f\"loaded [{loaded}]\")\n\tprintln(lib::load(\"word.txt\"))\n\tprintln(lib::check(\"a b\"))\n}\n",
+	)
+	fs::write("app/word.txt", tmp, "word\n")
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/app").run()
+	let mut shown: Vec[String] = []
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		if !line.trim().starts_with("Compiling") {
+			shown.push(line.clone())
+		}
+	}
+	println(shown.join("\n"))
+	println(f"exit {out.code}")
+}

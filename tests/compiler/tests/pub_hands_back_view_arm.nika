@@ -1,0 +1,16 @@
+// #3162, ADR-text-representation-v2 D22: a `pub` function's result both
+// kinds flow into is mixed, so the view arm is handed back as it is.
+fn int_text(n: i64) -> String {
+    return f"{n}"
+}
+
+pub fn plain(s: String, n: i64) -> String {
+    return match n {
+        0 => s,
+        else => int_text(n),
+    }
+}
+
+fn main() throws {
+    println(plain("hi", 0))
+}

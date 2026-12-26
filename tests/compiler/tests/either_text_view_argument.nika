@@ -1,0 +1,29 @@
+// A name bound to a `match` of text of its own and a view (a sliced
+// `.to_string()`, ADR-text-representation-v2 D8) holds `EitherText` (ADR-text-representation-v2 D14); handed to a
+// `String` parameter the callee only reads, it is lent (#1310).
+
+fn width(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+fn head(engine: String) -> i64 {
+	let at = engine.find(":")
+	let base = match at {
+		null => engine.clone(),
+		else => engine.before(at?.start ?? engine.start()),
+	}
+	return width(base)
+}
+
+fn chosen(engine: String) -> i64 {
+	let at = engine.find(":")
+	let base = if at == null { engine.clone() } else { engine.before(at?.start ?? engine.start()) }
+	return width(base) + width(base)
+}
+
+fn main() throws {
+	println(head("new:a=1"))
+	println(head("new"))
+	println(chosen("new:a=1"))
+	println(chosen("ab"))
+}

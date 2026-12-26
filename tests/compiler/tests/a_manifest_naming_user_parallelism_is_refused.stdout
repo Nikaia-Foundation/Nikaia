@@ -1,0 +1,3 @@
+exit 1
+in TMP/nikaia.toml: `user-parallelism` in `[build]` is no longer supported: a program is built once, and how many threads run your code is set where it runs: write `user-pool = 1` in the runtime configuration file `nikaia-runtime.toml` to run it on one thread
+names user-pool: true

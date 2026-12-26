@@ -1,0 +1,8 @@
+bounds in tests/a_square_compared_bounds_its_root.nika: 2 indexes, 2 proved; 5 operations, 3 proved
+     6  xs.len() - 1  proved
+     9  i * i         checked: a product of two unknowns (#386)
+    10  xs[i]         proved
+    11  i + 1         proved
+    17  xs.len() - 1  proved
+    18  i * i         checked: a product of two unknowns (#386)
+    21  xs[i]         proved

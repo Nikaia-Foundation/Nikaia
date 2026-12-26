@@ -1,0 +1,81 @@
+// ADR-327 D18 (#4778): what the body of a task builds whole in its block, and
+// then only lends, is given back with the block, without a walk from cell to
+// cell, which a million cells deep overflows the stack. The body is `main`'s,
+// or that of a task started in it. A function `main` calls ends before its
+// task does, so what it binds keeps its walk; the thread's bytes in use
+// (ADR-400 D2) say that nothing is held after it.
+use std::mem
+
+struct Cell { value: i64, next: Cell? }
+
+enum Tree { Leaf, Node { left: Tree, right: Tree } }
+
+fn chain(n: i64) -> Cell sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return head
+}
+
+fn build(depth: i64) -> Tree sync {
+	if depth == 0 { return Tree::Leaf }
+	return Tree::Node { left: build(depth - 1), right: build(depth - 1) }
+}
+
+fn size(tree: ref Tree) -> i64 sync {
+	return match tree {
+		Tree::Leaf => 1,
+		Tree::Node { left, right } => size(left) + size(right) + 1,
+	}
+}
+
+fn first(cell: ref Cell) -> i64 sync {
+	return cell.value
+}
+
+fn sum(cell: ref Cell) -> i64 sync {
+	return match cell.next {
+		null => cell.value,
+		more => cell.value + sum(more),
+	}
+}
+
+/// Its list dies with the function, long before the task.
+fn short(n: i64) -> i64 sync {
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<n {
+		head = Cell { value: i, next: head }
+	}
+	return sum(head)
+}
+
+fn main() throws {
+	let before = mem::usage()
+	let mut total = 0
+	for turn in 0..<1000 {
+		total = total + short(10 + turn % 2)
+	}
+	let held = mem::usage() - before
+	println(f"called: {total}, held after the calls: {held}")
+
+	let mut head = Cell { value: 0, next: null }
+	for i in 1..<1000000 {
+		head = Cell { value: i, next: head }
+	}
+	println(f"loop in main: {first(head)}")
+	let list = chain(1000000)
+	println(f"chain in main: {first(list)} {list.value}")
+	let tree = build(10)
+	println(f"tree in main: {size(tree)}")
+
+	let started = async(handle) fn {
+		let mut own = Cell { value: 0, next: null }
+		for i in 1..<1000000 {
+			own = Cell { value: i, next: own }
+		}
+		first(own)
+	}
+	println(f"started task: {started.join()}")
+	println(f"still there: {first(head) + first(list) + size(tree)}")
+}

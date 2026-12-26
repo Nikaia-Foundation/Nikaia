@@ -1,0 +1,2 @@
+tests/an_overflow_in_a_chain_names_the_line_of_its_operation.nika:19: a task stopped: attempt to add with overflow
+tests/an_overflow_in_a_chain_names_the_line_of_its_operation.nika:26: a task stopped: attempt to add with overflow

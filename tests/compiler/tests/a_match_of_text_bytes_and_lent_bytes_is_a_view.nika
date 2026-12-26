@@ -1,0 +1,33 @@
+// A match joining a text's own bytes `s.bytes` and a lent `Bytes` hands back either as the view (#3580)
+
+fn pick(n: i64, s: String, b: ref Bytes) -> ref Bytes? sync {
+	return match n {
+		1 => s.bytes,
+		2 => b,
+		else => null,
+	}
+}
+
+fn either(first: bool, s: String, b: ref Bytes) -> ref Bytes sync {
+	return if first { s.bytes } else { b }
+}
+
+fn last(n: i64, s: String, b: ref Bytes) -> ref Bytes? sync {
+	match n {
+		1 => b,
+		2 => s.bytes,
+		else => null,
+	}
+}
+
+fn main() throws {
+	let s = "hey"
+	let b = "hi".bytes.clone()
+	for n in [1, 2, 3] {
+		println(f"{pick(n, s, b)?.len() ?? 0}")
+	}
+	for n in [1, 2, 3] {
+		println(f"{last(n, s, b)?.len() ?? 0}")
+	}
+	println(f"{either(true, s, b).len()} {either(false, s, b).len()}")
+}

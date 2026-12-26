@@ -1,0 +1,14 @@
+== green
+landed: true
+closed: true
+develop is the tested commit: true
+gh issue close 7 --reason completed
+gh issue edit 7 --remove-label wip
+== again
+landed: true
+develop is the tested commit: true
+
+== moved
+landed: false
+develop is the tested commit: false
+

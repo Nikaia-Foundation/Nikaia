@@ -1,0 +1,43 @@
+// A unit that reads a field of an error caught from a bare `throws` of its
+// own package is proved once, by the ledger, and its lowering takes that
+// proof (ADR-prover-loops-v1 D16, #3091). The error's type comes from
+// `throws`, which runs after the panics proof, so the ledger checks the
+// units again against the error sets `throws` gives a copy of it first:
+// else the field read (`error.offset`) is missing from the facts that
+// proof hashed, and the lowering walks the unit a second time.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"caught\"\n")
+	let src = tmp.join("src")
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
+	fs::write(
+		"main.nika",
+		src,
+		"struct Failed {\n\toffset: i64,\n}\n\nimpl Error for Failed {\n\tfn message(ref self) -> String {\n\t\treturn \"failed\"\n\t}\n}\n\nfn first(xs: ref Vec[i64]) -> i64 throws {\n\tif xs.len() == 0 {\n\t\tthrow Failed { offset: 0 }\n\t}\n\treturn xs[0]\n}\n\nfn total(xs: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tlet mut i = 0\n\twhile i < xs.len() {\n\t\tsum = sum + xs[i]\n\t\ti = i + 1\n\t}\n\tlet at = first(xs) catch { error.offset }\n\treturn sum + at\n}\n\nfn main() throws {\n\tprintln(f\"{total([1, 2, 3])}\")\n}\n",
+	)
+	let out = process::command(
+		nikaia,
+		["lower", "--no-cache", "-o", f"{tmp.path().to_text()}/main.rs", "src/main.nika"],
+	).dir(tmp.path().to_text()).env("NIKAIA_PROVER_COUNTS", "1").env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache").run()
+	println(f"exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") {
+			println(line)
+		}
+		if line.starts_with("prover: ") {
+			let walked = line.split(", ").last() ?? ""
+			println(walked)
+		}
+	}
+}

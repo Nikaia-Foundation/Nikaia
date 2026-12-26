@@ -1,0 +1,20 @@
+// Lines kept past their turn out of order, in `main`'s own thread, are
+// counted with a plain count per buffer (ADR-stream-buffers-v1 D5's third
+// step): the header is kept only where a line starts with `#`, beside the
+// last line, so a buffer the header points into stays while later ones come
+// free.
+use std::io
+
+fn main() throws {
+    let mut head: String = ""
+    let mut prev: String = ""
+    let mut n = 0
+    for line in io::lines() {
+        n += 1
+        if line.starts_with("#") {
+            head = line
+        }
+        prev = line
+    }
+    println(f"{n} lines, the header {head}, the last {prev}")
+}

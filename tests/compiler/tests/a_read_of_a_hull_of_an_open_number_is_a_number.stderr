@@ -1,0 +1,33 @@
+error[NK1103]: This value is a number, but the `let` declares `String`.
+  --> tests/a_read_of_a_hull_of_an_open_number_is_a_number.nika:7:21
+   |
+ 7 |     let s: String = n.get()
+   |                     ^^^^^^^
+   |
+   = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+   = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1103]: This value is a number, but the `let` declares `String`.
+  --> tests/a_read_of_a_hull_of_an_open_number_is_a_number.nika:9:21
+   |
+ 9 |     let t: String = l.get()
+   |                     ^^^^^^^
+   |
+   = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+   = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1103]: This value is a number, but the `let` declares `String`.
+   --> tests/a_read_of_a_hull_of_an_open_number_is_a_number.nika:11:21
+    |
+ 11 |     let u: String = g
+    |                     ^
+    |
+    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
+    = help: Make it a `String`, or give the number to a place that holds one.
+error[NK1103]: This value is a number, but the `let` declares `f64`.
+   --> tests/a_read_of_a_hull_of_an_open_number_is_a_number.nika:12:18
+    |
+ 12 |     let f: f64 = n.get()
+    |                  ^^^^^^^
+    |
+    = note: A number nothing typed takes one of the integer types its uses ask for, and a float is none of them (Part I 2.4).
+    = help: Make it an `f64`, or give the number to a place that holds one.
+4 type errors

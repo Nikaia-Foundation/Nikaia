@@ -1,0 +1,7 @@
+// Items the declared `C[T]?` does not fit stay refused (ADR-collections-v4 D35, #4734).
+use std::collections
+fn main() throws {
+	let xs = [1, 2, 3]
+	let o: collections::HashSet[String]? = xs.iter().map(fn(x) { x + 1 }).collect()
+	println(f"{o == null}")
+}

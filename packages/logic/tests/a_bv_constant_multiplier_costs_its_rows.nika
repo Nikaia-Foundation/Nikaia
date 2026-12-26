@@ -1,0 +1,23 @@
+// The size bound of ADR-solver-bv-v1 D7 counts the gates a multiplier
+// builds (D3, D4): a row per bit of the operand with fewer live bits, none
+// for a constant false bit, so `(bvmul (_ bv2 32) x)` is one row and its
+// adder, not the `3·32²` of a full multiplier: 400 of them fit under the
+// bound and are answered. A full multiplier past the bound is still refused
+// before it is built.
+use logic
+
+fn script(count: i64, status: String) -> String {
+	let mut text = f"(set-logic QF_BV)\n(set-info :status {status})\n"
+	let mut differ = "(or"
+	for i in 0..<count {
+		text = text + f"(declare-const x{i} (_ BitVec 32))\n"
+		differ = differ + f" (distinct (bvmul (_ bv2 32) x{i}) (bvadd x{i} x{i}))"
+	}
+	return text + f"(assert {differ}))\n(check-sat)\n"
+}
+
+fn main() throws {
+	println(f"400 doublings against sums: {logic::sv_line_stats(script(400, "unsat"), "new", false)}")
+	let wide = "(set-logic QF_BV)\n(declare-const x (_ BitVec 1000))\n(declare-const y (_ BitVec 1000))\n(assert (= (bvmul x y) x))\n(check-sat)\n"
+	println(f"a full multiplier of 1 000 bits: {logic::sv_line_stats(wide, "new", false)}")
+}

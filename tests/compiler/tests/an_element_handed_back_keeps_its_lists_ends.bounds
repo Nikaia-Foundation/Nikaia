@@ -1,0 +1,8 @@
+bounds in tests/an_element_handed_back_keeps_its_lists_ends.nika: 6 indexes, 6 proved; 1 operations, 1 proved
+    10  xs[at]                  proved
+    15  found[0]                proved
+    24  xs[at]                  proved
+    28  found[found.len() - 1]  proved
+    28  found.len() - 1         proved
+    39  xs[at]                  proved
+    43  xs[at]                  proved

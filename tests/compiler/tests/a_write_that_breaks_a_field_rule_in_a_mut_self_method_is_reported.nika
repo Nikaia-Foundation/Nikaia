@@ -1,0 +1,20 @@
+// A write in a `mut self` method that breaks the type's rule is reported
+// (ADR-prover-walk-v1 D15, ADR-369 D2, #3652): after `self.mask = -1` the
+// walk knows the field's value, so the rule at the method's end is false.
+
+struct T {
+	mask: i64,
+	assert(mask >= 0; message: "the mask is not negative"),
+}
+
+impl T {
+	fn clear(mut self) {
+		self.mask = -1
+	}
+}
+
+fn main() throws {
+	let mut t = T { mask: 1 }
+	t.clear()
+	println(f"{t.mask}")
+}

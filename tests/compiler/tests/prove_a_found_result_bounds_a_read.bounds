@@ -1,0 +1,12 @@
+bounds in tests/prove_a_found_result_bounds_a_read.nika: 8 indexes, 5 proved; 3 operations, 1 proved
+    10  parent[x]     checked: a parameter no precondition bounds, of a `pub` function, whose preconditions are the ones its author writes (ADR-prover-found-facts-v1 D14): an `assert` at the top of the function makes it one (ADR-269 D5)
+    20  parent[ra]    proved
+    20  parent[rb]    proved
+    26  xs[k]         proved
+    36  sum += xs[k]  checked: a counter the loop on line 35 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    36  xs[k]         proved
+    40  sum += xs[k]  checked: a counter the loop on line 35 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    40  xs[k]         proved
+    48  parent[r]     checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    57  xs[r - 1]     checked: a value a call returns, with no bound found against a length: the callee's found relation of its result (ADR-prover-found-facts-v1 D4, D8)
+    57  r - 1         proved

@@ -1,0 +1,36 @@
+// #3635: a published function's parameter of a type variable that the body
+// only reads is lent (ADR-views-v5 D2, ADR-views-v5 D2): the library's lowering
+// writes `rule: &R`, its ledger names no `keeps` for it, and the consumer's
+// lowering hands `&rule` too, so the call builds and `p` is usable after it.
+// The bound names the library's own trait, which the ledger writes as the
+// consumer does, `lib::Rule`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/lib/src", f"{tmp.path().to_text()}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write("lib/src/main.nika", tmp, "pub trait Rule {\n\tfn wrapped(ref self, s: String) -> String sync\n}\n\npub fn applied[R: Rule](s: String, rule: R) -> String sync {\n\treturn rule.wrapped(s)\n}\n")
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n")
+	fs::write("app/src/main.nika", tmp, "use lib\n\nstruct Paren {}\n\nimpl lib::Rule for Paren {\n\tfn wrapped(ref self, s: String) -> String sync {\n\t\treturn f\"({s})\"\n\t}\n}\n\nfn main() throws {\n\tprintln(lib::applied(\"a\", Paren {}))\n\tlet p = Paren {}\n\tprintln(lib::applied(\"b\", p))\n\tprintln(lib::applied(\"c\", p))\n}\n")
+	let out = process::command(toolchain(), ["run", "src/main.nika"]).dir(f"{tmp.path().to_text()}/app").run()
+	let mut shown: Vec[String] = []
+	for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+		let t = line.trim()
+		if !t.starts_with("Compiling") && !t.starts_with("Finished") && !t.starts_with("Running") {
+			shown.push(line.clone())
+		}
+	}
+	println(shown.join("\n"))
+	println(f"exit {out.code}")
+}

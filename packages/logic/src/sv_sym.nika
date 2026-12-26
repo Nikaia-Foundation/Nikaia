@@ -1,0 +1,533 @@
+// packages/logic/src/sv_sym.nika
+//
+// **Symmetry breaking** (#4448, ADR-solver-proof-rules-v1 D3): a renaming of
+// literals that maps the clauses onto themselves maps models to models, so a
+// search that refutes one copy of a part of the space refutes it again in
+// each symmetric copy. Before the search, `sv_sym_breaks` finds generators of
+// the clauses' symmetry group and adds, for each, a clause that cuts the
+// copies it maps apart, logged as a `Substitute` step with the generator as
+// its witness.
+//
+// **Finding generators** as saucy and bliss do, smaller: the clause graph has
+// a vertex per literal (joined to its negation) and per clause (joined to its
+// literals). Colour refinement splits the vertices until each colour's
+// vertices see the same colours; the first path then individualizes the first
+// literal of the smallest colour that holds several, refines, and goes on
+// until each literal has a colour of its own. From each level, deepest first,
+// a path that individualizes another literal of that level's colour instead,
+// then follows the first path's choices, ends in a leaf whose colours pair
+// each literal with one of the first leaf: where that pairing maps every
+// clause onto a clause, it is a generator. A literal already in the orbit of
+// the first path's choice under the generators found is not tried. All of it
+// spends `work` (vertices and edges a refinement visits) and stops at the
+// budget with the generators found so far.
+//
+// **Breaking one**: where a symmetry `σ` of the clauses so far moves a
+// literal `x` to one exclusive with it (the clause `¬x ∨ ¬σ(x)` is there),
+// the unit `¬x` holds by the witness `σ`: with `x` true, `σ(x)` is false,
+// which is the unit's image, and every clause's image is a clause. A round
+// adds such units, each checked on the clauses so far (a symmetry of the
+// round's clauses may be none once a unit is added), and the next round
+// finds the generators again on the clauses with the units. A pigeonhole
+// so loses, hole by hole, every pigeon but one from each hole, and the
+// pigeon left over has none: propagation refutes it. Where no generator
+// moves a literal to an exclusive one, a round adds lex-leader's first
+// clause `¬x ∨ σ(x)` for the first literal `x` each generator moves (a
+// model with `x` true and `σ(x)` false maps to one with `σ(x)` true).
+
+use std::collections
+
+/// A clause kept by its witness (`SvStep::Substitute`).
+pub struct SvBreak {
+	lits: Vec[u32],
+	witness: Vec[u32],
+}
+
+/// The modulus of the colour hashes.
+comptime SV_SYM_P: i64 = 2147483647
+
+/// The clause graph and the work spent on it.
+struct SvSymGraph {
+	/// Literal vertices: `0..<lits`; clause `c` is vertex `lits + c`.
+	lits: i64,
+	clauses: Vec[Vec[u32]],
+	/// Per literal, the clauses it is in.
+	occurs: Vec[Vec[i64]],
+	edges: i64,
+	work: i64,
+	budget: i64,
+}
+
+/// A level of the first path: its colours, their count, the colour it
+/// individualized and the literal it took.
+struct SvSymLevel {
+	colours: Vec[i64],
+	classes: i64,
+	target: i64,
+	chosen: i64,
+}
+
+/// Colours and their count.
+struct SvSymColours {
+	colours: Vec[i64],
+	classes: i64,
+}
+
+fn sv_sym_mix(c: i64) -> i64 {
+	return ((c + 1) % SV_SYM_P) * 48271 % SV_SYM_P
+}
+
+impl SvSymGraph {
+	fn total(ref self) -> i64 {
+		return self.lits + self.clauses.len()
+	}
+
+	/// Colour refinement from `start` (with `classes` colours) to a stable
+	/// colouring, its colours numbered by the order of their hashes, so two
+	/// colourings that a renaming maps onto each other stay so.
+	fn refine(ref mut self, start: Vec[i64], classes: i64) -> SvSymColours {
+		let mut cur = start
+		let mut count = classes
+		let total = self.total()
+		while true {
+			let mut key: Vec[i64] = []
+			let mut v = 0
+			while v < total {
+				let mut h: i64 = 0
+				if v < self.lits {
+					h = sv_sym_mix(cur[v ^ 1] + total)
+					for c in self.occurs[v] {
+						h = (h + sv_sym_mix(cur[self.lits + c])) % SV_SYM_P
+					}
+				} else {
+					for l in self.clauses[v - self.lits] {
+						h = (h + sv_sym_mix(cur[l as i64])) % SV_SYM_P
+					}
+				}
+				key.push(cur[v] * SV_SYM_P + h)
+				v += 1
+			}
+			self.work += total + self.edges
+			let next = sv_sym_renumber(key)
+			if next.classes == count || self.work > self.budget {
+				return next
+			}
+			count = next.classes
+			cur = next.colours
+		}
+		return SvSymColours { colours: cur, classes: count }
+	}
+
+	/// `c` with literal `v` given a colour of its own, refined.
+	fn individualize(ref mut self, c: ref SvSymColours, v: i64) -> SvSymColours {
+		let mut start: Vec[i64] = []
+		for x in c.colours {
+			start.push(x * 2)
+		}
+		start[v] += 1
+		return self.refine(start, c.classes + 1)
+	}
+
+	/// The smallest colour that several literals share, `-1` where each has
+	/// its own, and the first literal of it.
+	fn target(ref self, c: ref SvSymColours) -> (i64, i64) {
+		let mut count: Vec[i64] = []
+		let mut first: Vec[i64] = []
+		while count.len() < c.classes {
+			count.push(0)
+			first.push(-1)
+		}
+		let mut l = 0
+		while l < self.lits {
+			let k = c.colours[l]
+			count[k] += 1
+			if first[k] < 0 {
+				first[k] = l
+			}
+			l += 1
+		}
+		let mut k = 0
+		while k < c.classes {
+			if count[k] > 1 {
+				return (k, first[k])
+			}
+			k += 1
+		}
+		return (-1, -1)
+	}
+}
+
+/// `key`'s ranks: equal keys one colour, numbered in the keys' order.
+fn sv_sym_renumber(key: ref Vec[i64]) -> SvSymColours {
+	let mut order: Vec[i64] = []
+	let mut v = 0
+	while v < key.len() {
+		order.push(v)
+		v += 1
+	}
+	order.sort_by(fn(a, b) { key[a].compare(key[b]) })
+	let mut colours: Vec[i64] = []
+	for _ in order {
+		colours.push(0)
+	}
+	let mut rank = -1
+	let mut i = 0
+	while i < order.len() {
+		if i == 0 || key[order[i]] != key[order[i - 1]] {
+			rank += 1
+		}
+		colours[order[i]] = rank
+		i += 1
+	}
+	return SvSymColours { colours: colours, classes: rank + 1 }
+}
+
+/// The root of `x` in `parent`.
+fn sv_sym_root(parent: ref Vec[i64], x: i64) -> i64 {
+	let mut r = x
+	while parent[r] != r {
+		r = parent[r]
+	}
+	return r
+}
+
+/// Joins the orbits `map` (a literal's image per literal) moves.
+fn sv_sym_join(mut parent: Vec[i64], map: ref Vec[u32]) {
+	let mut l = 0
+	while l < map.len() {
+		let a = sv_sym_root(parent, l)
+		let b = sv_sym_root(parent, map[l] as i64)
+		if a != b {
+			parent[a] = b
+		}
+		l += 1
+	}
+}
+
+/// **Generators of the symmetries** of `clauses` over `atoms` atoms, each
+/// as the image of every literal, found within `budget` work; `spent`
+/// grows by the work done.
+fn sv_sym_generators(
+	atoms: i64,
+	clauses: ref Vec[Vec[u32]],
+	budget: i64,
+	mut spent: i64,
+) -> Vec[Vec[u32]] {
+	let mut g = SvSymGraph {
+		lits: atoms * 2,
+		clauses: clauses.clone(),
+		occurs: [],
+		edges: 0,
+		work: 0,
+		budget: budget,
+	}
+	let mut there: collections::BTreeSet[Vec[u32]] = collections::BTreeSet()
+	while g.occurs.len() < g.lits {
+		g.occurs.push([])
+	}
+	let mut c = 0
+	while c < clauses.len() {
+		for l in clauses[c] {
+			g.occurs[l as i64].push(c)
+			g.edges += 1
+		}
+		there.insert(clauses[c].clone())
+		c += 1
+	}
+	let mut start: Vec[i64] = []
+	let mut v = 0
+	while v < g.total() {
+		start.push(if v < g.lits { 0 } else { 1 })
+		v += 1
+	}
+	let mut cur = g.refine(start, if clauses.len() > 0 { 2 } else { 1 })
+	let mut levels: Vec[SvSymLevel] = []
+	while g.work <= budget {
+		let (t, x) = g.target(cur)
+		if t < 0 {
+			break
+		}
+		levels.push(SvSymLevel {
+			colours: cur.colours.clone(),
+			classes: cur.classes,
+			target: t,
+			chosen: x,
+		})
+		cur = g.individualize(cur, x)
+	}
+	let mut out: Vec[Vec[u32]] = []
+	if g.work > budget {
+		spent += g.work
+		return out
+	}
+	let leaf = cur.colours
+	let mut parent: Vec[i64] = []
+	while parent.len() < g.lits {
+		parent.push(parent.len())
+	}
+	let mut k = levels.len() - 1
+	while k >= 0 && g.work <= budget {
+		let at = SvSymColours { colours: levels[k].colours.clone(), classes: levels[k].classes }
+		let chosen = levels[k].chosen
+		let target = levels[k].target
+		let mut w = 0
+		while w < g.lits && g.work <= budget {
+			if w == chosen
+				|| at.colours[w] != target
+				|| sv_sym_root(parent, w) == sv_sym_root(parent, chosen) {
+				w += 1
+				continue
+			}
+			let map = sv_sym_try(g, levels, at, k, w, leaf, there)
+			if map.len() > 0 {
+				sv_sym_join(parent, map)
+				out.push(map)
+			}
+			w += 1
+		}
+		k -= 1
+	}
+	spent += g.work
+	return out
+}
+
+/// The path from level `k` (colours `at`) that takes literal `w`, then
+/// follows the first path's choices: the generator its leaf pairs with
+/// `leaf`, or nothing where the paths part or the pairing is none.
+fn sv_sym_try(
+	mut g: SvSymGraph,
+	levels: ref Vec[SvSymLevel],
+	at: ref SvSymColours,
+	k: i64,
+	w: i64,
+	leaf: ref Vec[i64],
+	there: ref collections::BTreeSet[Vec[u32]],
+) -> Vec[u32] {
+	let none: Vec[u32] = []
+	let mut cur = g.individualize(at, w)
+	let mut j = k + 1
+	while j < levels.len() {
+		if cur.classes != levels[j].classes || g.work > g.budget {
+			return none
+		}
+		let (t, x) = g.target(cur)
+		if t != levels[j].target {
+			return none
+		}
+		cur = g.individualize(cur, x)
+		j += 1
+	}
+	let (t, _) = g.target(cur)
+	if t >= 0 {
+		return none
+	}
+	let mut by_colour: Vec[i64] = []
+	for _ in cur.colours {
+		by_colour.push(-1)
+	}
+	let mut l = 0
+	while l < g.lits {
+		by_colour[cur.colours[l]] = l
+		l += 1
+	}
+	let mut map: Vec[u32] = []
+	l = 0
+	while l < g.lits {
+		let m = by_colour[leaf[l]]
+		if m < 0 {
+			return none
+		}
+		map.push(m as u32)
+		l += 1
+	}
+	l = 0
+	while l < g.lits {
+		if map[l ^ 1] != (map[l] ^ 1) {
+			return none
+		}
+		l += 1
+	}
+	for clause in g.clauses {
+		let mut image: Vec[u32] = []
+		for x in clause {
+			image.push(map[x as i64])
+		}
+		image.sort()
+		if !there.contains(image) {
+			return none
+		}
+	}
+	g.work += g.edges
+	return map
+}
+
+/// The witness of the literal map `map`: each moved atom's positive
+/// literal and its image.
+fn sv_sym_witness(map: ref Vec[u32]) -> Vec[u32] {
+	let mut witness: Vec[u32] = []
+	let mut l = 0
+	while l < map.len() {
+		if map[l] != l as u32 {
+			witness.push(l as u32)
+			witness.push(map[l])
+		}
+		l += 2
+	}
+	return witness
+}
+
+/// The inverse of the literal map `map`.
+fn sv_sym_inverse(map: ref Vec[u32]) -> Vec[u32] {
+	let mut inverse: Vec[u32] = []
+	for _ in map {
+		inverse.push(0)
+	}
+	let mut l = 0
+	while l < map.len() {
+		inverse[map[l] as i64] = l as u32
+		l += 1
+	}
+	return inverse
+}
+
+/// The literals `x` that `map` moves to a literal exclusive with `x` (the
+/// clause `¬x ∨ ¬map(x)` is in `there`), ascending.
+fn sv_sym_exclusive(map: ref Vec[u32], there: ref collections::BTreeSet[Vec[u32]]) -> Vec[u32] {
+	let mut out: Vec[u32] = []
+	let mut l = 0
+	while l < map.len() {
+		let x = l as u32
+		if map[l] != x && map[l] != (x ^ 1) {
+			let mut pair = [x ^ 1, map[l] ^ 1]
+			pair.sort()
+			if there.contains(pair) {
+				out.push(x)
+			}
+		}
+		l += 1
+	}
+	return out
+}
+
+/// The clauses so far: their sorted set, as entries for the check, and as
+/// clauses for the generators.
+struct SvSymClauses {
+	there: collections::BTreeSet[Vec[u32]],
+	entries: Vec[SvEntry],
+	clauses: Vec[Vec[u32]],
+}
+
+impl SvSymClauses {
+	/// Adds `b` where it is new and its check holds on the clauses so far;
+	/// `spent` grows by the check's work.
+	fn try_add(
+		ref mut self,
+		atoms: ref Vec[SvAtom],
+		b: SvBreak,
+		mut out: Vec[SvBreak],
+		mut spent: i64,
+	) -> bool {
+		if self.there.contains(b.lits) {
+			return false
+		}
+		spent += self.entries.len() + 1
+		if sv_substitute_why(atoms, self.entries, b.lits, b.witness) != "" {
+			return false
+		}
+		self.there.insert(b.lits.clone())
+		self.clauses.push(b.lits.clone())
+		self.entries.push(SvEntry::Clause(b.lits.clone()))
+		out.push(b)
+		return true
+	}
+}
+
+/// **The breaking clauses for `query`**, at most `most`, within `budget`
+/// work: rounds of generators found on the clauses with those added so far.
+/// A round adds, for each generator `σ` (or its inverse) that moves a
+/// literal `x` to one exclusive with it, the unit `¬x`, the first whose
+/// check holds; a round that adds none adds `¬x ∨ σ(x)` for the first
+/// literal each generator moves. None for a query with XORs or atoms with
+/// rows.
+pub fn sv_sym_breaks(query: ref SvQuery, budget: i64, most: i64) -> Vec[SvBreak] sync {
+	let mut out: Vec[SvBreak] = []
+	if query.xors.len() > 0 {
+		return out
+	}
+	for atom in query.atoms {
+		if atom.row.cols.len() > 0 {
+			return out
+		}
+	}
+	let atoms = query.atoms.len()
+	let mut set = SvSymClauses { there: collections::BTreeSet(), entries: [], clauses: [] }
+	for clause in query.clauses {
+		let mut sorted = clause.clone()
+		sorted.sort()
+		sorted.dedup()
+		set.there.insert(sorted.clone())
+		set.clauses.push(sorted)
+		set.entries.push(SvEntry::Clause(clause.clone()))
+	}
+	let mut spent: i64 = 0
+	while spent < budget && out.len() < most {
+		let gens = sv_sym_generators(atoms, set.clauses, budget - spent, spent)
+		let before = out.len()
+		for map in gens {
+			if out.len() >= most || spent >= budget {
+				break
+			}
+			let inverse = sv_sym_inverse(map)
+			let mut done = false
+			for m in [map.clone(), inverse] {
+				if done {
+					break
+				}
+				let witness = sv_sym_witness(m)
+				let mut tries = 0
+				for x in sv_sym_exclusive(m, set.there) {
+					if tries >= 4 {
+						break
+					}
+					tries += 1
+					if set.try_add(
+						query.atoms,
+						SvBreak { lits: [x ^ 1], witness: witness.clone() },
+						out,
+						spent,
+					) {
+						done = true
+						break
+					}
+				}
+			}
+		}
+		if out.len() == before {
+			for map in gens {
+				if out.len() >= most || spent >= budget {
+					break
+				}
+				let mut first: i64 = 0
+				while first < map.len() && map[first] == first as u32 {
+					first += 1
+				}
+				if first == map.len() {
+					continue
+				}
+				let mut lits = [(first as u32) ^ 1, map[first]]
+				lits.sort()
+				lits.dedup()
+				set.try_add(
+					query.atoms,
+					SvBreak { lits: lits, witness: sv_sym_witness(map) },
+					out,
+					spent,
+				)
+			}
+		}
+		if out.len() == before {
+			break
+		}
+	}
+	return out
+}

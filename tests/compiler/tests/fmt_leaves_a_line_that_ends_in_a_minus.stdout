@@ -1,0 +1,19 @@
+fn main() throws {
+	let counted = 100
+	let first_part_of_it = 20
+	let second_part_of_it = 30
+	let others = counted
+		.saturating_sub(first_part_of_it)
+		.saturating_sub(second_part_of_it)
+		.saturating_sub(1) -
+		first_part_of_it -
+		1
+	let commented = counted
+		.saturating_sub(first_part_of_it)
+		.saturating_sub(second_part_of_it)
+		.saturating_sub(1) - // rest
+		1
+	println(f"{others} {commented}")
+}
+idempotent: true
+28 48

@@ -1,0 +1,52 @@
+// **`collect` on a walk whose step throws passes the first failure on**
+// (#3460, ADR-iterator-v2 D2, ADR-loop-failure-v2 D1): each element of a
+// declared `impl Iterator` whose `next` throws, and of `io::bytes()`,
+// carries its step's failure, so `collect` gathers the elements up to the
+// end of the walk, or stops at the first failure and hands it on; a `map`
+// over such a walk works on the elements, not on the failures.
+use std::io
+
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+struct Steps {
+	at: i64,
+}
+
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 3 {
+			return null
+		}
+		if self.at == 9 {
+			throw Bad { why: "nine" }
+		}
+		return self.at
+	}
+}
+
+fn main() throws {
+	let all = Steps { at: 0 }.collect()
+	println(f"collected: {all.len()}")
+	let doubled = Steps { at: 0 }.map(fn(x) { x * 2 }).collect()
+	println(f"doubled: {doubled[0]} {doubled[1]}")
+	let past = Steps { at: 5 }.collect() catch {
+		println(f"failed: {error.message()}")
+		[]
+	}
+	println(f"past the throw: {past.len()}")
+	let chunks = io::bytes().collect()
+	let mut total = 0
+	for chunk in chunks {
+		total += chunk.len()
+	}
+	println(f"bytes: {total}")
+}

@@ -1,0 +1,10 @@
+error[NK1407]: `sqlite3_column_blob` can't take its result's length from `sqlite3_column_bytes(stmt, column)`.
+  --> tests/a_c_length_call_that_changes_the_handle_is_refused.nika:9:2
+   |
+ 9 | 	fn sqlite3_column_blob(mut stmt: sqlite3_stmt, column: i32) -> ref Array[u8]? of stmt
+   |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `sqlite3_column_bytes` does not say `ref stmt`: a length is read by a call that only reads the handle, so that reading it cannot change the memory it measures.
+   = note: A `len` names a parameter of the declaration that is a number, an out-parameter that is a `ref mut` of a number, a constant, or a call of another declaration of the same block whose arguments are parameters of this one and whose every handle parameter is `ref` (ADR-c-boundary-v2 D15).
+   = help: Write one of the four: `len n`, `len size` for a `ref mut` number the call fills, `len 16`, or `len f(h, i)` for a declaration that only reads the handle; a length worked out of several is worked out in C or after the call.
+1 type error

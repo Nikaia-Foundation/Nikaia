@@ -1,0 +1,7 @@
+swap witness: accepted
+wrong witness: rejected at step 2: substitute: the image of the clause does not follow
+witness naming x1 twice: rejected at step 2: substitute: atom 0 is mapped twice
+witness on an odd literal: rejected at step 2: substitute: witness key 1 is no atom's positive literal
+pigeonhole 5-into-4, symmetry broken: unsat, fewer conflicts than without: true
+pigeonhole 10-into-9, symmetry broken: unsat, under 5000 conflicts: true, symmetry breaks over 10: true
+pigeonhole 12-into-11, symmetry broken: unsat, under 5000 conflicts: true, symmetry breaks over 12: true

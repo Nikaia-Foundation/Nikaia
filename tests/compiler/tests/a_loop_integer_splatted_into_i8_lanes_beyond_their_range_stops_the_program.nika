@@ -1,0 +1,12 @@
+// A loop's number is an `i32` where no use asks (ADR-285 D3), and splatted
+// into `i8` lanes it is checked as a cast is (ADR-377 D7, #4601): 200 is no
+// `i8`.
+use std::simd
+
+fn main() throws {
+	for k in 0..<3 {
+		let value = k * 100
+		let t: simd::Fixed[i8, 16] = simd::splat(value)
+		println(f"{t.lane(0)}")
+	}
+}

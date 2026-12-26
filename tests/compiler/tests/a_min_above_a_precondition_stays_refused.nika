@@ -1,0 +1,24 @@
+// `(n - pos).min(4)` may be 4, so a precondition that asks for at most 3
+// stays refused (#3068): `min` is at most each of the two, no less.
+
+fn put(mut out: Vec[u8], take: i64) {
+    assert(1 <= take && take <= 3)
+    out.push(take as u8)
+}
+
+fn grows(data: Vec[u8]) -> i64 {
+    let mut out: Vec[u8] = []
+    let n = data.len()
+    let mut pos = 0
+    while pos < n {
+        let take = (n - pos).min(4)
+        put(out, take)
+        pos += take
+    }
+    return out.len()
+}
+
+fn main() throws {
+    let d: Vec[u8] = [1, 2, 3, 4, 5]
+    println(f"{grows(d)}")
+}

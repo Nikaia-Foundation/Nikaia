@@ -1,0 +1,9 @@
+// A task that only panics is `never` (ADR-never-v1), so its `join` never
+// hands a value back: the `catch` around it hands back its block's, of the
+// block's own type, not refused against `never`.
+
+fn main() throws {
+    let t = async(detached) fn { panic("boom") }
+    let said = t.join() catch { f"caught: {error.message}" }
+    print(said)
+}

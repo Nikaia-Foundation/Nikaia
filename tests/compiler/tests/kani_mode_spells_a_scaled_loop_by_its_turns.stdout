@@ -1,0 +1,7 @@
+#[cfg_attr(kani, kani::loop_invariant(((tries as i128) >= (on_entry(tries) as i128)) && ((cap as i128) >= 16i128) && ((tries as i128) >= 0i128) && ((tries as i128) <= 40i128) && ((cap as i128) <= ((on_entry(cap) as i128) << ((tries as i128) - (on_entry(tries) as i128))))))]
+#[cfg_attr(kani, kani::loop_invariant(((tries as i128) >= (on_entry(tries) as i128)) && ((cap as i128) >= 1i128) && ((tries as i128) >= 0i128) && ((tries as i128) <= 20i128) && (((cap as i128) + 2i128) <= (((on_entry(cap) as i128) + 2i128) << (2i128 * ((tries as i128) - (on_entry(tries) as i128)))))))]
+// unwound: grow_from: loop at p.nika:29: no inductive spelling of the bound of cap, scaled by 3 a turn
+#[cfg_attr(kani, kani::loop_invariant(((cap as i128) >= 1i128) && ((cap as i128) <= ((on_entry(cap) as i128) << (kani::index as i128)))))]
+#[cfg_attr(kani, kani::loop_invariant(((turns as i128) >= (on_entry(turns) as i128)) && ((turns as i128) >= 0i128) && ((turns as i128) <= 20i128) && ((v as i128) >= 0i128) && (((v as i128) + 1i128) <= (((on_entry(v) as i128) + 1i128) << ((turns as i128) - (on_entry(turns) as i128))))))]
+weakened:
+#[cfg_attr(kani, kani::loop_invariant(((tries as i128) >= (on_entry(tries) as i128)) && ((cap as i128) >= 16i128) && ((tries as i128) >= 0i128) && ((tries as i128) <= 40i128)))]

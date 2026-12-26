@@ -1,0 +1,2307 @@
+// crates/nikaia-compiler/src/emit_expr.nika
+//
+// **The expression family of the emitter's core** (ADR-294, #125, #583, E11-4a):
+// `expr`, the wrap an arm in a mixed position or beside a `null` takes, the copy
+// out of a map's read, the copy of a text's bytes, and `expr_written`, the
+// dispatch over every expression to the `emit_core_*` writer of its kind.
+// Statements and blocks are still reached through the host; the Rust
+// `Emitter::expr` is the adapter over `emit_expr`.
+
+/// The number an integer literal says, as the language below writes it.
+fn emit_expr_int_text(value: u64, negative: bool) -> String {
+	if negative && value != 0 {
+		return f"-{value}"
+	}
+	return f"{value}"
+}
+
+/// **An integer literal, and the one case it has to carry its own type**
+/// (ADR-285 D21): one an `i32` does not hold is an `i64`, and one above an
+/// `i64` is a `u64` (D19, the checker refused it anywhere else).
+fn emit_expr_integer_literal(value: u64, negative: bool, widen: bool) -> String {
+	let text = emit_expr_int_text(value, negative)
+	let fits_i32 = if negative { value <= 2147483648 } else { value <= 2147483647 }
+	if fits_i32 && !widen {
+		return text
+	}
+	let fits_i64 = negative || value <= 9223372036854775807
+	if fits_i64 {
+		return f"{text}i64"
+	}
+	return f"{text}u64"
+}
+
+/// **What a kept function's call is cached by**: the name, or the path
+/// joined with `::` (`Parsed::kept_function_call`).
+fn emit_expr_kept_text(world: ref EmitWorld, func: ref Expr) -> String {
+	return match func {
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for s in segments {
+				parts.push(emit_text(world, s))
+			}
+			parts.join("::")
+		},
+		Expr::Variable(name, _) => emit_text(world, name),
+		else => "",
+	}
+}
+
+impl EmitState {
+	/// An expression, written to `out`.
+	fn emit_expr[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		// **A copy of a run no program could tell from its original**
+		// (ADR-views-v5 D35, #4059): a view of the run.
+		let run: String = (self.facts.run_views.get(at) ?? "").clone()
+		if run != "" {
+			self.emit_run_view(world, walk, out, host, node, run, depth, flow, scope)
+			return
+		}
+		// **A weighed condition** (ADR-370 D3): `c`, with the side it is
+		// said not to take calling std's empty cold function
+		// `nikaia_std::runtime::cold_path`, which is how a stable toolchain
+		// says what `core::hint::likely` says; `core::hint::cold_path` is
+		// above the Rust floor (ADR-305).
+		if walk.weighing != at && world.weights.contains_key(at) {
+			let likely = world.weights.get(at) ?? true
+			let around = walk.weighing
+			walk.weighing = at
+			out.push("{ let weighed: bool = ")
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			let unlikely_side = if likely { "!" } else { "" }
+			out.push(f"; if {unlikely_side}weighed {{ nikaia_std::runtime::cold_path(); }} weighed }}")
+			walk.weighing = around
+			return
+		}
+		// **The lists of views a path ends here** (#5077), before the arm's
+		// value or the `return` that hands on what they view.
+		if walk.ending_lists != at && self.facts.view_list_ends_at.contains_key(at) {
+			let around = walk.ending_lists
+			walk.ending_lists = at
+			out.push("{ ")
+			self.emit_view_lists_ended_at(out, at)
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(" }")
+			walk.ending_lists = around
+			return
+		}
+		// **A map value that goes nowhere the result is** is made with the
+		// package's hasher (#3779).
+		if walk.unpinned && walk.pinned_values.contains(at) {
+			walk.unpinned = false
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			walk.unpinned = true
+			return
+		}
+		// **A receiver bound before the statement** reads as its name
+		// (`hold_owned_receiver`).
+		if walk.held.contains_key(at) {
+			out.push((walk.held.get(at) ?? "").clone())
+			return
+		}
+		// **A chain over a named list that is not built starts from the list's
+		// own chain** (ADR-chain-loop-v2 D1, #4770): the same call, on it.
+		if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(at) {
+			let around = walk.unbuilt
+			walk.unbuilt = at
+			match self.facts.unbuilt_chains.get(at) {
+				null => {},
+				whole => self.emit_expr(world, walk, out, host, whole, depth, flow, scope),
+			}
+			walk.unbuilt = around
+			return
+		}
+		// **A chain over a plain sequence joined by an `if`, a `match` or a
+		// list is its variant of their enum** (ADR-chain-loop-v2 D7, #2996).
+		let variant: String? = walk.plain_variants.remove(at)
+		if variant != null {
+			self.emit_expr_as_a_variant(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+				variant ?? "",
+			)
+			return
+		}
+		// **The tasks among its parts start before it** (ADR-async-v7 D6,
+		// #2967).
+		if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
+		// **A `T?` a test proved not `null` is read as the `T`** (ADR-382):
+		// the test runs before the read on every path, so the unwrap never
+		// fails.
+		let how = self.facts.narrowed_reads.get(at) ?? -1
+		if how >= 0 {
+			// **Put into a `T?` slot of its own, it keeps the wrap the checker
+			// asked for** (Part I 3.5, #887, #3014): a tuple's `T?` part
+			// holds `(false, w)` as `(false, Some(..))`, and the narrowed read
+			// sees the `Some(` before it, as after a `return`. So does a
+			// plain arm beside a `null` (`some_tails`): `[w, null]`.
+			let (before, after) = if self.facts.wrapped.contains_key(at) {
+				emit_around(self.facts.wrapped.get(at))
+			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
+				emit_two("", "")
+			}
+			match node {
+				Expr::Variable(name, _) => {
+					// **A proved view of a value that copies, where the value
+					// is wanted, is copied out** (ADR-387 D1, #1291): a
+					// `let` of a map's read binds `Option<&T>` below.
+					let copied_out = self.facts.copied_views.contains(at)
+						&& !self.facts.copied_args.contains(at)
+					out.push(before)
+					self.emit_expr_narrowed(
+						out,
+						EmitOut {
+							buf: emit_text(world, name),
+							entries: [],
+							unsafe_depth: 0,
+							checks: [],
+						},
+						if copied_out { how + 64 } else { how },
+						false,
+					)
+					out.push(after)
+					return
+				},
+				// **A path of fields, as written, and then unwrapped**.
+				Expr::Field { .. } => {
+					let mut path = EmitOut::empty()
+					self.emit_expr_as_written(world, walk, path, host, node, depth, flow, scope)
+					out.push(before)
+					self.emit_expr_narrowed(out, path, how, true)
+					out.push(after)
+					return
+				},
+				else => {},
+			}
+		}
+		// **A value a kind test's arm takes as its type is handed over by
+		// `std`'s primitive for the kind** (ADR-type-kinds-v1 D10, D11), in
+		// the wrap its slot asks for: a plain arm beside a `null` is `Some`
+		// (`some_tails`, `wrapped`, #3579).
+		if self.facts.kind_narrowed.contains_key(at) && walk.specialising == null {
+			let read: String = self.facts.kind_narrowed.get(at)?.clone() ?? ""
+			let (open, close) = emit_kind_narrowed(read)
+			let (before, after) = if self.facts.wrapped.contains_key(at) {
+				emit_around(self.facts.wrapped.get(at))
+			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
+				emit_two("", "")
+			}
+			out.push(before)
+			out.push(open)
+			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(close)
+			out.push(after)
+			return
+		}
+		// **An arm of a choice lent whole is put into one value made at the
+		// argument** (#894, `lent_arm_leaves`): a view as it is, a value the
+		// arm made as its own.
+		if self.facts.lent_arm_leaves.contains_key(at) {
+			let made = self.facts.lent_arm_leaves.get(at) ?? false
+			if made {
+				out.push("nikaia_std::arm::Arm::Own(")
+			} else {
+				out.push("nikaia_std::arm::Arm::View(")
+			}
+			self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
+		// **An arm of a choice that goes into a mixed position is wrapped on
+		// its own** (ADR-text-representation-v2 D14, `mixed_leaves`, #562): a view and text of
+		// its own are two types, and only `EitherText` holds both.
+		// So is an arm beside one that is both kinds already (#2417).
+		if self.facts.mixed_leaves.contains_key(at) || walk.either_arms.contains_key(at) {
+			let nullable = self.facts.mixed_leaves.get(at) ?? walk.either_arms.get(at) ?? false
+			if nullable {
+				out.push("nikaia_std::either_text::either_maybe(")
+			} else {
+				out.push("nikaia_std::either_text::either(")
+			}
+			// `either_maybe` hands a present value in as `Some` itself, and an
+			// arm that is a `String?` already as it is (#696).
+			if nullable
+				&& (self.facts.some_tails.contains(at) || self.facts.wrapped.contains_key(at)) {
+				self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			} else {
+				self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+			}
+			out.push(")")
+			return
+		}
+		// **An arm of both kinds beside owned text is made owned** (#2417),
+		// inside the `Some(…)` of a `String?`.
+		if walk.owned_either_arms.contains(at) {
+			if self.facts.some_tails.contains(at) || self.facts.wrapped.contains_key(at) {
+				let (before, after) = if self.facts.some_tails.contains(at) {
+					emit_two("Some(", ")")
+				} else {
+					emit_around(self.facts.wrapped.get(at))
+				}
+				out.push(before)
+				self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+				out.push(".into()")
+				out.push(after)
+			} else {
+				self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+				out.push(".into()")
+			}
+			return
+		}
+		self.emit_expr_unmixed(world, walk, out, host, node, depth, flow, scope)
+		// **A function value copied from a place shares its closure** (Part
+		// I, #1031): the `Kept` stays where it is, and the value is a clone of
+		// the handle.
+		if at != walk.uncopied
+			&& self.facts.kept_fn_copies.contains(at)
+			&& !self.facts.kept_functions.contains_key(at) {
+			out.push(".clone()")
+		}
+	}
+
+	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
+	/// 2 an operand, 4 a struct or a list lent out of the option (#621), 8
+	/// given up where the read hands it to something that keeps it, 16
+	/// written through (a path, ADR-382), 64 a view of a value that copies
+	/// read where the value is wanted (#1291), 128 text read through a
+	/// reference to the option (#3730). A `path` of fields is not the
+	/// caller's to give up: what it hands on is a copy.
+	fn emit_expr_narrowed(ref self, mut out: EmitOut, name: EmitOut, how: i64, path: bool) sync {
+		let copied = how % 2 == 1
+		let operand = (how / 2) % 2 == 1
+		let other = (how / 4) % 2 == 1
+		let given_up = (how / 8) % 2 == 1
+		let written = (how / 16) % 2 == 1
+		// **A name bound out of a lent value is a reference to the option**
+		// (#898): put back into one, it is lent out as `Option<&T>`.
+		let a_reference = (how / 32) % 2 == 1
+		// **A view of a value that copies is copied out** (ADR-387 D1,
+		// #1291): the option below is an `Option<&T>`, put back into a `T?`
+		// through `copied()`, read as the `T` through `*`.
+		let copied_out = (how / 64) % 2 == 1
+		// **Text bound out of a lent value is a reference to the option**
+		// (#3730): put back into one, it is lent out as `Option<&str>`.
+		let text_reference = (how / 128) % 2 == 1
+		if copied_out && !written {
+			if out.buf.ends_with("Some(") {
+				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
+				out.push("std::convert::identity(")
+				out.append(name)
+				out.push(".copied()")
+				return
+			}
+			out.push("*")
+			out.append(name)
+			out.push(".unwrap()")
+			return
+		}
+		if written {
+			if copied {
+				out.push("(*")
+				out.append(name)
+				out.push(".as_mut().unwrap())")
+			} else {
+				out.append(name)
+				out.push(".as_mut().unwrap()")
+			}
+			return
+		}
+		// **Put back into an option, it stays the option it is**: the wrap
+		// the slot asked for is already written, and its `)` follows.
+		let option = self.rust_option()
+		let lent = if copied || other { f"{option}::as_ref(&" } else { f"{option}::as_deref(&" }
+		if !operand {
+			if out.buf.ends_with("Some(&") {
+				out.buf = (out.buf.strip_suffix("Some(&") ?? "").clone()
+				out.push(lent)
+				out.append(name)
+				return
+			}
+			if out.buf.ends_with("Some(") {
+				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
+				if text_reference && !out.buf.ends_with("&") {
+					out.push(f"{option}::as_deref(")
+				} else if a_reference {
+					out.push(f"{option}::as_ref(")
+				} else {
+					out.push("std::convert::identity(")
+				}
+				out.append(name)
+				return
+			}
+		}
+		// Lent where a `&` asked for a reference: `as_ref` is that reference
+		// already.
+		if other && !given_up && out.buf.ends_with("&") && !out.buf.ends_with("&&") {
+			out.buf = (out.buf.strip_suffix("&") ?? "").clone()
+		}
+		out.append(name)
+		if given_up && path && !copied {
+			out.push(".clone().unwrap()")
+		} else if copied || given_up {
+			out.push(".unwrap()")
+		} else if path && !other {
+			// Text in a field is a `String` or a view below: either reads
+			// as the `&str`.
+			out.push(".as_deref().unwrap()")
+		} else {
+			out.push(".as_ref().unwrap()")
+		}
+	}
+
+	/// `emit_expr`, past the wrap of an arm in a mixed position.
+	fn emit_expr_unmixed[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		// **A plain arm beside a `null` is `Some`** (`some_tails`).
+		if self.facts.some_tails.contains(at) {
+			out.push("Some(")
+			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
+		// **And a plain value in a nullable slot** (`wrapped`).
+		if self.facts.wrapped.contains_key(at) {
+			let (before, after) = emit_around(self.facts.wrapped.get(at))
+			out.push(before)
+			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(after)
+			return
+		}
+		// **A door's view handed back out of its block is the value** (#1454).
+		if self.facts.door_copies.contains(at) {
+			out.push("*")
+			self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
+			return
+		}
+		// **An entry's `or_insert` of a value that copies is the value**
+		// (#1207).
+		if self.facts.entry_copies.contains(at) && walk.dropped_value != at {
+			out.push("*")
+			self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
+			return
+		}
+		// **A map's read copied out where a `T?` of its own is kept** (ADR-collections-v4
+		// D26). A read through the brackets is `*get(…)`, whose `*` would take
+		// the whole chain, so it is held in parentheses.
+		if self.facts.copied_reads.contains(at) {
+			let indexed = match node {
+				Expr::Index { .. } => true,
+				else => false,
+			}
+			let held = indexed && !self.facts.flat_reads.contains(at)
+			if held {
+				out.push("(")
+			}
+			self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
+			if held {
+				out.push(")")
+			}
+			out.push(".copied()")
+			return
+		}
+		self.emit_expr_after_the_copy(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// `emit_expr`'s last step, after a copy out of a map's read: **`get` on a
+	/// map of `T?`** is one `T?`, as the brackets are (ADR-collections-v4 D25).
+	fn emit_expr_after_the_copy[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let method = match node {
+			Expr::MethodCall { .. } => true,
+			else => false,
+		}
+		if method && self.facts.flat_reads.contains(node_key(node)) {
+			out.push("nikaia_std::index::flat(")
+			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
+		self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// `emit_expr`, without the wrap an arm beside a `null` takes: **a text's
+	/// own bytes kept beyond the text are copied** into a `Bytes` of their own
+	/// (ADR-320 D11, `kept_text_bytes`).
+	fn emit_expr_as_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		if (self.raw_path_checks.get(at) ?? 0) < 0 {
+			self.emit_raw_sink_checked(world, walk, out, host, node, depth, flow, scope)
+			return
+		}
+		self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// **A raw sink's part from outside, checked where the value is made**
+	/// (ADR-raw-sinks-1 D7, #2524): under `raw-sinks = "warn"` a part of an
+	/// `html::Raw(...)` the prover did not prove is the text it makes when
+	/// `html::is_plain` holds of it, and throws `html::HtmlError::NotPlain`
+	/// otherwise; one of a `db::raw(...)` the same with `db::is_identifier`
+	/// and `db::NotIdentifier`; the start of an argument of `process::command`
+	/// with `process::is_operand` and the call's own `io::IoError::Other`
+	/// (D18). The part in the error is escaped as the log
+	/// escapes it (ADR-398 D4). The error leaves as a failing call's does:
+	/// to the handler of the `catch` that guards it, else out of the
+	/// function, which `throws` (the prover keeps a part elsewhere refused).
+	fn emit_raw_sink_checked[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let check = self.raw_path_checks.get(node_key(node)) ?? 0
+		let markup = check == raw_check_markup()
+		let breaks = flow.breaks_to >= 0
+		// **The value itself goes on, as it was written** (#2694): an
+		// argument handed to a function whose parameter carries the sink
+		// keeps its own type (a `Root`, a `&str`), so only its text is
+		// asked, never turned back into the value; a `&` written before it
+		// is taken inside, so a lent value is not moved. A `match` holds it,
+		// not a `let`: a temporary lent there lives to the end of the
+		// statement, as it does in the call written without the check.
+		let each = check == raw_check_options()
+		let lent = (check == raw_check_option() || each) && out.take_lend()
+		if breaks {
+			out.push("match ")
+		}
+		if check == raw_check_option() || each {
+			// `identity(…)`, not bare parentheses, which rustc warns of
+			// (`unused_parens`) around a plain name; `&(…)` it does not.
+			out.push("match ::std::convert::identity(")
+			if lent {
+				out.push("&(")
+			}
+			self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
+			if lent {
+				out.push(")")
+			}
+			// A list (`each`) asks each element; the first refused names it.
+			if each {
+				out.push(") { __value => { let __refused = __value.iter().map(|__item| ::std::string::ToString::to_string(__item)).find(|__part| !nikaia_std::process::is_operand(__part)); match __refused { None => Ok(__value), Some(__part) => Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+			} else {
+				out.push(") { __value => { let __part = ::std::string::ToString::to_string(&__value); if nikaia_std::process::is_operand(&__part) { Ok(__value) } else { Err(nikaia_std::io::IoError::Other(::std::format!(\"an argument of process::command that the program may read as an option: {}\", nikaia_std::text::escape_control(&__part)))) } } }")
+			}
+			if breaks {
+				self.emit_expr_break_close(out, flow)
+			} else {
+				out.push("?")
+			}
+			return
+		}
+		out.push("{ let __part = ::std::string::ToString::to_string(&(")
+		self.emit_expr_as_written_open(world, walk, out, host, node, depth, flow, scope)
+		if markup {
+			out.push(")); if nikaia_std::html::is_plain(&__part) { Ok(__part) } else { Err(nikaia_std::html::HtmlError::NotPlain(::std::convert::Into::into(nikaia_std::text::escape_control(&__part)))) } }")
+		} else {
+			out.push(")); if db::is_identifier(&__part) { Ok(__part) } else { Err(db::NotIdentifier { part: ::std::convert::Into::into(nikaia_std::text::escape_control(&__part)) }) } }")
+		}
+		if breaks {
+			self.emit_expr_break_close(out, flow)
+		} else {
+			out.push("?")
+		}
+	}
+
+	/// `emit_expr_as_written`, past the check of a raw sink's part.
+	fn emit_expr_as_written_open[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		// **A `String?` handed back into a `ref String?`** (#1666): the
+		// option of a view of the map's text, `Option<&String>`, is made the
+		// option of a text view the result is.
+		if self.facts.text_option_results.contains(node_key(node)) {
+			// The option is handed back as it is, not lent: a map's read
+			// takes the `&` in front of it, and the `(` would hide it.
+			out.take_lend()
+			out.push("(")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(").map(|v| ::core::convert::AsRef::<str>::as_ref(v))")
+			return
+		}
+		// **A list's `T?` handed back into a `ref Array[T]?`** (#4201): the
+		// same, for the option of a view of the run.
+		if self.facts.run_option_results.contains(node_key(node)) {
+			out.take_lend()
+			out.push("(")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(f"){emit_run_whole()}")
+			return
+		}
+		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// **The variant of a joined chain** (ADR-chain-loop-v2 D7), its own function
+	/// so the frame of the expression's recursion (`emit_expr_as_written_plain`)
+	/// stays small: a chain of 1,000 method calls checks on the default stack.
+	fn emit_expr_as_a_variant[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+		named: String,
+	) sync throws {
+		out.push(named)
+		out.push("(")
+		self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+		out.push(")")
+		// **A walk on every core is its place in nested `Either`s**
+		// (`emit_par_variants`, #2606): each `(` it opens closes here.
+		for _ in named.split("(").skip(1) {
+			out.push(")")
+		}
+	}
+
+	fn emit_expr_as_written_plain[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		// **A call that hands back a view of a value that copies, where the
+		// value is wanted** (ADR-387 D1, #4817): copied out of what it hands
+		// back, inside the wrap its slot asks for. A name writes its own `*`.
+		let key = node_key(node)
+		if self.facts.copied_views.contains(key) && !self.facts.copied_args.contains(key) {
+			let a_call = match node {
+				Expr::Call { .. } => true,
+				Expr::MethodCall { .. } => true,
+				else => false,
+			}
+			if a_call {
+				out.push("*")
+			}
+		}
+		if self.facts.kept_text_bytes.contains(node_key(node)) {
+			// **A cut of a `Bytes` kept is the same owner at a count**
+			// (ADR-373 D1, D3, #2190); a text's bytes are copied (ADR-320 D11).
+			if self.facts.counted_cuts.contains(node_key(node))
+				&& self.emit_cut_has_an_owner(world, node, scope) {
+				self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
+				return
+			}
+			out.push("nikaia_std::bytes::Bytes::from(")
+			self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
+		self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+		// **A `T?` place handed back into a `ref T?`** (#1486).
+		if self.facts.lent_option_results.contains(node_key(node)) {
+			out.push(".as_ref()")
+		}
+	}
+
+	/// **Whether a call that can fail inside the expression a `catch` guards
+	/// leaves it with its error** (#721, Part I 7.1): then the call is written
+	/// between `emit_expr_break_open` and `emit_expr_break_close`.
+	fn emit_expr_breaks_out(
+		ref self,
+		world: ref EmitWorld,
+		node: ref Expr,
+		flow: EmitFlow,
+	) -> bool {
+		return flow.breaks_to >= 0 && self.emit_call_fails(world, node)
+	}
+
+	/// The end of a call that leaves to the labelled block the `catch` opened
+	/// (`emit_core_try_catch`) with its error.
+	fn emit_expr_break_close(ref self, mut out: EmitOut, flow: EmitFlow) sync {
+		out.push(f" {{ Ok(value) => value, Err(error) => break '__nikaia_caught_{flow.breaks_to} Err(error.into()) }}")
+	}
+
+	/// `emit_expr_as_written`, past the copy of a text's bytes: the dispatch.
+	/// A plain method call is taken here, ahead of `emit_expr_written_arms`,
+	/// whose frame is large: a chain of calls crosses this function once per
+	/// link, and the default stack must hold a thousand of them
+	/// (`check_deep_nesting`).
+	fn emit_expr_written[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if !self.facts.pushed_cuts.contains(at) {
+					if self.facts.lent_reads.contains(at)
+						&& !self.emit_stmt_a_kept_name(world, walk, node) {
+						out.push("&")
+					}
+					let outer_call = walk.calling
+					walk.calling = at
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					walk.calling = outer_call
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
+					return
+				}
+			},
+			else => {},
+		}
+		self.emit_expr_written_arms(world, walk, out, host, node, depth, flow, scope)
+	}
+
+	/// The dispatch of `emit_expr_written` for every form but a plain method call.
+	fn emit_expr_written_arms[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		// **An arm read off a place under a `ref T` is lent** (ADR-views-v5 D5),
+		// but a name whose buffer a keep holds is a reference already, handed
+		// as it is (#99): `either(a)`, not `either(&a)` (#1658).
+		if self.facts.lent_reads.contains(at) && !self.emit_stmt_a_kept_name(world, walk, node) {
+			out.push("&")
+		}
+		// **A method chain recurses through here**, so this frame and that of
+		// a method call stay apart from the other forms' (C-6).
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => self.emit_expr_method_call(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			),
+			else => self.emit_expr_other_form(world, walk, out, host, node, depth, flow, scope),
+		}
+	}
+
+	/// The `MethodCall` arm of `emit_expr_written`.
+	fn emit_expr_method_call[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		receiver: ref Expr,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		let outer_call = walk.calling
+		walk.calling = at
+		if self.facts.pushed_cuts.contains(at) {
+			// **A cut at a `text::Pos` or a trim pushed as text of its
+			// own takes its source's buffer**, as an index cut does
+			// (ADR-text-representation-v2 D32, #1589).
+			out.push("nikaia_std::index::shrunk({ let __cut = ")
+			self.emit_expr_method(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			out.push("; let __span = nikaia_std::index::cut_span(&")
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(", __cut); nikaia_std::index::given_cut(")
+			self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+			out.push(", __span) })")
+		} else {
+			self.emit_expr_method(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				receiver,
+				method,
+				args,
+				config,
+				depth,
+				flow,
+				scope,
+			)
+			// A method declared `-> never` is a jump as a function is
+			// (ADR-never-v1 D4).
+			if self.facts.never_values.contains(at) {
+				out.push(".absurd()")
+			}
+		}
+		walk.calling = outer_call
+	}
+
+	/// Every form of `emit_expr_written` but a method call.
+	fn emit_expr_other_form[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			Expr::MethodCall { receiver, method, args, config, .. } => {
+				if self.facts.pushed_cuts.contains(at) {
+					// **A cut at a `text::Pos` or a trim pushed as text of its
+					// own takes its source's buffer**, as an index cut does
+					// (ADR-text-representation-v2 D32, #1589).
+					out.push("nikaia_std::index::shrunk({ let __cut = ")
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					out.push("; let __span = nikaia_std::index::cut_span(&")
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					out.push(", __cut); nikaia_std::index::given_cut(")
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					out.push(", __span) })")
+				} else {
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					// A method declared `-> never` is a jump as a function is
+					// (ADR-never-v1 D4).
+					if self.facts.never_values.contains(at) {
+						out.push(".absurd()")
+					}
+				}
+			},
+			else => self.emit_expr_written_other(world, walk, out, host, node, depth, flow, scope),
+		}
+	}
+
+	/// **`emit_expr_written` for every node but a method call**: its own frame, so a
+	/// chain of method calls does not carry the frame of this match at each
+	/// link (`check_deep_nesting`, 1,000 `.abs()` on the default stack).
+	fn emit_expr_written_other[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		match node {
+			// **A literal in an unsigned place carries that type's suffix**
+			// (ADR-285 D3), ahead of the widening a bare one gets.
+			Expr::LitInt { value, negative, .. } => {
+				if self.facts.unsigned_literals.contains_key(at) {
+					let ty = (self.facts.unsigned_literals.get(at) ?? "").clone()
+					out.push(f"{emit_expr_int_text(value, negative)}{ty}")
+				} else {
+					out.push(emit_expr_integer_literal(value, negative, flow.widen))
+				}
+			},
+			Expr::LitFloat(v, _) => {
+				out.push(v)
+				out.push(self.facts.unsigned_literals.get(at) ?? "")
+			},
+			Expr::LitStr { .. } => self.emit_core_string(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::LitInterpolated { .. } => self.emit_core_string(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::LitChar(c, _) => {
+				if self.facts.byte_literals.contains(at) {
+					out.push(check_byte_literal(c))
+				} else {
+					out.push(host.char_literal(c))
+				}
+			},
+			// **A range is a value** (ADR-collections-v4 D29): one that is kept, handed on
+			// or called on is `nikaia_std`'s, and only one written straight
+			// into a `for` or into brackets is Rust's (`bare_range`).
+			Expr::Range { start, end, inclusive, .. } => {
+				if inclusive {
+					out.push("nikaia_std::range::through(")
+				} else {
+					out.push("nikaia_std::range::span(")
+				}
+				// **Two literal bounds are an `i64` range** (ADR-285 D1): the
+				// start says so (`1i64`), since a kept range is converted per
+				// integer type (`index::At`) and Rust cannot pick one (#2082).
+				let literal_start = match start {
+					Expr::LitInt { .. } => true,
+					else => false,
+				}
+				let literal_end = match end {
+					Expr::LitInt { .. } => true,
+					else => false,
+				}
+				let start_flow = if literal_start && literal_end { flow.widened() } else { flow }
+				self.emit_expr(world, walk, out, host, start, depth, start_flow, scope)
+				out.push(", ")
+				self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+				out.push(")")
+			},
+			Expr::LitBool(b, _) => {
+				if b {
+					out.push("true")
+				} else {
+					out.push("false")
+				}
+			},
+			// Part I 2.3: `null` has no type of its own, so the type beside it
+			// says what it is the absence of.
+			Expr::LitNull(_) => out.push("None"),
+			Expr::Variable(name, _) => {
+				// A binding of `async e` only other tasks name is waited for in
+				// the task that names it (ADR-async-v7 D8); the map holds the
+				// join itself.
+				let handle = walk.async_handles.get(emit_text(world, name))
+				if handle != null {
+					out.push(emit_pending_read_caught(handle ?? "", flow.breaks_to))
+				} else if self.facts.shrunk_leaves.contains(at) {
+					// **A given cut's text that leaves gives back the buffer
+					// it does not fill** (ADR-text-representation-v2 D32, #1589).
+					out.push("nikaia_std::index::shrunk(")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push(")")
+				} else if self.facts.boxes_opened_at.contains(at) {
+					// **A box the arm left shut is opened where it is handed
+					// on** (#4763): `ins(l, k)` on the branch that does not put
+					// `l` back.
+					out.push("nikaia_std::boxed::open(")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push(")")
+				} else if self.facts.boxes_peeked_at.contains(at) {
+					// **And read through where it is lent** (#4763): the
+					// place the box holds, `is_red(l)` before `ins(l, k)`.
+					out.push("(*nikaia_std::boxed::peek(&")
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+					out.push("))")
+				} else {
+					self.emit_expr_variable(world, walk, out, host, node, name, depth, flow, scope)
+				}
+			},
+			Expr::Path(segments, _) => {
+				// **`T::name` is text known while building** (ADR-type-kinds-v1 D2).
+				if segments.len() > 0 && self.facts.reflected_names.contains(at) {
+					let named = self.type_asked(world, walk, segments)
+					// A function's copy is named by its key, and its type is
+					// `fn(i64) -> i64`.
+					out.push(check_fn_shown_text(named).quoted())
+					return
+				}
+				// **`T::doc` is its `///` lines as text** (ADR-type-kinds-v1 D2).
+				if segments.len() > 0 && self.facts.reflected_docs.contains(at) {
+					out.push(self.doc_text(self.type_asked(world, walk, segments)))
+					return
+				}
+				// **`T::access` is a `meta::Access` case** (ADR-type-kinds-v1 D8),
+				// decided per copy.
+				if segments.len() > 0 && self.facts.reflected_accesses.contains(at) {
+					let access = emit_access_of(self.type_asked(world, walk, segments))
+					out.push(f"nikaia_std::meta::Access::{access}")
+					return
+				}
+				if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
+					return
+				}
+				if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+					return
+				}
+				let mut path: Vec[String] = []
+				for s in segments {
+					path.push(emit_text(world, s))
+				}
+				// **A type reached through its module or package is its
+				// constructor here too**, as its bare name is (#2113).
+				let qualified = unaliased_in(world.aliases, path.join("::"))
+				let constructor = f"{qualified}::new"
+				if self.own_contracts.functions.contains_key(constructor) {
+					out.push(constructor)
+					return
+				}
+				if path.len() == 2 && world.library.functions.contains_key(constructor) {
+					let written = path[0].clone()
+					let module: String = (world.aliases[written] ?? written).clone()
+					let made = self.path(
+						world,
+						walk.trusting,
+						walk.unpinned,
+						[path[1].clone(), "new"],
+					)
+					out.push(f"{module}::{made}")
+					return
+				}
+				out.push(self.path(world, walk.trusting, walk.unpinned, path))
+			},
+			// **A block over a grammar of this program is the value its entry
+			// computed while the program was built** (#518), recorded under
+			// the block's own node; any other is a template
+			// (ADR-017) or a statement whose holes the call site fills.
+			Expr::Dsl { target, package, context, content, .. } => {
+				let target_text = emit_text(world, target)
+				let refused = self.facts.dsl_refused.get(at)
+				if refused != null {
+					throw EmitRefused { message: (refused ?? "").clone(), at: flow.refused_at() }
+				}
+				if self.facts.dsl_values.contains_key(at) {
+					let (below, written) = self.facts.dsl_values.get(at) ?? return
+					out.push(f"{{ const __NIKAIA_DSL: {below} = {written}; __NIKAIA_DSL }}")
+					return
+				}
+				let name = if package != null {
+					f"{emit_text(world, package ?? target)}::{target_text}"
+				} else {
+					target_text
+				}
+				self.emit_core_template(
+					world,
+					walk,
+					out,
+					host,
+					name,
+					context,
+					content,
+					at,
+					depth,
+					flow,
+					scope,
+				)
+			},
+			// A block in *expression* position: its last statement is its own
+			// value, and a `return` inside it leaves the function around it.
+			Expr::Block(block, _) => self.emit_core_block(
+				world,
+				walk,
+				out,
+				host,
+				block,
+				depth,
+				flow,
+				scope,
+				EmitTail::Value,
+			),
+			// **Rust's own `unsafe`** (ADR-c-boundary-v2 D3); **a block of nothing but
+			// `assume`s, checked** (ADR-376 D2), holds nothing Rust calls
+			// unsafe, so it is written as a plain block.
+			Expr::Unsafe(block, _) => {
+				let only_checked_assumes = !self.unchecked_assumes
+					&& !prover_assumed_in_unsafe(block, world.words).is_empty()
+				// Only whether the walk is inside a program's `unsafe` is read
+				// (`open_unsafe`, `close_unsafe`), so a nested one sets the mark
+				// and puts the outer one back after its block.
+				let outer_unsafe = walk.in_program_unsafe
+				if !only_checked_assumes {
+					out.push("unsafe ")
+					walk.in_program_unsafe = 1
+				}
+				self.emit_core_block(
+					world,
+					walk,
+					out,
+					host,
+					block,
+					depth,
+					flow,
+					scope,
+					EmitTail::Value,
+				)
+				if !only_checked_assumes {
+					walk.in_program_unsafe = outer_unsafe
+				}
+			},
+			// Part I 8.1.2 and Part II 12.4 (ADR-292 D2, D12).
+			Expr::Select(arms, _, policy, within, limit, raced) => {
+				if raced {
+					self.emit_core_race(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						arms,
+						policy,
+						within,
+						limit,
+						depth,
+						flow,
+						scope,
+					)
+				} else {
+					self.emit_core_select(world, walk, out, host, arms, depth, flow, scope)
+				}
+			},
+			// An `if` in *expression* position hands its branch's value to
+			// whoever asked for it.
+			Expr::If { cond, then_branch, else_branch, .. } => self.emit_core_if_expr(
+				world,
+				walk,
+				out,
+				host,
+				cond,
+				then_branch,
+				else_branch,
+				depth,
+				flow,
+				scope,
+				EmitTail::Value,
+			),
+			Expr::Call { func, args, config, .. } => {
+				let breaks = self.emit_expr_breaks_out(world, node, flow)
+				if breaks {
+					out.push("match ")
+				}
+				// A view of a copied word is read at the call (ADR-views-v5
+				// D12, #1239): `Clone::clone(hand(&3))`, which leaves the open `3` to
+				// the type its uses decide (#497).
+				// `id[i64](3)` is checked on its callee's name (#1498).
+				let callee = match func {
+					Expr::Index { base, .. } => base,
+					else => func,
+				}
+				let copied = self.facts.copied_results.contains(node_key(callee))
+				// **A call whose value is `never` is a jump** (ADR-never-v1
+				// D4): `.absurd()` turns the `nikaia_std::Never` it hands back
+				// into Rust's `!`.
+				let never = self.facts.never_values.contains(node_key(node))
+				if copied {
+					out.push("::core::clone::Clone::clone(")
+				}
+				let outer_call = walk.calling
+				walk.calling = at
+				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
+				walk.calling = outer_call
+				if copied {
+					out.push(")")
+				}
+				if never {
+					out.push(".absurd()")
+				}
+				if breaks {
+					self.emit_expr_break_close(out, flow)
+				}
+			},
+			// **A `?.` after a value that cannot be absent is the plain call**
+			// (ADR-279 D13, `plain_reaches`); Part I 3.5 onto a method
+			// otherwise (ADR-278).
+			Expr::SafeMethod { receiver, method, args, config, .. } => {
+				let outer_call = walk.calling
+				walk.calling = at
+				if self.facts.pos_moves.contains_key(at) {
+					// **A move behind a `?.`** (ADR-text-positions-v3 D4, #743):
+					// the plain move of what is there, `None` where nothing is.
+					out.push("match ")
+					self.emit_expr(world, walk, out, host, receiver, depth, flow, scope)
+					out.push(" { Some(__nikaia_pos) => ")
+					self.emit_pos_move(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						"__nikaia_pos",
+						emit_text(world, method),
+						config,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(", None => None }")
+				} else if self.facts.plain_reaches.contains(at) {
+					self.emit_expr_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+				} else {
+					self.emit_core_safe_method(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						receiver,
+						method,
+						args,
+						config,
+						depth,
+						flow,
+						scope,
+					)
+				}
+				walk.calling = outer_call
+			},
+			Expr::Match { value, arms, .. } => self.emit_core_match(
+				world,
+				walk,
+				out,
+				host,
+				value,
+				arms,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Tuple(parts, _) => self.emit_core_tuple(
+				world,
+				walk,
+				out,
+				host,
+				parts,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::ListLit { items, .. } => self.emit_core_list_lit(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				items,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::ListRepeat { value, count, .. } => self.emit_core_list_repeat(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				value,
+				count,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Field { base, name, .. } => self.emit_core_field(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				base,
+				name,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::SafeField { base, name, .. } => {
+				if self.facts.plain_reaches.contains(at) {
+					self.emit_core_field(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						base,
+						name,
+						depth,
+						flow,
+						scope,
+					)
+				} else {
+					self.emit_core_safe_field(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						base,
+						name,
+						depth,
+						flow,
+						scope,
+					)
+				}
+			},
+			Expr::Index { base, index, .. } => {
+				if self.facts.pushed_cuts.contains(at) {
+					// **A cut pushed as text of its own takes its source's
+					// buffer, and gives back what it does not fill**
+					// (ADR-text-representation-v2 D32, #2291).
+					out.push("nikaia_std::index::shrunk({ let __cut = ")
+					self.emit_core_index(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						base,
+						index,
+						depth,
+						flow,
+						scope,
+					)
+					out.push("; let __span = nikaia_std::index::cut_span(&")
+					self.emit_expr(world, walk, out, host, base, depth, flow, scope)
+					out.push(", __cut); nikaia_std::index::given_cut(")
+					self.emit_expr(world, walk, out, host, base, depth, flow, scope)
+					out.push(", __span) })")
+				} else {
+					self.emit_core_index(
+						world,
+						walk,
+						out,
+						host,
+						node,
+						base,
+						index,
+						depth,
+						flow,
+						scope,
+					)
+				}
+			},
+			Expr::Cast { expr, ty, .. } => self.emit_core_cast(
+				world,
+				walk,
+				out,
+				host,
+				expr,
+				ty,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::StructLit { name, fields, .. } => {
+				// **A literal or a copy of another package's type its rule is
+				// not proved of is checked as it is made** (ADR-369 D2, #714).
+				let checks = emit_rule_checks_of(self.facts, at)
+				if checks != null {
+					out.push("{ let __nikaia_rule = ")
+				}
+				self.emit_core_struct_lit(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					name,
+					fields,
+					depth,
+					flow,
+					scope,
+				)
+				if checks != null {
+					out.push(f"; {checks ?? ""}__nikaia_rule }}")
+				}
+			},
+			Expr::With { base, fields, at: written_at, .. } => {
+				let checks = emit_rule_checks_of(self.facts, at)
+				if checks != null {
+					out.push("{ let __nikaia_rule = ")
+				}
+				self.emit_core_with(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					base,
+					fields,
+					written_at,
+					depth,
+					flow,
+					scope,
+				)
+				if checks != null {
+					out.push(f"; {checks ?? ""}__nikaia_rule }}")
+				}
+			},
+			Expr::Closure { params, mutable, body, .. } => {
+				// **A lambda's body is no group's main line** (ADR-async-v7
+				// D21, #3440): its failure leaves the lambda, and the call
+				// that runs it waits for the group's tasks; a `.await` there
+				// is not Rust in a closure that does not pause.
+				let gates = walk.async_gates.clone()
+				walk.async_gates = []
+				let lending = self.emit_flow_lending(world, walk, host, node)
+				if lending != "" {
+					out.push(f"{{ fn __nikaia_lending<F: {lending}>(f: F) -> F {{ f }} __nikaia_lending(")
+				}
+				self.emit_core_closure(
+					world,
+					walk,
+					out,
+					host,
+					node,
+					params,
+					mutable,
+					body,
+					depth,
+					flow,
+					scope,
+				)
+				if lending != "" {
+					out.push(") }")
+				}
+				walk.async_gates = gates
+			},
+			Expr::Unary { op, expr, .. } => self.emit_expr_unary(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				op,
+				expr,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Binary { op, lhs, rhs, span, .. } => self.emit_core_binary(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				op,
+				lhs,
+				rhs,
+				span,
+				depth,
+				flow,
+				scope,
+			),
+			// The four arms of `??`, in their original order, are one function.
+			Expr::Coalesce { value, fallback, .. } => self.emit_core_coalesce(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				value,
+				fallback,
+				depth,
+				flow,
+				scope,
+			),
+			// A `catch`, a `spawn` or an `async` (apart: this function's frame is held at
+			// every level of a nested expression).
+			Expr::TryCatch { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Spawn { .. } => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Async(_, _, _, _, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Try(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Return(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Break(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Continue(_) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Throw(_, _) => self.emit_expr_written_tasks(
+				world,
+				walk,
+				out,
+				host,
+				node,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::AsyncGroup(block, id, within, limit, admission) => self.emit_async_group(
+				world,
+				walk,
+				out,
+				host,
+				block,
+				id.get(),
+				within,
+				limit,
+				admission,
+				depth,
+				flow,
+				scope,
+			),
+			else => {
+				throw EmitRefused {
+					message: "The compiler can't translate this expression yet: an `asm` block in expression position",
+					at: flow.refused_at(),
+				}
+			},
+		}
+	}
+
+	/// The `catch` and task arms of `emit_expr_written`, apart from it so that its frame,
+	/// which every level of a nested expression holds, stays small.
+	fn emit_expr_written_tasks[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		match node {
+			// `async(detached) fn { … } catch { f }`: the fallback (D22).
+			Expr::TryCatch { expr, handler, id } => match expr {
+				// `async(handle) fn { … } catch { f }`: the fallback runs in
+				// the child task, as the detached one's does (D22).
+				Expr::Spawn { body, child, deferred, within, admission, .. } if child => {
+					walk.async_within = self.emit_async_deadline(
+						world,
+						walk,
+						host,
+						within,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_admission = self.emit_async_option(
+						world,
+						walk,
+						host,
+						admission,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_deferred = deferred
+					match body {
+						Expr::Closure { body: block, .. } => {
+							let guarded = Expr::Block(block.clone(), numbered_id(id_of(expr)))
+							let caught = Expr::TryCatch {
+								expr: guarded,
+								handler: handler.clone(),
+								id: numbered_id(id.get()),
+							}
+							let kind = self.emit_child_kind(id_of(expr) as i64, flow)
+							self.emit_async_task(
+								world,
+								walk,
+								out,
+								host,
+								caught,
+								id_of(expr) as i64,
+								kind,
+								depth,
+								flow,
+								scope,
+							)
+						},
+						else => throw EmitRefused {
+							message: "`async(handle)` takes a lambda. Write `async(handle) fn { … }`.",
+							at: flow.refused_at(),
+						},
+					}
+				},
+				Expr::Spawn {
+					body,
+					written_async,
+					deferred,
+					within,
+					admission,
+					..
+				} if written_async => {
+					walk.async_within = self.emit_async_deadline(
+						world,
+						walk,
+						host,
+						within,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_admission = self.emit_async_option(
+						world,
+						walk,
+						host,
+						admission,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_deferred = deferred
+					self.emit_core_spawn_fallback(
+						world,
+						walk,
+						out,
+						host,
+						expr,
+						body,
+						handler,
+						id.get(),
+						depth,
+						flow,
+						scope,
+					)
+				},
+				// `async e catch { f }` nobody reads (a statement, a binding
+				// nothing names): the fallback runs in the task, as a child
+				// task's does, so its failure never reaches the group's end
+				// (D21, D22).
+				Expr::Async(_, _, _, _, on) if on != null => throw EmitRefused {
+					message: "The compiler can't translate `async(on: s) e catch { … }` yet: the task's fallback would run off the stepper.",
+					at: flow.refused_at(),
+				},
+				Expr::Async(task, aid, within, admission, _) if self.emit_async_kind(aid.get())
+					== "spawn" => {
+					walk.async_within = self.emit_async_deadline(
+						world,
+						walk,
+						host,
+						within,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_admission = self.emit_async_option(
+						world,
+						walk,
+						host,
+						admission,
+						depth,
+						flow,
+						scope,
+					)
+					// The guarded task is a block of the `async` node, so a
+					// deadline binds it inside the fallback, which stands in
+					// for `task::TimedOut` too (D16).
+					let mut at: u32 = 0
+					if flow.statement > 0 {
+						at = flow.statement as u32
+					}
+					let guarded = Expr::Block(
+						Block {
+							stmts: [Spanned(
+								Stmt::Expr(task.clone()),
+								Span { start: at, end: at },
+							)]
+						},
+						numbered_id(aid.get()),
+					)
+					let caught = Expr::TryCatch {
+						expr: guarded,
+						handler: handler.clone(),
+						id: numbered_id(id.get()),
+					}
+					self.emit_async_task(
+						world,
+						walk,
+						out,
+						host,
+						caught,
+						aid.get(),
+						"spawn",
+						depth,
+						flow,
+						scope,
+					)
+				},
+				else => self.emit_core_try_catch(
+					world,
+					walk,
+					out,
+					host,
+					expr,
+					handler,
+					depth,
+					flow,
+					scope,
+				),
+			},
+			Expr::Try(inner, _) => self.emit_core_try(
+				world,
+				walk,
+				out,
+				host,
+				inner,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Return(value, _) => self.emit_core_return(
+				world,
+				walk,
+				out,
+				host,
+				value,
+				depth,
+				flow,
+				scope,
+			),
+			Expr::Break(_) => self.emit_core_jump(out, true, flow),
+			Expr::Continue(_) => self.emit_core_jump(out, false, flow),
+			Expr::Throw(inner, _) => self.emit_core_throw(
+				world,
+				walk,
+				out,
+				host,
+				inner,
+				depth,
+				flow,
+				scope,
+			),
+			// `async(handle) fn { … }` (8.1.2, D11): a child task of its
+			// group; its `task::ChildHandle`, or one nothing names runs to its
+			// end and is waited for at the group's end.
+			Expr::Spawn { body, child, deferred, id, within, admission, .. } if child => {
+				walk.async_within = self.emit_async_deadline(
+					world,
+					walk,
+					host,
+					within,
+					depth,
+					flow,
+					scope,
+				)
+				walk.async_admission = self.emit_async_option(
+					world,
+					walk,
+					host,
+					admission,
+					depth,
+					flow,
+					scope,
+				)
+				walk.async_deferred = deferred
+				let kind = self.emit_child_kind(id.get() as i64, flow)
+				self.emit_async_task(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					id.get() as i64,
+					kind,
+					depth,
+					flow,
+					scope,
+				)
+			},
+			Expr::Spawn { body, deferred, within, admission, id, .. } => {
+				walk.async_within = self.emit_async_deadline(
+					world,
+					walk,
+					host,
+					within,
+					depth,
+					flow,
+					scope,
+				)
+				walk.async_admission = self.emit_async_option(
+					world,
+					walk,
+					host,
+					admission,
+					depth,
+					flow,
+					scope,
+				)
+				walk.async_deferred = deferred
+				self.emit_core_spawn(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					id.get() as i64,
+					depth,
+					flow,
+					scope,
+				)
+			},
+			// Part I 8.1.2 (ADR-async-v7 D6, D9, #988): a task of its group,
+			// waited for where the checker recorded; and the group.
+			Expr::Async(task, id, within, admission, on) => {
+				let kind = self.emit_async_kind(id.get())
+				// **A task on a stepper is a statement's** (ADR-steps-v1 D1,
+				// D8): its group's end ticks the stepper until it ended.
+				if on != null && kind != "spawn" {
+					throw EmitRefused {
+						message: "The compiler can't translate `async(on: s)` where its value is read yet: write it as a statement.",
+						at: flow.refused_at(),
+					}
+				}
+				walk.async_on = self.emit_async_option(world, walk, host, on, depth, flow, scope)
+				let joining = walk.async_joining.get(id.get() as i64)
+				if joining != null {
+					out.push(joining ?? "")
+				} else if kind == "join" || kind == "spawn" {
+					walk.async_within = self.emit_async_deadline(
+						world,
+						walk,
+						host,
+						within,
+						depth,
+						flow,
+						scope,
+					)
+					walk.async_admission = self.emit_async_option(
+						world,
+						walk,
+						host,
+						admission,
+						depth,
+						flow,
+						scope,
+					)
+					self.emit_async_task(
+						world,
+						walk,
+						out,
+						host,
+						task,
+						id.get(),
+						kind,
+						depth,
+						flow,
+						scope,
+					)
+				} else {
+					throw EmitRefused {
+						message: "The compiler can't translate `async e` yet where its value is waited for at a later statement but it is not a `let` of its own.",
+						at: flow.refused_at(),
+					}
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// The `MethodCall` arm, and the `?.` that is a plain call (ADR-279 D13),
+	/// left with its error where a `catch` guards it.
+	fn emit_expr_method[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		receiver: ref Expr,
+		method: winnow_grammar::Symbol,
+		args: ref Vec[Expr],
+		config: ref Vec[ConfigArg],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let breaks = self.emit_expr_breaks_out(world, node, flow)
+		if breaks {
+			out.push("match ")
+		}
+		self.emit_core_method_arm(
+			world,
+			walk,
+			out,
+			host,
+			node,
+			receiver,
+			method,
+			args,
+			config,
+			depth,
+			flow,
+			scope,
+		)
+		if breaks {
+			self.emit_expr_break_close(out, flow)
+		}
+	}
+
+	/// A name read as a value.
+	fn emit_expr_variable[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		name: winnow_grammar::Symbol,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let at = node_key(node)
+		let text = emit_text(world, name)
+		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
+		// mention of it is dereferenced; a postfix base puts it in
+		// parentheses, and nothing else needs them (#970).
+		// **Handed on to a `mut` parameter it goes as the address it is**
+		// (ADR-views-v5 D3, #4964): `grow(t)`, never `grow(*t)`.
+		if scope.changed.contains(name) {
+			let read = self.emit_expr_read_name(world, name, node)
+			out.push(if self.facts.relent_args.contains(at) { read } else { f"*{read}" })
+			return
+		}
+		// **A part an arm bound where it is, taken out to be given back**
+		// (ADR-views-v5 D20, #5075): the `&mut` of it is lent on.
+		let taken: String? = if flow.in_a_place {
+			null
+		} else {
+			self.facts.taken_parts.get(at)?.clone()
+		}
+		if taken != null {
+			let written = self.emit_expr_read_name(world, name, node)
+			let stand_in = taken ?? ""
+			out.push(if stand_in == "" { f"std::mem::take(&mut *{written})" } else {
+				f"std::mem::replace(&mut *{written}, {stand_in})"
+			})
+			return
+		}
+		// **So is a `let mut` view, where it is written or is a number**
+		// (#976); lent on to a `mut` parameter it is `&mut *c` already.
+		// A postfix base puts it in parentheses.
+		if self.facts.view_derefs.contains(at) && !self.facts.reborrowed_args.contains(at) {
+			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			return
+		}
+		// **A constructor handed over as a value** (ADR-140 D2): `Summary` in
+		// value position is `Summary::new`, where only a type this file
+		// declares or one the library publishes with a constructor.
+		if self.constructs_by_name(world, text) {
+			if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+				return
+			}
+			out.push(self.path(world, walk.trusting, walk.unpinned, [text.clone(), "new"]))
+			return
+		}
+		if self.emit_expr_kept_function(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
+		if self.emit_arg_optioned_value(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
+		// **An integer `comptime` where a use asks a type is its value in that
+		// type** (ADR-287 D21, `comptime_uses`), in a copy the copy's (#4105).
+		let copy: String = (walk.value_copy?.first ?? "").clone()
+		if copy != "" {
+			let used: String? = self.facts.copy_comptime_uses.get(f"{at}:{copy}")?.clone()
+			if used != null {
+				out.push(used ?? "")
+				return
+			}
+		}
+		if self.facts.comptime_uses.contains_key(at) {
+			out.push((self.facts.comptime_uses.get(at) ?? "").clone())
+			return
+		}
+		if !flow.in_a_place && self.copied_in_place(world, scope.function, node) {
+			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			return
+		}
+		// **A view of a value that copies, where the value is wanted**
+		// (ADR-387 D1): copied out of it, unless the call writes that `*`
+		// (`copied_args`).
+		if self.facts.copied_views.contains(at) && !self.facts.copied_args.contains(at) {
+			out.push(f"*{self.emit_expr_read_name(world, name, node)}")
+			return
+		}
+		out.push(self.emit_expr_read_name(world, name, node))
+		// **A binding packed for a task is read through its handle** (ADR-tether-v1
+		// D11), for as long as the read borrows it - and so is an element
+		// taken out of a keeper that holds structs of views (D16).
+		let key = self.keep_plan_key(walk, scope.function) ?? return
+		let plan = self.keep_plans.get(key) ?? return
+		let packed = plan.tethered.contains_key(text) || plan.held_locals.contains(text)
+		if packed && !flow.in_a_place {
+			out.push(".get()")
+		}
+	}
+
+	/// **A read of a name**: under the binding's own name where it reads a
+	/// binding that shadows a `comptime` (#703), the source's otherwise.
+	fn emit_expr_read_name(
+		ref self,
+		world: ref EmitWorld,
+		name: winnow_grammar::Symbol,
+		node: ref Expr,
+	) -> String {
+		// **A value read where it landed** (ADR-views-v5 D37): the list's
+		// element at the place bound after the push, which stands while the
+		// list only grows, so it is read without a check.
+		let from = self.facts.landed_reads.get(node_key(node))
+		let place: Expr? = if from == null {
+			null
+		} else {
+			self.facts.landed_pushes.get(from ?? 0)?.clone()
+		}
+		match place {
+			null => {},
+			held => match held {
+				Expr::Variable(symbol, _) => {
+					let list = self.emit_expr_read_name(world, symbol, held)
+					let at = landed_position(from ?? 0)
+					return if self.bounds_tested {
+						f"{list}[{at}]"
+					} else {
+						f"(*unsafe {{ nikaia_std::proven::read(&{list}, {at}) }})"
+					}
+				},
+				else => {},
+			},
+		}
+		let text = emit_text(world, name)
+		if self.facts.shadowing_reads.contains(node_key(node)) {
+			return emit_local_name(self.facts.comptime_names, text)
+		}
+		return escaped_name(text)
+	}
+
+	/// **A named function, or a method named by its path, where a function
+	/// value is kept** is the closure that calls it, written as the checker
+	/// typed it; false where this is not one.
+	fn emit_expr_kept_function[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let at = node_key(node)
+		if walk.in_a_kept_call || !self.facts.kept_functions.contains_key(at) {
+			return false
+		}
+		let (pauses, fails, arity) = self.facts.kept_functions.get(at) ?? (false, false, 0)
+		// The call the checker built and typed, read back by its key: only
+		// the checker knows whether a method takes a `self`.
+		let key = emit_expr_kept_text(world, node)
+		let kept = self.kept_calls.get((key.clone(), arity))
+			?? throw EmitRefused {
+				message: f"no kept call was built for `{key}`",
+				at: flow.refused_at(),
+			}
+		let mut names: Vec[String] = []
+		for n in kept.names {
+			names.push(emit_text(world, n))
+		}
+		// In a list no type is declared for it says its own (#4236).
+		let named = self.emit_kept_code_type(host, at, pauses, fails, false, [])
+		out.push("nikaia_std::func::Kept(")
+		if named != null {
+			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
+		}
+		out.push(f"std::sync::Arc::new(move |{names.join(", ")}| ")
+		// The call the checker built stands where the name does, which is what
+		// `meta::here()` as a default says (ADR-option-default-v1 D9).
+		let named_at = match world.spans.get(at as u32) {
+			null => flow.statement,
+			place => place.start as i64,
+		}
+		let inside = EmitFlow::plain() with { can_throw: fails, statement: named_at }
+		if pauses {
+			out.push("std::boxed::Box::pin(async move ")
+		}
+		if fails {
+			out.push("{ Ok(")
+		} else {
+			out.push("{ ")
+		}
+		let outer = walk.in_a_kept_call
+		walk.in_a_kept_call = true
+		self.emit_expr(world, walk, out, host, kept.call, depth, inside, EmitScope::plain())
+		walk.in_a_kept_call = outer
+		if fails {
+			out.push(") }")
+		} else {
+			out.push(" }")
+		}
+		if pauses {
+			out.push(f") as {emit_boxed_future_in(host.overlaps_user_code())}<'_, _>")
+		}
+		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		return true
+	}
+
+	/// A unary operator.
+	fn emit_expr_unary[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		op: UnaryOp,
+		operand: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let negation = match op {
+			UnaryOp::Neg => true,
+			else => false,
+		}
+		let reference = match op {
+			UnaryOp::Ref => true,
+			else => false,
+		}
+		// **`-2147483648` is an `i32`**, and its digits are not (ADR-285 D23):
+		// a negation is folded here rather than left for the literal to answer
+		// about a number that is one too large. The suffix still applies.
+		if negation {
+			let folded = match operand {
+				Expr::LitInt { value, negative, .. } => {
+					let fits = if negative { value <= 2147483647 } else { value <= 2147483648 }
+					if fits { emit_expr_int_text(value, negative) } else { "" }
+				},
+				else => "",
+			}
+			if folded != "" {
+				// The type its uses gave it comes first, as for a bare literal
+				// (D27, #4163).
+				let own = self.facts.unsigned_literals.get(node_key(operand))
+				let wide = own ?? (if flow.widen { "i64" } else { "" })
+				out.push(f"-{folded}{wide}")
+				return
+			}
+		}
+		// **A `&` over a slice read is the view it already is** (ADR-182 D2):
+		// the read answers a `&str` or a `&[T]` already.
+		if reference && !flow.in_a_place {
+			let slice = match operand {
+				Expr::Index { index, .. } => self.slices(index),
+				else => false,
+			}
+			if slice {
+				self.emit_expr(world, walk, out, host, operand, depth, flow, scope)
+				return
+			}
+		}
+		// **`-x` proved to stay inside its type** (ADR-prover-stated-facts-v1 D5) is written
+		// without its check, by `proven-index` (ADR-378 D2).
+		if negation && self.proven_negations.contains_key(node_key(node)) {
+			let ty = (self.proven_negations.get(node_key(node)) ?? "").clone()
+			out.open_unsafe(walk.in_program_unsafe)
+			out.push(f"nikaia_std::proven::neg::<{ty}>(")
+			self.emit_expr(world, walk, out, host, operand, depth, flow, scope)
+			out.push(")")
+			out.close_unsafe(walk.in_program_unsafe)
+			return
+		}
+		// At `off` a proved negation is written as an unproved one is, and
+		// its place goes into the table of sites (ADR-prover-checks-v2 D14).
+		if negation && self.overflow_tested {
+			let ty = self.tested_negations.get(node_key(node))
+			if ty == null {
+				out.check("negation", false)
+			} else {
+				out.check(f"negation inside {ty ?? ""}", true)
+			}
+		}
+		out.push(unary_op(op))
+		self.emit_core_nested(world, walk, out, host, operand, 255, depth, flow, scope)
+	}
+}

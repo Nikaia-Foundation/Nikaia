@@ -1,0 +1,9 @@
+error[NK1249]: `impl Iterator for Held replays` needs `Held` to copy.
+  --> tests/iterator_replays_needs_a_copyable_type.nika:7:1
+   |
+ 7 | impl Iterator for Held replays {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: With `replays` each walk walks a copy of the value and leaves the value itself where it is, so its type has to copy (Part I 4.7); a task's handle or a lock does not.
+   = help: Leave `replays` out, so a walk uses the `Held` up, or take out the part that does not copy.
+1 type error

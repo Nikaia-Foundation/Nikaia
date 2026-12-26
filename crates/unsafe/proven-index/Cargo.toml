@@ -1,0 +1,16 @@
+[package]
+name = "proven-index"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "Apache-2.0"
+description = "An element of a slice read or written without the bounds check, where the caller has proved the position is inside."
+publish = false
+
+[dependencies]
+
+# `cfg(kani)` holds under `cargo kani`, which proves `src/proofs.rs`.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
+
+[workspace]

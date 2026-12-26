@@ -1,0 +1,49 @@
+// A deferred handle's `join` under a `catch` takes the failure its
+// task's fallback holds, as a handle started at once does; a plain `join`
+// has the fallback run (ADR-async-v7 D12, D22, #2940).
+use std::time
+
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+fn slowfail(n: i64) -> i64 throws {
+	time::sleep(5.millis())
+	if n > 1 {
+		throw Bad {}
+	}
+	return n
+}
+
+fn main() throws {
+	let mut h = async(deferred) fn { slowfail(2) } catch {
+		println("fallback")
+		7
+	}
+	h.start()
+	let n = h.join() catch {
+		println(f"join caught {error}")
+		9
+	}
+	println(f"{n}")
+	let mut d = async(deferred, detached) fn { slowfail(2) } catch {
+		println("detached fallback")
+		7
+	}
+	d.start()
+	let m = d.join() catch {
+		println(f"detached join caught {error}")
+		8
+	}
+	println(f"{m}")
+	let mut p = async(deferred) fn { slowfail(3) } catch {
+		println("plain fallback")
+		5
+	}
+	p.start()
+	println(f"{p.join()}")
+}

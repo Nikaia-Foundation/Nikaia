@@ -1,0 +1,17 @@
+bounds in tests/a_loop_that_masks_a_value_keeps_its_interval.nika: 1 indexes, 1 proved; 10 operations, 9 proved
+    14  stride + 16  proved
+    15  turns += 1   proved
+    24  at + 16      proved
+    25  turns += 1   proved
+    37  at + 16      proved
+    38  turns += 1   proved
+    50  masks[0]     proved
+    54  stride + 16  checked: a name the loop on line 53 sets to a value that is not a step, for which no invariant was found (ADR-prover-loops-v1 D5)
+    55  turns += 1   proved
+    68  stride + 16  proved
+    69  turns += 1   proved
+  derived  literal: 0 <= n, proved at the calls on lines 77
+  derived  remainder: 0 <= n, proved at the calls on lines 77
+  derived  remainder_by: 0 <= n, n <= m, n < m, 0 <= m, m != 0, proved at the calls on lines 77
+  derived  spin: 0 <= n, proved at the calls on lines 77
+  derived  unknown_sign: 0 <= n, proved at the calls on lines 77

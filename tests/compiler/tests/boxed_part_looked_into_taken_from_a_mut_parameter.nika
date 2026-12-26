@@ -1,0 +1,37 @@
+// A `match` arm that looks into a boxed part and assigns a `mut` parameter
+// whole takes the part out of the place (ADR-views-v5 D33, ADR-246 D5, #3252).
+enum Expr {
+	Num(i64),
+	Add(Expr, Expr),
+	Mul(Expr, Expr),
+}
+
+fn strip(mut e: Expr) -> i64 {
+	match e {
+		Expr::Add(Expr::Num(0), x) => { e = x },
+		else => {},
+	}
+	return match e {
+		Expr::Num(n) => n,
+		else => -1,
+	}
+}
+
+fn strip_either(mut e: Expr) -> i64 {
+	match e {
+		Expr::Add(Expr::Num(0), x) | Expr::Mul(x, Expr::Num(1)) => { e = x },
+		else => {},
+	}
+	return match e {
+		Expr::Num(n) => n,
+		else => -1,
+	}
+}
+
+fn main() throws {
+	println(f"{strip(Expr::Add(Expr::Num(0), Expr::Num(5)))}")
+	println(f"{strip_either(Expr::Add(Expr::Num(0), Expr::Num(6)))}")
+	println(f"{strip_either(Expr::Mul(Expr::Num(7), Expr::Num(1)))}")
+	println(f"{strip(Expr::Num(8))}")
+	println(f"{strip(Expr::Add(Expr::Num(1), Expr::Num(9)))}")
+}

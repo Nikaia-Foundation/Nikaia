@@ -1,0 +1,8 @@
+exit 1
+error[NK1404]: `ask` reaches `stdin` through the call to `io::read_line`, and a library for `wasm32-unknown-unknown` has no `stdin` yet.
+--> src/main.nika:3:1
+= note: Part III 17.2's rows for `stdin` are not built for `wasm32-unknown-unknown`: an entry point there builds when it touches only the program's memory (ADR-284 D36).
+= help: Hand what `ask` needs in as an argument and its result back, and leave `stdin` to the host.
+exit 0
+exit 0
+exit 0

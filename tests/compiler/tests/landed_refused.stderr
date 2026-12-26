@@ -1,0 +1,416 @@
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+   --> tests/landed_refused.nika:72:2
+    |
+ 71 | 	let gone = team.pop()
+    |             ---- `team` is changed here
+ 72 | 	println(p.name)
+    |  ^
+    |
+    = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+   --> tests/landed_refused.nika:80:2
+    |
+ 79 | 	team.clear()
+    |  ---- `team` is changed here
+ 80 | 	println(p.name)
+    |  ^
+    |
+    = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+   --> tests/landed_refused.nika:88:2
+    |
+ 87 | 	team.sort_by(fn(a, b) { a.name.compare(b.name) })
+    |  ---- `team` is changed here
+ 88 | 	println(p.name)
+    |  ^
+    |
+    = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+   --> tests/landed_refused.nika:96:2
+    |
+ 95 | 	team[0] = person(2)
+    |  ---- `team` is changed here
+ 96 | 	println(p.name)
+    |  ^
+    |
+    = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+    = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:104:2
+     |
+ 103 | 	team[0].name = "x"
+     |  ---- `team` is changed here
+ 104 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:112:2
+     |
+ 111 | 	team[0].tags.push("x")
+     |  ---- `team` is changed here
+ 112 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:120:2
+     |
+ 119 | 	team = []
+     |  ---- `team` is given a new value here
+ 120 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is given a new value (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:130:2
+     |
+ 128 | 		team.clear()
+     |   ---- `team` is changed here
+     ...
+ 130 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:138:3
+     |
+ 138 | 		println(p.name)
+     |   ^
+ 139 | 		team.clear()
+     |   ---- `team` is changed here
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:150:2
+     |
+ 147 | 	for mut x in team {
+     |               ---- `team` is changed here
+     ...
+ 150 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:159:2
+     |
+ 157 | 	let mut x = team[0]
+     |              ---- `team` is changed here
+     ...
+ 159 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is changed (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:167:2
+     |
+ 166 | 	println(use_up(team).len())
+     |                 ---- `team` is handed over here
+ 167 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is handed over (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:175:2
+     |
+ 174 | 	let other = team
+     |              ---- `team` is handed over here
+ 175 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is handed over (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:185:2
+     |
+ 183 | 		team.push(p)
+     |             - `p` is pushed onto `team` here
+     ...
+ 185 | 	println(p.name)
+     |  ^
+     |
+     = note: `team` ends with the block the push (marked) stands in, and `p` with it.
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:193:2
+     |
+ 192 | 	let mut team: Vec[Person] = []
+     |          ---- `team` is declared anew here
+ 193 | 	println(p.name)
+     |  ^
+     |
+     = note: After the push onto `team`, `p` is read there, until `team` is declared anew (marked).
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:203:2
+     |
+ 201 | 		team.push(p)
+     |             - `p` is pushed onto `team` here
+     ...
+ 203 | 	println(p.name)
+     |  ^
+     |
+     = note: The push onto `team` (marked) stands in a block that not every way here goes through, so no place after it is known to hold `p`.
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: `p` is passed to `push`, which keeps it inside a loop, but it was declared outside it.
+    --> tests/landed_refused.nika:210:3
+     |
+ 210 | 		team.push(p)
+     |   ^^^^^^^^^^^^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: Hand over a copy each time: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:212:2
+     |
+ 212 | 	println(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:220:2
+     |
+ 220 | 	other.push(p)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:228:2
+     |
+ 228 | 	return p
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:236:2
+     |
+ 236 | 	keeps(p, other)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:243:2
+     |
+ 243 | 	p.name = "x"
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.tags`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:251:2
+     |
+ 251 | 	p.tags.push("x")
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:260:2
+     |
+ 260 | 	names.push(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name` again, but it was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:261:2
+     |
+ 261 | 	println(p.name)
+     |  ^
+     |
+     = note: `p.name` is a `String`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.name.clone()`.
+error[NK2105]: You're using `p` again, but it was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:268:2
+     |
+ 268 | 	let w = Wrap { p: p }
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:276:2
+     |
+ 276 | 	return p.name
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name.bytes`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:283:17
+     |
+ 283 | 	let f = fn() { p.name.bytes.len() }
+     |                 ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name.bytes`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:291:36
+     |
+ 291 | 	println([1, 2].iter().map(fn(x) { x + p.name.bytes.len() }).sum())
+     |                                    ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name.bytes`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:298:29
+     |
+ 298 | 	let t = async(handle) fn { p.name.bytes.len() }
+     |                             ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:306:2
+     |
+ 306 | 	count(team, p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name.bytes`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:314:2
+     |
+ 314 | 	team.push(person(p.name.bytes.len()))
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `f`, which keeps it.
+    --> tests/landed_refused.nika:323:2
+     |
+ 323 | 	println(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `enrol_some`, which keeps it.
+    --> tests/landed_refused.nika:330:2
+     |
+ 330 | 	println(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `enrol_twice`, which keeps it.
+    --> tests/landed_refused.nika:337:2
+     |
+ 337 | 	println(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `enrol_fails`, which keeps it.
+    --> tests/landed_refused.nika:344:2
+     |
+ 344 | 	println(p.name)
+     |  ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2105]: `p` is passed to `push`, which keeps it inside a lambda, but it was declared outside it.
+    --> tests/landed_refused.nika:351:31
+     |
+ 351 | 		[1].iter().for_each(fn(x) { team.push(p) })
+     |                               ^^^^^^^^^^^^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy - a lambda may run more than once, and the second run would find it gone.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: Hand over a copy each time: `p.clone()`.
+error[NK2105]: You're using `p.name`, but `p` was passed to `push`, which keeps it.
+    --> tests/landed_refused.nika:352:3
+     |
+ 352 | 		println(p.name)
+     |   ^
+     |
+     = note: `p` is a `Person`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+     = help: If both need it, hand over a copy: `p.clone()`.
+error[NK2305]: `team` is changed here, but `v` may point into its data and is used later.
+    --> tests/landed_refused.nika:361:2
+     |
+ 360 | 	let v = p.name
+     |      - `v` is a view into `p`
+ 361 | 	team.push(person(2))
+     |  ^^^^ `team` changes here
+ 362 | 	println(v)
+     |          - `v` is used here, after the change
+     |
+     = help: Use `v` before this change, or take a copy of it with `v.clone()` before the change.
+error[NK2305]: `team` is changed here, inside the loop that lends it.
+    --> tests/landed_refused.nika:370:3
+     |
+ 369 | 	for t in p.tags {
+     |           ------ `p.tags` is lent to this loop
+ 370 | 		team.push(person(t.bytes.len()))
+     |   ^^^^ `team` changes here
+     |
+     = help: Collect what the loop wants to add in a list of its own and add it after the loop with `p.tags.extend(more)`, or walk `0..<n` with `let n = p.tags.len()` before the loop.
+2 changes to data a view still to be used may point into

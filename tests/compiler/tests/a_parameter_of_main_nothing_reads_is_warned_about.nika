@@ -1,0 +1,36 @@
+// A parameter of `main` that nothing reads is the warning `NK1430` (Part I
+// 5.5), an option or a subject; a name another `let` binds is no read of it.
+// Read by a field's shorthand, by a hole, by `let _ =` (ADR-291 D7), by a
+// lambda, by a guard or by a method on it, it is not.
+struct Shown {
+	stats: bool,
+}
+
+fn main(
+	word: String?,
+	rest: Vec[String];
+	stats: bool = false,
+	count: int = 3,
+	name: String = "x",
+	step: int = 2,
+	most: int = 4,
+	type_name: String = "y",
+	max_depth: int = 1,
+	width: int = 5,
+) throws {
+	let shown = Shown { stats }
+	println(f"{shown.stats} {count}")
+	let _ = name
+	let add = fn(x: int) { x + step }
+	println(add(1))
+	let said = match 3 {
+		x if x < most => "less",
+		else => "more",
+	}
+	println(said)
+	println(type_name.bytes.len())
+	if count > 2 {
+		let width = 7
+		println(width)
+	}
+}

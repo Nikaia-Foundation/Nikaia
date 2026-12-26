@@ -1,0 +1,12 @@
+two lengths: HTTP/1.1 400 Bad Request|content-type: text/plain|content-length: 32|connection: close||400 more than one content-length
+a blank before the colon: HTTP/1.1 400 Bad Request|content-type: text/plain|content-length: 49|connection: close||400 a header name with a blank beside it, or none
+close, te: HTTP/1.1 200 OK|content-type: text/plain|content-length: 7|connection: close||/last 0
+HEAD: HTTP/1.1 501 Not Implemented|content-type: text/plain|content-length: 33|connection: close||501 a method this does not answer
+PUT: HTTP/1.1 501 Not Implemented|content-type: text/plain|content-length: 33|connection: close||501 a method this does not answer
+DELETE: HTTP/1.1 501 Not Implemented|content-type: text/plain|content-length: 33|connection: close||501 a method this does not answer
+OPTIONS: HTTP/1.1 501 Not Implemented|content-type: text/plain|content-length: 33|connection: close||501 a method this does not answer
+a body held back: HTTP/1.1 100 Continue||HTTP/1.1 200 OK|content-type: text/plain|content-length: 7|connection: close||/held 3
+a body already sent: HTTP/1.1 200 OK|content-type: text/plain|content-length: 4|connection: close||/a 3
+no body to wait for: HTTP/1.1 200 OK|content-type: text/plain|content-length: 4|connection: close||/a 0
+a body over the cap: HTTP/1.1 413 Content Too Large|content-type: text/plain|content-length: 23|connection: close||413 a body over the cap
+exit 0

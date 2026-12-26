@@ -1,0 +1,2427 @@
+// crates/nikaia-compiler/src/check_core_pilot.nika
+//
+// **The first four functions of the checker's core that moved** (ADR-294, #125,
+// #558, C-6, U-c0): `grammar_call`, `a_compound_write_to_a_map_slot`,
+// `an_instantiation` and `a_mut_parameter_given_away`. They are the pilot of
+// the form every later unit takes: a free function over the state
+// (`mut state: CheckState`, which lowers to `&mut CheckState`), the world, and
+// a host `H: CheckHost`; what has not moved yet is asked of the host
+// (`check_core_expr` is the hub the walk comes back through), what has is called as
+// `check_core_*`, and what is below the core is a method of the state.
+
+use std::collections
+use std::text
+
+/// The name of the copy of `function` that is specialised on the type `on`:
+/// the emitter writes the same name at the call and at the definition.
+fn check_specialised(function: String, on: String) -> String {
+	// A type with parts is spelled into a name the language below accepts
+	// (ADR-type-kinds-v1 D2): `Vec[i64]` is `Vec_i64_`, `i64?` is `i64_maybe`.
+	let mut tail: String = on.clone()
+	for (from, to) in [(" & ", "_and_"), ("::", "__"), (": ", "_"), (" | ", "_or_"), (" -> ", "_to_"), (", ", "_"), ("[", "_"), ("]", "_"), ("(", "_of_"), (")", "_"), ("?", "_maybe"), (" ", "_")] {
+		tail = tail.replace(from, to)
+	}
+	return f"{function}__{tail}"
+}
+
+/// Whether an entry's input is a `Bytes`.
+fn check_core_grammar_a_bytes(given: ref Ty) -> bool sync {
+	return match given {
+		Ty::Named { name, args, .. } => name == "Bytes" && args.len() == 0,
+		else => false,
+	}
+}
+
+/// Whether an entry's input is text: a `String`, a view of one, or a mapping.
+fn check_core_grammar_a_text(given: ref Ty) -> bool sync {
+	return match given {
+		Ty::Named { name, args, .. } => (name == "String" || name == "str" || name == "Mapped" || name == "fs::Mapped")
+			&& args.len() == 0,
+		else => false,
+	}
+}
+
+/// **What an entry of `key`'s grammar is handed, kept for the lowering**
+/// (ADR-grammar-input-v1 D1), from the grammar's own file and from any other
+/// of the package: which copy the argument `arg` enters, and which copies the
+/// grammar is compiled to. Its `here` and `span(p)` take the input's kind
+/// (ADR-text-positions-v3 D7), so one entered with both is refused where the
+/// second kind comes.
+fn check_core_grammar_entered(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	arg: ref Expr,
+	given: ref Ty,
+	over_bytes: bool,
+	over_text: bool,
+	span: ref Span,
+) sync {
+	// **Text the entry's walk need not check again** (#2716): a mapping is
+	// bytes, its text checked by the walk.
+	let checked = match given {
+		Ty::Named { name, args, .. } => (name == "String" || name == "str") && args.len() == 0,
+		else => false,
+	}
+	if checked {
+		state.facts.text_entries.insert(id_of(arg) as i64)
+	}
+	let cut = key.find("::")?.start ?? key.start()
+	if cut == key.start() || !over_bytes && !over_text {
+		return
+	}
+	let named = key.before(cut).clone()
+	let other = if over_bytes {
+		state.facts.text_grammars.contains(named)
+	} else {
+		state.facts.bytes_grammars.contains(named)
+	}
+	if other {
+		match grammar_positions_over_both(world, key, named, span) {
+			refused => state.findings.push(refused),
+			null => {},
+		}
+	}
+	if over_bytes {
+		state.facts.bytes_entries.insert(id_of(arg) as i64)
+		state.facts.bytes_grammars.insert(named)
+	} else {
+		state.facts.text_grammars.insert(named)
+	}
+}
+
+/// **An entry of a grammar that another file of the package declares**
+/// (#4977): checked as the function its contract says, and what it is handed
+/// decides the copy it enters as in the grammar's own file
+/// (ADR-grammar-input-v1 D1). A harvest says so to the grammar's file, which
+/// compiles the copies and writes the walks of its `@stream` entries
+/// (`check_program_grammars_beside`); the kind is empty where the input is of
+/// neither.
+fn check_core_grammar_entered_beside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	key: String,
+	arg: ref Expr,
+	given: ref Ty,
+	span: ref Span,
+) sync {
+	let cut = key.find("::")?.start ?? return
+	let named = key.before(cut).clone()
+	if !check_core_grammar_beside(world, named) {
+		return
+	}
+	let a_bytes = check_core_grammar_a_bytes(given)
+	let text_format = a_bytes && check_attributes_grammar_text(world, named)
+	let over_bytes = a_bytes && !text_format
+	let over_text = text_format || check_core_grammar_a_text(given)
+	check_core_grammar_entered(state, world, key, arg, given, over_bytes, over_text, span)
+	if state.flow.harvesting {
+		let kind = if over_bytes { "Bytes" } else if over_text { "String" } else { "" }
+		state.facts.unrolled.insert((named, kind.clone()), [])
+	}
+}
+
+/// Whether a file beside this one declares the grammar `named`.
+fn check_core_grammar_beside(world: ref CheckWorld, named: String) -> bool sync {
+	for view in world.beside {
+		for item in view.items {
+			match item.node {
+				Item::Grammar(def) => {
+					if view.text(def.name) == named {
+						return true
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	return false
+}
+
+/// **The type parameters a function walks**, in the order it declares them:
+/// what `walks_fields` holds for it, joined by `, ` (ADR-304 D4). Empty for a
+/// function that walks none.
+fn check_walk_names(walked: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	if walked == "" {
+		return out
+	}
+	for one in walked.split(", ") {
+		out.push(one.clone())
+	}
+	return out
+}
+
+/// **Each walked parameter with the type a copy has for it** (ADR-304 D6): a
+/// copy over several is named by their types in order, joined by ` & `. One
+/// parameter, or none, stands for the whole of `on`.
+fn check_walk_pairs(walked: ref String, on: ref String) -> Vec[(String, String)] {
+	let names = check_walk_names(walked)
+	let mut out: Vec[(String, String)] = []
+	if names.len() < 2 {
+		out.push((walked.clone(), on.clone()))
+		return out
+	}
+	let mut at = 0
+	for one in on.split(" & ") {
+		if at < names.len() {
+			out.push((names[at].clone(), one.clone()))
+			at += 1
+		}
+	}
+	return out
+}
+
+/// The type a copy has for the walked parameter `parameter`, `""` where it
+/// walks none of that name.
+fn check_walk_part(walked: ref String, on: ref String, parameter: ref String) -> String {
+	for (name, one) in check_walk_pairs(walked, on) {
+		if name == parameter {
+			return one.clone()
+		}
+	}
+	return ""
+}
+
+/// The copy a call names, `on` with each `$P` in it (`check_core_keep_copy`)
+/// written as the type the calling copy has for its own parameter `P`.
+fn check_walk_filled(on: ref String, walked: ref String, held: ref String) -> String {
+	let mut parts: Vec[String] = []
+	for one in on.split(" & ") {
+		let own = one.strip_prefix("$")
+		if own == null {
+			parts.push(one.clone())
+			continue
+		}
+		let parameter: String = own?.clone() ?? ""
+		let part = check_walk_part(walked, held, parameter)
+		parts.push(if part == "" { parameter } else { part })
+	}
+	return parts.join(" & ")
+}
+
+/// **A call of a grammar's entry rule** (ADR-308 D2): its arguments are walked,
+/// whether it can fail comes from the contract (a rule past a commit point is
+/// an entry in the ledger with `throws = ["?"]`, ADR-023 D9), and what it comes
+/// to is the contract's result. **An entry takes a `String` or a `Bytes`**
+/// (ADR-grammar-input-v1 D1): the argument decides, and a `Bytes` one is kept in
+/// `bytes_entries` and its grammar in `bytes_grammars`, for the lowering to
+/// compile the grammar over bytes too, unless the grammar is marked `@text`
+/// (ADR-grammar-input-v1 D14). The result and `throws` are as for text.
+fn check_core_grammar_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: String,
+	args: ref Vec[Expr],
+	config: ref Vec[ConfigArg],
+	span: ref Span,
+) -> Ty sync {
+	// **The input first, then the values the entry takes** (ADR-grammar-syntax-v1
+	// D12), checked against its contract as a function's arguments are.
+	let declared: FnContract? = world.own.functions[key]?.clone()
+	match declared {
+		contract => {
+			let signature = contract.signature ?? Signature::empty()
+			let wanted = signature.params.len() as i64 - 1
+			if wanted >= 0 && args.len() as i64 - 1 != wanted {
+				state.findings.push(check_refusal(
+					"NK1101",
+					span,
+					f"`{key}` takes the input and {counted(wanted, "value")}, but you passed {args.len()} arguments.",
+					["An entry takes the text or bytes to parse first, then the values its rule declares (ADR-grammar-syntax-v1 D12)."],
+					"Give the input, then one value for each, by position.",
+				))
+			}
+			for i in 1..<args.len() {
+				if i < signature.params.len() {
+					let named = signature.params[i].0.clone()
+					let mut given = check_core_expr(state, world, host, args[i], span)
+					let mut wanted = signature.params[i].1.clone()
+					// **A value the entry does not change is lent**
+					// (ADR-grammar-actions-v1 D7): a view is handed as the value is.
+					if !signature.mutable.contains(named) {
+						given = given.owned()
+						wanted = wanted.owned()
+					}
+					state.expect_type(
+						world,
+						given,
+						wanted,
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The value for `{named}` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+				}
+			}
+			for c in config {
+				let option = world.words.resolve(c.name).clone()
+				let mut found = false
+				for o in signature.config {
+					if o.name == option {
+						found = true
+						let given = check_core_expr(state, world, host, c.value, span)
+						state.expect_type(
+							world,
+							given,
+							o.ty,
+							span,
+							"argument",
+							fn(was, wanted) {
+								f"The option `{option}` is `{was}`, but `{key}` takes `{wanted}`."
+							},
+						)
+					}
+				}
+				// **The table an entry that interns is handed** (ADR-grammar-input-v1 D10):
+				// `words:` after its input, a `ref winnow_grammar::InternerContext`;
+				// a table the caller owns is lent, as to a `ref` parameter.
+				if !found
+					&& option == "words"
+					&& (check_grammar_entry_interns(world, key) ?? false) {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named {
+							name: "winnow_grammar::InternerContext",
+							args: [],
+							view: false,
+						},
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The table `words` is `{was}`, but `{key}` takes a `ref {wanted}`."
+						},
+					)
+				}
+				// **What an error's position says** (ADR-grammar-variants-v1 D1,
+				// D3): `positions:`, a build option the compiler declares, a
+				// `winnow_grammar::Positions`; a value known only at run time
+				// is allowed (D2).
+				if !found && option == "positions" {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named { name: "winnow_grammar::Positions", args: [], view: false },
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The option `positions` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+					// **`positions:` reaches the streamed entries first** (D4):
+					// a parse of the whole input renders its error in `std`'s
+					// helpers, which take no `Positions` yet; refused, not
+					// dropped.
+					if !grammar_a_stream_entry_named(world, key) {
+						state.findings.push(check_refusal(
+							"NK1411",
+							span,
+							f"`{key}` is not a `@stream` entry, and the compiler can't choose `positions:` for a parse of the whole input yet.",
+							["`positions:` reaches the copies a stream reads first (ADR-grammar-variants-v1 D4): a whole-input parse renders its error in `std`'s helpers, which take no `winnow_grammar::Positions` yet."],
+							"Leave `positions:` out here, or call a `@stream` entry.",
+						))
+					}
+				}
+				// **How long one item of a stream may be** (ADR-grammar-typed-read-v2
+				// D15, #4527): `item_cap:`, an `i64` of bytes past the last
+				// boundary, the program's as every limit is (ADR-http-server-v1 D2); a
+				// constant below 1 is `NK1400`, as `line_cap:` is.
+				if !found && option == "item_cap" {
+					found = true
+					let given = check_core_expr(state, world, host, c.value, span)
+					state.expect_type(
+						world,
+						given.owned(),
+						Ty::Named { name: "i64", args: [], view: false },
+						span,
+						"argument",
+						fn(was, wanted) {
+							f"The option `item_cap` is `{was}`, but `{key}` takes `{wanted}`."
+						},
+					)
+					if !grammar_a_stream_entry_named(world, key) {
+						state.findings.push(check_refusal(
+							"NK1411",
+							span,
+							f"`{key}` is not a `@stream` entry, and `item_cap:` bounds the items of a stream.",
+							["A parse of the whole input holds the whole input; only a `@stream` entry reads it in pieces, and `item_cap:` bounds how much of one item it waits for (ADR-grammar-typed-read-v2 D15)."],
+							"Leave `item_cap:` out here, or call a `@stream` entry.",
+						))
+					}
+					match check_core_folded_count(state, world, c.value) {
+						null => {},
+						cap => {
+							if cap < 1 {
+								let written = written_expression(world.words, c.value)
+								state.findings.push(check_refusal(
+									"NK1400",
+									span,
+									f"`item_cap: {written}` caps every item of the stream at {cap} bytes, and an item cap is at least 1.",
+									["An item longer than its cap stops the parse, so below 1 every item with a byte in it would."],
+									f"Give a cap of at least 1, `{key}(input; item_cap: 512 * 1048576)`, or leave the option out for the default of 16 MiB.",
+								))
+							}
+						},
+					}
+				}
+				if !found {
+					state.findings.push(check_refusal(
+						"NK1109",
+						span,
+						f"`{key}` has no option called `{option}`.",
+						["An entry's options are what its rule declares after its `;`."],
+						"Name an option the rule declares.",
+					))
+				}
+			}
+			// **An entry whose result can hold a symbol is handed the table**
+			// (ADR-grammar-input-v1 D11): its symbols would point into a table nobody can
+			// reach. One that interns only on the way keeps a table of its own.
+			let handed = config.iter().any(fn(c) { world.words.resolve(c.name) == "words" })
+			let declares_words = signature.config.iter().any(fn(o) { o.name == "words" })
+			if !handed && !declares_words && (check_grammar_entry_interns(world, key) ?? false) {
+				let result = signature.result ?? Ty::Unknown
+				let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+				if check_holds_a_symbol(state, world, result, seen) {
+					state.findings.push(check_refusal(
+						"NK1330",
+						span,
+						f"`{key}` hands back `{result.shown()}`, which holds a `winnow_grammar::Symbol`, but it isn't handed the table its names are interned into.",
+						["Without `words:` the entry interns into a table of its own, which is gone after the call: a symbol it hands back could never be read as text (ADR-grammar-input-v1 D11)."],
+						f"Make a table and hand it over: `let table = winnow_grammar::InternerContext()`, then `{key}(input; words: table)`; `table.resolve(symbol)` reads a name back.",
+					))
+				}
+			}
+		},
+		null => {},
+	}
+	let mut at = 0
+	for arg in args {
+		at += 1
+		if at > 1 {
+			continue
+		}
+		let given = check_core_expr(state, world, host, arg, span)
+		let a_bytes = check_core_grammar_a_bytes(given)
+		// **A grammar marked `@text` checks its `Bytes` once and parses it as
+		// text** (ADR-grammar-input-v1 D14): the call enters its text copy,
+		// as a mapping does, and no copy over bytes is written.
+		let text_format = key.contains("::")
+			&& check_attributes_grammar_text(
+				world,
+				key.before(key.find("::")?.start ?? key.start()),
+			)
+		let over_bytes = a_bytes && !text_format
+		let over_text = check_core_grammar_a_text(given) || a_bytes && text_format
+		// **A `@stream` entry reads a byte stream** (#2853, ADR-stream-buffers-v1
+		// D1): an `io::Stream` is read into the pool's buffers, and the items
+		// view them.
+		// **A `net::Stream` is read so too, each refill awaited** (#3431,
+		// decision B′): the walk pauses where the peer has sent nothing yet,
+		// so the function it is in pauses as a `read` of the stream would. The
+		// read's failure is the walk's `ParseError`, so its own set does not
+		// count, as a `catch` that keeps everything would have it.
+		let over_connection = match given.owned() {
+			Ty::Named { name, args: inner, .. } => name == "net::Stream" && inner.len() == 0,
+			else => false,
+		} && grammar_a_stream_entry_named(world, key)
+		let over_stream = match given.owned() {
+			Ty::Named { name, args: inner, .. } => (name == "io::Stream" || name == "Stream")
+				&& inner.len() == 0,
+			else => false,
+		} && grammar_a_stream_entry_named(world, key) || over_connection
+		if over_stream {
+			state.facts.stream_entries.insert(id_of(arg) as i64)
+			// **A label that views the input may not cross a block** (#3321):
+			// over a stream, refused here in Nikaia's words, not the engine's.
+			match state.grammar_viewing_label(world, host, key, span) {
+				refused => state.findings.push(refused),
+				null => {},
+			}
+			// **A stream parameter is walked too** (#3459): a `mut` one is a
+			// `&mut` already and is lent on; a name without `mut` is kept by
+			// the walk (the contract's `keep s`) and handed over by value.
+			match arg {
+				Expr::Variable(name, _) => {
+					match state.binding(world.words.resolve(name)) {
+						local => {
+							let kept = match local.without_mut {
+								fixed => match fixed.kind {
+									CheckKind::Parameter => true,
+									CheckKind::Let => true,
+									else => false,
+								},
+								null => false,
+							}
+							if local.changing {
+								state.facts.reborrowed_stream_entries.insert(id_of(arg) as i64)
+							} else if kept && !local.lent {
+								state.facts.moved_stream_entries.insert(id_of(arg) as i64)
+							}
+						},
+						null => {},
+					}
+				},
+				else => {},
+			}
+		}
+		if over_connection {
+			state.facts.awaited_stream_entries.insert(id_of(arg) as i64)
+			state.facts.awaited_stream_rules.insert(key.clone())
+			let swallowed: collections::BTreeSet[String]? = state.flow.swallowed?.clone()
+			state.flow.swallowed = collections::BTreeSet()
+			check_core_call_on_reached(state, "net::Stream::read")
+			state.flow.swallowed = swallowed
+		}
+		if !over_bytes && !over_text && !over_stream && !given.is_unknown() {
+			state.findings.push(check_core_grammar_input_refused(
+				key,
+				given,
+				grammar_a_stream_entry_named(world, key),
+				span,
+			))
+		}
+		let cut = key.find("::")?.start ?? key.start()
+		// **A stream is read as the bytes it is** (#3465, ADR-stream-buffers-v1,
+		// ADR-grammar-input-v1 D2, D4): its entry enters the grammar's copy
+		// over bytes, so a byte is checked as UTF-8 only where a rule makes
+		// text of it. A grammar marked `@text` stays text (D14); in any other,
+		// `here` is a `u32` offset and `span(p)` a byte span (ADR-text-positions-v3
+		// D7, #3485).
+		let stream_bytes = over_stream && !text_format && cut > key.start()
+		check_core_grammar_entered(
+			state,
+			world,
+			key,
+			arg,
+			given,
+			over_bytes || stream_bytes,
+			over_text,
+			span,
+		)
+	}
+	let contract = world.own.functions[key]?.clone() ?? return Ty::Unknown
+	state.may_fail_here(world, host, key, contract, span)
+	let signature = contract.signature ?? return Ty::Unknown
+	// An entry that declares no type hands back nothing, as a function's call
+	// does (#4032).
+	return signature.result ?? Ty::Tuple([])
+}
+
+/// **Whether a value of `ty` can hold a `winnow_grammar::Symbol`** (ADR-grammar-input-v1
+/// D11): itself, or in a field, an element, a variant's payload, a part of a
+/// tuple or behind `?`, at any depth. `seen` keeps a type that holds itself
+/// from being walked twice.
+fn check_holds_a_symbol(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	ty: ref Ty,
+	mut seen: collections::BTreeSet[String],
+) -> bool sync {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			for arg in args {
+				if check_holds_a_symbol(state, world, arg, seen) {
+					return true
+				}
+			}
+			let declared = state.structs.contains_key(name)
+				|| state.enum_payloads.contains_key(name)
+				|| state.enums.contains_key(name)
+				|| world.parts_beside.contains_key(name)
+			if !declared {
+				return name == "winnow_grammar::Symbol" || name == "Symbol"
+			}
+			if seen.contains(name) {
+				return false
+			}
+			seen.insert(name.clone())
+			let mut parts: Vec[Ty] = []
+			if state.structs.contains_key(name) {
+				let fields = state.structs.get(name) ?? return false
+				for field in fields {
+					parts.push(field.ty.clone())
+				}
+			} else if state.enum_payloads.contains_key(name) {
+				let held = state.enum_payloads.get(name) ?? return false
+				parts = held.clone()
+			} else if world.parts_beside.contains_key(name) {
+				let held = world.parts_beside.get(name) ?? return false
+				parts = held.clone()
+			}
+			for part in parts {
+				if check_holds_a_symbol(state, world, part, seen) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Tuple(parts) => {
+			for part in parts {
+				if check_holds_a_symbol(state, world, part, seen) {
+					return true
+				}
+			}
+			return false
+		},
+		Ty::Nullable(inner) => return check_holds_a_symbol(state, world, inner, seen),
+		else => return false,
+	}
+}
+
+/// **Whether the entry `key` (`Grammar::rule`) interns** (ADR-grammar-input-v1 D10): its
+/// pattern, or a rule it reaches, calls `ident` or `intern(p)`. `null` where
+/// the grammar is in none of this program's files.
+fn check_grammar_entry_interns(world: ref CheckWorld, key: String) -> bool? {
+	let cut = key.find("::") ?? return null
+	let owner = key.before(cut.start).clone()
+	let rule = key.after(cut.end).clone()
+	let here = check_grammar_interns_in(world.here, owner, rule)
+	if here != null {
+		return here
+	}
+	for other in world.beside {
+		let there = check_grammar_interns_in(other, owner, rule)
+		if there != null {
+			return there
+		}
+	}
+	return null
+}
+
+/// [`check_grammar_entry_interns`] in one file: `null` where it declares no
+/// grammar `owner`.
+fn check_grammar_interns_in(view: ref ParsedView, owner: String, entry: String) -> bool? {
+	for item in view.items {
+		match item.node {
+			Item::Grammar(def) => {
+				if view.text(def.name) == owner {
+					return grammar_entry_interns(view.words, def, entry)
+				}
+			},
+			else => {},
+		}
+	}
+	return null
+}
+
+/// **`NK1162`: a compound assignment to a map's slot** (ADR-080 D2). It reads
+/// the slot and writes it, and the read is a `T?`, so the form has to say what
+/// an absent key counts as. A sequence is untouched: `xs[i] += 1` reads a `T`
+/// (D3).
+fn check_core_a_compound_write_to_a_map_slot[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	target: ref Expr,
+	span: ref Span,
+) sync {
+	match target {
+		Expr::Index { base, index, .. } => {
+			// Only where the read is nullable, which is only a map. Where the
+			// container's type is not known, nothing is claimed.
+			let read = check_core_expr(state, world, host, target, span)
+			let nullable = match read {
+				Ty::Nullable(_) => true,
+				else => false,
+			}
+			if !nullable {
+				return
+			}
+			let slot = f"{check_walked_written(base, world.words)}[{check_walked_written(index, world.words)}]"
+			let notes: Vec[String] = ["A missing key is normal, not a bug, so this line has to say what a missing key counts as."]
+			let help: String = f"Write it out with a fallback for a missing key: `{slot} = ({slot} ?? 0) + 1`."
+			state.findings.push(check_refusal(
+				"NK1162",
+				span,
+				f"`{slot}` reads the map before writing it, and the key might not be there yet.",
+				notes,
+				help,
+			))
+		}
+		else => return,
+	}
+}
+
+/// **A call that is an instantiation of a function the program walks the
+/// fields of** (ADR-304): the type of its first argument decides the copy, and
+/// the fields it is unrolled over are kept for the emitter.
+fn check_core_an_instantiation[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	call: i64,
+	args: ref Vec[Expr],
+	span: ref Span,
+) sync {
+	let tested: String = state.walks_fields.get(f"$test {name}")?.clone() ?? ""
+	if tested != "" {
+		check_core_kind_test_literals(state, world, name, tested, args)
+	}
+	if !state.walks_fields.contains_key(name) {
+		return
+	}
+	// A function handed in is `check_fn_call`'s.
+	if check_fn_walked(state, world, name).len() > 0 || args.len() == 0 {
+		return
+	}
+	let resolved: CheckResolved = resolve_call(world, name) ?? return
+	check_core_walked_call(state, world, host, name, call, resolved.contract, args, null, span)
+}
+
+/// **A call of a function or a method that walks the shape of its type
+/// parameters** (ADR-304 D2, D6): each walked parameter's type is found - in
+/// the receiver, in the parameter list, at the argument of that type, or as
+/// the function handed to `[F: Fn]` - and the copy for them all is kept. The
+/// contract comes back with each handed function's type where its parameter
+/// stood.
+fn check_core_walked_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	call: i64,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	receiver: ref Ty?,
+	span: ref Span,
+) -> FnContract sync {
+	let mut out = contract.clone()
+	let signature: Signature = contract.signature?.clone() ?? return out
+	let names = check_walk_names(state.walks_fields.get(name)?.clone() ?? "")
+	let handed = check_fn_walked(state, world, name)
+	let slots = check_walk_names(state.walks_fields.get(f"$slot {name}")?.clone() ?? "")
+	let mut parts: Vec[(String, Vec[FieldContract])] = []
+	let mut own = slots.len() == 0
+	let mut at = 0
+	for parameter in names {
+		let slot: String = slots.get(at)?.clone() ?? "-"
+		at += 1
+		// **What the receiver's type says** (#3575), in its brackets.
+		if slot != "-" {
+			let place = text::parse_i64(slot) ?? return out
+			let mut filled: Vec[Ty] = []
+			match receiver {
+				null => {},
+				held => {
+					match unviewed_type(held) {
+						Ty::Named { args: inner, .. } => { filled = inner.clone() },
+						else => {},
+					}
+				},
+			}
+			if place < 0 || place >= filled.len() as i64 {
+				parts.push(("", []))
+				continue
+			}
+			// An integer literal's slot, `Box { item: 5 }`, is copied for its
+			// default.
+			let literal = match filled[place] {
+				Ty::OpenInteger => true,
+				else => false,
+			}
+			parts.push(check_core_part(state, world, filled[place], literal))
+			continue
+		}
+		own = true
+		let mut place = check_core_walk_argument(signature, parameter)
+		let found = place >= 0
+		if !found && names.len() == 1 {
+			place = 0
+		}
+		if place < 0 || place >= args.len() as i64 {
+			parts.push(("", []))
+			continue
+		}
+		if handed.contains(parameter) {
+			let (part, by) = check_fn_part(
+				state,
+				world,
+				host,
+				name,
+				parameter,
+				args[place],
+				span,
+			)
+			parts.push(part)
+			match by {
+				null => {},
+				held => { out = check_fn_filled_contract(out, parameter, held) },
+			}
+			continue
+		}
+		parts.push(check_core_argument_part(
+			state,
+			world,
+			host,
+			name,
+			parameter,
+			signature,
+			place,
+			found,
+			args[place],
+			span,
+		))
+	}
+	// A method copied on its owner's parameters alone keeps its name.
+	check_core_keep_copy(state, name, if own { call } else { -1 }, parts)
+	return out
+}
+
+/// The part of a copy the argument `arg` at `place` decides for `parameter`
+/// (`check_core_part`); `found` where the parameter there names it.
+fn check_core_argument_part[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	parameter: String,
+	signature: ref Signature,
+	place: i64,
+	found: bool,
+	arg: ref Expr,
+	span: ref Span,
+) -> (String, Vec[FieldContract]) sync {
+	let taken = call_arguments(signature)
+	// Walked with the walk switched off, because the argument is walked again
+	// by the ordinary path and a message said twice is two problems to a reader.
+	let before = state.findings.len()
+	// **A function with a type in its parameter list is copied on the type
+	// written there** (ADR-type-kinds-v1 D1); one the body holds, a parameter, an arm's
+	// binding or `field.ty`, is decided per copy (`check_program_unroll`).
+	let listed = found && place >= 0 && place < taken.len()
+	if listed && taken[place].0 == "" {
+		let written = check_core_type_argument(state, world, arg, name, span)
+		state.findings.truncate(before)
+		if !written.is_unknown() {
+			return check_core_part(state, world, written, false)
+		}
+		// One of several is the caller's own parameter handed on.
+		let several = check_walk_names(state.walks_fields.get(name)?.clone() ?? "").len() > 1
+		return match arg {
+			Expr::Variable(symbol, _) if several => check_core_part(
+				state,
+				world,
+				Ty::Var { name: world.words.resolve(symbol).clone(), view: false },
+				false,
+			),
+			else => ("", []),
+		}
+	}
+	let mut given = check_core_expr(state, world, host, arg, span)
+	state.findings.truncate(before)
+	let literal = match arg {
+		Expr::LitInt { .. } => true,
+		else => false,
+	}
+	if listed {
+		given = check_core_walk_given(taken[place].1, given, parameter) ?? given
+	}
+	return check_core_part(state, world, given, literal)
+}
+
+/// The argument that decides what the type parameter `parameter` stands for:
+/// a type in the parameter list, else the first whose type names it; `-1`
+/// where none does.
+fn check_core_walk_argument(signature: ref Signature, parameter: String) -> i64 {
+	let mut first: i64 = -1
+	for (at, (name, ty)) in call_arguments(signature).iter().enumerate() {
+		if check_core_walk_given(ty, ty, parameter) != null {
+			if name == "" {
+				return at
+			}
+			if first < 0 {
+				first = at
+			}
+		}
+	}
+	return first
+}
+
+/// What `parameter` stands for where `pattern` is given `actual`: the part of
+/// `actual` that stands where `pattern` names it, `null` where it does not.
+fn check_core_walk_given(pattern: ref Ty, actual: ref Ty, parameter: String) -> Ty? {
+	if check_fn_is_parameter(pattern, parameter) {
+		return actual.clone()
+	}
+	match pattern {
+		Ty::Named { args, .. } => match actual {
+			Ty::Named { args: given, .. } => {
+				let mut at = 0
+				for one in args {
+					let part = given.get(at) ?? return null
+					let held = check_core_walk_given(one, part, parameter)
+					if held != null {
+						return held
+					}
+					at += 1
+				}
+				return null
+			},
+			else => return null,
+		},
+		Ty::Nullable(inner) => match actual {
+			Ty::Nullable(held) => return check_core_walk_given(inner, held, parameter),
+			else => return check_core_walk_given(inner, actual, parameter),
+		},
+		Ty::Tuple(each) => match actual {
+			Ty::Tuple(given) => {
+				let mut at = 0
+				for one in each {
+					let part = given.get(at) ?? return null
+					let held = check_core_walk_given(one, part, parameter)
+					if held != null {
+						return held
+					}
+					at += 1
+				}
+				return null
+			},
+			else => return null,
+		},
+		Ty::Pointed { item, .. } => match actual {
+			Ty::Pointed { item: held, .. } => return check_core_walk_given(item, held, parameter),
+			else => return check_core_walk_given(item, actual, parameter),
+		},
+		else => return null,
+	}
+}
+
+/// **A number written where a kind test takes its type parameter has the
+/// type it is checked as** (ADR-type-kinds-v1 D11): the function is written
+/// once, generic, so the literal carries `i64` or `f64` to the language below,
+/// whose own default would be another type.
+fn check_core_kind_test_literals(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	parameter: String,
+	args: ref Vec[Expr],
+) sync {
+	let resolved: CheckResolved = resolve_call(world, name) ?? return
+	let signature: Signature = resolved.contract.signature?.clone() ?? return
+	let mut at = 0
+	for param in signature.params {
+		if at >= args.len() as i64 {
+			return
+		}
+		let typed = match param.1 {
+			Ty::Named { name: written, args: parts, .. } => written == parameter
+				&& parts.len() == 0,
+			Ty::Var { name: written, .. } => written == parameter,
+			else => false,
+		}
+		if typed {
+			match args[at] {
+				Expr::LitInt { .. } => {
+					state.facts.unsigned_literals.insert(id_of(args[at]) as i64, "i64")
+				},
+				Expr::LitFloat(_, _) => {
+					state.facts.unsigned_literals.insert(id_of(args[at]) as i64, "f64")
+				},
+				else => {},
+			}
+		}
+		at += 1
+	}
+}
+
+/// **What a walked parameter given the type `given` puts in a copy's name**:
+/// the type as written, with its fields; `$P` for the caller's own walked
+/// parameter `P`; `""` where the type is not known. `literal` where the type
+/// is an integer literal's.
+fn check_core_part(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	given: ref Ty,
+	literal: bool,
+) -> (String, Vec[FieldContract]) sync {
+	// **A type of no shape is a copy too** (ADR-type-kinds-v1 D2): a function that asks
+	// `T::kind` or `T::name` is written once per type, with no field to walk.
+	let named: String = match given {
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+	// **A shape walk handed the caller's own type parameter** is copied for
+	// each type the caller is copied for (ADR-type-kinds-v1 D11), not for the
+	// parameter, which names no type; a method's caller is copied on its
+	// type's parameter (#3575).
+	let parameter: String = match given {
+		Ty::Var { name, .. } => name.clone(),
+		else => named.clone(),
+	}
+	if parameter != "" && state.type_parameters.contains_key(parameter) {
+		let current: String = state.current?.clone() ?? ""
+		let own = check_walk_names(state.walks_fields.get(current)?.clone() ?? "")
+		if own.contains(parameter) {
+			return (f"${parameter}", [])
+		}
+	}
+	let mut on: String = named.clone()
+	let mut fields: Vec[FieldContract] = []
+	let shape: Vec[FieldContract]? = state.shape_of(world.here, world, named)
+	let shaped = shape != null
+	if shaped {
+		fields = shape ?? []
+	} else {
+		// An unknown type is an integer literal's, else no copy is made.
+		let unknown = match given {
+			Ty::Unknown | Ty::OpenInteger => true,
+			else => false,
+		}
+		if unknown && !literal {
+			return ("", [])
+		}
+		on = check_reflect_written(given)
+		if on == "" {
+			return ("", [])
+		}
+	}
+	let mut kind = check_reflect_kind(state, check_reflect_plain(given))
+	if shaped && kind == "Opaque" {
+		kind = "Struct"
+	}
+	state.facts.type_kinds.insert(on.clone(), kind)
+	check_reflect_record(state, world, check_reflect_plain(given))
+	return (on, fields)
+}
+
+/// The copy of `name` over `parts`, one per parameter it walks, kept for the
+/// emitter under the call `call` (`-1` where the call writes no other name).
+/// One that names a parameter of the caller is made for each copy of the
+/// caller (`check_program_copies_called`).
+fn check_core_keep_copy(
+	mut state: CheckState,
+	name: String,
+	call: i64,
+	parts: ref Vec[(String, Vec[FieldContract])],
+) sync {
+	let mut each: Vec[String] = []
+	let mut fields: Vec[FieldContract] = []
+	let mut open = false
+	for (part, held) in parts {
+		if part == "" {
+			return
+		}
+		if part.starts_with("$") {
+			open = true
+		}
+		each.push(part.clone())
+		fields.extend(held.clone())
+	}
+	if each.len() == 0 {
+		return
+	}
+	let on = each.join(" & ")
+	if open {
+		if call >= 0 {
+			state.facts.unrolled_calls.insert(call, check_specialised(name, on.replace("$", "")))
+			state.facts.open_copies.insert(call, on.clone())
+		}
+		let current: String = state.current?.clone() ?? ""
+		state.facts.copies_through.insert((current, name, on))
+		return
+	}
+	if call >= 0 {
+		let turn: CheckUnrolling? = state.flow.unrolling?.clone()
+		if turn != null {
+			state.facts.turn_calls.insert(
+				f"{call} {check_turn_named(turn)}",
+				check_specialised(name, on),
+			)
+		}
+		state.facts.unrolled_calls.insert(call, check_specialised(name, on))
+		state.facts.open_copies.remove(call)
+	}
+	state.facts.unrolled.insert((name, on), fields)
+}
+
+/// **The fields of each type of a copy** (ADR-304 D6), as (parameter, type,
+/// fields): `fields` holds them one after the other, as many as each type has.
+fn check_walk_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: ref String,
+	on: ref String,
+	fields: ref Vec[FieldContract],
+) -> Vec[(String, String, Vec[FieldContract])] sync {
+	let mut out: Vec[(String, String, Vec[FieldContract])] = []
+	let pairs = check_walk_pairs(state.walks_fields.get(name)?.clone() ?? "T", on)
+	if pairs.len() == 1 {
+		out.push((pairs[0].0.clone(), on.clone(), fields.clone()))
+		return out
+	}
+	let mut from = 0
+	for (parameter, one) in pairs {
+		let mut own: Vec[FieldContract] = []
+		if check_fn_is_key(one) {
+			let read = check_fn_read(one)
+			let mut named = read?.names?.len() ?? 0
+			// Its options stand behind its parameters, not in the key.
+			let options = ledger_function(world, read?.name?.clone() ?? "")?.signature?.config
+			let mut optional = options?.len() ?? 0
+			while (named > 0 || optional > 0) && from < fields.len() {
+				own.push(fields[from].clone())
+				from += 1
+				if named > 0 {
+					named -= 1
+				} else if optional > 0 {
+					optional -= 1
+				}
+			}
+			state.facts.type_fields.insert(one.clone(), own.clone())
+		} else {
+			own = state.shape_of(world.here, world, one) ?? []
+			if from < fields.len() && own.len() < fields.len() {
+				from += own.len()
+			}
+			let mut kind = check_reflect_named_kind(state, one, [])
+			if own.len() > 0 && kind == "Opaque" {
+				kind = "Struct"
+			}
+			if own.len() > 0 {
+				state.facts.type_kinds.insert(one.clone(), kind)
+				state.facts.type_fields.insert(one.clone(), own.clone())
+			}
+		}
+		out.push((parameter.clone(), one.clone(), own))
+	}
+	return out
+}
+
+/// **A call of a method that walks a shape** (ADR-type-kinds-v1 D11, #3575,
+/// #4711): the receiver's type names the type each of its owner's parameters
+/// stands for, the arguments those the method declares, and the copy for them
+/// is kept for the emitter, as a free function's is. A method copied on its
+/// owner's parameters alone keeps its name, so the call writes no other.
+fn check_core_a_method_copy[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	key: String,
+	on: ref Ty,
+	call: i64,
+	contract: ref FnContract,
+	args: ref Vec[Expr],
+	span: ref Span,
+) -> FnContract sync {
+	if !state.walks_fields.contains_key(f"$slot {key}") {
+		return contract.clone()
+	}
+	let held: Ty? = on.clone()
+	return check_core_walked_call(state, world, host, key, call, contract, args, held, span)
+}
+
+/// **The turn a reflected field stands in** (ADR-304 D7): the one under way,
+/// `null` in the body as written, and `null` where the local `named` is bound
+/// by the walk of another parameter than the turn's.
+fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
+	let turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return null
+	let listed = turn.walks.ends_with("::functions")
+	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? ""
+	if bound == "" {
+		return if listed { null } else { turn }
+	}
+	// **A parameter of the function the turn is at**
+	// (ADR-function-reflection-v1 D2): the turns that stand at one hold it.
+	if bound == "$params" {
+		if !listed {
+			return null
+		}
+		return CheckUnrolling {
+			walks: bound,
+			on: check_functions_params(turn.on, turn.field.name),
+			field: turn.inner?.clone() ?? return null,
+			inner: null,
+		}
+	}
+	if bound != turn.walks {
+		return null
+	}
+	return turn
+}
+
+/// The name `expr` is, `""` where it is none.
+fn check_core_local_named(world: ref CheckWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => "",
+	}
+}
+
+/// The name `expr` reads a member of, `p` of `p.default`; `""` where it is none.
+fn check_core_base_named(world: ref CheckWorld, expr: ref Expr) -> String {
+	return match expr {
+		Expr::Field { base, .. } => check_core_local_named(world, base),
+		else => "",
+	}
+}
+
+/// **The parameter the head of a `for` walks**, `T` of `T::fields` and of
+/// `s::fields` in an arm `Struct(s)` of a `match` on `T::kind`; `""` where it
+/// walks none, or the function walks one parameter, whose every turn is its.
+fn check_core_walk_headed(state: ref CheckState, world: ref CheckWorld, iter: ref Expr) -> String {
+	let current: String = state.current?.clone() ?? ""
+	let names = check_walk_names(state.walks_fields.get(current)?.clone() ?? "")
+	// **A listed function and its parameters are their own turns'**
+	// (ADR-function-reflection-v1 D2), whatever else the function walks.
+	match iter {
+		Expr::Path(segments, _) if segments.len() == 2
+			&& world.words.resolve(segments[1]) == "functions" => {
+			let ty = world.words.resolve(segments[0])
+			return if names.contains(ty) { f"{ty}::functions" } else { "" }
+		},
+		Expr::Field { base, name, .. } if world.words.resolve(name) == "params" => {
+			let held: Ty = state.lookup(check_core_local_named(world, base)) ?? Ty::Unknown
+			return if check_functions_is_listed(held) { "$params" } else { "" }
+		},
+		else => {},
+	}
+	if names.len() < 2 {
+		return ""
+	}
+	return match iter {
+		Expr::Path(segments, _) if segments.len() > 0 => check_core_walk_owner(
+			state,
+			names,
+			world.words.resolve(segments[0]),
+		),
+		else => "",
+	}
+}
+
+/// The walked parameter `ty` names, itself or as the type an arm binds.
+fn check_core_walk_owner(state: ref CheckState, names: ref Vec[String], ty: String) -> String {
+	if names.contains(ty) {
+		return ty
+	}
+	return state.flow.turn_bindings.get(ty)?.clone() ?? ""
+}
+
+/// **Where a function's parameter list holds a type** (ADR-type-kinds-v1 D1):
+/// each parameter written as a type alone, which has no name.
+fn check_core_slots(world: ref CheckWorld, name: String) -> Vec[i64] sync {
+	let mut out: Vec[i64] = []
+	let resolved: CheckResolved = resolve_call(world, name) ?? return out
+	let signature: Signature = resolved.contract.signature?.clone() ?? return out
+	let mut at: i64 = 0
+	for param in signature.params {
+		if param.0 == "" {
+			out.push(at)
+		}
+		at += 1
+	}
+	return out
+}
+
+/// **What the type parameter of a call stands for in its result**: the type
+/// the call names, and in a turn the one its binding holds, `p.ty`.
+fn check_core_type_argument_here(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	callee: String,
+	span: ref Span,
+) -> Ty sync {
+	let named = check_core_type_argument(state, world, arg, callee, span)
+	if !named.is_unknown() || !check_core_a_held_type(world, arg) {
+		return named
+	}
+	return match arg {
+		Expr::Field { base, .. } => {
+			let turn = check_core_turn_of(state, check_core_local_named(world, base))
+				?? return named
+			check_reflect_plain(turn.field.ty)
+		},
+		else => named,
+	}
+}
+
+/// Whether `arg` may be the type a loop's binding holds, `p.ty` or `f.result`.
+fn check_core_a_held_type(world: ref CheckWorld, arg: ref Expr) -> bool {
+	return match arg {
+		Expr::Field { name, .. } => {
+			let member = world.words.resolve(name)
+			member == "ty" || member == "result"
+		},
+		else => false,
+	}
+}
+
+/// **A call typed by a type its loop's binding holds**, `read(p.ty)` or
+/// `read[p.ty]()`: what it hands back is known in each turn, not in the body
+/// as written.
+fn check_core_typed_by_its_turn(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> bool sync {
+	let (func, args) = match expr {
+		Expr::Call { func, args, .. } => (func, args),
+		else => return false,
+	}
+	let mut types: Vec[Expr] = []
+	match func {
+		Expr::Index { index, .. } => match index {
+			Expr::Tuple(parts, _) => types.extend(parts.clone()),
+			else => types.push(index.clone()),
+		},
+		Expr::Variable(name, _) => {
+			for slot in check_core_slots(world, world.words.resolve(name)) {
+				if slot < args.len() as i64 {
+					types.push(args[slot].clone())
+				}
+			}
+		},
+		else => return false,
+	}
+	return types.iter().any(fn(one) {
+		check_core_a_held_type(world, one) && check_core_no_turn(state, world, one)
+	})
+}
+
+/// Whether the binding `held` reads a member of stands at nothing here.
+fn check_core_no_turn(state: ref CheckState, world: ref CheckWorld, held: ref Expr) -> bool {
+	return match held {
+		Expr::Field { base, .. } => {
+			check_core_turn_of(state, check_core_local_named(world, base)) == null
+		},
+		else => false,
+	}
+}
+
+/// **The type a call writes where the parameter list holds one** (ADR-type-kinds-v1
+/// D1): a type's name is that type; a type parameter, a type a `match` arm
+/// binds and a reflected field's `.ty` are `Ty::Unknown`, decided per copy.
+/// A value there is `NK1230`, as a type where a value belongs is.
+fn check_core_type_argument(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	callee: String,
+	span: ref Span,
+) -> Ty sync {
+	match arg {
+		Expr::Variable(symbol, _) => {
+			let name = world.words.resolve(symbol).clone()
+			if state.type_parameters.contains_key(name) {
+				return Ty::Unknown
+			}
+			// A type another file of the package declares is one too (#3583).
+			let a_type = check_reflect_a_type(state, name)
+				|| state.shape_of(world.here, world, name) != null
+			if state.lookup(name) == null && a_type {
+				return Ty::Named { name: name, args: [], view: false }
+			}
+			// A name nothing declares is `NK1117`'s, a type or a value alike.
+			let before = state.findings.len()
+			state.nothing_declares_it(world, arg, check_span_at(world, arg, span))
+			if state.findings.len() > before {
+				return Ty::Unknown
+			}
+		},
+		Expr::Field { base, name, .. } => {
+			let member = world.words.resolve(name)
+			if member == "ty" || member == "result" {
+				match base {
+					Expr::Variable(held, _) => {
+						let ty: Ty = state.lookup(world.words.resolve(held)) ?? Ty::Unknown
+						// `f.result` of a listed function (ADR-function-reflection-v1 D2).
+						if member == "result" && check_functions_is_listed(ty) {
+							return Ty::Unknown
+						}
+						match ty {
+							Ty::Named { name: written, .. } => {
+								if written == "meta::Field" && member == "ty" {
+									return Ty::Unknown
+								}
+							},
+							else => {},
+						}
+					},
+					else => {},
+				}
+			}
+		},
+		// **A type of a module, written by its path** (`size[raw::Block]()`):
+		// the type that path names, as `raw::PointerMut[u8]` already is.
+		Expr::Path(segments, _) => {
+			let mut parts: Vec[String] = []
+			for segment in segments {
+				parts.push(world.words.resolve(segment).clone())
+			}
+			let name = parts.join("::")
+			if check_fn_open_type(state, name) {
+				return Ty::Unknown
+			}
+			if world.library.types.contains_key(name)
+				|| world.own.types.contains_key(name)
+				|| check_reflect_a_type(state, name) {
+				return Ty::Named { name: name, args: [], view: false }
+			}
+		},
+		// A type no expression spells, `id[i64?](null)` (ADR-type-kinds-v1 D9, #1079).
+		Expr::TypeArgument(ty, _) => {
+			return check_walked_declared(state, world, ty, check_span_at(world, arg, span))
+		},
+		else => {},
+	}
+	let at = check_span_at(world, arg, span)
+	state.findings.push(check_refusal(
+		"NK1230",
+		at,
+		f"`{callee}` takes a type here, not a value.",
+		[f"`{callee}` has a type in its parameter list, so the call writes a type there: a type's name, a type parameter, a type a `match` arm binds, or a field's `.ty` (ADR-type-kinds-v1 D1)."],
+		f"Write the type: `{callee}(User)`, not a value of it.",
+	))
+	return Ty::Unknown
+}
+
+/// **`NK1131`: a `mut` parameter given away whole** (issue #161, Part I 6.6).
+/// It is passed as `ref mut`, so the function borrows it as a method borrows
+/// `ref self`, and giving it away is a field of a borrowed subject's shape one
+/// position over.
+fn check_core_a_mut_parameter_given_away[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	value: ref Expr,
+	span: ref Span,
+	what: String,
+) sync {
+	let name: String = match value {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return,
+	}
+	// `Local::changing`: a `let` of the same name is a binding of its own.
+	let local = state.binding(name) ?? return
+	if !local.changing {
+		return
+	}
+	let ty = check_core_expr(state, world, host, value, span)
+	// **A `mut` view handed back** (D26): the caller's view is changed in
+	// place, and what is handed back would be a view of that view, which no
+	// signature can name. The view is copied into a local first.
+	if ty.is_a_view() && what == "handed back" {
+		let notes: Vec[String] = [f"`mut {name}: {ty.shown()}` changes the caller's view in place, so handing it back hands back a view of the caller's view.".clone()]
+		let help: String = f"Take `{name}: {ty.shown()}` without `mut`, and walk a local of its own: `let mut at = {name}`, then `return at`."
+		state.findings.push(check_refusal(
+			"NK1131",
+			span,
+			f"You can't hand back `{name}` here: a `mut` parameter that is a view is only borrowed.",
+			notes,
+			help,
+		))
+		return
+	}
+	if ty.is_unknown() || state.copied(world, ty) {
+		return
+	}
+	let mut way: String = ""
+	if what == "handed back" {
+		way = " to return"
+	}
+	let notes: Vec[String] = [f"`mut {name}` is passed as `ref mut`, so the caller's `{ty.shown()}` is changed in place and stays the caller's. Giving it away would take it from them."]
+	// **Views-3 has no `keep mut`** (#1486): a function that uses up the
+	// value takes it `keep` and changes a local of its own, since a plain
+	// parameter it changes is `NK1138`.
+	let help: String = f"Write `{name}.clone()` for a copy{way}, or, if the function is meant to use up its value, take `keep {name}` and change a local of its own: `let mut own = {name}`."
+	state.findings.push(check_refusal(
+		"NK1131",
+		span,
+		f"You can't give away `{name}` here: a `mut` parameter is only borrowed.",
+		notes,
+		help,
+	))
+}
+
+/// `NK1282`: an entry handed neither text (a `String`, or a mapping, which is
+/// checked text, ADR-016 D1) nor a `Bytes` (ADR-grammar-input-v1 D1). A
+/// `@stream` entry also reads an `io::Stream` (ADR-stream-buffers-v1 D1), and
+/// its refusal says so (#3432).
+fn check_core_grammar_input_refused(
+	key: String,
+	given: ref Ty,
+	stream: bool,
+	span: ref Span,
+) -> CheckFinding {
+	if stream {
+		let message = f"`{key}` parses a `String`, a `Bytes` or an `io::Stream`, and is handed a `{given.shown()}`."
+		let notes: Vec[String] = ["A `@stream` grammar entry reads text, bytes or a stream; the argument decides which."]
+		let help: String = "Hand it the text or the bytes to parse, or an `io::Stream`: `io::Stream::stdin()` for standard input."
+		return check_refusal("NK1282", span, message, notes, help)
+	}
+	let message = f"`{key}` parses a `String` or a `Bytes`, and is handed a `{given.shown()}`."
+	let notes: Vec[String] = ["A grammar reads text or bytes; the argument decides which."]
+	let help: String = "Hand it the text or the bytes to parse."
+	return check_refusal("NK1282", span, message, notes, help)
+}
+
+/// **The cases of `meta::Type` that carry no type** (ADR-type-kinds-v1 D3): the ones a
+/// path can name before a type can be passed as an argument (#859 step 2).
+fn check_reflect_bare_kind(case: String) -> bool {
+	return ["I64", "I32", "U8", "U64", "U32", "F64", "Bool", "Text", "Bytes", "Scalar"].contains(case)
+}
+
+/// **What `T::kind` is for a type** (ADR-type-kinds-v1 D3, ADR-function-reflection-v1 D1): the case of
+/// `meta::Type` it takes. `ref A`, `Shared[A]` and `SharedMut[A]` have the kind
+/// of `A`; what the program cannot see inside is `Opaque`.
+fn check_reflect_kind(state: ref CheckState, ty: ref Ty) -> String {
+	return match ty {
+		Ty::Nullable(_) => "Maybe",
+		Ty::Tuple(_) => "Tuple",
+		Ty::Fn { .. } => "Fn",
+		Ty::Named { name, args, .. } => check_reflect_named_kind(state, name, args),
+		else => "Opaque",
+	}
+}
+
+fn check_reflect_named_kind(state: ref CheckState, name: String, args: ref Vec[Ty]) -> String {
+	if (name == "Shared" || name == "SharedMut") && args.len() == 1 {
+		return check_reflect_kind(state, args[0])
+	}
+	if state.structs.contains_key(name) {
+		return "Struct"
+	}
+	if state.enums.contains_key(name) {
+		return "Enum"
+	}
+	return check_reflect_builtin_kind(name)
+}
+
+/// **The kind of a type the language itself names** (Part II 10.3, the table
+/// of `T::kind`): `Opaque` for any other name. Shared with the copies of a
+/// grammar rule that chooses by kind (`grammar_types.nika`). The name is
+/// read without its module: `collections::HashMap` is `HashMap` (#2599).
+fn check_reflect_builtin_kind(name: String) -> String {
+	let plain: String = name.split("::").last()?.clone() ?? name.clone()
+	return match plain {
+		"i64" => "I64",
+		"i32" => "I32",
+		"u8" => "U8",
+		"u64" => "U64",
+		"u32" => "U32",
+		"f64" => "F64",
+		"bool" => "Bool",
+		"String" => "Text",
+		"str" => "Text",
+		"Bytes" => "Bytes",
+		"scalar" => "Scalar",
+		"Vec" => "List",
+		"List" => "List",
+		"HashMap" => "Map",
+		"BTreeMap" => "Map",
+		"Array" => "Array",
+		else => "Opaque",
+	}
+}
+
+/// **The type a copy is made for, as the program writes it** (ADR-type-kinds-v1 D2,
+/// `T::name`): each name as its declaration writes it, without the module in
+/// front; without the `ref` of a view, which is how it is reached and not what
+/// it is (D8); an integer nothing else types is an `i64` (Part I 2.4).
+fn check_reflect_plain(ty: ref Ty) -> Ty {
+	return match ty {
+		Ty::Named { name, args, .. } => {
+			let mut plain: String = name.split("::").last()?.clone() ?? name.clone()
+			if plain == "str" {
+				plain = "String"
+			}
+			Ty::Named {
+				name: plain,
+				args: args.iter().map(fn(a) { check_reflect_plain(a) }).collect(),
+				view: false,
+			}
+		},
+		Ty::Nullable(inner) => Ty::Nullable(check_reflect_plain(inner)),
+		Ty::Tuple(parts) => Ty::Tuple(parts.iter().map(fn(a) { check_reflect_plain(a) }).collect()),
+		Ty::Unknown | Ty::OpenInteger => Ty::Named { name: "i64", args: [], view: false },
+		else => ty.clone(),
+	}
+}
+
+/// The text of [`check_reflect_plain`], `""` where the type is not known.
+fn check_reflect_written(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Var { .. } => "",
+		else => check_reflect_plain(ty).text(),
+	}
+}
+
+/// Whether `ty` names a type `::kind` and `::name` can be asked of: a type
+/// parameter, a type the program declares, or one of the language's own.
+fn check_reflect_a_type(state: ref CheckState, ty: String) -> bool {
+	if check_fn_open_type(state, ty)
+		|| state.structs.contains_key(ty)
+		|| state.enums.contains_key(ty) {
+		return true
+	}
+	return check_reflect_named_kind(state, ty, []) != "Opaque"
+}
+
+/// **The kind a side of a comparison names**, where it is one: the case of
+/// `meta::Type::X`, `?` for a type parameter's (decided per copy), the case
+/// of a named type's `X::kind` (kept for the emitter).
+fn check_reflect_kind_of(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	side: ref Expr,
+) -> String? sync {
+	if check_reflect_field_kind(state, world, side, "ty::kind") {
+		return "?"
+	}
+	// **How a value is reached, `@` before the case** (ADR-type-kinds-v1 D8): an
+	// access compares only with an access.
+	if check_reflect_field_kind(state, world, side, "ty::access") {
+		return "@?"
+	}
+	let segments = match side {
+		Expr::Path(segments, _) => segments,
+		else => return null,
+	}
+	if segments.len() == 3 {
+		let case = world.words.resolve(segments[2])
+		if world.words.resolve(segments[0]) == "meta"
+			&& world.words.resolve(segments[1]) == "Access" {
+			if case == "Owned" || case == "Shared" || case == "SharedMut" {
+				return f"@{case}"
+			}
+			return null
+		}
+		if world.words.resolve(segments[0]) == "meta"
+			&& world.words.resolve(segments[1]) == "Type"
+			&& check_reflect_bare_kind(case) {
+			return case.clone()
+		}
+		// **A case `meta::Type` does not have**, `Named` among them
+		// (ADR-type-kinds-v1 D7): `NK1171`, said once, and the comparison decided.
+		if check_reflect_no_case(world, segments) {
+			return "!"
+		}
+	}
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return null
+	if member != "kind" && member != "access" {
+		return null
+	}
+	if state.is_variant(ty, member) || !check_reflect_a_type(state, ty) {
+		return null
+	}
+	if member == "access" {
+		if check_fn_open_type(state, ty) {
+			return "@?"
+		}
+		return f"@{reflect_access_of(ty)}"
+	}
+	if check_fn_open_type(state, ty) {
+		return "?"
+	}
+	let kind = check_reflect_named_kind(state, ty, [])
+	state.facts.type_kinds.insert(ty, kind.clone())
+	return kind
+}
+
+/// **`T::kind == meta::Type::X`, decided while the program is built**
+/// (ADR-type-kinds-v1 D3, D6): both sides are kinds, and the comparison is a `bool` the
+/// emitter writes per copy. `null` where it is not such a comparison.
+fn check_reflect_compared(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	op: BinaryOp,
+	lhs: ref Expr,
+	rhs: ref Expr,
+	span: ref Span,
+) -> Ty? sync {
+	let equality = match op {
+		BinaryOp::Eq | BinaryOp::Ne => true,
+		else => false,
+	}
+	if !equality {
+		return null
+	}
+	let left = check_reflect_kind_of(state, world, lhs) ?? return null
+	let right = check_reflect_kind_of(state, world, rhs) ?? return null
+	if left == "!" || right == "!" {
+		// The side that names no case is refused where its path is checked.
+		check_reflect_refuse_no_case(state, world, lhs, span)
+		check_reflect_refuse_no_case(state, world, rhs, span)
+		return Ty::Named { name: "bool", args: [], view: false }
+	}
+	if left == "" || right == "" || left.starts_with("@") != right.starts_with("@") {
+		return null
+	}
+	state.facts.kind_compares.insert(id_of(expr) as i64)
+	return Ty::Named { name: "bool", args: [], view: false }
+}
+
+/// **`T::name` and `T::kind` as a value** (ADR-type-kinds-v1 D2, D6): the name is text
+/// known while building; a kind anywhere but beside `==` would reach the
+/// running program, `NK1231`. `null` where the path is not one of them.
+fn check_reflect_path(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	segments: ref Vec[winnow_grammar::Symbol],
+	span: ref Span,
+) -> Ty? sync {
+	let meta = Ty::Named { name: "meta::Type", args: [], view: false }
+	if segments.len() == 3 {
+		if world.words.resolve(segments[0]) == "meta"
+			&& world.words.resolve(segments[1]) == "Type"
+			&& check_reflect_bare_kind(world.words.resolve(segments[2])) {
+			state.a_kind_kept_at_run_time(
+				f"meta::Type::{world.words.resolve(segments[2])}",
+				span,
+			)
+			return meta
+		}
+		if check_reflect_no_case(world, segments) {
+			state.a_kind_arm_names_no_case(world.words.resolve(segments[2]), span)
+			return Ty::Unknown
+		}
+	}
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return null
+	if member != "kind" && member != "name" && member != "doc" && member != "access" {
+		return null
+	}
+	if state.is_variant(ty, member)
+		|| resolve_call(world, f"{ty}::{member}") != null
+		|| !check_reflect_a_type(state, ty) {
+		return null
+	}
+	if member == "name" {
+		state.facts.reflected_names.insert(id_of(expr) as i64)
+		return Ty::Named { name: "str", args: [], view: true }
+	}
+	// **`T::doc`, the `///` lines before its declaration** (ADR-type-kinds-v1 D2,
+	// ADR-329 D2): text known while building, empty where there are none.
+	if member == "doc" {
+		state.facts.reflected_docs.insert(id_of(expr) as i64)
+		return Ty::Named { name: "str", args: [], view: true }
+	}
+	// **`T::access`, a `meta::Access` the running program keeps** (ADR-type-kinds-v1
+	// D8): it carries no type, so D6's reason does not hold it back.
+	if member == "access" {
+		state.facts.reflected_accesses.insert(id_of(expr) as i64)
+		return Ty::Named { name: "meta::Access", args: [], view: false }
+	}
+	state.a_kind_kept_at_run_time(f"{ty}::kind", span)
+	return meta
+}
+
+/// **`field.ty::member`, a reflected field's type asked** (ADR-type-kinds-v1 D2, D5):
+/// `::name` is text known while building, `::kind` a `meta::Type` that only a
+/// comparison or a `match` may take (D6), `::fields` the fields of a struct.
+fn check_reflect_field_type(
+	mut state: CheckState,
+	expr: ref Expr,
+	held: String,
+	member: String,
+	span: ref Span,
+) -> Ty sync {
+	if member == "name" {
+		state.facts.reflected_names.insert(id_of(expr) as i64)
+		return Ty::Named { name: "str", args: [], view: true }
+	}
+	if member == "doc" {
+		state.facts.reflected_docs.insert(id_of(expr) as i64)
+		return Ty::Named { name: "str", args: [], view: true }
+	}
+	if member == "access" {
+		state.facts.reflected_accesses.insert(id_of(expr) as i64)
+		return Ty::Named { name: "meta::Access", args: [], view: false }
+	}
+	if member == "kind" {
+		state.a_kind_kept_at_run_time("field.ty::kind", span)
+		return Ty::Named { name: "meta::Type", args: [], view: false }
+	}
+	// **`field.ty::fields`, where the field's type is a struct** (ADR-type-kinds-v1
+	// D5): walked as `T::fields` is, unrolled.
+	if member == "fields" {
+		// In a turn the field's type is known, and it has to be a struct.
+		let turn: CheckUnrolling? = check_core_turn_of(state, held)
+		if turn != null {
+			let at: CheckUnrolling = turn ?? return Ty::Unknown
+			if check_reflect_kind(state, check_reflect_plain(at.field.ty)) != "Struct" {
+				state.a_field_type_has_no_member(member, span)
+				return Ty::Unknown
+			}
+		}
+		return Ty::Named {
+			name: "Vec",
+			args: [Ty::Named { name: "meta::Field", args: [], view: false }],
+			view: false,
+		}
+	}
+	state.a_field_type_has_no_member(member, span)
+	return Ty::Unknown
+}
+
+/// Whether `ty` is a reflected field's, `meta::Field` (Part II 10.3).
+fn check_reflect_a_field(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { name, .. } => name == "meta::Field",
+		else => false,
+	}
+}
+
+/// **A function that takes a reflected field, called in an unrolled turn**
+/// (Part II 10.3, ADR-grammar-typed-read-v2 D4): its parameter is `comptime` by its type,
+/// so the call is made with the turn's field and goes to the copy for it. A
+/// copy for each field of the turn's struct and of each struct that one is
+/// made of, which a walk over `field.ty::fields` reaches.
+fn check_core_field_copies(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	callee: ref FnContract?,
+	args: ref Vec[Expr],
+) sync {
+	let contract: FnContract = callee?.clone() ?? return
+	if !check_core_field_among(contract) {
+		return
+	}
+	let mut turn: CheckUnrolling = state.flow.unrolling?.clone() ?? return
+	// Another parameter's field is its own turn's (#4711), and a listed
+	// function's parameter stands in a turn of its own.
+	for arg in args {
+		if check_core_comptime_a_field_local(state, world, arg) {
+			turn = check_core_turn_of(state, check_core_local_named(world, arg)) ?? return
+		}
+	}
+	check_core_field_copies_on(state, world, name, turn.on)
+}
+
+/// Whether a parameter of the function is a reflected field.
+fn check_core_field_among(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	for param in signature.params {
+		if check_reflect_a_field(param.1) {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether `name` is a function of the package that takes a reflected field.
+fn check_core_takes_a_field(world: ref CheckWorld, name: String) -> bool {
+	let contract = world.own.functions.get(name) ?? return false
+	return check_core_field_among(contract)
+}
+
+/// The copies of `name` for the fields of `on` and of each struct it is made of.
+fn check_core_field_copies_on(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	given: String,
+) sync {
+	let (types, _) = check_program_reached(state, given)
+	let mut reached = types.clone()
+	if check_functions_is_params(given) {
+		reached.push(given.clone())
+	}
+	for on in reached {
+		// A struct of this file, or one another file of the package declares
+		// (#3583) or a package this one uses does (#4691, `lib::User`), which
+		// the ledger knows.
+		let beside = world.own.types.contains_key(on) && !state.enums.contains_key(on)
+		let mut fields: Vec[FieldContract] = []
+		if check_functions_is_key(on) {
+			fields = state.facts.type_fields.get(on)?.clone() ?? continue
+		} else if state.structs.contains_key(on) || beside {
+			fields = state.shape_of(world.here, world, on) ?? continue
+		} else {
+			continue
+		}
+		state.facts.field_copies.insert((name.clone(), on.clone()), fields)
+	}
+}
+
+/// **`NK1320`: a reflected field kept past the build** (Part II 10.3,
+/// ADR-grammar-typed-read-v2 D4): `meta::Field` stands only as a parameter's type, so
+/// `parameter` says the outermost name of `ty` may be it.
+fn check_reflected_field_kept(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	ty: ref Type,
+	span: ref Span,
+	parameter: bool,
+) sync {
+	let plain = parameter && !ty.is_nullable && !ty.is_slice
+	if !plain && world.words.resolve(ty.name) == "meta::Field" {
+		state.findings.push(check_refusal(
+			"NK1320",
+			span,
+			"A reflected field exists only while the program is built, so it can't be kept here.",
+			["`meta::Field` stands only as a parameter's type: each call is made with the field of an unrolled turn (Part II 10.3)."],
+			"Take the field as a parameter, `fn f(field: meta::Field)`, and keep what you read of it, such as `field.name`.",
+		))
+		return
+	}
+	for inner in ty.generics {
+		check_reflected_field_kept(state, world, inner, span, false)
+	}
+}
+
+/// Whether `side` is `x.ty::kind` over a field from `T::fields`.
+fn check_reflect_field_kind(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	side: ref Expr,
+	member: String,
+) -> bool sync {
+	return match side {
+		Expr::Field { base, name, .. } => {
+			let written = world.words.resolve(name)
+			let of_a_result = written == check_functions_member(member)
+			if written != member && !of_a_result {
+				return false
+			}
+			match base {
+				Expr::Variable(held, _) => {
+					let ty: Ty = state.lookup(world.words.resolve(held)) ?? return false
+					if of_a_result { check_functions_is_listed(ty) } else {
+						check_reflect_a_field(ty)
+					}
+				},
+				else => false,
+			}
+		},
+		else => false,
+	}
+}
+
+/// **The kind of a type and of each type it is made of, and its parts**
+/// (ADR-type-kinds-v1 D3, D4), keyed by the type as written: what the emitter decides a
+/// comparison or a `match` on a kind with, per copy, for a field's type and an
+/// arm's binding as for the copy's own. A struct or an enum is its own part.
+fn check_reflect_record(mut state: CheckState, world: ref CheckWorld, ty: ref Ty) sync {
+	let written = check_reflect_written(ty)
+	if written == "" || state.facts.type_parts.contains_key(written) {
+		return
+	}
+	let mut kind: String = state.facts.type_kinds.get(written)?.clone()
+		?? check_reflect_kind(state, ty)
+	// A struct another file declares has its fields, whichever file asks.
+	if kind == "Opaque" && state.shape_of(world.here, world, written) != null {
+		kind = "Struct"
+	}
+	let mut parts: Vec[Ty] = []
+	match ty {
+		Ty::Nullable(inner) => parts.push(inner.clone()),
+		Ty::Tuple(each) => parts.extend(each.clone()),
+		Ty::Named { args, .. } => {
+			if kind == "List" || kind == "Map" || kind == "Array" {
+				parts.extend(args.clone())
+			}
+		},
+		else => {},
+	}
+	let mut spelled: Vec[String] = []
+	if kind == "Struct" || kind == "Enum" || kind == "Fn" || kind == "Opaque" {
+		spelled.push(written.clone())
+	}
+	for part in parts {
+		spelled.push(check_reflect_written(part))
+	}
+	if !state.facts.type_kinds.contains_key(written) {
+		state.facts.type_kinds.insert(written.clone(), kind.clone())
+	}
+	state.facts.type_parts.insert(written.clone(), spelled)
+	if kind == "Fn" {
+		check_fn_record_result(state, world, written, ty)
+	}
+	if kind == "Struct" {
+		let fields: Vec[FieldContract] = state.shape_of(world.here, world, written) ?? []
+		for field in fields {
+			check_reflect_record(state, world, check_reflect_plain(field.ty))
+		}
+		state.facts.type_fields.insert(written, fields)
+	}
+	for part in parts {
+		check_reflect_record(state, world, part)
+	}
+}
+
+/// **The cases of `meta::Type`, and how many types each carries** (ADR-type-kinds-v1
+/// D3, ADR-function-reflection-v1 D1); `-1` where it is no case.
+/// **`meta::Type::X` where `X` is no case of it** (ADR-type-kinds-v1 D3, D7):
+/// `Named` left it, and a misspelt case was never in it.
+fn check_reflect_no_case(world: ref CheckWorld, segments: ref Vec[winnow_grammar::Symbol]) -> bool {
+	return segments.len() == 3
+		&& world.words.resolve(segments[0]) == "meta"
+		&& world.words.resolve(segments[1]) == "Type"
+		&& check_reflect_case_parts(world.words.resolve(segments[2])) < 0
+}
+
+/// `NK1171` for a side of a comparison of kinds that names no case.
+fn check_reflect_refuse_no_case(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	side: ref Expr,
+	span: ref Span,
+) sync {
+	match side {
+		Expr::Path(segments, _) => {
+			if segments.len() == 3 && check_reflect_no_case(world, segments) {
+				state.a_kind_arm_names_no_case(world.words.resolve(segments[2]), span)
+			}
+		},
+		else => {},
+	}
+}
+
+fn check_reflect_case_parts(case: String) -> i64 {
+	if check_reflect_bare_kind(case) {
+		return 0
+	}
+	return match case {
+		"Maybe" => 1,
+		"List" => 1,
+		"Struct" => 1,
+		"Enum" => 1,
+		"Fn" => 1,
+		"Opaque" => 1,
+		"Tuple" => 1,
+		"Map" => 2,
+		"Array" => 2,
+		else => -1,
+	}
+}
+
+/// **The case an arm of a `match` on a kind names, and the names it binds**
+/// (ADR-type-kinds-v1 D4): `Text`, `meta::Type::Text`, `List(it)`; `""` for `else`, `_`
+/// for a part the arm leaves unnamed, `Struct(_)`.
+/// `null` for a pattern of another shape.
+fn check_reflect_arm(
+	words: ref winnow_grammar::InternerContext,
+	pattern: ref MatchPattern,
+) -> (String, Vec[String])? {
+	return match pattern {
+		MatchPattern::Otherwise => {
+			let case: String = ""
+			let names: Vec[String] = []
+			(case, names)
+		},
+		MatchPattern::Path(path) => {
+			if path.len() == 0 {
+				return null
+			}
+			let case = words.resolve(path[path.len() - 1]).clone()
+			let names: Vec[String] = []
+			(case, names)
+		},
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() == 0 {
+				return null
+			}
+			let case = words.resolve(path[path.len() - 1]).clone()
+			let mut names: Vec[String] = []
+			for part in parts {
+				match part {
+					MatchPattern::Path(written) => {
+						if written.len() != 1 {
+							return null
+						}
+						names.push(words.resolve(written[0]).clone())
+					},
+					// `Struct(_)`: a part the arm doesn't name (ADR-291 D17).
+					MatchPattern::Otherwise => names.push("_"),
+					else => return null,
+				}
+			}
+			(case, names)
+		},
+		else => null,
+	}
+}
+
+/// Whether a `match` subject is a kind known while building: `P::kind` of a
+/// type, or `field.ty::kind` of a reflected field.
+fn check_reflect_kind_subject(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	if check_reflect_field_kind(state, world, value, "ty::kind") {
+		return true
+	}
+	let segments = match value {
+		Expr::Path(segments, _) => segments,
+		else => return false,
+	}
+	let (ty, member) = check_fn_asked(state, world, segments) ?? return false
+	if member != "kind" || state.is_variant(ty, "kind") || !check_reflect_a_type(state, ty) {
+		return false
+	}
+	if !check_fn_open_type(state, ty) {
+		let kind = check_reflect_named_kind(state, ty, [])
+		state.facts.type_kinds.insert(ty, kind)
+	}
+	return true
+}
+
+/// **A `match` on a kind** (ADR-type-kinds-v1 D4): every arm is checked, under the
+/// kind it names, with the names it binds standing for types (`s::fields`
+/// reachable in `Struct(s)`, `it::kind` in `List(it)`); the emitter writes
+/// the one arm each copy's type takes. `null` where the subject is no kind.
+fn check_reflect_match[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	expr: ref Expr,
+	value: ref Expr,
+	arms: ref Vec[MatchArm],
+	span: ref Span,
+) -> Ty? sync {
+	if !check_reflect_kind_subject(state, world, value) {
+		return null
+	}
+	state.facts.kind_matches.insert(id_of(value) as i64)
+	let subject: String = match value {
+		Expr::Path(segments, _) => {
+			let (ty, _) = check_fn_asked(state, world, segments) ?? return null
+			ty
+		},
+		else => "",
+	}
+	let walked: String = state.walks_fields.get(state.current?.clone() ?? "")?.clone() ?? ""
+	let walks = check_walk_names(walked)
+	let walker: String = if walks.len() < 2 { "" } else {
+		check_core_walk_owner(state, walks, subject)
+	}
+	let bound_before: collections::BTreeMap[String, String] = state.flow.turn_bindings.clone()
+	let made = f"$new {subject}"
+	let made_before: String? = state.walks_fields.get(made)?.clone()
+	// **A kind test is written once** (ADR-type-kinds-v1 D11): in a function
+	// that is no copy per type, a `match` whose arms only narrow is emitted as
+	// a test of the value's type, and what it narrows is recorded for that.
+	let mut testing = state.type_parameters.contains_key(subject)
+		&& !state.walks_fields.contains_key(state.current?.clone() ?? "")
+	for arm in arms {
+		let read: (String, Vec[String])? = check_reflect_arm(world.words, arm.pattern)
+		let (case, names) = read ?? ("?", [])
+		if names.len() != 0 || !check_function_test_case(case) {
+			testing = false
+		}
+	}
+	if testing {
+		state.facts.kind_tests.insert(id_of(value) as i64, subject.clone())
+	}
+	let tested_before: String? = state.narrowing.tests.get(subject)?.clone()
+	let mut answered: Vec[CheckArm] = []
+	let mut seen: Ty = Ty::Unknown
+	let mut any = false
+	let mut agree = true
+	for arm in arms {
+		let read: (String, Vec[String])? = check_reflect_arm(world.words, arm.pattern)
+		let (case, names) = read ?? ("?", [])
+		if case != "" && check_reflect_case_parts(case) != names.len() as i64 {
+			let mut written: String = case.clone()
+			if names.len() > 0 {
+				written = f"{case}({names.join(", ")})"
+			}
+			state.a_kind_arm_names_no_case(written, span)
+			continue
+		}
+		// The names stand for types in this arm, and a struct's is walked.
+		let mut bounds: Vec[String] = []
+		if case == "Struct" || case == "Enum" {
+			bounds.push(case.clone())
+		}
+		if case == "Fn" {
+			bounds.push("$Fn")
+		}
+		let mut held: Vec[(String, Vec[String]?)] = []
+		for name in names {
+			if name == "_" {
+				continue
+			}
+			held.push((name.clone(), state.type_parameters.get(name)?.clone()))
+			state.type_parameters.insert(name.clone(), bounds.clone())
+			state.walks_fields.insert(f"$kind {name}", name.clone())
+			if walker != "" {
+				state.flow.turn_bindings.insert(name.clone(), walker.clone())
+			}
+		}
+		// **In a `Map` or `List` arm, `T()` is the empty collection of the
+		// type `T` is** (ADR-grammar-typed-read-v2 D14); in any other arm it
+		// is not.
+		if (case == "Map" || case == "List") && state.type_parameters.contains_key(subject) {
+			state.walks_fields.insert(made.clone(), subject.clone())
+		} else {
+			state.walks_fields.remove(made)
+		}
+		// **A value of the matched type has the arm's type** (ADR-type-kinds-v1
+		// D10), in the guard and the body, and only there.
+		let narrowed_before: Ty? = state.narrowing.kinds.get(subject)?.clone()
+		let narrowed: Ty? = check_reflect_narrowed(case, names)
+		let narrows = narrowed != null
+		if narrowed != null && state.type_parameters.contains_key(subject) {
+			state.narrowing.kinds.insert(subject.clone(), narrowed ?? Ty::Unknown)
+		} else {
+			state.narrowing.kinds.remove(subject)
+		}
+		if testing && narrows {
+			state.narrowing.tests.insert(subject.clone(), case.clone())
+		} else {
+			state.narrowing.tests.remove(subject)
+		}
+		match arm.guard {
+			null => {},
+			guard => {
+				let found = check_core_expr(state, world, host, guard, span)
+				let at = check_span_at(world, guard, span)
+				state.expect_bool(found, at, "A `match` guard is a condition.")
+			},
+		}
+		let mut got = check_core_expr(state, world, host, arm.body, span)
+		// **The arm's value is handed out as the function's types say**
+		// (ADR-type-kinds-v1 D10): the arm's type, where the function hands
+		// back the matched type, is that type again.
+		let handed: Ty = state.expected?.clone() ?? Ty::Unknown
+		let as_handed: Ty? = state.kind_narrowed(handed)
+		if as_handed != null && check_steps_fits(state, got, as_handed ?? Ty::Unknown) {
+			state.a_value_takes_the_arms_type(handed)
+			state.kind_test_hands_back(handed, arm.body)
+			got = handed
+		}
+		match tested_before {
+			null => {
+				state.narrowing.tests.remove(subject)
+			},
+			before => {
+				state.narrowing.tests.insert(subject.clone(), before.clone())
+			},
+		}
+		match narrowed_before {
+			null => {
+				state.narrowing.kinds.remove(subject)
+			},
+			before => {
+				state.narrowing.kinds.insert(subject.clone(), before.clone())
+			},
+		}
+		match made_before {
+			null => {
+				state.walks_fields.remove(made)
+			},
+			before => {
+				state.walks_fields.insert(made.clone(), before.clone())
+			},
+		}
+		for one in held {
+			state.walks_fields.remove(f"$kind {one.0}")
+			state.flow.turn_bindings = bound_before.clone()
+			match one.1 {
+				null => {
+					state.type_parameters.remove(one.0)
+				},
+				before => {
+					state.type_parameters.insert(one.0.clone(), before.clone())
+				},
+			}
+		}
+		answered.push(CheckArm { tail: arm.body, ty: got.clone() })
+		state.arm_types.insert(id_of(check_peeled(arm.body)) as i64, got.clone())
+		if !any {
+			seen = got
+			any = true
+		} else if seen != got {
+			agree = false
+		}
+	}
+	if !any {
+		return Ty::Unknown
+	}
+	let met = if agree { seen } else {
+		check_core_flow_meet(state, world, expr, answered, span)
+	}
+	if state.facts.walk.on {
+		let mut types: Vec[String] = []
+		for arm in answered {
+			types.push(arm.ty.shown())
+		}
+		check_steps_joined(state, types, met)
+	}
+	return met
+}
+
+/// **The type a value of the matched type has in an arm of a `match` on a
+/// kind** (ADR-type-kinds-v1 D10): the scalar, text or bytes the case names, the type
+/// a `Struct(s)` or `Enum(e)` binds, `Vec[it]`, `a?`, `HashMap[k, v]`,
+/// `Array[a, n]`. `null` where it keeps the matched type: `Opaque`, `Tuple`,
+/// `Fn`, `else`, and an arm that leaves a part unnamed (`List(_)`).
+fn check_reflect_narrowed(case: String, names: ref Vec[String]) -> Ty? {
+	if names.contains("_") {
+		return null
+	}
+	let scalar: String = match case {
+		"I64" => "i64",
+		"I32" => "i32",
+		"U8" => "u8",
+		"U64" => "u64",
+		"U32" => "u32",
+		"F64" => "f64",
+		"Bool" => "bool",
+		"Scalar" => "scalar",
+		"Text" => "String",
+		"Bytes" => "Bytes",
+		else => "",
+	}
+	if scalar != "" {
+		return check_reflect_type_named(scalar, [])
+	}
+	if names.len() == 0 {
+		return null
+	}
+	let first = check_reflect_type_named(names[0], [])
+	return match case {
+		"Struct" => first,
+		"Enum" => first,
+		"List" => check_reflect_type_named("Vec", [first]),
+		"Maybe" => Ty::Nullable(first),
+		"Map" => {
+			if names.len() < 2 {
+				return null
+			}
+			check_reflect_type_named("HashMap", [first, check_reflect_type_named(names[1], [])])
+		},
+		"Array" => {
+			if names.len() < 2 {
+				return null
+			}
+			check_reflect_type_named("Array", [first, check_reflect_type_named(names[1], [])])
+		},
+		else => null,
+	}
+}
+
+fn check_reflect_type_named(name: String, args: Vec[Ty]) -> Ty {
+	return Ty::Named { name: name.clone(), args: args, view: false }
+}
+
+impl CheckState {
+	/// **What a value of a matched type is in the arm being walked**
+	/// (ADR-type-kinds-v1 D10): the arm's type, a view of it where the value is
+	/// a view (D8); `null` where `ty` is no matched type.
+	fn kind_narrowed(ref self, ty: ref Ty) -> Ty? {
+		if self.narrowing.kinds.len() == 0 {
+			return null
+		}
+		return match ty {
+			Ty::Named { name, args, view } => {
+				if args.len() != 0 {
+					return null
+				}
+				let narrowed: Ty = self.narrowing.kinds.get(name)?.clone() ?? return null
+				// **A kind test hands a scalar over as its value** (ADR-type-kinds-v1
+				// D11): `std`'s primitive copies it out, so it is no view.
+				let scalar = match self.narrowing.tests.get(name) {
+					null => false,
+					case => case != "Text" && case != "Bytes",
+				}
+				if !view || scalar {
+					return narrowed
+				}
+				view_of_type(narrowed)
+			},
+			else => null,
+		}
+	}
+
+	/// **A read of a matched type in an arm, with the arm's type**
+	/// (ADR-type-kinds-v1 D10, #3581): kept for a walk of it again.
+	fn a_kind_read(mut self, ty: ref Ty, expr: ref Expr) sync {
+		let narrowed: Ty = self.kind_narrowed(ty) ?? return
+		match ty {
+			Ty::Named { name, .. } => {
+				self.narrowing.kind_reads.insert(id_of(expr) as i64, (name.clone(), narrowed))
+			},
+			else => {},
+		}
+	}
+
+	/// **A read of a matched type walked again outside its arm** has the
+	/// arm's type still (ADR-type-kinds-v1 D10, #3581): a `return`'s choice
+	/// is walked leaf by leaf for what it hands back, where no arm is.
+	fn a_kind_read_again(ref self, ty: ref Ty, expr: ref Expr) -> Ty? {
+		if self.narrowing.kind_reads.len() == 0 {
+			return null
+		}
+		let (parameter, narrowed) = self.narrowing.kind_reads.get(id_of(expr) as i64) ?? return null
+		return match ty {
+			Ty::Named { name, args, .. } => {
+				if args.len() != 0 || name != parameter {
+					return null
+				}
+				narrowed.clone()
+			},
+			else => null,
+		}
+	}
+
+	/// **A value of a kind test's arm read with the arm's type**
+	/// (ADR-type-kinds-v1 D11): the emitter hands it over through `std`'s
+	/// primitive for the kind the arm names.
+	fn kind_test_narrows(mut self, ty: ref Ty, expr: ref Expr) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				let case: String = self.narrowing.tests.get(name)?.clone() ?? return
+				self.facts.kind_narrowed.insert(id_of(expr) as i64, f"{name} {case}")
+			},
+			else => {},
+		}
+	}
+
+	/// **An arm of a kind test whose value is handed out as the matched
+	/// type** (ADR-type-kinds-v1 D10): where the arm's value is the matched
+	/// value itself it stays that value; a scalar the arm computed is handed
+	/// back as the type it is.
+	fn kind_test_hands_back(mut self, ty: ref Ty, body: ref Expr) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				let case: String = self.narrowing.tests.get(name)?.clone() ?? return
+				let at = id_of(check_peeled(body)) as i64
+				if self.facts.kind_narrowed.contains_key(at) {
+					self.facts.kind_narrowed.remove(at)
+					return
+				}
+				self.facts.kind_handed.insert(at, f"{name} {case}")
+			},
+			else => {},
+		}
+	}
+
+	/// **A value read with an arm's type** (ADR-type-kinds-v1 D10): the
+	/// function's copies write their own type for the parameter `ty` names.
+	fn a_value_takes_the_arms_type(mut self, ty: ref Ty) sync {
+		match ty {
+			Ty::Named { name, .. } => {
+				self.facts.narrows_by_kind.insert((self.current?.clone() ?? "", name.clone()))
+			},
+			else => {},
+		}
+	}
+}
+
+/// **How a type, as written, is reached** (ADR-type-kinds-v1 D8): `Shared[A]` is
+/// `Shared`, `SharedMut[A]` is `SharedMut`, every other type `Owned`.
+fn reflect_access_of(written: String) -> String {
+	if written.starts_with("SharedMut[") {
+		return "SharedMut"
+	}
+	if written.starts_with("Shared[") {
+		return "Shared"
+	}
+	return "Owned"
+}

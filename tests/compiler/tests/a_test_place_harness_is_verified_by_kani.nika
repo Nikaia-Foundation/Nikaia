@@ -1,0 +1,19 @@
+// **A test place gets a Kani harness that `cargo kani` verifies** (#3671):
+// every index and operation of `positives` is proved (`xs[k]` by the
+// counted loop, `n + 1` by `n <= k < xs.len()`), so `nikaia test --kani`
+// lowers it with a `#[kani::proof]` harness and the loop's invariant, and
+// runs `cargo kani` on the test's own crate, which verifies it.
+fn positives(xs: Vec[i64]) -> i64 {
+	let mut n = 0
+	for k in 0..<xs.len() {
+		if xs[k] > 0 {
+			n = n + 1
+		}
+	}
+	return n
+}
+
+fn main() throws {
+	println(f"{positives([3, -4, 5])}")
+	println(f"{positives([])}")
+}

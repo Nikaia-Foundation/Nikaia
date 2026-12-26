@@ -1,0 +1,80 @@
+// #3583: a typed entry of a package's `pub` grammar is called from another
+// package (`lib::J::read[Point]`), with a type only the caller declares. The
+// grammar is copied into the calling package (ADR-specialization-1 D9), and
+// reaches there what it reaches at home: private functions, structs and
+// enums, a `comptime`, the `name:` function of its `members[S]`. A name the
+// grammar binds (`let step`) is not the package's function of that name, and
+// the caller's own grammar `J` stays its own. A dependency that depends on
+// the library calls it too, and so do a `test` block and a `for` over a
+// `@stream` entry. What is private stays private to the calling code, and a
+// type no arm takes is refused at the call.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/mid/src", f"{at}/app/src"]).run()
+	fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		tmp,
+		"pub struct Tag { pub n: i64, }\n\nstruct Hidden { deep: i64, }\n\nenum Mark { Up, Down(i64), }\n\npub struct Bad { pub why: String, }\n\nimpl Error for Bad {\n\tfn message(ref self) -> String { return f\"bad {self.why}\" }\n}\n\ncomptime LIMIT: i64 = 99\n\nfn step(k: i64) -> i64 { return k + 1 }\n\nfn hidden(k: i64) -> Hidden { return Hidden { deep: k } }\n\nfn marked(m: Mark) -> i64 {\n\treturn match m {\n\t\tMark::Up => 1,\n\t\tMark::Down(n) => n,\n\t}\n}\n",
+	)
+	fs::write(
+		"lib/src/j.nika",
+		tmp,
+		"use std::meta\n\nfn wire(f: meta::Field) -> String? {\n\tif f.name == \"skipped\" { return null }\n\treturn f\"{f.name}_\"\n}\n\npub grammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\tentry rule tag[T] -> (Tag, T) = n:Num \"/\" v:Value[T] eof -> { (Tag { n: n }, v) }\n\trule Num -> i64 = d:dec[i64](digit+) if(d <= LIMIT) -> {\n\t\tlet step = step(d)\n\t\tlet m = if step > 5 { Mark::Down(step) } else { Mark::Up }\n\t\tmatch m {\n\t\t\tMark::Down(n) => marked(Mark::Down(n)),\n\t\t\tMark::Up => marked(m),\n\t\t}\n\t}\n\trule Ch -> i64 = x:any if(x != '\"') -> { 1 }\n\trule Key -> String = \"\\\"\" s:text(Ch*) \"\\\"\" \":\" -> { s }\n\trule Null = \"null\" -> { }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:Num -> { hidden(d).deep }\n\t\tText => \"\\\"\" s:text(Ch*) \"\\\"\" -> {\n\t\t\tif s.bytes.len() > 3 { throw Bad { why: f\"{step(s.bytes.len())}\" } }\n\t\t\ts\n\t\t}\n\t\tMaybe(A) => v:Value[A] -> { v }\n\t\tList(A) => \"[\" vs:list(Value[A], \",\") \"]\" -> { vs }\n\t\tStruct(_) => v:Object[T] -> { v }\n\t}\n\trule Object[S: Struct] -> S =\n\t\t\"{\" => m:members[S](Key, Value[_], \",\"; name: wire, null: Null) \"}\" -> { m }\n}\n",
+	)
+	fs::write(
+		"lib/src/s.nika",
+		tmp,
+		"pub grammar L {\n\trule WS = \"\" -> { }\n\t@stream entry rule items[T] -> T = one[T]*\n\trule one[T] -> T = d:dec[T](digit+) \"\\n\" -> { d }\n}\n",
+	)
+	let uses = "\n[dependencies]\nlib = { path = \"../lib\" }\n"
+	fs::write("mid/nikaia.toml", tmp, f"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n{uses}")
+	fs::write(
+		"mid/src/main.nika",
+		tmp,
+		"use lib\n\nstruct Pair { a: i64, b: String, }\n\npub fn pair(text: String) -> String throws {\n\tlet p: Pair = lib::J::read[Pair](text)\n\treturn f\"{p.a} {p.b}\"\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"app\"\nversion = \"0.1.0\"\n{uses}mid = {{ path = \"../mid\" }}\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib as l\nuse mid\n\nstruct Inner { t: i64, s: String?, }\nstruct Point { x: Inner, skipped: i64 = 4, tags: Vec[i64], }\n\ngrammar J {\n\trule WS = \"\" -> { }\n\tentry rule read[T] -> T = \"<\" d:dec[T](digit+) \">\" -> { d }\n}\n\nfn main() throws {\n\tlet p: Point = l::J::read[Point](\"{\\\"tags_\\\":[1,9],\\\"x_\\\":{\\\"t_\\\":7,\\\"s_\\\":\\\"ab\\\"}}\")\n\tprintln(f\"{p.x.t} {p.x.s ?? \"-\"} {p.skipped} {p.tags[0]} {p.tags[1]}\")\n\tlet (t, n) = l::J::tag[i64](\"8/3\")\n\tprintln(f\"{t.n} {n}\")\n\tprintln(f\"{J::read[i64](\"<5>\")} {mid::pair(\"{\\\"b_\\\":\\\"q\\\",\\\"a_\\\":2}\")}\")\n\tfor n in l::L::items[u8](\"4\\n5\\n\") {\n\t\tprintln(f\"{n}\")\n\t}\n\tlet s = l::J::read[String](\"\\\"long\\\"\") catch {\n\t\tfor line in f\"{error}\".split(\"\\n\").take(1) {\n\t\t\tprintln(line)\n\t\t}\n\t\treturn\n\t}\n\tprintln(s)\n}\n\ntest \"a test block calls it\" {\n\tlet n: i64 = l::J::read[i64](\"9\")\n\tassert(n == 10)\n}\n",
+	)
+	said(tmp, "run")
+	said(tmp, "test")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n: i64 = lib::J::read[i64](\"4\")\n\tprintln(f\"{lib::step(n)}\")\n}\n",
+	)
+	said(tmp, "run")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use lib\n\nfn main() throws {\n\tlet n: f64 = lib::J::read[f64](\"4\")\n\tprintln(f\"{n}\")\n}\n",
+	)
+	said(tmp, "run")
+}

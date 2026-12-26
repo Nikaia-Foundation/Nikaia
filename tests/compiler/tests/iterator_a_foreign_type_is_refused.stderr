@@ -1,0 +1,9 @@
+error[NK1249]: You can't write `impl Iterator for i64`: your program doesn't declare it.
+  --> tests/iterator_a_foreign_type_is_refused.nika:2:1
+   |
+ 2 | impl Iterator for i64 {
+   | ^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `Iterator` for a type another package declares is that package's to say, and its ledger does.
+   = help: Write it for a type you declare, or hold `i64` in a `struct` of your own.
+1 type error

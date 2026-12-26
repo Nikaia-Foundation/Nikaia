@@ -1,0 +1,61 @@
+== the lane queues
+QUEUED <the bugs lane work> on queue/bugs, 1 reports
+queued
+<the bugs lane work>
+refs/heads/develop
+refs/heads/queue-reports/bugs
+refs/heads/queue/bugs
+issue-7.report.md
+QUEUED <the solver lane work> on queue/solver, 0 reports
+queued
+QUEUED <the map lane work> on queue/map, 0 reports
+queued
+== the integrator lists the queue
+bugs <the bugs lane work> 1 commits, 1 files, 1 reports: merges clean; not checked, 0 issues
+solver <the solver lane work> 1 commits, 2 files, 0 reports: conflicts only in generated files: crates/nikaia-compiler/src/lowered/a.rs; not checked, 0 issues
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
+== the integrator merges it
+QUEUE-MERGED bugs <the bugs lane work>: 1 reports
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+QUEUE-SKIPPED map <the map lane work>: conflicts in crates/src/a.nika
+QUEUE timing ...
+QUEUE regenerated 1 files
+QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
+queue: regenerate the generated files of bugs, solver
+Merge queue/solver into develop
+Merge queue/bugs into develop
+develop moves
+regenerated
+red
+a.nika
+s.nika
+queue-bugs-issue-7.report.md
+Changelog: The work.
+lowered files the worktree's index lacks: 0
+== merged again
+QUEUE-MERGED bugs <the bugs lane work> (already in HEAD): 1 reports
+QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
+== once it is on develop
+map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
+bugs landed
+solver landed
+== a batch that does not regenerate
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+
+LEDGERS not refreshed: the compiler of 4ea11d56fa0426e1ce97f66aef6d34f91d30687f did not build
+error: manifest path `TMP/red2/target/ledger-tree/Cargo.toml` does not exist
+QUEUE timing ...
+QUEUE-REGENERATE failed (develop's compiler: the build of the re-lowered files; solver: its compiler did not build) for the batch of solver; HEAD holds its merges with the generated files not made again; `git reset --keep <Merge queue/bugs into develop>` takes the batch back
+== a batch whose ledgers fail
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+LEDGERS failed
+
+QUEUE timing ...
+QUEUE regenerated: nothing changed
+QUEUE ledgers of <Merge queue/solver into develop> not refreshed green (target/drive-ledgers.failed): repair them, or take the batch back with `git reset --keep <a ledgers script>`; the short check is red until then
+QUEUE HEAD <Merge queue/solver into develop>
+== the same batch, its ledgers green
+QUEUE-MERGED solver <the solver lane work>: 0 reports
+QUEUE timing ...
+QUEUE regenerated: nothing changed
+QUEUE HEAD <Merge queue/solver into develop>

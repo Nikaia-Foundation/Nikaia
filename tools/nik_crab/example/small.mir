@@ -1,0 +1,40 @@
+fn half(_1: i64) -> i64 {
+    debug n => _1;
+    let mut _0: i64;
+    let mut _2: bool;
+    let mut _3: bool;
+    let mut _4: bool;
+    let mut _5: bool;
+    let mut _6: bool;
+
+    bb0: {
+        _2 = Gt(copy _1, const 2_i64);
+        switchInt(move _2) -> [0: bb4, otherwise: bb1];
+    }
+
+    bb1: {
+        _3 = Eq(const 2_i64, const 0_i64);
+        assert(!move _3, "attempt to divide `{}` by zero", copy _1) -> [success: bb2, unwind continue];
+    }
+
+    bb2: {
+        _4 = Eq(const 2_i64, const -1_i64);
+        _5 = Eq(copy _1, const i64::MIN);
+        _6 = BitAnd(move _4, move _5);
+        assert(!move _6, "attempt to compute `{} / {}`, which would overflow", copy _1, const 2_i64) -> [success: bb3, unwind continue];
+    }
+
+    bb3: {
+        _0 = Div(copy _1, const 2_i64);
+        goto -> bb5;
+    }
+
+    bb4: {
+        _0 = copy _1;
+        goto -> bb5;
+    }
+
+    bb5: {
+        return;
+    }
+}

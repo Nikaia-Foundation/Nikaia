@@ -1,0 +1,28 @@
+bounds in tests/bounds_array_moved_items.nika: 22 indexes, 21 proved; 4 operations, 3 proved
+     9  flip[3]      proved
+    10  flip[3]      proved
+    10  flip[0]      proved
+    11  flip[0]      proved
+    12  flip[0]      proved
+    13  flip[k]      proved
+    23  perm[0]      proved
+    25  perm[i]      proved
+    25  perm[i + 1]  proved
+    25  i + 1        proved
+    27  perm[r]      proved
+    28  perm[0]      proved
+    29  perm[k]      proved
+    35  perm[0]      proved
+    36  perm[0]      proved
+    36  perm[1]      proved
+    37  perm[1]      proved
+    40  flip[0]      proved
+    45  flip[i]      checked: the only exit with a constant count of the loop on line 44, kept so the code generator can unroll it (ADR-prover-checks-v2 D11, #4355)
+    46  flip[i]      proved
+    46  flip[j]      proved
+    47  flip[j]      proved
+    48  i + 1        proved
+    49  j - 1        proved
+    51  flips + 1    checked: a counter the loop on line 41 changes, with no bound tied to its turns or to another counter (ADR-prover-loops-v1 D13, #1634)
+    52  flip[0]      proved
+  derived  rotated: 0 <= r, proved at the calls on lines 58

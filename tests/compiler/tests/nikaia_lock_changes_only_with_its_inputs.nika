@@ -1,0 +1,74 @@
+// #1945, ADR-021 D2, D3 and D5: `nikaia.lock` records what determines a
+// build (the toolchain, the units' source hashes, the resolved
+// dependencies) and not the compiler's identity, which is in every unit's
+// cache key instead. Each build wrote a `compiler = ...` line, which changed
+// with every compiler commit, so a committed lock was dirty after any
+// build. Two builds of one source now leave it byte for byte the same, one
+// changed source byte changes only that unit's `source` line, and a lock
+// that still has a `compiler` line loads and is written back without it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lock(p: ref fs::Root) -> String throws {
+	return fs::read_to_string("nikaia.lock", p)
+}
+
+// The lines of the `diff` of A and B that are changes, without the
+// headers and the context.
+fn changed(a: String, b: String) -> String throws {
+	return process::command(
+		"sh",
+		["-c", f"diff '{a}' '{b}' | grep '^[<>]' | sed 's/\"[0-9a-f]*\"/HASH/'"],
+	).run().stdout.trim().clone()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache")
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	fs::write(
+		"nikaia.toml",
+		p,
+		"[package]\nname = \"stable\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"a\")\n}\n")
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
+	let first = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	let held = lock(p)
+	println(f"built: {first.code}, a compiler line: {held.contains("compiler =")}")
+	process::command("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/first.lock"]).run()
+	let second = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env.clone()).run()
+	println(f"built again: {second.code}, the same bytes: {lock(p) == held}")
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"b\")\n}\n")
+	let third = process::command(nikaia, ["build"]).dir(p.path().to_text()).envs(env).run()
+	println(f"one source byte changed: {third.code}")
+	println(changed(f"{tmp.path().to_text()}/first.lock", f"{p.path().to_text()}/nikaia.lock"))
+	// A lock written before #1945, with its `compiler` line, is met by the
+	// build of a new compiler: a miss (here, an emptied store), which writes
+	// the lock again.
+	process::command("cp", [f"{p.path().to_text()}/nikaia.lock", f"{tmp.path().to_text()}/third.lock"]).run()
+	process::command(
+		"sed",
+		["-i", "/^toolchain = /a compiler = \"0123\"", "nikaia.lock"],
+	).dir(p.path().to_text()).run()
+	println(f"an old lock has one: {lock(p).contains("compiler =")}")
+	process::command("rm", ["-rf", f"{p.path().to_text()}/target/nikaia/cache"]).run()
+	let fourth = process::command(
+		nikaia,
+		["build"],
+	).dir(p.path().to_text()).env("RUST_BACKTRACE", "0").env("NIKAIA_CACHE_DIR", cache.path().to_text()).run()
+	println(f"built over it: {fourth.code}, a compiler line: {lock(p).contains("compiler =")}")
+	println(f"otherwise as before: {changed(f"{tmp.path().to_text()}/third.lock", f"{p.path().to_text()}/nikaia.lock") == ""}")
+}

@@ -1,0 +1,65 @@
+; at 0 of 5: 0
+; at 3 of 8: 3
+; at 7 of 12: 7
+; at 8 of 13: 8
+; at 9 of 14: 9
+; at 14 of 19: 14
+; at 15 of 20: 15
+; at 16 of 21: 16
+; at 17 of 22: 17
+; at 40 of 45: 40
+';' at 0: 0
+';' at 9: 9
+';' at 15: 15
+';' at 16: 16
+';' at 40: 40
+; last of 2: 1
+; last of 7: 6
+; last of 8: 7
+; last of 11: 10
+; last of 15: 14
+; last of 16: 15
+; last of 17: 16
+; last of 30: 29
+none in 1: none
+none in 2: none
+none in 3: none
+none in 4: none
+none in 5: none
+none in 6: none
+none in 7: none
+none in 8: none
+none in 9: none
+none in 10: none
+none in 11: none
+none in 12: none
+none in 13: none
+none in 14: none
+none in 15: none
+none in 16: none
+none in 17: none
+none in 18: none
+none in 19: none
+none in 20: none
+none in 21: none
+none in 22: none
+none in 23: none
+none in 24: none
+none in 25: none
+none in 26: none
+none in 27: none
+none in 28: none
+none in 29: none
+none in 30: none
+none in 31: none
+none in 32: none
+none in 33: none
+none in 34: none
+none in 35: none
+none in 36: none
+none in 37: none
+none in 38: none
+none in 39: none
+none in 40: none
+first of two: 3
+after a wide scalar: 7

@@ -1,0 +1,71 @@
+// A group left by a `throw` while its tasks are still pending (ADR-async-v7
+// D21, #3103): "the group first waits for every task", so the tasks that
+// pause before they fail still become the thrown error's `secondary`, in
+// written order. So does a failing call that leaves it, and a `return`
+// whose group has an unread failure throws it.
+
+use std::time
+
+enum Bad { Oops(i64) }
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return match self {
+			Bad::Oops(n) => f"task {n} failed",
+		}
+	}
+}
+
+fn work(n: i64) -> i64 throws {
+	time::sleep(5.millis())
+	if n > 5 {
+		throw Bad::Oops(n)
+	}
+	return n
+}
+
+fn fails(k: i64) -> i64 throws {
+	if k > 0 {
+		throw Bad::Oops(k)
+	}
+	return k
+}
+
+fn thrown(k: i64) -> i64 throws {
+	async work(7)
+	async work(8)
+	println("the group's statements run on")
+	if k > 0 {
+		throw Bad::Oops(k)
+	}
+	return k
+}
+
+fn called(k: i64) -> i64 throws {
+	async work(9)
+	let m = fails(k)
+	return m
+}
+
+fn returned(k: i64) -> i64 throws {
+	async work(6)
+	if k > 0 {
+		return k
+	}
+	return 0
+}
+
+fn main() throws {
+	let a = thrown(1) catch {
+		println(error.full())
+		0
+	}
+	let b = called(2) catch {
+		println(error.full())
+		0
+	}
+	let c = returned(3) catch {
+		println(error.full())
+		0
+	}
+	println(f"{a} {b} {c}")
+}

@@ -1,0 +1,14 @@
+// A tuple part of a view of a temporary assigned to an owning String is
+// refused with NK1105, not left to rustc as NK1343 (#2679).
+use std::fs
+fn tally(path: String) -> String throws {
+    let mut trigger: String = ""
+    for line in fs::read_to_string(path, fs::Root::Anywhere).lines() {
+        let (_, after) = line.split_once("=") ?? continue
+        trigger = after
+    }
+    return trigger
+}
+fn main() throws {
+    println(tally("x"))
+}
