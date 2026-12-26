@@ -167,6 +167,11 @@ pub struct CheckFlow {
 	/// parameters (#1696).
 	pub option_written: Vec[String],
 	pub call_written: String,
+	/// **What the arguments of the call `f[T](…)` checked last say of its
+	/// type parameters** (#5305): what the result reads, and what a value
+	/// handed over says, code apart.
+	pub filled_bound: collections::BTreeMap[String, Ty],
+	pub filled_given: collections::BTreeMap[String, Ty],
 	/// **The type arguments a method call names**, `p.cast[U]()` (Part I 5,
 	/// #3610): set where the call is checked, taken by the contract's
 	/// binding of the method's own type parameters.
@@ -957,6 +962,8 @@ impl CheckFlow {
 			option_integers: Vec(),
 			option_written: Vec(),
 			call_written: "",
+			filled_bound: collections::BTreeMap(),
+			filled_given: collections::BTreeMap(),
 			method_types: [],
 			call_expected: [],
 			method_passed: collections::BTreeMap(),
