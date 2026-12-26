@@ -1,0 +1,13 @@
+/home/user/Nikaia/docs/briefs/registry/issue-4609.md 812991 15 721440 80481 11048
+/home/user/Nikaia/docs/briefs/registry/issue-4609.md 1616773 25 1500640 93889 22204
+/home/user/Nikaia/docs/briefs/registry/issue-5379.md 440496 4 433014 5602 1872
+/home/user/Nikaia/docs/briefs/registry/issue-4611.md 4529008 82 4158725 298345 71826
+/home/user/Nikaia/docs/briefs/registry/issue-4610.md 3986494 75 3634857 283041 68482
+/home/user/Nikaia/docs/briefs/registry/qa/qa-task.md 476180 4 470494 4895 783
+/home/user/Nikaia/docs/briefs/registry/qa/qa-task.md 650808 15 606402 40261 4115
+/home/user/Nikaia/docs/briefs/registry/issue-5409.md 640676 11 607769 27031 5856
+/home/user/Nikaia/docs/briefs/registry/issue-5467.md 3077329 59 2774380 261642 41221
+/home/user/Nikaia/docs/briefs/registry/qa/qa-task.md 302447 9 257147 42896 2388
+/home/user/Nikaia/docs/briefs/registry/qa/qa-task.md 519449 13 474940 39848 4637
+/home/user/Nikaia/docs/briefs/registry/qa/qa-task.md 531927 12 488374 39587 3942
+/home/user/Nikaia/docs/briefs/registry/issue-4612.md 1797413 35 1585093 162242 50028
