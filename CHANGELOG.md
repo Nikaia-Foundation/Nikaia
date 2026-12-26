@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1838] — 2026-12-26
+
+**lower-std and check prove a function's panics again only where what the proof read has changed**
+- The panic proofs of the compiler's own sources and of `std` are kept with the facts each of them read. After an edit only the proofs that read something changed are run again; before, every edit ran the proofs of a whole file and its callers again. What is proved, and what is reported, stays the same. (#1308, #1913)
+
 ## [0.0.1837] — 2026-12-26
 
 **A type's rule holds before every step that can fail, wherever it stands, and a package version is published and checked against the index**
