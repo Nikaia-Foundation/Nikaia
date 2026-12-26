@@ -1,4 +1,4 @@
-// Known defect: a list or a map of literals lent before is refused in a field written by the shorthand (#4608)
+// A list or a map lent before goes into a field written by the shorthand (#4608).
 //
 // `N { names }` is `N { names: names }`: the list or the map a name holds is
 // linked to the field, so its text is of the field's kind

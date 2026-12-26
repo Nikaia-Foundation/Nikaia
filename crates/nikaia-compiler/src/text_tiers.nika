@@ -9569,9 +9569,12 @@ fn tier_struct_field(
 		}
 	}
 	kinds = part_read_in_place(field.value, shorthand, found.ty, kinds, back, ask, walk)
-	flow_value(going_into(into, found.ty, [], false), field.value, kinds, ask, walk)
-	if field.value == null {
-		kept_literal(shorthand, into, no_path(), found.ty, ask, walk)
+	// **The shorthand names a local**, so `N { names }` puts it in as
+	// `N { names: names }` does: a list or a map is linked to the field.
+	let going = going_into(into, found.ty, [], false)
+	match field.value {
+		null => flow_value(going, shorthand, kinds, ask, walk),
+		given => flow_value(going, given, kinds, ask, walk),
 	}
 }
 
