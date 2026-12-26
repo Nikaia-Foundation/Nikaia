@@ -10,6 +10,7 @@
 
 use std::collections
 use std::env
+use std::fs
 
 /// **The tally of a refused program**: one line per family of the errors in
 /// `findings` (its warnings are not counted), and `violations`, the calls
@@ -89,7 +90,10 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if ungrown > 0 {
 		refused.push(f"{ungrown} growth{project_check_plural(ungrown)} of a list in C's memory its declaration doesn't allow")
 	}
-	let crossings = project_check_count(findings, "NK25").saturating_sub(lost).saturating_sub(ungrown) -
+	let crossings = project_check_count(
+		findings,
+		"NK25",
+	).saturating_sub(lost).saturating_sub(ungrown) -
 		reaching -
 		undescribed -
 		stale -
@@ -229,7 +233,9 @@ pub fn project_check_summary(findings: ref Vec[CheckFinding], violations: i64) -
 	if locks > 0 {
 		refused.push(f"{locks} mistake{project_check_plural(locks)} with a lock")
 	}
-	let others = findings.iter().filter(fn(f) { f.severity == CheckSeverity::Error }).count().saturating_sub(lost).saturating_sub(ungrown) -
+	let others = findings.iter().filter(fn(f) {
+		f.severity == CheckSeverity::Error
+	}).count().saturating_sub(lost).saturating_sub(ungrown) -
 		locks -
 		rules -
 		refuted -
@@ -1031,4 +1037,128 @@ pub fn project_check_explain_kinds(
 	let filter = races ?? return kinds
 	kinds.push(f"races\u{1f}{filter}")
 	return kinds
+}
+
+/// **What checking one program of a project said** (#5435): whether it is
+/// accepted, and every line its check printed, its warnings and its refusal,
+/// each line with its end.
+pub struct ProjectCheckProgramSaid {
+	pub accepted: bool,
+	pub said: String,
+}
+
+/// What `project_check_project` asks of the compiler: the check of programs
+/// of one project, which reads what they share once and runs the checker.
+pub trait ProjectCheckProjectHost {
+	/// **Checks each of `files` as a program of its own**, as `nikaia check
+	/// FILE` checks it, and says what each said, in the order of `files`. They
+	/// are all of one project, and all test programs of it or none.
+	fn check_programs(ref self, files: ref Vec[fs::Path]) -> Vec[ProjectCheckProgramSaid] sync
+	/// Prints what a check said to standard error, as it stands.
+	fn eprint(ref self, said: String) sync
+}
+
+/// The names in `dir`, sorted; none where it does not read.
+fn project_check_names(dir: ref fs::Path) -> collections::BTreeSet[String] {
+	let names = fs::read_dir(dir, fs::Root::Anywhere) catch { return collections::BTreeSet() }
+	return names.iter().map(fn(name) { name.text_of().clone() }).collect()
+}
+
+/// The file the package itself is checked by: `src/main.nika`, or a library's
+/// first source, since a package is read whole from any of its files; none
+/// where `src` holds no source.
+fn project_check_entry(src: ref fs::Path) -> fs::Path? {
+	let names = project_check_names(src)
+	let sources: Vec[String] = names.iter().filter(fn(name) {
+		name.ends_with(".nika")
+	}).map(fn(name) {
+		name.clone()
+	}).collect()
+	if sources.contains("main.nika") {
+		return src.join("main.nika")
+	}
+	let first = sources.first() ?? return null
+	return src.join(first)
+}
+
+/// **The test programs in `tests` that are meant to compile**: each
+/// `NAME.nika` with neither `NAME.stderr`, the refusal it is to draw, nor
+/// `NAME.stops` beside it.
+fn project_check_programs(tests: ref fs::Path) -> Vec[fs::Path] {
+	let names = project_check_names(tests)
+	let mut programs: Vec[fs::Path] = []
+	for name in names.iter() {
+		let stem = name.strip_suffix(".nika") ?? continue
+		if !names.contains(f"{stem}.stderr") && !names.contains(f"{stem}.stops") {
+			programs.push(tests.join(name))
+		}
+	}
+	return programs
+}
+
+/// **`nikaia check` without a file** (#5435): the project `start` is in, its
+/// package first and then every test program that is meant to compile, each a
+/// program of its own. A refused program is named with its findings and does
+/// not stop the others; a refused package does, since every test program uses
+/// it. The exit code is 1 where something is refused. `one_file` is a switch
+/// of the call whose output is about one file; it refuses the call.
+pub fn project_check_project[H: ProjectCheckProjectHost](
+	host: ref H,
+	start: ref fs::Path,
+	one_file: String?,
+) -> i32 throws {
+	match one_file {
+		switch => {
+			eprintln(f"`{switch}` checks one file, and this call names none. Name it: `nikaia check {switch} src/main.nika`.")
+			return 1
+		},
+		null => {},
+	}
+	let mut root = start.clone()
+	while !fs::exists(root.join("nikaia.toml"), fs::Root::Anywhere) {
+		root = root.parent() ?? {
+			eprintln(f"There's no `nikaia.toml` in {start.display()} or any folder above it.\n`nikaia check` alone checks a project. To check a single file, name it: `nikaia check main.nika`.")
+			return 1
+		}
+	}
+	// From the project's own folder its files are shown as a person there
+	// names them.
+	let here: fs::Path = ""
+	let shown = if root.text_of() == start.text_of() { here } else { root }
+
+	let entry = project_check_entry(shown.join("src"))
+	let mut package: Vec[fs::Path] = []
+	match entry {
+		entry => package.push(entry),
+		null => {},
+	}
+	for one in host.check_programs(package) {
+		host.eprint(one.said)
+		if !one.accepted {
+			eprintln("error: the package is refused, so its test programs are not checked")
+			return 1
+		}
+	}
+
+	let programs = project_check_programs(shown.join("tests"))
+	let checked = host.check_programs(programs)
+	let mut refused = 0
+	for (program, one) in programs.iter().zip(checked.iter()) {
+		if !one.accepted {
+			refused += 1
+			eprintln(f"error: {program.display()} is refused")
+		}
+		host.eprint(one.said)
+	}
+	let all = project_check_programs_counted(programs.len() as i64)
+	if refused > 0 {
+		eprintln(f"{refused} of {all} refused")
+		return 1
+	}
+	println(if package.is_empty() { f"Checked {all}" } else { f"Checked the package and {all}" })
+	return 0
+}
+
+fn project_check_programs_counted(n: i64) -> String {
+	return if n == 1 { "1 test program" } else { f"{n} test programs" }
 }

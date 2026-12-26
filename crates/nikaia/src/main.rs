@@ -363,25 +363,31 @@ pub enum Command {
         #[arg(short, long)]
         output: Option<PathBuf>,
     },
-    /// Check one `.nika` file: report the checker's findings and write
-    /// nothing. Exits non-zero when the file is refused.
+    /// Check one `.nika` file, or the whole project: report the checker's
+    /// findings and write nothing. Exits non-zero when something is refused.
     ///
     /// The file is read as `nikaia lower` reads it (its project's settings and
     /// dependencies) and the build cache is not used, so every finding is
     /// reported; no `.rs` and no ledger are written. A report asked with it
     /// (`--asserts`, `--bounds`, `--overlaps`, ...) covers every file of the
     /// package, so one call measures a whole package.
+    ///
+    /// Without a file, the project the working directory is in: its package,
+    /// then every test program `tests/NAME.nika` that is meant to compile
+    /// (none with a `NAME.stderr` or `NAME.stops` beside it).
     Check {
-        /// The `.nika` file.
+        /// The `.nika` file. Without one, the whole project is checked.
         #[arg(value_name = "FILE")]
-        file: PathBuf,
+        file: Option<PathBuf>,
         /// Also run Cargo's `check` on the lowered Rust (#1373): what rustc
         /// refuses in a program the checker accepted is reported as NK1343.
+        /// Needs a FILE.
         #[arg(long)]
         rustc: bool,
         /// Print the checker's way through the program as one JSON document:
         /// each expression it entered, in order, with its type and node number
         /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md)).
+        /// Needs a FILE.
         #[arg(long)]
         walk: bool,
     },
@@ -1380,8 +1386,9 @@ enum Verb<'a> {
     Explain,
 }
 
-/// The single-file verbs: `nikaia lower`, `interpret` and `explain`.
-fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()> {
+/// The settings a verb reads `input` with: its project's, then the command
+/// line's.
+fn file_settings(args: &Cli, input: &std::path::Path) -> Result<Settings> {
     // Resolved before anything is read, so a mistyped switch - in the manifest
     // or on the command line - fails on its own account rather than after a
     // compile. A target the toolchain cannot build for is refused here too:
@@ -1405,7 +1412,12 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
             settings.build.target.triple()
         );
     }
+    Ok(settings)
+}
 
+/// The single-file verbs: `nikaia lower`, `interpret` and `explain`.
+fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()> {
+    let settings = file_settings(args, input)?;
     let source = std::fs::read_to_string(input)?;
 
     match verb {
@@ -1491,14 +1503,8 @@ fn prover_counts() {
 fn main_run() -> std::process::ExitCode {
     match run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
-        Err(error) if diagnostics::is_a_refusal(&error) => {
-            // `{:#}` is the chain without the backtrace, so a refusal that was
-            // wrapped in the path it came from still names the file.
-            eprintln!("{error:#}");
-            std::process::ExitCode::FAILURE
-        }
         Err(error) => {
-            eprintln!("Error: {error:?}");
+            eprint!("{}", diagnostics::error_text(&error));
             std::process::ExitCode::FAILURE
         }
     }
@@ -1556,7 +1562,24 @@ fn run() -> Result<()> {
         ),
         Command::Check { file, rustc, walk } => {
             let (rustc, walk) = (*rustc, *walk);
-            single_file(&args, file, Verb::Check { rustc, walk })
+            if let Some(file) = file {
+                return single_file(&args, file, Verb::Check { rustc, walk });
+            }
+            let start = std::env::current_dir().context("finding the working directory")?;
+            let host = project::CheckProject {
+                settings: &|input| file_settings(&args, input),
+                allowlist: args.allow_read_from_list.as_deref(),
+                want: explanations(&args),
+            };
+            let one_file = match (rustc, walk) {
+                (true, _) => Some("--rustc"),
+                (_, true) => Some("--walk"),
+                _ => None,
+            };
+            let code =
+                nikaia_compiler::project_check::project_check_project(&host, &start, one_file)
+                    .map_err(|error| anyhow::anyhow!("{error}"))?;
+            std::process::exit(code);
         }
         Command::Lsp => {
             let code =
