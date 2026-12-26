@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1833] — 2026-12-25
+## [0.0.1831] — 2026-12-26
 
 **A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
 - Lambdas and named functions in a list, a tuple or a nested list run without a written type (`let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]`). (#4236)
@@ -24,6 +24,11 @@ has no heading here; `CLAUDE.md` draws the line.
 - An unproved `assert` whose comparison hands a value over builds under `unproved-claims = "warn"`. (#4324)
 - Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
 - `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
+
+## [0.0.1830] — 2026-12-26
+
+**Test programs that need only std build without Cargo**
+- A test program that names neither its package nor a dependency is built by `nikaia test` without Cargo, so its first build takes about a quarter of the time (#5403).
 
 ## [0.0.1829] — 2026-12-25
 

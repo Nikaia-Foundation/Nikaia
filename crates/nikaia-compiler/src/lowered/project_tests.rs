@@ -309,6 +309,15 @@ pub fn project_tests_program_manifest(root: &std::path::Path, file: &ManifestFil
     ProjectMembersManifest { name: Some(nikaia_std::block::Text::from(MODULES_PROGRAM_TEST.to_string())), keys, paths, versions, foreign: manifest_foreign_crates(file).iter().map(|x| { nikaia_std::block::Text::from(x.to_string()) }).collect::<Vec<_>>(), has_build: false, uses_in: Some(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("tests")))), within_std: false, described: None, rust_root: None, lowered }
 }
 
+pub(crate) fn project_tests_program_reaches(file: &ManifestFile, text: &str) -> bool {
+    let mut names: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match file.dependencies.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |pair| { nikaia_std::block::Text::from(pair.0.to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    match &file.name {
+        None => { },
+        Some(name) => { names.push(nikaia_std::block::Text::from(name.to_string())); },
+    }
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { text.contains(::core::convert::AsRef::<str>::as_ref(name)) || text.contains(&*nikaia_std::block::Text::from(name.replace('-', "_"))) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
 pub(crate) fn project_tests_program_toml(root: &std::path::Path, file: &ManifestFile) -> String {
     let mut table = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     match &file.name {
@@ -1231,13 +1240,16 @@ pub(crate) async fn project_tests_prepared<H: ProjectTestsProgramHost>(host: &H,
         Ok(value) => value,
         Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_prepared")) },
     };
+    let file = host.manifest(root)?;
+    let reaches = project_tests_program_reaches(&file, &text.text_lossy());
     match fs::write(&entry, &fs::Root::Anywhere, text, false, true).await {
         Ok(_) => {},
         Err(error) => { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("copying {}: {}", nikaia_std::fs::path::display(&(source)), error)), &"project_tests_prepared")); },
     };
-    let file = host.manifest(root)?;
-    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, nikaia_std::block::Text::from(nikaia_std::concat::plus(project_tests_stands(&file, &program.name), project_tests_program_toml(root, &file))), false, true).await?;
-    project_tests_contracts_copied(root, &project).await?;
+    let stands = project_tests_stands(&file, &program.name);
+    let manifest = if reaches { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, project_tests_program_toml(root, &file))) } else { nikaia_std::block::Text::from(nikaia_std::concat::plus(stands, "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n")) };
+    fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, manifest, false, true).await?;
+    if reaches { project_tests_contracts_copied(root, &project).await?; }
     Ok(entry)
 }
 
