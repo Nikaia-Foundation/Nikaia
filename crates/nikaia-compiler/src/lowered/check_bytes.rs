@@ -25,7 +25,7 @@ pub fn check_bytes_signed(out: &mut Vec<u8>, n: i64) { check_bytes_number(out, c
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn check_bytes_folded(n: i64) -> i64 { if n >= 0 { 2 * n } else { unsafe { nikaia_std::proven::sub::<i64>(-2 * n, 1) } } }
+pub fn check_bytes_folded(n: i64) -> i64 { if n >= 0 { n.saturating_mul(2) } else { n.saturating_mul(-2).saturating_sub(1) } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -63,7 +63,7 @@ impl CheckTexts {
     pub fn numbered_or_none(&mut self, text: Option<&str>) -> i64 {
         match text {
             None => 0,
-            Some(there) => self.numbered(there) + 1,
+            Some(there) => self.numbered(there).saturating_add(1),
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -180,8 +180,8 @@ pub fn check_walk_files_of(path: &str, source: &str, units: &[i64], all: &CheckW
         check_bytes_number(&mut walks, files.texts.numbered(&walk.made_for));
         check_bytes_number(&mut walks, flags);
         check_bytes_number(&mut walks, walk.worker);
-        check_bytes_number(&mut walks, walk.began - before);
-        check_bytes_number(&mut walks, walk.ended - walk.began);
+        check_bytes_number(&mut walks, walk.began.saturating_sub(before));
+        check_bytes_number(&mut walks, walk.ended.saturating_sub(walk.began));
         before = walk.began;
         check_bytes_number(&mut worked, check_walk_files_once(&mut files.worked, &mut files.records, record));
     }
@@ -236,12 +236,12 @@ impl WalkFiles {
     #[inline(always)]
     pub(crate) fn worked_out(&mut self, out: &mut Vec<u8>, at: i64, step: &CheckStep) {
         let calculated: i64 = if step.calc.is_empty() { 0 } else { 1 };
-        check_bytes_number(out, 2 * self.facts.numbered(&step.ty) + calculated);
+        check_bytes_number(out, self.facts.numbered(&step.ty).saturating_mul(2).saturating_add(calculated));
         if step.calc.is_empty() { return; }
         check_bytes_number(out, step.calc.len() as i64);
         for (after, calc) in step.calc.iter() {
             let after = *after;
-            self.calculated(out, after - at, calc);
+            self.calculated(out, after.saturating_sub(at), calc);
         }
     }
     #[inline(always)]
@@ -309,15 +309,15 @@ impl WalkFiles {
         for (node, built, start, end, kind, function) in self.places.iter() {
             let node = *node;let built = *built;let start = *start;let end = *end;let kind = *kind;let function = *function;
             if node >= 0 {
-                check_bytes_number(&mut out, check_bytes_folded(node - last_node) + 1);
+                check_bytes_number(&mut out, check_bytes_folded(node.saturating_sub(last_node)).saturating_add(1));
                 last_node = node;
                 continue;
             }
             check_bytes_number(&mut out, 0);
-            check_bytes_signed(&mut out, start - last_start);
-            check_bytes_number(&mut out, end - start);
+            check_bytes_signed(&mut out, start.saturating_sub(last_start));
+            check_bytes_number(&mut out, end.saturating_sub(start));
             check_bytes_number(&mut out, kind);
-            check_bytes_number(&mut out, function + 1);
+            check_bytes_number(&mut out, function.saturating_add(1));
             check_bytes_number(&mut out, built);
             last_start = start;
         }
@@ -335,7 +335,7 @@ impl WalkFiles {
         let mut last_start: i64 = 0;
         for start in starts.iter() {
             let start = *start;
-            check_bytes_number(&mut out, start - last_start);
+            check_bytes_number(&mut out, start.saturating_sub(last_start));
             last_start = start;
         }
         let mut places: Vec<u8> = vec![];
@@ -347,10 +347,10 @@ impl WalkFiles {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || "".into());
-            check_bytes_signed(&mut places, start - last_start);
-            check_bytes_number(&mut places, end - start);
+            check_bytes_signed(&mut places, start.saturating_sub(last_start));
+            check_bytes_number(&mut places, end.saturating_sub(start));
             check_bytes_number(&mut places, self.facts.numbered(&kind));
-            check_bytes_number(&mut places, function + 1);
+            check_bytes_number(&mut places, function.saturating_add(1));
             last_start = start;
         } } } }
         self.facts.written(&mut out);
@@ -383,7 +383,7 @@ impl WalkWay {
         }, || vec![].into());
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match there.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
             let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, seen) = __nikaia_item; 
-            if seen == node { return at as i64 + 1; }
+            if seen == node { return (at as i64).saturating_add(1); }
         } } } }
         there.push(node);
         let count = there.len() as i64;
@@ -395,17 +395,17 @@ impl WalkWay {
             nikaia_std::index::or(match self.depths.get::<usize>(nikaia_std::count::of(up)).copied() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || -1) + 1
+            }, || -1).saturating_add(1)
         };
         let before = nikaia_std::index::or(match self.depths.last().copied() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || -1);
-        let levels = before + 1 - depth;
-        let distance = check_bytes_folded(place - (self.last + 1));
-        if levels < 7 { check_bytes_number(&mut self.bytes, distance * 8 + levels); } else {
-            check_bytes_number(&mut self.bytes, distance * 8 + 7);
-            check_bytes_number(&mut self.bytes, levels - 7);
+        let levels = before.saturating_add(1).saturating_sub(depth);
+        let distance = check_bytes_folded(place.saturating_sub(self.last.saturating_add(1))).saturating_mul(8);
+        if levels < 7 { check_bytes_number(&mut self.bytes, distance.saturating_add(levels)); } else {
+            check_bytes_number(&mut self.bytes, distance.saturating_add(7));
+            check_bytes_number(&mut self.bytes, levels.saturating_sub(7));
         }
         self.depths.push(depth);
         self.last = place;
@@ -427,12 +427,12 @@ pub(crate) fn check_walk_files_proofs(out: &mut Vec<u8>, pass: &CheckProving) {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, step) = __nikaia_item; 
         if step.asked == 0 && step.solver == 0 && step.proved == 0 { continue; }
         let at = at as i64;
-        check_bytes_number(&mut asked, at - next);
+        check_bytes_number(&mut asked, at.saturating_sub(next));
         check_bytes_number(&mut asked, step.asked);
         check_bytes_number(&mut asked, step.solver);
         check_bytes_number(&mut asked, step.proved);
-        next = at + 1;
-        count += 1;
+        next = at.saturating_add(1);
+        count = count.saturating_add(1);
     } } } }
     check_bytes_number(out, count);
     out.extend(asked);

@@ -1575,7 +1575,7 @@ fn run() -> Result<()> {
             };
             let one_file = match (rustc, walk) {
                 (true, _) => Some("--rustc"),
-                (_, true) => Some("--walk"),
+                (_, true) => Some("--walk FOLDER"),
                 _ => None,
             };
             let code = nikaia_compiler::project_check::project_check_project(&host, one_file)
