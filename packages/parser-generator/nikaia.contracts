@@ -199,6 +199,7 @@ sync = "inferred"
 locks = "?"
 panics = true
 places = true
+touches = []
 signature = "(ref self) -> collections::HashMap[String, Vec[Vec[Tok]]]"
 
 [fn."Codegen::compute_shelve_rules"]
@@ -928,6 +929,7 @@ signature = "(ref self) -> Vec[Tok]"
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["name: borrowed"]
 signature = "(ref self, name: String) -> Rule"
 
@@ -1100,6 +1102,7 @@ signature = "(ref mut self, stream_rule: String, item_rule: String, pattern: ref
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["rule: borrowed", "path: borrowed", "body: borrowed", "finish: borrowed", "params: borrowed"]
 signature = "(ref self, rule: ref Rule, path: ref StreamPath, body: ref Vec[Tok], finish: ref Vec[Tok], params: ref Vec[Vec[Tok]]) -> Vec[Tok]"
 
@@ -1108,6 +1111,7 @@ pub = true
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["path: borrowed"]
 maps = ["self.consuming_rules: keyed", "self.covered: keyed", "self.emit_bounds: keyed", "self.first_bytes.rules: keyed", "self.first_bytes.starts: keyed", "self.frames.bounded: keyed", "self.frames.frames: keyed", "self.frames.par_folds: keyed", "self.literal_rules: keyed", "self.noted_rules: keyed", "self.shelve_rules: keyed", "self.streams.paths: keyed", "self.tracked_rules: keyed", "self.user_rules: keyed"]
 signature = "(ref self, path: ref StreamPath) -> Vec[Tok]"
@@ -4877,6 +4881,7 @@ signature = "(params: ref Vec[RuleParameter]) -> Vec[bool]"
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 views = ["rule: borrowed"]
 signature = "(rule: ref Rule) -> Vec[(String, Vec[Tok])]"
 

@@ -175,9 +175,28 @@ fn cr_std_tree_of(printed: String) -> Vec[String] {
 	return names
 }
 
+/// **The manifest of the `std`** that `text` (a generated manifest and its
+/// members') names by `path =`. A dependency added to it changes the tree
+/// before the lock says so: Cargo writes the lock only at the next build.
+fn cr_std_manifests(dir: ref fs::Path, text: ref String) -> String {
+	let mut out: String = ""
+	for line in text.lines() {
+		if !line.contains("nikaia-std") {
+			continue
+		}
+		let (_, after) = line.split_once("path = \"") ?? continue
+		let (named, _) = after.split_once("\"") ?? continue
+		out.push_str(fs::read_to_string(
+			dir.join(named).join("Cargo.toml"),
+			fs::Root::Anywhere,
+		) catch { "" })
+	}
+	return out
+}
+
 /// What the tree of the manifest beside `dir` is resolved from: its text
-/// without the tree (`base`), the lock, each member's manifest, the target
-/// and whether the lock is held.
+/// without the tree (`base`), the lock, each member's manifest, `std`'s
+/// manifest (`cr_std_manifests`), the target and whether the lock is held.
 fn cr_std_tree_key(
 	dir: ref fs::Path,
 	base: String,
@@ -197,6 +216,8 @@ fn cr_std_tree_key(
 		let read = fs::read_to_string(member, fs::Root::Anywhere) catch { continue }
 		text.push_str(f"member {member}\n{read}")
 	}
+	let std_manifests = cr_std_manifests(dir, text)
+	text.push_str(std_manifests)
 	return hash::sha256_hex(text.bytes().collect())
 }
 

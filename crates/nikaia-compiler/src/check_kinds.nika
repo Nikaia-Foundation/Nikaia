@@ -28,10 +28,16 @@ fn kind_unknown_bound_help(name: String) -> String {
 
 fn kind_bound_value(folded: ref CheckConstant?) -> u64? {
 	let constant = folded ?? return null
-	if constant.beyond || constant.value.negative {
+	if constant.beyond || kind_not_above_zero(folded) {
 		return null
 	}
 	return constant.value.magnitude
+}
+
+/// A number the build knows that no bound can be: 0, or below it (ADR-321 D18).
+fn kind_not_above_zero(folded: ref CheckConstant?) -> bool {
+	let constant = folded ?? return false
+	return constant.value.negative || constant.value.magnitude == 0
 }
 
 fn kind_a_slice_pointer(ty: ref Ty) -> bool {
@@ -275,19 +281,18 @@ impl CheckState {
 				refused = true
 				continue
 			}
-			let value = kind_bound_value(self.constant_of(world, bound.value))
+			let folded = self.constant_of(world, bound.value)
+			let value = kind_bound_value(folded)
 			if value == null {
 				let mut help: String = "Write a number of bytes, like `ram: 16Gi`."
 				if name == "steps" {
 					help = "Write a number, like `steps: 50G`."
 				}
-				self.findings.push(check_refusal(
-					"NK1102",
-					span,
-					f"`{name}` takes a whole number the build knows, and this is not one.",
-					[],
-					help,
-				))
+				let mut message: String = f"`{name}` takes a whole number the build knows, and this is not one."
+				if kind_not_above_zero(folded) {
+					message = f"`{name}` takes a number above 0, and this one is not."
+				}
+				self.findings.push(check_refusal("NK1102", span, message, [], help))
 				refused = true
 				continue
 			}
