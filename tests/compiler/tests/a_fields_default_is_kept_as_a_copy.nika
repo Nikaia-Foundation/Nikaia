@@ -1,0 +1,19 @@
+// **`p.default?.clone()` and `p.of(v).clone()` keep what a field's walk
+// reads** (#4654): the body as written is not refused for the member it copies.
+
+struct Label {
+	text: String = "none",
+	other: String,
+}
+
+fn describe[T: Struct](v: ref T) throws {
+	for p in T::fields {
+		let given = p.default?.clone()
+		let held = p.of(v).clone()
+		println(f"{p.name}: {held}, {given == null}")
+	}
+}
+
+fn main() throws {
+	describe(Label { text: "a", other: "b" })
+}

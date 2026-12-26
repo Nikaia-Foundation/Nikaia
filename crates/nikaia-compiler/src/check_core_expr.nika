@@ -124,6 +124,17 @@ fn check_core_expr[H: CheckHost](
 	let around = state.flow.expression
 	let failures = state.flow.failures
 	state.flow.expression = id_of(expr) as i64
+	// **A value a choice comes to where code is kept** (#5056) is typed by the
+	// place, as a lambda alone there is.
+	let kept: (Ty, Span)? = if state.flow.kept_leaves.is_empty() {
+		null
+	} else {
+		state.flow.kept_leaves.remove(id_of(expr) as i64)
+	}
+	if kept != null && check_core_stmt_expects_a_lambda(expr) {
+		let (place, _) = kept?.clone() ?? return Ty::Unknown
+		state.flow.lambda_expected = place
+	}
 	let walked = match expr {
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
 		else => check_core_value_of(state, world, host, expr, span),
@@ -138,6 +149,13 @@ fn check_core_expr[H: CheckHost](
 		else => {},
 	}
 	state.flow.expression = around
+	// **It is kept here, while the names of its own block still stand**: a
+	// lambda takes those too.
+	if kept != null {
+		let (place, whole) = kept ?? return walked
+		state.flow.lambda_expected = null
+		check_core_a_kept_lambda(state, world, host, place, expr, whole)
+	}
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)
 	let flat = check_core_expr_flat_get(state, world, expr, opened)
@@ -533,6 +551,12 @@ fn check_core_value_of[H: CheckHost](
 			let lent = state.binding_view(world.words.resolve(name))?.lent ?? false
 			if lent {
 				state.flow.lent_name_reads.insert(node_key(expr))
+			}
+			if !state.flow.slot_bindings.is_empty() {
+				let bound = state.binding_view(world.words.resolve(name))?.id ?? -1
+				if state.flow.slot_bindings.contains(bound) {
+					state.flow.in_a_slot.insert(node_key(expr))
+				}
 			}
 			// **A lent parameter that copies** (#4393), for an arm that
 			// hands it on beside a value of its own.
@@ -953,7 +977,7 @@ fn check_core_value_of[H: CheckHost](
 		// (ADR-276 D20): each asks exactly what its statement form asks.
 		Expr::Return(value, _) => {
 			check_core_returns(state, world, host, value, span, true)
-			state.a_way_out("return", "", span)
+			state.a_return_out(world, value, span)
 			// Its value is never there (Part I 7.1, ADR-276 D20).
 			Ty::Never
 		},
@@ -1227,8 +1251,8 @@ fn check_core_expr_variable[H: CheckHost](
 		state.a_read(expr, name, span)
 		if is_text_type(ty) && state.binding(name)?.literal != null
 			&& !(state.binding(name)?.written_mut ?? true) {
-				state.flow.literal_reads.insert(node_key(expr))
-			}
+			state.flow.literal_reads.insert(node_key(expr))
+		}
 		// **A `let mut` view of a number is the `&mut` of it** (#976): every
 		// mention reads through it.
 		if state.a_mut_view_name(world, expr) && a_copy_by_value(unviewed_type(ty)) {
@@ -1329,8 +1353,17 @@ fn check_core_expr_shape_element(
 		if bound == "Struct" && member == "fields" {
 			return "meta::Field"
 		}
+		// Only of a type a copy is made for: the type an arm binds lists none.
+		if bound == "Struct"
+			&& member == "functions"
+			&& check_functions_listed(state, state.current?.clone() ?? "").contains(ty) {
+			return "$Function"
+		}
 		if bound == "Enum" && member == "variants" {
 			return "$Variant"
+		}
+		if bound == "Fn" && member == "params" {
+			return "meta::Field"
 		}
 	}
 	return ""
@@ -1393,7 +1426,7 @@ fn check_core_expr_path(
 		// **`T::fields` is a list of the type's fields** (ADR-304 D2).
 		let mut walks = false
 		for (_, walked) in state.walks_fields {
-			if walked == ty {
+			if walked == ty || (walked.contains(", ") && check_walk_names(walked).contains(ty)) {
 				walks = true
 			}
 		}

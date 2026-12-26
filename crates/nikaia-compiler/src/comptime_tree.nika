@@ -217,6 +217,8 @@ fn comptime_element_of(ty: ref Ty) -> Ty? sync {
 // the function, which no field the checker hands reaches. For an empty field
 // it is `-> Vec[E]`, and each turn pushes what the function gave for it.
 // `named` is its name: `TURN_MARK`, or one of its own in a batch.
+// **A turn over a function's parameters** (ADR-function-reflection-v1 D1) is
+// `[F: Fn](_handed: F)` over `F::params`, called with the function itself.
 fn comptime_turn_function(
 	turn: ref ComptimeTurn,
 	returns: ref Type,
@@ -224,7 +226,28 @@ fn comptime_turn_function(
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Item sync {
 	let local = intern(turn.local)
-	let t = intern("T")
+	let mut walked = "T"
+	let mut bound = "Struct"
+	let mut member = "fields"
+	let mut args: Vec[FnArg] = []
+	if check_fn_is_key(turn.on) {
+		walked = "F"
+		bound = "Fn"
+		member = "params"
+		args = [FnArg {
+			name: intern("_handed"),
+			ty: comptime_plain("F", intern),
+			mutable: false,
+			is_ref: false,
+			keep: false,
+			is_comptime: false,
+			maybe_comptime: false,
+			from_param: null,
+			span: Span::nowhere(),
+			attributes: [],
+		}]
+	}
+	let t = intern(walked)
 	let nowhere: fn(keep Stmt) -> Spanned[Stmt] sync = fn(node) {
 		Spanned { node: node, span: Span::nowhere(), doc: null, attributes: [] }
 	}
@@ -254,7 +277,7 @@ fn comptime_turn_function(
 			ty: returns.clone(),
 			value: Expr::ListLit { items: [], id: fresh_id() },
 		}))
-		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(push), intern)))
+		stmts.push(nowhere(comptime_every_field(local, t, member, Stmt::Expr(push), intern)))
 		stmts.push(nowhere(Stmt::Return(Expr::Variable(kept, fresh_id()))))
 	} else {
 		handed.is_view = false
@@ -282,12 +305,12 @@ fn comptime_turn_function(
 			config: [],
 			id: fresh_id(),
 		}
-		stmts.push(nowhere(comptime_every_field(local, t, Stmt::Expr(pick), intern)))
+		stmts.push(nowhere(comptime_every_field(local, t, member, Stmt::Expr(pick), intern)))
 		stmts.push(nowhere(Stmt::Expr(missing)))
 	}
 	let generics: Vec[GenericParam] = [GenericParam {
 		name: t,
-		bounds: [intern("Struct")],
+		bounds: [intern(bound)],
 		bound_args: [],
 		fixes: [],
 	}]
@@ -295,7 +318,7 @@ fn comptime_turn_function(
 		name: intern(named),
 		generics: generics,
 		receiver: null,
-		args: [],
+		args: args,
 		config: [],
 		spread: null,
 		ret_type: handed,
@@ -309,10 +332,12 @@ fn comptime_turn_function(
 	}
 }
 
-// `for <local> in T::fields { <turn> }`, the loop unrolled per field.
+// `for <local> in T::fields { <turn> }`, the loop unrolled per field, or per
+// parameter over `F::params`.
 fn comptime_every_field(
 	local: winnow_grammar::Symbol,
 	t: winnow_grammar::Symbol,
+	member: String,
 	turn: Stmt,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Stmt sync {
@@ -321,7 +346,7 @@ fn comptime_every_field(
 		shape: [],
 		mutable: false,
 		mut_names: [],
-		iter: Expr::Path([t, intern("fields")], fresh_id()),
+		iter: Expr::Path([t, intern(member)], fresh_id()),
 		body: Block {
 			stmts: [Spanned { node: turn, span: Span::nowhere(), doc: null, attributes: [] }],
 		},
@@ -337,12 +362,25 @@ fn comptime_turn_call(
 	named: String,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> Expr sync {
-	let path: Vec[winnow_grammar::Symbol] = turn.on.split("::").map(fn(segment) {
+	let mut written: String = turn.on.clone()
+	let handed = check_fn_is_key(turn.on)
+	if handed {
+		written = check_fn_read(turn.on)?.name?.clone() ?? ""
+	}
+	let path: Vec[winnow_grammar::Symbol] = written.split("::").map(fn(segment) {
 		intern(segment)
 	}).collect()
 	let on = match path.len() == 1 {
 		true => Expr::Variable(path[0], fresh_id()),
 		false => Expr::Path(path, fresh_id()),
+	}
+	if handed {
+		return Expr::Call {
+			func: Expr::Variable(intern(named), fresh_id()),
+			args: [on],
+			config: [],
+			id: fresh_id(),
+		}
 	}
 	let instance = Expr::Index {
 		base: Expr::Variable(intern(named), fresh_id()),

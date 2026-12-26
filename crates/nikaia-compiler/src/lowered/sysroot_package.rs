@@ -11,7 +11,7 @@ impl<'a, 'a1> SysrootPackageHand<'a, 'a1> {
     pub(crate) fn __owned(self) -> Self { self }
 }
 
-pub(crate) const SYSROOT_PACKAGE_HAND_WRITTEN: &[SysrootPackageHand] = &[SysrootPackageHand { file: "ast.nika", names: &["LONGEST_SOURCE", "offset"] }, SysrootPackageHand { file: "http1.nika", names: &["written"] }, SysrootPackageHand { file: "rust.nika", names: &["file"] }];
+pub(crate) const SYSROOT_PACKAGE_HAND_WRITTEN: &[SysrootPackageHand] = &[SysrootPackageHand { file: "ast.nika", names: &["LONGEST_SOURCE", "offset"] }, SysrootPackageHand { file: "rust.nika", names: &["file"] }];
 
 pub trait SysrootPackageHost {
     fn render_finding(&self, finding: &CheckFinding, path: &str, source: &str) -> String;

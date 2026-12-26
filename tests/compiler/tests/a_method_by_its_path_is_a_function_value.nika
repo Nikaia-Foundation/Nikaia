@@ -1,0 +1,128 @@
+use compiler_tests
+
+// A method handed over by its path is a function value like a free function's
+// name is (#4653): the receiver is its first parameter, and each parameter is
+// lent, copied out or lent `mut` as the method and the slot ask.
+
+struct Order { n: i64 }
+
+struct Named { label: String, n: i64 }
+
+struct Refused { id: i64 }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return f"refused {self.id}" }
+}
+
+impl Order {
+	pub fn cancel(self, id: i64) -> i64 sync { return self.n + id }
+
+	pub fn add(mut self, id: i64) sync { self.n += id }
+
+	pub fn checked(self, id: i64) -> i64 sync throws {
+		if id > 5 {
+			throw Refused { id: id }
+		}
+		return self.n + id
+	}
+
+	pub fn tagged(self, tag: String) -> String sync { return f"{tag}{self.n}" }
+
+	pub fn over(self, other: Named) -> i64 sync { return other.n - self.n }
+
+	pub fn slow(self, other: Named) -> i64 {
+		println(other.label) catch {}
+		return other.n - self.n
+	}
+
+	pub fn first(self, xs: Vec[i64]) -> i64 sync { return self.n + xs[0] }
+}
+
+impl Named {
+	pub fn plus(self, id: i64) -> i64 sync { return self.n + id }
+
+	pub fn tagged(self, tag: String) -> String sync { return f"{tag}{self.label}" }
+
+	pub fn grow(mut self, tag: String) sync { if tag == "b" { self.n += 5 } }
+
+	pub fn order(self, other: Named) -> Ordering sync { return self.n.compare(other.n) }
+}
+
+fn grow(mut one: Named, tag: String) sync { if tag == "b" { one.n += 5 } }
+
+struct Handler { run: fn(ref Order, i64) -> i64 }
+
+struct Changer { run: fn(mut Order, i64) }
+
+fn lent(f: fn(ref Order, i64) -> i64) -> i64 { return f(Order { n: 1 }, 2) }
+
+fn plain(f: fn(Order, i64) -> i64) -> i64 { return f(Order { n: 1 }, 2) }
+
+fn plain_sync(f: fn(Order, i64) -> i64 sync) -> i64 sync { return f(Order { n: 1 }, 2) }
+
+fn changed(f: fn(mut Order, i64)) -> i64 {
+	let mut o = Order { n: 1 }
+	f(o, 2)
+	return o.n
+}
+
+fn failing(f: fn(ref Order, i64) -> i64 throws, id: i64) -> i64 throws {
+	return f(Order { n: 1 }, id)
+}
+
+fn text(f: fn(Order, String) -> String) -> String { return f(Order { n: 1 }, "a") }
+
+fn moving(f: fn(Order, Named) -> i64) -> i64 {
+	return f(Order { n: 1 }, Named { label: "b", n: 4 })
+}
+
+fn list(f: fn(Order, Vec[i64]) -> i64) -> i64 { return f(Order { n: 1 }, [2, 9]) }
+
+fn named(f: fn(Named, i64) -> i64) -> i64 { return f(Named { label: "b", n: 1 }, 2) }
+
+fn named_text(f: fn(ref Named, String) -> String) -> String {
+	return f(Named { label: "b", n: 1 }, "a")
+}
+
+fn any[T](x: T, f: fn(T, i64) -> i64) -> i64 { return f(x, 2) }
+
+fn main() throws {
+	println(lent(Order::cancel))
+	println(plain(Order::cancel))
+	println(plain_sync(Order::cancel))
+	println(changed(Order::add))
+	println(failing(Order::checked, 2))
+	println(failing(Order::checked, 7) catch { -1 })
+	println(failing(Order::cancel, 7))
+	println(text(Order::tagged))
+	println(moving(Order::over))
+	println(moving(Order::slow))
+	println(list(Order::first))
+	println(named(Named::plus))
+	println(named_text(Named::tagged))
+	println(any(Order { n: 1 }, Order::cancel))
+	println(any(Named { label: "b", n: 1 }, Named::plus))
+	let handler = Handler { run: Order::cancel }
+	println(handler.run(Order { n: 1 }, 2))
+	let changer = Changer { run: Order::add }
+	let mut o = Order { n: 1 }
+	changer.run(o, 2)
+	println(o.n)
+	let bound = Order::cancel
+	println(bound(Order { n: 1 }, 2))
+	let adding = Order::add
+	adding(o, 2)
+	println(o.n)
+	let growing = Named::grow
+	let mut one = Named { label: "b", n: 1 }
+	growing(one, "b")
+	println(one.n)
+	let free = grow
+	free(one, "b")
+	println(one.n)
+	let mut all = [Named { label: "b", n: 2 }, Named { label: "a", n: 1 }]
+	all.sort_by(Named::order)
+	println(all[0].label)
+	// From another file of a package, where the `let` reads its types back.
+	println(compiler_tests::method_beside_calls())
+}

@@ -1,0 +1,17 @@
+// A struct handed back that views several of the function's own values moves
+// each into the caller's keep (ADR-tether-v1 D23), not only the first.
+
+struct Part { n: Vec[i64] }
+
+struct Pair { p: ref Part, q: ref Part }
+
+fn of(k: i64) -> Pair {
+	let x = Part { n: [k] }
+	let y = Part { n: [k, k] }
+	return Pair { p: x, q: y }
+}
+
+fn main() throws {
+	let r = of(4)
+	println(r.p.n.len() + r.q.n.len())
+}

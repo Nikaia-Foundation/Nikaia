@@ -126,18 +126,34 @@ pub(crate) fn check_core_places_a_named_field(state: &mut CheckState, world: &Ch
         state.a_reflected_variant_has_two_members(field, span);
         return Ty::Unknown;
     }
+    if ty == "$Function" {
+        if field == "name" { return check_core_places_str_view(); }
+        if field == "doc" {
+            state.facts.reflected_docs.insert(id_of(expr) as i64);
+            return check_core_places_str_view();
+        }
+        if field == "changes" { return check_core_places_named("bool"); }
+        if field == "params" { return Ty::Named { name: String::from("Vec"), args: vec![Ty::Named { name: String::from("meta::Field"), args: vec![], view: false }], view: false }; }
+        if field == "result" {
+            state.a_result_type_as_a_value(span);
+            return Ty::Unknown;
+        }
+        if field.starts_with("result::") { return check_reflect_field_type(state, expr, &check_core_base_named(world, expr), nikaia_std::index::or(field.strip_prefix("result::"), || ""), span); }
+        state.a_listed_function_has_no_member(field, span);
+        return Ty::Unknown;
+    }
     if ty == "meta::Field" {
         if field == "name" { return check_core_places_str_view(); }
         if field == "doc" {
             state.facts.reflected_docs.insert(id_of(expr) as i64);
             return check_core_places_str_view();
         }
-        if field == "default" { return check_core_places_unrolled_default((state.flow.unrolling).as_ref()); }
+        if field == "default" { return check_core_places_unrolled_default((check_core_turn_of(&state, &check_core_base_named(world, expr))).as_ref()); }
         if field == "ty" {
             state.a_field_type_as_a_value(span);
             return Ty::Unknown;
         }
-        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
+        if field.starts_with("ty::") { return check_reflect_field_type(state, expr, &check_core_base_named(world, expr), nikaia_std::index::or(field.strip_prefix("ty::"), || ""), span); }
         if field.contains("::") {
             state.a_path_after_a_value(field, span);
             return Ty::Unknown;
@@ -203,7 +219,7 @@ pub(crate) fn check_core_field_walked<H: CheckHost>(state: &mut CheckState, worl
     }
     if field.contains("::") && !safe {
         let reflected = match on {
-            Ty::Named { name: ref held, .. } => held == "meta::Field",
+            Ty::Named { name: ref held, .. } => held == "meta::Field" || held == "$Function",
             _ => false,
         };
         if !reflected {
@@ -624,8 +640,16 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
         made_here = check_simd_wanted(world, made, (expected).as_ref()).is_some();
     }
     if check_core_places_a_closure((init.value).as_ref()) || made_here { state.flow.lambda_expected = expected; }
-    let given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
+    if init.value.is_some() {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        check_core_kept_choice(state, world, &field_ty, v, span);
+    }
+    let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
     state.flow.lambda_expected = None;
+    if init.value.is_some() {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        given = nikaia_std::index::or(state.lent_choice_viewed(world, v, &given, &field_ty), || given.into());
+    }
     if check_core_places_lent_field(&field_ty, &given) { state.facts.lent_fields.insert(key); }
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     if declared.is_none() { return true; }
@@ -753,6 +777,10 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if seen.contains(nikaia_std::index::as_text(&field)) { state.a_field_written_twice(name, &field, span); } else { seen.insert(nikaia_std::block::Text::from(field.to_string())); }
     let code_field = state.a_field_holds_code(world, name, &field);
     if code_field { state.stored_frames.push(CheckStoredCode::empty()); }
+    if init.value.is_some() {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        for held in declared.iter() { if held.name == field { check_core_kept_choice(state, world, &held.ty, v, span); } }
+    }
     let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), &field, span);
     if code_field { check_core_places_stored(state, world, host, (init.value).as_ref(), &format!("{}.{}", name, field)); }
     let mut at: i64 = -1;
@@ -778,6 +806,11 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
         state.constant_fits(world, v, Some(&want), &said);
         given = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &given, &want, v, span), || given.into());
     }
+    if init.value.is_some() && check_core_places_lent_field(&want, &given) {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.facts.lent_fields.insert(id_of(v) as i64);
+        if is_text_type(&given) && is_text_type(&want) { given = want.clone(); }
+    }
     let pushed = state.findings.len() as i64;
     let waiting = state.slots_waiting(span);
     state.expect_type(world, &given, &want, span, "field", &mut |was, wanted| { format!("`{}.{}` holds `{}`, but you're giving it `{}`.", name, field, wanted, was) });
@@ -790,10 +823,6 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if how.is_some() {
         let wrap: FactWrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
         state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap);
-    }
-    if init.value.is_some() && check_core_places_lent_field(&want, &given) {
-        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        state.facts.lent_fields.insert(id_of(v) as i64);
     }
 }
 

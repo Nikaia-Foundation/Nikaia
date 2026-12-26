@@ -241,32 +241,6 @@ fn project_drive_tests_a_package(members: ref Vec[ProjectMembersMember]) -> bool
 	return members.iter().skip(1).any(fn(member) { project_tests_tests_of(member.root, entry) })
 }
 
-/// **Whether this build is one test program's that reaches no package**
-/// (#5403): `nikaia test` builds it as `program_test`, with no dependency
-/// (`project_tests_program_reaches`), and names the test's file, straight in
-/// a `tests/`, in `env::current_main`.
-fn project_drive_test_program_alone(members: ref Vec[ProjectMembersMember]) -> bool {
-	if members.len() != 1 || members[0].name != "program_test" {
-		return false
-	}
-	let main = env::current_main() ?? return false
-	if (main.extension()?.text_of() ?? "") != "nika" {
-		return false
-	}
-	return (main.parent()?.file_name()?.text_of() ?? "") == "tests"
-}
-
-/// **Whether `nikaia test` starts this program from where its build puts it**
-/// (#5403), so the build may skip Cargo: not a batch, whose programs Cargo's
-/// wrapper adds, nor one whose crate Kani verifies, nor a build that only
-/// writes its files.
-fn project_drive_test_skips_cargo(members: ref Vec[ProjectMembersMember]) -> bool {
-	return env::var(project_batch_var()) == null
-		&& env::var("NIKAIA_KANI_VERIFY") == null
-		&& env::var(UNBUILT) == null
-		&& project_drive_test_program_alone(members)
-}
-
 /// **Build the project, or build and run it**: the exit code, and the binary
 /// the build made (which `nikaia test` runs, once per test).
 ///
@@ -409,7 +383,6 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// package stop being able to disagree.
 	let order = project_members_dependencies_first(members)
 	let tests_a_package = project_drive_tests_a_package(members)
-		|| project_drive_test_program_alone(members)
 	// Each member's Rust, in `members_of`'s own order, which is what the
 	// generated workspace is written in.
 	let empty: String = ""
@@ -681,13 +654,8 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	// **A `run` of a program that needs nothing but `std` skips Cargo**
 	// (`crate::run_fast`): `rustc` compiles it against `std` as a dynamic
 	// library. The workspace above is still written, for whoever reads it;
-	// where that library cannot be built, Cargo's path follows. **The build
-	// of a test program that `nikaia test` starts itself skips it too**
-	// (#5403).
-	let testing = subcommand == "build" && project_drive_test_skips_cargo(members)
-	if (subcommand == "run" || testing)
-		&& rust.len() > 0
-		&& host.runs_without_cargo(link_flags) {
+	// where that library cannot be built, Cargo's path follows.
+	if subcommand == "run" && rust.len() > 0 && host.runs_without_cargo(link_flags) {
 		match host.compile_fast(rust[0]) {
 			null => {},
 			built => {
@@ -695,13 +663,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 				return match built.binary {
 					// Cargo's own code for a crate that did not compile.
 					null => (101, null),
-					// Put where Cargo's build puts it, which is where
-					// `nikaia test` looks (`ProjectTestsProgramHost::built`).
-					binary => if testing {
-						(0, host.own_copy(binary))
-					} else {
-						(host.run_directly(binary), binary.clone())
-					},
+					binary => (host.run_directly(binary), binary.clone()),
 				}
 			},
 		}

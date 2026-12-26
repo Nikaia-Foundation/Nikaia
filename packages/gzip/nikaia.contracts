@@ -334,6 +334,7 @@ fields = ["chunk: Bytes", "at: i64", "before: i64", "bits: u64", "count: i64", "
 compares = true
 equates = true
 hashes = true
+functions = ["feed", "piece", "end"]
 
 [type."Error"]
 pub = true

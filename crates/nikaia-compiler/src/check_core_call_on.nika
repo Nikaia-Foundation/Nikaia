@@ -2282,7 +2282,7 @@ fn check_core_call_on_described[H: CheckHost](
 	args: ref Vec[Expr],
 	entry: String,
 	key: String,
-	contract: ref FnContract,
+	written: ref FnContract,
 	span: ref Span,
 ) -> Ty sync {
 	// What the call names in its brackets is this call's alone: taken before
@@ -2291,7 +2291,19 @@ fn check_core_call_on_described[H: CheckHost](
 	state.flow.method_types = []
 	let node = id_of(receiver) as i64
 	state.facts.method_callees.insert(node, key.clone())
-	check_core_a_method_copy(state, world, key, on)
+	// **A function handed to a method's `[F: Fn]`** (#4711): the copy made for
+	// it takes that function's type.
+	let contract = check_core_a_method_copy(
+		state,
+		world,
+		host,
+		key.clone(),
+		on,
+		node,
+		written,
+		args,
+		span,
+	)
 	// **A method's `comptime`, `comptime?` and `comptime? self` values go to
 	// its copy** (ADR-333 D3, ADR-specialization-1 D1, #4115).
 	if state.comptime_params.contains_key(key) {
@@ -4116,7 +4128,18 @@ fn check_core_call_on_own_kept_as_a_view(
 	let mut i = 0
 	while i < args.len() && i < found.len() && i < expected.len() && i < wanted.len() {
 		let want = expected[i]
-		let have = found[i]
+		// **A view of a slot does not leave the slot's block** (#5178). One
+		// made at the call ends with the call's statement.
+		let a_name = match check_peeled(args[i]) {
+			Expr::Variable(_, _) => true,
+			else => false,
+		}
+		let have = if a_name
+			&& !check_core_ops_outlives_the_slot(state, world, args[i], receiver) {
+			found[i].clone()
+		} else {
+			check_core_ops_past_its_slot(state, args[i], found[i], want)
+		}
 		let generic = match wanted[i].1 {
 			Ty::Var { .. } => true,
 			else => false,

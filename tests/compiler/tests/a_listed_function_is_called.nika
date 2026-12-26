@@ -1,0 +1,161 @@
+// **A listed function is called, its arguments given one by one**
+// (ADR-function-reflection-v1 D3, #4657): the lambda of `f.call(service)`
+// runs once per parameter and gives a value of that parameter's type; what
+// it throws ends the call before the function runs.
+
+use std::collections
+use std::fs
+use std::text
+
+struct Missing {
+	name: String,
+}
+
+impl Error for Missing {
+	fn message(self) -> String {
+		return f"no `{self.name}` given"
+	}
+}
+
+struct Closed {
+	id: i64,
+}
+
+impl Error for Closed {
+	fn message(self) -> String {
+		return f"{self.id} is closed"
+	}
+}
+
+pub struct Books {
+	pub shelf: String,
+	pub count: i64,
+}
+
+impl Books {
+	pub fn title(ref self, id: i64, name: String) -> String {
+		return f"{self.shelf}/{id}/{name}"
+	}
+
+	// Without a parameter the lambda never runs.
+	pub fn size(ref self) -> i64 {
+		return self.count
+	}
+
+	pub fn lend(ref self, id: i64) -> i64 throws {
+		println(f"lend runs with {id}")
+		if id > 40 {
+			throw Closed { id: id }
+		}
+		return id + self.count
+	}
+
+	// A parameter it keeps.
+	pub fn kept(ref self, name: String) -> Vec[String] {
+		return [name]
+	}
+}
+
+// One that reads a file.
+pub struct Pages {
+	pub root: fs::Root,
+}
+
+impl Pages {
+	pub fn page(ref self, file: String) -> String throws {
+		return fs::read_to_string(file, self.root)
+	}
+}
+
+// A parameter that may be absent takes a plain value.
+pub struct Labels {
+	pub count: i64,
+}
+
+impl Labels {
+	pub fn label(ref self, note: String?, tag: String?) -> String {
+		return f"{note ?? "no note"}, {tag ?? "no tag"}, {self.count}"
+	}
+}
+
+fn labelled[S: Struct](service: ref S) throws {
+	for f in S::functions {
+		println(f.call(service) fn(p) { f"a {p.name}" })
+	}
+}
+
+fn read[T](said: ref collections::HashMap[String, String], name: String) -> T throws {
+	let text = said.get(name) ?? throw Missing { name: name.clone() }
+	return match T::kind {
+		I64 => text::parse_i64(text) ?? 0,
+		Text => text.clone(),
+		else => throw Missing { name: name.clone() },
+	}
+}
+
+fn show[T](value: ref T) -> String {
+	return match T::kind {
+		I64 => f"the number {value}",
+		Text => f"the text {value}",
+		else => "another",
+	}
+}
+
+fn dispatch[S: Struct](
+	service: ref S,
+	wanted: String,
+	said: ref collections::HashMap[String, String],
+) throws {
+	for f in S::functions {
+		if f.name == wanted {
+			let result = f.call(service) fn(p) { read[p.ty](said, p.name) }
+			println(f"{f.name}: {show(result)}")
+		}
+	}
+}
+
+// Under a `catch`, both an argument's error and the function's own.
+fn guarded[S: Struct](
+	service: ref S,
+	wanted: String,
+	said: ref collections::HashMap[String, String],
+) throws {
+	for f in S::functions {
+		if f.name == wanted {
+			let result = f.call(service) fn(p) {
+				if p.name == "none" {
+					return read[p.ty](said, "id")
+				}
+				return read[p.ty](said, p.name)
+			} catch {
+				return println(f"{f.name} fails: {error.message()}")
+			}
+			println(f"{f.name}: {show(result)}")
+		}
+	}
+}
+
+fn main() throws {
+	let books = Books { shelf: "north", count: 2 }
+	let mut said: collections::HashMap[String, String] = collections::HashMap()
+	said.insert("id", "7")
+	said.insert("name", "Emma")
+	dispatch(books, "title", said)
+	dispatch(books, "size", said)
+	dispatch(books, "lend", said)
+	dispatch(books, "kept", said)
+	labelled(Labels { count: 3 })
+	let tmp = fs::scratch()
+	fs::write("page.txt", tmp, "page one")
+	said.insert("file", "page.txt")
+	dispatch(Pages { root: tmp }, "page", said)
+	said.insert("id", "41")
+	guarded(books, "lend", said)
+	said.remove("id")
+	guarded(books, "lend", said)
+	guarded(books, "title", said)
+	guarded(books, "size", said)
+	dispatch(books, "lend", said) catch {
+		println(f"dispatch: {error.message()}")
+	}
+}
