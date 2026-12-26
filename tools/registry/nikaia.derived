@@ -13,4 +13,4 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 "pages.nika" = "642a1497086778e42c691a206c9a4fd10e584b1f077d9869e0fa8d57e30ec7f3"
 "publish.nika" = "100b8998f762ddf47d79adf8dc01632b01f8ae7204a0cdda7a4abb1662fa71d4"
 "search.nika" = "7d77cdbc98d8e9cc9950b21236bef75610b383d871c33517ad9c9c293d1eb885"
-"workflows.nika" = "bc11e2df6a6be3ea8b6b6b8cfb72227421a61f1f2b2f1dea786ab507b32fa7de"
+"workflows.nika" = "40d5e5aa0d521a6b9ab180782be095a7f786f2f3c6bcb3a6200640cd32d721f8"

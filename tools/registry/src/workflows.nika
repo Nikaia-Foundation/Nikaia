@@ -3,7 +3,8 @@
 // **The index repository's workflows, compared with the ones written here**
 // (ADR-registry-1 D3). They are kept in `tools/registry/workflows/`, where a
 // change to them is reviewed and tested, and copied to the index by hand; a
-// copy that went its own way is what this finds.
+// copy that went its own way is what this finds. `wrangler.jsonc`, by which
+// `pages.yml` deploys, stands in the index's root and is compared too (#4613).
 //
 // `reviewers.toml` is the index's own, in its root: which accounts it names is
 // not compared, only that it is there and is such a list (D5, #5525).
@@ -39,6 +40,12 @@ fn workflows_differ(index: String) -> Vec[String] throws {
 		if !name.ends_with(".yml") || !here.contains(name) {
 			lines.push(f"{name}: in the index, and not written here")
 		}
+	}
+	let root = fs::Root::Dir(index.clone())
+	if !fs::exists("wrangler.jsonc", root) {
+		lines.push("wrangler.jsonc: missing in the index")
+	} else if fs::read("wrangler.jsonc", root) != fs::read("wrangler.jsonc", ours) {
+		lines.push("wrangler.jsonc: differs from the one written here")
 	}
 	let said = reviewers_differ(index) ?? ""
 	if !said.is_empty() {
