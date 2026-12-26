@@ -65,7 +65,7 @@ fn assigned(n: i64) -> String {
 
 fn assigned_in_a_loop(n: i64) -> String {
 	let mut word = ""
-	for i in 1..n {
+	for i in 1..<n {
 		word = text(i).split(" ").nth(1) ?? continue
 	}
 	return word
