@@ -1,0 +1,29 @@
+// A computed default whose type is not the declared one is refused as a literal
+// is, before the build runs it: NK1102 for an option, a grammar's too, and
+// NK1166 for a field (ADR-option-default-v1 D1, ADR-331 D5, #5013). It was
+// NK1127, this compiler's fault.
+fn text() -> String sync {
+	f"a{1}"
+}
+
+fn four() -> i64 sync {
+	4
+}
+
+struct Held {
+	x: i64 = text(),
+	perhaps: i64? = four(),
+}
+
+grammar Size {
+	entry rule size(by: i64 = text()) -> i64 = n:dec[i64](digit+) -> { n + by }
+}
+
+fn sum(x: i64; a: i64 = text(), b: i64? = four()) -> i64 {
+	x + a + (b ?? 0)
+}
+
+fn main() throws {
+	let held = Held {}
+	println(f"{sum(1)} {held.x} {held.perhaps ?? 0} {Size::size("3")}")
+}

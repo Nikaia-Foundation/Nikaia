@@ -381,7 +381,31 @@ pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
     )
 }
 
-/// The same, handed the ledger of `parsed` and its checked unit, both of
+/// The same, for a program of more files than `parsed`: `beside` are all of
+/// its package's, and `contracts` the ledger over them and the packages they
+/// call, so a call out of the file is written as its entry says (#5013).
+pub fn emit_program_beside(
+    parsed: &Parsed,
+    beside: &[&Parsed],
+    build: Build,
+    contracts: &std::sync::Arc<crate::contracts::Ledger>,
+) -> Result<Lowered> {
+    let trust = crate::contracts::trust::analyse(parsed, std_ledger());
+    Emitter::with_contracts(
+        parsed,
+        beside,
+        build,
+        trust.provenance,
+        contracts,
+        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        &Reads::none().building_nowhere(),
+        None,
+        PackageTables::default(),
+    )
+    .program()
+}
+
+/// What [`emit_program`] does, handed the ledger of `parsed` and its checked unit, both of
 /// the ledger's pass over this one file against `std` that the caller already
 /// ran (`Ledger::infer_package_checked`): neither is inferred again (#2150).
 /// What [`emit_program`] does, with the two passes it runs left out.

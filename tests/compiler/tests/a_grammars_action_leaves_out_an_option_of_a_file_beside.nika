@@ -1,0 +1,32 @@
+// A grammar run while the program is built leaves out, in an action, an option
+// of a function in the file beside it: the parser's program is lowered knowing
+// that file, as the program is (ADR-option-default-v1 D3, #5013). Before the
+// fix rustc missed the argument (E0061), said as NK1178.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::create_dir("src", tmp)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"beside\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"grammar Size {\n\tentry rule size -> i64 = n:dec[i64](digit+) -> { more(n) }\n}\n\ncomptime SIZE: i64 = Size::size(\"4\")\n\nfn main() throws {\n\tprintln(SIZE)\n}\n",
+	)
+	fs::write(
+		"src/more.nika",
+		tmp,
+		"fn more(x: i64; a: i64 = three()) -> i64 sync {\n\tx + a\n}\n\nfn three() -> i64 sync {\n\t3\n}\n",
+	)
+	let out = process::command(toolchain(), ["run"]).dir(tmp.path().to_text()).run()
+	println(out.stdout)
+	println(f"exit {out.code}")
+}

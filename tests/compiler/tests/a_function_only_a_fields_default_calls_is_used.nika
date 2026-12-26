@@ -1,0 +1,23 @@
+// A function that only the default of a field or of a grammar's option calls
+// is used: its value is computed while the program is built (ADR-331 D5,
+// ADR-option-default-v1 D1), and no warning says it is never used (#5013).
+struct Held {
+	x: i64 = four(),
+}
+
+grammar Parts {
+	entry rule more(n: i64 = five()) -> i64 = m:dec[i64](digit+) -> { m + n }
+}
+
+fn four() -> i64 sync {
+	4
+}
+
+fn five() -> i64 sync {
+	5
+}
+
+fn main() throws {
+	let held = Held {}
+	println(f"{held.x} {Parts::more("6")}")
+}
