@@ -1,0 +1,15 @@
+// A `ref Array[T]?` field views a list something else keeps, as a `ref Array[T]`
+// one does (NK1179, #4201); `null` views nothing.
+struct Part {
+	run: ref Array[i64]?,
+}
+
+fn main() throws {
+	let none = Part { run: null }
+	println(f"{none.run?.len() ?? 0}")
+	let v = [1, 2]
+	let optional: Vec[i64]? = [1]
+	let a = Part { run: v }
+	let b = Part { run: optional }
+	println(f"{a.run?.len() ?? 0} {b.run?.len() ?? 0}")
+}

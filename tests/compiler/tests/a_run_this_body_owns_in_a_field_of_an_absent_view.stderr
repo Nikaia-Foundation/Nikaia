@@ -1,0 +1,19 @@
+error[NK1179]: `Part.run` only views a list something else keeps, but this is a `Vec[i64]` this body owns.
+   --> tests/a_run_this_body_owns_in_a_field_of_an_absent_view.nika:12:2
+    |
+ 12 | 	let a = Part { run: v }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A view points at values something else keeps, and a value built on this line is gone when the line ends.
+    = note: Passing a list to a parameter lends it automatically; a field doesn't.
+    = help: Declare `run` as `Vec[i64]` if the program builds it while it runs, or fill it from a `comptime`, whose values are built into the program.
+error[NK1179]: `Part.run` only views a list something else keeps, but this is a `Vec[i64]?` this body owns.
+   --> tests/a_run_this_body_owns_in_a_field_of_an_absent_view.nika:13:2
+    |
+ 13 | 	let b = Part { run: optional }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A view points at values something else keeps, and a value built on this line is gone when the line ends.
+    = note: Passing a list to a parameter lends it automatically; a field doesn't.
+    = help: Declare `run` as `Vec[i64]?` if the program builds it while it runs, or fill it from a `comptime`, whose values are built into the program.
+2 type errors
