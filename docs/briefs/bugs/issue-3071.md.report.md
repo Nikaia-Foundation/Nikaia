@@ -1,0 +1,19 @@
+Result: done
+Files: benches/lowering/nikaia.contracts crates/nikaia-std/src/compiler/buffers.nika crates/nikaia-std/src/compiler/emit_function.nika crates/nikaia-std/src/compiler/keeps.nika crates/nikaia-std/src/compiler/ledger.nika crates/nikaia-std/src/compiler/ledger_text.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/emit_function.rs crates/nikaia-std/src/compiler/lowered/keeps.rs crates/nikaia-std/src/compiler/lowered/ledger.rs crates/nikaia-std/src/compiler/lowered/ledger_text.rs crates/nikaia-std/src/compiler/lowered/views.rs crates/nikaia-std/src/compiler/nikaia.proofs crates/nikaia-std/src/compiler/views.nika crates/nikaia-std/std.contracts crates/nikaia/tests/it/ledger_spelling.rs crates/nikaia/tests/it/result_source.rs examples/inventory/nikaia.contracts packages/db/nikaia.contracts packages/logic/nikaia.contracts packages/logic/rod/nikaia.contracts packages/yaml/nikaia.contracts tests/compiler/nikaia.contracts tests/compiler/tests/a_lookup_key_is_not_kept_for_the_result.nika tests/compiler/tests/a_result_view_path_is_written_from_its_sources.nika tests/compiler/tests/a_result_view_path_is_written_from_its_sources.stdout
+Commit: Ledger: write and read a result's per-view sources as `path: from a | b` (Part III 13.5)
+Body: The `returns` key was written `left: ref(a), right: ref(b)` (views.nika rsrc_returns_text) and a whole one `ref(a | b)` (ledger_text.nika), against Part III 13.5's row `returns = "left: from a, right: from b"`. Both writers now spell `from`; one reader, `returns_sources` in ledger.nika, parses `path: from a | b` and whole `from a | b` (null otherwise), and the four readers that matched `ref(` text (ledger.nika borrows_of, emit_function.nika emit_fn_result_points_into and emit_split_lifetimes, keeps.nika points_into, views.nika rsrc_written_paths) go through it; `ref(..)`/`borrows(..)` are refused on reading. The committed ledgers holding the old key (std.contracts, packages yaml/db/logic/rod, examples/inventory, benches/lowering, tests/compiler) are respelled; `nikaia build` of packages/yaml rewrites only those lines. Probe: a lib with `pub fn pair(a: ref String, b: ref String) -> Pair` wrote `returns = "left: ref(a), right: ref(b)"` before, `"left: from a, right: from b"` now. The signature's own `ref(a | b)` inside a result type (ledger.nika spelled) is not the `returns` key and is unchanged. Only my hunks of the four .nika files are committed: the binary's `fmt` re-indents untouched multi-line `if` continuations in them (style drift, not mine).
+Fixes: #3071
+Tests: new tests/compiler/tests/a_result_view_path_is_written_from_its_sources (both settings green; failed on the unfixed compiler, printing the `ref(` lines); a_lookup_key_is_not_kept_for_the_result green; it ledger_spelling:: result_source:: keeps:: stored_views:: borrowed_subject:: 153 passed (two Rust asserts respelled to keep passing); clippy clean; lower-std fixpoint stable; pre-push green (expectations 859)
+Gate: green
+Deviation: none
+Found: none
+Needs: none
+Changelog: Ledger: a result's per-view sources are written `returns = "left: from a, right: from b"`, as Part III 13.5 spells them; the older `ref(a)` form is no longer written or read.
+Issue: broke I7: the Found named no check for its suspected readers (traced here: all four read the `ref(` text)
+Friction: `nikaia fmt` of emit_function/keeps/views.nika rewrites hundreds of untouched lines (dedents bodies after multi-line `if` conditions), contrary to Core's "all are in fmt's style"; I applied only my hunks via diff of fmt(HEAD) vs fmt(mine)
+Disk freed: none (cache 1.8G, / 6.6G free; new entry rlib/df8bcfe6 1450 MB)
+Reviewed: aade88d7a3b91b7f713b0ba8bbb9508079919b829324bfbdf54697d9e6ab040d
+Pushed: local 91a12161f2f57ae1a8d48df431b07ccca1f55504
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
