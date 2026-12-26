@@ -8,6 +8,23 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1831] — 2026-12-26
+
+**A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
+- Lambdas and named functions in a list, a tuple or a nested list run without a written type (`let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]`). (#4236)
+- A lambda or task whose last statement is an `if` or `match` with a `return` in every branch, or a `panic` after a `return`, has the type of its `return`s; text or a `bool` in one place and a number in another is NK1104. (#4072)
+- The counter of a `for` over a range or list of literals, and an untyped number whose method is given a `u8`, `u32`, `u64` or `i32`, take the type their uses give; it is rotated and shifted by a count of any integer type. (#4163, #4126)
+- `m.get(k) ?? (if wide { "a" } else { "b" })` compiles. (#4163)
+- A walk bound to a name is summed like one written in a chain, also from `par_iter()`, `zip`, `windows` and `chunks`. (#4237)
+- After `use std::process as proc`, `proc::Exit::Code(c)` matches and is thrown as the type it names; a pattern over a struct of a module gives each field its type, and one that leaves fields out without `..` is NK1234. (#4034, #4035)
+- The short form of a one-variant enum works in f-string holes, `comptime` values, `async(race)` arms, grammar rules and defaults. (#4034)
+- `ref Array[T]?` is a view that may be absent wherever it is written; a run of optional elements is `ref Array[T?]`. (#4201)
+- A `comptime`, or a field's default, whose call can fail and is not caught is NK2605, which names the error and the two ways out. (#4125)
+- What only a `comptime` parameter's argument, a hole or a block of a `comptime` uses is no longer warned "never used". (#4066)
+- An unproved `assert` whose comparison hands a value over builds under `unproved-claims = "warn"`. (#4324)
+- Checking a loop that adds up `a.max(b)`, `a.min(b)` or a function's result takes seconds where it took half a minute. (#4576)
+- `io::stdout().whole fn { ... }` writes what its block prints as one piece, also where the block throws; a `std` method written in Nikaia takes a lambda that changes what it captures or throws. (#3837)
+
 ## [0.0.1830] — 2026-12-26
 
 **Test programs that need only std build without Cargo**
@@ -42,6 +59,7 @@ has no heading here; `CLAUDE.md` draws the line.
 - A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
 - The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
 - Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
+
 
 ## [0.0.1827] — 2026-12-25
 

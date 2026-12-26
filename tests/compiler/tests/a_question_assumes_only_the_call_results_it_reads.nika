@@ -1,0 +1,54 @@
+// Known defect: a call's result goes with every question of the bounds walk (#4576)
+// #4576: a question of the bounds walk is asked with what a call's result
+// is only where it reads that result. `clock += t[0].max(t[1])` in a loop
+// names a new result each time the walk passes it; every question was asked
+// with all of them, a disjunction each, so the body's check took minutes. No
+// question assumes more results than two walks past the body's two calls
+// name: of `max`, of a function of the program and of a method whose ledger
+// bounds its result. Before, one assumed 66.
+use std::collections
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+/// Two runs of a loop body that adds `result` to a sum that is kept.
+fn program(result: String) -> String {
+	let step = f"\t\t\tlet mut t = [rows[k], cols[k]]\n\t\t\tif round > 1 {{ t = [cols[k], rows[k]] }}\n\t\t\tclock += {result}\n\t\t\tseen += t[1] / 10\n"
+	return f"fn larger(a: i64, b: i64) -> i64 {{\n\tif a > b {{ return a }}\n\treturn b\n}}\n\nfn grown(rows: Vec[i64], cols: Vec[i64], order: Vec[i64], runs: i64) -> i64 {{\n\tlet mut clock = 0\n\tlet mut seen = 0\n\tfor round in 0..<runs {{\n\t\tlet mut slot = 0\n\t\tfor k in order {{\n\t\t\tif k < 0 || k >= rows.len() || k >= cols.len() {{ continue }}\n{step}{step}\t\t\tslot += 1\n\t\t}}\n\t\tseen += slot\n\t}}\n\treturn clock + seen + larger(1, 2)\n}}\n\nfn main() throws {{\n\tprintln(grown([3, 9], [5, 2], [0, 1], 2))\n}}\n"
+}
+
+/// The most results of a call one question of the check assumes.
+fn most_results(nikaia: String, tmp: ref fs::Root, result: String) -> i64 throws {
+	fs::write("main.nika", tmp, program(result))
+	let out = process::command(
+		nikaia,
+		["check", "--bounds", "--bounds-trace", "asks", "main.nika"],
+	).dir(tmp.path().to_text()).run()
+	let mut most = 0
+	for line in out.stdout.lines() {
+		if line.starts_with("    assumed: ") {
+			let mut results: collections::BTreeSet[String] = collections::BTreeSet()
+			for part in line.split("result#").skip(1) {
+				let digits: String = part.scalars.take_while(fn(c) { c.is_ascii_digit() }).collect()
+				results.insert(digits)
+			}
+			most = most.max(results.len())
+		}
+	}
+	return most
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	for result in ["t[0].max(t[1])", "larger(t[0], t[1])", "(t[0] as u64).trailing_zeros()"] {
+		let most = most_results(nikaia, tmp, result)
+		println(f"{result}: {most > 0 && most <= 4}")
+	}
+}

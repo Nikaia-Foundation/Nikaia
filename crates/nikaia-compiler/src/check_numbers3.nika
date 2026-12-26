@@ -304,6 +304,21 @@ impl CheckState {
 					}
 				}
 			}
+			// **So are the literals a `for` or a `sum` walks in place** (#4163):
+			// where no use asked but a literal needs an `i64`, the walk's own
+			// literals say it, since Kani's loop contracts settle a range's
+			// type before its body (ADR-proof-kani-v1 D2).
+			if decided == null && !typed && held != "i32" {
+				for member in members {
+					if self.flow.open_literal_lists.contains(member.0) {
+						for put in member.1.written {
+							for literal in put.1 {
+								self.facts.unsigned_literals.insert(literal.0, held.clone())
+							}
+						}
+					}
+				}
+			}
 			// **The type is written** (D4), and a literal the emitter would
 			// otherwise give an `i64`'s suffix is given this one.
 			if decided != null || typed {

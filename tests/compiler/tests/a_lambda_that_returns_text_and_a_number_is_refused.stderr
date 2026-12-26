@@ -1,0 +1,17 @@
+error[NK1104]: You're returning `i64`, but this lambda's other result is a view of a `String`.
+  --> tests/a_lambda_that_returns_text_and_a_number_is_refused.nika:6:3
+   |
+ 6 | 		return 2
+   |   ^^^^^^^^
+   |
+   = note: A lambda's `return`s and its last value are its result, so they are of one type.
+   = help: Make it a `String`, or the others an `i64`.
+error[NK1104]: You're returning `bool`, but this lambda's other result is `i64`.
+   --> tests/a_lambda_that_returns_text_and_a_number_is_refused.nika:10:32
+    |
+ 10 | 		if n > 3 { return 1 } else { return true }
+    |                                ^^^^^^^^^^^
+    |
+    = note: A lambda's `return`s and its last value are its result, so they are of one type.
+    = help: Make it an `i64`, or the others a `bool`.
+2 type errors

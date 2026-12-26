@@ -193,6 +193,18 @@ impl CheckState {
                     }
                 }
             }
+            if decided.is_none() && !typed && held != "i32" {
+                for member in members.iter() {
+                    if self.flow.open_literal_lists.contains(&member.0) {
+                        for put in member.1.written.iter() {
+                            for literal in put.1.iter() {
+                                let literal = *literal;
+                                self.facts.unsigned_literals.insert(literal.0, nikaia_std::block::Text::from(held.to_string()));
+                            }
+                        }
+                    }
+                }
+            }
             if decided.is_some() || typed {
                 let ty = held;
                 if sums.contains_key(&head_at) {
