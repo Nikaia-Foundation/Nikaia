@@ -223,7 +223,7 @@ fn project_test_runs_path_outside(
 	if at >= path.len() {
 		return false
 	}
-	let first = path[at].clone()
+	let first = path[at]
 	let second = if at + 1 < path.len() { path[at + 1].clone() } else { "" }
 	match packages.get(first) {
 		null => {},
@@ -352,40 +352,167 @@ pub fn project_test_runs_outside(
 	rust: String,
 	packages: ref collections::BTreeMap[String, bool],
 ) -> bool {
+	let modules = project_test_runs_modules(rust) ?? return true
+	return rust.lines().any(fn(line) { project_test_runs_reaches(line, packages, modules) })
+}
+
+/// The modules a crate's Rust declares; null where one is in a file of its
+/// own, which is not in this text.
+fn project_test_runs_modules(rust: String) -> Vec[String]? {
 	let mut modules: Vec[String] = []
 	for line in rust.lines() {
 		let at = line.trim()
 		let named = at.strip_prefix("pub mod ") ?? (at.strip_prefix("mod ") ?? continue)
-		// A module in a file of its own is not in this text.
 		if named.ends_with(";") {
-			return true
+			return null
 		}
 		let (name, _) = named.split_once(" ") ?? continue
 		modules.push(name.clone())
 	}
-	for line in rust.lines() {
-		// A comment, unless a text that began on a line before may end here.
-		if line.trim().starts_with("//") && !line.contains("\"") {
+	return modules
+}
+
+/// Whether one line of a crate's Rust reaches outside the program.
+fn project_test_runs_reaches(
+	line: String,
+	packages: ref collections::BTreeMap[String, bool],
+	modules: ref Vec[String],
+) -> bool {
+	// A comment, unless a text that began on a line before may end here.
+	if line.trim().starts_with("//") && !line.contains("\"") {
+		return false
+	}
+	if PROJECT_TEST_RUNS_MARKS.iter().any(fn(mark) { line.contains(mark) }) {
+		return true
+	}
+	if !line.contains("::") {
+		// A module under another name would hide it from the paths.
+		let at = line.trim()
+		return at.starts_with("use ") || (at.starts_with("pub") && at.contains(" use "))
+	}
+	return project_test_runs_line_outside(line, packages, modules)
+}
+
+/// **One item of a crate's Rust**: a function's name, empty for an item of
+/// another kind; whether it reaches outside; and every name it writes.
+struct ProjectTestRunsItem {
+	name: String,
+	reaches: bool,
+	names: collections::BTreeSet[String],
+}
+
+/// The function a line at the left edge begins, or an empty name.
+fn project_test_runs_function(line: String) -> String {
+	let mut rest = line.clone()
+	for word in ["pub ", "const ", "async ", "unsafe "] {
+		rest = rest.strip_prefix(word)?.clone() ?? rest
+	}
+	let named = rest.strip_prefix("fn ") ?? return ""
+	return named.scalars.take_while(fn(c) { project_test_runs_in_name(c) }).collect()
+}
+
+/// **Whether every text of the line ends on it**: then no line after it
+/// stands inside one, and a line at the left edge begins an item. What could
+/// hide the end of a text, a raw text, the character `"` and a comment between
+/// `/*` and `*/`, counts as one that does not.
+fn project_test_runs_closed(line: String) -> bool {
+	if line.contains("'\"'") || line.contains("/*") {
+		return false
+	}
+	let mut inside = false
+	let mut escaped = false
+	let mut before = ' '
+	let mut earlier = ' '
+	for c in line.scalars {
+		if escaped {
+			escaped = false
+		} else if c == '\\' {
+			escaped = inside
+		} else if c == '"' {
+			// `r"`, `br"` and `r#"` begin a raw text.
+			if !inside
+				&& (before == '#' || (before == 'r' && (earlier == 'b' || !project_test_runs_in_name(earlier)))) {
+				return false
+			}
+			inside = !inside
+		}
+		earlier = before
+		before = c
+	}
+	return !inside
+}
+
+/// The names a line writes.
+fn project_test_runs_names(line: String, mut names: collections::BTreeSet[String]) {
+	let mut word = String()
+	for c in f"{line} ".scalars {
+		if project_test_runs_in_name(c) {
+			word.push(c)
 			continue
 		}
-		for mark in PROJECT_TEST_RUNS_MARKS {
-			if line.contains(mark) {
-				return true
-			}
-		}
-		if !line.contains("::") {
-			// A module under another name would hide it from the paths.
-			let at = line.trim()
-			if at.starts_with("use ") || (at.starts_with("pub") && at.contains(" use ")) {
-				return true
-			}
-			continue
-		}
-		if project_test_runs_line_outside(line, packages, modules) {
-			return true
+		if !word.is_empty() {
+			names.insert(word)
+			word = String()
 		}
 	}
-	return false
+}
+
+/// **The functions of a crate that reach outside the program, themselves or
+/// by a function they name** (#5454), for a test that runs one function of it
+/// and not the whole. The items are the lines from one at the left edge to the
+/// next; a function counts as naming another wherever its name stands, as a
+/// call, a method or a word of a text. `unread` are the functions no test
+/// asks about (the test build's own `main`). Null where every function counts
+/// as one that does: an item that is no function reaches outside or names one
+/// that does (a method, a static, a module), or a text spans lines.
+pub fn project_test_runs_reaching(
+	rust: String,
+	packages: ref collections::BTreeMap[String, bool],
+	unread: ref Vec[String],
+) -> collections::BTreeSet[String]? {
+	let modules = project_test_runs_modules(rust) ?? return null
+	let mut items: Vec[ProjectTestRunsItem] = []
+	let mut name = String()
+	let mut reaches = false
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in rust.lines() {
+		if !project_test_runs_closed(line) {
+			return null
+		}
+		let goes_on = line.is_empty() || line.scalars.take(1).any(fn(c) {
+			c == ' ' || c == '\t' || c == '}' || c == ')' || c == ']'
+		})
+		if !goes_on {
+			items.push(ProjectTestRunsItem { name: name, reaches: reaches, names: names })
+			name = project_test_runs_function(line)
+			reaches = false
+			names = collections::BTreeSet()
+		}
+		if project_test_runs_reaches(line, packages, modules) {
+			reaches = true
+		}
+		project_test_runs_names(line, names)
+	}
+	items.push(ProjectTestRunsItem { name: name, reaches: reaches, names: names })
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut changed = true
+	while changed {
+		changed = false
+		for item in items {
+			if unread.contains(item.name) || found.contains(item.name) {
+				continue
+			}
+			if !item.reaches && !item.names.iter().any(fn(named) { found.contains(named) }) {
+				continue
+			}
+			if item.name.is_empty() {
+				return null
+			}
+			found.insert(item.name.clone())
+			changed = true
+		}
+	}
+	return found
 }
 
 /// What a program's run reads of its environment without naming it: the
@@ -440,6 +567,29 @@ fn project_test_runs_std(sources: ref fs::Path) -> String? {
 	return hash::sha256_hex(f"{own}\n{under}".bytes().collect())
 }
 
+/// **Of each package, a crate's name and its Rust, whether it reaches
+/// outside**. A package that names one that does, does too: each starts as one
+/// that does, and is cleared once all it names are.
+pub fn project_test_runs_packages(
+	crates: ref Vec[(String, String)],
+) -> collections::BTreeMap[String, bool] {
+	let mut packages: collections::BTreeMap[String, bool] = collections::BTreeMap()
+	for (name, _) in crates {
+		packages.insert(name.clone(), true)
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, code) in crates {
+			if (packages.get(name) ?? false) && !project_test_runs_outside(code, packages) {
+				packages.insert(name.clone(), false)
+				changed = true
+			}
+		}
+	}
+	return packages
+}
+
 /// **What every test program of the package shares, as `LIST.base`** (#5402):
 /// the digest of `choices` (the switches, the toolchain, the environment and
 /// the manifests, `project_drive_test_base`), of `std` and of the Rust of
@@ -454,26 +604,12 @@ pub fn project_test_runs_base(
 	rust: ref Vec[String],
 ) -> String? {
 	let mut text = f"{choices}\nstd {project_test_runs_std(std_sources) ?? return null}\n"
-	let mut packages: collections::BTreeMap[String, bool] = collections::BTreeMap()
-	for member in members.iter().skip(1) {
-		packages.insert(member.name.replace("-", "_"), true)
-	}
+	let mut crates: Vec[(String, String)] = []
 	for (member, code) in members.iter().zip(rust.iter()).skip(1) {
 		text.push_str(f"package {member.name} {hash::sha256_hex(code.bytes().collect())}\n")
+		crates.push((member.name.replace("-", "_"), code.clone()))
 	}
-	// A package that names one that reaches outside does too: each starts as
-	// one that does, and is cleared once all it names are.
-	let mut changed = true
-	while changed {
-		changed = false
-		for (member, code) in members.iter().zip(rust.iter()).skip(1) {
-			let name = member.name.replace("-", "_")
-			if (packages.get(name) ?? false) && !project_test_runs_outside(code, packages) {
-				packages.insert(name, false)
-				changed = true
-			}
-		}
-	}
+	let packages = project_test_runs_packages(crates)
 	let mut out = f"{hash::sha256_hex(text.bytes().collect())}\n"
 	for (name, reaches) in packages {
 		out.push_str(f"{name}\t{if reaches { 1 } else { 0 }}\n")

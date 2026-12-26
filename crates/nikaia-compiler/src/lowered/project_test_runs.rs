@@ -20,7 +20,7 @@ pub(crate) fn project_test_runs_path_outside(path: &[String], packages: &collect
     let mut at: i64 = 0;
     while ((at) as usize) < path.len() && (*unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "crate" || *unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "self" || *unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "super" || project_batch_is_module(unsafe { nikaia_std::proven::read(&path, (at) as usize) })) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     if ((at) as usize) >= path.len() { return false; }
-    let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string());
+    let first = unsafe { nikaia_std::proven::read(&path, (at) as usize) };
     let second = if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < path.len() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }).to_string()) } else { String::from("") };
     match packages.get(nikaia_std::index::as_text(&first)).copied() {
         None => { },
@@ -98,28 +98,118 @@ pub(crate) fn project_test_runs_line_outside(line: &str, packages: &collections:
 }
 
 pub fn project_test_runs_outside(rust: &str, packages: &collections::BTreeMap<String, bool>) -> bool {
+    let modules = match project_test_runs_modules(rust) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    nikaia_std::text::text_lines(&rust).any(|line| { project_test_runs_reaches(line, packages, &modules) })
+}
+
+#[inline(always)]
+pub(crate) fn project_test_runs_modules(rust: &str) -> Option<Vec<String>> {
     let mut modules: Vec<String> = vec![];
     for line in nikaia_std::text::text_lines(&rust) {
         let at = line.trim();
         let named = match at.strip_prefix("pub mod ") { Some(__nikaia_value) => __nikaia_value, None => match at.strip_prefix("mod ") { Some(__nikaia_value) => __nikaia_value, None => continue } };
-        if named.ends_with(';') { return true; }
+        if named.ends_with(';') { return None; }
         let (name, _) = match named.split_once(' ') { Some(__nikaia_value) => __nikaia_value, None => continue };
         modules.push(nikaia_std::block::Text::from(name.to_string()));
     }
-    for line in nikaia_std::text::text_lines(&rust) {
-        if line.trim().starts_with("//") && !line.contains("\"") { continue; }
-        for mark in PROJECT_TEST_RUNS_MARKS.iter() {
-            let mark = *mark;
-            if line.contains(::core::convert::AsRef::<str>::as_ref(mark)) { return true; }
+    Some(modules)
+}
+
+pub(crate) fn project_test_runs_reaches(line: &str, packages: &collections::BTreeMap<String, bool>, modules: &[String]) -> bool {
+    if line.trim().starts_with("//") && !line.contains("\"") { return false; }
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match PROJECT_TEST_RUNS_MARKS.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |mark| { line.contains(::core::convert::AsRef::<str>::as_ref(mark)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+    if !line.contains("::") {
+        let at = line.trim();
+        return at.starts_with("use ") || at.starts_with("pub") && at.contains(" use ");
+    }
+    project_test_runs_line_outside(line, packages, modules)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ProjectTestRunsItem {
+    pub(crate) name: String,
+    pub(crate) reaches: bool,
+    pub(crate) names: collections::BTreeSet<String>,
+}
+
+#[inline(always)]
+pub(crate) fn project_test_runs_function(line: &str) -> String {
+    let mut rest = nikaia_std::block::Text::from(line.to_string());
+    for word in ["pub ", "const ", "async ", "unsafe "] {
+        rest = nikaia_std::index::or(match rest.strip_prefix(::core::convert::AsRef::<str>::as_ref(word)) {
+            Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+            None => None,
+        }, || rest.into());
+    }
+    let named = match rest.strip_prefix("fn ") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    named.chars().take_while(|&c| { project_test_runs_in_name(c) }).collect()
+}
+
+#[inline(always)]
+pub(crate) fn project_test_runs_closed(line: &str) -> bool {
+    if line.contains("'\"'") || line.contains("/*") { return false; }
+    let mut inside = false;
+    let mut escaped = false;
+    let mut before = ' ';
+    let mut earlier = ' ';
+    for c in line.chars() {
+        if escaped { escaped = false; } else if c == '\\' { escaped = inside; } else if c == '"' {
+            if !inside && (before == '#' || before == 'r' && (earlier == 'b' || !project_test_runs_in_name(earlier))) { return false; }
+            inside = !inside;
         }
-        if !line.contains("::") {
-            let at = line.trim();
-            if at.starts_with("use ") || at.starts_with("pub") && at.contains(" use ") { return true; }
+        earlier = before;
+        before = c;
+    }
+    !inside
+}
+
+#[inline(always)]
+pub(crate) fn project_test_runs_names(line: &str, names: &mut collections::BTreeSet<String>) {
+    let mut word = String::new();
+    for c in format!("{} ", line).chars() {
+        if project_test_runs_in_name(c) {
+            word.push(c);
             continue;
         }
-        if project_test_runs_line_outside(line, packages, &modules) { return true; }
+        if !word.is_empty() {
+            names.insert(word);
+            word = String::new();
+        }
     }
-    false
+}
+
+pub fn project_test_runs_reaching(rust: &str, packages: &collections::BTreeMap<String, bool>, unread: &[String]) -> Option<collections::BTreeSet<String>> {
+    let modules = match project_test_runs_modules(rust) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let mut items: Vec<ProjectTestRunsItem> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut name = String::new();
+    let mut reaches = false;
+    let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for line in nikaia_std::text::text_lines(&rust) {
+        if !project_test_runs_closed(line) { return None; }
+        let goes_on = line.is_empty() || line.chars().take(1).any(|c| { c == ' ' || c == '\t' || c == '}' || c == ')' || c == ']' });
+        if !goes_on {
+            items.push_in(ProjectTestRunsItem { name, reaches, names }, nikaia_std::block::place::Block);
+            name = project_test_runs_function(line);
+            reaches = false;
+            names = collections::BTreeSet::new();
+        }
+        if project_test_runs_reaches(line, packages, &modules) { reaches = true; }
+        project_test_runs_names(line, &mut names);
+    }
+    items.push_in(ProjectTestRunsItem { name, reaches, names }, nikaia_std::block::place::Block);
+    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for item in items.iter() {
+            if nikaia_std::list::contains(&unread, &item.name) || found.contains(nikaia_std::index::as_text(&item.name)) { continue; }
+            if !item.reaches && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match item.names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |named| { found.contains(nikaia_std::index::as_text(&named)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+            if item.name.is_empty() { return None; }
+            found.insert(nikaia_std::block::Text::from(item.name.to_string()));
+            changed = true;
+        }
+    }
+    Some(found)
 }
 
 pub(crate) const PROJECT_TEST_RUNS_READ: [&str; 6] = ["NIKAIA_COUNT_MOVED_RUNS", "NIKAIA_COUNT_TASK_RUNS", "NIKAIA_SHOWN", "NIKAIA_TRACE", "RUST_BACKTRACE", "RUST_LIB_BACKTRACE"];
@@ -164,25 +254,30 @@ pub(crate) async fn project_test_runs_std(sources: &std::path::Path) -> Option<S
     Some(hash::sha256_hex(format!("{}\n{}", own, under).as_bytes()))
 }
 
-pub async fn project_test_runs_base(choices: &str, std_sources: &std::path::Path, members: &[ProjectMembersMember], rust: &[String]) -> Option<String> {
-    let mut text = format!("{}\nstd {}\n", choices, match project_test_runs_std(std_sources).await { Some(__nikaia_value) => __nikaia_value, None => return None });
+pub fn project_test_runs_packages(crates: &[(String, String)]) -> collections::BTreeMap<String, bool> {
     let mut packages: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match members.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
-        let member = __nikaia_item; 
-        packages.insert(nikaia_std::block::Text::from(member.name.replace('-', "_")), true);
-    } } } }
-    for (member, code) in members.iter().zip(rust.iter()).skip(1) { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("package {} {}\n", member.name, hash::sha256_hex(code.as_bytes()))); }; }
+    for (name, _) in crates.iter() { packages.insert(nikaia_std::block::Text::from(name.to_string()), true); }
     let mut changed = true;
     while changed {
         changed = false;
-        for (member, code) in members.iter().zip(rust.iter()).skip(1) {
-            let name = nikaia_std::block::Text::from(member.name.replace('-', "_"));
+        for (name, code) in crates.iter() {
             if nikaia_std::index::or(packages.get(nikaia_std::index::as_text(&name)), || false) && !project_test_runs_outside(code, &packages) {
-                packages.insert(name, false);
+                packages.insert(nikaia_std::block::Text::from(name.to_string()), false);
                 changed = true;
             }
         }
     }
+    packages
+}
+
+pub async fn project_test_runs_base(choices: &str, std_sources: &std::path::Path, members: &[ProjectMembersMember], rust: &[String]) -> Option<String> {
+    let mut text = format!("{}\nstd {}\n", choices, match project_test_runs_std(std_sources).await { Some(__nikaia_value) => __nikaia_value, None => return None });
+    let mut crates: Vec<(String, String)> = vec![];
+    for (member, code) in members.iter().zip(rust.iter()).skip(1) {
+        { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("package {} {}\n", member.name, hash::sha256_hex(code.as_bytes()))); };
+        crates.push((nikaia_std::block::Text::from(member.name.replace('-', "_")), nikaia_std::block::Text::from(code.to_string())));
+    }
+    let packages = project_test_runs_packages(&crates);
     let mut out = format!("{}\n", hash::sha256_hex(text.as_bytes()));
     for (name, reaches) in packages.iter() {
         let reaches = *reaches;
