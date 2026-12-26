@@ -1,0 +1,86 @@
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+running 73 tests
+program "a_bound_not_above_zero_is_refused" (tests/a_bound_not_above_zero_is_refused.nika) ... ok
+program "a_bracket_call_of_a_walking_function_fails_and_pauses" (tests/a_bracket_call_of_a_walking_function_fails_and_pauses.nika) ... ok
+program "a_catch_names_a_library_error_struct_by_its_path" (tests/a_catch_names_a_library_error_struct_by_its_path.nika) ... ok
+program "a_code_parameter_named_panic_is_code" (tests/a_code_parameter_named_panic_is_code.nika) ... ok
+program "a_comptime_calls_a_dependencys_trait_method" (tests/a_comptime_calls_a_dependencys_trait_method.nika) ... ok
+program "a_comptime_of_a_copy_a_function_hands_back_is_the_value" (tests/a_comptime_of_a_copy_a_function_hands_back_is_the_value.nika) ... ok
+program "a_comptime_run_that_panics_is_refused_in_its_words" (tests/a_comptime_run_that_panics_is_refused_in_its_words.nika) ... ok
+program "a_comptime_runs_a_function_that_may_panic" (tests/a_comptime_runs_a_function_that_may_panic.nika) ... ok
+program "a_computed_default_is_checked_against_its_type" (tests/a_computed_default_is_checked_against_its_type.nika) ... ok
+program "a_constructor_named_by_its_module_is_a_value" (tests/a_constructor_named_by_its_module_is_a_value.nika) ... ok
+program "a_constructor_with_options_takes_them_and_their_defaults" (tests/a_constructor_with_options_takes_them_and_their_defaults.nika) ... ok
+program "a_copy_a_call_hands_back_is_copied_where_the_value_is_wanted" (tests/a_copy_a_call_hands_back_is_copied_where_the_value_is_wanted.nika) ... ok
+program "a_copy_of_a_view_leaves_its_source_free_to_change" (tests/a_copy_of_a_view_leaves_its_source_free_to_change.nika) ... ok
+program "a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name" (tests/a_dependency_types_field_kept_by_a_let_mut_or_a_mut_parameter_is_a_prover_name.nika) ... ok
+program "a_field_with_text_of_its_own_ties_its_struct_to_no_buffer" (tests/a_field_with_text_of_its_own_ties_its_struct_to_no_buffer.nika) ... ok
+program "a_float_default_of_an_f32_field_is_one" (tests/a_float_default_of_an_f32_field_is_one.nika) ... ok
+program "a_folded_index_past_the_end_is_nk1244" (tests/a_folded_index_past_the_end_is_nk1244.nika) ... ok
+program "a_function_over_a_field_in_another_file" (tests/a_function_over_a_field_in_another_file.nika) ... ok
+program "a_function_with_options_as_a_value_takes_their_defaults" (tests/a_function_with_options_as_a_value_takes_their_defaults.nika) ... ok
+program "a_literal_default_is_checked_against_its_type" (tests/a_literal_default_is_checked_against_its_type.nika) ... ok
+program "a_lower_case_comptime_warns_nothing" (tests/a_lower_case_comptime_warns_nothing.nika) ... ok
+program "a_moved_line_moves_its_place" (tests/a_moved_line_moves_its_place.nika) ... ok
+program "a_mut_parameters_field_the_body_changes_is_no_prover_name" (tests/a_mut_parameters_field_the_body_changes_is_no_prover_name.nika) ... ok
+program "a_mut_parameters_field_the_body_does_not_change_is_a_prover_name" (tests/a_mut_parameters_field_the_body_does_not_change_is_a_prover_name.nika) ... ok
+program "a_mut_whole_number_parameter_is_a_prover_name" (tests/a_mut_whole_number_parameter_is_a_prover_name.nika) ... ok
+program "a_name_function_reads_a_text_attribute_of_another_package" (tests/a_name_function_reads_a_text_attribute_of_another_package.nika) ... ok
+program "a_null_comparison_the_prover_reads_is_proved" (tests/a_null_comparison_the_prover_reads_is_proved.nika) ... ok
+program "a_nullable_options_default_crosses_as_some" (tests/a_nullable_options_default_crosses_as_some.nika) ... ok
+program "a_number_beyond_an_optional_integer_is_refused" (tests/a_number_beyond_an_optional_integer_is_refused.nika) ... ok
+program "a_part_of_here_is_no_default" (tests/a_part_of_here_is_no_default.nika) ... ok
+program "a_pausing_function_that_borrows_is_used_as_a_value" (tests/a_pausing_function_that_borrows_is_used_as_a_value.nika) ... ok
+program "a_place_option_of_a_function_value_is_where_it_is_named" (tests/a_place_option_of_a_function_value_is_where_it_is_named.nika) ... ok
+program "a_supervised_value_is_rebuilt_until_its_policy_gives_up" (tests/a_supervised_value_is_rebuilt_until_its_policy_gives_up.nika) ... ok
+program "a_sync_function_calls_a_generic_by_brackets" (tests/a_sync_function_calls_a_generic_by_brackets.nika) ... ok
+program "a_sync_function_runs_a_pausing_code_parameter_named_panic" (tests/a_sync_function_runs_a_pausing_code_parameter_named_panic.nika) ... ok
+program "a_text_default_of_a_path_is_the_path" (tests/a_text_default_of_a_path_is_the_path.nika) ... ok
+program "a_throwing_library_function_is_used_as_a_value" (tests/a_throwing_library_function_is_used_as_a_value.nika) ... ok
+program "a_trait_methods_computed_default_crosses_a_bound" (tests/a_trait_methods_computed_default_crosses_a_bound.nika) ... ok
+program "a_view_a_callee_cut_from_its_own_text_is_stored_through_a_mut_parameter" (tests/a_view_a_callee_cut_from_its_own_text_is_stored_through_a_mut_parameter.nika) ... ok
+program "a_walk_hands_its_type_parameter_on_in_brackets" (tests/a_walk_hands_its_type_parameter_on_in_brackets.nika) ... ok
+program "an_options_here_is_the_callers" (tests/an_options_here_is_the_callers.nika) ... ok
+program "an_unrolled_return_warns_nothing" (tests/an_unrolled_return_warns_nothing.nika) ... ok
+program "async_group_a_crash_cancels_its_paused_siblings" (tests/async_group_a_crash_cancels_its_paused_siblings.nika) ... ok
+program "dsl_blocks_of_two_files_run_beside_each_other" (tests/dsl_blocks_of_two_files_run_beside_each_other.nika) ... ok
+program "guide_prover_shapes_example_matches_the_compiler" (tests/guide_prover_shapes_example_matches_the_compiler.nika) ... ok
+program "here_in_two_packages" (tests/here_in_two_packages.nika) ... ok
+program "here_is_the_place_it_is_written_at" (tests/here_is_the_place_it_is_written_at.nika) ... ok
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... FAILED
+program "nik_crab_joins_what_rust_says" (tests/nik_crab_joins_what_rust_says.nika) ... ok
+program "nik_route_joins_the_tree_and_the_route" (tests/nik_route_joins_the_tree_and_the_route.nika) ... ok
+program "owned_text_of_a_struct_declared_beside" (tests/owned_text_of_a_struct_declared_beside.nika) ... ok
+program "poison_a_poisoned_value_refuses_get_and_set" (tests/poison_a_poisoned_value_refuses_get_and_set.nika) ... ok
+program "poison_access_poisons_nothing" (tests/poison_access_poisons_nothing.nika) ... ok
+program "poison_update_all_of_a_number_and_a_list_poisons_both" (tests/poison_update_all_of_a_number_and_a_list_poisons_both.nika) ... ok
+program "poison_update_all_of_two_numbers_poisons_nothing" (tests/poison_update_all_of_two_numbers_poisons_nothing.nika) ... ok
+program "poison_update_of_a_list_still_poisons" (tests/poison_update_of_a_list_still_poisons.nika) ... ok
+program "prover_fuzz_names" (tests/prover_fuzz_names.nika) ... ok
+program "prover_let_mut_literal_fields" (tests/prover_let_mut_literal_fields.nika) ... ok
+program "prover_outer_loop_past_an_inner_break" (tests/prover_outer_loop_past_an_inner_break.nika) ... ok
+program "prover_whole_number_handed_to_a_reading_method" (tests/prover_whole_number_handed_to_a_reading_method.nika) ... ok
+program "run_rebuilds_after_a_std_path_dependency_changed" (tests/run_rebuilds_after_a_std_path_dependency_changed.nika) ... ok
+program "solver_compare_reasons" (tests/solver_compare_reasons.nika) ... ok
+program "solver_compare_tsv" (tests/solver_compare_tsv.nika) ... ok
+program "solver_fuzz" (tests/solver_fuzz.nika) ... ok
+program "solver_judge_reports_a_wrong_model" (tests/solver_judge_reports_a_wrong_model.nika) ... ok
+program "solver_milestones_names_a_lost_file" (tests/solver_milestones_names_a_lost_file.nika) ... ok
+program "solver_reads_deep_nesting" (tests/solver_reads_deep_nesting.nika) ... ok
+program "solver_regress" (tests/solver_regress.nika) ... ok
+program "solver_run" (tests/solver_run.nika) ... ok
+program "solver_sample" (tests/solver_sample.nika) ... ok
+program "solver_split_keeps_a_family_together" (tests/solver_split_keeps_a_family_together.nika) ... ok
+program "solver_targets" (tests/solver_targets.nika) ... ok
+program "std_contracts_hand_entries_agree_with_rust" (tests/std_contracts_hand_entries_agree_with_rust.nika) ... ok
+
+failures:
+
+--- program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika)
+standard output (- expected, + printed):
+  lowered.rs names a digest: true
++ it is the committed set's: false
+- it is the committed set's: true
+
+test result: FAILED. 72 passed; 1 failed
