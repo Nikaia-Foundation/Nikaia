@@ -131,10 +131,12 @@ fn prover_code_names(
 					} else {
 						match value {
 							Expr::Call { func, .. } => {
-								made.push((
-									words.resolve(names[0]).clone(),
-									outside_source_named(func, words) ?? "",
-								))
+								for name in names {
+									made.push((
+										words.resolve(name).clone(),
+										outside_source_named(func, words) ?? "",
+									))
+								}
 							},
 							else => {},
 						}

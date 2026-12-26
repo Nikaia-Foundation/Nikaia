@@ -70,7 +70,10 @@ pub(crate) fn prover_code_names(body: &Block, own: &Ledger, library: &Ledger, wo
                         match value {
                             Expr::Call { func, .. } => {
                                 let func = nikaia_std::boxed::open(func);
-                                made.push_in((nikaia_std::block::Text::from(words.resolve(*(&names[0])).to_string()), nikaia_std::index::or(outside_source_named(func, words), || "".into())), nikaia_std::block::place::Block);
+                                made.reserve_in(names.iter().size_hint().0, nikaia_std::block::place::Block); for name in names.iter() {
+                                    let name = *name;
+                                    made.push_in((nikaia_std::block::Text::from(words.resolve(name).to_string()), nikaia_std::index::or(outside_source_named(func, words), || "".into())), nikaia_std::block::place::Block);
+                                }
                             },
                             _ => { },
                         }
