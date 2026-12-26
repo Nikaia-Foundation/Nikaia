@@ -166,6 +166,7 @@ pub fn throws_record(
 pub fn unit_throws(
 	program: ref Program,
 	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	own: ref Ledger,
@@ -180,6 +181,7 @@ pub fn unit_throws(
 					let thrown = thrown_by_at(
 						body,
 						names,
+						aliases,
 						holes_of,
 						contribution_of,
 						raw_sinks_warn,
@@ -196,6 +198,7 @@ pub fn unit_throws(
 								let thrown = thrown_by_at(
 									body,
 									names,
+									aliases,
 									holes_of,
 									contribution_of,
 									raw_sinks_warn,
@@ -824,15 +827,29 @@ fn theirs(
 /// segment** is the type - `io::IoError::NotFound` is `io::IoError`, a type
 /// keyed with its module (ADR-313 D3). A variant with named fields is a
 /// struct literal, `ConfigError::BadSyntax { line }`, and records the type and
-/// not the variant too (ADR-023 D1, ADR-280 D9).
-pub fn error_type(names: ref winnow_grammar::InternerContext, thrown: ref Expr) -> String? {
+/// not the variant too (ADR-023 D1, ADR-280 D9). The module is read through
+/// the file's `aliases` (ADR-286 D12, #4035). Only the spelling is read here:
+/// `db::NotIdentifier { .. }` looks like a variant and is a struct, so whoever
+/// holds the type the checker gave the value (`CheckFacts::thrown_types`) asks
+/// that first.
+pub fn error_type(
+	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	thrown: ref Expr,
+) -> String? {
+	let written = written_error_type(names, thrown) ?? return null
+	return unaliased_in(aliases, written)
+}
+
+/// `error_type` as the file spells it.
+fn written_error_type(names: ref winnow_grammar::InternerContext, thrown: ref Expr) -> String? {
 	return match thrown {
 		Expr::Path(segments, _) => if segments.len() > 1 {
 			all_but_the_last(names, segments)
 		} else {
 			null
 		},
-		Expr::Call { func, .. } => error_type(names, func),
+		Expr::Call { func, .. } => written_error_type(names, func),
 		Expr::StructLit { name, .. } => struct_type(names.resolve(name)),
 		else => null,
 	}
@@ -895,6 +912,9 @@ pub struct Thrown {
 	/// **Under `raw-sinks = "warn"`, a raw sink's part throws its error**
 	/// (ADR-raw-sinks-1 D7): what `raw_sink_thrown` reads.
 	raw_sinks_warn: bool,
+	/// The file's `use ... as` names, which a `throw`'s path and a raw sink's
+	/// are read through (ADR-286 D12, #4035).
+	aliases: collections::BTreeMap[String, String],
 	/// **Whether a value-form task's failure is caught** (ADR-async-v7 D6,
 	/// D22, #2829): a part of a tuple, an argument or an operand of a
 	/// `catch`'s guarded expression is waited for before them, where that
@@ -923,16 +943,18 @@ pub struct Contribution {
 fn thrown_by(
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 ) -> Thrown {
-	return thrown_by_at(body, names, holes_of, contribution_of, false)
+	return thrown_by_at(body, names, aliases, holes_of, contribution_of, false)
 }
 
 /// `thrown_by`, with whether the build is at `raw-sinks = "warn"`.
 fn thrown_by_at(
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	contribution_of: fn(ref Expr) -> Contribution sync,
 	raw_sinks_warn: bool,
@@ -944,6 +966,7 @@ fn thrown_by_at(
 		named: collections::BTreeSet(),
 		fatal_calls: collections::BTreeMap(),
 		raw_sinks_warn: raw_sinks_warn,
+		aliases: aliases.clone(),
 		task_caught: false,
 	}
 	thrown_in_block(body, names, holes_of, contribution_of, false, out)
@@ -960,9 +983,10 @@ fn raw_sink_thrown(
 	func: ref Expr,
 	args: ref Vec[Expr],
 	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> String? {
-	let (error, given) = raw_sink_error(func, args.len(), names) ?? return null
+	let (error, given) = raw_sink_error(func, args.len(), names, aliases) ?? return null
 	for k in 0..<given {
 		if raw_sink_has_a_part(args[k], holes_of) {
 			return error
@@ -978,10 +1002,14 @@ pub fn raw_sink_error(
 	func: ref Expr,
 	count: i64,
 	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
 ) -> (String, i64)? {
 	let callee = match func {
 		Expr::Path(segments, _) => if segments.len() == 2 {
-			all_but_the_last(names, segments) + "::" + names.resolve(segments[1])
+			unaliased_in(
+				aliases,
+				all_but_the_last(names, segments) + "::" + names.resolve(segments[1]),
+			)
 		} else {
 			return null
 		},
@@ -1049,6 +1077,7 @@ fn thrown_in_block(
 			named: collections::BTreeSet(),
 			fatal_calls: collections::BTreeMap(),
 			raw_sinks_warn: out.raw_sinks_warn,
+			aliases: out.aliases.clone(),
 			task_caught: false,
 		}
 		match block.stmts[shared].node {
@@ -1214,7 +1243,7 @@ fn thrown_in(
 	match expr {
 		Expr::Call { func, args, config, .. } => {
 			if out.raw_sinks_warn && !caught {
-				match raw_sink_thrown(func, args, names, holes_of) {
+				match raw_sink_thrown(func, args, names, out.aliases, holes_of) {
 					error => {
 						out.direct.insert(error)
 					},
@@ -1712,15 +1741,12 @@ fn a_contribution(
 		// **A `throw` of a call throws the type the callee returns**: `throw
 		// made()` with `fn made() -> Bad` fails with `Bad`, as `throw Bad::No`
 		// does. One this compiler cannot name fails; with what is the absence
-		// of a claim rather than an answer.
+		// of a claim rather than an answer. The type the value was given
+		// comes before the one its path spells, which cannot tell a struct of
+		// a module from a variant (#4035).
 		Expr::Throw(thrown, _) => {
-			let written: String = error_type(names, thrown) ?? ""
-			if !written.is_empty() {
-				out.direct.insert(written)
-			} else {
-				let given = contribution_of(thrown)
-				out.direct.insert(given.result ?? "?")
-			}
+			let given = contribution_of(thrown)
+			out.direct.insert(given.result ?? error_type(names, out.aliases, thrown) ?? "?")
 		}
 		else => {
 			let given = contribution_of(expr)
@@ -1760,6 +1786,7 @@ fn passes_on(
 		named: collections::BTreeSet(),
 		fatal_calls: collections::BTreeMap(),
 		raw_sinks_warn: false,
+		aliases: collections::BTreeMap(),
 		task_caught: false,
 	}
 	thrown_in_block(handler, names, holes_of, contribution_of, false, seen)

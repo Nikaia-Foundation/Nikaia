@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1831 (Draft)
+**Version:** 0.0.1833 (Draft)
 **Date:** 2026-12-25
 
 ---
@@ -426,6 +426,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `parameter_attributes` | fn | what the attributes on its parameters say, each with its parameter in front ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D1): `parameter_attributes = ["token: Header { … }"]`. Read through `F::params` where the function is passed |
 | `attributes` | fn | what the function's own attributes say, as `parameter_attributes` writes a value ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2): `attributes = ["Route { … }"]`. Read through `S::functions` |
 | `functions` | type | the names of the functions `S::functions` lists for a `struct`, in declaration order ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2): the `pub` ones with `self` in its own `impl` blocks. **Absent means there is none** |
+| `in_nikaia` | fn | a function of `std` **written in Nikaia** where a call of it differs from one of `std`'s Rust: `in_nikaia = true`, by hand in `std.contracts` (`io::Stdout::whole`, `text::Decode::pieces`). What it is handed is lent as in a call of another package's function ([ADR-views-v5](adr/adr-views-v5.md) D1), and code handed to it is lent `&mut` and may fail (D17); `std`'s Rust takes a lambda as it stands. **Absent on an entry of `std` means a call is one of Rust's**; a package's own ledger never writes it |
 | `par_iter` | fn | how each `par_iter()` call of the body runs, in the order the calls stand: `"pieces"` on the cores, or `"tasks"`, one task per element where a lambda of it can pause ([ADR-async-v7](adr/adr-async-v7.md) D25, D32): `par_iter = ["pieces", "tasks"]`. Inferred, never written. Where the committed entry says `"pieces"` and a lambda of that call can now pause, the build warns (`NK2119`) at the call that made it; committing the ledger acknowledges it. **Absent means the body makes no `par_iter()` call** |
 | `once` | fn | the lambda parameters the entry runs **at most once**, `once = ["f"]`: a lambda handed to one may give away what it captures (Part I 5.4 D, [ADR-lambdas-v2](adr/adr-lambdas-v2.md)). Inferred for user code, written by hand in `std.contracts` (`Entry::or_insert_with`, `Entry::and_modify`, `Locked::access`, `SharedMut::access`). **Absent means the entry may run it more than once** |
 | `mutates` | fn | the call changes the value it is made on. Written in the signature, as the receiver `mut self`; the key stands only on an entry with no receiver to write it on |
@@ -2842,7 +2843,7 @@ The `Send` rules that parallel code needs, decided the same way at every number 
 | `NK2602` | is retired: a value with a pausable cleanup dying where nothing may pause is the pause rules' own case — `NK2202` in a door, `NK2209` in a `fold` lambda, `NK2206` in a lambda handed to a `sync` function type — named as *the cleanup of `f`* ([ADR-297](adr/adr-297.md) D3). |
 | `NK2603` | is **retired** and not reused: an expired `cleanup-deadline` is exit status 70 with the message on the panic path (Appendix A, [ADR-297](adr/adr-297.md) D7-D8). |
 | `NK2604` | only the application may set the panic hook, and the hook must be `sync` (Part I, 7.2). |
-| `NK2605` | a **written** call that can fail, in a function that does not declare `throws` (Part I, 7.1): answered from the ledger (13.5), so it says which contract it read. The cleanup the compiler writes where a value dies is a call too, and a failing one is `NK2605`'s, named as *the cleanup of `f`* (Part I, 6.4). The same rule as `NK2701`. |
+| `NK2605` | a **written** call that can fail, in a function that does not declare `throws` (Part I, 7.1): answered from the ledger (13.5), so it says which contract it read. The cleanup the compiler writes where a value dies is a call too, and a failing one is `NK2605`'s, named as *the cleanup of `f`* (Part I, 6.4). The same rule as `NK2701`. The same code refuses a `comptime`, or a computed default, whose value can fail: it runs while the program is built, so its failure is handled in the value (Part II, 10.2). |
 | `NK2606` | a lambda that can **fail**, handed to a parameter whose function type does not say `throws`: `NK2605`'s shape one level over, reported alone, without `NK2605` beside it. Where the type does say `throws`, the failure travels to the caller and `NK2605` applies. |
 | `NK2607` | is **retired** and not reused: `process::exit` throws a fatal error, which ends a task like any error ([ADR-345](adr/adr-345.md) D5). |
 

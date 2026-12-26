@@ -1,0 +1,14 @@
+// What a lambda comes to is an open number where its body ends in a name the
+// body bound, or in an item of the slice a `windows` hands it, so the `sum`
+// after it is typed (#4237).
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(f"{xs.iter().map(fn(x) { let y = x * 2; y + 1 }).sum()}")
+	println(f"{xs.iter().map(fn(x) { if x > 1 { let y = x + 1; y } else { 0 } }).sum()}")
+	println(f"{xs.windows(2).map(fn(w) { w[0] * w[1] }).sum()}")
+	println(f"{xs.windows(2).map(fn(w) { w.iter().sum() }).sum()}")
+	let held = xs.windows(2)
+	println(f"{held.map(fn(w) { w[1] }).sum()}")
+	let runs = xs.chunks(2)
+	for w in runs { println(f"{w.iter().sum()}") }
+}

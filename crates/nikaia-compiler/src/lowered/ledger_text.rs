@@ -195,6 +195,7 @@ pub(crate) fn function_text(name: &str, contract: &FnContract) -> String {
         said.reserve(contract.attributes.iter().size_hint().0); for text in contract.attributes.iter() { said.push(ledger_escaped(text)); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("attributes = [{}]\n", quoted_all(&said))); };
     }
+    if contract.in_nikaia { out.push_str("in_nikaia = true\n"); }
     if !contract.par_iter.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("par_iter = [{}]\n", quoted_all(&contract.par_iter))); }; }
     if !contract.os_text.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("os_text = [{}]\n", quoted_all(&contract.os_text))); }; }
     if !contract.mixed.is_empty() { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("mixed = [{}]\n", quoted_all(&contract.mixed))); }; }
