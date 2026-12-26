@@ -7,6 +7,11 @@ use std::env
 use std::fs
 use std::process
 
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
 /// The place of every operator node in a `main` holding `line`.
 fn places(line: String) throws {
 	let scratch = fs::scratch()
@@ -15,11 +20,16 @@ fn places(line: String) throws {
 	fs::write("b.nika", scratch, f"fn main() throws {{\n\tlet a = 1\n\t{line}\n\tprintln(c)\n}}\n")
 	let out = process::command(
 		nikaia,
-		["check", "--walk", "b.nika"],
+		["check", "--walk", "walk", "b.nika"],
 	).dir(scratch.path().to_text()).run()
 	println(f"exit {out.code}")
 	print(out.stderr)
-	for step in out.stdout.lines() {
+	let document = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", "walk", "--source", "."],
+	).dir(scratch.path().to_text()).run()
+	print(document.stderr)
+	for step in document.stdout.lines() {
 		// The checker's steps: one of the prover (D9) has no type.
 		if step.contains("\"kind\": \"Binary\"") && !step.contains("\"type\": null") {
 			let from = step.find("\"start\"") ?? continue

@@ -1,6 +1,6 @@
 == a.nika: exit 0
 {"files": [
-{"file": "a.nika", "functions": [{"name": "same"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
+{"file": "a.nika", "sha256": "2a030d8cadcc6c5ccddf0344063f49a02becc05623a9cf853033cd8065e0a0f6", "functions": [{"name": "same"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 73, "end": 77, "line": 6, "code": "true", "kind": "LitBool", "fn": 0, "type": "bool", "calc": [{"is": "compare", "after": 1, "found": "bool", "expected": "bool", "fits": true}, {"is": "compare", "after": 1, "found": "?", "expected": "bool", "fits": true}]},
 {"step": 1, "up": null, "pass": 1, "node": 1, "start": 109, "end": 123, "line": 10, "code": "Point { x: 2 }", "kind": "StructLit", "fn": 1, "type": "Point", "calc": [{"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 2, "up": 1, "pass": 1, "node": 2, "start": 120, "end": 121, "line": 10, "code": "2", "kind": "LitInt", "fn": 1, "type": "i64", "calc": []},
@@ -45,7 +45,7 @@
 ]}
 == twice.nika: exit 0
 {"files": [
-{"file": "twice.nika", "functions": [{"name": "times"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
+{"file": "twice.nika", "sha256": "9233ba65648db1539164558073a57e5fe39c32e84547395b7a26cd37d6ebfd74", "functions": [{"name": "times"}, {"name": "main"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 51, "end": 56, "line": 2, "code": "n * k", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 51, "end": 52, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 55, "end": 56, "line": 2, "code": "k", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
@@ -75,7 +75,7 @@
 beside --bounds the same document: true
 == wrong.nika: exit 1
 {"files": [
-{"file": "wrong.nika", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "steps": [
+{"file": "wrong.nika", "sha256": "617624dd5c4c07f1a3004f5e2b7d6a2960aaabdbcb141b2a33cabca9da7ceaf3", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 29, "end": 34, "line": 2, "code": "1 + 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "+", "right": "i64", "result": "i64"}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 29, "end": 30, "line": 2, "code": "1", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 33, "end": 34, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
@@ -97,7 +97,7 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 1 type error
 == text.nika: exit 0
 {"files": [
-{"file": "text.nika", "functions": [{"name": "main"}, {"name": "Ones::ones", "rule": "ones"}], "walks": [{"for": "ledger", "steps": [
+{"file": "text.nika", "sha256": "2adb36717c77b6080e83d01b48c416d24c7241d13b3f3186defd87ff5f2d5a3d", "functions": [{"name": "main"}, {"name": "Ones::ones", "rule": "ones"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 4, "start": 138, "end": 149, "line": 7, "code": "\"q\\\"b\\\\c\u0001\u001f\"", "kind": "LitStr", "fn": 0, "type": "String", "calc": []},
 {"step": 1, "up": null, "pass": 1, "node": 5, "start": 159, "end": 187, "line": 8, "code": "async fn() { t.bytes.len() }", "kind": "Async", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 1, "pass": 1, "node": 6, "start": 165, "end": 187, "line": 8, "code": "fn() { t.bytes.len() }", "kind": "Closure", "fn": 0, "type": "?", "calc": []},
@@ -140,7 +140,7 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 ]}
 == two/src/main.nika: exit 0
 {"files": [
-{"file": "two/src/main.nika", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "steps": [
+{"file": "two/src/main.nika", "sha256": "d0cf472296807773d22d50672afad96fee958f17b9a7eadc81d0e264da97497a", "functions": [{"name": "main"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": [{"is": "compare", "after": 2, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 2, "start": 19, "end": 20, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]},
@@ -148,7 +148,7 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 13, "end": 21, "line": 2, "code": "twice(2)", "kind": "Call", "fn": 0, "type": "i64", "calc": [{"is": "compare", "after": 2, "found": "i64", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 2, "start": 19, "end": 20, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}
 ]}]},
-{"file": "two/src/other.nika", "functions": [{"name": "twice"}], "walks": [{"for": "ledger", "steps": [
+{"file": "two/src/other.nika", "sha256": "89a79c4fd95ae46ae0f6a2664f40b306bd42b11f8fd55990e8eab465ce516a22", "functions": [{"name": "twice"}], "walks": [{"for": "ledger", "steps": [
 {"step": 0, "up": null, "pass": 1, "node": 0, "start": 34, "end": 39, "line": 2, "code": "n * 2", "kind": "Binary", "fn": 0, "type": "i64", "calc": [{"is": "operator", "after": 3, "left": "i64", "operator": "*", "right": "i64", "result": "i64"}, {"is": "compare", "after": 3, "found": "i64", "expected": "i64", "fits": true}, {"is": "compare", "after": 3, "found": "?", "expected": "i64", "fits": true}]},
 {"step": 1, "up": 0, "pass": 1, "node": 1, "start": 34, "end": 35, "line": 2, "code": "n", "kind": "Variable", "fn": 0, "type": "i64", "calc": []},
 {"step": 2, "up": 0, "pass": 1, "node": 2, "start": 38, "end": 39, "line": 2, "code": "2", "kind": "LitInt", "fn": 0, "type": "i64", "calc": []}

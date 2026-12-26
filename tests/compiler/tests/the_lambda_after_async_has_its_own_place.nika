@@ -7,6 +7,11 @@ use std::env
 use std::fs
 use std::process
 
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
 fn main() throws {
 	let scratch = fs::scratch()
 	let exe = env::current_exe()?.display() ?? ""
@@ -18,11 +23,16 @@ fn main() throws {
 	)
 	let out = process::command(
 		nikaia,
-		["check", "--walk", "c.nika"],
+		["check", "--walk", "walk", "c.nika"],
 	).dir(scratch.path().to_text()).run()
 	println(f"exit {out.code}")
 	print(out.stderr)
-	for line in out.stdout.lines() {
+	let document = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", "walk", "--source", "."],
+	).dir(scratch.path().to_text()).run()
+	print(document.stderr)
+	for line in document.stdout.lines() {
 		// The checker's steps: one of the prover (D9) has no type.
 		if line.contains("\"kind\": \"Closure\"") && !line.contains("\"type\": null") {
 			let from = line.find("\"start\"") ?? continue

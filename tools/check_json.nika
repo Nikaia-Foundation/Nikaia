@@ -1,0 +1,816 @@
+// The JSON of what the compiler says about a program in binary files (#5524).
+//
+//     nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]
+//
+// FOLDER holds what `nikaia check --walk FOLDER FILE` or `nikaia lower-std
+// --walk FOLDER` wrote, the way of the checker (`walk.index`, `N.walk`,
+// `N.facts`, ADR-check-walk-v1 D10), and what `--tree` wrote, the syntax tree
+// (`tree.index`, `N.tree`, ADR-check-tree-v1). One of the two is enough. The
+// document goes to standard output: one entry for each source file, with
+// `functions`, `nodes` where the tree is there and `walks` where the way is
+// there. `node` and `fn` name the same thing in both.
+//
+// `--file` takes one source file out, by its path as the index has it.
+// `--source` names the folder these paths start from; only with it a step has
+// its `code`, the text it is about.
+//
+// A file of another version, one with a field this tool does not know and one
+// that is cut off are refused, never half read.
+use std::cli
+use std::collections
+use std::fs
+use std::hash
+use std::process
+
+pub enum Unread {
+	Said(String),
+}
+
+impl Error for Unread {
+	fn message(ref self) -> String {
+		return match self {
+			Unread::Said(said) => said.clone(),
+		}
+	}
+}
+
+// --- bytes -----------------------------------------------------------------
+
+/// A binary file and the place read next.
+struct Reader {
+	name: String,
+	bytes: Bytes,
+	at: i64,
+}
+
+impl Reader {
+	/// The file `name` of `folder`, after its four letters and its version.
+	fn opened(folder: String, name: String, letters: String) -> Reader throws {
+		let bytes = fs::read(name, fs::Root::Dir(folder.clone())) catch {
+			throw Unread::Said(f"{folder}/{name} could not be read: {error}")
+		}
+		let mut reader = Reader { name: name, bytes: bytes, at: 0 }
+		for letter in letters.bytes() {
+			if reader.byte() != letter as i64 {
+				throw Unread::Said(f"{reader.name} does not begin with {letters}")
+			}
+		}
+		let version = reader.byte()
+		if version != 1 {
+			throw Unread::Said(f"{reader.name} has version {version}, and this tool reads version 1")
+		}
+		return reader
+	}
+
+	fn byte(mut self) -> i64 throws {
+		if self.at >= self.bytes.len() as i64 {
+			throw Unread::Said(f"{self.name} is cut off after {self.at} bytes")
+		}
+		let byte = self.bytes[self.at] as i64
+		self.at += 1
+		return byte
+	}
+
+	/// A whole number from 0: seven bits a byte, the lowest first.
+	fn number(mut self) -> i64 throws {
+		let mut value = 0
+		let mut place = 1
+		for _ in 0..<9 {
+			let byte = self.byte()
+			value += (byte & 127) * place
+			return value if byte < 128
+			place *= 128
+		}
+		throw Unread::Said(f"{self.name} has a number that is too long before byte {self.at}")
+	}
+
+	/// A number that may be below 0: 0, -1, 1, -2, 2, ...
+	fn signed(mut self) -> i64 throws {
+		return unfolded(self.number())
+	}
+
+	fn text(mut self) -> String throws {
+		let long = self.number()
+		let end = self.at + long
+		if !(0 <= self.at && self.at <= end && end <= self.bytes.len()) {
+			throw Unread::Said(f"{self.name} is cut off after {self.bytes.len()} bytes")
+		}
+		let text = self.bytes[self.at..<end].text()
+		self.at = end
+		return text.clone()
+	}
+
+	fn texts(mut self) -> Vec[String] throws {
+		let mut all: Vec[String] = []
+		for _ in 0..<self.number() {
+			all.push(self.text())
+		}
+		return all
+	}
+
+	/// A text of `texts` by its place.
+	fn named(mut self, texts: ref Vec[String]) -> String throws {
+		let at = self.number()
+		return texts.get(at)?.clone() ?? throw Unread::Said(f"{self.name} names text {at} of {texts.len()}")
+	}
+
+	/// The same with 0 for none.
+	fn named_or_none(mut self, texts: ref Vec[String]) -> String? throws {
+		let at = self.number()
+		return null if at == 0
+		return texts.get(at - 1)?.clone() ?? throw Unread::Said(f"{self.name} names text {at - 1} of {texts.len()}")
+	}
+
+	/// The SHA-256 of a source file, 32 bytes, as hexadecimal digits.
+	fn checksum(mut self) -> String throws {
+		let mut said = ""
+		for _ in 0..<32 {
+			let byte = self.byte()
+			said += f"{byte:02x}"
+		}
+		return said
+	}
+
+	/// Where each line starts, out of how long each is.
+	fn lines(mut self) -> Vec[i64] throws {
+		let mut starts: Vec[i64] = []
+		let mut start = 0
+		for _ in 0..<self.number() {
+			starts.push(start)
+			start += self.number()
+		}
+		return starts
+	}
+
+	/// Numbers that only grow, each as how much it lies above the last.
+	fn growing(mut self) -> Vec[i64] throws {
+		let mut all: Vec[i64] = []
+		let mut last = 0
+		for _ in 0..<self.number() {
+			last += self.number()
+			all.push(last)
+		}
+		return all
+	}
+
+	fn functions(mut self, texts: ref Vec[String]) -> Vec[(String, String?)] throws {
+		let mut all: Vec[(String, String?)] = []
+		for _ in 0..<self.number() {
+			let name = self.named(texts)
+			let rule = self.named_or_none(texts)
+			all.push((name, rule))
+		}
+		return all
+	}
+
+	fn ended(ref self) throws {
+		if self.at != self.bytes.len() as i64 {
+			throw Unread::Said(f"{self.name} goes on after byte {self.at}, where it should end")
+		}
+	}
+}
+
+fn unfolded(n: i64) -> i64 {
+	return if n % 2 == 0 { n / 2 } else { -(n / 2) - 1 }
+}
+
+// --- JSON ------------------------------------------------------------------
+
+fn quoted(text: String) -> String {
+	let mut out = "\""
+	for c in text.scalars {
+		if c == '"' {
+			out.push_str("\\\"")
+		} else if c == '\\' {
+			out.push_str("\\\\")
+		} else if c == '\n' {
+			out.push_str("\\n")
+		} else if c == '\t' {
+			out.push_str("\\t")
+		} else if (c as i64) < 32 {
+			let digits = "0123456789abcdef"
+			let low = digits.scalars.nth((c as i64) % 16) ?? '0'
+			out.push_str(f"\\u00{(c as i64) / 16}{low}")
+		} else {
+			out.push(c)
+		}
+	}
+	out.push_str("\"")
+	return out
+}
+
+fn quoted_or_null(text: String?) -> String {
+	return match text {
+		null => "null",
+		said => quoted(said),
+	}
+}
+
+/// A number from 0, or `null` for one below it.
+fn counted(n: i64) -> String {
+	return if n < 0 { "null" } else { f"{n}" }
+}
+
+fn quoted_all(texts: ref Vec[String]) -> String {
+	let mut all: Vec[String] = []
+	for text in texts {
+		all.push(quoted(text))
+	}
+	return all.join(", ")
+}
+
+/// The line `at` lies in, from 1.
+fn line_at(starts: ref Vec[i64], at: i64) -> i64 {
+	let mut low = 0
+	let mut high = starts.len() as i64
+	while low < high {
+		let middle = (low + high) / 2
+		if (starts.get(middle)?.clone() ?? 0) <= at {
+			low = middle + 1
+		} else {
+			high = middle
+		}
+	}
+	return if low < 1 { 1 } else { low }
+}
+
+// --- the tree --------------------------------------------------------------
+
+struct Shape {
+	part: String,
+	kind: String,
+	role: String?,
+	bits: i64,
+}
+
+/// A node that may still get children.
+struct Parent {
+	at: i64,
+	line: i64,
+	children: i64,
+}
+
+struct Tree {
+	checksum: String,
+	functions: Vec[(String, String?)],
+	nodes: Vec[String],
+}
+
+/// `more` of a node, a table entry: its fields as they stand in the document.
+fn more_read(mut reader: Reader, texts: ref Vec[String]) -> String throws {
+	let mut fields: Vec[String] = []
+	for _ in 0..<reader.number() {
+		let name = quoted(reader.named(texts))
+		let kind = reader.number()
+		if kind == 0 {
+			fields.push(f"{name}: true")
+		} else if kind == 1 {
+			fields.push(f"{name}: {quoted(reader.named(texts))}")
+		} else if kind == 2 {
+			let mut all: Vec[String] = []
+			for _ in 0..<reader.number() {
+				all.push(reader.named(texts))
+			}
+			fields.push(f"{name}: [{quoted_all(all)}]")
+		} else if kind == 3 {
+			let mut all: Vec[String] = []
+			for _ in 0..<reader.number() {
+				all.push(f"{reader.signed()}")
+			}
+			fields.push(f"{name}: [{all.join(", ")}]")
+		} else {
+			throw Unread::Said(f"{reader.name} has a field of kind {kind}, which this tool does not know")
+		}
+	}
+	return f"{{{fields.join(", ")}}}"
+}
+
+fn tree_read(folder: String, number: i64, path: String) -> Tree throws {
+	let mut reader = Reader::opened(folder, f"{number}.tree", "NTRE")
+	same_path(reader.name.clone(), reader.text(), path)
+	let checksum = reader.checksum()
+	let starts = reader.lines()
+	let texts = reader.texts()
+	let functions = reader.functions(texts)
+	let mut shapes: Vec[Shape] = []
+	for _ in 0..<reader.number() {
+		let part = reader.named(texts)
+		let kind = reader.named(texts)
+		let role = reader.named_or_none(texts)
+		let bits = reader.number()
+		if bits > 127 {
+			throw Unread::Said(f"{reader.name} has nodes with the fields {bits}, which this tool does not know")
+		}
+		shapes.push(Shape { part: part, kind: kind, role: role, bits: bits })
+	}
+	let mut mores: Vec[String] = []
+	for _ in 0..<reader.number() {
+		mores.push(more_read(reader, texts))
+	}
+	let mut nodes: Vec[String] = []
+	let mut parents = [Parent { at: -1, line: 1, children: 0 }]
+	let mut last_node = 0
+	let mut last_start = 0
+	let mut func = -1
+	for at in 0..<reader.number() {
+		let which = reader.number()
+		let shape = shapes.get(which) ?? throw Unread::Said(f"{reader.name} names combination {which} of {shapes.len()}")
+		let levels = reader.number()
+		if levels >= parents.len() as i64 {
+			throw Unread::Said(f"{reader.name}: node {at} lies outside of the file")
+		}
+		for _ in 0..<levels {
+			parents.pop()
+		}
+		let up = parents.pop() ?? throw Unread::Said(f"{reader.name}: node {at} lies outside of the file")
+		let mut node = -1
+		let mut start = -1
+		let mut end = -1
+		let mut line = up.line
+		let mut name: String? = null
+		let mut value: String? = null
+		let mut more: String = "null"
+		if (shape.bits & 1) != 0 {
+			last_node += reader.signed()
+			node = last_node
+		}
+		if (shape.bits & 2) != 0 {
+			last_start += reader.signed()
+			start = last_start
+			end = start + reader.number()
+			line = line_at(starts, start)
+		}
+		if (shape.bits & 4) != 0 {
+			name = reader.named(texts)
+		}
+		if (shape.bits & 8) != 0 {
+			value = reader.named(texts)
+		}
+		if (shape.bits & 16) != 0 {
+			more = reader.named(mores)
+		}
+		if (shape.bits & 32) != 0 {
+			func = reader.number() - 1
+		}
+		if (shape.bits & 64) != 0 {
+			line = reader.number()
+		}
+		nodes.push(
+			f"{{\"at\": {at}, \"up\": {counted(up.at)}, \"nth\": {up.children}, \"role\": {quoted_or_null(shape.role)}, \"part\": {quoted(shape.part)}, \"kind\": {quoted(shape.kind)}, \"name\": {quoted_or_null(name)}, \"value\": {quoted_or_null(value)}, \"more\": {more}, \"node\": {counted(node)}, \"fn\": {counted(func)}, \"line\": {line}, \"start\": {counted(start)}, \"end\": {counted(end)}}}",
+		)
+		parents.push(up with { children: up.children + 1 })
+		parents.push(Parent { at: at, line: line, children: 0 })
+	}
+	reader.ended()
+	return Tree { checksum: checksum, functions: functions, nodes: nodes }
+}
+
+// --- the way ---------------------------------------------------------------
+
+/// A place a walk comes to.
+struct Place {
+	node: i64,
+	built: i64,
+	start: i64,
+	end: i64,
+	kind: String,
+	func: i64,
+}
+
+/// One step of a way: how many levels up, and which place.
+struct Step {
+	up: i64,
+	place: i64,
+}
+
+struct Walk {
+	way: i64,
+	made_for: String,
+	flags: i64,
+	worker: i64,
+	began: i64,
+	ended: i64,
+}
+
+struct Walked {
+	checksum: String,
+	functions: Vec[(String, String?)],
+	places: Vec[Place],
+	ways: Vec[Vec[Step]],
+	walks: Vec[Walk],
+	starts: Vec[i64],
+	texts: Vec[String],
+	/// Where each record begins in `facts`.
+	records: Vec[i64],
+	/// The record of each walk.
+	worked: Vec[i64],
+	facts: Reader,
+}
+
+fn way_read(mut reader: Reader) -> Vec[Step] throws {
+	let mut steps: Vec[Step] = []
+	// The steps around the next one, the outermost first.
+	let mut around: Vec[i64] = []
+	let mut last = -1
+	for at in 0..<reader.number() {
+		let packed = reader.number()
+		let mut levels = packed % 8
+		if levels == 7 {
+			levels += reader.number()
+		}
+		if levels > around.len() as i64 {
+			throw Unread::Said(f"{reader.name}: a step before byte {reader.at} lies outside of its walk")
+		}
+		for _ in 0..<levels {
+			around.pop()
+		}
+		last += 1 + unfolded(packed / 8)
+		steps.push(Step { up: around.last()?.clone() ?? -1, place: last })
+		around.push(at)
+	}
+	return steps
+}
+
+fn walked_read(folder: String, number: i64, path: String) -> Walked throws {
+	let mut reader = Reader::opened(folder, f"{number}.walk", "NWLK")
+	same_path(reader.name.clone(), reader.text(), path)
+	let checksum = reader.checksum()
+	let texts = reader.texts()
+	let functions = reader.functions(texts)
+	let mut places: Vec[Place] = []
+	let mut last_node = 0
+	let mut last_start = 0
+	for _ in 0..<reader.number() {
+		let folded = reader.number()
+		if folded > 0 {
+			last_node += unfolded(folded - 1)
+			places.push(Place { node: last_node, built: 0, start: 0, end: 0, kind: "", func: -1 })
+			continue
+		}
+		last_start += reader.signed()
+		let end = last_start + reader.number()
+		let kind = reader.named(texts)
+		let func = reader.number() - 1
+		let built = reader.number()
+		places.push(Place { node: -1, built: built, start: last_start, end: end, kind: kind, func: func })
+	}
+	let mut ways: Vec[Vec[Step]] = []
+	for _ in 0..<reader.number() {
+		ways.push(way_read(reader))
+	}
+	let mut walks: Vec[Walk] = []
+	let mut last_began = 0
+	for _ in 0..<reader.number() {
+		let way = reader.number()
+		let made_for = reader.named(texts)
+		let flags = reader.number()
+		if flags > 15 {
+			throw Unread::Said(f"{reader.name} has a walk with the marks {flags}, which this tool does not know")
+		}
+		let worker = reader.number()
+		last_began += reader.number()
+		let ended = last_began + reader.number()
+		walks.push(Walk { way: way, made_for: made_for, flags: flags, worker: worker, began: last_began, ended: ended })
+	}
+	reader.ended()
+
+	let mut facts = Reader::opened(folder, f"{number}.facts", "NFCT")
+	let starts = facts.growing()
+	let named = facts.texts()
+	let mut full: Vec[Place] = []
+	last_start = 0
+	for place in places {
+		if place.node < 0 {
+			full.push(place.clone())
+			continue
+		}
+		last_start += facts.signed()
+		let end = last_start + facts.number()
+		let kind = facts.named(named)
+		let func = facts.number() - 1
+		full.push(Place { node: place.node, built: 0, start: last_start, end: end, kind: kind, func: func })
+	}
+	let mut records: Vec[i64] = []
+	for _ in 0..<facts.number() {
+		let long = facts.number()
+		records.push(facts.at)
+		facts.at += long
+	}
+	let mut worked: Vec[i64] = []
+	for _ in walks {
+		worked.push(facts.number())
+	}
+	facts.ended()
+	return Walked {
+		functions: functions,
+		places: full,
+		ways: ways,
+		walks: walks,
+		checksum: checksum,
+		starts: starts,
+		texts: named,
+		records: records,
+		worked: worked,
+		facts: facts,
+	}
+}
+
+/// What one step of the checker worked out: `type` and `calc`.
+fn worked_out(mut facts: Reader, texts: ref Vec[String], at: i64) -> String throws {
+	let packed = facts.number()
+	let ty = texts.get(packed / 2) ?? throw Unread::Said(f"{facts.name} names text {packed / 2} of {texts.len()}")
+	let mut calc: Vec[String] = []
+	if packed % 2 == 1 {
+		for _ in 0..<facts.number() {
+			calc.push(calculated(facts, texts, at))
+		}
+	}
+	return f"\"type\": {quoted(ty)}, \"calc\": [{calc.join(", ")}]"
+}
+
+fn calculated(mut facts: Reader, texts: ref Vec[String], at: i64) -> String throws {
+	let is = facts.number()
+	let after = at + facts.number()
+	if is == 0 {
+		let found = quoted(facts.named(texts))
+		let expected = quoted(facts.named(texts))
+		let fits = facts.number() == 1
+		return f"{{\"is\": \"compare\", \"after\": {after}, \"found\": {found}, \"expected\": {expected}, \"fits\": {fits}}}"
+	}
+	if is == 1 {
+		let variable = quoted(facts.named(texts))
+		let ty = quoted(facts.named(texts))
+		return f"{{\"is\": \"bind\", \"after\": {after}, \"variable\": {variable}, \"type\": {ty}}}"
+	}
+	if is == 2 {
+		let left = quoted(facts.named(texts))
+		let operator = quoted(facts.named(texts))
+		let right = quoted(facts.named(texts))
+		let result = quoted_or_null(facts.named_or_none(texts))
+		return f"{{\"is\": \"operator\", \"after\": {after}, \"left\": {left}, \"operator\": {operator}, \"right\": {right}, \"result\": {result}}}"
+	}
+	if is == 3 {
+		let mut types: Vec[String] = []
+		for _ in 0..<facts.number() {
+			types.push(facts.named(texts))
+		}
+		let result = quoted_or_null(facts.named_or_none(texts))
+		return f"{{\"is\": \"join\", \"after\": {after}, \"types\": [{quoted_all(types)}], \"result\": {result}}}"
+	}
+	if is == 4 {
+		let of = quoted(facts.named(texts))
+		let name = quoted(facts.named(texts))
+		let ty = quoted(facts.named(texts))
+		return f"{{\"is\": \"field\", \"after\": {after}, \"of\": {of}, \"name\": {name}, \"type\": {ty}}}"
+	}
+	if is == 5 {
+		let mut parts: Vec[String] = []
+		for _ in 0..<facts.number() {
+			parts.push(facts.named(texts))
+		}
+		return f"{{\"is\": \"text\", \"after\": {after}, \"parts\": [{quoted_all(parts)}]}}"
+	}
+	throw Unread::Said(f"{facts.name} has a calculation of kind {is}, which this tool does not know")
+}
+
+/// What the prover asked at each of `count` steps: the steps it asked nothing
+/// at are not in the record.
+fn asked_read(mut facts: Reader, count: i64) -> Vec[(i64, i64, i64)] throws {
+	let mut all: Vec[(i64, i64, i64)] = []
+	for _ in 0..<facts.number() {
+		let gap = facts.number()
+		for _ in 0..<gap {
+			all.push((0, 0, 0))
+		}
+		let asked = facts.number()
+		let solver = facts.number()
+		let proved = facts.number()
+		all.push((asked, solver, proved))
+	}
+	while (all.len() as i64) < count {
+		all.push((0, 0, 0))
+	}
+	return all
+}
+
+/// The `code` of a step, with its key; nothing where no source was named.
+fn code_of(source: ref Bytes?, start: i64, end: i64) -> String {
+	let bytes = source ?? return ""
+	if start < 0 || end < start || end > bytes.len() as i64 {
+		return "\"code\": \"\", "
+	}
+	let code = bytes[start..<end].text() catch { return "\"code\": \"\", " }
+	return f"\"code\": {quoted(code)}, "
+}
+
+/// The walk at place `which` of its file, as it stands in the document.
+fn walk_json(mut file: Walked, which: i64, functions: ref Vec[i64], source: ref Bytes?) -> String throws {
+	let walk = file.walks.get(which)?.clone() ?? return ""
+	let way = file.ways.get(walk.way)?.clone() ?? throw Unread::Said(f"{file.facts.name}: walk {which} has way {walk.way}, which is not there")
+	let record = file.worked.get(which)?.clone() ?? -1
+	if record < 0 {
+		throw Unread::Said(f"{file.facts.name}: walk {which} has no record")
+	}
+	file.facts.at = file.records.get(record)?.clone() ?? throw Unread::Said(f"{file.facts.name}: walk {which} has record {record}, which is not there")
+	let proves = (walk.flags & 1) != 0
+	let asked = if proves { asked_read(file.facts, way.len() as i64) } else { [] }
+	let mut passes: collections::BTreeMap[(i64, i64), i64] = collections::BTreeMap()
+	let mut steps: Vec[String] = []
+	for (at, step) in way.iter().enumerate() {
+		let at = at as i64
+		let place = file.places.get(step.place)?.clone() ?? throw Unread::Said(f"{file.facts.name}: a step is at place {step.place}, which is not there")
+		let key = if place.node >= 0 { (0, place.node) } else if place.built == 0 { (1, place.start) } else { (2, step.place) }
+		let pass = (passes.get(key)?.clone() ?? 0) + 1
+		passes.insert(key, pass)
+		let func = if place.func >= 0 { functions.get(place.func)?.clone() ?? -1 } else { -1 }
+		let tail = if proves {
+			let (asks, solver, proved) = asked.get(at)?.clone() ?? (0, 0, 0)
+			f"\"type\": null, \"calc\": [], \"asked\": {asks}, \"solver\": {solver}, \"proved\": {proved}"
+		} else {
+			worked_out(file.facts, file.texts, at)
+		}
+		steps.push(
+			f"{{\"step\": {at}, \"up\": {counted(step.up)}, \"pass\": {pass}, \"node\": {counted(place.node)}, \"start\": {place.start}, \"end\": {place.end}, \"line\": {line_at(file.starts, place.start)}, {code_of(source, place.start, place.end)}\"kind\": {quoted(place.kind)}, \"fn\": {counted(func)}, {tail}}}",
+		)
+	}
+	let proof = if proves {
+		let answers = if (walk.flags & 2) != 0 { "searched" } else { "kept" }
+		f"\"answers\": \"{answers}\", \"through_loops\": {(walk.flags & 4) != 0}, \"opened\": {(walk.flags & 8) != 0}, "
+	} else {
+		""
+	}
+	return f"{{\"for\": {quoted(walk.made_for)}, {proof}\"worker\": {walk.worker}, \"began\": {walk.began}, \"ended\": {walk.ended}, \"steps\": [\n{steps.join(",\n")}\n]}}"
+}
+
+// --- the document ----------------------------------------------------------
+
+fn same_path(name: String, found: String, path: String) throws {
+	if found != path {
+		throw Unread::Said(f"{name} is about {found}, and the index says {path}: the folder holds files of two runs")
+	}
+}
+
+/// The paths of an index, or `null` where the folder has none.
+fn index_read(folder: String, name: String, letters: String) -> Vec[String]? throws {
+	return null if !fs::exists(name, fs::Root::Dir(folder.clone()))
+	let mut reader = Reader::opened(folder, name, letters)
+	let paths = reader.texts()
+	reader.ended()
+	return paths
+}
+
+fn functions_json(functions: ref Vec[(String, String?)]) -> String {
+	let mut all: Vec[String] = []
+	for (name, rule) in functions {
+		let more = match rule {
+			null => "",
+			said => f", \"rule\": {quoted(said)}",
+		}
+		all.push(f"{{\"name\": {quoted(name)}{more}}}")
+	}
+	return all.join(", ")
+}
+
+fn checksum_of(bytes: Bytes) -> String {
+	return hash::sha256_hex(bytes.iter().collect())
+}
+
+/// Prints the entry of one source file. A walk is printed as soon as it is
+/// read: those of the compiler itself are more than a gigabyte of text.
+fn file_print(folder: String, path: String, tree_at: i64, walk_at: i64, source: String?) throws {
+	let tree = if tree_at >= 0 {
+		tree_read(folder, tree_at, path)
+	} else {
+		Tree { checksum: "", functions: [], nodes: [] }
+	}
+	let mut functions = tree.functions.clone()
+	if walk_at < 0 {
+		print(f"{{\"file\": {quoted(path)}, \"sha256\": \"{tree.checksum}\", \"functions\": [{functions_json(functions)}], {nodes_json(tree)}}}")
+		return
+	}
+	let mut file = walked_read(folder, walk_at, path)
+	if tree_at >= 0 && tree.checksum != file.checksum {
+		throw Unread::Said(f"{path}: the tree and the walk are of two different states of the file")
+	}
+	// The functions of the tree come first; the way numbers its own.
+	let mut places: Vec[i64] = []
+	for function in file.functions {
+		let next = functions.len() as i64
+		let mut at = next
+		for (i, known) in functions.iter().enumerate() {
+			if known == function {
+				at = i as i64
+				break
+			}
+		}
+		if at == next {
+			functions.push(function.clone())
+		}
+		places.push(at)
+	}
+	let nodes = if tree_at >= 0 { f"{nodes_json(tree)}, " } else { "" }
+	print(f"{{\"file\": {quoted(path)}, \"sha256\": \"{file.checksum}\", \"functions\": [{functions_json(functions)}], {nodes}\"walks\": [")
+	let bytes: Bytes? = match source {
+		null => null,
+		from => fs::read(path, fs::Root::Dir(from.clone())) catch {
+			throw Unread::Said(f"the source {from}/{path} could not be read: {error}")
+		},
+	}
+	if bytes != null && checksum_of(bytes) != file.checksum {
+		throw Unread::Said(f"the source {path} is not the state that was checked")
+	}
+	for which in 0..<file.walks.len() as i64 {
+		if which > 0 {
+			print(",\n")
+		}
+		print(walk_json(file, which, places, bytes))
+	}
+	print("]}")
+}
+
+fn nodes_json(tree: ref Tree) -> String {
+	return "\"nodes\": []" if tree.nodes.is_empty()
+	return f"\"nodes\": [\n{tree.nodes.join(",\n")}\n]"
+}
+
+fn document(folder: String, only: String?, source: String?) throws {
+	let trees = index_read(folder, "tree.index", "NTIX")
+	let walks = index_read(folder, "walk.index", "NWIX")
+	if trees == null && walks == null {
+		throw Unread::Said(f"{folder} has neither a walk.index nor a tree.index")
+	}
+	let head = if trees == null { "{\"files\": [\n" } else { "{\"format\": 1, \"files\": [\n" }
+	let tree_paths = trees ?? []
+	let walk_paths = walks ?? []
+	let mut walk_of: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for (at, path) in walk_paths.iter().enumerate() {
+		walk_of.insert(path.clone(), at as i64)
+	}
+	let mut entries: Vec[(String, i64, i64)] = []
+	for (at, path) in tree_paths.iter().enumerate() {
+		entries.push((path.clone(), at as i64, walk_of.get(path)?.clone() ?? -1))
+		walk_of.remove(path)
+	}
+	for (at, path) in walk_paths.iter().enumerate() {
+		if walk_of.get(path) != null {
+			entries.push((path.clone(), -1, at as i64))
+		}
+	}
+	let mut asked: Vec[(String, i64, i64)] = []
+	for (path, tree, walk) in entries {
+		let wanted = match only {
+			null => true,
+			one => one == path,
+		}
+		if wanted {
+			asked.push((path.clone(), tree, walk))
+		}
+	}
+	if asked.is_empty() && only != null {
+		throw Unread::Said(f"{folder} has no file {only ?? ""}")
+	}
+	print(head)
+	for (at, (path, tree, walk)) in asked.iter().enumerate() {
+		if at > 0 {
+			print(",\n")
+		}
+		file_print(folder, path, tree, walk, source)
+	}
+	print("\n]}\n")
+}
+
+fn main() throws {
+	let mut words: Vec[String] = []
+	for word in cli::args() {
+		words.push(word)
+	}
+	let mut folder: String? = null
+	let mut only: String? = null
+	let mut source: String? = null
+	// The first word is the program's own name.
+	let mut at = 1
+	while at < words.len() {
+		let word = words[at].clone()
+		if word == "--file" && at + 1 < words.len() {
+			only = words[at + 1].clone()
+			at += 1
+		} else if word == "--source" && at + 1 < words.len() {
+			source = words[at + 1].clone()
+			at += 1
+		} else if folder == null && !word.starts_with("--") {
+			folder = word
+		} else {
+			eprintln(f"check-json: {word} is not understood")
+			process::exit(2)
+		}
+		at += 1
+	}
+	let from = folder ?? {
+		eprintln("check-json: nikaia run tools/check_json.nika -- FOLDER [--file PATH] [--source FOLDER]")
+		process::exit(2)
+	}
+	document(from, only, source) catch {
+		eprintln(f"check-json: {error}")
+		process::exit(1)
+	}
+}

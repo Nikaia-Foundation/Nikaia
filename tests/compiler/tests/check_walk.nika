@@ -1,6 +1,7 @@
-// ADR-check-walk-v1 (#5021): `nikaia check --walk FILE` prints one JSON
-// document of every expression the checker entered, in order, with its type
-// and node number, and no other line on standard output.
+// ADR-check-walk-v1 (#5021): `nikaia check --walk FOLDER FILE` writes
+// every expression the checker entered, in order, with its type and node number,
+// as small binary files (D10, #5524); `tools/check_json.nika` makes the JSON
+// document of them that is printed here.
 use std::env
 use std::fs
 use std::process
@@ -11,6 +12,22 @@ fn toolchain() -> String throws {
 		return exe
 	}
 	return "target/fast/nikaia"
+}
+
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The files of the folder `folder` as one JSON document (D10), with the `code`
+/// of the sources in `tmp`.
+fn document(tmp: String, nikaia: String, folder: String) -> String throws {
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", folder, "--source", "."],
+	).dir(tmp).run()
+	print(tool.stderr)
+	return tool.stdout.clone()
 }
 
 /// The checker's walks of the document, without what differs from run to run
@@ -46,9 +63,9 @@ fn without_numbers(document: String) -> String {
 /// The walk of `entry`: the exit status, the document, and what the run said
 /// on standard error.
 fn walked(tmp: String, nikaia: String, entry: String) throws {
-	let out = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
+	let out = process::command(nikaia, ["check", "--walk", "walk", entry.clone()]).dir(tmp).run()
 	println(f"== {entry}: exit {out.code}")
-	print(without_numbers(out.stdout))
+	print(without_numbers(document(tmp, nikaia, "walk")))
 	print(out.stderr.replace(tmp, "TMP"))
 }
 
@@ -73,11 +90,13 @@ fn main() throws {
 	)
 	walked(tmp, nikaia, "twice.nika")
 	// The report `--bounds` checks the file first; the walk is made again.
-	let both = process::command(nikaia, ["check", "--walk", "--bounds", "a.nika"]).dir(tmp).run()
-	let alone = process::command(nikaia, ["check", "--walk", "a.nika"]).dir(tmp).run()
-	println(f"beside --bounds the same document: {without_numbers(both.stdout).ends_with(without_numbers(alone.stdout))}")
+	process::command(nikaia, ["check", "--walk", "both", "--bounds", "a.nika"]).dir(tmp).run()
+	process::command(nikaia, ["check", "--walk", "alone", "a.nika"]).dir(tmp).run()
+	let both = without_numbers(document(tmp, nikaia, "both"))
+	let alone = without_numbers(document(tmp, nikaia, "alone"))
+	println(f"beside --bounds the same document: {both == alone}")
 
-	// A type error: its walk is printed, the finding on standard error.
+	// A type error: its walk is written, the finding on standard error.
 	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
 	walked(tmp, nikaia, "wrong.nika")
 

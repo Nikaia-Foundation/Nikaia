@@ -1,0 +1,439 @@
+// crates/nikaia-compiler/src/check_walk_files.nika
+//
+// **The files `check --walk FOLDER` and `lower-std --walk FOLDER` leave**
+// (ADR-check-walk-v1 D10): for every source file the checker went through
+// `N.walk`, the way alone, and `N.facts`, what was worked out on it; and
+// `walk.index`, which says which source file `N` is. The way of one walk is
+// written once however often it was gone, and a step costs one byte or two.
+// `tools/check_json.nika` makes the JSON document of D1 out of them.
+
+use std::collections
+use std::hash
+
+/// The number that a node the compiler built has at least
+/// (`node_id::FIRST_BUILT`): it stands in no source, so no file names it.
+comptime WALK_FILES_BUILT: i64 = 2147483648
+
+/// **What the files of one source file are gathered in.**
+struct WalkFiles {
+	texts: CheckTexts,
+	/// The file's functions, by name and rule: the walks share one list.
+	known: collections::BTreeMap[(String, String?), i64],
+	functions: Vec[(i64, i64)],
+	/// Every place a walk stood at: the node (-1 for none), which built node
+	/// of its spot it is for the walk (0 for a statement and for a node), then
+	/// start, end, kind and function.
+	placed: collections::BTreeMap[(i64, i64, i64, i64, i64, i64), i64],
+	places: Vec[(i64, i64, i64, i64, i64, i64)],
+	/// The kind of each place, as a text.
+	kinds: Vec[String],
+	/// The ways, each once.
+	went: collections::BTreeMap[Vec[u8], i64],
+	ways: Vec[Vec[u8]],
+	/// What was worked out on a walk, each once.
+	worked: collections::BTreeMap[Vec[u8], i64],
+	records: Vec[Vec[u8]],
+	facts: CheckTexts,
+}
+
+/// One step of a walk as the way needs it, from the checker or the prover.
+struct WalkStep {
+	up: i64,
+	node: i64,
+	start: i64,
+	end: i64,
+	function: i64,
+}
+
+/// **`N.walk` and `N.facts` of one source file**, null where no walk was made
+/// over it. `units` are the numbers the walks name the file by.
+pub fn check_walk_files_of(
+	path: String,
+	source: String,
+	units: ref Vec[i64],
+	all: ref CheckWalks,
+) -> (Vec[u8], Vec[u8])? {
+	let mut order: Vec[(i64, i64)] = []
+	for (at, walk) in all.walks.iter().enumerate() {
+		if units.contains(walk.unit) {
+			order.push((walk.began, at as i64))
+		}
+	}
+	return null if order.is_empty()
+	order.sort()
+	let mut files = WalkFiles {
+		texts: CheckTexts::none(),
+		known: collections::BTreeMap(),
+		functions: [],
+		placed: collections::BTreeMap(),
+		places: [],
+		kinds: [],
+		went: collections::BTreeMap(),
+		ways: [],
+		worked: collections::BTreeMap(),
+		records: [],
+		facts: CheckTexts::none(),
+	}
+	let mut walks: Vec[u8] = []
+	let mut worked: Vec[u8] = []
+	let mut before = 0
+	for (_, at) in order {
+		let walk = all.walks.get(at) ?? continue
+		let functions = files.functions_of(walk.made)
+		let mut way = WalkWay::begun()
+		let mut record: Vec[u8] = []
+		let mut flags = 0
+		match walk.proving {
+			null => {
+				for (at, step) in walk.made.steps.iter().enumerate() {
+					let entry = WalkStep {
+						up: step.up,
+						node: step.node,
+						start: step.span.start as i64,
+						end: step.span.end as i64,
+						function: if step.function < 0 { -1 } else {
+							functions.get(step.function)?.clone() ?? -1
+						},
+					}
+					let place = files.place_of(way, entry, step.kind)
+					way.stepped(step.up, place)
+					files.worked_out(record, at as i64, step)
+				}
+			},
+			pass => {
+				flags = 1
+				if pass.searched {
+					flags += 2
+				}
+				if pass.through_loops {
+					flags += 4
+				}
+				if pass.opened {
+					flags += 8
+				}
+				let function = functions.first()?.clone() ?? -1
+				for step in pass.steps {
+					let entry = WalkStep {
+						up: step.up,
+						node: step.node,
+						start: step.start,
+						end: step.end,
+						function: function,
+					}
+					let place = files.place_of(way, entry, step.kind)
+					way.stepped(step.up, place)
+				}
+				check_walk_files_proofs(record, pass)
+			},
+		}
+		check_bytes_number(walks, check_walk_files_once(files.went, files.ways, way.written()))
+		check_bytes_number(walks, files.texts.numbered(walk.made_for))
+		check_bytes_number(walks, flags)
+		check_bytes_number(walks, walk.worker)
+		check_bytes_number(walks, walk.began - before)
+		check_bytes_number(walks, walk.ended - walk.began)
+		before = walk.began
+		check_bytes_number(worked, check_walk_files_once(files.worked, files.records, record))
+	}
+	return (
+		files.walk_file(path, source, order.len() as i64, walks),
+		files.facts_file(source, worked),
+	)
+}
+
+impl WalkFiles {
+	/// Where each function of the walk stands in the file's list.
+	fn functions_of(mut self, made: ref CheckSteps) -> Vec[i64] {
+		let mut places: Vec[i64] = []
+		for (name, rule) in made.functions {
+			let key = (name.clone(), rule?.clone())
+			let next = self.known.len() as i64
+			let place = self.known.get(key)?.clone() ?? next
+			if place == next {
+				self.known.insert(key, place)
+				let name = self.texts.numbered(name)
+				let rule = self.texts.numbered_or_none(rule)
+				self.functions.push((name, rule))
+			}
+			places.push(place)
+		}
+		return places
+	}
+
+	/// The place of a step in the file's list, where it is added if it is new.
+	fn place_of(mut self, mut way: WalkWay, step: ref WalkStep, kind: String) -> i64 {
+		let named = self.texts.numbered(kind)
+		let mut node = step.node
+		let mut built = 0
+		if node >= WALK_FILES_BUILT {
+			built = way.built_at((step.start, step.end, named, step.function), node)
+			node = -1
+		}
+		let place = (node, built, step.start, step.end, named, step.function)
+		let next = self.places.len() as i64
+		let at = self.placed.get(place)?.clone() ?? next
+		if at == next {
+			self.placed.insert(place, at)
+			self.places.push(place)
+			self.kinds.push(kind.clone())
+		}
+		return at
+	}
+
+	/// What a step of the checker worked out, added to the walk's record: its
+	/// type, and its calculation where there is one.
+	fn worked_out(mut self, mut out: Vec[u8], at: i64, step: ref CheckStep) {
+		let calculated = if step.calc.is_empty() { 0 } else { 1 }
+		check_bytes_number(out, 2 * self.facts.numbered(step.ty) + calculated)
+		return if step.calc.is_empty()
+		check_bytes_number(out, step.calc.len() as i64)
+		for (after, calc) in step.calc {
+			self.calculated(out, after - at, calc)
+		}
+	}
+
+	/// One entry of a calculation (D3): which kind, how many steps later it
+	/// was made, then its texts.
+	fn calculated(mut self, mut out: Vec[u8], after: i64, calc: ref CheckCalc) {
+		match calc {
+			CheckCalc::Compare(found, expected, fits) => {
+				check_bytes_number(out, 0)
+				check_bytes_number(out, after)
+				check_bytes_number(out, self.facts.numbered(found))
+				check_bytes_number(out, self.facts.numbered(expected))
+				check_bytes_number(out, if fits { 1 } else { 0 })
+			},
+			CheckCalc::Bind(variable, ty) => {
+				check_bytes_number(out, 1)
+				check_bytes_number(out, after)
+				check_bytes_number(out, self.facts.numbered(variable))
+				check_bytes_number(out, self.facts.numbered(ty))
+			},
+			CheckCalc::Operator(left, operator, right, result) => {
+				check_bytes_number(out, 2)
+				check_bytes_number(out, after)
+				check_bytes_number(out, self.facts.numbered(left))
+				check_bytes_number(out, self.facts.numbered(operator))
+				check_bytes_number(out, self.facts.numbered(right))
+				check_bytes_number(out, self.facts.numbered_or_none(result))
+			},
+			CheckCalc::Join(types, result) => {
+				check_bytes_number(out, 3)
+				check_bytes_number(out, after)
+				check_bytes_number(out, types.len() as i64)
+				for ty in types {
+					check_bytes_number(out, self.facts.numbered(ty))
+				}
+				check_bytes_number(out, self.facts.numbered_or_none(result))
+			},
+			CheckCalc::Field(of, name, ty) => {
+				check_bytes_number(out, 4)
+				check_bytes_number(out, after)
+				check_bytes_number(out, self.facts.numbered(of))
+				check_bytes_number(out, self.facts.numbered(name))
+				check_bytes_number(out, self.facts.numbered(ty))
+			},
+			CheckCalc::Text(parts) => {
+				check_bytes_number(out, 5)
+				check_bytes_number(out, after)
+				check_bytes_number(out, parts.len() as i64)
+				for part in parts {
+					check_bytes_number(out, self.facts.numbered(part))
+				}
+			},
+		}
+	}
+
+	/// `N.walk`: the path, the 32 bytes of the source's SHA-256, then the
+	/// texts, the functions, the places, the ways and the walks, each a list
+	/// with its length first.
+	fn walk_file(
+		ref self,
+		path: String,
+		source: String,
+		count: i64,
+		walks: ref Vec[u8],
+	) -> Vec[u8] {
+		let mut out: Vec[u8] = []
+		check_bytes_head(out, "NWLK", 1)
+		check_bytes_text(out, path)
+		out.extend(hash::sha256(source.bytes().collect()))
+		self.texts.written(out)
+		check_bytes_number(out, self.functions.len() as i64)
+		for (name, rule) in self.functions {
+			check_bytes_number(out, name)
+			check_bytes_number(out, rule)
+		}
+		check_bytes_number(out, self.places.len() as i64)
+		let mut last_node = 0
+		let mut last_start = 0
+		for (node, built, start, end, kind, function) in self.places {
+			if node >= 0 {
+				check_bytes_number(out, check_bytes_folded(node - last_node) + 1)
+				last_node = node
+				continue
+			}
+			check_bytes_number(out, 0)
+			check_bytes_signed(out, start - last_start)
+			check_bytes_number(out, end - start)
+			check_bytes_number(out, kind)
+			check_bytes_number(out, function + 1)
+			check_bytes_number(out, built)
+			last_start = start
+		}
+		check_bytes_number(out, self.ways.len() as i64)
+		for way in self.ways {
+			out.extend(way.clone())
+		}
+		check_bytes_number(out, count)
+		out.extend(walks.clone())
+		return out
+	}
+
+	/// `N.facts`: where the lines begin, the texts, what the places with a
+	/// node are, then what was worked out, each record once and with its
+	/// length first, and for each walk which record is its own.
+	fn facts_file(mut self, source: String, worked: ref Vec[u8]) -> Vec[u8] {
+		let mut out: Vec[u8] = []
+		check_bytes_head(out, "NFCT", 1)
+		let starts = constructs_line_starts(source)
+		check_bytes_number(out, starts.len() as i64)
+		let mut last_start = 0
+		for start in starts {
+			check_bytes_number(out, start - last_start)
+			last_start = start
+		}
+		let mut places: Vec[u8] = []
+		last_start = 0
+		for (at, (node, _, start, end, _, function)) in self.places.iter().enumerate() {
+			continue if node < 0
+			let kind = self.kinds.get(at)?.clone() ?? ""
+			check_bytes_signed(places, start - last_start)
+			check_bytes_number(places, end - start)
+			check_bytes_number(places, self.facts.numbered(kind))
+			check_bytes_number(places, function + 1)
+			last_start = start
+		}
+		self.facts.written(out)
+		out.extend(places)
+		check_bytes_number(out, self.records.len() as i64)
+		for record in self.records {
+			check_bytes_number(out, record.len() as i64)
+			out.extend(record.clone())
+		}
+		out.extend(worked.clone())
+		return out
+	}
+}
+
+/// **The way of one walk while it is written**: a step says how many levels
+/// it lies above a child of the step before it, and how far its place lies
+/// from the one after that step's.
+struct WalkWay {
+	bytes: Vec[u8],
+	/// How deep each step lies, 0 for one inside of none.
+	depths: Vec[i64],
+	last: i64,
+	/// The built nodes at each spot, in the order the walk came to them.
+	built: collections::BTreeMap[(i64, i64, i64, i64), Vec[i64]],
+}
+
+impl WalkWay {
+	fn begun() -> WalkWay {
+		return WalkWay { bytes: [], depths: [], last: -1, built: collections::BTreeMap() }
+	}
+
+	/// Which built node of its spot `node` is for this walk, from 1.
+	fn built_at(mut self, spot: (i64, i64, i64, i64), node: i64) -> i64 {
+		let mut there = self.built.get(spot)?.clone() ?? []
+		for (at, seen) in there.iter().enumerate() {
+			return at as i64 + 1 if seen == node
+		}
+		there.push(node)
+		let count = there.len() as i64
+		self.built.insert(spot, there)
+		return count
+	}
+
+	fn stepped(mut self, up: i64, place: i64) {
+		let depth = if up < 0 { 0 } else { (self.depths.get(up)?.clone() ?? -1) + 1 }
+		let before = self.depths.last()?.clone() ?? -1
+		let levels = before + 1 - depth
+		let distance = check_bytes_folded(place - (self.last + 1))
+		if levels < 7 {
+			check_bytes_number(self.bytes, distance * 8 + levels)
+		} else {
+			check_bytes_number(self.bytes, distance * 8 + 7)
+			check_bytes_number(self.bytes, levels - 7)
+		}
+		self.depths.push(depth)
+		self.last = place
+	}
+
+	fn written(ref self) -> Vec[u8] {
+		let mut out: Vec[u8] = []
+		check_bytes_number(out, self.depths.len() as i64)
+		out.extend(self.bytes.clone())
+		return out
+	}
+}
+
+/// What the prover worked out on a pass (D9): only the steps at which it
+/// asked something, each with how many steps lie between it and the last.
+fn check_walk_files_proofs(mut out: Vec[u8], pass: ref CheckProving) {
+	let mut count = 0
+	let mut asked: Vec[u8] = []
+	let mut next = 0
+	for (at, step) in pass.steps.iter().enumerate() {
+		continue if step.asked == 0 && step.solver == 0 && step.proved == 0
+		let at = at as i64
+		check_bytes_number(asked, at - next)
+		check_bytes_number(asked, step.asked)
+		check_bytes_number(asked, step.solver)
+		check_bytes_number(asked, step.proved)
+		next = at + 1
+		count += 1
+	}
+	check_bytes_number(out, count)
+	out.extend(asked)
+}
+
+/// The place of `bytes` in `list`, where it is added if it is new.
+fn check_walk_files_once(
+	mut known: collections::BTreeMap[Vec[u8], i64],
+	mut list: Vec[Vec[u8]],
+	bytes: Vec[u8],
+) -> i64 {
+	let next = list.len() as i64
+	let place = known.get(bytes)?.clone() ?? next
+	if place == next {
+		list.push(bytes.clone())
+		known.insert(bytes, place)
+	}
+	return place
+}
+
+/// `walk.index`: how many source files there are, then the path of each; the
+/// file at place `N` is in `N.walk` and `N.facts`.
+pub fn check_walk_files_index(paths: ref Vec[String]) -> Vec[u8] {
+	let mut out: Vec[u8] = []
+	check_bytes_head(out, "NWIX", 1)
+	check_bytes_number(out, paths.len() as i64)
+	for path in paths {
+		check_bytes_text(out, path)
+	}
+	return out
+}
+
+/// Why the files could not be written.
+pub enum CheckWalkFailed {
+	Said(String),
+}
+
+impl Error for CheckWalkFailed {
+	fn message(ref self) -> String sync {
+		return match self {
+			CheckWalkFailed::Said(said) => said.clone(),
+		}
+	}
+}

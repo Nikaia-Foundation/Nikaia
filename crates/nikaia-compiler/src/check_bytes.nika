@@ -1,0 +1,81 @@
+// crates/nikaia-compiler/src/check_bytes.nika
+//
+// **The bytes the files of `check --walk` are made of** (ADR-check-walk-v1
+// D10): a number takes seven bits a byte, a text its length and its UTF-8,
+// and a text that stands in a file more than once stands in its table once
+// and is named by its place there. `tools/check_json.nika` reads them.
+
+use std::collections
+
+/// **The first bytes of a file**: its four letters and the version of its form.
+pub fn check_bytes_head(mut out: Vec[u8], letters: String, version: i64) sync {
+	out.extend(letters.bytes())
+	check_bytes_number(out, version)
+}
+
+/// **A number from 0 on**: seven bits a byte, the low ones first, the top bit
+/// set where another byte follows.
+pub fn check_bytes_number(mut out: Vec[u8], n: i64) sync {
+	let mut rest = n
+	while rest >= 128 {
+		out.push(((rest & 127) | 128) as u8)
+		rest = rest >> 7
+	}
+	out.push(rest as u8)
+}
+
+/// **A number that may be below 0**: 0, -1, 1, -2, … are written as 0, 1, 2,
+/// 3, …, so a small one stays small either way.
+pub fn check_bytes_signed(mut out: Vec[u8], n: i64) sync {
+	check_bytes_number(out, check_bytes_folded(n))
+}
+
+/// The number from 0 on that `check_bytes_signed` writes for `n`.
+pub fn check_bytes_folded(n: i64) -> i64 sync {
+	return if n >= 0 { 2 * n } else { -2 * n - 1 }
+}
+
+/// **A text**: how many bytes it has, then those bytes.
+pub fn check_bytes_text(mut out: Vec[u8], text: String) sync {
+	check_bytes_number(out, text.bytes.len() as i64)
+	out.extend(text.bytes())
+}
+
+/// **The texts of one file**, each once, in the order they were first named.
+pub struct CheckTexts {
+	known: collections::BTreeMap[String, i64],
+	texts: Vec[String],
+}
+
+impl CheckTexts {
+	pub fn none() -> CheckTexts sync {
+		return CheckTexts { known: collections::BTreeMap(), texts: [] }
+	}
+
+	/// The place of `text` in the table, where it is added if it is new.
+	pub fn numbered(mut self, text: String) -> i64 sync {
+		let next = self.texts.len() as i64
+		let place = self.known.get(text)?.clone() ?? next
+		if place == next {
+			self.known.insert(text.clone(), place)
+			self.texts.push(text.clone())
+		}
+		return place
+	}
+
+	/// As `numbered`, plus one: 0 stands for no text.
+	pub fn numbered_or_none(mut self, text: String?) -> i64 sync {
+		return match text {
+			null => 0,
+			there => self.numbered(there) + 1,
+		}
+	}
+
+	/// The table: how many texts, then each.
+	pub fn written(ref self, mut out: Vec[u8]) sync {
+		check_bytes_number(out, self.texts.len() as i64)
+		for text in self.texts {
+			check_bytes_text(out, text)
+		}
+	}
+}

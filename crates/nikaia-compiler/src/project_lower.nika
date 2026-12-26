@@ -323,7 +323,7 @@ fn project_lower_made[H: ProjectLowerHost](host: ref H) -> ProjectLowerArtifacts
 		lost.push(each)
 	}
 	// The lowering walks a file again where the check's facts do not serve
-	// it, so `check --walk`'s document waits for it, refused or not.
+	// it, so `check --walk`'s files wait for it, refused or not.
 	let rust = host.emit() catch {
 		project_lower_walks(host, units)
 		throw error
@@ -459,23 +459,22 @@ fn project_lower_check_units[H: ProjectLowerHost](
 	return warnings
 }
 
-/// **`check --walk`'s document** (ADR-check-walk-v1 D1): every walk made so
-/// far over the program's files, where the command asked for it.
+/// **`check --walk`'s files** (ADR-check-walk-v1 D1): every walk made so far
+/// over the program's files, where the command asked for it.
 fn project_lower_walks[H: ProjectLowerHost](host: ref H, units: ref Vec[CheckUnit]) throws {
 	return if !host.walk_asked()
-	let all = host.walks()
-	let mut files: Vec[String] = []
+	let mut all = host.walks()
+	let mut files: Vec[CheckWalked] = []
 	for (at, unit) in units.iter().enumerate() {
 		let at = at as i64
-		files.push(check_steps_file(
-			unit.path,
-			host.unit_source(at),
-			[host.unit_number(at)],
-			all,
-			true,
-		) ?? continue)
+		files.push(CheckWalked {
+			path: unit.path.clone(),
+			source: host.unit_source(at).clone(),
+			units: [host.unit_number(at)],
+		})
 	}
-	print(check_steps_document(files))
+	all.written(files)
+	all.indexed()
 }
 
 /// **`ledger` with what the prover `published`** (ADR-269 D18): each
