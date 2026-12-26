@@ -44,9 +44,107 @@ pub(crate) fn check_defaults_a_text_for_string(value: &Expr, want: &Ty) -> bool 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_defaults_a_computed_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, option: &ConfigParam) {
+pub(crate) fn check_defaults_a_literal<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, declared: &Ty, value: &Expr, span: &Span) {
+    let walked_from = state.findings.len() as i64;
+    let found = check_core_expr(state, world, host, value, span);
+    if check_defaults_errors_since(&state, walked_from) { return; }
+    let nothing = matches!(value, Expr::LitNull(_));
+    let mut want: Ty = declared.clone();
+    match declared {
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            if nothing { return; }
+            want = inner.clone();
+        },
+        _ => { },
+    }
+    if want.is_unknown() { return; }
+    let wanted = want.shown();
+    if nothing {
+        state.findings.push(check_refusal("NK1103", span, format!("`{}` holds `{}`, but its default is `null`.", name, wanted), vec![], Some(format!("Give `{}` a default that is a `{}`, or declare it `{}?`.", name, wanted, wanted))));
+        return;
+    }
+    if check_defaults_a_text_for_string(value, &want) { return; }
+    let kind = check_attributes_literal_misfit(value, &want);
+    if kind.is_some() {
+        let said = match kind { Some(__nikaia_value) => __nikaia_value, None => return };
+        state.findings.push(check_refusal("NK1166", span, format!("`{}` holds `{}`, but its default is {}.", name, wanted, said), vec![], Some(format!("Give `{}` a default that is a `{}`.", name, wanted))));
+        return;
+    }
+    check_defaults_a_value_typed(state, world, name, &found, &want, value, span);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_defaults_written_items(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) -> bool {
+    match want {
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            return match value {
+                Expr::LitNull(_) => true,
+                _ => check_defaults_written_items(state, world, found, inner, value, span),
+            };
+        },
+        Ty::Tuple(wanted) => {
+            match value {
+                Expr::Tuple(parts, _) => {
+                    if (parts.len() as i64) != wanted.len() as i64 { return false; }
+                    for (part, beside) in parts.iter().zip(wanted.iter()) { if !check_defaults_written_items(state, world, &Ty::Unknown, beside, part, span) { return false; } }
+                    return true;
+                },
+                _ => { return false; },
+            }
+        },
+        _ => { },
+    }
+    if is_a_list_literal(value) {
+        let args = named_arguments_of(want);
+        let listed = match want {
+            Ty::Named { name, .. } => a_list_named(name),
+            _ => false,
+        };
+        if args.is_empty() || !listed { return false; }
+        let measured_from = state.findings.len() as i64;
+        state.array_literal(world, found, want, value, span);
+        if check_defaults_errors_since(&state, measured_from) { return true; }
+        for item in items_of(value) { if !check_defaults_written_items(state, world, &Ty::Unknown, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, item, span) { return false; } }
+        return true;
+    }
+    if !a_literal(value) || check_attributes_literal_misfit(value, want).is_some() { return false; }
+    match value {
+        Expr::LitNull(_) => false,
+        _ => {
+            let beside: Option<Ty> = Some(want.clone());
+            state.constant_fits(world, value, (beside).as_ref(), span);
+            true
+        },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_defaults_a_value_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
+    if check_float_literal_fits(value, want) {
+        state.floats_beyond_f32(value, want, span);
+        return;
+    }
+    if !a_literal(value) && check_defaults_written_items(state, world, found, want, value, span) { return; }
+    let measured_from = state.findings.len() as i64;
+    let beside: Option<Ty> = Some(want.clone());
+    state.constant_fits(world, value, (beside).as_ref(), span);
+    if check_defaults_errors_since(&state, measured_from) { return; }
+    state.expect_type(world, found, want, span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_defaults_an_option_default<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, option: &ConfigParam) {
     let name = world.here.text(option.name);
     let declared = host.type_of(&option.ty);
+    if a_literal(&option.default) {
+        check_defaults_a_literal(state, world, host, &name, &declared, &option.default, &option.default_span);
+        return;
+    }
     check_defaults_computed_value(state, world, host, &name, &declared, &option.default, &option.default_span, &CheckComputing::Option);
 }
 
@@ -61,33 +159,11 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
     let default: FieldDefault = match given { Some(__nikaia_value) => __nikaia_value, None => return };
     let name = world.here.text(field.name);
     let declared = host.type_of(&field.ty);
-    if !a_literal(&default.value) {
-        check_defaults_computed_value(state, world, host, &name, &declared, &default.value, &default.span, &CheckComputing::Field);
+    if a_literal(&default.value) {
+        check_defaults_a_literal(state, world, host, &name, &declared, &default.value, &default.span);
         return;
     }
-    let found = check_core_expr(state, world, host, &default.value, &default.span);
-    let mut want: Ty = declared.clone();
-    match default.value {
-        Expr::LitNull(_) => { return; },
-        _ => {
-            match declared {
-                Ty::Nullable(ref inner) => {
-                    let inner = nikaia_std::boxed::open(inner);
-                    want = inner.clone();
-                },
-                _ => { },
-            }
-        },
-    }
-    if check_defaults_a_text_for_string(&default.value, &want) { return; }
-    let kind = check_attributes_literal_misfit(&default.value, &want);
-    if kind.is_some() {
-        let said = match kind { Some(__nikaia_value) => __nikaia_value, None => return };
-        let wanted = want.shown();
-        state.findings.push(check_refusal("NK1166", &default.span, format!("`{}` holds `{}`, but its default is {}.", name, wanted, said), vec![], Some(format!("Give `{}` a default that is a `{}`.", name, wanted))));
-        return;
-    }
-    state.expect_type(world, &found, &want, &default.span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
+    check_defaults_computed_value(state, world, host, &name, &declared, &default.value, &default.span, &CheckComputing::Field);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -95,8 +171,52 @@ pub(crate) fn check_defaults_a_field_default<H: CheckHost>(state: &mut CheckStat
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, name: &str, ty: &Ty, default: &Expr, span: &Span, kind: &CheckComputing) {
     if a_literal(default) { return; }
+    let asked = match kind {
+        CheckComputing::Attribute => false,
+        _ => source_holds_here(world.words, world.here.aliases, default),
+    };
+    let whole = match kind {
+        CheckComputing::Option => source_is_here(world.words, world.here.aliases, default),
+        _ => false,
+    };
+    if whole {
+        let found = check_core_expr(state, world, host, default, span);
+        let want: Ty = match ty {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+            _ => ty.clone(),
+        };
+        state.expect_type(world, &found, &want, span, "const", &mut |found_text, wanted_text| { format!("`{}` holds `{}`, but its default is `{}`.", name, wanted_text, found_text) });
+        return;
+    }
+    if asked {
+        check_defaults_a_part_of_here(state, name, span, &kind);
+        return;
+    }
     let walked_from = state.findings.len() as i64;
-    check_core_expr(state, world, host, default, span);
+    let found = check_core_expr(state, world, host, default, span);
+    let checked_here = match kind {
+        CheckComputing::Attribute => false,
+        _ => !check_defaults_errors_since(&state, walked_from),
+    };
+    if checked_here {
+        let mut given: Ty = found.clone();
+        let mut want: Ty = ty.clone();
+        match ty {
+            Ty::Nullable(inner) => {
+                let inner = nikaia_std::boxed::open(inner);
+                want = inner.clone();
+                match found {
+                    Ty::Nullable(ref held) => {
+                        let held = nikaia_std::boxed::open(held);
+                        given = held.clone();
+                    },
+                    _ => { },
+                }
+            },
+            _ => { },
+        }
+        check_defaults_a_value_typed(state, world, name, &check_defaults_as_built(given), &check_defaults_as_built(want), default, span);
+    }
     if check_defaults_errors_since(&state, walked_from) { return; }
     state.computing_default = true;
     let declared_ty = check_defaults_as_built(ty.clone());
@@ -144,6 +264,15 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         CheckComputing::Attribute => ("An attribute's argument is computed once, where it is written, as a `comptime` is.", format!("Give `{}` a value the build can compute, or write the value itself.", name)),
     };
     state.findings.push(check_refusal("NK1127", span, message, vec![nikaia_std::block::Text::from(note.to_string())], Some(help)));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_defaults_a_part_of_here(state: &mut CheckState, name: &str, span: &Span, kind: &CheckComputing) {
+    let field = matches!(kind, CheckComputing::Field);
+    let message = if field { format!("The default of the field `{}` can't hold `meta::here()`.", name) } else { format!("The default of `{}` can't hold `meta::here()` as a part.", name) };
+    let help = if field { format!("Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{}` in the literal.", name) } else { format!("Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{}` from it in the body.", name) };
+    state.findings.push(check_refusal("NK1127", span, message, vec![String::from("`meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's.")], Some(help)));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

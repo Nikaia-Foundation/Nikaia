@@ -8,6 +8,22 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1829] — 2026-12-25
+
+**a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
+- A `comptime` may call a `sync` function that may `panic()`; a run that panics is refused with NK1244 in the words of the panic. A task that calls a function that may panic is checked against what runs beside it (NK2104) instead of warned about (NK2127).
+- `show[C]()` of a function that walks `T::fields` hands on its failure and waits for its pause; a failure in statement position was dropped before.
+- A `comptime` with a lower-case name no longer prints a naming warning of rustc.
+- A function that takes a `meta::Field`, or a walk over the shape of a type, can stand in another file of the package than the loop that calls it, and a walk can hand its type parameter on, `inner[T]()`.
+- Build-time code uses the types and traits of a dependency: a `name:` function or a `comptime` reads a text attribute declared in another package, walks a struct of a dependency, and calls a method of its trait.
+- `meta::here()` and `meta::package()`: a program names the place it stands at (file, line, column, function, module, package) and the name and version of its package. As the whole default of an option, `meta::here()` is the place of the call.
+- The default of an option or a field is checked against its type where it stands (NK1166, NK1116, NK1103). A nullable option takes a written default (`at: i64? = 4`).
+- A function, method or constructor with options, used as a value, takes the defaults of the options.
+- A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
+- `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- `dsl` blocks of two files of a program, each over a grammar run at build time, no longer refuse each other at random (NK1178, or `isn't a language the compiler knows`).
+- Website: the home page follows Nik through the compiler, from the source to the program.
+
 ## [0.0.1828] — 2026-12-25
 
 **A call may spread a tuple, a `dsl` block names its entry, and a grammar action may return early**
