@@ -1,0 +1,32 @@
+// #4763 (ADR-246 D2, D3): a child one branch reads (lends to `size`) is
+// opened at the arm's start as before, while its sibling, only moved, stays
+// shut until a call takes it. The tree and its size come out right.
+use std::mem
+
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn size(t: Tree) -> i64 {
+	return match t {
+		Tree::Node(l, _, r) => size(l) + 1 + size(r),
+		Tree::Leaf => 0,
+	}
+}
+
+fn ins(t: Tree, k: i64) -> Tree {
+	match t {
+		Tree::Leaf => return Tree::Node(Tree::Leaf, k, Tree::Leaf),
+		Tree::Node(l, x, r) => {
+			if k < x { return Tree::Node(ins(l, k), x, r) }
+			if size(l) > 100 { return Tree::Leaf }
+			return Tree::Node(l, x, ins(r, k))
+		},
+	}
+}
+
+fn main() throws {
+	let t = ins(ins(ins(ins(Tree::Leaf, 5), 3), 8), 1)
+	let before = mem::allocations()
+	let t2 = ins(t, 9)
+	let after = mem::allocations()
+	println(f"size {size(t2)}, allocations: {after - before}")
+}
