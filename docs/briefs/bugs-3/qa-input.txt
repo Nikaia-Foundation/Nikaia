@@ -1,0 +1,99 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-3/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+test c_library::a_c_program_calls_the_library has been running for over 60 seconds
+........................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................................................................................... 1202/2828
+....................................................................................... 1289/2828
+...test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+....................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+................................................................ 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+...................i................................................................... 1724/2828
+...............................................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+........................ 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+....................................................................................... 2072/2828
+....................................................................................... 2159/2828
+................................................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+....................... 2246/2828
+....................................................................................... 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+........................test target_has::has_answers_for_the_level_built_for has been running for over 60 seconds
+....................................
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (2435) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 614.48s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+5b902c1000 ledgers: regenerate for the tree under test
+4d21d7b5a5 Merge origin/develop into queue/bugs-3
+680424a532 Merge origin/develop into queue/bugs-3
+79336bd4ce Merge origin/develop into queue/bugs-3
+d654affb38 known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+4fe3490a0e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+e6054fc99f Merge origin/develop (0.0.1830) into queue/bugs-3
+f6afd04862 Merge origin/develop into queue/bugs-3
+6e99e8d913 Merge origin/develop into queue/bugs-3
+8097fe8e32 Two fields of one element, one changed and one lent, are borrowed apart
+f2a863c595 known: two fields of one element, one changed and one lent, reach rustc (NK1343)
+c9c0aa8a2f Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+c896d95a58 view_changes: the captured view's index is guarded, and the unproved ratchet holds
+95210b5fcf Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+f2c1771402 An argument or an index may read the list whose element a call changes through a view of it
+3055ee5830 known: a list read through a view while its element is lent (NK1343)
+ac17efe1dd known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+5858010564 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/bugs-3
+aa1960ffc6 Merge origin/develop into queue/bugs-3
+3ca32939ae A cut of the list `extend` changes is NK2305
+17b43ed1bf Known defect: a cut of the list a method changes reaches rustc (#4923)
+a33c08e71f Merge origin/develop into queue/bugs-3
+1cf95be4bc A walk of the list a method or a loop changes is NK2305
+
+Briefs and reports of this batch (docs/briefs/bugs-3/unpushed.txt, untracked working files):
+docs/briefs/bugs-3/qa/qa-task.md
+docs/briefs/bugs-3/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4926.md
+/home/user/Nikaia/docs/briefs/bugs-3/issue-4926.md.report.md
