@@ -10,4 +10,4 @@ bounds in src/main.nika: 3 indexes, 2 proved; 5 operations, 4 proved - proven ch
     27  i += 1      proved
   derived  past: 0 <= n, proved at the calls on lines 33
 Checked src/main.nika
-guesses refuted by earlier values: 781, asked: 1408
+guesses refuted by earlier values: 621, asked: 1169
