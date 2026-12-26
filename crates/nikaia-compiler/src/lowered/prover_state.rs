@@ -300,13 +300,13 @@ impl ProverState {
         let mut refuted: Option<collections::BTreeMap<String, i64>> = None;
         if claim.is_some() && !tainted_claim {
             if with_history.is_some() {
-                let all = nikaia_std::index::or(copied_path(Option::as_ref(&with_history)), || vec![].into());
+                let all = nikaia_std::index::or(copied_path(Option::as_ref(&with_history).map(|__nikaia_run| &__nikaia_run[..])), || vec![].into());
                 refuted = self.refuted_through_loops(arena, &scope, &all, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model);
             } else { refuted = self.refuted_through_loops(arena, &scope, &scope.facts, nikaia_std::index::or(claim, || 0), &mut *ask, &mut *model); }
         }
         let mut is_refuted = refuted.is_some();
         #[allow(unused_mut)] let mut through_summaries: Vec<String> = vec![];
-        let mut loop_base: Option<Vec<i64>> = copied_path((with_history).as_ref());
+        let mut loop_base: Option<Vec<i64>> = copied_path((with_history).as_ref().map(|__nikaia_run| &__nikaia_run[..]));
         if claim.is_some() && !is_refuted && !tainted_claim && !scope.summed.is_empty() {
             let read = summed_read(&arena, &scope, nikaia_std::index::or(claim, || 0));
             if !read.is_empty() {

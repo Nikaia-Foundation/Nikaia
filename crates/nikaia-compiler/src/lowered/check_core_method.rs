@@ -946,6 +946,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.text_slot = false;
     state.flow.text_walk = false;
     if name == "collect" && args.is_empty() && check_core_method_text_views(&value) && state.check_core_method_from_text_slots(receiver) { state.facts.text_slot_collects.insert(id_of(receiver) as i64); }
+    if name == "collect" && args.is_empty() && check_core_method_run_views(&value) { state.facts.run_collects.insert(id_of(receiver) as i64); }
     if name == "collect" && args.is_empty() && check_core_method_collects_a_list(&on, &value) { state.flow.listed_collects.insert(id_of(expr) as i64); }
     let summed = check_core_method_summed(&name, &on, &value);
     if summed != "" { state.facts.summed.insert(id_of(receiver) as i64, summed); }
@@ -1819,6 +1820,13 @@ pub(crate) fn check_core_method_char_literal(c: scalar) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_a_tuple(ty: &Ty) -> bool { matches!(ty, Ty::Tuple(_)) }
+
+pub(crate) fn check_core_method_run_views(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { args, .. } => args.len() == 1 && check_core_places_a_list_view(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
+        _ => false,
+    }
+}
 
 pub(crate) fn check_core_method_text_views(ty: &Ty) -> bool {
     match ty {

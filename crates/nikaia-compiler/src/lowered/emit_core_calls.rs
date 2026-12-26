@@ -2559,6 +2559,7 @@ impl EmitState {
                 if twin != "" { written = twin; }
             }
             if name == "collect" && args.is_empty() && self.facts.text_slot_collects.contains(&on_node) { out.push(&format!(".map({{ {}|s| __NikaiaSlotText::__nikaia_text(s) }})", emit_slot_text_trait())); }
+            if name == "collect" && args.is_empty() && self.facts.run_collects.contains(&on_node) { out.push(&emit_run_whole()); }
             if receiver.is_some() {
                 let copy = self.copy_called(&walk, on_node);
                 if copy.is_some() { written = emit_copy_own_name(nikaia_std::index::or(copy.as_deref(), || "")); }
@@ -2912,7 +2913,7 @@ impl EmitState {
         if !self.emit_list_step_plain(on_node, name, args) { return Ok(false); }
         let mut steps: Vec<Expr> = vec![];
         let root = match emit_chain_over_list(world, &self.facts, on, &mut steps) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        if name == "collect" && walk.owned_param != "" && !self.facts.text_slot_collects.contains(&on_node) && self.emit_list_steps_plain(world, &steps) && self.emit_owned_chain(world, walk, out, host, &root, &steps, depth, flow, scope)? { return Ok(true); }
+        if name == "collect" && walk.owned_param != "" && !self.facts.text_slot_collects.contains(&on_node) && !self.facts.run_collects.contains(&on_node) && self.emit_list_steps_plain(world, &steps) && self.emit_owned_chain(world, walk, out, host, &root, &steps, depth, flow, scope)? { return Ok(true); }
         if name == "count" && steps.is_empty() { return Ok(false); }
         if steps.is_empty() && emit_chain_a_range(&root) { return Ok(false); }
         if steps.is_empty() && emit_chain_over_bytes(&self.facts, &root) { return Ok(false); }
@@ -3017,7 +3018,7 @@ impl EmitState {
             out.push("if __nikaia_apply(&__nikaia_item, ");
             self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
             out.push(") { __nikaia_found = Some(__nikaia_item); break; } ");
-        } else if name == "collect" && self.facts.text_slot_collects.contains(&on_node) { out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); "); } else if name == "collect" { out.push("__nikaia_out.push(__nikaia_item); "); } else if name == "join" { out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } "); } else {
+        } else if name == "collect" && self.facts.text_slot_collects.contains(&on_node) { out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); "); } else if name == "collect" && self.facts.run_collects.contains(&on_node) { out.push("__nikaia_out.push(&__nikaia_item[..]); "); } else if name == "collect" { out.push("__nikaia_out.push(__nikaia_item); "); } else if name == "join" { out.push("if !__nikaia_first { __nikaia_out.push_str(__nikaia_separator); } __nikaia_first = false; { use ::core::fmt::Write as _; let _ = write!(__nikaia_out, \"{}\", __nikaia_item); } "); } else {
             if args.len() != 1 { return Err(nikaia_std::error::throwing(emit_arity_refused(name, args.len() as i64, &flow), &"emit_list_chain")); }
             out.push(&if name == "any" { String::from("if __nikaia_apply(__nikaia_item, ") } else { String::from("if !__nikaia_apply(__nikaia_item, ") });
             self.emit_core_argument(world, walk, out, host, name, (method_callee).as_deref(), unsafe { nikaia_std::proven::read(&args, (0) as usize) }, 0, &vec![], "new", &vec![], &vec![], depth, flow, scope)?;
@@ -4432,8 +4433,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple325901| {
-        let (i, word) = __nikaia_tuple325901;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple326368| {
+        let (i, word) = __nikaia_tuple326368;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

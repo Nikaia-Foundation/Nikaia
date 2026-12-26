@@ -157,7 +157,7 @@ impl SvReplay {
                 let got = self.sources(sources);
                 let assumed = self.uncovered(log, sources, multipliers, lits);
                 let atoms = self.atoms.len() as i64;
-                let ruled = sv_rule_farkas(&got, (assumed).as_ref(), atoms, lits, multipliers, den);
+                let ruled = sv_rule_farkas(&got, (assumed).as_ref().map(|__nikaia_run| &__nikaia_run[..]), atoms, lits, multipliers, den);
                 self.keep(ruled)
             },
             SvStep::BigFarkas(lits, sources, multipliers, den) => {
@@ -167,7 +167,7 @@ impl SvReplay {
                 signs.reserve(multipliers.iter().size_hint().0); for m in multipliers.iter() { signs.push(m.sign()); }
                 let assumed = self.uncovered(log, sources, &signs, lits);
                 let atoms = self.atoms.len() as i64;
-                let ruled = sv_rule_big_farkas(&got, (assumed).as_ref(), atoms, lits, multipliers, den);
+                let ruled = sv_rule_big_farkas(&got, (assumed).as_ref().map(|__nikaia_run| &__nikaia_run[..]), atoms, lits, multipliers, den);
                 self.keep(ruled)
             },
             SvStep::Combine(sources, multipliers) => {
@@ -559,7 +559,7 @@ pub fn sv_rule_combine(got: &[SvSum], multipliers: &[i64]) -> SvRuled {
     sv_derived(SvEntry::Bound(bound))
 }
 
-pub(crate) fn sv_assumed_negated(assumed: Option<&Vec<u32>>, lits: &[u32]) -> String {
+pub(crate) fn sv_assumed_negated(assumed: Option<&[u32]>, lits: &[u32]) -> String {
     let all = match assumed { Some(__nikaia_value) => __nikaia_value, None => return String::from("a source was made by no bound step") };
     for l in all.iter() {
         let l = *l;
@@ -571,7 +571,7 @@ pub(crate) fn sv_assumed_negated(assumed: Option<&Vec<u32>>, lits: &[u32]) -> St
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
+pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&[u32]>, atoms: i64, lits: &[u32], multipliers: &[i64], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -585,14 +585,14 @@ pub fn sv_rule_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lit
         SvRel::Eq => c != 0,
     };
     if !contradiction { return sv_refused(&format!("the combination ends in {} {} 0, no contradiction", c, sv_rel_text(&b.rel))); }
-    let negated = sv_assumed_negated(assumed, lits);
+    let negated = sv_assumed_negated((assumed).map(|__nikaia_run| &__nikaia_run[..]), lits);
     if negated != "" { return sv_refused(&negated); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
+pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&[u32]>, atoms: i64, lits: &[u32], multipliers: &[bigint::BigInt], den: i64) -> SvRuled {
     if den <= 0 { return sv_refused(&format!("denominator {} is not positive", den)); }
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
@@ -630,7 +630,7 @@ pub fn sv_rule_big_farkas(got: &[SvSum], assumed: Option<&Vec<u32>>, atoms: i64,
         let ends = sum.constant.to_text();
         return sv_refused(&format!("the combination ends in {} {} 0, no contradiction", ends, sv_rel_text(&rel)));
     }
-    let negated = sv_assumed_negated(assumed, lits);
+    let negated = sv_assumed_negated((assumed).map(|__nikaia_run| &__nikaia_run[..]), lits);
     if negated != "" { return sv_refused(&negated); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }

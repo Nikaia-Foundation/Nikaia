@@ -74,7 +74,7 @@ pub(crate) struct ComptimeTurn {
 #[inline(always)]
 pub(crate) fn comptime_turn_of(value: &Expr) -> Option<ComptimeTurn> {
     let (func, args) = match value {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     match func {

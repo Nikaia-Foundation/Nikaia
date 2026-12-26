@@ -56,9 +56,9 @@ pub(crate) fn visited_in_maybe_block(block: Option<&Block>) -> Vec<&Expr> {
 
 pub(crate) fn visited_in_maybe_block_into<'a>(block: Option<&'a Block>, out: &mut Vec<&'a Expr>) { visited_in_block_into(match block { Some(__nikaia_value) => __nikaia_value, None => return }, out); }
 
-pub(crate) fn visited_in_all_into<'a>(all: &'a Vec<Expr>, out: &mut Vec<&'a Expr>) { for each in all.iter() { visited_in_expr_into(each, out); } }
+pub(crate) fn visited_in_all_into<'a>(all: &'a [Expr], out: &mut Vec<&'a Expr>) { for each in all.iter() { visited_in_expr_into(each, out); } }
 
-pub(crate) fn visited_in_config_into<'a>(config: &'a Vec<ConfigArg>, out: &mut Vec<&'a Expr>) { for each in config.iter() { visited_in_expr_into(&each.value, out); } }
+pub(crate) fn visited_in_config_into<'a>(config: &'a [ConfigArg], out: &mut Vec<&'a Expr>) { for each in config.iter() { visited_in_expr_into(&each.value, out); } }
 
 pub(crate) fn visited_in_expr(expr: &Expr) -> Vec<&Expr> {
     let mut out: Vec<&Expr> = vec![];

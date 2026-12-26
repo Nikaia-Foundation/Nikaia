@@ -376,7 +376,7 @@ pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &
     let params = callee_params(func, around, words);
     let mut at: i64 = 0;
     for arg in args.iter() {
-        if hands_on((params).as_ref(), at) { lose(arg, words, seen); }
+        if hands_on((params).as_ref().map(|__nikaia_run| &__nikaia_run[..]), at) { lose(arg, words, seen); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
 }
@@ -402,7 +402,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
     }
 }
 
-pub(crate) fn hands_on(params: Option<&Vec<bool>>, at: i64) -> bool {
+pub(crate) fn hands_on(params: Option<&[bool]>, at: i64) -> bool {
     let given = match params { Some(__nikaia_value) => __nikaia_value, None => return true };
     if at >= 0 && at < given.len() as i64 { return *unsafe { nikaia_std::proven::read(&given, (at) as usize) }; }
     true

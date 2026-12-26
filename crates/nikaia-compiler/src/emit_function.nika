@@ -1588,7 +1588,7 @@ impl EmitState {
 						// **A lent list whose elements alone are stored**
 						// (#3324) is lent for the call: `&Vec<&'a T>`.
 						if reference == ""
-							&& spelled.starts_with("&'a Vec<")
+							&& (spelled.starts_with("&'a Vec<") || spelled.starts_with("&'a ["))
 							&& emit_stores_its_elements(world, args, stores, each) {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
 						}

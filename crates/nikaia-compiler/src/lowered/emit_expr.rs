@@ -192,7 +192,8 @@ impl EmitState {
             return;
         }
         let option = self.rust_option();
-        let lent = if copied || other { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
+        let a_run = how / 512 % 2 == 1;
+        let lent = if (copied || other) && !a_run { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
         if !operand {
             if out.buf.ends_with("Some(&") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some(&"), || "").to_string());
@@ -202,7 +203,7 @@ impl EmitState {
             }
             if out.buf.ends_with("Some(") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string());
-                if text_reference && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
+                if (text_reference || a_reference && a_run) && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
                 out.append(&name);
                 return;
             }
@@ -318,6 +319,13 @@ impl EmitState {
             out.push("(");
             self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
             out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
+        if self.facts.list_views_slotted.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("&(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")[..]");
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;

@@ -581,7 +581,7 @@ pub(crate) fn tall_lost_node(node: &Expr, context: &BoundsContext, words: &winno
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = callee_params(func, &context.around, words);
-            for at in 0..args.len() as i64 { if hands_on((callee).as_ref(), at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } }
+            for at in 0..args.len() as i64 { if hands_on((callee).as_ref().map(|__nikaia_run| &__nikaia_run[..]), at) { tall_lost_root(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, lost); } }
         },
         Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tall_lost_method(receiver, words.resolve(method), args, context, words, lost); },
         Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; tall_lost_method(receiver, words.resolve(method), args, context, words, lost); },

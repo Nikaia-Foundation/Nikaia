@@ -202,7 +202,7 @@ pub(crate) fn check_core_stmt_got_compared(state: &CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_got_by_a_match(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     let (read, arms) = match value {
-        Expr::Match { value: read, arms, .. } => { let read = nikaia_std::boxed::open(read); (read, arms) },
+        Expr::Match { value: read, arms, .. } => { let read = nikaia_std::boxed::open(read); (read, &(arms)[..]) },
         _ => return false,
     };
     if !check_core_stmt_a_lending_read(world, read) || arms.len() != 2 { return false; }
@@ -897,6 +897,7 @@ pub(crate) fn check_core_stmt_a_number_read_through_a_lent_binding(state: &mut C
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_wraps_into_nullable<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
     state.a_map_read_kept(world, found, want, value, span);
+    state.a_proved_list_lent(want, Some(value));
     let how = check_widened_slot(state, world, host, found, want, Some(value), span);
     if how.is_some() {
         let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -3033,7 +3034,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_received_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty) -> Option<Ty> {
     let (name, args) = match over {
-        Ty::Named { name, args, .. } => (name, args),
+        Ty::Named { name, args, .. } => (name, &(args)[..]),
         _ => return None,
     };
     if args.len() != 1 || type_last_segment(name) != "Receiver" || !check_core_stmt_an_end(state, world, name) { return None; }

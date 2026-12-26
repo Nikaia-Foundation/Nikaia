@@ -425,7 +425,7 @@ pub(crate) fn kept_walk_in(expr: &Expr, streamed: &collections::BTreeMap<String,
 
 pub(crate) fn kept_walk_at(node: &Expr, bound: String, streamed: &collections::BTreeMap<String, String>, in_main: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, plan: &mut BufferPlan) {
     let (receiver, method, args) = match node {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, method, args) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, method, &(args)[..]) },
         _ => return,
     };
     let name = ask.names.resolve(method);
@@ -1246,7 +1246,7 @@ pub(crate) fn stream_walked(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn stream_entry_read(iter: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
     let (func, args) = match iter {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     if args.is_empty() { return None; }
@@ -2016,7 +2016,7 @@ pub(crate) fn reads_a_file(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn let_statement(stmt: &Stmt, span: &Span, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) {
     let (names, value, ty, made) = match stmt {
-        Stmt::Let { names, value, ty, mutable, .. } => { let mutable = *mutable; (names, value, ty, made_here(names, value, (ty).as_ref(), mutable, span.start as i64, ask, &mut *unaliased, &walk)) },
+        Stmt::Let { names, value, ty, mutable, .. } => { let mutable = *mutable; (&(names)[..], value, ty, made_here(names, value, (ty).as_ref(), mutable, span.start as i64, ask, &mut *unaliased, &walk)) },
         _ => return,
     };
     let at = span.start as i64;
@@ -3951,8 +3951,8 @@ pub(crate) fn items_origins(items: &[Expr], ask: &BufferAsk<'_, '_, '_, '_, '_, 
 
 pub(crate) fn method_origins(call: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &mut BufferWalk) -> collections::BTreeSet<(i64, String)> {
     let (receiver, method, args) = match call {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(ask.names.resolve(method).to_string()), args) },
-        Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(ask.names.resolve(method).to_string()), args) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(ask.names.resolve(method).to_string()), &(args)[..]) },
+        Expr::SafeMethod { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, nikaia_std::block::Text::from(ask.names.resolve(method).to_string()), &(args)[..]) },
         _ => return collections::BTreeSet::new(),
     };
     if drops_entries(&method) || overwrites_by_key(receiver, &method, args, ask, &walk) {
@@ -5481,7 +5481,7 @@ pub(crate) fn untethered_root(expr: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
 pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     let (name, fields) = match value {
-        Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
+        Expr::StructLit { name, fields, .. } => { let name = *name; (name, &(fields)[..]) },
         _ => return out,
     };
     if asked.fields.is_empty() && asked.text_fields.is_empty() || ask.names.resolve(name) != asked.struct_name { return out; }
@@ -5585,7 +5585,7 @@ pub(crate) fn untethered_unplaced(value: &Expr, at: &Span, asked: &UntetheredAsk
     }
     if asked.owned_text_fields.is_empty() && asked.text_fields.is_empty() { return; }
     let (name, fields) = match value {
-        Expr::StructLit { name, fields, .. } => { let name = *name; (name, fields) },
+        Expr::StructLit { name, fields, .. } => { let name = *name; (name, &(fields)[..]) },
         _ => return,
     };
     if ask.names.resolve(name) != asked.struct_name { return; }

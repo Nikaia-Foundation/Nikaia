@@ -313,7 +313,7 @@ pub struct PublishedEnsures {
 #[inline(always)]
 pub(crate) fn expression_ensures(item: &Item, words: &winnow_grammar::InternerContext, ledger: &Ledger, reads_back: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> bool) -> Option<PublishedEnsures> {
     let (name, receiver, args, config, ret_type, body) = match item {
-        Item::Fn { name, receiver, args, config, ret_type, body, .. } => { let name = *name; (name, receiver, args, config, ret_type, body) },
+        Item::Fn { name, receiver, args, config, ret_type, body, .. } => { let name = *name; (name, receiver, &(args)[..], &(config)[..], ret_type, body) },
         _ => return None,
     };
     let symbol = match name { Some(__nikaia_value) => __nikaia_value, None => return None };

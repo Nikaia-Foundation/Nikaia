@@ -253,7 +253,7 @@ impl CheckState {
             _ => want,
         };
         let (has, wants) = match (found, wanted_list) {
-            (Ty::Named { name: made, args: has, view: false }, Ty::Named { name: asked, args: wants, view: false }) if made == asked && (made == "Vec" || made == "Array") => (has, wants),
+            (Ty::Named { name: made, args: has, view: false }, Ty::Named { name: asked, args: wants, view: false }) if made == asked && (made == "Vec" || made == "Array") => (&(has)[..], &(wants)[..]),
             _ => return false,
         };
         if items.is_empty() || has.is_empty() || (has.len() as i64) != wants.len() as i64 { return false; }

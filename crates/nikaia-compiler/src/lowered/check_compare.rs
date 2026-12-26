@@ -66,12 +66,12 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => true,
         }
     }
-    pub(crate) fn all_copy(&self, parts: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn all_copy(&self, parts: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         for part in parts.iter() { if !self.copying(part, bounds, seen) { return false; } }
         true
     }
     #[inline(always)]
-    pub(crate) fn copying_named(&self, name: &str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn copying_named(&self, name: &str, args: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
             let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return nikaia_std::list::contains(&own, &"Clone");
@@ -133,12 +133,12 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             Ty::Named { name, args, .. } => self.named(name, args, &how, seen),
         }
     }
-    pub(crate) fn all_of(&self, parts: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn all_of(&self, parts: &'a [Ty], how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         for part in parts.iter() { if !self.asking(part, &how, seen) { return false; } }
         true
     }
     #[inline(always)]
-    pub(crate) fn named(&self, name: &str, args: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn named(&self, name: &str, args: &'a [Ty], how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
         if nikaia_std::list::contains(&COMPARE_PLAIN, &name) { return true; }

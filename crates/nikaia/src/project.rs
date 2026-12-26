@@ -1853,7 +1853,7 @@ impl LowerHost<'_> {
             rust,
             features,
             &package,
-            settings.words.bind_features.as_ref(),
+            settings.words.bind_features.as_deref(),
         )
         .map_err(|refusal| anyhow!("{refusal}"))?;
         let narrowed = crate::cexport::export(

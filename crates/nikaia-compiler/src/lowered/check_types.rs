@@ -347,7 +347,7 @@ pub(crate) fn part_of_a_list(found: &Ty, want: &Ty) -> Option<String> {
     };
     if !run { return None; }
     let (name, args) = match want {
-        Ty::Named { name, args, .. } => (name, args),
+        Ty::Named { name, args, .. } => (name, &(args)[..]),
         _ => return None,
     };
     if type_last_segment(name) != "Vec" { return None; }

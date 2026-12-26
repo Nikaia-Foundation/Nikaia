@@ -283,7 +283,8 @@ impl EmitState {
 	/// given up where the read hands it to something that keeps it, 16
 	/// written through (a path, ADR-382), 64 a view of a value that copies
 	/// read where the value is wanted (#1291), 128 text read through a
-	/// reference to the option (#3730), 256 text compared. A `path` of fields is not the
+	/// reference to the option (#3730), 256 text compared, 512 a list put back
+	/// as the option of a view of its run (#5498). A `path` of fields is not the
 	/// caller's to give up: what it hands on is a copy.
 	fn emit_expr_narrowed(ref self, mut out: EmitOut, name: EmitOut, how: i64, path: bool) sync {
 		let copied = how % 2 == 1
@@ -328,7 +329,10 @@ impl EmitState {
 		// **Put back into an option, it stays the option it is**: the wrap
 		// the slot asked for is already written, and its `)` follows.
 		let option = self.rust_option()
-		let lent = if copied || other { f"{option}::as_ref(&" } else { f"{option}::as_deref(&" }
+		let a_run = (how / 512) % 2 == 1
+		let lent = if (copied || other) && !a_run { f"{option}::as_ref(&" } else {
+			f"{option}::as_deref(&"
+		}
 		if !operand {
 			if out.buf.ends_with("Some(&") {
 				out.buf = (out.buf.strip_suffix("Some(&") ?? "").clone()
@@ -338,7 +342,7 @@ impl EmitState {
 			}
 			if out.buf.ends_with("Some(") {
 				out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
-				if text_reference && !out.buf.ends_with("&") {
+				if (text_reference || (a_reference && a_run)) && !out.buf.ends_with("&") {
 					out.push(f"{option}::as_deref(")
 				} else if a_reference {
 					out.push(f"{option}::as_ref(")
@@ -585,6 +589,14 @@ impl EmitState {
 			out.push("(")
 			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
 			out.push(f"){emit_run_whole()}")
+			return
+		}
+		// **A view of a list, as the run a declared `ref Vec[T]` is** (#5498).
+		if self.facts.list_views_slotted.contains(node_key(node)) {
+			out.take_lend()
+			out.push("&(")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(")[..]")
 			return
 		}
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)

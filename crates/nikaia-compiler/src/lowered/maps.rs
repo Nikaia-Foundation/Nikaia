@@ -487,7 +487,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 Expr::Call { func, args, .. } => {
                     let func = nikaia_std::boxed::open(func);
                     let targets = self.roots_of(target);
-                    if targets.is_some() && self.call_follows(func, args, Option::as_ref(&targets)) { return; }
+                    if targets.is_some() && self.call_follows(func, args, Option::as_ref(&targets).map(|__nikaia_run| &__nikaia_run[..])) { return; }
                 },
                 _ => { },
             }
@@ -497,7 +497,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
     }
     pub(crate) fn returned_maybe(&mut self, value: Option<&'a Expr>) { self.returned(match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
     #[inline(always)]
-    pub(crate) fn held_maps_call(&mut self, root: i64, name: &str, args: &'a Vec<Expr>) {
+    pub(crate) fn held_maps_call(&mut self, root: i64, name: &str, args: &'a [Expr]) {
         let inner = nikaia_std::index::or(*nikaia_std::index::get(&self.inner_of, &root), || 0);
         if name == "insert" && args.len() == 2 {
             let dep = self.deps(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
@@ -635,7 +635,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             },
         }
     }
-    pub(crate) fn call_follows(&mut self, func: &Expr, args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+    pub(crate) fn call_follows(&mut self, func: &Expr, args: &'a [Expr], into: Option<&[i64]>) -> bool {
         let name: String = match func {
             Expr::Variable(n, _) => { let n = *n; mp_text(self.words, n) },
             Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { mp_text(self.words, *unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }) },
@@ -649,7 +649,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.shape_follows(&known, &vec![], args, into)
+        self.shape_follows(&known, &vec![], args, (into).map(|__nikaia_run| &__nikaia_run[..]))
     }
     #[inline(always)]
     pub(crate) fn link_inner(&mut self, links: &[(i64, i64)]) {
@@ -704,7 +704,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         Some(out)
     }
     #[inline(always)]
-    pub(crate) fn method_follows(&mut self, receiver: &'a Expr, method: &str, args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+    pub(crate) fn method_follows(&mut self, receiver: &'a Expr, method: &str, args: &'a [Expr], into: Option<&[i64]>) -> bool {
         let own = match self.roots_of(receiver) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let suffix = format!("::{}", method);
         let mut chosen: Option<MpFnMaps> = None;
@@ -717,9 +717,9 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
         if seen != 1 { return false; }
         let known = match chosen { Some(__nikaia_value) => __nikaia_value, None => return false };
-        self.shape_follows(&known, &own, args, into)
+        self.shape_follows(&known, &own, args, (into).map(|__nikaia_run| &__nikaia_run[..]))
     }
-    pub(crate) fn part_put_in(&mut self, receiver: &'a Expr, method: &str, args: &'a Vec<Expr>) -> i64 {
+    pub(crate) fn part_put_in(&mut self, receiver: &'a Expr, method: &str, args: &'a [Expr]) -> i64 {
         let puts = matches!(method, "push" | "insert" | "extend" | "append" | "push_back" | "push_front");
         if !puts || args.is_empty() { return -1; }
         let own = match self.roots_of(receiver) { Some(__nikaia_value) => __nikaia_value, None => return -1 };
@@ -730,7 +730,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         self.join_all(&own, &put);
         last
     }
-    pub(crate) fn shape_follows(&mut self, known: &MpFnMaps, own: &[i64], args: &'a Vec<Expr>, into: Option<&Vec<i64>>) -> bool {
+    pub(crate) fn shape_follows(&mut self, known: &MpFnMaps, own: &[i64], args: &'a [Expr], into: Option<&[i64]>) -> bool {
         if (known.counts.len() as i64) != args.len() as i64 || (own.len() as i64) != known.shape.start { return false; }
         let groups = known.shape.groups.copy_owned();
         if (own.len() as i64) > groups.len() as i64 { return false; }
@@ -967,7 +967,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
     }
     #[inline(always)]
-    pub(crate) fn match_over_a_map(&mut self, value: &'a Expr, arms: &'a Vec<MatchArm>) {
+    pub(crate) fn match_over_a_map(&mut self, value: &'a Expr, arms: &'a [MatchArm]) {
         let found = self.roots_of(value);
         if found.is_none() {
             self.doubt();

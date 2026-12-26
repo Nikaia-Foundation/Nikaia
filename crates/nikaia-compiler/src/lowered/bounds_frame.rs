@@ -1069,7 +1069,7 @@ pub(crate) fn fields_handed_written(handed: &collections::BTreeSet<String>, arou
             hands_on((match around.functions.get(nikaia_std::index::as_text(&callee)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }).as_ref(), at)
+            }).as_ref().map(|__nikaia_run| &__nikaia_run[..]), at)
         } else {
             let name = nikaia_std::index::or(method, || "");
             around.changing_methods.contains(nikaia_std::index::as_text(&name)) && changes_argument(around, name, at)

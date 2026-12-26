@@ -221,6 +221,9 @@
     clippy::should_implement_trait,
     clippy::deref_addrof,
     clippy::needless_lifetimes,
+    // An option of a view of a list is written `.map(|run| &run[..])` whether
+    // it holds a `&Vec<T>` or a `&[T]` (#5498).
+    clippy::redundant_slicing,
     unreachable_patterns
 )]
 

@@ -1731,7 +1731,7 @@ pub(crate) async fn project_tests_reaching(r#gen: &std::path::Path, mark: &str, 
 
 pub(crate) async fn project_tests_last(runs: &std::path::Path, root: &std::path::Path, test_builds: &[(String, fs::Path)], programs: &[(String, fs::Path)]) -> ProjectTestsLast {
     let mut digests: collections::BTreeMap<String, String> = collections::BTreeMap::new();
-    for builds in [test_builds, programs] {
+    for builds in [&(test_builds)[..], &(programs)[..]] {
         for (_, binary) in builds.iter() {
             let shown = nikaia_std::fs::path::display(&(binary));
             if digests.contains_key(nikaia_std::index::as_text(&shown)) { continue; }

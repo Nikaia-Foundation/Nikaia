@@ -522,7 +522,7 @@ impl CheckState {
     #[inline(always)]
     pub(crate) fn grammar_member_names<H: CheckHost>(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, pattern: &Spanned<Pattern>) {
         let (ty, on_name, fields) = match &pattern.node {
-            Pattern::Members { ty, on_name, fields, .. } => { let on_name = *on_name; (ty, on_name, fields) },
+            Pattern::Members { ty, on_name, fields, .. } => { let on_name = *on_name; (ty, on_name, &(fields)[..]) },
             _ => return,
         };
         let function = match on_name { Some(__nikaia_value) => __nikaia_value, None => return };

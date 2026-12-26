@@ -60,6 +60,9 @@ fn emit_arg_opening_inside(inner: ref Ty) -> String {
 			|| emit_base(name) == "Bytes"
 			|| name == "fs::Path" {
 			".as_deref()"
+		} else if name == "Vec" {
+			// `ref Vec[T]?` is an `Option<&[T]>` (#5498).
+			emit_run_opening()
 		} else {
 			".as_ref()"
 		},
@@ -311,6 +314,8 @@ fn emit_arg_opening_plain(ty: ref Ty) -> String {
 				|| emit_base(name) == "Bytes"
 				|| name == "fs::Path" {
 				".as_deref()"
+			} else if name == "Vec" {
+				emit_run_opening()
 			} else {
 				".as_ref()"
 			},
@@ -1404,7 +1409,13 @@ impl EmitState {
 			let opening = self.emit_arg_opening(world, callee, method_callee, i)
 			if opening != "" {
 				has_how = true
-				how = if opening == ".as_deref()" { ".map(std::ops::Deref::deref)" } else { "" }
+				how = if opening == ".as_deref()" {
+					".map(std::ops::Deref::deref)"
+				} else if opening == emit_run_opening() {
+					emit_run_whole()
+				} else {
+					""
+				}
 			}
 		}
 		// **A kept buffer's option is already the view** (#3405): `let t:
@@ -1413,6 +1424,25 @@ impl EmitState {
 		if has_how && self.emit_stmt_a_kept_name(world, walk, arg) {
 			has_how = false
 			how = ""
+		}
+		// **An option handed on as it is, at a list that may be absent**
+		// (#5498): it may be an `Option<&Vec<T>>` below (a `find`, a `?.`), so
+		// it is made the `Option<&[T]>` the callee takes. A proved name is put
+		// back as its option (`emit_expr_narrowed`), past the wrap it had.
+		let mut run_after = false
+		if !change && !emit_arg_is_null(arg) && (!has_how || before == "Some(") {
+			let views = self.facts.run_option_args[node]
+			if views != null
+				&& ((views ?? false)
+						|| self.emit_arg_opening(world, callee, method_callee, i)
+						== emit_run_opening()) {
+							if before == "Some(" {
+								run_after = self.facts.narrowed_reads.contains_key(node)
+							} else if before == "" {
+								has_how = true
+								how = emit_run_whole()
+							}
+						}
 		}
 		// **A plain value put into the option is lent inside it**: `Some(&value)`.
 		if before == "Some(" {
@@ -1666,6 +1696,9 @@ impl EmitState {
 		out.push(owner_close)
 		if !count {
 			out.push(after)
+		}
+		if run_after {
+			out.push(emit_run_whole())
 		}
 		// A kept function value copied from a place (#1031), where the
 		// argument hands it over: not lent, not lent as its closure.

@@ -887,7 +887,7 @@ pub(crate) fn par_walks_in_block(block: &Block, sites: &mut collections::BTreeMa
 #[inline(always)]
 pub(crate) fn par_lambda_step<'r>(each: &'r Expr, names: &'r winnow_grammar::InternerContext) -> Option<(&'r Expr, &'r Expr)> {
     let (receiver, method, args) = match each {
-        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), args) },
+        Expr::MethodCall { receiver, method, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; (receiver, names.resolve(method), &(args)[..]) },
         _ => return None,
     };
     if ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("map")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("filter")) && ::core::convert::AsRef::<str>::as_ref(&(method)) != ::core::convert::AsRef::<str>::as_ref(&("for_each")) || args.len() != 1 { return None; }

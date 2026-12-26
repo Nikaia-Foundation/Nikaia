@@ -1548,6 +1548,9 @@ fn check_core_method_called[H: CheckHost](
 		&& state.check_core_method_from_text_slots(receiver) {
 		state.facts.text_slot_collects.insert(id_of(receiver) as i64)
 	}
+	if name == "collect" && args.len() == 0 && check_core_method_run_views(value) {
+		state.facts.run_collects.insert(id_of(receiver) as i64)
+	}
 	// **A `std` sequence collected into a list** (`NK1354`, #1975): a type's
 	// own `collect`, and one into a set or a map, is not.
 	if name == "collect" && args.len() == 0 && check_core_method_collects_a_list(on, value) {
@@ -3274,6 +3277,14 @@ fn check_core_method_char_literal(c: scalar) -> String {
 fn check_core_method_a_tuple(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Tuple(_) => true,
+		else => false,
+	}
+}
+
+/// Whether a collected value holds views of lists (#5498).
+fn check_core_method_run_views(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { args, .. } => args.len() == 1 && check_core_places_a_list_view(args[0]),
 		else => false,
 	}
 }

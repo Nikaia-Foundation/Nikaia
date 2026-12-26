@@ -596,7 +596,7 @@ pub(crate) fn declare_rules(def: &GrammarDef, names: &winnow_grammar::InternerCo
 #[inline(always)]
 pub(crate) fn declare_function(item: &Item, target: Option<&str>, names: &winnow_grammar::InternerContext, declared: &mut TextDeclared, of_a_trait: bool, beside_calls: &collections::BTreeSet<String>, trait_fed: &[i64]) {
     let (name, receiver, args, config, ret_type, is_public) = match item {
-        Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, receiver, args, config, ret_type, is_public) },
+        Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => { let is_public = *is_public; let name = *name; (name, receiver, &(args)[..], &(config)[..], ret_type, is_public) },
         _ => return,
     };
     let changes_self = nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
@@ -3267,7 +3267,7 @@ pub(crate) fn flow_result(value: &Expr, kinds: &Kinds, ask: &TierAsk<'_, '_, '_,
 #[inline(always)]
 pub(crate) fn kind_text_arms_lent(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> bool {
     let (subject, arms) = match value {
-        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, arms) },
+        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, &(arms)[..]) },
         _ => return false,
     };
     let kind = match subject {
@@ -3330,7 +3330,7 @@ pub(crate) fn a_lent_parameter_of(value: &Expr, of: &str, ask: &TierAsk<'_, '_, 
 #[inline(always)]
 pub(crate) fn result_arms<'r>(value: &'r Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<&'r Expr> {
     let (subject, arms) = match value {
-        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, arms) },
+        Expr::Match { value: subject, arms, .. } => { let subject = nikaia_std::boxed::open(subject); (subject, &(arms)[..]) },
         _ => return tail_arms(value),
     };
     if !hands_subject_on(arms, ask) { return tail_arms(value); }
@@ -3398,7 +3398,7 @@ pub(crate) fn lendable_sides(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_,
 
 pub(crate) fn lent_through_code(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &TierWalk) -> Option<Expr> {
     let (func, args) = match value {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     let name = match func {
@@ -5005,7 +5005,7 @@ pub(crate) fn late_single_cuts(late: &TierLate) -> collections::BTreeSet<i64> {
 #[inline(always)]
 pub(crate) fn late_makes_its_text(item: &Item, names: &winnow_grammar::InternerContext) -> bool {
     let (ret_type, body, is_extern, ret_from) = match item {
-        Item::Fn { ret_type, body, is_extern, ret_from, .. } => { let is_extern = *is_extern; (ret_type, body, is_extern, ret_from) },
+        Item::Fn { ret_type, body, is_extern, ret_from, .. } => { let is_extern = *is_extern; (ret_type, body, is_extern, &(ret_from)[..]) },
         _ => return false,
     };
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -5181,7 +5181,7 @@ pub(crate) fn late_moved_into(value: &Expr, owner: &TextOwner, written: String, 
 pub(crate) fn late_holding(name: &str, value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, late: &mut TierLate) {
     if late.leaving > 0 { return; }
     let (of, fields) = match value {
-        Expr::StructLit { name: of, fields, .. } => { let of = *of; (nikaia_std::block::Text::from(ask.names.resolve(of).to_string()), fields) },
+        Expr::StructLit { name: of, fields, .. } => { let of = *of; (nikaia_std::block::Text::from(ask.names.resolve(of).to_string()), &(fields)[..]) },
         _ => return,
     };
     let holder = match late_key(name, &late) { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -7020,7 +7020,7 @@ pub(crate) fn grammar_reference_kinds(gname: &str, rules: &collections::BTreeSet
 
 pub(crate) fn walk_function(item: &Item, target: Option<&str>, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
     let (name, receiver, args, config, body, ret_type) = match item {
-        Item::Fn { name, receiver, args, config, body, ret_type, .. } => { let name = *name; (name, receiver, args, config, body, ret_type) },
+        Item::Fn { name, receiver, args, config, body, ret_type, .. } => { let name = *name; (name, receiver, &(args)[..], &(config)[..], body, ret_type) },
         _ => return,
     };
     let key = tier_key(target, &own_name((name).as_ref(), ask.names));
@@ -8858,7 +8858,7 @@ pub(crate) fn hb_fn(item: &mut Item, words: &winnow_grammar::InternerContext, pl
 pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, fields: &collections::BTreeMap<String, bool>, outlived: &collections::BTreeSet<String>, key: Option<&str>, held: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let (args, ret_type, body, is_extern, ret_from, is_public) = match item {
-        Item::Fn { args, ret_type, body, is_extern, ret_from, is_public, .. } => { let is_extern = *is_extern; let is_public = *is_public; (args, ret_type, body, is_extern, ret_from, is_public) },
+        Item::Fn { args, ret_type, body, is_extern, ret_from, is_public, .. } => { let is_extern = *is_extern; let is_public = *is_public; (&(args)[..], ret_type, body, is_extern, &(ret_from)[..], is_public) },
         _ => return out,
     };
     if is_extern { return out; }
@@ -9508,7 +9508,7 @@ pub(crate) fn hb_let_value<'r>(body: &'r Block, name: &str, words: &winnow_gramm
 
 pub(crate) fn hb_call_sources<'r>(expr: &'r Expr, words: &winnow_grammar::InternerContext, views: &collections::BTreeMap<String, Vec<i64>>) -> Option<Vec<&'r Expr>> {
     let (func, given) = match expr {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     let callee = match func {
@@ -9543,7 +9543,7 @@ pub(crate) fn hb_outlived(items: &[Spanned<Item>], words: &winnow_grammar::Inter
 
 pub(crate) fn hb_outlived_in(item: &Item, words: &winnow_grammar::InternerContext, private: &collections::BTreeSet<String>, out: &mut collections::BTreeSet<String>) {
     let (receiver, args, body, ret_type) = match item {
-        Item::Fn { receiver, args, body, ret_type, .. } => (receiver, args, body, ret_type),
+        Item::Fn { receiver, args, body, ret_type, .. } => (receiver, &(args)[..], body, ret_type),
         _ => return,
     };
     let mut owned: collections::BTreeSet<String> = collections::BTreeSet::new();

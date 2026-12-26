@@ -1542,11 +1542,11 @@ fn check_core_a_text_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool
 }
 
 /// **A list's or an array's `T?` handed back into a declared `ref Array[T]?`**
-/// (#4201), as text is above: `Option<&Vec<T>>` below, and the result is an
-/// `Option<&[T]>`.
+/// (#4201) or `ref Vec[T]?` (#5498), as text is above: `Option<&Vec<T>>`
+/// below, and the result is an `Option<&[T]>`.
 fn check_core_a_run_option_into_a_view(found: ref Ty, expected: ref Ty) -> bool {
 	let wanted = match expected {
-		Ty::Nullable(inner) => slice_element(inner) != null,
+		Ty::Nullable(inner) => slice_element(inner) != null || check_core_places_a_list_view(inner),
 		else => false,
 	}
 	if !wanted {
@@ -1840,6 +1840,7 @@ fn check_core_returns[H: CheckHost](
 		// holds (ADR-135 D2, #3458).
 		check_core_stmt_an_empty_element_typed(state, world, given, expected)
 		if in_an_expression {
+			state.a_proved_list_lent(expected, value)
 			let how = check_widened_slot(state, world, host, found, expected, value, span)
 			if how != null {
 				let wrap = how ?? return
@@ -1851,6 +1852,7 @@ fn check_core_returns[H: CheckHost](
 			if !read_off_a_loan {
 				state.a_map_read_kept(world, found, expected, given, span)
 			}
+			state.a_proved_list_lent(expected, value)
 			let how = check_widened_slot(state, world, host, found, expected, value, span)
 			if how != null {
 				let wrap = how ?? return

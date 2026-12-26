@@ -154,7 +154,7 @@ pub(crate) fn check_simd_literal(value: &Expr) -> i64 {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_simd_constant_indices(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, of: &Expr) -> Option<Vec<i64>> {
     let (func, args) = match of {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     let parts = match func {

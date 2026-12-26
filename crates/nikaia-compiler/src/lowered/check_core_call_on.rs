@@ -963,6 +963,18 @@ pub(crate) fn check_core_call_on_receiver_offset(contract: &FnContract) -> i64 {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_slot(contract: &FnContract, at: i64) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __nikaia_held_0 = call_arguments(signature);
+    let (_, ty) = &match __nikaia_held_0.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match ty {
+        Ty::Var { view, .. } => { let view = *view; !view },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_lends(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, contract: &FnContract, at: i64, own: bool) -> bool {
     if own { return lends_in_own(contract, at, &vec![world.library]); }
     lends_in(contract, at, &vec![world.library])
@@ -983,6 +995,7 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
         let want = unsafe { nikaia_std::proven::read(&expected, (i) as usize) };
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+        if !own && check_core_call_on_a_slot(contract, unsafe { nikaia_std::proven::sub::<i64>(i, 1) }) { check_core_places_store_run(state, given, have); }
         let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
         if !lent_here { state.a_map_read_kept(world, have, want, given, span); }
         if check_overflow_a_nullable(want) && !check_overflow_a_nullable(have) && check_core_stmt_element_view(&state, world, given, have, want) == 1 {

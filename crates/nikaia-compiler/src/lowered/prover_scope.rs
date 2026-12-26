@@ -266,10 +266,10 @@ impl ProverScope {
             self.path = None;
             return;
         } };
-        self.path = pushed(copied_path((self.path).as_ref()), c);
+        self.path = pushed(copied_path((self.path).as_ref().map(|__nikaia_run| &__nikaia_run[..])), c);
     }
     pub(crate) fn precondition_at(&self, arena: &mut logic::TermArena, claim: i64, params: &collections::BTreeSet<String>) -> Option<i64> {
-        let path = match copied_path((self.path).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let path = match copied_path((self.path).as_ref().map(|__nikaia_run| &__nikaia_run[..])) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let at_entry = match self.at_entry(arena, claim) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let mut term = at_entry;
         if !path.is_empty() {
@@ -386,7 +386,7 @@ pub(crate) fn pushed(path: Option<Vec<i64>>, c: i64) -> Option<Vec<i64>> {
     Some(p)
 }
 
-pub(crate) fn copied_path(path: Option<&Vec<i64>>) -> Option<Vec<i64>> {
+pub(crate) fn copied_path(path: Option<&[i64]>) -> Option<Vec<i64>> {
     let p = match path { Some(__nikaia_value) => __nikaia_value, None => return None };
     Some(p.copy_owned())
 }
