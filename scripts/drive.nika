@@ -1888,6 +1888,17 @@ fn drive_queue_regenerate(base: String, lanes: Vec[String], tips: Vec[String], l
 		process::command("git", add_ledgers).run()
 	}
 	println(f"QUEUE timing {times.join(", ")}, total {drive_now() - began}s")
+	// The tree worktree's status is against its own, older HEAD: a file that is
+	// already right in the checkout is no change (#5456).
+	if changed.len() > 0 {
+		let mut differ: Vec[String] = ["diff", "--name-only", "HEAD", "--"]
+		for p in changed { differ.push("./" + p) }
+		let said = process::command("git", differ).run().stdout
+		changed = []
+		for line in said.split("\n") {
+			if line.trim() != "" { changed.push(line.trim().clone()) }
+		}
+	}
 	if changed.len() == 0 {
 		drive_ledgers_settle("HEAD")
 		println("QUEUE regenerated: nothing changed")
