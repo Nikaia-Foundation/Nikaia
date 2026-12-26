@@ -1,0 +1,27 @@
+// The Rust written for a list in a C library's place names `Default`,
+// `IntoIterator` and `Result` by their full path (#1119): a program's own
+// types of these names stay its own.
+
+use std::raw
+
+struct Default {
+	n: i64,
+}
+
+struct IntoIterator {
+	n: i64,
+}
+
+extern {
+	fn free(p: raw::PointerMut[u8])
+	fn realloc(p: raw::PointerMut[u8], size: usize) -> raw::PointerMut[u8]?
+	fn calloc(count: usize, size: usize) -> Vec[u8]? released by free grown by realloc len count
+}
+
+fn main() throws {
+	let own = Default { n: 3 }
+	let walk = IntoIterator { n: 4 }
+	let mut bytes = unsafe { calloc(4, 1) } ?? []
+	bytes.push(7)
+	println(f"{own.n} {walk.n} {bytes.len()} {bytes[4]}")
+}

@@ -288,6 +288,10 @@ impl CheckState {
             either = self.flow.field_either;
             self.flow.field_either = false;
         }
+        if either && value.is_some() {
+            let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
+            either = !world.here.dropped_views.contains(&node_key(given));
+        }
         if either && a_plain_str_view(found) && a_plain_string(want) { return; }
         let mut present: &Ty = found;
         let mut nullable = false;

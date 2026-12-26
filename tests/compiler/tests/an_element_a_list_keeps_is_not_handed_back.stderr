@@ -1,0 +1,142 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:32:9
+    |
+ 32 | 	return l[0]
+    |         ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:37:2
+    |
+ 37 | 	l[0]
+    |  ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:42:9
+    |
+ 42 | 	return l[0]
+    |         ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String?`, but the function is declared to return a `String?` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:47:9
+    |
+ 47 | 	return l[0]
+    |         ^^^^
+    |
+    = help: Write `?.clone()` to turn this view into a value of its own.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:52:16
+    |
+ 52 | 	return if c { l[0] } else { "none" }
+    |                ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:60:9
+    |
+ 60 | 	return l[0]
+    |         ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:69:9
+    |
+ 69 | 	return y
+    |         ^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:74:9
+    |
+ 74 | 	return l[0] ?? return "none"
+    |         ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:78:9
+    |
+ 78 | 	return texts()[0]
+    |         ^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:83:9
+    |
+ 83 | 	return l[0][0]
+    |         ^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:88:9
+    |
+ 88 | 	return l[0]
+    |         ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:93:9
+    |
+ 93 | 	return ps[0].name.text
+    |         ^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1131]: You can't give away `ps[0].name` here: it is part of an element of `ps`, which keeps it.
+   --> tests/an_element_a_list_keeps_is_not_handed_back.nika:98:9
+    |
+ 98 | 	return ps[0].name
+    |         ^^^^^^^^^^
+    |
+    = note: `ps[0]` reads an element `ps` keeps, and what `ps` keeps is lent, whether `ps` is owned here or borrowed. Giving it away by value would take it out of `ps`, and Nikaia never copies behind your back.
+    = help: Write `ps[0].name.clone()` for a copy.
+error[NK1131]: You can't give away `ps[0].name` here: it is part of an element of `ps`, which keeps it.
+    --> tests/an_element_a_list_keeps_is_not_handed_back.nika:103:2
+     |
+ 103 | 	ps[0].name
+     |  ^^^^^^^^^^
+     |
+     = note: `ps[0]` reads an element `ps` keeps, and what `ps` keeps is lent, whether `ps` is owned here or borrowed. Giving it away by value would take it out of `ps`, and Nikaia never copies behind your back.
+     = help: Write `ps[0].name.clone()` for a copy.
+error[NK1104]: This lambda returns a view of a `String`, but `fn() -> String` returns text of its own.
+    --> tests/an_element_a_list_keeps_is_not_handed_back.nika:108:33
+     |
+ 108 | 	let g: fn() -> String = fn() { l[0] }
+     |                                 ^^^^
+     |
+     = note: A view of text is not a copy of it, and a function type whose result is `String` without `from` hands back text it owns.
+     = help: Hand back a copy with `.clone()`.
+15 type errors

@@ -1,0 +1,62 @@
+// #5409: a side of a choice that is a call's own text, a field taken out of
+// its result or an element popped off it is moved on whole, beside a view of
+// a parameter; and a view of a named owner's text leaves nothing behind.
+struct Made { name: String }
+
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn maybe(n: i64) -> String? {
+	if n > 9 { return null }
+	return f"m{n}"
+}
+
+fn make(n: i64) -> Made { return Made { name: f"k{n}" } }
+
+fn names(n: i64) -> Vec[String] { return [f"n{n}"] }
+
+fn own_or_view(s: String, n: i64) -> String { return maybe(n) ?? s.trim() }
+
+fn bound(s: String, n: i64) -> String {
+	let word = maybe(n) ?? s.trim()
+	return word
+}
+
+fn popped(s: String, n: i64) -> String { return names(n).pop() ?? s.trim() }
+
+fn field(s: String, n: i64) -> String {
+	return if n > 1 { make(n).name } else { s.trim() }
+}
+
+fn of_a_parameter(s: String) -> String { return s.split(" ").nth(1) ?? "" }
+
+fn copied(n: i64) -> String {
+	let word = text(n).split(" ").nth(1) ?? ""
+	return word.clone()
+}
+
+fn assigned(s: String) -> String {
+	let mut last = ""
+	for word in s.split(" ") {
+		last = word
+	}
+	return last
+}
+
+fn assigned_and_read(n: i64) -> i64 {
+	let mut word = ""
+	word = text(n).trim()
+	return word.bytes.len()
+}
+
+fn main() throws {
+	println(own_or_view(" x ", 2))
+	println(own_or_view(" x ", 12))
+	println(bound(" y ", 12))
+	println(popped(" z ", 3))
+	println(field(" v ", 1))
+	println(field(" v ", 4))
+	println(of_a_parameter("a b"))
+	println(copied(5))
+	println(assigned("p q"))
+	println(assigned_and_read(7))
+}

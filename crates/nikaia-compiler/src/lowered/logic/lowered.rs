@@ -829,7 +829,7 @@ pub mod sv_proof {
 }
 pub mod sv_rod_line {
     #[allow(unused_imports)]
-    pub use super::{sv_smtcomp_answer, sv_line_stats};
+    pub use super::{sv_smtcomp_answer, sv_file_line, sv_line_stats};
 }
 pub mod sv_row {
     #[allow(unused_imports)]
@@ -963,4 +963,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "9b7f360800225f76806a2bcee7f711395edc16849a93c07fe5d8c19d625972e3";
+pub const LOWERED_DIGEST: &str = "5f83f852c7cf27402bd26c37a62fce758bcb9f2509629aa576315a7ca743bb91";

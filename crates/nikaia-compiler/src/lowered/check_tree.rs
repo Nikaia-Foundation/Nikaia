@@ -190,7 +190,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
             check_bytes_number(&mut fields, line);
         }
         let depth = up.depth.saturating_add(1);
-        ({ let __nikaia_arg1 = self.shape_place(part, kind, (role).as_deref(), bits); check_bytes_number(&mut self.nodes, __nikaia_arg1) });
+        ({ let __nikaia_arg1 = self.shape_place(part, kind, role, bits); check_bytes_number(&mut self.nodes, __nikaia_arg1) });
         ({ let __nikaia_arg1 = self.last.depth.saturating_add(1).saturating_sub(depth); check_bytes_number(&mut self.nodes, __nikaia_arg1) });
         self.nodes.extend(fields);
         self.last.depth = depth;
@@ -198,7 +198,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         CheckTreeParent { depth, func: up.func, own: line, line }
     }
     pub(crate) fn shape_place(&mut self, part: &str, kind: &str, role: Option<&str>, bits: i64) -> i64 {
-        let shape = (self.texts.numbered(part), self.texts.numbered(kind), self.texts.numbered_or_none((role).as_deref()), bits);
+        let shape = (self.texts.numbered(part), self.texts.numbered(kind), self.texts.numbered_or_none(role), bits);
         let next = self.shapes.len() as i64;
         let place = nikaia_std::index::or(match self.known.get(&shape) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

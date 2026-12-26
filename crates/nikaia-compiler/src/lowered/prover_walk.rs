@@ -2038,7 +2038,7 @@ pub(crate) fn prover_carried_found(walk: &ProverWalk, stmt: &Stmt, scope: &Prove
 pub(crate) fn prover_carry_fills(scope: &mut ProverScope, fills: &collections::BTreeMap<String, String>) {
     for (n, from) in fills.iter() {
         let parameter = match *nikaia_std::index::get(&scope.carried_from, from) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if parameter == from { scope.carry(n, Some(from)); }
+        if ::core::convert::AsRef::<str>::as_ref(&(parameter)) == ::core::convert::AsRef::<str>::as_ref(&(from)) { scope.carry(n, Some(from)); }
     }
 }
 
@@ -6652,7 +6652,10 @@ pub(crate) fn prover_may_leave(leaves: &collections::BTreeSet<i64>, stmt: &Stmt,
         Stmt::Expr(value) => { own_level.push(value); },
         _ => { return true; },
     }
-    for e in own_level { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; } }
+    for e in own_level.iter() {
+        let e = *e;
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
+    }
     false
 }
 
@@ -7302,7 +7305,7 @@ pub(crate) fn prover_listed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, w
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
         return !t.is_nullable && words.resolve(t.name) == "Vec";
     }
-    (match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false }) == "Vec"
+    ::core::convert::AsRef::<str>::as_ref(&(match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false })) == ::core::convert::AsRef::<str>::as_ref(&("Vec"))
 }
 
 pub(crate) fn prover_mapped_length(walk: &mut ProverWalk, n: &str, listed: bool, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {

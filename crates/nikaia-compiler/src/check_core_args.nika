@@ -225,12 +225,20 @@ fn check_core_args_what_a_lambda_changes(
 ) sync {
 	let mut at = changed_from
 	let mut changes: Vec[String] = []
+	let mut again: Vec[String] = []
 	while at < state.changed.len() {
 		let name = state.changed[at].clone()
-		if state.binding(name) != null && !changes.contains(name) {
+		let bound = state.binding(name)?.id
+		if bound != null && !changes.contains(name) {
+			if !(state.facts.mut_parameters.get(bound ?? -1) ?? true) {
+				again.push(name.clone())
+			}
 			changes.push(name)
 		}
 		at += 1
+	}
+	if !again.is_empty() {
+		state.facts.reborrowed_captures.insert(id, again)
 	}
 	if !changes.is_empty() {
 		state.facts.changing_lambdas.insert(id, changes[0].clone())
@@ -1662,12 +1670,13 @@ fn check_core_list_literal[H: CheckHost](
 		}
 		let found = check_core_expr(state, world, host, item, span)
 		state.flow.lambda_expected = null
-		walked.push(found)
+		walked.push(check_core_stmt_put_in(state, world, item, found))
 	}
 	check_core_args_copied_elements(state, world, declared, items, walked)
 	let mut at = 0
 	for item in items {
-		state.hands_over(world, item, walked[at], "put into a list", span)
+		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
+		state.hands_over(world, item, handed, "put into a list", span)
 		check_core_places_store_handle(state, item, walked[at])
 		check_core_places_store_run(state, item, walked[at])
 		if check_core_places_a_handle(walked[at]) {

@@ -18,6 +18,7 @@ pub struct Parsed {
     pub viewed_arms: collections::BTreeSet<i64>,
     pub given_pushes: collections::BTreeSet<i64>,
     pub grown_lets: collections::BTreeSet<i64>,
+    pub dropped_views: collections::BTreeSet<i64>,
     pub refused_moves: collections::BTreeMap<i64, compiler::TierRefusal>,
     pub(crate) holes: nikaia_std::lock::Crossing<collections::BTreeMap<(u32, String), compiler::Expr>>,
     pub(crate) kept_calls: nikaia_std::lock::Crossing<collections::BTreeMap<(String, i64), (Vec<winnow_grammar::Symbol>, compiler::Expr)>>,
@@ -58,11 +59,11 @@ impl Parsed {
     pub fn unaliased(&self, name: &str) -> String { compiler::unaliased_in(&self.aliases, name) }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_> {
+    pub fn view(&self) -> compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_> {
         compiler::ParsedView { words: &self.interner, aliases: &self.aliases, items: &self.program.items, package: match self.package.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, weights: &self.weights, origin: &self.origin, spreads: &self.spreads, copied_from: match self.copied_from.as_ref() {
+        }, spans: &self.expr_spans, viewed_arms: &self.viewed_arms, given_pushes: &self.given_pushes, dropped_views: &self.dropped_views, weights: &self.weights, origin: &self.origin, spreads: &self.spreads, copied_from: match self.copied_from.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } }
@@ -71,7 +72,7 @@ impl Parsed {
     // this was written - see `contracts::sync`.
     pub fn walk_read(&self, words: u32) -> String {
         match self {
-            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
+            Parsed { program: read, interner: names, aliases: called, text_tiers: tiers, text_views: views, package: part_of, hole_wraps: wraps, viewed_arms: arms, given_pushes: pushes, grown_lets: lets, expr_spans: spans, weights: weighed, copied_from: library, package_root: _, origin: _, refused_moves: _, dropped_views: _, holes: _, kept_calls: _, bounds_beside: _, next_id: _, typed_rules: _, spreads: _, spread_left: _, comments: _, dumped_source: _ } => {
                 let mut said: String = String::from("");
                 match read {
                     compiler::Program { items, set_aside } => {

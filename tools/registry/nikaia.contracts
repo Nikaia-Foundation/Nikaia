@@ -62,7 +62,7 @@ signature = "(asked: ref Asked) -> Verdict"
 sync = "inferred"
 throws = ["io::IoError", "process::Exit"]
 locks = true
-panics = false
+panics = true
 views = ["args: borrowed"]
 signature = "(args: ref Vec[String]) -> (Asked, String)"
 
@@ -129,6 +129,14 @@ panics = false
 provenance = "untrusted"
 views = ["index: borrowed", "rev: borrowed", "path: borrowed"]
 signature = "(index: String, rev: String, path: String) -> String?"
+
+[fn."files_in"]
+throws = ["io::IoError"]
+panics = false
+touches = ["file('.') read"]
+provenance = "untrusted"
+views = ["root: borrowed"]
+signature = "(root: ref fs::Root) -> Vec[String]"
 
 [fn."first_version"]
 throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
@@ -748,6 +756,13 @@ places = true
 views = ["index: borrowed", "entry: borrowed"]
 signature = "(index: String, entry: ref IndexFile) -> String"
 
+[fn."workflows_differ"]
+throws = ["io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["index: borrowed"]
+signature = "(index: String) -> Vec[String]"
+
 [impl."Error for KeyTwice"]
 
 [impl."Error for NotTables"]
@@ -799,7 +814,7 @@ signature = "(index: String, entry: ref IndexFile) -> String"
 [impl."toml::Error for toml::UnknownEscape"]
 
 [type."Asked"]
-fields = ["index: String", "base: String", "package: String", "author: String", "keys: String", "since: String?"]
+fields = ["index: String", "base: String", "package: String", "author: String", "keys: String", "since: String?", "static: bool"]
 compares = true
 equates = true
 hashes = true
