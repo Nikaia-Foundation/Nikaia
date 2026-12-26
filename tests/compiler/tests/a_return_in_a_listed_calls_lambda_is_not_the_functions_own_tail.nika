@@ -48,7 +48,7 @@ fn total[S: Struct](service: ref S, n: i64) -> i64 {
 	return got + total(service, n - 1)
 }
 
-fn main() {
+fn main() throws {
 	let steps = Steps { by: 1 }
 	println(down(ref steps, 4, 0))
 	println(total(ref steps, 4))
