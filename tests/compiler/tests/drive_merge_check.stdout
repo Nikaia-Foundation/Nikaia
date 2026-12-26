@@ -120,6 +120,7 @@ cargo build --profile fast -p nikaia
 build is red
 
 exit 1, steps run: 1
+clippy compiles at once: 1
 == notes.nika: check-adr-refs
 == tests/samples/a.nika: check-adr-refs interpret
 == crates/nikaia-std/a.rs: check-adr-refs fmt interpret page-examples logic-sound workspace clippy wasm32

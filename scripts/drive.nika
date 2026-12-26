@@ -2652,10 +2652,13 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			"cargo test -q --workspace --exclude nikaia --profile fast --tests",
 		))
 		drive_log("LOCAL clippy")
+		// Its compiles at once are capped as the mark's check caps them (#5079):
+		// it runs beside the other steps, and four of them were killed.
+		let cores = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 2
 		beside.push(drive_beside_start(
 			"clippy",
 			"cargo clippy --all-targets",
-			"cargo clippy -q --all-targets -- -D warnings",
+			f"CARGO_BUILD_JOBS=${{CARGO_BUILD_JOBS:-{drive_check_builds(cores)}}} cargo clippy -q --all-targets -- -D warnings",
 		))
 	}
 	if whole || drive_wasm_touched(paths) {
