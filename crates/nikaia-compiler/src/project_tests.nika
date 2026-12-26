@@ -315,7 +315,7 @@ pub fn project_tests_program_manifest(
 	keys.sort()
 	paths.sort()
 	return ProjectMembersManifest {
-		name: "program_test",
+		name: MODULES_PROGRAM_TEST.clone(),
 		keys: keys,
 		paths: paths,
 		versions: versions,
@@ -1671,6 +1671,7 @@ fn project_tests_listed(
 	programs: ref Vec[ProgramTest],
 	root: ref fs::Path,
 	shared: ref fs::Path,
+	file: ref ManifestFile,
 	manifest: String,
 ) -> String throws {
 	let mut lines: Vec[String] = []
@@ -1682,7 +1683,10 @@ fn project_tests_listed(
 		let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 		}
-		project_tests_placed(at.join("nikaia.toml"), manifest.bytes)
+		project_tests_placed(
+			at.join("nikaia.toml"),
+			(project_tests_stands(file, program.name) + manifest).bytes.clone(),
+		)
 		project_tests_contracts_copied(root, at)
 		project_tests_placed(entry, text) catch {
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
@@ -1714,12 +1718,13 @@ pub fn project_tests_keys[H: ProjectTestsProgramHost](
 	if wanted.is_empty() {
 		return found
 	}
-	let manifest = project_tests_program_toml(root, host.manifest(root))
+	let file = host.manifest(root)
+	let manifest = project_tests_program_toml(root, file)
 	let project = shared.join("keys").join("project")
 	project_tests_carrier_at(root, project, manifest)
 	let list = shared.join("keys.list")
 	let keys = shared.join("keys.keys")
-	project_tests_placed(list, project_tests_listed(wanted, root, shared, manifest).bytes.clone())
+	project_tests_placed(list, project_tests_listed(wanted, root, shared, file, manifest).bytes.clone())
 	fs::remove(keys, fs::Root::Anywhere) catch {}
 	host.batched(
 		"default",
@@ -1900,7 +1905,8 @@ fn project_tests_batches[H: ProjectTestsProgramHost](
 	if selected < project_tests_batch_least() || wanted.len() < 2 {
 		return found
 	}
-	let manifest = project_tests_program_toml(root, host.manifest(root))
+	let file = host.manifest(root)
+	let manifest = project_tests_program_toml(root, file)
 	let mut chunks: Vec[Vec[ProgramTest]] = [wanted]
 	let mut made: i64 = 0
 	while !chunks.is_empty() {
@@ -1930,7 +1936,7 @@ fn project_tests_batches[H: ProjectTestsProgramHost](
 		let list = shared.join(f"{named}.list")
 		project_tests_placed(
 			list,
-			project_tests_listed(chunk, root, shared, manifest).bytes.clone(),
+			project_tests_listed(chunk, root, shared, file, manifest).bytes.clone(),
 		)
 		let main = chunk[0].dir.join(f"{chunk[0].name}.nika")
 		let built = host.batched(
@@ -2170,16 +2176,26 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 	fs::write(entry, fs::Root::Anywhere, text) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
+	let stands = project_tests_stands(file, program.name)
 	let manifest = if reaches {
-		project_tests_program_toml(root, file)
+		stands + project_tests_program_toml(root, file)
 	} else {
-		"[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"
+		stands + "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"
 	}
 	fs::write(project.join("nikaia.toml"), fs::Root::Anywhere, manifest)
 	if reaches {
 		project_tests_contracts_copied(root, project)
 	}
 	return entry
+}
+
+/// **Where the test program `name` stands** (ADR-source-place-v1 D2), the head
+/// of the manifest of the copy that is built: its file from the root of the
+/// package `file` describes, and that package's name and version, a comment
+/// line each (`modules_stands`). The copy is `src/main.nika` of a package no
+/// reader has.
+fn project_tests_stands(file: ref ManifestFile, name: String) -> String {
+	return f"{MODULES_STANDS}\n# tests/{name}.nika\n# {file.name ?? ""}\n# {file.version}\n"
 }
 
 /// **The package's descriptions of its Rust crates, beside a test program's

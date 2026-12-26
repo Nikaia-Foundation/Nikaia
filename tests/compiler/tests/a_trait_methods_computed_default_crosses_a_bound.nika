@@ -1,0 +1,24 @@
+// The default of a trait method's option is computed as a function's is
+// (ADR-option-default-v1 D1), and a call through a bound takes it.
+
+struct Point { a: i64 }
+
+trait Reads {
+	fn read(ref self; at: i64 = 1 + 2) -> i64
+}
+
+impl Reads for Point {
+	fn read(ref self; at: i64 = 1 + 2) -> i64 {
+		return self.a + at
+	}
+}
+
+fn through[R: Reads](it: ref R) -> i64 {
+	return it.read()
+}
+
+fn main() throws {
+	let point = Point { a: 1 }
+	println(point.read())
+	println(through(point))
+}

@@ -1126,6 +1126,9 @@ impl EmitState {
 				if self.facts.folded_comptimes.contains(bound) {
 					out.push("#[allow(dead_code)]\n")
 				}
+				if names_a_lower_case(bound) {
+					out.push("#[allow(non_upper_case_globals)]\n")
+				}
 				out.push(f"const {bound}: {below} = {written};")
 			},
 			Stmt::Assign { target, op, value } => {

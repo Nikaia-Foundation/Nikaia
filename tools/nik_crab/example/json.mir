@@ -1,0 +1,226 @@
+fn longest(_1: &Json<'_>) -> i64 {
+    debug value => _1;
+    let mut _0: i64;
+    let mut _2: isize;
+    let _3: &&str;
+    let mut _5: usize;
+    let mut _6: std::str::Chars<'_>;
+    let _7: &str;
+    let mut _8: &nikaia_std::block::Text;
+    let _9: nikaia_std::block::Text;
+    let _10: &nikaia_std::block::List<Json<'_>>;
+    let mut _12: std::slice::Iter<'_, Json<'_>>;
+    let mut _13: std::slice::Iter<'_, Json<'_>>;
+    let _14: &[Json<'_>];
+    let mut _16: std::option::Option<&Json<'_>>;
+    let mut _17: &mut std::slice::Iter<'_, Json<'_>>;
+    let mut _18: isize;
+    let mut _21: bool;
+    let mut _22: i64;
+    let _23: &nikaia_std::block::List<Member<'_, '_>>;
+    let mut _25: std::slice::Iter<'_, Member<'_, '_>>;
+    let mut _26: std::slice::Iter<'_, Member<'_, '_>>;
+    let _27: &[Member<'_, '_>];
+    let mut _29: std::option::Option<&Member<'_, '_>>;
+    let mut _30: &mut std::slice::Iter<'_, Member<'_, '_>>;
+    let mut _31: isize;
+    let _34: &Json<'_>;
+    let mut _35: bool;
+    let mut _36: i64;
+    scope 1 {
+        debug raw => _3;
+        let _4: &str;
+        scope 2 {
+            debug raw => _4;
+        }
+    }
+    scope 3 {
+        debug items => _10;
+        let mut _11: i64;
+        scope 4 {
+            debug best => _11;
+            let mut _15: std::slice::Iter<'_, Json<'_>>;
+            scope 5 {
+                debug iter => _15;
+                let _19: &Json<'_>;
+                scope 6 {
+                    debug item => _19;
+                    let _20: i64;
+                    scope 7 {
+                        debug n => _20;
+                    }
+                }
+            }
+        }
+    }
+    scope 8 {
+        debug fields => _23;
+        let mut _24: i64;
+        scope 9 {
+            debug best => _24;
+            let mut _28: std::slice::Iter<'_, Member<'_, '_>>;
+            scope 10 {
+                debug iter => _28;
+                let _32: &Member<'_, '_>;
+                scope 11 {
+                    debug field => _32;
+                    let _33: i64;
+                    scope 12 {
+                        debug n => _33;
+                    }
+                }
+            }
+        }
+    }
+
+    bb0: {
+        _2 = discriminant((*_1));
+        switchInt(move _2) -> [3: bb4, 4: bb3, 5: bb2, otherwise: bb1];
+    }
+
+    bb1: {
+        _0 = const 0_i64;
+        goto -> bb28;
+    }
+
+    bb2: {
+        _23 = &(((*_1) as Object).0: nikaia_std::block::List<Member<'_, '_>>);
+        _24 = const 0_i64;
+        _27 = <List<Member<'_, '_>> as Deref>::deref(copy _23) -> [return: bb19, unwind continue];
+    }
+
+    bb3: {
+        _10 = &(((*_1) as Array).0: nikaia_std::block::List<Json<'_>>);
+        _11 = const 0_i64;
+        _14 = <List<Json<'_>> as Deref>::deref(copy _10) -> [return: bb9, unwind continue];
+    }
+
+    bb4: {
+        _3 = &(((*_1) as Text).0: &str);
+        _4 = copy (*_3);
+        _9 = unescape(copy _4) -> [return: bb5, unwind continue];
+    }
+
+    bb5: {
+        _8 = &_9;
+        _7 = <nikaia_std::block::Text as Deref>::deref(move _8) -> [return: bb6, unwind: bb29];
+    }
+
+    bb6: {
+        _6 = core::str::<impl str>::chars(copy _7) -> [return: bb7, unwind: bb29];
+    }
+
+    bb7: {
+        _5 = <Chars<'_> as Iterator>::count(move _6) -> [return: bb8, unwind: bb29];
+    }
+
+    bb8: {
+        _0 = move _5 as i64 (IntToInt);
+        drop(_9) -> [return: bb28, unwind continue];
+    }
+
+    bb9: {
+        _13 = core::slice::<impl [Json<'_>]>::iter(copy _14) -> [return: bb10, unwind continue];
+    }
+
+    bb10: {
+        _12 = <std::slice::Iter<'_, Json<'_>> as IntoIterator>::into_iter(move _13) -> [return: bb11, unwind continue];
+    }
+
+    bb11: {
+        _15 = move _12;
+        goto -> bb12;
+    }
+
+    bb12: {
+        _17 = &mut _15;
+        _16 = <std::slice::Iter<'_, Json<'_>> as Iterator>::next(copy _17) -> [return: bb13, unwind continue];
+    }
+
+    bb13: {
+        _18 = discriminant(_16);
+        switchInt(move _18) -> [0: bb16, 1: bb15, otherwise: bb14];
+    }
+
+    bb14: {
+        unreachable;
+    }
+
+    bb15: {
+        _19 = copy ((_16 as Some).0: &Json<'_>);
+        _20 = longest(copy _19) -> [return: bb17, unwind continue];
+    }
+
+    bb16: {
+        _0 = copy _11;
+        goto -> bb28;
+    }
+
+    bb17: {
+        _22 = copy _11;
+        _21 = Gt(copy _20, move _22);
+        switchInt(move _21) -> [0: bb12, otherwise: bb18];
+    }
+
+    bb18: {
+        _11 = copy _20;
+        goto -> bb12;
+    }
+
+    bb19: {
+        _26 = core::slice::<impl [Member<'_, '_>]>::iter(copy _27) -> [return: bb20, unwind continue];
+    }
+
+    bb20: {
+        _25 = <std::slice::Iter<'_, Member<'_, '_>> as IntoIterator>::into_iter(move _26) -> [return: bb21, unwind continue];
+    }
+
+    bb21: {
+        _28 = move _25;
+        goto -> bb22;
+    }
+
+    bb22: {
+        _30 = &mut _28;
+        _29 = <std::slice::Iter<'_, Member<'_, '_>> as Iterator>::next(copy _30) -> [return: bb23, unwind continue];
+    }
+
+    bb23: {
+        _31 = discriminant(_29);
+        switchInt(move _31) -> [0: bb25, 1: bb24, otherwise: bb14];
+    }
+
+    bb24: {
+        _32 = copy ((_29 as Some).0: &Member<'_, '_>);
+        _34 = &((*_32).1: Json<'_>);
+        _33 = longest(copy _34) -> [return: bb26, unwind continue];
+    }
+
+    bb25: {
+        _0 = copy _24;
+        goto -> bb28;
+    }
+
+    bb26: {
+        _36 = copy _24;
+        _35 = Gt(copy _33, move _36);
+        switchInt(move _35) -> [0: bb22, otherwise: bb27];
+    }
+
+    bb27: {
+        _24 = copy _33;
+        goto -> bb22;
+    }
+
+    bb28: {
+        return;
+    }
+
+    bb29 (cleanup): {
+        drop(_9) -> [return: bb30, unwind terminate(cleanup)];
+    }
+
+    bb30 (cleanup): {
+        resume;
+    }
+}
