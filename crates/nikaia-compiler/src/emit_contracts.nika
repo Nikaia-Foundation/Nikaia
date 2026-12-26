@@ -572,6 +572,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		mut_viewed: mut_viewed,
 		receiver_views: state.facts.receiver_views,
 		view_holders: state.facts.view_holders,
+		walks: state.facts.walks,
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
 		lent_fields: state.facts.lent_fields,
@@ -580,9 +581,13 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		handed_as: state.facts.handed_as,
 		copied: state.facts.copied_apart,
 	}
-	// The give-ups read the state, so they are worked out before it moves.
+	// The walk reads the state, so it is done before the state moves.
+	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })
+	state.facts.view_reads = answer.view_reads
+	state.facts.shared_elements = answer.shared_elements
+	state.facts.shared_ahead = answer.shared_ahead
 	return EmitContractsMade {
-		give_ups: vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) }).give_ups,
+		give_ups: answer.give_ups,
 		state: state,
 		order_proofs: order_proofs,
 	}

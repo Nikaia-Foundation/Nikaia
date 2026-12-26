@@ -98,7 +98,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         }
         let func: Option<i64> = if up.func >= 0 { Some(up.func) } else { None };
         self.below.push(0);
-        self.nodes.push(format!("{{\"at\": {}, \"up\": {}, \"nth\": {}, \"role\": {}, \"part\": \"{}\", \"kind\": \"{}\", \"name\": {}, \"value\": {}, \"more\": {}, \"node\": {}, \"fn\": {}, \"line\": {}, \"start\": {}, \"end\": {}}}", at, check_tree_number(parent), nth, check_tree_text((role).as_deref()), part, kind, check_tree_text(name), check_tree_text(value), nikaia_std::index::or(more, || "null"), check_tree_number(number), check_tree_number(func), line, check_tree_number(start), check_tree_number(end)));
+        self.nodes.push(format!("{{\"at\": {}, \"up\": {}, \"nth\": {}, \"role\": {}, \"part\": \"{}\", \"kind\": \"{}\", \"name\": {}, \"value\": {}, \"more\": {}, \"node\": {}, \"fn\": {}, \"line\": {}, \"start\": {}, \"end\": {}}}", at, check_tree_number(parent), nth, check_tree_text(role), part, kind, check_tree_text(name), check_tree_text(value), nikaia_std::index::or(more, || "null"), check_tree_number(number), check_tree_number(func), line, check_tree_number(start), check_tree_number(end)));
         CheckTreeParent { at, func: up.func, line }
     }
     #[allow(clippy::too_many_arguments)]

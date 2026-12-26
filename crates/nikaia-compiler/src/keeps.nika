@@ -412,13 +412,13 @@ fn keeps_statement(
 			// says nothing of the first.
 			let width = if shape.is_empty() { names.len() } else { 1 }
 			let viewed: Vec[collections::BTreeSet[String]] = (0..<names.len()).map(fn(k) {
-				keeps_by_position(value, k, width, fn(part) {
-					keeps_viewed_of(part, interner, context, own, library, walk)
+				keeps_by_position(value, k, width, interner, context, own, library, walk.parts, fn(part, seen) {
+					keeps_viewed_of(part, interner, seen, own, library, walk)
 				})
 			}).collect()
 			let held: Vec[collections::BTreeSet[String]] = (0..<names.len()).map(fn(k) {
-				keeps_by_position(value, k, width, fn(part) {
-					keeps_held_of(part, interner, context, own, library, walk)
+				keeps_by_position(value, k, width, interner, context, own, library, walk.parts, fn(part, seen) {
+					keeps_held_of(part, interner, seen, own, library, walk)
 				})
 			}).collect()
 			let bytes_of = if mutable || names.len() != 1 {
@@ -541,10 +541,10 @@ fn keeps_statement(
 			// cut ?? ("", name)` is `let l = name` there, which keeps `name`
 			// only where `l` leaves.
 			if width > 1 && !mutable && !owned_declared {
-				keeps_lent_into_parts(value, width, interner, context, walk.declared_views)
+				keeps_lent_into_parts(value, width, interner, context, own, library, walk.parts, walk.declared_views)
 				for (k, bound) in names.iter().enumerate() {
-					let lent = keeps_by_position(value, k, width, fn(part) {
-						keeps_a_lent_name(part, interner, context)
+					let lent = keeps_by_position(value, k, width, interner, context, own, library, walk.parts, fn(part, seen) {
+						keeps_a_lent_name(part, interner, seen)
 					})
 					if lent.len() > 0 {
 						alias(interner.resolve(bound).clone(), lent, walk.aliases)
@@ -559,58 +559,57 @@ fn keeps_statement(
 
 /// **What `of` says of the value at position `k`** of a tuple `width` wide
 /// that a `let` takes apart (#4497): of the element alone where a tuple is
-/// written, through a `??`, an `if`, a `match` or a block; of the whole value
-/// anywhere else, and where `width` is 1.
+/// written, through a `??` and by each way the value comes out of a branch or
+/// a block (`keeps_ways_out`); of the whole value anywhere else, and where
+/// `width` is 1. `of` is asked with the parameters no name on the way hides.
 fn keeps_by_position(
 	value: ref Expr,
 	k: i64,
 	width: i64,
-	of: fn(ref Expr) -> collections::BTreeSet[String] sync,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
+	of: fn(ref Expr, ref KeepsBody) -> collections::BTreeSet[String] sync,
 ) -> collections::BTreeSet[String] {
 	if width < 2 {
-		return of(value)
+		return of(value, context)
 	}
 	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	if keeps_branches(value) {
+		for (each, hides) in keeps_ways_out(value, interner, context, own, library, parts) {
+			if hides.len() == 0 {
+				found.extend(
+					keeps_by_position(each, k, width, interner, context, own, library, parts, of),
+				)
+				continue
+			}
+			let narrowed = keeps_without(context, hides)
+			found.extend(
+				keeps_by_position(each, k, width, interner, narrowed, own, library, parts, of),
+			)
+		}
+		return found
+	}
 	match value {
 		Expr::Tuple(items, _) => {
 			if items.len() != width || k < 0 || k >= items.len() {
-				return of(value)
+				return of(value, context)
 			}
-			return of(items[k])
+			return of(items[k], context)
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			found.extend(keeps_by_position(value, k, width, of))
-			found.extend(keeps_by_position(fallback, k, width, of))
+			found.extend(
+				keeps_by_position(value, k, width, interner, context, own, library, parts, of),
+			)
+			found.extend(
+				keeps_by_position(fallback, k, width, interner, context, own, library, parts, of),
+			)
 		},
-		Expr::If { then_branch, else_branch, .. } => {
-			found.extend(keeps_last_by_position(then_branch, k, width, of))
-			let otherwise = else_branch ?? return found
-			found.extend(keeps_last_by_position(otherwise, k, width, of))
-		},
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				found.extend(keeps_by_position(arm.body, k, width, of))
-			}
-		},
-		Expr::Block(block, _) => return keeps_last_by_position(block, k, width, of),
-		else => return of(value),
+		else => return of(value, context),
 	}
 	return found
-}
-
-fn keeps_last_by_position(
-	block: ref Block,
-	k: i64,
-	width: i64,
-	of: fn(ref Expr) -> collections::BTreeSet[String] sync,
-) -> collections::BTreeSet[String] {
-	if block.stmts.len() > 0 {
-		match block.stmts[block.stmts.len() - 1].node {
-			Stmt::Expr(value) => return keeps_by_position(value, k, width, of),
-			else => {},
-		}
-	}
-	return collections::BTreeSet()
 }
 
 /// The elements of a tuple a `let` takes apart that are a lent parameter's
@@ -621,8 +620,22 @@ fn keeps_lent_into_parts(
 	width: i64,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
 	mut marked: collections::BTreeSet[i64],
 ) {
+	if keeps_branches(value) {
+		for (each, hides) in keeps_ways_out(value, interner, context, own, library, parts) {
+			if hides.len() == 0 {
+				keeps_lent_into_parts(each, width, interner, context, own, library, parts, marked)
+				continue
+			}
+			let narrowed = keeps_without(context, hides)
+			keeps_lent_into_parts(each, width, interner, narrowed, own, library, parts, marked)
+		}
+		return
+	}
 	match value {
 		Expr::Tuple(items, _) => {
 			if items.len() != width {
@@ -635,38 +648,10 @@ fn keeps_lent_into_parts(
 			}
 		},
 		Expr::Coalesce { value, fallback, .. } => {
-			keeps_lent_into_parts(value, width, interner, context, marked)
-			keeps_lent_into_parts(fallback, width, interner, context, marked)
-		},
-		Expr::If { then_branch, else_branch, .. } => {
-			keeps_lent_into_last_parts(then_branch, width, interner, context, marked)
-			let otherwise = else_branch ?? return
-			keeps_lent_into_last_parts(otherwise, width, interner, context, marked)
-		},
-		Expr::Match { arms, .. } => {
-			for arm in arms {
-				keeps_lent_into_parts(arm.body, width, interner, context, marked)
-			}
-		},
-		Expr::Block(block, _) => {
-			keeps_lent_into_last_parts(block, width, interner, context, marked)
+			keeps_lent_into_parts(value, width, interner, context, own, library, parts, marked)
+			keeps_lent_into_parts(fallback, width, interner, context, own, library, parts, marked)
 		},
 		else => {},
-	}
-}
-
-fn keeps_lent_into_last_parts(
-	block: ref Block,
-	width: i64,
-	interner: ref winnow_grammar::InternerContext,
-	context: ref KeepsBody,
-	mut marked: collections::BTreeSet[i64],
-) {
-	if block.stmts.len() > 0 {
-		match block.stmts[block.stmts.len() - 1].node {
-			Stmt::Expr(value) => keeps_lent_into_parts(value, width, interner, context, marked),
-			else => {},
-		}
 	}
 }
 
@@ -1150,7 +1135,7 @@ fn held_items(
 	}
 }
 
-// The parameters one part of a literal is given whole, by each way its value
+// The parameters one field of a literal is given whole, by each way its value
 // comes out (`keeps_ways_out`).
 fn keeps_held_ways(
 	part: ref Expr,

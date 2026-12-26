@@ -1880,9 +1880,10 @@ fn check_function_frame[H: CheckHost](
 			&& !arg.ty.is_slice
 			&& !arg.mutable
 		// **And a `T?` it only reads is the option of a view** (#1256): `ref
-		// String?`, `ref T?`, as the lowering writes it.
+		// String?`, `ref T?`, as the lowering writes it. So is a `String?`
+		// both kinds of text flow into, as a `String` is above.
 		let plain_option = arg.ty.is_nullable
-			&& !arg.ty.is_view
+			&& (!arg.ty.is_view || arg.ty.either)
 			&& !arg.ty.is_slice
 			&& arg.ty.code == null
 			&& !arg.mutable
