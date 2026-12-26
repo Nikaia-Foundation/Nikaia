@@ -5885,7 +5885,7 @@ impl EmitState {
 			|| self.emit_filled_copy(world, walk, callee, base, index) != "" {
 			return null
 		}
-		return self.emit_call_types_written(world, walk, host, index)
+		return self.emit_call_types_written(world, walk, host, node_key(base), index)
 	}
 
 	/// **The types in a call's brackets**, `::<T>` as the callee's name takes
@@ -5895,6 +5895,7 @@ impl EmitState {
 		world: ref EmitWorld,
 		mut walk: EmitWalk,
 		host: ref H,
+		called: i64,
 		index: ref Expr,
 	) -> String? {
 		let mut types: Vec[String] = []
@@ -5902,7 +5903,23 @@ impl EmitState {
 			Expr::Tuple(parts, _) => parts.clone(),
 			else => [index.clone()],
 		}
+		let mut at: i64 = -1
 		for part in parts {
+			at += 1
+			// **Text an argument decides** (#5305) is left to the argument.
+			let open = self.facts.bracket_texts.get((called, at))
+			if open != null {
+				let read = emit_type_read(world.words, open ?? return null) ?? return null
+				types.push(self.emit_core_ty(
+					world,
+					walk,
+					host.crossings_are_possible(),
+					host.overlaps_user_code(),
+					read,
+					EmitLifetimes::Elided,
+				))
+				continue
+			}
 			match part {
 				Expr::Variable(name, _) => types.push(self.type_argument_named(
 					emit_text(world, name).clone(),
@@ -5971,7 +5988,7 @@ impl EmitState {
 		if signature_type_variables(signature).len() == 0 {
 			return null
 		}
-		return self.emit_call_types_written(world, walk, host, index)
+		return self.emit_call_types_written(world, walk, host, node_key(base), index)
 	}
 
 	/// **A type argument written as a bare name** (`f[Res](…)`,

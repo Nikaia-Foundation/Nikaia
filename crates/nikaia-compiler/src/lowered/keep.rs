@@ -170,8 +170,34 @@ pub fn written_callee(names: &winnow_grammar::InternerContext, func: &Expr, unal
     match func {
         Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
         Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); if types_in_brackets(names, index) {
+            match base {
+                Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(names.resolve(name).to_string())) },
+                Expr::Path(segments, _) => Some(unaliased(&joined_segments(segments, names))),
+                _ => None,
+            }
+        } else { None } },
         _ => None,
     }
+}
+
+pub(crate) fn types_in_brackets(names: &winnow_grammar::InternerContext, index: &Expr) -> bool {
+    match index {
+        Expr::TypeArgument(_, _) => true,
+        Expr::Variable(name, _) => { let name = *name; a_type_word(names.resolve(name)) },
+        Expr::Path(segments, _) => {
+            let path = joined_segments(segments, names);
+            a_type_word(nikaia_std::index::or(path.rsplit_once("::").as_ref().map(|__nikaia_it| __nikaia_it.1), || ""))
+        },
+        Expr::Field { name, .. } => { let name = *name; names.resolve(name) == "ty" },
+        Expr::Tuple(parts, _) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { types_in_brackets(names, part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        _ => false,
+    }
+}
+
+pub(crate) fn a_type_word(word: &str) -> bool {
+    let first = match word.chars().next() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    first >= 'A' && first <= 'Z' || word == "bool" || word == "char" || word == "int" || kind_a_number_name(word)
 }
 
 pub fn root_of(names: &winnow_grammar::InternerContext, expr: &Expr) -> Option<String> {

@@ -1658,6 +1658,11 @@ pub struct CheckFacts {
 	/// declares** (Part I 9.1, #4690), by the callee's node: brackets, not an
 	/// index, which the emitter tells for a function of its own file.
 	pub filled_beside: collections::BTreeSet[i64],
+	/// **A type in a call's brackets whose text an argument decides**
+	/// (ADR-type-kinds-v1 D9, #5305), by the callee's node and the type's
+	/// place: `_` where the text stands, since the argument holds a view of
+	/// text or text of its own (ADR-text-representation-v2 D1), and `String` is both.
+	pub bracket_texts: collections::BTreeMap[(i64, i64), Ty],
 	pub compared_numbers: collections::BTreeSet[(i64, String)],
 	/// **Text ordered against text** (#733), and a lambda's lent item
 	/// compared with text (#688), by the operator's span: both sides are
@@ -2475,6 +2480,7 @@ impl CheckFacts {
 			copied_method_results: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
 			filled_beside: collections::BTreeSet(),
+			bracket_texts: collections::BTreeMap(),
 			compared_numbers: collections::BTreeSet(),
 			ordered_texts: collections::BTreeSet(),
 			text_equalities: collections::BTreeSet(),
