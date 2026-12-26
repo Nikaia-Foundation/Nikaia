@@ -1,0 +1,66 @@
+// Known defect: Owned text given away from an element of an element is accepted by the checker and refused by rustc (#4927)
+//
+// An element of an element handed where a value of its own is wanted (#4927):
+// what a list keeps is lent, however deep the list itself stands, so each is
+// NK1131 with a `.clone()` help, never a move out of a reference that the
+// language below refuses (NK1343).
+
+struct Row {
+	name: String,
+	cells: Vec[String],
+	cell: Cell,
+}
+
+struct Cell {
+	text: String,
+}
+
+fn rows(n: i64) -> Vec[Vec[String]] {
+	return [[f"r{n}"]]
+}
+
+fn into_a_lent_list(b: ref Vec[Vec[String]], mut a: Vec[String]) {
+	a.push(b[0][0])
+}
+
+fn out_of_a_mut_place(mut w: Vec[Vec[String]], mut a: Vec[String]) {
+	a.push(w[0][0])
+}
+
+fn a_part_handed_back(b: ref Vec[Row]) -> Cell {
+	return b[0].cell
+}
+
+fn handed_back(n: i64) -> Cell {
+	let b = [[Cell { text: f"k{n}" }]]
+	return b[0][0]
+}
+
+fn handed_back_lent(b: ref Vec[Vec[Cell]]) -> Cell {
+	return b[0][0]
+}
+
+fn main() throws {
+	let n = 3
+	let mut a: Vec[String] = []
+	let b: Vec[Vec[String]] = [[f"k{n}"]]
+	a.push(b[0][0])
+	let mut w: Vec[Vec[String]] = [[f"k{n}"], [f"j{n}"]]
+	w[0].push(w[1][0])
+	let d: Vec[Vec[Vec[String]]] = [[[f"k{n}"]]]
+	a.push(d[0][0][0])
+	let r: Vec[Row] = [Row { name: f"n{n}", cells: [f"c{n}"], cell: Cell { text: "t" } }]
+	a.push(r[0].cells[0])
+	let g: Vec[Vec[Row]] = [[Row { name: f"n{n}", cells: [], cell: Cell { text: "t" } }]]
+	a.push(g[0][0].name)
+	a.push(rows(n)[0][0])
+	let c = Cell { text: b[0][0] }
+	let l: Vec[String] = [b[0][0]]
+	let mut t: Vec[(i64, String)] = []
+	t.push((1, b[0][0]))
+	into_a_lent_list(b, a)
+	out_of_a_mut_place(w, a)
+	println(a_part_handed_back(r).text)
+	println(f"{a.len()} {c.text} {l.len()} {t.len()} {handed_back(n).text}")
+	println(handed_back_lent([[Cell { text: "x" }]]).text)
+}
