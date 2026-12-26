@@ -496,7 +496,7 @@ fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 		what,
 		part,
 		false,
-		span,
+		check_span_at(world, value, span),
 	)
 }
 

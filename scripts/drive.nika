@@ -2690,7 +2690,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		beside.push(drive_beside_start(
 			"clippy",
 			"cargo clippy --all-targets",
-			f"CARGO_BUILD_JOBS=${{CARGO_BUILD_JOBS:-{drive_check_builds(cores)}}} cargo clippy -q --all-targets -- -D warnings",
+			f"cargo clippy -q --all-targets -j ${{CARGO_BUILD_JOBS:-{drive_check_builds(cores)}}} -- -D warnings",
 		))
 	}
 	if whole || drive_wasm_touched(paths) {
