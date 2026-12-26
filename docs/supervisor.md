@@ -414,6 +414,10 @@ reports under *Briefs and reports*.
     a compiler test that ran into its time limit runs once more alone, with the
     same limit, and that decides for it (`TIMEOUT under load, alone: ok` or
     `RED`);
+    a step that ends red while the kernel ended a process for lack of memory
+    (the `oom_kill` count of `/proc/vmstat` rose since the step began) runs
+    once more with no step beside it, and that decides for it (`OOM under
+    load, alone: ok` or `RED`);
     `drive.nika --merge-check BASE` runs the same round on HEAD and pushes
     nothing;
   * **pushed only onto a green `develop`**: the CI run of `develop`'s head
