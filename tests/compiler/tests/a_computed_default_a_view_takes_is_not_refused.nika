@@ -1,0 +1,54 @@
+// A computed default is held to its declared type as the run builds it
+// (ADR-option-default-v1 D4, #5013): an option that views a list takes the
+// list a call makes, a text option text of its own, and a `T?` a `T`.
+struct Pair {
+	a: i64,
+	b: i64,
+}
+
+fn made() -> Vec[i64] sync {
+	[1, 2, 3]
+}
+
+fn text() -> String sync {
+	f"a{1}"
+}
+
+fn pair() -> Pair sync {
+	Pair { a: 1, b: 2 }
+}
+
+fn small() -> u8 sync {
+	7
+}
+
+fn maybe(n: i64) -> i64? sync {
+	if n > 1 { n } else { null }
+}
+
+fn views(x: i64; xs: ref Vec[i64] = made(), t: String = text()) -> i64 {
+	x + xs.len() + t.bytes.len()
+}
+
+fn owns(
+	x: i64;
+	p: Pair = pair(),
+	u: u8 = small(),
+	f: f64 = 1.5 * 2.0,
+	n: i64? = maybe(3),
+	m: i64? = maybe(1),
+) -> String {
+	f"{x} {p.a} {u} {f} {n ?? 0} {m ?? 0}"
+}
+
+struct Held {
+	p: Pair = pair(),
+	u: u8 = small() + 1,
+	k: i64? = 2 + 2,
+}
+
+fn main() throws {
+	let held = Held {}
+	println(f"{views(1)} {owns(1)}")
+	println(f"{held.p.b} {held.u} {held.k ?? 0}")
+}

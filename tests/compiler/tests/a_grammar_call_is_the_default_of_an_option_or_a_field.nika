@@ -5,6 +5,7 @@
 // and must not compute it again.
 grammar Size {
 	entry rule size -> i64 = n:dec[i64](digit+) -> { n }
+	entry rule more(by: i64 = Size::size("7")) -> i64 = n:dec[i64](digit+) -> { n + by }
 }
 
 struct Opts {
@@ -31,5 +32,5 @@ fn main() throws {
 	let o = Opts { n: 1 }
 	println(f"{o.n} {o.m}")
 	let meter = Meter { v: 1 }
-	println(f"{meter.plus()}")
+	println(f"{meter.plus()} {Size::more("3")}")
 }

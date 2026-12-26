@@ -1,0 +1,59 @@
+/// What the ledgers and the files beside say is built once per check and
+/// read by every file's walk, its own part left out (#5048). A build that
+/// walks afresh hands a walk only what its file names, and builds the
+/// tables from that: both ways report the same, here with a method `put`
+/// in two of three files, one changing its receiver and one its argument.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(files: Vec[(String, String)]) -> fs::Root throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"shared\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	return tmp
+}
+
+fn main() throws {
+	let nikaia = toolchain()
+	let three = package([
+		(
+			"table.nika",
+			"pub struct Table { heads: Vec[i64], next: Vec[i64], used: i64 }\n\npub fn table() -> Table {\n\treturn Table { heads: [], next: [], used: 0 }\n}\n\nimpl Table {\n\tpub fn put(mut self, value: i64) {\n\t\tself.heads.push(value)\n\t\tself.next.push(value)\n\t}\n\n\tpub fn at(ref self, k: i64) -> i64 {\n\t\tif k >= 0 && k < self.heads.len() {\n\t\t\treturn self.next[k]\n\t\t}\n\t\treturn 0\n\t}\n}\n",
+		),
+		(
+			"log.nika",
+			"pub struct Log { lines: Vec[i64] }\n\npub fn log() -> Log {\n\treturn Log { lines: [] }\n}\n\nimpl Log {\n\tpub fn put(ref self, mut out: Vec[i64]) {\n\t\tout.push(self.lines.len())\n\t}\n\n\tpub fn note(mut self, value: i64) {\n\t\tself.lines.push(value)\n\t}\n}\n",
+		),
+		(
+			"main.nika",
+			"fn main() throws {\n\tlet mut t = table()\n\tlet mut l = log()\n\tlet mut out: Vec[i64] = [1, 2, 3]\n\tt.put(4)\n\tl.note(5)\n\tlet kept = out[2]\n\tl.put(out)\n\tprintln(f\"{t.at(0)} {kept} {out[1]}\")\n}\n",
+		),
+	])
+	let at = three.path().to_text()
+	let once = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(at).env(
+		"NIKAIA_CACHE_DIR",
+		f"{at}/once",
+	).env_remove("CI").env_remove("NIKAIA_FRESH_WALKS").run()
+	let each = process::command(nikaia, ["check", "--bounds", "src/main.nika"]).dir(at).env(
+		"NIKAIA_CACHE_DIR",
+		f"{at}/each",
+	).env(
+		"NIKAIA_FRESH_WALKS",
+		"1",
+	).run()
+	println(f"built once: exit {once.code}")
+	println(once.stdout)
+	println(f"the same built for each walk: {once.stdout == each.stdout && once.code == each.code}")
+}

@@ -1,0 +1,90 @@
+// A variant's part that holds a view, in its other forms (#5209): an optional
+// view, a named part, a list whose numbers nothing typed, and a value that
+// ends before the variant does.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Owner {
+	a: Part?,
+}
+
+enum May {
+	One(ref Part?),
+	No(i64),
+}
+
+enum Named {
+	One { p: ref Part, k: i64 },
+	No(i64),
+}
+
+enum Run {
+	Of(ref Vec[i64]),
+	Texts(ref Vec[String]),
+	No(i64),
+}
+
+struct Held {
+	n: ref Vec[i64],
+}
+
+fn len(p: ref Part?) -> i64 {
+	let q = p ?? return -1
+	return q.n.len()
+}
+
+fn may(q: May) -> i64 {
+	return match q { May::One(p) => len(p), May::No(k) => k }
+}
+
+fn named(q: Named) -> i64 {
+	return match q { Named::One { p, k } => p.n.len() + k, Named::No(j) => j }
+}
+
+fn run(q: Run) -> i64 {
+	return match q { Run::Of(n) => n.len(), Run::Texts(t) => t.len() * 100, Run::No(j) => j }
+}
+
+fn of_a_parameter(a: Part) -> i64 {
+	return may(May::One(a)) + named(Named::One { p: a, k: 5 })
+}
+
+fn of_a_lent_list(n: ref Vec[i64]) -> i64 {
+	return run(Run::Of(n))
+}
+
+fn made_here() -> Named {
+	let a = Part { n: [1, 2, 3] }
+	return Named::One { p: a, k: 1 }
+}
+
+// `a` ends with its block, and stays in the function's keep.
+fn past_its_block(c: bool) -> i64 {
+	let mut q = Run::No(7)
+	if c {
+		let a = [1, 2, 3]
+		q = Run::Of(a)
+	}
+	return run(q)
+}
+
+fn main() throws {
+	let a = Part { n: [1, 2] }
+	println(f"{may(May::One(a))} {may(May::One(null))}")
+	for c in [true, false] {
+		println(may(May::One(if c { a } else { null })))
+	}
+	let h = Owner { a: Part { n: [1, 2, 3] } }
+	println(may(May::One(h.a)))
+	println(f"{of_a_parameter(a)} {of_a_parameter(a)}")
+	println(named(made_here()))
+	let list = [1, 2, 3, 4]
+	println(f"{run(Run::Of(list))} {list.len()}")
+	println(Held { n: list }.n.len())
+	let texts = [f"x{1}"]
+	println(f"{run(Run::Texts(texts))} {texts[0]}")
+	println(of_a_lent_list(list))
+	println(f"{past_its_block(true)} {past_its_block(false)}")
+}
