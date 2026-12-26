@@ -1,0 +1,97 @@
+// ADR-check-tree-v1 D8 (#5037): `nikaia lower-std --tree FOLDER` writes the
+// syntax tree of every file of the compiler's own package, in the order of their
+// names, and nothing beside: it checks and lowers nothing. Here on a sysroot
+// that holds that package alone, whose files would not pass the check.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The compiler in `dir`, on the sysroot below `tmp`.
+fn ran(dir: String, tmp: String, args: Vec[String]) -> process::Output throws {
+	let mut all: Vec[String] = ["lower-std"]
+	all.extend(args)
+	all.push("--sysroot")
+	all.push(f"{tmp}/crates")
+	return process::command(toolchain(), all).dir(dir).env("NIKAIA_CACHE_DIR", f"{tmp}/cache").run()
+}
+
+/// What `said` says, with the directory's own name taken out.
+fn said(said: process::Output, tmp: String) throws {
+	println(f"exit {said.code}")
+	print(said.stdout.replace(tmp, "TMP"))
+	print(said.stderr.replace(tmp, "TMP"))
+}
+
+/// The files below `tmp`, by their names.
+fn files(tmp: String) -> String throws {
+	return process::command(
+		"sh",
+		["-c", "find . -type f -not -path './cache/*' | LC_ALL=C sort"],
+	).dir(tmp).run().stdout.clone()
+}
+
+/// The document of the folder `tree`: of each file its path and how many nodes
+/// it has.
+fn shown(tmp: String) throws {
+	let tool = process::command(
+		toolchain(),
+		["run", f"{root()}/tools/check_json.nika", "--", f"{tmp}/tree"],
+	).dir(tmp).run()
+	print(tool.stderr.replace(tmp, "TMP"))
+	let mut nodes = 0
+	for line in tool.stdout.lines() {
+		if line.starts_with("{\"file\": ") {
+			println(line.split("\"").nth(3) ?? "")
+			nodes = 0
+		}
+		if line.starts_with("{\"at\": ") {
+			nodes += 1
+		}
+		if line.starts_with("]}") && nodes > 0 {
+			println(f"\t{nodes} nodes")
+			nodes = 0
+		}
+	}
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	let dir = scratch.join("crates/nikaia-compiler/src")
+	process::command("mkdir", ["-p", dir.path().to_text(), f"{tmp}/cache"]).run()
+	fs::write("nikaia.toml", dir, "[package]\nname = \"compiler\"\nwithin = \"std\"\n")
+	fs::write("b.nika", dir, "fn two() -> i64 {\n\treturn one(1)\n}\n")
+	fs::write("a.nika", dir, "fn one(n: i64) -> i64 {\n\treturn \"no number\"\n}\n")
+	fs::write("c.nika", dir, "")
+
+	println("== the package")
+	let args: Vec[String] = ["--tree", f"{tmp}/tree"]
+	said(ran(tmp.clone(), tmp, args.clone()), tmp)
+	shown(tmp)
+	print(files(tmp))
+
+	println("== from a directory beside it")
+	said(ran(f"{tmp}/cache", tmp, args.clone()), tmp)
+	shown(tmp)
+
+	println("== a file that cannot be parsed")
+	fs::write("b.nika", dir, "fn two( -> i64 {\n}\n")
+	said(ran(tmp.clone(), tmp, args), tmp)
+	println(f"an index: {fs::exists("tree/tree.index", scratch)}")
+
+	println("== with another report")
+	said(ran(tmp.clone(), tmp, ["--tree", f"{tmp}/tree", "--bounds"]), tmp)
+}

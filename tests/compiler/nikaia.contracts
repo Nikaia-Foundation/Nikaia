@@ -306,6 +306,13 @@ reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
+[fn."held_beside"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> i64"
+
 [fn."here_beside_line"]
 pub = true
 sync = "inferred"
@@ -459,6 +466,20 @@ sync = "inferred"
 panics = false
 touches = []
 signature = "(mut b: Branching)"
+
+[fn."more_beside"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(x: i64; a: i64 = 2) -> i64"
+
+[fn."most_beside"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(x: i64; a: i64 = 3) -> i64"
 
 [fn."mut_lent_row_of"]
 pub = true
@@ -722,6 +743,13 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["text: borrowed"]
 signature = "[S: TraitKeepBesideSink](mut sink: S, text: String) -> i64"
 
+[fn."two_beside"]
+pub = true
+sync = true
+panics = false
+touches = []
+signature = "() -> i64"
+
 [fn."unparsed"]
 sync = "inferred"
 panics = false
@@ -816,6 +844,14 @@ fields = ["pub words: FieldsInterner", "pub key: String"]
 compares = true
 equates = true
 hashes = true
+
+[type."HeldBeside"]
+pub = true
+fields = ["pub x: i64 = 6"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."KeepsBesidePointer"]
 pub = true

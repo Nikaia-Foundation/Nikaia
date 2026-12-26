@@ -39,6 +39,22 @@ QUEUE HEAD <queue: regenerate the generated files of bugs, solver>
 map <the map lane work> 1 commits, 1 files, 0 reports: conflicts in crates/src/a.nika; not checked, 0 issues
 bugs landed
 solver landed
+== a lane whose generated files are right
+QUEUE-MERGED right <the right lane work>: 0 reports
+QUEUE timing ...
+QUEUE regenerated: nothing changed
+QUEUE HEAD <Merge queue/right into develop>
+Merge queue/right into develop
+
+crates/src/right.nika
+== a lane with one stale generated file
+QUEUE-MERGED stale <the stale lane work>: 0 reports
+QUEUE timing ...
+QUEUE regenerated 1 files
+QUEUE HEAD <queue: regenerate the generated files of stale>
+queue: regenerate the generated files of stale
+
+crates/nikaia-compiler/src/lowered.rs
 == a batch that does not regenerate
 QUEUE-MERGED solver <the solver lane work>: 0 reports
 

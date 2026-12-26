@@ -1,0 +1,45 @@
+/// A handle on a shared value read from a field in an arm of an `if` or a
+/// `match` is handed on as a second handle (ADR-312 D1), as one read there
+/// by a plain `let` is: the field keeps its own.
+pub struct Held { list: Shared[Vec[i64]], n: i64 }
+
+pub struct Outer { held: Shared[Held] }
+
+fn one() -> Vec[i64] {
+	return [7]
+}
+
+fn fresh() -> Shared[Vec[i64]] {
+	return Shared(one())
+}
+
+fn by_if(held: ref Held, own: bool) -> i64 {
+	let list = if own { held.list } else { fresh() }
+	return list[0]
+}
+
+fn by_match(outer: ref Outer, at: i64) -> i64 {
+	let held = outer.held
+	let list = match at {
+		0 => held.list,
+		1 => {
+			if held.n > 1 { held.list } else { fresh() }
+		},
+		else => fresh(),
+	}
+	return list[0]
+}
+
+fn a_name(own: bool) -> i64 {
+	let list = Shared([4])
+	let picked = if own { list } else { fresh() }
+	return picked[0] + list[0]
+}
+
+fn main() throws {
+	let held = Shared(Held { list: Shared([2]), n: 3 })
+	println(f"{by_if(held, true)} {by_if(held, false)}")
+	let outer = Outer { held: held }
+	println(f"{by_match(outer, 0)} {by_match(outer, 1)} {by_match(outer, 2)}")
+	println(f"{a_name(true)} {a_name(false)}")
+}

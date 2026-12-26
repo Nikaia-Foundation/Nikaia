@@ -760,8 +760,8 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             found.extend(through_a_view(func, args, interner, context, own, library, walk));
-            found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk));
             found.extend(keeps_held_of(expr, interner, context, own, library, walk));
+            found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk));
         },
         Expr::StructLit { .. } => { found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk)); },
         Expr::ListLit { .. } => { found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk)); },

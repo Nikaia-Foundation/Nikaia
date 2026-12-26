@@ -263,16 +263,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn a_field_of_views_taken(&mut self, given: &Expr, ty: &Ty) {
-        let a_part = match given {
-            Expr::Field { .. } => true,
-            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); !matches!(index, Expr::Range { .. }) },
-            _ => false,
-        };
-        if a_part && !is_text_type(ty) && self.copy_holds_a_view(ty) { self.facts.view_holders.insert(id_of(given) as i64); }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn a_walk_is_lent(&mut self, given: &Expr, ty: &Ty) {
         match given {
             Expr::Variable(_, _) => { },
@@ -280,6 +270,16 @@ impl CheckState {
             _ => { return; },
         }
         self.facts.walks.insert(id_of(given) as i64);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_field_of_views_taken(&mut self, given: &Expr, ty: &Ty) {
+        let a_part = match given {
+            Expr::Field { .. } => true,
+            Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); !matches!(index, Expr::Range { .. }) },
+            _ => false,
+        };
+        if a_part && !is_text_type(ty) && self.copy_holds_a_view(ty) { self.facts.view_holders.insert(id_of(given) as i64); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

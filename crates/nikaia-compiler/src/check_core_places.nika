@@ -906,7 +906,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, span)
 		} else {
 			let v: ref Expr = value ?? return true
-			check_core_places_store_handle(state, v, given)
+			check_core_places_store_handle(state, world, v, given)
 			state.a_handle_handed_on(world, v, given, span)
 		}
 	}
@@ -1314,7 +1314,12 @@ fn check_core_places_a_handle(ty: ref Ty) -> bool sync {
 /// a name or a field path of a handle's type put into a field or a list,
 /// which the lowering clones.
 @inline(never)
-fn check_core_places_store_handle(mut state: CheckState, value: ref Expr, ty: ref Ty) sync {
+fn check_core_places_store_handle(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	ty: ref Ty,
+) sync {
 	if !check_core_places_a_handle(ty) {
 		return
 	}
@@ -1325,6 +1330,15 @@ fn check_core_places_store_handle(mut state: CheckState, value: ref Expr, ty: re
 	}
 	if place {
 		state.facts.stored_handles.insert(id_of(value) as i64)
+		return
+	}
+	// **And one an arm comes to** (#5048): `if own { s.held } else { fresh() }`
+	// hands on a second handle, as `s.held` written alone does.
+	for leaf in state.value_leaves(world, value) {
+		let named = check_peeled(leaf)
+		if check_arm_is_a_place(named) {
+			state.facts.kept_fn_copies.insert(id_of(named) as i64)
+		}
 	}
 }
 
@@ -1342,7 +1356,7 @@ fn check_core_places_give_handle(
 	if !check_core_places_a_handle(ty) {
 		return
 	}
-	check_core_places_store_handle(state, value, ty)
+	check_core_places_store_handle(state, world, value, ty)
 	state.a_handle_handed_on(world, value, ty, span)
 }
 
