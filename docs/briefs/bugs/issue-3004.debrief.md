@@ -1,0 +1,13 @@
+1. **What cost the most turns:** tracing how the text-tier pass ties a call's argument to its parameter (`flow_args` → `flow_value` → `flow_tuple_parts` → `tuple_read` → `source_of`). It took a while to see that a lambda parameter and a `for` binding have no source, and that the generic `Expr::Closure` walk binds no parameters (only `mapped` does). After that, one failing `list_literal_` test cost two extra test runs before it showed as already red on develop.
+2. **What I looked up that the brief could have handed me:** the #2771 fix (commit a20bcda22: `elements_by_name`, `list_walked_by`) and where it sits in `text_tiers.nika`. I also had to learn that `lower-std` rewrites `nikaia.proofs` and that the proofs file belongs in the commit.
+3. **Checks:** issue probe, old-binary probes, `lower-std` cycle plus fixpoint, `--filter list_literal_` (both settings), the new test on the old binary, `it text_tiers::`, fmt, pre-push. The filter run, when the full-output rerun was cut off, was half wasted: one run with the failures unfiltered would have named the red test at once.
+4. **One change to save the most:** the brief should name the earlier fix's commit and functions as the starting point ("closure twin of `elements_by_name`, a20bcda22"). It should also list the tests that are red on develop now, so a filtered run's red test is known in advance.
+5. **What the issue lacked:**
+   - `wrong I5`: the issue says the `for` form works. On develop, `for s in t { first(s) }` failed with rustc NK1343 (expected `(_, &'static _, _)`, found `&(_, &_, _)`).
+   - `broke I7`: no cause was marked. The cause is in `text_tiers.nika`: lambda parameters and `for` bindings have no `source_of`, so `flow_args` never demotes the list.
+   - `knowledge: Lowering | lower-std rewrites crates/nikaia-std/src/compiler/nikaia.proofs after a compiler .nika changes, and that file goes into the same commit.`
+6. **Traps the next builder will meet:**
+   - `Fact: Core | A new field on a struct with many literals (TierLocal) fails lower-std with NK1234 at every literal; grep the struct name plus '{' and add the field to all of them before the first cycle.`
+   - `Fact: Core | tests/compiler/tests/a_list_literal_takes_text_pushed_later.nika is red on develop (NK1102 x3, binary e9d6d76e0d02, 2026-12-05); a list_literal_ filter run shows it red without any change of yours.`
+   - `Fact: Lowering | In text_tiers.nika a lambda parameter or for binding has no source_of; tie it to its walked list yourself (TierWalk.lambda_lists, TierLocal.walked_list, since 7efe2c88).`
+7. **Work-area facts:** `Fact: none` (the brief named no topic section; nothing was measured).

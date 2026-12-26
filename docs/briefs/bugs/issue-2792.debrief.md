@@ -1,0 +1,11 @@
+1. **Most cost:** very little overall. One turn was lost because `scripts/probe.nika -- --file` refuses an absolute scratchpad path, so I had to copy the probe under `target/`. Checking for a binary older than the fix was one more turn, and it found none.
+2. **Looked up:** where the over-budget tests live and which commit fixed the handle fallback. `git log --grep` found the commit "async: a handle's fallback takes its crash and OverBudget (task::fell)" (#2809) in one call. The brief could have named #2809 as a possible duplicate.
+3. **Checks run:** the issue's probe on develop; the binary-freshness check; the new test under `--both-settings`; pre-push with the files staged; the commit dry run. The second dry run after editing the report was needed, because `commit.nika` refuses a file changed since its review. None of these were wasted.
+4. **Change that would save most:** when the driver files a Found, it could search the existing `tests/compiler/tests/` for the Found's snippet and attach the matches. `async_fail_handle_over_budget_runs_its_fallback` already pinned this exact shape, so the duplicate would have shown before the run.
+5. **What the issue lacked:**
+   - `rules-gap`: no rule asks a driver-filed Found to be checked against the issues closed after it was filed. #2809, closed by the commit "async: a handle's fallback takes its crash and OverBudget (task::fell)", covered the same defect.
+   - `wrong I7`: the cause was marked "traced": `check_core_async_crash` runs for `Expr::Async` only. That is stale: the #2809 fix added `facts.crashing_fallbacks` and `task::fell`, which made the issue's probe pass. I did not re-check the trace itself.
+   - `knowledge: Probes | scripts/probe.nika --file takes only a path relative to the working directory, so a scratchpad probe must be copied under target/ first.`
+6. Fact: Probes | `nikaia run scripts/probe.nika -- --file F` refuses an absolute path (such as the scratchpad's) with "not a relative path below the working directory"; copy the probe under `target/<brief>/` first.
+   Fact: Core | When a Found's probe already passes, `target/bins/` often holds no binary older than the fixing commit, so the fails-before run cannot be done; say so under `Tests:`.
+7. Fact: none. My brief named no topic section, and I did no work in one.
