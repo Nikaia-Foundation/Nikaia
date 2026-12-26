@@ -1,0 +1,6 @@
+bounds in tests/a_field_of_a_lists_elements_is_proved_as_a_position.nika: 2 indexes, 2 proved; 2 operations, 2 proved
+    21  self.value[…]    proved
+    21  n += 1           proved
+    34  value[…]         proved
+    34  n += 1           proved
+  derived  count: 0 <= items[..].blocker, items[..].blocker < value.len(), proved at the calls on lines 27
