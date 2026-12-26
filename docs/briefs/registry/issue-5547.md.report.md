@@ -1,0 +1,22 @@
+Result: done
+Files: crates/nikaia-compiler/src/check_takes.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/check_takes.rs tests/compiler/tests/a_for_that_returns_its_element_through_a_name_takes_it.nika tests/compiler/tests/a_for_that_returns_its_element_through_a_name_takes_it.stdout tests/compiler/tests/known/a_for_that_returns_its_element_through_a_name_takes_it.nika tests/compiler/tests/known/a_for_that_returns_its_element_through_a_name_takes_it.stdout
+Commit: An element a `for` takes is returned through a name or a choice as well
+Body: `a_name_handed_on` (check_takes.nika) counted a `return` only of the loop variable itself or a field of it, so `let last = word; return last` left the loop lending. It now also counts a `return` of a name a `let` binds to the element, and of an `if`, `match` or block one of whose ends is the element. Names count only for a `return`: counted for a store, programs accepted today would be refused (`let a = word; seen.push(a.trim())` into a list of views). A `return` in a lambda, and a name bound in an inner loop, take nothing. The known defect (committed alone before, 6b35d59038) moved into tests/.
+Fixes: #5547
+Tests: the new test failed on the unfixed compiler (NK1104, NK1103, NK2106) and passes at both settings; `nikaia test --known` moved it. tests/compiler --both-settings by filter: _for_ 126, handed_back 83, returned 48, walked 40, takes 181 passed, 0 failed; taken 41 passed, 1 failed in the first run, then 42 of 42 in two later runs, one of them --run-all (the failing test's name was cut off by my `tail`, cause unknown). A matrix of small programs before and after: only refused shapes changed, each to its `.drain()` twin's result. clippy no error; `--lib check_takes::` holds no tests; pre-push.nika on the staged files: every check green but `warnings`, red for prove_kept.nika:301 alone (NK1350, on this HEAD before the change, not changed here; origin/develop already changes that line).
+Gate: green
+Deviation: none
+Found: An element a `for` takes is refused when it is bound to a name and then stored, kept or read for a field. Probe (nikaia run): `fn main() throws { let line = "c"; let words = [f"{line}!", "d"]; let mut out: Vec[String] = []; for word in words { let last = word; out.push(last) }; println(out.len()) }` (one statement a line) gives NK1102 "`Vec::push` expects `value` to be a `String` of its own here, but you're passing a view"; expected `2`, as `out.push(word)` and `words.drain()` give (ADR-views-v5 D34). Same with `fn hold(keep w: String, mut all: Vec[String]) { all.push(w) }` and `let a = word; hold(a, all)` (NK1102); with `fn hold(w: String, mut all: Vec[String]) { let l = w; all.push(l) }` and `hold(word, all)` (NK1102); and with `struct P { name: String, k: i64 }`, `for p in ps { let q = p; return q.name }` (NK1131). Cause traced: `a_name_handed_on` in check_takes.nika counts another name of the element only for a whole `return`. A fix must keep `let a = word; seen.push(a.trim()); seen.push(a)` into a list of views accepted.
+Found: A list of trimmed views beside a list of the elements ends in NK1343. Probe (nikaia run): `fn main() throws { let line = "c"; let words = [f"{line}! ", "d"]; let mut a = []; let mut b = []; for word in words { a.push(word.trim()); b.push(word) }; println(a.len()); println(b.len()) }` (one statement a line) gives NK1343, rustc "`word` does not live long enough" and "cannot move out of `word` because it is borrowed"; expected `2` and `2`, or a refusal with an NK code of its own, never an internal compiler error (NK1343's own help). Also with `words.drain()`. Cause unknown.
+Needs: none
+Changelog: An element of a list the function made can be returned through a name: `for word in words { let last = word; return last }` hands it back as `return word` does, and so does `return if c { word } else { "no" }` (ADR-views-v5 D34).
+Issue: complete
+Owner: none
+Comment: none
+Friction: this HEAD carries a red `warnings` check of another change (prove_kept.nika:301, NK1350), so pre-push ends red for every commit on it.
+Disk freed: none; project-tests cache 2.2G, disk 30G free of 252G; entries over 100 MB new in this run: 0
+Reviewed: e23f1990ac57cd3b05f2dbb08a41ca8f4dd36ed261173cbd1f713dc5cfa99d76
+Pushed: local d3e083d13761f6ee1433af2a529b306c38843427
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDw69QkeTyDqdYwvAE5
