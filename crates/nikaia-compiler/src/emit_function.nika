@@ -1614,7 +1614,7 @@ impl EmitState {
 					let type_name = emit_text(world, each.ty.name)
 					// A copy that writes text for its parameter (ADR-type-kinds-v1 D10).
 					let copied_text = walk.slotted
-						&& type_name == (walk.specialising?.first ?? "")
+						&& walk.specialised_for(type_name) != null
 						&& spelled == "String"
 					let plain_text = (type_name == "String" || copied_text)
 						&& each.ty.generics.is_empty()
@@ -1628,7 +1628,7 @@ impl EmitState {
 						&& spelled.ends_with(">")
 					// A copy that writes bytes for its parameter (ADR-type-kinds-v1 D10).
 					let copied_bytes = walk.slotted
-						&& type_name == (walk.specialising?.first ?? "")
+						&& walk.specialised_for(type_name) != null
 						&& spelled == "Bytes"
 					let plain_bytes = (type_name == "Bytes" || copied_bytes)
 						&& each.ty.generics.is_empty()
@@ -1734,65 +1734,64 @@ impl EmitState {
 				// parameter left open is a `const` parameter (ADR-184 D3).
 				let mut declared: Vec[String] = []
 				let mut projected_bounds: Vec[String] = []
-				if walk.specialising != null
-					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone())) {
-					if has_dsl {
-						declared.push("NikaiaDsl")
+				let substitutes = walk.specialising != null
+					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
+				for each in generics {
+					// A copy has its own type where a parameter it is made on
+					// stood; the others stay (ADR-304 D6, #4711).
+					if substitutes
+						&& walk.specialised_for(emit_parameter_head(emit_text(world, each.name)))
+						!= null {
+						continue
 					}
-					for each in open {
-						declared.push(each.clone())
-					}
-				} else {
-					for each in generics {
-						let mut bounded = self.emit_item_bounded(world, walk, host, each)
-						// **A bounded projection stands in the `where` clause**
-						// (ADR-associated-types-v1 D7): `[I: Stream, I.Token:
-						// AsChar]` is `<I: Stream> … where <I as Stream>::Token: AsChar`.
-						let parameter = emit_text(world, each.name)
-						if parameter.contains(".") {
-							let projected = walk.projections[parameter]?.clone()
-								?? parameter.replace(".", "::")
-							let rest = bounded.strip_prefix(parameter) ?? ""
-							if rest != "" {
-								projected_bounds.push(f"{projected}{rest}")
-							}
-							continue
+					let mut bounded = self.emit_item_bounded(world, walk, host, each)
+					// **A bounded projection stands in the `where` clause**
+					// (ADR-associated-types-v1 D7): `[I: Stream, I.Token:
+					// AsChar]` is `<I: Stream> … where <I as Stream>::Token: AsChar`.
+					let parameter = emit_text(world, each.name)
+					if parameter.contains(".") {
+						let projected = walk.projections[parameter]?.clone()
+							?? parameter.replace(".", "::")
+						let rest = bounded.strip_prefix(parameter) ?? ""
+						if rest != "" {
+							projected_bounds.push(f"{projected}{rest}")
 						}
-						// A copy that makes `T()` asks for `T`'s empty value
-						// (ADR-grammar-typed-read-v2 D14).
-						if walk.specialising != null
-							&& self.facts.constructs_by_kind.contains((
-								key.clone(),
-								emit_text(world, each.name),
-							)) {
-								if bounded.contains(": ") {
-									bounded = f"{bounded} + ::core::default::Default"
-								} else {
-									bounded = f"{bounded}: ::core::default::Default"
-								}
+						continue
+					}
+					// A copy that makes `T()` asks for `T`'s empty value
+					// (ADR-grammar-typed-read-v2 D14).
+					if walk.specialising != null
+						&& self.facts.constructs_by_kind.contains((
+							key.clone(),
+							emit_text(world, each.name),
+						)) {
+							if bounded.contains(": ") {
+								bounded = f"{bounded} + ::core::default::Default"
+							} else {
+								bounded = f"{bounded}: ::core::default::Default"
 							}
-						if walk.specialising == null
-							&& self.emit_kind_tested_by_ref(
-								world,
-								emit_text(world, each.name),
-								args,
-								ret_type,
-								body,
-							) {
-								if bounded.contains(": ") {
-									bounded = f"{bounded} + ?::core::marker::Sized"
-								} else {
-									bounded = f"{bounded}: ?::core::marker::Sized"
-								}
+						}
+					if walk.specialising == null
+						&& self.emit_kind_tested_by_ref(
+							world,
+							emit_text(world, each.name),
+							args,
+							ret_type,
+							body,
+						) {
+							if bounded.contains(": ") {
+								bounded = f"{bounded} + ?::core::marker::Sized"
+							} else {
+								bounded = f"{bounded}: ?::core::marker::Sized"
 							}
-						declared.push(bounded)
-					}
-					if has_dsl {
-						declared.push("NikaiaDsl")
-					}
-					for each in open {
-						declared.push(each.clone())
-					}
+						}
+					declared.push(bounded)
+				}
+				if has_dsl {
+					declared.push("NikaiaDsl")
+				}
+				for each in open {
+					declared.push(each.clone())
 				}
 				if has_kept && emit_is_kept(kept_lt) {
 					// **What the body made and what it was lent, kept in one
@@ -2043,12 +2042,10 @@ impl EmitState {
 				// **A type parameter a std operation weighs is `DeepSize`**
 				// (ADR-327 D9, #1559): the weight is the language's, so no
 				// Nikaia bound says it; a copy has no parameter left.
-				let a_copy = walk.specialising != null
-					&& (walk.slotted || self.copy_substitutes((walk.specialising?.second ?? "").clone()))
 				let weighed = self.facts.weighed_of(key)
 				let mut clauses: Vec[String] = projected_bounds
-				if !a_copy {
-					for each in weighed {
+				for each in weighed {
+					if !substitutes || walk.specialised_for(each) == null {
 						clauses.push(f"{each}: nikaia_std::block::DeepSize")
 					}
 				}
@@ -2133,11 +2130,12 @@ impl EmitState {
 				}
 				// **One copy per type this was used with** (ADR-304 D6).
 				let mut copy = false
-				// A method's copy keeps its name: it stands in an `impl` of its
-				// own type, which tells the copies apart (#3575).
+				// A method copied on its owner's parameters keeps its name: it
+				// stands in an `impl` of its own type, which tells the copies
+				// apart (#3575). One copied on its own is named by them (#4711).
 				match walk.specialising {
 					pair => {
-						if !has_owner {
+						if !has_owner || self.copies_by_its_own(f"{target}::{own_name}") {
 							emitted = check_specialised(emitted, pair.second)
 						}
 						copy = true
@@ -2199,16 +2197,23 @@ impl EmitState {
 					out.push(pad)
 				}
 				// **A name this compiler chose is not one the program wrote.**
-				if walk.slotted {
-					// A copy holds the one arm its type takes, so what only
-					// another arm uses is no mistake of the program's, nor is a
-					// copy for a type only such an arm hands on.
-					out.push("#[allow(non_snake_case, dead_code, unused_mut)]\n")
+				if walk.specialising != null || walk.slotted {
+					// **A copy for one type runs one arm of `match T::kind`**: what
+					// only another arm reads or reaches is unused here and used in
+					// the copy beside it. A copy that a listed function's parameter
+					// types alone ask for may have no caller at all. And a type it
+					// is copied for may be private to its file where the function
+					// is `pub`.
+					out.push(
+						"#[allow(non_snake_case, dead_code, unreachable_code, unused_variables, unused_mut, private_interfaces)]\n",
+					)
 					out.push(pad)
-				} else if walk.specialising != null
-					|| walk.instance
-					|| walk.value_copy != null
-					|| owned_version {
+				} else if self.a_copy {
+					// A copy of a library's function serves the program's build and
+					// its tests', and one of them may not call it.
+					out.push("#[allow(non_snake_case, dead_code)]\n")
+					out.push(pad)
+				} else if walk.instance || walk.value_copy != null || owned_version {
 					out.push("#[allow(non_snake_case)]\n")
 					out.push(pad)
 				} else if own_name.trim_start_matches("_").contains("__") {

@@ -1,0 +1,30 @@
+# The `http` package (ADR-http-v1 D1).
+#
+# It is here rather than in `std` because a keyword's worth of the argument is
+# this: subtract what needs the compiler - the untrusted-path rule, escaping by
+# type, a body the program never allocated - and what is left is a protocol and
+# a framework, which age.  Outside, the two of them ripen at their own speed
+# (D4); inside, every change of surface would be a change of the language.
+#
+# Reached by a path, which is what makes this possible today: no registry, no
+# version, no distribution format (D5).  `examples/hello-http/` is the consumer
+# that exercises it.
+[package]
+name = "http"
+version = "0.1.0"
+
+[build]
+# A library: `build` makes it a Rust library and compares its ledgers
+# (Part III 13.3, #1591); `examples/hello-http/` builds it as a dependency.
+artifact = "rust-library"
+
+# `File::new` hands the root its caller chose to `fs::metadata` and `fs::read`:
+# a `pub` function's parameter at a raw sink is outside data (ADR-raw-sinks-1
+# D6), and a root is no text a guard can prove, so the package says it takes
+# paths from outside (D4, D15).
+[allow]
+untrusted-paths-read = true
+
+[dependencies]
+# The parser of a request (its head, its body): `packages/http1`.
+http1 = { path = "../http1" }

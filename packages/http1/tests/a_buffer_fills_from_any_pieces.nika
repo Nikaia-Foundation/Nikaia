@@ -1,0 +1,68 @@
+// The buffer's own questions: where the head ends, what is over the cap, and
+// the body, however the bytes arrived (ADR-http-server-v1 D2, D7).
+use http1
+
+fn refused(buffer: ref http1::Buffer, cap: i64) -> String throws {
+	let end = buffer.head_end(cap) catch {
+		return f"{error}"
+	}
+	return f"ends at {end}"
+}
+
+fn body(buffer: ref http1::Buffer, at: i64) -> String throws {
+	let text = buffer.text_from(at) catch {
+		return f"{error}"
+	}
+	return f"body {text}"
+}
+
+fn main() throws {
+	// `0` is *not yet*.
+	let mut arriving = http1::Buffer()
+	println(f"{arriving.is_empty()} {arriving.len()}")
+	arriving.take("GET / HTTP/1.1\r\nHost: ".bytes)
+	println(f"{arriving.head_end(16_384)}")
+	arriving.take("x\r\n\r\n".bytes)
+	println(f"{arriving.head_end(16_384)} {arriving.len()} {arriving.is_empty()}")
+
+	// Over the cap is refused while the head still arrives, and once it ended.
+	let filler = "a".repeat(4_000)
+	let mut long = http1::Buffer()
+	long.take(filler.bytes)
+	println(refused(long, 1_024))
+	let mut ended = http1::Buffer()
+	ended.take(f"GET /{filler} HTTP/1.1\r\n\r\n".bytes)
+	println(refused(ended, 1_024))
+
+	// One byte at a time answers as one piece does.
+	let whole = "POST /x HTTP/1.1\r\nHost: x\r\nContent-Length: 5\r\n\r\nhello"
+	let mut at_once = http1::Buffer()
+	at_once.take(whole.bytes)
+	let mut slowly = http1::Buffer()
+	for byte in whole.bytes {
+		let piece: Vec[u8] = [byte]
+		slowly.take(piece)
+	}
+	println(f"{at_once.len() == slowly.len()} {at_once.head_end(16_384) == slowly.head_end(16_384)}")
+	let head = slowly.head()
+	println(f"{head.method()} {slowly.text_from(head.size())}")
+
+	// The next request may follow on the same connection.
+	at_once.take("GET /next HTTP/1.1\r\nHost: x\r\n\r\n".bytes)
+	let first = at_once.head()
+	let stop = first.size() + first.length()
+	println(at_once.text_between(first.size(), stop))
+	at_once.discard(stop)
+	println(at_once.head().target())
+	at_once.discard(1_000_000)
+	println(f"{at_once.is_empty()}")
+
+	// A body that is no text, and one that starts past its bytes.
+	let mut odd = http1::Buffer()
+	odd.take("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 2\r\n\r\n".bytes)
+	let size = odd.head().size()
+	let raw: Vec[u8] = [255, 254]
+	odd.take(raw)
+	println(body(odd, size))
+	println(body(odd, 9_000))
+}

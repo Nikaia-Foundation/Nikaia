@@ -406,10 +406,10 @@ fn check_core_method_own_item(which: String, item: Ty) -> Ty {
 				if (which == "either_keys" && at == 0)
 					|| (which == "either_values" && at == 1)
 					|| which == "either_pairs" {
-						out.push(check_core_method_own(part.clone()))
-					} else {
-						out.push(part.clone())
-					}
+					out.push(check_core_method_own(part.clone()))
+				} else {
+					out.push(part.clone())
+				}
 				at += 1
 			}
 			return Ty::Tuple(out)
@@ -437,6 +437,148 @@ fn check_core_method_either_items(which: String, on: Ty) -> Ty {
 		else => {},
 	}
 	return on
+}
+
+/// Whether every value the lambda just walked hands back is a text literal
+/// where `wanted` keeps text: each is built as text of its own
+/// (ADR-text-representation-v2 D4).
+fn check_core_method_gives_literals(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	wanted: ref Ty,
+	lambda: ref Expr,
+) -> bool sync {
+	let mut all = true
+	match lambda {
+		Expr::Closure { body, .. } => {
+			let last = tail_value_of(body)
+			if last != null {
+				let value = last ?? return false
+				all = state.text_literal(world, wanted, value, true) != null
+			}
+		},
+		else => return false,
+	}
+	let returned: Vec[CheckLambdaReturn] = state.flow.last_lambda_returns.clone()
+	for one in returned {
+		for value in one.value {
+			if lambda_a_text_view(one.ty)
+				&& state.text_literal(world, wanted, value, true) == null {
+				all = false
+			}
+		}
+	}
+	return all
+}
+
+/// **`f.call(service) fn(p) { … }`** (ADR-function-reflection-v1 D3): the
+/// lambda is no value but the arguments of the call, its body written once
+/// per parameter, so it is walked where it stands: what it throws the
+/// function around it throws. In the turn at a parameter it gives a value of
+/// that parameter's type; in the turn at the function the call itself is
+/// asked, and its result is the function's.
+fn check_core_method_a_listed_call[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	span: ref Span,
+) -> Ty sync {
+	if args.len() != 2 {
+		state.a_listed_call_is_written_so(span)
+		return Ty::Unknown
+	}
+	let service = check_core_expr(state, world, host, args[0], span)
+	let turn: CheckUnrolling? = check_core_turn_of(
+		state,
+		check_core_local_named(world, receiver),
+	)
+	let given = match args[1] {
+		Expr::Closure { params, mutable, body, .. } if params.len() == 1 => {
+			let bound = state.lambda_parameter(
+				world,
+				params[0],
+				mutable,
+				check_core_method_named("meta::Field"),
+				span,
+			)
+			state.scope.push([bound])
+			let before = state.flow.turn_bindings.clone()
+			state.flow.turn_bindings.insert(world.words.resolve(params[0]).clone(), "$params")
+			let outer = check_core_lambda_enter(state)
+			let walked = check_core_block(state, world, host, body)
+			let ty = check_core_lambda_leave(state, outer, walked, body)
+			state.flow.turn_bindings = before
+			state.scope.pop()
+			ty
+		},
+		else => {
+			state.a_listed_call_is_written_so(span)
+			return Ty::Unknown
+		},
+	}
+	let returns = state.flow.last_lambda_returns.len() > 0
+	let at = node_key(args[1])
+	state.facts.listed_calls.insert(at, returns || (state.facts.listed_calls.get(at) ?? false))
+	if turn == null {
+		// The body as written, or a turn of another walk: which function it
+		// calls the turns say.
+		if state.flow.unrolling == null {
+			check_core_call_on_reached(state, null)
+		}
+		return Ty::Unknown
+	}
+	let here = turn ?? return Ty::Unknown
+	let on = here.on.replace("::functions", "")
+	let key = f"{on}::{here.field.name}"
+	let contract: FnContract = ledger_function(world, key)?.clone() ?? return Ty::Unknown
+	if here.inner != null {
+		let param = here.inner?.clone() ?? return here.field.ty.clone()
+		let wanted = check_reflect_plain(param.ty)
+		let optional = match wanted {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let already = match given {
+			Ty::Nullable(_) => true,
+			else => false,
+		}
+		let literal = lambda_a_text_view(given)
+			&& check_core_method_gives_literals(state, world, wanted, args[1])
+		if !literal && !given.fits(wanted) {
+			state.a_listed_call_gives_another_type(key, param.name, wanted, given, span)
+		} else if optional && !already && !given.is_unknown() {
+			state.facts.listed_wrapped.insert(f"{at} {key} {param.name}")
+		}
+		return here.field.ty.clone()
+	}
+	let held = match service {
+		// The copy's own type parameter stands for the struct it lists.
+		Ty::Named { name, .. } if f"{name}::functions" == here.walks => on.clone(),
+		Ty::Named { name, .. } => name.clone(),
+		else => "",
+	}
+	if held != on && !service.is_unknown() {
+		state.a_listed_call_on_another_type(key, on, service, span)
+		return here.field.ty.clone()
+	}
+	let why = check_functions_not_called(contract)
+	if why != "" {
+		state.a_listed_function_is_not_called(key, why, span)
+		return here.field.ty.clone()
+	}
+	check_core_call_on_reached(state, key.clone())
+	state.may_fail_here(world, host, key, contract, span)
+	state.a_call_that_may_pause_on(
+		key,
+		!contract.sync_claim.is_sync(),
+		contract.sync_claim.is_unpromised(),
+		contract.pauses_here,
+		ledger_level_without_pause(contract) ?? "",
+		span,
+	)
+	return here.field.ty.clone()
 }
 
 /// What `field.attribute(X)` and `attributes(X)` answer (ADR-331 D6).
@@ -677,35 +819,35 @@ fn check_core_method_text_searched(
 	if (callee == "Vec::contains" || callee == "Array::contains" || callee == "Vec::binary_search")
 		&& args.len() == 1
 		&& !check_reads_keyed_by_paths(on, Ty::Named { name: "String", args: [], view: false }) {
-			// A literal is text as well (`names.contains("?")`).
-			let text = match args[0] {
-				Expr::Variable(_, _) => check_core_method_text_local(state, world, args[0]),
-				Expr::LitStr { .. } => true,
-				// A field of text may be text of its own (ADR-text-representation-v2 D4): asked
-				// as text where the list holds text.
-				Expr::Field { .. } => check_core_method_text_items(on),
-				// What a call hands back may be a view of text (`words.resolve(name)`,
-				// a `-> String from s`): asked as text where the list holds text.
-				Expr::Call { .. } => check_core_method_text_items(on),
-				Expr::MethodCall { .. } => check_core_method_text_items(on),
-				// An element of a list of text may be a view (`parts[0]` of a
-				// `Vec[ref String]`, #1603): asked as text where the list holds text.
-				Expr::Index { .. } => check_core_method_text_items(on),
-				// A value with a fallback, an `if` or a `match` hands back text
-				// where the list holds text (#2970): `names.contains(m[k] ?? "")`.
-				Expr::Coalesce { .. } => check_core_method_text_items(on),
-				Expr::If { .. } => check_core_method_text_items(on),
-				Expr::Match { .. } => check_core_method_text_items(on),
-				// Text made in the call, `f"{x}"` or `x + "s"`, is asked as
-				// text where the list holds text, as a local of it is (#2896).
-				Expr::LitInterpolated { .. } => check_core_method_text_items(on),
-				Expr::Binary { .. } => check_core_method_text_items(on),
-				else => false,
-			}
-			if text {
-				state.facts.text_in_lists.insert(id_of(receiver) as i64)
-			}
+		// A literal is text as well (`names.contains("?")`).
+		let text = match args[0] {
+			Expr::Variable(_, _) => check_core_method_text_local(state, world, args[0]),
+			Expr::LitStr { .. } => true,
+			// A field of text may be text of its own (ADR-text-representation-v2 D4): asked
+			// as text where the list holds text.
+			Expr::Field { .. } => check_core_method_text_items(on),
+			// What a call hands back may be a view of text (`words.resolve(name)`,
+			// a `-> String from s`): asked as text where the list holds text.
+			Expr::Call { .. } => check_core_method_text_items(on),
+			Expr::MethodCall { .. } => check_core_method_text_items(on),
+			// An element of a list of text may be a view (`parts[0]` of a
+			// `Vec[ref String]`, #1603): asked as text where the list holds text.
+			Expr::Index { .. } => check_core_method_text_items(on),
+			// A value with a fallback, an `if` or a `match` hands back text
+			// where the list holds text (#2970): `names.contains(m[k] ?? "")`.
+			Expr::Coalesce { .. } => check_core_method_text_items(on),
+			Expr::If { .. } => check_core_method_text_items(on),
+			Expr::Match { .. } => check_core_method_text_items(on),
+			// Text made in the call, `f"{x}"` or `x + "s"`, is asked as
+			// text where the list holds text, as a local of it is (#2896).
+			Expr::LitInterpolated { .. } => check_core_method_text_items(on),
+			Expr::Binary { .. } => check_core_method_text_items(on),
+			else => false,
 		}
+		if text {
+			state.facts.text_in_lists.insert(id_of(receiver) as i64)
+		}
+	}
 }
 
 /// **A list an eager `map` takes, read by its own lambda, is copied**
@@ -983,11 +1125,11 @@ fn check_core_method_called[H: CheckHost](
 	match on {
 		Ty::Named { name: pointer, .. } if pointer == "raw::Pointer"
 			|| pointer == "raw::PointerMut" => {
-				if name != "reading" {
-					state.a_pointer_operation_outside_unsafe(f".{name}()", span)
-				}
-				state.facts.raw_methods.insert(id_of(expr) as i64, name.clone())
-			},
+			if name != "reading" {
+				state.a_pointer_operation_outside_unsafe(f".{name}()", span)
+			}
+			state.facts.raw_methods.insert(id_of(expr) as i64, name.clone())
+		},
 		else => {},
 	}
 	// **A constant `mask` width outside the address** (ADR-ip-address-v1
@@ -1083,12 +1225,12 @@ fn check_core_method_called[H: CheckHost](
 				let made = world.words.resolve(made_by)
 				if (made == "replace" || made == "replacen")
 					&& state.facts.text_replaces.contains(id_of(made_on) as i64) {
-						state.facts.replaced_in_place.insert(id_of(receiver) as i64)
-						let said = state.facts.narrated.insert((
-							span.start as i64,
-							f"{name} works in the buffer the {made} before it made",
-						))
-					}
+					state.facts.replaced_in_place.insert(id_of(receiver) as i64)
+					let said = state.facts.narrated.insert((
+						span.start as i64,
+						f"{name} works in the buffer the {made} before it made",
+					))
+				}
 			},
 			else => {},
 		}
@@ -1305,12 +1447,12 @@ fn check_core_method_called[H: CheckHost](
 		&& args.len() == 0
 		&& name == "to_string"
 		&& ledger_candidates(world.own, world.own_methods, "to_string").len() == 0 {
-			state.facts.text_as_is.insert(id_of(receiver) as i64)
-			state.flow.receiver_name = outer_named
-			state.flow.at_a_write_door = outer_door
-			state.inside_a_door = outer_inside
-			return on
-		}
+		state.facts.text_as_is.insert(id_of(receiver) as i64)
+		state.flow.receiver_name = outer_named
+		state.flow.at_a_write_door = outer_door
+		state.inside_a_door = outer_inside
+		return on
+	}
 	// **A field that holds a function is called as one**.
 	let called: Ty? = check_core_a_called_field(
 		state,
@@ -1394,8 +1536,8 @@ fn check_core_method_called[H: CheckHost](
 		&& args.len() == 0
 		&& check_core_method_text_views(value)
 		&& state.check_core_method_from_text_slots(receiver) {
-			state.facts.text_slot_collects.insert(id_of(receiver) as i64)
-		}
+		state.facts.text_slot_collects.insert(id_of(receiver) as i64)
+	}
 	// **A `std` sequence collected into a list** (`NK1354`, #1975): a type's
 	// own `collect`, and one into a set or a map, is not.
 	if name == "collect" && args.len() == 0 && check_core_method_collects_a_list(on, value) {
@@ -1531,15 +1673,15 @@ fn check_core_method_called[H: CheckHost](
 		&& !copied_already
 		&& (resolved ?? "") == "Seq::collect"
 		&& state.flow.lent_walks.contains(id_of(collected_walk) as i64) {
-			match on {
-				Ty::Seq { item, .. } => {
-					if check_core_method_a_tuple(item) {
-						state.facts.tuple_collects.insert(id_of(collected_walk) as i64)
-					}
-				},
-				else => {},
-			}
+		match on {
+			Ty::Seq { item, .. } => {
+				if check_core_method_a_tuple(item) {
+					state.facts.tuple_collects.insert(id_of(collected_walk) as i64)
+				}
+			},
+			else => {},
 		}
+	}
 	// **A list's element read by `get`, `first` or `last` is a view below**
 	// (`Option<&T>`): a value that copies is copied out of it, as a walk's is.
 	let key: String = resolved ?? ""
@@ -1548,16 +1690,16 @@ fn check_core_method_called[H: CheckHost](
 		|| key == "HashMap::get"
 		|| key == "collections::BTreeMap::get"
 		|| key == "collections::HashMap::get" {
-			let gets = state.flow.std_gets.insert(id_of(expr) as i64)
-		}
+		let gets = state.flow.std_gets.insert(id_of(expr) as i64)
+	}
 	if key == "Vec::first"
 		|| key == "Vec::last"
 		|| key == "BTreeSet::first"
 		|| key == "BTreeSet::last"
 		|| key == "collections::BTreeSet::first"
 		|| key == "collections::BTreeSet::last" {
-			let ended = state.flow.lent_ends.insert(id_of(expr) as i64)
-		}
+		let ended = state.flow.lent_ends.insert(id_of(expr) as i64)
+	}
 	if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
 		// **One of a value that copies is the value** (#1207), as a `get`'s
 		// is, but where a `let mut` binds the view of the entry.
@@ -1619,15 +1761,15 @@ fn check_core_method_called[H: CheckHost](
 					|| state.a_word_by_its_kind(world, inner)
 					|| state.a_tuple_of_copies(world, inner)
 					|| check_core_method_views_of_text(on) {
-						let added = state.facts.copied_walks.insert(id_of(expr) as i64)
-					} else if check_core_method_a_tuple(inner) {
-						let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
-					} else if key != "Vec::get" {
-						let ended = state.flow.list_ends.insert(id_of(expr) as i64)
-						// **An `Option<&T>` below, as the list's `get`**
-						// (#4563): a nullable view it is lent to opens nothing.
-						state.facts.map_gets.insert(id_of(expr) as i64)
-					}
+					let added = state.facts.copied_walks.insert(id_of(expr) as i64)
+				} else if check_core_method_a_tuple(inner) {
+					let lent = state.flow.lent_list_reads.insert(id_of(expr) as i64)
+				} else if key != "Vec::get" {
+					let ended = state.flow.list_ends.insert(id_of(expr) as i64)
+					// **An `Option<&T>` below, as the list's `get`**
+					// (#4563): a nullable view it is lent to opens nothing.
+					state.facts.map_gets.insert(id_of(expr) as i64)
+				}
 			},
 			else => {},
 		}
@@ -1638,15 +1780,15 @@ fn check_core_method_called[H: CheckHost](
 		|| key == "HashMap::get"
 		|| key == "collections::BTreeMap::get"
 		|| key == "collections::HashMap::get" {
-			match value {
-				Ty::Nullable(inner) => {
-					if !a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) {
-						let added = state.facts.copied_walks.insert(id_of(expr) as i64)
-					}
-				},
-				else => {},
-			}
+		match value {
+			Ty::Nullable(inner) => {
+				if !a_copy_by_value(inner) && state.a_word_by_its_kind(world, inner) {
+					let added = state.facts.copied_walks.insert(id_of(expr) as i64)
+				}
+			},
+			else => {},
 		}
+	}
 	// **`filter` is handed a reference to the item** (ADR-231 D2), and so
 	// are its kin's (`binds_hands_a_view`).
 	// An item that is an open number copies (#594), and so does a range's
@@ -1725,8 +1867,8 @@ fn check_core_method_called[H: CheckHost](
 							if params.len() == 1
 								&& !item.is_open()
 								&& (item.is_a_view() || !moves(item)) {
-									state.facts.filter_patterns.insert(id_of(args[0]) as i64)
-								}
+								state.facts.filter_patterns.insert(id_of(args[0]) as i64)
+							}
 						},
 						else => {},
 					}
@@ -1763,22 +1905,22 @@ fn check_core_method_called[H: CheckHost](
 			if (list == "Vec" || list == "Array" || list == "List")
 				&& items.len() >= 1
 				&& check_core_method_one_item(name) {
-					for arg in args {
-						match arg {
-							Expr::Closure { params, .. } => {
-								let handed: Ty? = Ty::Fn {
-									params: [unviewed_type(items[0])],
-									result: null,
-									is_sync: true,
-									can_throw: false,
-									spelled: CodeNames::none(),
-								}
-								check_core_ops_none_named(state, handed, params, span)
-							},
-							else => {},
-						}
+				for arg in args {
+					match arg {
+						Expr::Closure { params, .. } => {
+							let handed: Ty? = Ty::Fn {
+								params: [unviewed_type(items[0])],
+								result: null,
+								is_sync: true,
+								can_throw: false,
+								spelled: CodeNames::none(),
+							}
+							check_core_ops_none_named(state, handed, params, span)
+						},
+						else => {},
 					}
 				}
+			}
 		},
 		else => {},
 	}
@@ -1842,8 +1984,8 @@ fn check_core_method_or_default(
 		|| base == "HashSet"
 		|| base == "BTreeMap"
 		|| base == "BTreeSet" {
-			return
-		}
+		return
+	}
 	let fields: Vec[FieldContract] = if name == "" { [] } else {
 		state.fields_of(world, name) ?? []
 	}
@@ -2655,12 +2797,12 @@ fn check_core_method_walked[H: CheckHost](
 				// does** (#2845): the link hands back the same view.
 				if name == "get"
 					&& (check_core_method_a_map(inner) || check_core_method_a_list(inner)) {
-						state.flow.read_a_map = true
-						state.facts.map_gets.insert(id_of(expr) as i64)
-						if check_core_method_a_list(inner) {
-							state.flow.list_gets.insert(id_of(expr) as i64)
-						}
+					state.flow.read_a_map = true
+					state.facts.map_gets.insert(id_of(expr) as i64)
+					if check_core_method_a_list(inner) {
+						state.flow.list_gets.insert(id_of(expr) as i64)
 					}
+				}
 				return check_core_a_safe_call(
 					state,
 					world,
@@ -2759,8 +2901,8 @@ fn check_core_method_walked[H: CheckHost](
 			|| name == "either_keys"
 			|| name == "either_values"
 			|| name == "either_pairs" {
-				return check_core_method_either_items(name, on)
-			}
+			return check_core_method_either_items(name, on)
+		}
 	}
 	let type_name = match on {
 		Ty::Named { name, .. } => name.clone(),
@@ -2786,6 +2928,25 @@ fn check_core_method_walked[H: CheckHost](
 		}
 		return check_core_method_named("bool")
 	}
+	// **A listed function's attributes** (ADR-function-reflection-v1 D2).
+	if type_name == "$Function" {
+		if name == "attribute" || name == "attributes" {
+			let read: String = check_attributes_an_attribute_read(state, world, args, span)
+				?? return Ty::Unknown
+			return check_core_method_attribute(name, read)
+		}
+		if name == "call" && witness < 0 {
+			return check_core_method_a_listed_call(state, world, host, receiver, args, span)
+		}
+		for a in args {
+			check_core_expr(state, world, host, a, span)
+		}
+		if witness >= 0 {
+			check_core_expr(state, world, host, config[witness].value, span)
+		}
+		state.a_listed_function_has_no_member(f"{name}(…)", span)
+		return Ty::Unknown
+	}
 	// **`field.of(value)`, the one method a reflected field has** (ADR-304
 	// D2): the field's type on this unrolling, `?` on the generic walk.
 	if type_name == "meta::Field" {
@@ -2800,11 +2961,21 @@ fn check_core_method_walked[H: CheckHost](
 		if witness >= 0 {
 			check_core_expr(state, world, host, config[witness].value, span)
 		}
+		// A parameter of a function holds nothing in a value.
+		let turn: CheckUnrolling? = check_core_turn_of(
+			state,
+			check_core_local_named(world, receiver),
+		)
+		let of_a_function = check_functions_is_key(turn?.on?.clone() ?? "")
+		if of_a_function {
+			state.a_reflected_parameter_has_no_value(f"{name}(…)", span)
+			return Ty::Unknown
+		}
 		if name != "of" {
 			state.a_reflected_field_has_two_members(f"{name}(…)", span)
 			return Ty::Unknown
 		}
-		let unrolling: CheckUnrolling = state.flow.unrolling?.clone() ?? return Ty::Unknown
+		let unrolling = turn ?? return Ty::Unknown
 		return unrolling.field.ty.clone()
 	}
 	let nullable = match on {
@@ -2911,26 +3082,26 @@ fn check_core_method_walked[H: CheckHost](
 		&& args.len() == 0
 		&& config.len() == 0
 		&& check_core_method_text_receiver(on) {
-			state.a_chars_call(world, expr, receiver, span)
-			return Ty::Seq {
-				item: check_core_method_named("scalar"),
-				is_sync: true,
-				pauses: false,
-				fails: [],
-				resumes: [],
-				parallel: false,
-				shape: Shape {
-					ends: true,
-					sized: false,
-					replays: false,
-					timed: false,
-					one_at_a_time: false,
-					failing_items: false,
-					lends: false,
-					raced: false,
-				},
-			}
+		state.a_chars_call(world, expr, receiver, span)
+		return Ty::Seq {
+			item: check_core_method_named("scalar"),
+			is_sync: true,
+			pauses: false,
+			fails: [],
+			resumes: [],
+			parallel: false,
+			shape: Shape {
+				ends: true,
+				sized: false,
+				replays: false,
+				timed: false,
+				one_at_a_time: false,
+				failing_items: false,
+				lends: false,
+				raced: false,
+			},
 		}
+	}
 	// **A method on a view of a `String` slot is `String`'s** (#1388): the
 	// view is the one text view, but `u.push_str(x)` writes through it.
 	if state.check_core_method_on_a_text_slot(world, receiver, on) {
