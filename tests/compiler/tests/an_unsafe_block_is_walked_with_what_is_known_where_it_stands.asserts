@@ -5,7 +5,7 @@ asserts in tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.ni
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:27  assert(self.mask == 4)  proved
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:38  assert(x == 5)  proved
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:46  assert(a > 0)  proved
-  tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:53  assert(t.mask >= 0)  proved
+  tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:52  assert(t.mask >= 0)  proved
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika:43  assert(a > 0)  precondition of `kept`: proved at every call the compiler sees; any other reaches the entry that checks it
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika  derived  kept: 0 <= a, a < 1152921504606846976, proved at the calls on lines 56
   tests/an_unsafe_block_is_walked_with_what_is_known_where_it_stands.nika  written  the rule of `T`: checked at 5 points

@@ -479,6 +479,22 @@ impl EmitState {
 		return plan.calls.get((statement, f"held@{node}"))?.clone()
 	}
 
+	/// **The call that puts the text made for a field that views it into its
+	/// keep** (#5180, ADR-tether-v1 D24): the text at `node`. Null where the
+	/// value is no text made there.
+	fn field_put_call(
+		ref self,
+		walk: ref EmitWalk,
+		function: String,
+		statement: i64,
+		node: i64,
+	) -> String? {
+		let key = self.keep_plan_key(walk, function) ?? return null
+		let plan = self.keep_plans.get(key) ?? return null
+		let keep = plan.calls.get((statement, f"field@{node}")) ?? return null
+		return emit_stmt_put_call(keep, false)
+	}
+
 	/// The keep a call to `callee` at the statement is handed.
 	fn keep_handed(
 		ref self,
@@ -725,21 +741,21 @@ impl EmitState {
 			&& !named.1
 			&& emit_held_arms_fit(value)
 			&& self.emit_held_arms_plain(world, walk, host, value, parts, depth, flow, scope) {
-				self.emit_held_arm(
-					world,
-					walk,
-					out,
-					host,
-					value,
-					keeps,
-					named.0,
-					parts,
-					depth,
-					flow,
-					scope,
-				)
-				return
-			}
+			self.emit_held_arm(
+				world,
+				walk,
+				out,
+				host,
+				value,
+				keeps,
+				named.0,
+				parts,
+				depth,
+				flow,
+				scope,
+			)
+			return
+		}
 		let kept = self.keep_clone(walk, function, (place ?? (-1, false)).0)
 		let (before, after) = emit_held_around(keeps, place, kept)
 		out.push(before)
@@ -907,8 +923,8 @@ impl EmitState {
 					if world.words.resolve(own) == name
 						&& generics.len() == 0
 						&& self.borrowing.contains(name) {
-							declared = fields.clone()
-						}
+						declared = fields.clone()
+					}
 				},
 				else => {},
 			}
@@ -1002,8 +1018,8 @@ impl EmitState {
 					if world.words.resolve(own) == name
 						&& generics.len() == 0
 						&& self.borrowing.contains(name) {
-							declared = fields.clone()
-						}
+						declared = fields.clone()
+					}
 				},
 				else => {},
 			}

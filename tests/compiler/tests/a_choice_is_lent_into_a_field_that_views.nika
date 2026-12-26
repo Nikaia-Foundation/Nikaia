@@ -1,0 +1,137 @@
+// Known defect: a view field given a parameter by an `if` is refused, while the parameter itself is accepted (#5055)
+//
+// A field that holds a view takes what a choice comes to as it takes a name
+// (ADR-views-v5 D5): each arm is lent where it stands.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+struct May {
+	p: ref Part?,
+}
+
+struct Any[T] {
+	p: ref T,
+}
+
+struct Two {
+	a: Part,
+	b: Part,
+}
+
+impl Two {
+	fn pick(ref self, c: bool) -> Holds {
+		return Holds { p: if c { self.a } else { self.b }, k: 1 }
+	}
+}
+
+fn part(k: i64) -> Part {
+	let mut n: Vec[i64] = []
+	for i in 0..<k {
+		n.push(i)
+	}
+	return Part { n: n }
+}
+
+fn by_if(c: bool, a: Part, b: Part) -> i64 {
+	let h = Holds { p: if c { a } else { b }, k: 1 }
+	return h.p.n.len() + h.k
+}
+
+fn by_match(k: i64, a: Part, b: Part) -> i64 {
+	let h = Holds {
+		p: match k {
+			0 => a,
+			1 => if a.n.len() > 9 { a } else { b },
+			else => return -1,
+		},
+		k: 1,
+	}
+	return h.p.n.len() + h.k + a.n.len()
+}
+
+fn by_block(a: Part) -> i64 {
+	let mut seen = 0
+	let h = Holds {
+		p: {
+			seen += 1
+			a
+		},
+		k: 1,
+	}
+	return h.p.n.len() + seen
+}
+
+fn beside_null(c: bool, a: Part) -> i64 {
+	let h = May { p: if c { a } else { null } }
+	let p = h.p ?? return 0
+	return p.n.len()
+}
+
+fn into_an_option(c: bool, a: Part, b: Part) -> i64 {
+	let h = May { p: if c { a } else { b } }
+	let p = h.p ?? return 0
+	return p.n.len()
+}
+
+// A lent parameter beside a local, where nothing says the field's type.
+fn of_any(c: bool, a: Part) -> i64 {
+	let own = part(7)
+	let h = Any { p: if c { own } else { a } }
+	return h.p.n.len()
+}
+
+fn of_places(c: bool) -> i64 {
+	let two = Two { a: part(1), b: part(2) }
+	let all = [part(3), part(4)]
+	let h = Holds { p: if c { two.b } else { all[1] }, k: 0 }
+	return h.p.n.len()
+}
+
+fn in_a_list(a: Part, b: Part) -> i64 {
+	let mut all: Vec[Holds] = []
+	for i in 0..<2 {
+		all.push(Holds { p: if i == 0 { a } else { b }, k: i })
+	}
+	return all[0].p.n.len() * 10 + all[1].p.n.len()
+}
+
+fn under_a_let(c: bool, a: Part, b: Part) -> i64 {
+	let q: ref Part = if c { a } else { b }
+	return q.n.len()
+}
+
+fn handed_back(c: bool, a: Part, b: Part) -> Holds {
+	return Holds { p: if c { a } else { b }, k: 1 }
+}
+
+// The function's own values move into the caller's keep (ADR-tether-v1 D23).
+fn made_here(k: i64, a: Part) -> Holds {
+	let x = part(1)
+	let y = [part(2)]
+	return Holds { p: match k { 0 => a, 1 => x, else => y[0] }, k: k }
+}
+
+fn main() throws {
+	let a = part(5)
+	let b = part(6)
+	println(f"{by_if(true, a, b)} {by_if(false, a, b)}")
+	println(f"{by_match(0, a, b)} {by_match(1, a, b)} {by_match(2, a, b)}")
+	println(by_block(a))
+	println(f"{beside_null(true, a)} {beside_null(false, a)}")
+	println(f"{into_an_option(true, a, b)} {into_an_option(false, a, b)}")
+	println(f"{of_any(true, a)} {of_any(false, a)}")
+	println(f"{of_places(true)} {of_places(false)}")
+	println(in_a_list(part(5), part(6)))
+	println(f"{under_a_let(true, a, b)} {under_a_let(false, a, b)}")
+	println(f"{handed_back(true, a, b).p.n.len()} {handed_back(false, a, b).p.n.len()}")
+	println(f"{made_here(0, a).p.n.len()} {made_here(1, a).p.n.len()} {made_here(2, a).p.n.len()}")
+	let two = Two { a: a, b: b }
+	println(f"{two.pick(true).p.n.len()} {two.pick(false).p.n.len()}")
+}

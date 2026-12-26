@@ -1125,8 +1125,17 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	if check_core_places_a_closure(init.value) || made_here {
 		state.flow.lambda_expected = expected
 	}
-	let given = check_core_places_given(state, world, host, init.value, field, span)
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		check_core_kept_choice(state, world, field_ty, v, span)
+	}
+	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
+	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
+	if init.value != null {
+		let v: ref Expr = init.value ?? return true
+		given = state.lent_choice_viewed(world, v, given, field_ty) ?? given
+	}
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
 	if check_core_places_lent_field(field_ty, given) {
 		state.facts.lent_fields.insert(key)
@@ -1376,6 +1385,14 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if code_field {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return
+		for held in declared {
+			if held.name == field {
+				check_core_kept_choice(state, world, held.ty, v, span)
+			}
+		}
+	}
 	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
@@ -1407,6 +1424,15 @@ fn check_core_places_a_with_field[H: CheckHost](
 		state.constant_fits(world, v, want, said)
 		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
 	}
+	// **What a `ref` field takes is lent to it** (D37), as in a literal: text
+	// of its own given to a `ref String` field is a view of it (#5180).
+	if init.value != null && check_core_places_lent_field(want, given) {
+		let v: ref Expr = init.value ?? return
+		state.facts.lent_fields.insert(id_of(v) as i64)
+		if is_text_type(given) && is_text_type(want) {
+			given = want.clone()
+		}
+	}
 	let pushed = state.findings.len() as i64
 	let waiting = state.slots_waiting(span)
 	state.expect_type(
@@ -1429,11 +1455,6 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if how != null {
 		let wrap: FactWrap = how ?? return
 		state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap)
-	}
-	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
-	if init.value != null && check_core_places_lent_field(want, given) {
-		let v: ref Expr = init.value ?? return
-		state.facts.lent_fields.insert(id_of(v) as i64)
 	}
 }
 
