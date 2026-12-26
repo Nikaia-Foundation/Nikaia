@@ -1,0 +1,1 @@
+red d9051aacd52ee5a3707a0be06ac0db348176c49e 3 steps red: cargo test --test it; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
