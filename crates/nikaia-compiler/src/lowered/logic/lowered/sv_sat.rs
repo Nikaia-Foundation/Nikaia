@@ -671,7 +671,7 @@ impl SvSat {
         let start = *(&self.limits[nikaia_std::index::at(target)]);
         if !self.gauss.kind.is_empty() { self.xor_backjump(start, target); }
         if self.pb.on { self.pb_backjump(start); }
-        if self.stable { self.keep_phases(*(&self.limits[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(self.limits.len() as i64, 1) })])); }
+        if self.stable { self.keep_phases(*unsafe { nikaia_std::proven::read(&self.limits, (nikaia_std::proven::sub::<i64>(self.limits.len() as i64, 1)) as usize) }); }
         let mut at = unsafe { nikaia_std::proven::sub::<i64>(self.trail.len() as i64, 1) };
         while at >= start {
             let l = *unsafe { nikaia_std::proven::read(&self.trail, (at) as usize) };

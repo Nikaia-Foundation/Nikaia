@@ -7,6 +7,7 @@ use logic::{SvTh as _};
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BoundsContext {
+    pub alone: Option<collections::BTreeMap<String, String>>,
     pub lengths: collections::BTreeSet<i64>,
     pub sized: collections::BTreeSet<i64>,
     pub arithmetic: collections::BTreeMap<i64, String>,
@@ -133,6 +134,7 @@ pub struct BoundsChanged {
     pub falls: collections::BTreeSet<String>,
     pub bare_falls: collections::BTreeSet<String>,
     pub elements: collections::BTreeSet<String>,
+    pub rests: collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -327,7 +329,7 @@ pub(crate) fn call_depth() -> i64 { 4 }
 
 pub(crate) fn no_proofs() -> BoundsProven { BoundsProven { indices: collections::BTreeSet::new(), arithmetic: collections::BTreeSet::new(), nonnegative: collections::BTreeSet::new(), negations: collections::BTreeSet::new(), conversions: collections::BTreeSet::new(), appends_open: collections::BTreeSet::new(), calls: collections::BTreeMap::new(), loops: collections::BTreeMap::new(), kani_loops: collections::BTreeMap::new(), derived: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), fields_lost: collections::BTreeSet::new(), returned: None, trace: vec![], held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), used: collections::BTreeMap::new(), walks: 0, asks: 0, questions: vec![] } }
 
-pub(crate) fn nothing_changed() -> BoundsChanged { BoundsChanged { values: collections::BTreeSet::new(), lengths: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), drops: collections::BTreeSet::new(), falls: collections::BTreeSet::new(), bare_falls: collections::BTreeSet::new(), elements: collections::BTreeSet::new() } }
+pub(crate) fn nothing_changed() -> BoundsChanged { BoundsChanged { values: collections::BTreeSet::new(), lengths: collections::BTreeSet::new(), parts: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), drops: collections::BTreeSet::new(), falls: collections::BTreeSet::new(), bare_falls: collections::BTreeSet::new(), elements: collections::BTreeSet::new(), rests: collections::BTreeSet::new() } }
 
 pub(crate) fn changed_falls(out: &mut BoundsChanged, name: &str) {
     out.falls.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -10158,7 +10160,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
         }
         if !lists.is_empty() && bounding_proves(walk, &facts, not_empty, &mut &mut *ask) { filled = lists; } else { grown = lists; }
     }
-    let mut outer = BoundsChanged { values: changed.values.copy_owned(), lengths: changed.lengths.copy_owned(), parts: changed.parts.copy_owned(), jumps: changed.jumps.copy_owned(), drops: changed.drops.copy_owned(), falls: changed.falls.copy_owned(), bare_falls: changed.bare_falls.copy_owned(), elements: changed.elements.copy_owned() };
+    let mut outer = BoundsChanged { values: changed.values.copy_owned(), lengths: changed.lengths.copy_owned(), parts: changed.parts.copy_owned(), jumps: changed.jumps.copy_owned(), drops: changed.drops.copy_owned(), falls: changed.falls.copy_owned(), bare_falls: changed.bare_falls.copy_owned(), elements: changed.elements.copy_owned(), rests: changed.rests.copy_owned() };
     for list in filled.iter() {
         outer.lengths.remove(nikaia_std::index::as_text(&list));
         outer.falls.remove(nikaia_std::index::as_text(&list));
@@ -11802,6 +11804,7 @@ pub(crate) fn bounding_extend(changed: &mut BoundsChanged, other: &BoundsChanged
     changed.falls.extend(other.falls.iter().cloned());
     changed.bare_falls.extend(other.bare_falls.iter().cloned());
     changed.elements.extend(other.elements.iter().cloned());
+    changed.rests.extend(other.rests.iter().cloned());
 }
 
 pub(crate) fn bounding_extend_maybe(changed: &mut BoundsChanged, block: Option<&Block>, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
@@ -12022,6 +12025,7 @@ pub(crate) fn changed_by(expr: &Expr, context: &BoundsContext, words: &winnow_gr
 }
 
 pub(crate) fn changed_by_method(call: &Expr, receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
+    if changed_alone(receiver, method, args, context, words, out) { return; }
     let frame = called_frame(call, method, context);
     if frame.is_some() {
         let mut got = nothing_changed();
@@ -12065,15 +12069,40 @@ pub(crate) fn changed_by_arguments(method: &str, args: &[Expr], context: &Bounds
     if !context.around.changing_methods.contains(nikaia_std::index::as_text(&method)) { return; }
     for at in 0..args.len() as i64 {
         if !changes_argument(&context.around, method, at) { continue; }
-        let arg = unsafe { nikaia_std::proven::read(&args, (at) as usize) };
-        bounding_element_changed(arg, words, out);
-        let text = match path_of(arg, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        out.values.insert(nikaia_std::block::Text::from(text.to_string()));
-        out.jumps.insert(nikaia_std::block::Text::from(text.to_string()));
-        out.drops.insert(nikaia_std::block::Text::from(text.to_string()));
-        changed_falls(out, &text);
-        out.lengths.insert(text);
+        changed_whole(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, words, out);
     }
+}
+
+pub(crate) fn changed_whole(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) {
+    bounding_element_changed(expr, words, out);
+    let text = match path_of(expr, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+    out.values.insert(nikaia_std::block::Text::from(text.to_string()));
+    out.jumps.insert(nikaia_std::block::Text::from(text.to_string()));
+    out.drops.insert(nikaia_std::block::Text::from(text.to_string()));
+    changed_falls(out, &text);
+    out.lengths.insert(text);
+}
+
+pub(crate) fn changed_alone(receiver: &Expr, method: &str, args: &[Expr], context: &BoundsContext, words: &winnow_grammar::InternerContext, out: &mut BoundsChanged) -> bool {
+    let names = match context.alone.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if frame_source(receiver, names, names, words).is_none() && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |a| { frame_source(a, names, names, words).is_some() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+    if nikaia_std::index::or(path_of(receiver, words), || "".into()) == "self" {
+        let frame = match context.around.frames.get(nikaia_std::index::as_text(&(format!("{}::{}", context.owner, method)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
+        if frame.is_some() {
+            changed_by_frame(&nikaia_std::index::or(frame, || nothing_changed().into()), receiver, args, words, out);
+            return true;
+        }
+    }
+    if keeps_length(method) || only_adds(method) || only_removes(method) {
+        out.rests.insert(nikaia_std::block::Text::from(method.to_string()));
+        return false;
+    }
+    changed_whole(receiver, words, out);
+    for arg in args.iter() { changed_whole(arg, words, out); }
+    true
 }
 
 pub(crate) fn called_frame(call: &Expr, method: &str, context: &BoundsContext) -> Option<BoundsChanged> {

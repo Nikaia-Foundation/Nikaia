@@ -1451,7 +1451,7 @@ impl SvSat {
         self.stats.learned += 1;
         let name = self.attach(&lits, id, 0, false);
         self.gauss.reasons.push(name);
-        { let __nikaia_stored = name as i64; (self.reason)[(v) as usize] = __nikaia_stored; }
+        { let __nikaia_stored = name as i64; unsafe { nikaia_std::proven::write(&mut self.reason, (v) as usize, __nikaia_stored) }; }
         name as i64
     }
     pub(crate) fn xor_row_size(&self, r: i64) -> i64 {
@@ -1693,7 +1693,7 @@ impl SvSat {
         let mut at = self.gauss.elim_var.len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let v = *(&self.gauss.elim_var[nikaia_std::index::at(at)]) as i64;
+            let v = *unsafe { nikaia_std::proven::read(&self.gauss.elim_var, (at) as usize) } as i64;
             let mut parity = false;
             for w in (&self.gauss.elim[nikaia_std::index::at(at)]).vars.iter() {
                 let w = *w;

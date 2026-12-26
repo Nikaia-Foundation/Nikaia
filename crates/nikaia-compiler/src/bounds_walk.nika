@@ -20,6 +20,10 @@ use logic
 
 /// **What the program around every body says**, read once per program.
 pub struct BoundsContext {
+	/// **Reading what a body changes from its file alone** (`frames_alone`),
+	/// without the checker's types: the names that reach what the function
+	/// is handed `mut`, each with where it does; `null` in every walk.
+	pub alone: collections::BTreeMap[String, String]?,
 	/// The receivers of the `len()` calls that count a `std` list, text or
 	/// map, by node: only those are numbers of a proof.
 	pub lengths: collections::BTreeSet[i64],
@@ -374,6 +378,11 @@ pub struct BoundsChanged {
 	/// Places written through an element (#781), as `list|at|.fields`:
 	/// the same fields of every element of `list` may change.
 	pub elements: collections::BTreeSet[String],
+	/// **The methods taken by their name alone to change nothing else**, in
+	/// a frame derived without the checker's types (`frames_alone`): the
+	/// frame holds in a package that declares no other method so named that
+	/// may (`frames_settled`). Empty in every other.
+	pub rests: collections::BTreeSet[String],
 }
 
 struct BoundsWalk {
@@ -949,6 +958,7 @@ fn nothing_changed() -> BoundsChanged {
 		falls: collections::BTreeSet(),
 		bare_falls: collections::BTreeSet(),
 		elements: collections::BTreeSet(),
+		rests: collections::BTreeSet(),
 	}
 }
 
@@ -17674,6 +17684,7 @@ fn bounding_for(
 		falls: changed.falls.clone(),
 		bare_falls: changed.bare_falls.clone(),
 		elements: changed.elements.clone(),
+		rests: changed.rests.clone(),
 	}
 	for list in filled {
 		outer.lengths.remove(list)
@@ -20620,6 +20631,7 @@ fn bounding_extend(mut changed: BoundsChanged, other: BoundsChanged) {
 	changed.falls.extend(other.falls.clone())
 	changed.bare_falls.extend(other.bare_falls.clone())
 	changed.elements.extend(other.elements.clone())
+	changed.rests.extend(other.rests.clone())
 }
 
 fn bounding_extend_maybe(
@@ -20951,6 +20963,9 @@ fn changed_by_method(
 	words: ref winnow_grammar::InternerContext,
 	mut out: BoundsChanged,
 ) {
+	if changed_alone(receiver, method, args, context, words, out) {
+		return
+	}
 	// A method of this program changes what its frame names (ADR-prover-found-facts-v1 D12).
 	let frame = called_frame(call, method, context)
 	if frame != null {
@@ -21024,15 +21039,61 @@ fn changed_by_arguments(
 		if !changes_argument(context.around, method, at) {
 			continue
 		}
-		let arg = args[at]
-		bounding_element_changed(arg, words, out)
-		let text = path_of(arg, words) ?? continue
-		out.values.insert(text.clone())
-		out.jumps.insert(text.clone())
-		out.drops.insert(text.clone())
-		changed_falls(out, text)
-		out.lengths.insert(text)
+		changed_whole(args[at], words, out)
 	}
+}
+
+/// What `expr` names, changed as a whole: a path, or an element of one.
+fn changed_whole(
+	expr: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) {
+	bounding_element_changed(expr, words, out)
+	let text = path_of(expr, words) ?? return
+	out.values.insert(text.clone())
+	out.jumps.insert(text.clone())
+	out.drops.insert(text.clone())
+	changed_falls(out, text)
+	out.lengths.insert(text)
+}
+
+/// **What a method's call changes, read without the receiver's type**
+/// (`frames_alone`), where it is known: a method of the type itself on
+/// `self` what its frame names; one `std`'s lists, maps and texts have, by
+/// its name (`BoundsChanged.rests`); any other everything it is handed.
+/// Only what reaches something the function is handed `mut` counts
+/// (`BoundsContext.alone`). False where the method's name is to tell, and in
+/// every walk.
+fn changed_alone(
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	context: ref BoundsContext,
+	words: ref winnow_grammar::InternerContext,
+	mut out: BoundsChanged,
+) -> bool {
+	let names = context.alone ?? return false
+	if frame_source(receiver, names, names, words) == null
+		&& !args.iter().any(fn(a) { frame_source(a, names, names, words) != null }) {
+		return true
+	}
+	if (path_of(receiver, words) ?? "") == "self" {
+		let frame = context.around.frames.get(f"{context.owner}::{method}")?.clone()
+		if frame != null {
+			changed_by_frame(frame ?? nothing_changed(), receiver, args, words, out)
+			return true
+		}
+	}
+	if keeps_length(method) || only_adds(method) || only_removes(method) {
+		out.rests.insert(method.clone())
+		return false
+	}
+	changed_whole(receiver, words, out)
+	for arg in args {
+		changed_whole(arg, words, out)
+	}
+	return true
 }
 
 // --- frames (ADR-prover-found-facts-v1 D12) -----------------------------------------------------
