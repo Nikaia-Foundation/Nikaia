@@ -127,7 +127,7 @@ impl CheckState {
 		if found.len() < 2 {
 			return false
 		}
-		let what = found[0].clone()
+		let what = found[0]
 		let before = found[1]
 		let whole = written_expression(world.words, value)
 		let message = f"This {what} is computed in a narrower type than the `{into}` it is put into."

@@ -447,6 +447,7 @@ fn check_core_stmt_mut_view(
 						} else {
 							state.a_changed_binding_says_mut(
 								root,
+								state.changed_place(world, root, read),
 								"a mutable view of the field is taken here",
 								span.clone(),
 							)
@@ -467,6 +468,7 @@ fn check_core_stmt_mut_view(
 						} else {
 							state.a_changed_binding_says_mut(
 								root,
+								state.changed_place(world, root, receiver),
 								"a mutable view of the entry is taken here",
 								span.clone(),
 							)
@@ -476,7 +478,7 @@ fn check_core_stmt_mut_view(
 				Expr::Index { base, .. } => {
 					let path = dotted_path(world, base) ?? return
 					let parts: Vec[ref String] = path.split(".").collect()
-					let root = parts[0].clone()
+					let root = parts[0]
 					let found = state.binding(root) ?? return
 					if found.without_mut == null {
 						let mut lend: String = "&mut "
@@ -487,6 +489,7 @@ fn check_core_stmt_mut_view(
 					} else {
 						state.a_changed_binding_says_mut(
 							root,
+							state.changed_place(world, root, base),
 							"a mutable view of the entry is taken here",
 							span.clone(),
 						)
@@ -3419,9 +3422,11 @@ fn check_core_stmt_let[H: CheckHost](
 		state.a_name_kept_to_its_end(world, span.start as i64, local)
 	}
 	// **A `let` over a clone of a field or an element** (`NK1350`, #1988).
-	if !mutable && ty == null && names.len() == 1 && shape.len() == 0 {
-		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
-		state.a_let_of_a_handed_copy(world, id, local.name, value, local.ty, span)
+	if !mutable && names.len() == 1 && shape.len() == 0 {
+		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, ty != null, span)
+		if ty == null {
+			state.a_let_of_a_handed_copy(world, id, local.name, value, local.ty, span)
+		}
 	}
 	// **A name bound again is the new `let`'s**: lent only where this one is.
 	if !named_lent && !state.facts.lent_lets.contains(span.start as i64) {
@@ -4103,7 +4108,13 @@ fn check_core_stmt_assign[H: CheckHost](
 			let how: String = if check_core_stmt_a_name(target) { "changed here" } else {
 				"one of its parts is changed here"
 			}
-			state.a_changed_binding_says_mut(root, how, Span { start: span.start, end: span.end })
+			let place = state.changed_place(world, root, target)
+			state.a_changed_binding_says_mut(
+				root,
+				place,
+				how,
+				Span { start: span.start, end: span.end },
+			)
 			state.a_shared_name_changed_in_parallel(root, span)
 		}
 	}
@@ -4645,7 +4656,7 @@ fn check_core_stmt_for_a_range(
 				&& state.number_shaped(world, end)
 				&& frame.len() > 0
 				&& frame[0].ty.is_open() {
-				let first: String = frame[0].name.clone()
+				let first: String = frame[0].name
 				state.flow.open_numbers.insert(
 					span.start as i64,
 					check_core_stmt_open_number(first, false, span),
@@ -5570,7 +5581,7 @@ fn check_core_stmt_for[H: CheckHost](
 					)
 					// **The list is changed through its elements**: an arm's
 					// part walked so is opened `mut` (#734).
-					state.a_change_noted(f"{parts[0]}")
+					state.a_change_noted(f"{parts[0]}", written)
 				},
 				kept => {
 					state.a_for_mut_over_a_list_not_mut(
@@ -5842,7 +5853,7 @@ fn check_core_stmt_for[H: CheckHost](
 					}
 				}
 				if all_numbers {
-					let first: String = frame[0].name.clone()
+					let first: String = frame[0].name
 					state.flow.open_numbers.insert(
 						span.start as i64,
 						check_core_stmt_open_number(first, false, span),

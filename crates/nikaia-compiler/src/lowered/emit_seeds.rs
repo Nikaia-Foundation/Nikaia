@@ -1121,10 +1121,7 @@ pub(crate) fn emit_seeds_renamed(path: &str) -> String {
 }
 
 pub(crate) fn emit_seeds_within_hit(place: &EmitSeedsPlace, path: &str) -> bool {
-    let target = nikaia_std::index::or(match place.within_target.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
+    let target = nikaia_std::index::or(place.within_target.as_deref(), || "");
     place.within_target.is_some() && emit_seeds_last(path) == target
 }
 

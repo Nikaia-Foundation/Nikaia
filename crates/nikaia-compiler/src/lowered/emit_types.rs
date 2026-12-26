@@ -44,9 +44,9 @@ impl EmitState {
     pub(crate) fn is_boxed_field(&self, owner: &str, field: &str) -> bool {
         let parts: Vec<&str> = owner.split("::").collect::<Vec<_>>();
         if parts.len() >= 2 {
-            let ty = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string());
+            let ty = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) };
             let variant = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
-            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) { return self.is_boxed(&ty, &boxed_member(variant, -1, field)); }
+            if self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&ty)) { return self.is_boxed(ty, &boxed_member(variant, -1, field)); }
         } ::core::mem::drop(parts);
         self.is_boxed(owner, field)
     }
@@ -57,16 +57,16 @@ impl EmitState {
     pub(crate) fn boxed_part(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], at: i64) -> bool {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
-        let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
+        let owner = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) };
         let variant = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) };
-        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(variant, at, ""))
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(owner, &boxed_member(variant, at, ""))
     }
     pub(crate) fn boxed_field(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, path: &[winnow_grammar::Symbol], field: winnow_grammar::Symbol) -> bool {
         if path.len() < 2 { return false; }
         let names = emit_segments(world, path);
-        let owner = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) }).to_string());
+        let owner = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 2)) as usize) };
         let variant = unsafe { nikaia_std::proven::read(&names, (nikaia_std::proven::sub::<i64>(names.len() as i64, 1)) as usize) };
-        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(&owner, &boxed_member(variant, -1, &emit_text(world, field)))
+        self.facts.boxed_members.contains_key(nikaia_std::index::as_text(&owner)) && self.is_boxed(owner, &boxed_member(variant, -1, &emit_text(world, field)))
     }
     pub(crate) fn looks_inside_a_box(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> bool {
         match pattern {

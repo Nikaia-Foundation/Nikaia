@@ -216,8 +216,8 @@ pub(crate) fn in_source_order(found: &[Stored]) -> Vec<Stored> {
 }
 
 pub(crate) fn finding(stored: &Stored) -> Finding {
-    let param = nikaia_std::block::Text::from(stored.param.to_string());
-    let written = nikaia_std::block::Text::from(stored.ty.to_string());
+    let param = &stored.param;
+    let written = &stored.ty;
     let function = &stored.function;
     let where_it_goes = match &stored.into {
         Destination::Field { owner, field, .. } => format!("`{}.{}`", owner, field),
@@ -577,9 +577,9 @@ pub(crate) fn buffered(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: Option<&T
 pub(crate) fn listed_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: Option<&Type>) -> Option<String> {
     let list = match ty { Some(__nikaia_value) => __nikaia_value, None => return None };
     if list.is_view || list.is_nullable || (*list.code).is_some() || list.generics.len() != 1 || asked.names.resolve(list.name) != "Vec" { return None; }
-    let element = (*unsafe { nikaia_std::proven::read(&list.generics, (0) as usize) }).clone();
+    let element = unsafe { nikaia_std::proven::read(&list.generics, (0) as usize) };
     if !element.generics.is_empty() || element.is_view || element.is_nullable || element.is_tuple || (*element.code).is_some() { return None; }
-    if !brings_buffer(unit, asked, &element) { return None; }
+    if !brings_buffer(unit, asked, element) { return None; }
     let name = nikaia_std::block::Text::from(asked.names.resolve(element.name).to_string());
     let declared = match view_unit_fields(unit, asked, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
     for (_, ty) in declared.iter() { if a_ref_of_a_type(asked, ty) { return None; } }

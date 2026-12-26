@@ -1312,9 +1312,9 @@ impl SvSimplex {
             let at = sv_big_find(unsafe { nikaia_std::proven::read(&self.big_rows, (r) as usize) }, v);
             if at >= 0 {
                 let b = *(&self.basic[(r) as usize]);
-                let a = (*(&unsafe { nikaia_std::proven::read(&self.big_rows, (r) as usize) }.ks[nikaia_std::index::at(at)])).clone();
+                let a = (&unsafe { nikaia_std::proven::read(&self.big_rows, (r) as usize) }.ks[nikaia_std::index::at(at)]);
                 let d = sv_big_coef(unsafe { nikaia_std::proven::read(&self.big_rows, (r) as usize) }, b).neg_own();
-                let change = sv_big_delta_scale(&moved, &a, &d);
+                let change = sv_big_delta_scale(&moved, a, &d);
                 { let __nikaia_stored = sv_big_delta_add((&self.big_values[nikaia_std::index::at(b)]), &change); unsafe { nikaia_std::proven::write(&mut self.big_values, (b) as usize, __nikaia_stored) }; }
             }
             r = unsafe { nikaia_std::proven::add::<i64>(r, 1) };
@@ -1398,7 +1398,7 @@ impl SvSimplex {
     #[inline(always)]
     pub(crate) fn big_conflict(&mut self, at: &SvViolation, book: &mut SvBook) -> SvChecked {
         let b = at.var;
-        let row = (*(&self.big_rows[nikaia_std::index::at(at.row)])).clone();
+        let row = (&self.big_rows[nikaia_std::index::at(at.row)]);
         let mut sources: Vec<SvSrc> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut weights: Vec<bigint::BigInt> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut scales: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);

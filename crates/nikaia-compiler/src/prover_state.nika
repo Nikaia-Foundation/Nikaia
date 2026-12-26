@@ -1878,7 +1878,7 @@ fn summed_notes(
 		for alt in alts {
 			whys.push(alt.why.clone())
 		}
-		let call = alts[0].call.clone()
+		let call = alts[0].call
 		let how = whys.join("; ")
 		let mut said = f"`{call}`: {how}."
 		let value = values[bound]

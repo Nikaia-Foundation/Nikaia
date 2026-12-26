@@ -777,7 +777,7 @@ impl FmtPrinter {
 		}
 		self.head = head || continues && self.head
 		for k in 0..<line.toks.len() {
-			let t = line.toks[k].clone()
+			let t = line.toks[k]
 			if t.kind == FmtKind::Open {
 				let rules = t.text == "{"
 					&& k == fmt_last_code(line.toks)
@@ -1113,7 +1113,7 @@ fn fmt_cut(line: ref FmtLine, cuts: ref Vec[i64]) -> Vec[FmtLine] sync {
 // split at its commas and, in a block, at its `;`. A list's last item takes a
 // comma too (D1), unless it is a `..` rest.
 fn fmt_broken(line: ref FmtLine, open: i64, close: i64) -> Vec[FmtLine] sync {
-	let toks = line.toks.clone()
+	let toks = line.toks
 	let shape = fmt_shape(toks)
 	let inside = shape.depth[open] + 1
 	let block = toks[open].text == "{"
@@ -1146,7 +1146,7 @@ fn fmt_broken(line: ref FmtLine, open: i64, close: i64) -> Vec[FmtLine] sync {
 	}
 	for each in items {
 		let mut toks_of = each.clone()
-		let end = toks_of[toks_of.len() - 1].clone()
+		let end = toks_of[toks_of.len() - 1]
 		if listed && end.text != "," && toks_of[0].text != ".." {
 			toks_of.push(fmt_comma())
 		}

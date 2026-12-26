@@ -512,6 +512,15 @@ pub(crate) fn check_core_ops_field_of_a_lent_parameter(state: &CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_field_of_a_changed_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    if !check_core_ops_a_field(value) { return false; }
+    let root: String = match state.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    found.changing
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Field { base, .. } => {
@@ -787,7 +796,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
-    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value)) {
+    if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value) || check_core_ops_field_of_a_changed_parameter(&state, world, value)) {
         state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()"));
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);
         return check_core_ops_view("str");

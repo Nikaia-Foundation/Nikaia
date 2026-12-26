@@ -3547,7 +3547,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckHandBacks, CheckPlaceClone, CheckViewedCopy, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -4349,4 +4349,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3722a2ed2016a348c8410f17b2c094a0017748fea6b2bc7bb4a4c23bce046e41";
+pub const LOWERED_DIGEST: &str = "0b245b69cfe9d05d1f66fc1e21680613a04119cb3f914eb5fa011784aaf4b114";

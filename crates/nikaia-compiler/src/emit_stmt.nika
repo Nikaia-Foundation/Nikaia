@@ -638,7 +638,7 @@ impl EmitState {
 			if ending && here.is_value() {
 				let mut at = st
 				if walk.async_declared != "" {
-					let cell = walk.async_declared.clone()
+					let cell = walk.async_declared
 					let declared = f"let {cell} = {emit_stmt_rest_kind(cell)}::new(); "
 					match out.buf.find(declared) {
 						null => {},

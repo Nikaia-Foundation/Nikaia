@@ -1316,7 +1316,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             None => None,
         }, || "".into());
         let takes = check_core_call_on_takes(&state, world, contract);
-        if contract.mutates || takes { state.a_change_noted(&changed); }
+        if contract.mutates || takes { state.a_change_noted(&changed, &changed); }
     }
     let walks = walks_by_value(contract);
     let once = match on {
@@ -1780,10 +1780,7 @@ pub(crate) fn check_core_call_on_raced(state: &mut CheckState, key: &str, receiv
     state.flow.settled_methods.remove(&written);
     state.flow.pausing_methods.insert(written);
     state.a_call_that_may_pause(key, true, false, span);
-    let function = nikaia_std::index::or(match state.current.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
+    let function = nikaia_std::index::or(state.current.as_deref(), || "");
     check_core_async_fails(state, span, "task::AllFailed", "This function can fail, because a race over a walk (`par_iter(race:)`) can fail.", "Over no elements nothing wins, and under `task::Race::FirstOk` every element can fail: the walk then throws `task::AllFailed` (ADR-async-v7 D48).", &format!("Add `throws` to `{}`, or handle it at the call: `… catch {{ … }}`.", function));
     if key == "Seq::for_each" { return Ty::Tuple(vec![]); }
     match result {
@@ -1994,13 +1991,13 @@ pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &Che
             let base = nikaia_std::boxed::open(base);
             let path = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return };
             let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
-            let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
-            let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let root = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
+            let found = match state.binding(root) { Some(__nikaia_value) => __nikaia_value, None => return };
             if found.without_mut.is_none() {
                 let mut lend: String = String::from("&mut ");
                 if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
                 state.facts.mut_reaches.insert(id_of(receiver) as i64, lend);
-            } else { state.a_changed_binding_says_mut(&root, "the entry is changed here", span.clone()); }
+            } else { state.a_changed_binding_says_mut(root, &state.changed_place(world, root, base), "the entry is changed here", span.clone()); }
         },
         _ => { },
     }

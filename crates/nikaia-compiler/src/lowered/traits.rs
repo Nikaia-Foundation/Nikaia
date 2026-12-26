@@ -840,7 +840,7 @@ pub(crate) fn projections_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
             if ::core::convert::AsRef::<str>::as_ref(&(prefix)) == ::core::convert::AsRef::<str>::as_ref(&("Self")) { help = format!("Declare `type {}` in `{}`, or write the type itself.", member, own_trait); }
             refused.push(check_refusal("NK1402", span, format!("`{}` names no associated type: no bound of `{}` declares `{}`.", projection, prefix, member), vec![nikaia_std::block::Text::from("A signature names an associated type through a parameter one of whose bounds declares it (ADR-associated-types-v1 D3).")], Some(help)));
         } else {
-            let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&declaring, (0) as usize) }).to_string());
+            let first = unsafe { nikaia_std::proven::read(&declaring, (0) as usize) };
             let second = unsafe { nikaia_std::proven::read(&declaring, (1) as usize) };
             refused.push(check_refusal("NK1402", span, format!("`{}` is ambiguous: `{}` and `{}` both declare `{}`, and `{}` is bound by both.", projection, first, second, member, prefix), vec![nikaia_std::block::Text::from("A projection names one associated type; a qualified form for a name two bounds declare is not decided (ADR-associated-types-v1 D3, §6).")], Some(format!("Bound `{}` by only one of `{}` and `{}`, or rename `{}` in one of the two traits.", prefix, first, second, member))));
         }

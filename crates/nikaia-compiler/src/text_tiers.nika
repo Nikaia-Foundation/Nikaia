@@ -735,11 +735,9 @@ struct TextDeclared {
 	thrown_structs: collections::BTreeSet[String],
 }
 
-fn declared_of(
-	program: ref Program,
-	names: ref winnow_grammar::InternerContext,
-	beside_calls: ref collections::BTreeSet[String],
-) -> TextDeclared {
+fn declared_of(program: ref Program, ask: ref TierAsk) -> TextDeclared {
+	let names = ask.names
+	let beside_calls = ask.beside_calls
 	let mut declared = TextDeclared {
 		fields: collections::BTreeMap(),
 		variants: collections::BTreeMap(),
@@ -826,10 +824,9 @@ fn declared_of(
 			Item::Fn { .. } => declare_function(
 				item.node,
 				null,
-				names,
+				ask,
 				declared,
 				false,
-				beside_calls,
 				[],
 			),
 			// **A trait's method has the trait's signature** (ADR-text-representation-v2 D29):
@@ -853,10 +850,9 @@ fn declared_of(
 					declare_function(
 						method.node,
 						owner.clone(),
-						names,
+						ask,
 						declared,
 						trait_name != null,
-						beside_calls,
 						sources,
 					)
 				}
@@ -917,12 +913,13 @@ fn declare_rules(
 fn declare_function(
 	item: ref Item,
 	target: String?,
-	names: ref winnow_grammar::InternerContext,
+	ask: ref TierAsk,
 	mut declared: TextDeclared,
 	of_a_trait: bool,
-	beside_calls: ref collections::BTreeSet[String],
 	trait_fed: ref Vec[i64],
 ) {
+	let names = ask.names
+	let beside_calls = ask.beside_calls
 	let (name, receiver, args, config, ret_type, is_public) = match item {
 		Item::Fn { name, receiver, args, config, ret_type, is_public, .. } => (
 			name,
@@ -979,7 +976,7 @@ fn declare_function(
 			of_a_trait: of_a_trait,
 			fed: fed,
 			changes_self: changes_self,
-			makes_its_text: late_makes_its_text(item, names),
+			makes_its_text: late_makes_its_text(item, ask),
 		},
 	)
 }
@@ -1437,7 +1434,7 @@ fn close_tier_scope(mut walk: TierWalk) {
 	if walk.frames.len() == 0 {
 		return
 	}
-	let names = walk.frames[walk.frames.len() - 1].clone()
+	let names = walk.frames[walk.frames.len() - 1]
 	for name in names {
 		let mut stack = walk.locals[name]?.clone() ?? continue
 		if stack.len() > 0 {
@@ -1873,8 +1870,8 @@ fn flow_value(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
-	let owner = going.owner.clone()
-	let ty = going.ty.clone()
+	let owner = going.owner
+	let ty = going.ty
 	let path = going.path.clone()
 	let plain = plain_string(ask.names, ty)
 	if a_followed_tuple(ask.names, ty) && value != null {
@@ -2577,7 +2574,7 @@ fn a_copy_of_a_list(method: String) -> bool {
 /// The element of a list inside a declared position, or the value of a map,
 /// where it is a container itself.
 fn inner_element(outer: ref InnerList, ask: ref TierAsk) -> InnerList? {
-	let ty = outer.at.ty.clone()
+	let ty = outer.at.ty
 	let at = if a_map(ask.names, ty) { 1 } else { 0 }
 	if !a_container(ask.names, ty) || ty.generics.len() <= at {
 		return null
@@ -3960,14 +3957,14 @@ fn comes_whole(value: ref Expr?, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 /// one, a `collect` item by item, and anything that already has a position
 /// linked to it, so that the two are one representation below.
 fn flow_whole(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
-	let ty = going.ty.clone()
+	let ty = going.ty
 	let a_list = a_container(ask.names, ty) && !a_map(ask.names, ty) && ty.generics.len() > 0
 	match value {
 		Expr::ListLit { items, .. } => {
 			if !a_list {
 				return
 			}
-			let element = ty.generics[0].clone()
+			let element = ty.generics[0]
 			// `["a", null]`: the checker types it `Vec[String?]`, text of its
 			// own with each literal built, as an `if` of literals and `null`.
 			let beside_null = items_beside_null(items)
@@ -4103,7 +4100,7 @@ fn link_from(going: ref TierGoing, value: ref Expr, ask: ref TierAsk, mut walk: 
 /// A `collect` into a container: a map is collected from pairs, its key and
 /// its value two positions, and a list item by item.
 fn collected_into(going: ref TierGoing, receiver: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
-	let ty = going.ty.clone()
+	let ty = going.ty
 	if a_map(ask.names, ty) {
 		let keys = mixed_part(going, 0, ask, walk)
 		let values = mixed_part(going, 1, ask, walk)
@@ -4323,8 +4320,8 @@ fn link(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
-	let from_ty = from.ty.clone()
-	let to_ty = to.ty.clone()
+	let from_ty = from.ty
+	let to_ty = to.ty
 	if plain_string(ask.names, from_ty) && plain_string(ask.names, to_ty) {
 		let a = seen(from.owner, from_path, walk)
 		let b = seen(to.owner, to_path, walk)
@@ -4434,7 +4431,7 @@ fn element_kinds(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) -> Kinds {
-	let ty = declared.ty.clone()
+	let ty = declared.ty
 	if !a_container(ask.names, ty) {
 		return kinds_of_declared(declared, ask, walk)
 	}
@@ -7897,9 +7894,10 @@ fn late_single_cuts(late: ref TierLate) -> collections::BTreeSet[i64] {
 /// new text, so a name lent to it stays the caller's own after the call, and
 /// moved into a literal later is moved, not viewed. Only a plain `String`
 /// (or `String?`) result, no `from`, a body: each way out (`hb_ways_out`),
-/// each arm of a tail choice, is `f"…"`, a `+`, a literal, `null` or a
-/// `.clone()`.
-fn late_makes_its_text(item: ref Item, names: ref winnow_grammar::InternerContext) -> bool {
+/// each arm of a tail choice, is `f"…"`, a `+`, a literal, `null`, a
+/// `.clone()` or a call of a library function that hands back text of its own.
+fn late_makes_its_text(item: ref Item, ask: ref TierAsk) -> bool {
+	let names = ask.names
 	let (ret_type, body, is_extern, ret_from) = match item {
 		Item::Fn { ret_type, body, is_extern, ret_from, .. } => (
 			ret_type,
@@ -7925,7 +7923,7 @@ fn late_makes_its_text(item: ref Item, names: ref winnow_grammar::InternerContex
 	}
 	for way in ways {
 		for arm in hb_text_arms(way) {
-			if !late_made_here(arm, names) {
+			if !late_made_here(arm, ask) {
 				return false
 			}
 		}
@@ -7934,16 +7932,31 @@ fn late_makes_its_text(item: ref Item, names: ref winnow_grammar::InternerContex
 }
 
 /// A value that is new text, or text no parameter holds.
-fn late_made_here(value: ref Expr, names: ref winnow_grammar::InternerContext) -> bool {
+fn late_made_here(value: ref Expr, ask: ref TierAsk) -> bool {
 	return match value {
 		Expr::LitStr { .. } => true,
 		Expr::LitInterpolated { .. } => true,
 		Expr::LitNull(_) => true,
 		Expr::Binary { .. } => true,
 		Expr::MethodCall { method, args, .. } => args.is_empty()
-			&& names.resolve(method) == "clone",
+			&& ask.names.resolve(method) == "clone",
+		Expr::Call { func, .. } => late_library_makes_text(func, ask),
+		Expr::Try(inner, _) => late_made_here(inner, ask),
 		else => false,
 	}
+}
+
+/// **A library function whose ledger entry hands back a plain `String`**
+/// (ADR-views-v5 D1): `fs::read_to_string` is `-> String`, no view and
+/// `from` nothing, so its result is new text whatever it was handed.
+fn late_library_makes_text(func: ref Expr, ask: ref TierAsk) -> bool {
+	let key = match func {
+		Expr::Path(..) => tier_callee(func, ask) ?? return false,
+		else => return false,
+	}
+	let contract = ask.library.functions[key] ?? return false
+	let result = contract.signature?.result ?? return false
+	return contract.borrows.is_empty() && !result.is_a_view() && result.owned().text() == "String"
 }
 
 /// A `let`'s value that makes text rather than naming a place: a `for`'s
@@ -9268,7 +9281,7 @@ fn std_container_args(
 		let whole = handed_whole(arg, ask, walk)
 		if whole != null {
 			let list = whole ?? return
-			let found = list.at.clone()
+			let found = list.at
 			if a_followed(ask.names, found.ty) && holds_text(ask.names, found.ty) {
 				demote_inside(found.owner, found.ty, list.path.clone(), ask, walk)
 				// **A container handed whole to a `std` parameter that owns
@@ -10144,8 +10157,8 @@ fn put_into_container(
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
-	let place = list.at.clone()
-	let ty = place.ty.clone()
+	let place = list.at
+	let ty = place.ty
 	if a_map(ask.names, ty) {
 		if args.len() == 2 && given.len() == 2 && ty.generics.len() == 2 {
 			flow_value(
@@ -11868,7 +11881,7 @@ fn kept_through_a_call(
 	let from: String = handed_parameter(args[at], ask, walk) ?? return
 	let word = position_word(TextOwner::Param(key.clone(), at), no_path())
 	let reading = tier_keeping_read(word.clone(), walk)
-	let kept = walk.kept_into.clone()
+	let kept = walk.kept_into
 	for (to, other) in kept {
 		if to == word && other < args.len() {
 			let index = own_parameter_index(args[other], ask, walk) ?? continue
@@ -12161,7 +12174,7 @@ fn tier_word(tier: Tier) -> String {
 /// **Decide the tiers of a program** - a fixpoint over walks of every
 /// function - and what the rewrite needs besides.
 pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
-	let declared = declared_of(program, ask.names, ask.beside_calls)
+	let declared = declared_of(program, ask)
 	let text = string_type(declared, ask.names)
 	let mut walk = TierWalk {
 		declared: declared,
@@ -16275,6 +16288,8 @@ pub fn copied_hand_back(
 				if !roots.contains(words.resolve(arg.name)) { continue }
 				if arg.keep || arg.mutable || arg.is_ref || arg.ty.is_mut { return null }
 				if arg.ty.is_view && hb_holds_code(ret_type ?? return null) { return null }
+				// A run's `.clone()` makes the list the result says (ADR-views-v5 D11).
+				if words.resolve(arg.ty.name) == "Array" { return null }
 				// A text handed back is a view with no `ref` written (#1486).
 				let typed = arg.ty.is_view && !hb_text_result(ret_type, words)
 				return (own, at as i64, words.resolve(arg.name).clone(), typed)

@@ -5058,7 +5058,7 @@ fn rules_capped_grown(
 			}
 		}
 	}
-	for (marker, of, _, _) in walk.capped.clone() {
+	for (marker, of, _, _) in walk.capped {
 		let numbered = walk.arena.variable_id(marker) ?? -1
 		if of != length
 			|| !facts.facts.iter().any(fn(f) {
@@ -5254,7 +5254,7 @@ fn rules_result_facts(
 	words: ref winnow_grammar::InternerContext,
 ) {
 	let (root, owner, method) = rules_called(walk, value, context, words) ?? return
-	for rule in walk.rules.clone() {
+	for rule in walk.rules {
 		if rule.owner == owner && rule.kind == "result" && rule.a == method {
 			let n = walk.arena.var(name)
 			let zero = walk.arena.int(0)
@@ -5316,7 +5316,7 @@ fn rules_element_facts(
 			stated.push(walk.arena.substitute(fact, given))
 		}
 	}
-	for (each, fact, _) in walk.rule_facts.clone() {
+	for (each, fact, _) in walk.rule_facts {
 		if each == element && rules_standing(walk, facts, fact) {
 			stated.push(walk.arena.substitute(fact, given))
 		}
@@ -6088,7 +6088,7 @@ fn rules_read_inside(
 		},
 		else => {},
 	}
-	for (root, owner) in walk.rule_roots.clone() {
+	for (root, owner) in walk.rule_roots {
 		for rule in walk.rules {
 			if rule.owner == owner
 				&& (list == f"{root}.{rule.b}" || (rule.kind != "result" && list == f"{root}.{rule.a}")) {
@@ -7568,7 +7568,7 @@ fn rules_pair_flush(mut walk: BoundsWalk, mut facts: BoundsFacts) {
 	if walk.pair_pending.is_empty() && walk.pair_extra.is_empty() {
 		return
 	}
-	for fact in walk.pair_extra.clone() {
+	for fact in walk.pair_extra {
 		bounding_push(walk, facts, fact)
 	}
 	for (root, at, h, w) in walk.pair_pending.clone() {
@@ -8596,7 +8596,7 @@ fn rules_span_moved(
 		if rule.kind != "span" {
 			continue
 		}
-		for (root, owner) in walk.rule_roots.clone() {
+		for (root, owner) in walk.rule_roots {
 			let place = rules_span_place(root, at, rule)
 			if owner != rule.owner || (path != place.a && path != place.b && path != place.by) {
 				continue
@@ -9149,7 +9149,7 @@ fn rules_loose_arrive(
 			known.push(fact)
 		}
 	}
-	for (of, fact, _) in walk.rule_facts.clone() {
+	for (of, fact, _) in walk.rule_facts {
 		if of == element && rules_standing(walk, facts, fact) && !known.contains(fact) {
 			known.push(fact)
 		}

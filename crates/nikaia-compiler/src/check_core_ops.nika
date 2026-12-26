@@ -955,6 +955,21 @@ fn check_core_ops_field_of_a_lent_parameter(
 	}
 }
 
+/// **A field of a `mut` parameter** (#655, #4956): it is the caller's, so its
+/// text is read in place and never taken out.
+fn check_core_ops_field_of_a_changed_parameter(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> bool sync {
+	if !check_core_ops_a_field(value) {
+		return false
+	}
+	let root: String = state.rooted_at(world, value) ?? return false
+	let found = state.binding(root) ?? return false
+	return found.changing
+}
+
 /// **A place reached through a field that is a view** (#735):
 /// `found.c.sig` where `c` is a `ref C` is lent, however `found` is held.
 fn check_core_ops_behind_a_view(
@@ -1433,15 +1448,15 @@ fn check_core_ops_coalesce[H: CheckHost](
 				}
 	// **Text behind a field that is a view is read, never taken** (#735):
 	// `r.c.text ?? ""` is a view of it, kept or not. **So is text a list's
-	// element holds** (ADR-279 D12, #4597): `xs[0].text ?? ""`, as `xs[0] ?? ""`.
+	// element holds** (ADR-279 D12, #4597): `xs[0].text ?? ""`, as `xs[0] ?? ""`,
+	// **and the text of a `mut` parameter's field**, which is the caller's.
 	if place
 		&& nullable
 		&& check_core_ops_plain_text(inner)
 		&& check_core_ops_lit_str(fallback)
-		&& (check_core_ops_behind_a_view(state, world, value) || check_core_ops_in_a_list_element(
-			state,
-			value,
-		)) {
+		&& (check_core_ops_behind_a_view(state, world, value)
+			|| check_core_ops_in_a_list_element(state, value)
+			|| check_core_ops_field_of_a_changed_parameter(state, world, value)) {
 			state.facts.lent_coalesces.insert(id_of(expr) as i64, ".as_deref()")
 			state.facts.view_fallbacks.insert(id_of(fallback) as i64)
 			return check_core_ops_view("str")

@@ -88,13 +88,13 @@ pub(crate) fn item_fn_takes_either(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>
 
 pub(crate) fn either_param(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, key: &str, at: i64) -> bool {
     let parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
-    let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
+    let own = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
     let mut target: String = String::from("");
     if parts.len() > 1 { target = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 2)) as usize) }).to_string()); }
     for item in view.items.iter() {
-        if target == "" { if item_takes_either(view, &item.node, &own, at) { return true; } } else {
+        if target == "" { if item_takes_either(view, &item.node, own, at) { return true; } } else {
             let found = match &item.node {
-                Item::Impl { target: t, methods, .. } => item_impl_takes_either(view, t, methods, &target, &own, at),
+                Item::Impl { target: t, methods, .. } => item_impl_takes_either(view, t, methods, &target, own, at),
                 _ => false,
             };
             if found { return true; }
@@ -402,13 +402,13 @@ pub(crate) fn item_placeholder_of_contract(name: &str, contract: &TypeContract) 
     let mut best_size: i64 = -1;
     for variant in contract.variants.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
-        let vname = nikaia_std::block::Text::from(variant.name.to_string());
+        let vname = &variant.name;
         let written = format!("{}::{}", name, vname);
         let mut tys: Vec<Ty> = vec![];
         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         tys.reserve(variant.holds.iter().size_hint().0); for f in variant.holds.iter() {
             tys.push(f.ty.clone());
-            let fname = nikaia_std::block::Text::from(f.name.to_string());
+            let fname = &f.name;
             if variant.positional { holes.push_in(String::from("Default::default()"), nikaia_std::block::place::Block); } else { holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block); }
         }
         if !item_all_default(&tys) { continue; }
@@ -463,7 +463,7 @@ impl CheckState {
         let mut holes: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         holes.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
             if !item_has_a_default(&f.ty) { return None; }
-            let fname = nikaia_std::block::Text::from(f.name.to_string());
+            let fname = &f.name;
             holes.push_in(format!("{}: Default::default()", fname), nikaia_std::block::place::Block);
         }
         let joined = nikaia_std::block::Text::from(holes.join(", "));

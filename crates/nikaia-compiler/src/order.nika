@@ -1328,7 +1328,7 @@ pub fn par_report(
 	let sites = par_sites(items, names, fanned, pauses)
 	let mut at = 0
 	while at < sites.len() {
-		let key = sites[at].function.clone()
+		let key = sites[at].function
 		let mut count = 0
 		while at + count < sites.len() && sites[at + count].function == key {
 			count += 1

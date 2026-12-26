@@ -860,8 +860,8 @@ impl EmitState {
 					for entry in self.emit_fn_stores(key) {
 						match entry.split_once(":") {
 							pair => {
-								let stored = pair.0.clone()
-								let source = pair.1.clone()
+								let stored = pair.0
+								let source = pair.1
 								if !carries_input.contains(source) {
 									for each in args {
 										if emit_text(world, each.name) == stored {
@@ -1179,7 +1179,7 @@ impl EmitState {
 					// **A list of such structs** (#1000): `ns: ref Vec[Node]`,
 					// where the result is no `Node` itself, points into what
 					// the elements view, and the list is written `&[Node<'r>]`.
-					let list = args[at].ty.clone()
+					let list = args[at].ty
 					if list.generics.len() == 1
 						&& emit_text(world, list.name) == "Vec"
 						&& !list.is_nullable
@@ -2601,7 +2601,7 @@ fn emit_stores_its_elements(
 		if place.ty.generics.len() != 1 || emit_text(world, place.ty.name) != "Vec" {
 			return false
 		}
-		let held = place.ty.generics[0].clone()
+		let held = place.ty.generics[0]
 		if held.name == source.ty.name || !held.is_view {
 			return false
 		}
@@ -3181,7 +3181,7 @@ fn emit_callee_lends_own_text(
 					// taken `mut` (an `out` list the callee pushes onto) is
 					// judged by the walk of the body below, which reads every
 					// use of this one, a push onto that list among them.
-					let arg = args[at].clone()
+					let arg = args[at]
 					if arg.keep || words.resolve(arg.name) == "" {
 						return true
 					}

@@ -546,10 +546,7 @@ pub(crate) fn check_walks_resource_door(state: &CheckState, value: &Expr, receiv
     if !contract.touches_known { return CheckWalksDoor::NotADoor; }
     let mut reaches: Vec<Reached> = vec![];
     for touch in contract.touches.iter() {
-        let on_self = nikaia_std::index::or(match touch.parameter.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || "".into());
+        let on_self = nikaia_std::index::or(touch.parameter.as_deref(), || "");
         if on_self == "self" { reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: Some(nikaia_std::block::Text::from(name.to_string())), unknown: false, write: touch.write, how: nikaia_std::block::Text::from(touch.how.to_string()) }); } else if touch.parameter.is_none() {
             reaches.push(Reached { kind: nikaia_std::block::Text::from(touch.kind.to_string()), named: match touch.named.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

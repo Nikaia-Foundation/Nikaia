@@ -523,7 +523,7 @@ impl EmitState {
         }
         for i in 0..walk.grammar_scan_conds.len() as i64 {
             out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
-            let params = nikaia_std::block::Text::from((*(&walk.grammar_scan_params[(i) as usize])).to_string());
+            let params = (&walk.grammar_scan_params[(i) as usize]);
             let taken = if !params.is_empty() { format!("({})", params) } else { String::from("") };
             out.push(&format!("        extern rule __nikaia_scan_{}{} -> ();\n", i, taken));
         }

@@ -346,7 +346,7 @@ pub(crate) fn arms_that_disagree(arms: &[CheckArm<'_>], is_if: bool, span: &Span
         alike = numbers == 0;
         open.reserve(known.iter().size_hint().0); for ty in known.iter() { open.push(ty.clone()); }
         for one in open.iter() { for other in open.iter() { if the_types_meet_with_holes(one, other).is_none() { alike = false; } } }
-        known = open.copy_owned();
+        known = open;
     }
     if alike { return None; }
     let mut word: &'static str = "match";

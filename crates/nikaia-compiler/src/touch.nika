@@ -544,7 +544,7 @@ fn lock_unnamed(touch: ref Touch) -> Touch {
 /// lock parameter the call hands it, or a lock where it hands something else.
 fn passed_on(touch: ref Touch, passes: ref Vec[TouchPass], callee: String) -> Vec[Touch] {
 	let mut out: Vec[Touch] = []
-	let parameter = touch.parameter?.clone() ?? ""
+	let parameter = touch.parameter ?? ""
 	if parameter.is_empty() {
 		out.push(touch.clone())
 		return out
@@ -1179,7 +1179,7 @@ fn door_at(
 				if doors.locks.contains(on) {
 					// An `update` of one commuting family says so, as a door
 					// on the caller's own lock does (ADR-races-v1 D3, #3676).
-					let held = doors.held[on]?.clone() ?? ""
+					let held = doors.held[on] ?? ""
 					let how: String = if door == "update" && args.len() == 1 && !held.is_empty() {
 						check_walks_update_family(args[0], held, names)
 					} else if door == "wait_until" {

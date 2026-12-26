@@ -520,7 +520,7 @@ impl CheckState {
 		// **A cleanup the program wrote runs where the caller's block ends**
 		// (D36), so its list is not handed over; nor is one whose elements
 		// hold views, which end where what they view does.
-		let list = signature.params[at].1.clone()
+		let list = signature.params[at].1
 		if self.copy_holds_a_view(list) || self.cleanup_of(world, list) != null {
 			return
 		}

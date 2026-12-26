@@ -1850,7 +1850,7 @@ fn prover_resumable(
 					}
 				}
 				let mut fields: Vec[String] = []
-				for path in scope.ints.clone() {
+				for path in scope.ints {
 					if !path.starts_with("self.") || path.contains("#") || path.ends_with(" =") {
 						continue
 					}
@@ -13006,7 +13006,7 @@ fn prover_division_goal(
 		?? return null
 	let zero = walk.arena.int(0)
 	let mut goal = walk.arena.unequal(d, zero)
-	let ty = walk.state.divisions[op_at]?.clone() ?? ""
+	let ty = walk.state.divisions[op_at] ?? ""
 	let least = match ty {
 		"u8" => 0,
 		"u32" => 0,

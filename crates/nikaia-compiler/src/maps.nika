@@ -1884,7 +1884,7 @@ pub fn mp_joins(found: ref Vec[MpFnMaps]) -> collections::BTreeMap[String, Vec[(
 			continue
 		}
 		let parts: Vec[String] = each.key.split("::").collect()
-		let last = parts[parts.len() - 1].clone()
+		let last = parts[parts.len() - 1]
 		let name = if parts.len() > 1 { f"::{last}" } else { last }
 		let groups = each.shape.groups
 		// The groups of `self`, then of each parameter.

@@ -78,9 +78,18 @@ pub(crate) fn check_walked_once_per_site(state: &mut CheckState) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_walked_method_facts(state: &mut CheckState) {
-    for at in state.flow.fallible_methods.copy_owned() { if !state.flow.opaque_methods.contains(&at) { state.facts.fallible_methods.insert(at); } }
-    for at in state.flow.pausing_methods.copy_owned() { if !state.flow.settled_methods.contains(&at) { state.facts.pausing_methods.insert(at); } }
-    for at in state.flow.widening_casts.copy_owned() { state.facts.narrowing_casts.remove(&at); }
+    for at in state.flow.fallible_methods.iter() {
+        let at = *at;
+        if !state.flow.opaque_methods.contains(&at) { state.facts.fallible_methods.insert(at); }
+    }
+    for at in state.flow.pausing_methods.iter() {
+        let at = *at;
+        if !state.flow.settled_methods.contains(&at) { state.facts.pausing_methods.insert(at); }
+    }
+    for at in state.flow.widening_casts.iter() {
+        let at = *at;
+        state.facts.narrowing_casts.remove(&at);
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -399,13 +408,51 @@ pub(crate) fn check_walked_entries_kept(state: &mut CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(never)]
-pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
-    state.findings.extend(passes.view_findings(&state.facts.let_types));
+pub(crate) fn check_walked_view_changes<P: CheckWalkedPasses>(state: &CheckState, passes: &P, copies: &[CheckViewedCopy]) -> Vec<CheckFinding> {
     let coalesced = vc_coalesced(&state.facts);
     let mut_viewed = vc_mut_viewed(&state.facts);
     let lent_args = vc_lent_args(&state.facts);
-    state.findings.extend(passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead));
+    if copies.is_empty() { return passes.view_change_findings(&state.facts.lent_lets, &coalesced, &mut_viewed, &state.facts.receiver_views, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead); }
+    let mut lent = state.facts.lent_lets.copy_owned();
+    let mut views = state.facts.receiver_views.copy_owned();
+    for copy in copies.iter() {
+        views.insert(copy.node);
+        if copy.bound >= 0 { lent.insert(copy.bound); }
+    }
+    passes.view_change_findings(&lent, &coalesced, &mut_viewed, &views, &state.facts.cut_gives, &state.facts.pos_views, &state.facts.lent_fields, &state.facts.method_callees, &lent_args, &state.facts.read_ahead)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub(crate) fn check_walked_viewed_copies<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P, before: &[CheckFinding]) {
+    let asked = state.flow.viewed_copies.copy_owned();
+    if asked.is_empty() { return; }
+    state.flow.viewed_copies = vec![];
+    let together = check_walked_view_changes(&state, passes, &asked);
+    let mut fine: Vec<CheckViewedCopy> = vec![];
+    if check_walked_as_before(before, &together) { fine = asked; } else {
+        fine.reserve(asked.iter().size_hint().0); for copy in asked.iter() {
+            fine.push(copy.clone());
+            let found = check_walked_view_changes(&state, passes, &fine);
+            if !check_walked_as_before(before, &found) { fine.pop(); }
+        }
+    }
+    for copy in fine.into_iter() { state.a_viewed_copy_said(copy); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_walked_as_before(before: &[CheckFinding], after: &[CheckFinding]) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match after.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |one| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match before.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |old| { old.code == one.code && old.span.start == one.span.start }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = false; break; } } __nikaia_found } } }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(never)]
+pub(crate) fn check_walked_views<P: CheckWalkedPasses>(state: &mut CheckState, passes: &P) {
+    state.findings.extend(passes.view_findings(&state.facts.let_types));
+    let changes = check_walked_view_changes(&state, passes, &vec![]);
+    check_walked_viewed_copies(state, passes, &changes);
+    state.findings.extend(changes);
     let (plans, refused) = passes.tethered();
     if plans.is_some() { state.facts.keep_plans = std::convert::identity(plans); }
     state.findings.extend(refused);

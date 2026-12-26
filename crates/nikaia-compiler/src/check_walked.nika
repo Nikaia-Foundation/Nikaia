@@ -111,17 +111,17 @@ fn check_walked_once_per_site(mut state: CheckState) sync {
 /// subtraction for what pauses; and a checked conversion is dropped where a
 /// widening one stands at the same place.
 fn check_walked_method_facts(mut state: CheckState) sync {
-	for at in state.flow.fallible_methods.clone() {
+	for at in state.flow.fallible_methods {
 		if !state.flow.opaque_methods.contains(at) {
 			state.facts.fallible_methods.insert(at)
 		}
 	}
-	for at in state.flow.pausing_methods.clone() {
+	for at in state.flow.pausing_methods {
 		if !state.flow.settled_methods.contains(at) {
 			state.facts.pausing_methods.insert(at)
 		}
 	}
-	for at in state.flow.widening_casts.clone() {
+	for at in state.flow.widening_casts {
 		state.facts.narrowing_casts.remove(at)
 	}
 }
@@ -719,27 +719,95 @@ fn check_walked_entries_kept(mut state: CheckState, world: ref CheckWorld) sync 
 	}
 }
 
-/// **Where values and views go** (`NK2302`, `NK2305`, `NK2303`).
-@inline(never)
-fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
-	// Where a value goes, not what a type is (`NK2302`).
-	state.findings.extend(passes.view_findings(state.facts.let_types))
-	// Where a view points and when it is used (`NK2305`).
+/// What the view check finds (`NK2305`) with each of `copies` read as the
+/// place it copies.
+fn check_walked_view_changes[P: CheckWalkedPasses](
+	state: ref CheckState,
+	passes: ref P,
+	copies: ref Vec[CheckViewedCopy],
+) -> Vec[CheckFinding] sync {
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
-	state.findings.extend(passes.view_change_findings(
-		state.facts.lent_lets,
+	if copies.len() == 0 {
+		return passes.view_change_findings(
+			state.facts.lent_lets,
+			coalesced,
+			mut_viewed,
+			state.facts.receiver_views,
+			state.facts.cut_gives,
+			state.facts.pos_views,
+			state.facts.lent_fields,
+			state.facts.method_callees,
+			lent_args,
+			state.facts.read_ahead,
+		)
+	}
+	let mut lent = state.facts.lent_lets.clone()
+	let mut views = state.facts.receiver_views.clone()
+	for copy in copies {
+		views.insert(copy.node)
+		if copy.bound >= 0 { lent.insert(copy.bound) }
+	}
+	return passes.view_change_findings(
+		lent,
 		coalesced,
 		mut_viewed,
-		state.facts.receiver_views,
+		views,
 		state.facts.cut_gives,
 		state.facts.pos_views,
 		state.facts.lent_fields,
 		state.facts.method_callees,
 		lent_args,
 		state.facts.read_ahead,
-	))
+	)
+}
+
+/// **The copies the view check does not need** (`NK1350`, #4956): each is
+/// asked about as a view, together with those already found needless, and one
+/// the check would refuse stays.
+@inline(never)
+fn check_walked_viewed_copies[P: CheckWalkedPasses](
+	mut state: CheckState,
+	passes: ref P,
+	before: ref Vec[CheckFinding],
+) sync {
+	let asked = state.flow.viewed_copies.clone()
+	if asked.len() == 0 { return }
+	state.flow.viewed_copies = []
+	let together = check_walked_view_changes(state, passes, asked)
+	let mut fine: Vec[CheckViewedCopy] = []
+	if check_walked_as_before(before, together) {
+		fine = asked
+	} else {
+		for copy in asked {
+			fine.push(copy.clone())
+			let found = check_walked_view_changes(state, passes, fine)
+			if !check_walked_as_before(before, found) { fine.pop() }
+		}
+	}
+	for copy in fine.drain() { state.a_viewed_copy_said(copy) }
+}
+
+/// Whether `after` holds no finding `before` does not.
+fn check_walked_as_before(
+	before: ref Vec[CheckFinding],
+	after: ref Vec[CheckFinding],
+) -> bool sync {
+	return after.iter().all(fn(one) {
+		before.iter().any(fn(old) { old.code == one.code && old.span.start == one.span.start })
+	})
+}
+
+/// **Where values and views go** (`NK2302`, `NK2305`, `NK2303`).
+@inline(never)
+fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P) sync {
+	// Where a value goes, not what a type is (`NK2302`).
+	state.findings.extend(passes.view_findings(state.facts.let_types))
+	// Where a view points and when it is used (`NK2305`).
+	let changes = check_walked_view_changes(state, passes, [])
+	check_walked_viewed_copies(state, passes, changes)
+	state.findings.extend(changes)
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()
 	if plans != null {

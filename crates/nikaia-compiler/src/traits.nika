@@ -1520,7 +1520,7 @@ fn projections_declared(
 				help,
 			))
 		} else {
-			let first = declaring[0].clone()
+			let first = declaring[0]
 			let second = declaring[1]
 			refused.push(check_refusal(
 				"NK1402",

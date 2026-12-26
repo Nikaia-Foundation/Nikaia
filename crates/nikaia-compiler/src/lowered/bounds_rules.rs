@@ -2855,10 +2855,10 @@ pub(crate) fn rules_capped_grown<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
             if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match tied.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, e, &entry) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { names.push((entry, e)); }
         }
     }
-    for (marker, of, _, _) in walk.capped.copy_owned() {
-        let numbered = nikaia_std::index::or(walk.arena.variable_id(&marker), || -1);
-        if of != length || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, numbered, &marker) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { walk.arena.mentions_numbered(f, n.1, &n.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
-        let m = walk.arena.var(&marker);
+    out.reserve(walk.capped.iter().size_hint().0); for (marker, of, _, _) in walk.capped.iter() {
+        let numbered = nikaia_std::index::or(walk.arena.variable_id(marker), || -1);
+        if *of != length || !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.facts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |f| { walk.arena.mentions_numbered(f, numbered, marker) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { walk.arena.mentions_numbered(f, n.1, &n.0) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        let m = walk.arena.var(marker);
         let len = walk.arena.var(&length);
         out.push(walk.arena.le(m, len));
     }
@@ -2963,7 +2963,7 @@ pub(crate) fn rules_inner_of(expr: &Expr, words: &winnow_grammar::InternerContex
 
 pub(crate) fn rules_result_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts, name: &str, value: &Expr, context: &BoundsContext, words: &winnow_grammar::InternerContext) {
     let (root, owner, method) = match rules_called(&walk, value, context, words) { Some(__nikaia_value) => __nikaia_value, None => return };
-    for rule in walk.rules.copy_owned() {
+    for rule in walk.rules.iter() {
         if rule.owner == owner && rule.kind == "result" && rule.a == method {
             let n = walk.arena.var(name);
             let zero = walk.arena.int(0);
@@ -3004,7 +3004,10 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
         let fact = *fact;
         if walk.arena.mentions(fact, &element) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); }
     }
-    for (each, fact, _) in walk.rule_facts.copy_owned() { if each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); } }
+    for (each, fact, _) in walk.rule_facts.iter() {
+        let fact = *fact;
+        if *each == element && rules_standing(&walk, &facts, fact) { stated.push_in(walk.arena.substitute(fact, &given), nikaia_std::block::place::Block); }
+    }
     if stated.is_empty() { return; }
     facts.ints.insert(nikaia_std::block::Text::from(name.to_string()));
     if got.is_none() {
@@ -3362,7 +3365,7 @@ pub(crate) fn rules_read_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
         },
         _ => { },
     }
-    for (root, owner) in walk.rule_roots.copy_owned() { for rule in walk.rules.iter() { if rule.owner == owner && (::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(list)), ::core::convert::AsRef::<str>::as_ref(&(root)), ::core::convert::AsRef::<str>::as_ref(&(rule.b)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + ".".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) || rule.kind != "result" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(list)), ::core::convert::AsRef::<str>::as_ref(&(root)), ::core::convert::AsRef::<str>::as_ref(&(rule.a)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + ".".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() })) { known = true; } } }
+    for (root, owner) in walk.rule_roots.iter() { for rule in walk.rules.iter() { if rule.owner == *owner && (::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(list)), ::core::convert::AsRef::<str>::as_ref(&(root)), ::core::convert::AsRef::<str>::as_ref(&(rule.b)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + ".".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) || rule.kind != "result" && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(list)), ::core::convert::AsRef::<str>::as_ref(&(root)), ::core::convert::AsRef::<str>::as_ref(&(rule.a)), ) { (__nikaia_t, __nikaia_f0, __nikaia_f2, ) => __nikaia_t.len() == __nikaia_f0.len() + ".".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() })) { known = true; } } }
     if !known || walk.collecting || walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&list)))) { return; }
     let at = match bounding_lin(walk, index, &facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return };
     let len = bounding_list_length(walk, &list, node_key(base), context);
@@ -4110,7 +4113,10 @@ pub(crate) fn rules_pair_point<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
 
 pub(crate) fn rules_pair_flush<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &mut BoundsFacts) {
     if walk.pair_pending.is_empty() && walk.pair_extra.is_empty() { return; }
-    for fact in walk.pair_extra.copy_owned() { bounding_push(&walk, facts, fact); }
+    for fact in walk.pair_extra.iter() {
+        let fact = *fact;
+        bounding_push(&walk, facts, fact);
+    }
     for (root, at, h, w) in walk.pair_pending.copy_owned() {
         let rule = (*(&walk.rules[nikaia_std::index::at(at)])).clone();
         rules_pair_set(walk, facts, &root, &rule, h, w);
@@ -4693,9 +4699,9 @@ pub(crate) fn rules_span_moved<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.rules.copy_owned().iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, rule) = __nikaia_item; 
         if rule.kind != "span" { continue; }
-        for (root, owner) in walk.rule_roots.copy_owned() {
-            let place = rules_span_place(&root, at, rule);
-            if owner != rule.owner || path != place.a && path != place.b && path != place.by { continue; }
+        for (root, owner) in walk.rule_roots.iter() {
+            let place = rules_span_place(root, at, rule);
+            if *owner != rule.owner || path != place.a && path != place.b && path != place.by { continue; }
             let a = match match set.get(nikaia_std::index::as_text(&place.a)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -5053,7 +5059,10 @@ pub(crate) fn rules_loose_arrive<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
         let fact = *fact;
         if walk.arena.mentions(fact, &element) { known.push_in(fact, nikaia_std::block::place::Block); }
     }
-    for (of, fact, _) in walk.rule_facts.copy_owned() { if of == element && rules_standing(&walk, &facts, fact) && !known.contains(&fact) { known.push_in(fact, nikaia_std::block::place::Block); } }
+    for (of, fact, _) in walk.rule_facts.iter() {
+        let fact = *fact;
+        if *of == element && rules_standing(&walk, &facts, fact) && !known.contains(&fact) { known.push_in(fact, nikaia_std::block::place::Block); }
+    }
     for fact in known.iter() {
         let fact = *fact;
         if !bounding_touches(&walk, fact, a) { out.push(walk.arena.substitute(fact, &given)); }

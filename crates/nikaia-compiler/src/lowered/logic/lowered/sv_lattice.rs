@@ -158,8 +158,8 @@ pub(crate) fn sv_lll(basis: &[Vec<i64>], mirror: &[Vec<i64>], most: i64) -> Opti
             steps += 1;
             if steps > most { return None; }
             let left = (*(&s.d[nikaia_std::index::at(k)])).mul((&s.d[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, 2) })])).mul(&sv_big(4));
-            let lm = (*(&unsafe { nikaia_std::proven::read(&s.lam, (k) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, 1) })])).clone();
-            let right = (*unsafe { nikaia_std::proven::read(&s.d, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }).mul(unsafe { nikaia_std::proven::read(&s.d, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }).mul(&sv_big(3)).sub_own(&lm.mul(&lm).mul(&sv_big(4)));
+            let lm = (&unsafe { nikaia_std::proven::read(&s.lam, (k) as usize) }[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(k, 1) })]);
+            let right = (*unsafe { nikaia_std::proven::read(&s.d, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }).mul(unsafe { nikaia_std::proven::read(&s.d, (nikaia_std::proven::sub::<i64>(k, 1)) as usize) }).mul(&sv_big(3)).sub_own(&lm.mul(lm).mul(&sv_big(4)));
             if left.sub_own(&right).sign() >= 0 { break; }
             s.swap(k, kmax);
             if k > 2 { k = unsafe { nikaia_std::proven::sub::<i64>(k, 1) }; }

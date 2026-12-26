@@ -397,7 +397,7 @@ pub(crate) fn check_crossings_an_open_type(ty: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_crossings_open_holders_typed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
     let depth = state.scope.len() as i64;
-    let pending = state.cleanups_pending.copy_owned();
+    let pending = &state.cleanups_pending;
     let mut kept: Vec<CheckPendingCleanup> = vec![];
     let mut open: Vec<CheckPendingCleanup> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for held in pending.iter() { if held.depth == depth && held.open.is_some() { open.push_in(held.clone(), nikaia_std::block::place::Block); } else { kept.push(held.clone()); } }

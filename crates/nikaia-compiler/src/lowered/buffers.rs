@@ -232,7 +232,7 @@ pub(crate) fn open_scope(walk: &mut BufferWalk) { walk.frames.push(vec![]); }
 
 pub(crate) fn close_scope(walk: &mut BufferWalk) {
     if walk.frames.is_empty() { return; }
-    let names = (*unsafe { nikaia_std::proven::read(&walk.frames, (nikaia_std::proven::sub::<i64>(walk.frames.len() as i64, 1)) as usize) }).copy_owned();
+    let names = unsafe { nikaia_std::proven::read(&walk.frames, (nikaia_std::proven::sub::<i64>(walk.frames.len() as i64, 1)) as usize) };
     for name in names.iter() {
         let mut stack = match match *nikaia_std::index::get(&walk.locals, name) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2739,8 +2739,8 @@ pub(crate) fn flow_into(root: &str, origins: &collections::BTreeSet<(i64, String
     }
     for origin in origins.iter() {
         let found = match *nikaia_std::index::get(&walk.sources, origin) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let path = found.path.copy_owned();
-        let around = (local.path.len() as i64) <= path.len() as i64 && a_prefix(&local.path, &path);
+        let path = &found.path;
+        let around = (local.path.len() as i64) <= path.len() as i64 && a_prefix(&local.path, path);
         if around && local.at < origin.0 { escape(origin.clone(), Escape::Outer(nikaia_std::block::Text::from(root.to_string())), walk); }
     }
     local.origins.extend(origins.iter().cloned());

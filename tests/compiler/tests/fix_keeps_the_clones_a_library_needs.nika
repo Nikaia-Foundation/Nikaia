@@ -1,10 +1,10 @@
 // **`nikaia fix` in a library deletes no clone the library needs** (#2009):
-// `std` is checked as a library. A `let` over a part of a `for`'s element,
-// of a `let` over an element, or a field of a `ref` parameter that is not
-// text takes the part (`NK2106`); a `let` of a part's clone and that name's
+// `std` is checked as a library. A `let` of a part's clone and that name's
 // clone at its last use cannot both go (`NK1106`); of two copies, one of the
-// other's part, only the first goes. The copy of a number still goes, and the
-// file checks after.
+// other's part, only the first goes in one run, and the check after names the
+// other. A `let` over a text of a `for`'s element or of an element's name,
+// and over a field of a `ref` parameter, reads the place (#4956), and so its
+// copy goes, as the copy of a number does. The file checks after.
 use std::env
 use std::fs
 use std::process

@@ -452,7 +452,7 @@ impl EmitState {
 		if parts.len() < 2 {
 			return self.bare_map_name(trusting, name)
 		}
-		let last = parts[parts.len() - 1].clone()
+		let last = parts[parts.len() - 1]
 		let mut module: Vec[String] = []
 		for at in 0..<parts.len() - 1 {
 			module.push(parts[at].clone())

@@ -1436,7 +1436,7 @@ pub(crate) fn check_pos_handed(state: &mut CheckState, world: &CheckWorld<'_, '_
         if at >= 0 && !check_pos_none(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) {
             let text: &Expr = (&args[nikaia_std::index::at(at)]);
             let shown = written_expression(world.words, text);
-            let named: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0.to_string());
+            let named: &String = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.0;
             let own: Option<CheckPosText> = check_pos_text_named(&state, world, text);
             let own_key: String = nikaia_std::index::or(match own.as_ref().map(|__nikaia_it| __nikaia_it.key.as_str()) {
                 Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),

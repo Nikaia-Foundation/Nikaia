@@ -816,7 +816,7 @@ impl EmitState {
         out.push("if ");
         self.emit_expr(world, walk, out, host, condition, depth, flow, scope)?;
         out.push(" ");
-        let then_tail = if else_block.is_none() { EmitTail::Statement } else { tail.clone() };
+        let then_tail = if else_block.is_none() { EmitTail::Statement } else { *tail };
         self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &then_tail)?;
         if else_block.is_none() { return Ok(()); }
         let block = match else_block { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };

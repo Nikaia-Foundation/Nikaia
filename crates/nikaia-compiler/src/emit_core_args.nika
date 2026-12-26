@@ -3983,6 +3983,7 @@ impl EmitState {
 			if outer == scope.channel {
 				owner = scope.function.clone()
 			}
+			let pausing = walk.async_pausing
 			self.emit_call_scope_body(
 				world,
 				walk,
@@ -3994,7 +3995,7 @@ impl EmitState {
 				scope,
 				outer,
 				owner,
-				walk.async_pausing,
+				pausing,
 			)
 		}
 		walk.async_groups.pop()

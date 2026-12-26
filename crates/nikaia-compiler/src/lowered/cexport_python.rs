@@ -343,7 +343,7 @@ impl CxPython {
             taken.insert(nikaia_std::block::Text::from(name.to_string()));
         }
         for raising in ctx.codes.iter() {
-            let error = nikaia_std::block::Text::from(raising.error.to_string());
+            let error = &raising.error;
             let spelled = nikaia_std::block::Text::from(error.replace("::", ""));
             errors.reserve_in(raising.codes.iter().size_hint().0, nikaia_std::block::place::Block); for code in raising.codes.iter() {
                 let word: String = nikaia_std::index::or(match code.variant.as_ref() {
@@ -399,7 +399,7 @@ impl CxPython {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let record = (&ctx.records[nikaia_std::index::at(place)]);
             if record.is_enum() {
-                let ty = nikaia_std::block::Text::from(record.name.to_string());
+                let ty = &record.name;
                 #[allow(unused_mut)] let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                 members.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in record.variants.iter() {
                     if variant.fields.is_empty() { continue; }

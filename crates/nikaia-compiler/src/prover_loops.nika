@@ -2123,7 +2123,7 @@ fn loop_flagged_origin() -> String {
 fn loop_flagged(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
 	let mut found: Vec[(i64, String)] = []
 	let start = record.start
-	let state = record.problem.state.clone()
+	let state = record.problem.state
 	// What the closed forms bound each name by that moves one way only.
 	let mut directions: collections::BTreeMap[String, Form] = collections::BTreeMap()
 	for (name, deltas) in record.steps {
@@ -2348,7 +2348,7 @@ fn loop_octagons(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i6
 	}
 	for a in 0..<names.len() {
 		for b in (a + 1)..<names.len() {
-			let x = names[a].clone()
+			let x = names[a]
 			let y = names[b]
 			let dx = record.steps[x] ?? continue
 			let dy = record.steps[y] ?? continue
@@ -2590,11 +2590,11 @@ fn loop_affine(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64,
 fn loop_alike(mut arena: logic::TermArena, record: ref LoopRecord) -> Vec[(i64, String)] sync {
 	let mut found: Vec[(i64, String)] = []
 	let origin: String = "closed forms"
-	let names = record.problem.state.clone()
+	let names = record.problem.state
 	for a in 0..<names.len() {
 		for b in (a + 1)..<names.len() {
-			let x = names[a].clone()
-			let y = names[b].clone()
+			let x = names[a]
+			let y = names[b]
 			if record.steps.contains_key(x) && record.steps.contains_key(y) {
 				continue
 			}

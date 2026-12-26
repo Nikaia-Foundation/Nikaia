@@ -156,7 +156,7 @@ fn item_fn_takes_either(
 /// text both kinds of which flow into (ADR-text-representation-v2 D14).
 fn either_param(view: ref ParsedView, key: String, at: i64) -> bool {
 	let parts: Vec[ref String] = key.split("::").collect()
-	let own = parts[parts.len() - 1].clone()
+	let own = parts[parts.len() - 1]
 	let mut target: String = ""
 	if parts.len() > 1 {
 		target = parts[parts.len() - 2].clone()
@@ -672,13 +672,13 @@ fn item_placeholder_of_contract(name: String, contract: ref TypeContract) -> Str
 	let mut best: String? = null
 	let mut best_size = -1
 	for variant in contract.variants {
-		let vname = variant.name.clone()
+		let vname = variant.name
 		let written = f"{name}::{vname}"
 		let mut tys: Vec[Ty] = []
 		let mut holes: Vec[String] = []
 		for f in variant.holds {
 			tys.push(f.ty.clone())
-			let fname = f.name.clone()
+			let fname = f.name
 			if variant.positional {
 				holes.push("Default::default()")
 			} else {
@@ -766,7 +766,7 @@ impl CheckState {
 			if !item_has_a_default(f.ty) {
 				return null
 			}
-			let fname = f.name.clone()
+			let fname = f.name
 			holes.push(f"{fname}: Default::default()")
 		}
 		let joined = holes.join(", ")

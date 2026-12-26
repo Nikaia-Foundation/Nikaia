@@ -3502,7 +3502,7 @@ fn check_core_flow_race[H: CheckHost](
 		}
 	}
 	if first_ok {
-		let function = state.current?.clone() ?? ""
+		let function = state.current ?? ""
 		check_core_async_fails(
 			state,
 			span,

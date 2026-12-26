@@ -1454,7 +1454,7 @@ fn tm_flow(
 		Expr::Variable(name, _) => {
 			let id = tm_resolve(name, walk)
 			if id >= 0 {
-				let node = walk.nodes[id].clone()
+				let node = walk.nodes[id]
 				mc_union(classes, sink, node)
 			} else {
 				mc_poison(classes, sink)

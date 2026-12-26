@@ -462,7 +462,7 @@ fn close_scope(mut walk: BufferWalk) {
 	if walk.frames.len() == 0 {
 		return
 	}
-	let names = walk.frames[walk.frames.len() - 1].clone()
+	let names = walk.frames[walk.frames.len() - 1]
 	for name in names {
 		let mut stack = walk.locals[name]?.clone() ?? continue
 		if stack.len() > 0 {
@@ -4672,7 +4672,7 @@ fn flow_into(
 	}
 	for origin in origins {
 		let found = walk.sources[origin] ?? continue
-		let path = found.path.clone()
+		let path = found.path
 		let around = local.path.len() <= path.len() && a_prefix(local.path, path)
 		if around && local.at < origin.0 {
 			escape(origin.clone(), Escape::Outer(root.clone()), walk)

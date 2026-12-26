@@ -412,10 +412,7 @@ pub(crate) fn derived_again(derived: &mut Derived, item: &Item, position: i64, m
         Item::Fn { name, .. } => { let name = *name; nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => return false }).to_string()) },
         _ => return false,
     };
-    let gate = nikaia_std::index::or(match *nikaia_std::index::get(&derived.gates, &text) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }, || "".into());
+    let gate = nikaia_std::index::or(*nikaia_std::index::get(&derived.gates, &text), || "");
     if gate != "" && gate != "a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11)" { return false; }
     derived.functions.remove(nikaia_std::index::as_text(&text));
     derived.gates.remove(nikaia_std::index::as_text(&text));

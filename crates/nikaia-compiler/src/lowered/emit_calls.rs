@@ -111,7 +111,7 @@ pub(crate) fn call_returns_either(words: &winnow_grammar::InternerContext, items
 
 pub(crate) fn call_either_kind(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>], function: &str) -> i64 {
     let parts: Vec<&str> = function.split("::").collect::<Vec<_>>();
-    let own = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
+    let own = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
     let mut wanted: String = String::from("");
     let mut qualified = false;
     if parts.len() > 1 {
@@ -124,7 +124,7 @@ pub(crate) fn call_either_kind(words: &winnow_grammar::InternerContext, items: &
         match &item.node {
             Item::Fn { name, ret_type, .. } => {
                 let name = *name;
-                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), &own);
+                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), own);
                 if !qualified && kind > 0 { return kind; }
             },
             Item::Impl { target, methods, .. } => {
@@ -133,7 +133,7 @@ pub(crate) fn call_either_kind(words: &winnow_grammar::InternerContext, items: &
                         match &method.node {
                             Item::Fn { name, ret_type, .. } => {
                                 let name = *name;
-                                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), &own);
+                                let kind = call_fn_either_kind(words, (name).as_ref(), (ret_type).as_ref(), own);
                                 if kind > 0 { return kind; }
                             },
                             _ => { },

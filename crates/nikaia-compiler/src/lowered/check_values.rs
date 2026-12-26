@@ -51,7 +51,7 @@ impl CheckState {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         let arguments = call_arguments(signature);
         if arguments.is_empty() || !unsafe { nikaia_std::proven::read(&arguments, (0) as usize) }.1.is_unknown() { return; }
-        let param: String = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&arguments, (0) as usize) }.0.to_string());
+        let param: &String = &unsafe { nikaia_std::proven::read(&arguments, (0) as usize) }.0;
         let routed = key == "str::find" || key == "str::rfind" || key == "str::replacen";
         if found.is_empty() { return; }
         let a_list = match unsafe { nikaia_std::proven::read(&found, (0) as usize) } {

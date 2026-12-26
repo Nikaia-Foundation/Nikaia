@@ -230,8 +230,8 @@ impl SvTseitin {
     pub(crate) fn euf_atom(&mut self, row: &SvRow) -> Option<i64> {
         if self.euf_names.is_empty() || row.cols.len() != 2 || row.constant != 0 { return Some(-1); }
         if *(&row.ks[0]) != 1 && *unsafe { nikaia_std::proven::read(&row.ks, (0) as usize) } != -1 || *(&row.ks[1]) != unsafe { nikaia_std::proven::neg::<i64>(*nikaia_std::proven::read(&row.ks, (0) as usize)) } { return Some(-1); }
-        let x = nikaia_std::block::Text::from((*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)])).to_string());
-        let y = nikaia_std::block::Text::from((*(&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (1) as usize) } as i64)])).to_string());
+        let x = (&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (0) as usize) } as i64)]);
+        let y = (&self.vars.names[nikaia_std::index::at(*unsafe { nikaia_std::proven::read(&row.cols, (1) as usize) } as i64)]);
         if !self.euf_names.contains(nikaia_std::index::as_text(&x)) && !self.euf_names.contains(nikaia_std::index::as_text(&y)) { return Some(-1); }
         let normal = SvRow { cols: row.cols.copy_owned(), ks: vec![1, -1], constant: 0 };
         let key = format!("{} ==", sv_row_text(&normal));
@@ -593,7 +593,7 @@ pub(crate) fn sv_cnf_test_holds(cnf: &SvCnf, values: &[i64], bits: i64) -> bool 
             truth.push_in(bits / (1 << d) % 2 == 1, nikaia_std::block::place::Block);
             d += 1;
         } else {
-            let atom = (*unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }).clone();
+            let atom = unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) };
             let mut sum = atom.row.constant;
             let mut i: i64 = 0;
             while ((i) as usize) < atom.row.cols.len() {
@@ -657,7 +657,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     } };
     let mut a: i64 = 0;
     while ((a) as usize) < cnf.query.atoms.len() {
-        let atom = (*unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }).clone();
+        let atom = unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) };
         if *(&cnf.definition[(a) as usize]) { out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("  a{}: definition {} <= 0\n", a, sv_cnf_test_row(&atom.row, &cnf.names)))); } else {
             let rel = match atom.rel {
                 SvRel::Lt => "<",
@@ -683,7 +683,7 @@ pub(crate) fn sv_cnf_test_show(name: &str, arena: &TermArena, facts: &[i64], goa
     let mut free: Vec<i64> = vec![];
     let mut c: i64 = 0;
     while ((c) as usize) < cnf.names.len() {
-        let n = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&cnf.names, (c) as usize) }).to_string());
+        let n = unsafe { nikaia_std::proven::read(&cnf.names, (c) as usize) };
         if n.starts_with("quot#") { free.push(c); } else if !n.starts_with("def#") { vars.push_in(c, nikaia_std::block::place::Block); }
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }

@@ -95,7 +95,7 @@ pub(crate) fn sv_bounded_features(cnf: &SvCnf) -> SvBoundedFeatures {
             a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
             continue;
         }
-        let row = unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row.clone();
+        let row = &unsafe { nikaia_std::proven::read(&cnf.query.atoms, (a) as usize) }.row;
         a = unsafe { nikaia_std::proven::add::<i64>(a, 1) };
         if row.cols.len() < 2 { continue; }
         f.rows = unsafe { nikaia_std::proven::add::<i64>(f.rows, 1) };

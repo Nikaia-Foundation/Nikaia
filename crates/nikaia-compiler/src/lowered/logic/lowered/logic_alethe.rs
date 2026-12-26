@@ -439,7 +439,7 @@ pub(crate) fn lg_closed(w: &LgWalked, held: &collections::BTreeSet<i64>, open: &
                 lg_refuse(ex, "a split of a disjunction not open");
                 return None;
             }
-            let alternatives = (*(&w.indexed.ors[nikaia_std::index::at(which)])).copy_owned();
+            let alternatives = (&w.indexed.ors[nikaia_std::index::at(which)]);
             if (alternatives.len() as i64) != cases.len() as i64 {
                 lg_refuse(ex, "a split with another number of cases");
                 return None;
@@ -500,9 +500,9 @@ pub(crate) fn lg_refutation_closed(w: &LgWalked, held: &collections::BTreeSet<i6
                     lg_refuse(ex, "a step that is not before it");
                     return None;
                 }
-                let before = (*unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) }).clone();
-                let after = lg_tightened(&before);
-                if lg_same_lin(&before, &after) { made_atom.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }).to_string()), nikaia_std::block::place::Block); } else {
+                let before = unsafe { nikaia_std::proven::read(&made_lin, (from) as usize) };
+                let after = lg_tightened(before);
+                if lg_same_lin(before, &after) { made_atom.push_in(nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&made_atom, (from) as usize) }).to_string()), nikaia_std::block::place::Block); } else {
                     let mut factor: i64 = 0;
                     for (_, k) in before.terms.iter() {
                         let k = *k;

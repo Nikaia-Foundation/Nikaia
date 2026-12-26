@@ -204,9 +204,9 @@ pub fn cx_export(words: &winnow_grammar::InternerContext, items: &[Spanned<Item>
     let mut at: i64 = 0;
     while at < handles.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&held, (at) as usize) } {
-            let ty = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name.to_string());
+            let ty = &unsafe { nikaia_std::proven::read(&handles, (at) as usize) }.name;
             let symbol = format!("{}_{}_free", prefix, ty);
-            cx_claim(&mut build.symbols, &symbol, &ty)?;
+            cx_claim(&mut build.symbols, &symbol, ty)?;
             build.rust.push_str(&format!("\n#[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: *mut nikaia_std::c_boundary::Handle<{}>) -> std::ffi::c_int {{\n    if let Err(status) = __nikaia_enter() {{\n        return status;\n    }}\n    // SAFETY: the C caller hands a handle this library made, or NULL, and uses it no more (ADR-284 D6).\n    unsafe {{ nikaia_std::c_boundary::free(handle) }}\n}}\n", symbol, ty));
             build.declarations.push_str(&format!("int {}({}_{} *handle);\n", symbol, prefix, ty));
         }
@@ -291,9 +291,9 @@ pub(crate) fn cx_claim(symbols: &mut collections::BTreeSet<String>, symbol: &str
 
 pub(crate) fn cx_record_type(record: &CxRecord, ctx: &CxCtx) -> String {
     let prefix = &ctx.prefix;
-    let upper = nikaia_std::block::Text::from(ctx.upper.to_string());
+    let upper = &ctx.upper;
     if record.is_enum() {
-        let ty = nikaia_std::block::Text::from(record.name.to_string());
+        let ty = &record.name;
         #[allow(unused_mut)] let mut tags: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut tag = 0;
         tags.reserve_in(record.variants.iter().size_hint().0, nikaia_std::block::place::Block); for variant in record.variants.iter() {
@@ -726,7 +726,7 @@ pub(crate) fn cx_out_params(out: &CxOut, ctx: &CxCtx, rust_params: &mut Vec<Stri
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn cx_parameter(ctx: &CxCtx, contracts: &Ledger, key: &str, position: i64, param: &str, local: &str, taken: &CxIn, params: &mut CxParams, crossing: &mut Vec<bool>) {
-    let prefix = nikaia_std::block::Text::from(ctx.prefix.to_string());
+    let prefix = &ctx.prefix;
     match taken {
         CxIn::Value(shape) => {
             params.rust_params.push(format!("{}: {}", local, shape.rust));

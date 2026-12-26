@@ -592,7 +592,12 @@ fn check_core_method_changes(
 	} else {
 		state.a_clone_to_change(world, receiver)
 		let root: String = (rooted ?? return).clone()
-		state.a_changed_binding_says_mut(root, f"changed here, by `{name}`", span.clone())
+		state.a_changed_binding_says_mut(
+			root,
+			state.changed_place(world, root, receiver),
+			f"changed here, by `{name}`",
+			span.clone(),
+		)
 		state.a_shared_name_changed_in_parallel(root, span)
 	}
 	// **An element a call changes is a place** (0.0.250, #526), and so is

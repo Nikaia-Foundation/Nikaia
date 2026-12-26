@@ -326,8 +326,8 @@ impl CheckState {
         if parameter == "" || (given.len() as i64) != found.len() as i64 || (given.len() as i64) != signature.params.len() as i64 { return; }
         let at = copy_run_param_at(signature, &parameter);
         if at < 0 || at >= found.len() as i64 || at >= signature.params.len() as i64 || !rebuilds_handed_fits(unsafe { nikaia_std::proven::read(&found, (at) as usize) }, &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1) { return; }
-        let list = unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1.clone();
-        if self.copy_holds_a_view(&list) || self.cleanup_of(world, &list).is_some() { return; }
+        let list = &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1;
+        if self.copy_holds_a_view(list) || self.cleanup_of(world, list).is_some() { return; }
         let node = id_of(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) as i64;
         let tree = rebuilds_a_tree(contract);
         match unsafe { nikaia_std::proven::read(&given, (at) as usize) } {
@@ -343,7 +343,7 @@ impl CheckState {
             Expr::MethodCall { method, .. } => {
                 let method = *method;
                 let bytes = match list {
-                    Ty::Named { ref args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == Ty::Named { name: String::from("u8"), args: vec![], view: false },
+                    Ty::Named { args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == Ty::Named { name: String::from("u8"), args: vec![], view: false },
                     _ => true,
                 };
                 if world.words.resolve(method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }

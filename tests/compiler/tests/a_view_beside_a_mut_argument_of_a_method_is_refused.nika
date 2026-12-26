@@ -1,0 +1,57 @@
+// A method's `mut` argument is lent for the whole call as a function's is
+// (ADR-views-v5 D11): an argument beside it that reads the same place is
+// refused with NK2305, before the `mut` one and after it, and never reaches
+// the generated program (NK1343).
+
+struct Doc { words: Vec[String], lines: Vec[String], seen: i64 }
+
+struct Log { calls: i64 }
+
+impl Log {
+	fn after(ref mut self, mut doc: Doc, words: ref Vec[String]) {
+		doc.seen += words.len()
+		self.calls += 1
+	}
+
+	fn before(ref mut self, words: ref Vec[String], mut doc: Doc) {
+		doc.seen += words.len()
+		self.calls += 1
+	}
+
+	fn asked(ref mut self, mut doc: Doc, ask: fn() -> i64) {
+		doc.seen += ask()
+		self.calls += 1
+	}
+}
+
+fn a_view(mut log: Log, mut doc: Doc) {
+	let words = doc.words
+	log.after(doc, words)
+}
+
+fn a_view_first(mut log: Log, mut doc: Doc) {
+	let first = doc.lines
+	log.before(first, doc)
+}
+
+fn a_place(mut log: Log, mut doc: Doc) {
+	log.after(doc, doc.words)
+}
+
+fn a_place_first(mut log: Log, mut doc: Doc) {
+	log.before(doc.words, doc)
+}
+
+fn a_lambda(mut log: Log, mut doc: Doc) {
+	log.asked(doc, fn() { return doc.seen })
+}
+
+fn main() {
+	let mut log = Log { calls: 0 }
+	let mut doc = Doc { words: ["one"], lines: ["a"], seen: 0 }
+	a_view(log, doc)
+	a_view_first(log, doc)
+	a_place(log, doc)
+	a_place_first(log, doc)
+	a_lambda(log, doc)
+}

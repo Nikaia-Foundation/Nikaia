@@ -753,6 +753,9 @@ pub struct CheckFlow {
 	/// **The `let`s bound to a clone of a field or an element** (`NK1350`,
 	/// #1988), asked where the body ends.
 	pub place_clones: Vec[CheckPlaceClone],
+	/// The copies the file's view check is asked about where the walk ends
+	/// (`NK1350`, #4956).
+	pub viewed_copies: Vec[CheckViewedCopy],
 	/// **The copies functions hand back of a parameter** (`NK1350`, #4980),
 	/// for the whole file: a caller may stand after the function it calls.
 	pub hand_backs: CheckHandBacks,
@@ -847,6 +850,14 @@ pub struct CheckPlaceClone {
 	/// The fields that lead to it, `res.out`; empty where the place goes
 	/// through an element, which the `let` views and does not take.
 	pub path: String,
+	/// The place a view of it holds still, `walk.rules` for
+	/// `walk.rules[i].name` (#4956): a change of it, of a part of it or of what
+	/// holds it needs the copy.
+	pub held: String,
+	/// The `.clone()` by its node, and where the `let` stands: what the view
+	/// check is asked about.
+	pub node: i64,
+	pub bound: i64,
 	/// The root's binding where this body owns it: a read of the whole root,
 	/// or of the place the `let` would take out of it, after the `let` needs
 	/// the copy (#2009, #4360).
@@ -864,6 +875,21 @@ pub struct CheckPlaceClone {
 	/// function called and not by the `let` (#4980); -1 elsewhere.
 	pub site: i64,
 	pub span: Span,
+	pub edit: CheckEdit?,
+}
+
+/// **A copy that goes where the view check allows the view** (`NK1350`,
+/// #4956): a `let` over a clone of a place, or a `for` over one, asked about
+/// once the whole file is walked.
+pub struct CheckViewedCopy {
+	/// The `.clone()`, by its node.
+	pub node: i64,
+	/// Where its `let` stands; -1 for a `for`.
+	pub bound: i64,
+	pub span: Span,
+	pub message: String,
+	pub note: String,
+	pub help: String,
 	pub edit: CheckEdit?,
 }
 
@@ -1082,6 +1108,7 @@ impl CheckFlow {
 			last_walks: collections::BTreeMap(),
 			clone_owners: collections::BTreeSet(),
 			place_clones: [],
+			viewed_copies: [],
 			hand_backs: CheckHandBacks {
 				candidates: collections::BTreeMap(),
 				refused: collections::BTreeSet(),

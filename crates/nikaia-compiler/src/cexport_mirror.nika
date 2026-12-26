@@ -80,7 +80,7 @@ fn cx_field_mirror(
 /// The mirror of a [`CxRecord`] the wrapper takes and hands back, and its two
 /// conversions: `None` where C's value is no value of the struct.
 fn cx_mirror(record: ref CxRecord, records: ref Vec[CxRecord], plains: ref Vec[CxPlain]) -> String {
-	let ty = record.name.clone()
+	let ty = record.name
 	let mut fields: String = ""
 	let mut into: Vec[String] = []
 	let mut from: Vec[String] = []
@@ -108,7 +108,7 @@ fn cx_tagged_mirror(
 	records: ref Vec[CxRecord],
 	plains: ref Vec[CxPlain],
 ) -> String {
-	let ty = record.name.clone()
+	let ty = record.name
 	let mut out: String = ""
 	let mut members: Vec[String] = []
 	let mut into: Vec[String] = []

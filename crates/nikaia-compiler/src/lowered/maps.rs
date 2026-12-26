@@ -1274,8 +1274,8 @@ pub fn mp_joins(found: &[MpFnMaps]) -> collections::BTreeMap<String, Vec<(i64, i
     for each in found.iter() {
         if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match each.counts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |n| { n < 0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let parts: Vec<&str> = each.key.split("::").collect::<Vec<_>>();
-        let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) }).to_string());
-        let name = if parts.len() > 1 { format!("::{}", last) } else { last }; ::core::mem::drop(parts);
+        let last = *unsafe { nikaia_std::proven::read(&parts, (nikaia_std::proven::sub::<i64>(parts.len() as i64, 1)) as usize) };
+        let name = if parts.len() > 1 { nikaia_std::either_text::either(format!("::{}", last)) } else { nikaia_std::either_text::either(last) }; ::core::mem::drop(parts);
         let groups = &each.shape.groups;
         let mut held: Vec<Vec<i64>> = vec![];
         let mut at: i64 = 0;

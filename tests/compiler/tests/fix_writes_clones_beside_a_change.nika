@@ -1,0 +1,32 @@
+// #4956: `nikaia fix` deletes the copy of a field, and of a field a `for`
+// walks, beside a change of another field, and keeps the copy of a field that
+// is changed itself. The fixed file checks and runs with the output it had.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let file = f"{tmp.path().to_text()}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Walk { name: String, rules: Vec[String], seen: i64 }\n\nfn run(mut walk: Walk) {\n    let name = walk.name.clone()\n    walk.seen += name.bytes.len()\n    walk.seen += 1\n    for rule in walk.rules.clone() {\n        walk.seen += rule.bytes.len()\n    }\n    let kept = walk.name.clone()\n    walk.name.push('x')\n    walk.seen += kept.bytes.len()\n}\n\nfn main() throws {\n    let mut walk = Walk { name: f\"a{1}\", rules: [\"ab\", \"cd\"], seen: 0 }\n    run(walk)\n    println(f\"{walk.seen} {walk.name}\")\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(tmp.path().to_text(), "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(tmp.path().to_text(), "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

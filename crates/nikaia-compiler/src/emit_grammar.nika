@@ -1021,7 +1021,7 @@ impl EmitState {
 		// `emit_scanned_run`) over the function written after the grammar.
 		for i in 0..<walk.grammar_scan_conds.len() {
 			out.push(f"\n        use super::__nikaia_scan_{name}_{i} as __nikaia_scan_{i};\n")
-			let params = walk.grammar_scan_params[i].clone()
+			let params = walk.grammar_scan_params[i]
 			let taken = if !params.is_empty() { f"({params})" } else { "" }
 			out.push(f"        extern rule __nikaia_scan_{i}{taken} -> ();\n")
 		}

@@ -596,7 +596,7 @@ pub(crate) fn wait_order_bind_maybe(walk: &mut WaitOrderWalk, world: &CheckWorld
 // this was written - see `contracts::sync`.
 pub(crate) fn wait_order_method(walk: &mut WaitOrderWalk, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, id: i64, method: &str) {
     let site = nikaia_std::block::Text::from((&walk.ends[(id) as usize]).site.to_string());
-    let name = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name.to_string());
+    let name = &unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.name;
     match unsafe { nikaia_std::proven::read(&walk.ends, (id) as usize) }.kind {
         WaitOrderKind::Receiver => { if method == "recv" { wait_order_wait(walk, world, expr, id, &format!("data:{}", site), &format!("`{}`", name)); } },
         WaitOrderKind::Sender => { if method == "send" { wait_order_wait(walk, world, expr, id, &format!("space:{}", site), &format!("room in `{}`", name)); } },
@@ -717,7 +717,7 @@ pub(crate) fn wait_order_edges(walk: &WaitOrderWalk) -> Vec<WaitOrderEdge> {
     let mut edges: Vec<WaitOrderEdge> = vec![];
     let mut at: i64 = 0;
     while ((at) as usize) < walk.events.len() {
-        let wait = (*unsafe { nikaia_std::proven::read(&walk.events, (at) as usize) }).clone();
+        let wait = unsafe { nikaia_std::proven::read(&walk.events, (at) as usize) };
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
         match wait.step {
             WaitOrderStep::Wait => { },

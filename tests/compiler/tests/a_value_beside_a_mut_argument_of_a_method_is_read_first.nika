@@ -1,0 +1,45 @@
+// Beside a method's `mut` argument (ADR-views-v5 D11), what is read before
+// the call stays accepted: a count, a text the call makes, a copy, and
+// a view of another field than the one lent.
+
+struct Doc { name: String, lines: Vec[String], seen: i64 }
+
+struct Log { calls: i64 }
+
+impl Log {
+	fn add(ref mut self, mut doc: Doc, by: i64) {
+		doc.seen += by
+		self.calls += 1
+	}
+
+	fn text(ref mut self, mut doc: Doc, text: String) {
+		doc.seen += text.bytes.len()
+		self.calls += 1
+	}
+
+	fn line(ref mut self, mut lines: Vec[String], text: String) {
+		lines.push(text.clone())
+		self.calls += 1
+	}
+}
+
+fn shown(doc: ref Doc) -> String { return f"{doc.name}!" }
+
+fn run(mut log: Log, mut doc: Doc) {
+	let seen = doc.seen
+	log.add(doc, seen)
+	log.add(doc, doc.lines.len() as i64)
+	log.text(doc, shown(doc))
+	let copy = doc.name.clone()
+	log.text(doc, copy)
+	let name = doc.name
+	log.line(doc.lines, name)
+	log.line(doc.lines, doc.name)
+}
+
+fn main() throws {
+	let mut log = Log { calls: 0 }
+	let mut doc = Doc { name: "one", lines: ["a"], seen: 2 }
+	run(log, doc)
+	println(f"{log.calls} {doc.seen} {doc.lines.len()}")
+}

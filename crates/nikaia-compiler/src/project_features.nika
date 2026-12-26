@@ -755,7 +755,7 @@ fn features_readers_sent(
 	package: String,
 ) throws {
 	for k in 0..<reach.resolved.len() {
-		let feature = reach.resolved[k].name.clone()
+		let feature = reach.resolved[k].name
 		for at in 0..<reach.items.len() {
 			if !reach.reached[k][at] { continue }
 			let path = features_reader_path(reach.items[at].name) ?? continue

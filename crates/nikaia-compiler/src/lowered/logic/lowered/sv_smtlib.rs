@@ -835,18 +835,18 @@ impl SvSmtReader {
             if op == "*" {
                 let mut acc = (*unsafe { nikaia_std::proven::read(&lins, (0) as usize) }).clone();
                 for at in 1..n {
-                    let next = (*unsafe { nikaia_std::proven::read(&lins, (at) as usize) }).clone();
-                    if next.terms.is_empty() { acc = match sv_lin_scale(&acc, &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else if acc.terms.is_empty() { acc = match sv_lin_scale(&next, &acc.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else { acc = match self.nl_product(&acc, &next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; }
+                    let next = unsafe { nikaia_std::proven::read(&lins, (at) as usize) };
+                    if next.terms.is_empty() { acc = match sv_lin_scale(&acc, &next.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else if acc.terms.is_empty() { acc = match sv_lin_scale(next, &acc.c) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; } else { acc = match self.nl_product(&acc, next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) }; }
                 }
                 return SvGot::Val(SvVal::Lin(acc));
             }
             if op == "/" && n >= 2 {
                 let mut acc = (*unsafe { nikaia_std::proven::read(&lins, (0) as usize) }).clone();
                 for at in 1..n {
-                    let next = (*unsafe { nikaia_std::proven::read(&lins, (at) as usize) }).clone();
+                    let next = unsafe { nikaia_std::proven::read(&lins, (at) as usize) };
                     if !next.terms.is_empty() || next.c.num == 0 {
                         let x = match self.nl_arg(&acc) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
-                        let y = match self.nl_arg(&next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
+                        let y = match self.nl_arg(next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                         acc = sv_lin_var(&self.nl_term("/", x, y, String::from(""), true));
                         continue;
                     }
@@ -859,7 +859,7 @@ impl SvSmtReader {
                 for l in lins.iter() { if self.is_real(l) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); } }
                 let mut acc = (*unsafe { nikaia_std::proven::read(&lins, (0) as usize) }).clone();
                 for at in 1..n {
-                    let next = (*unsafe { nikaia_std::proven::read(&lins, (at) as usize) }).clone();
+                    let next = unsafe { nikaia_std::proven::read(&lins, (at) as usize) };
                     if acc.terms.is_empty() && next.terms.is_empty() && next.c.num != 0 {
                         if next.c.num == -1 && acc.c.num.checked_neg().is_none() { return sv_overflow(lg_show(sexp)); }
                         let folded = if op == "div" { acc.c.num.div_euclid(next.c.num) } else { acc.c.num.rem_euclid(next.c.num) };
@@ -867,20 +867,20 @@ impl SvSmtReader {
                         continue;
                     }
                     let x = match self.nl_arg(&acc) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
-                    let y = match self.nl_arg(&next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
+                    let y = match self.nl_arg(next) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                     let q = self.nl_term("div", nikaia_std::block::Text::from(x.to_string()), nikaia_std::block::Text::from(y.to_string()), String::from(""), false);
                     acc = if op == "div" { sv_lin_var(&q) } else { sv_lin_var(&self.nl_term("mod", x, y, q, false)) };
                 }
                 return SvGot::Val(SvVal::Lin(acc));
             }
             if op == "int.pow2" && n == 1 {
-                let a = (*unsafe { nikaia_std::proven::read(&lins, (0) as usize) }).clone();
-                if self.is_real(&a) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
+                let a = unsafe { nikaia_std::proven::read(&lins, (0) as usize) };
+                if self.is_real(a) { return SvGot::Failed(SvReadWhy::Unsupported(lg_show(sexp))); }
                 if a.terms.is_empty() {
                     let p = match sv_pow2(a.c.num) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                     return SvGot::Val(SvVal::Lin(sv_lin_constant(sv_int(p))));
                 }
-                let x = match self.nl_arg(&a) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
+                let x = match self.nl_arg(a) { Some(__nikaia_value) => __nikaia_value, None => return sv_overflow(lg_show(sexp)) };
                 return SvGot::Val(SvVal::Lin(sv_lin_var(&self.nl_term("pow2", x, String::from(""), String::from(""), false))));
             }
             if (op == "<=" || op == "<" || op == ">=" || op == ">" || op == "=") && n >= 2 {
