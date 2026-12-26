@@ -1225,10 +1225,10 @@ grammar ParserGrammar {
 
 	rule grammar_item -> Item =
 		KW_PUB KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: true })
+			Item::Grammar(GrammarDef { name: name, rules: rules, public: true, closed: [] })
 		}
 		| KW_GRAMMAR name:NAME "{" rules:grammar_rule* "}" -> {
-			Item::Grammar(GrammarDef { name: name, rules: rules, public: false })
+			Item::Grammar(GrammarDef { name: name, rules: rules, public: false, closed: [] })
 		}
 
 	// A rule is not `pub` on its own (ADR-grammar-syntax-v1 D6), only an entry

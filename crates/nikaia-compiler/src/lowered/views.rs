@@ -2293,7 +2293,7 @@ pub(crate) fn rsrc_eval(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here,
 
 pub(crate) fn rsrc_a_field(node: &Expr) -> bool { matches!(node, Expr::Field { .. } | Expr::SafeField { .. } | Expr::StructLit { .. } | Expr::ListLit { .. } | Expr::Tuple(_, _)) }
 
-pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } | Expr::Return(_, _)) }
+pub(crate) fn rsrc_passes_whole(node: &Expr) -> bool { matches!(node, Expr::Variable(_, _) | Expr::Block(_, _) | Expr::AsyncGroup(_, _, _, _, _) | Expr::Unsafe(_, _) | Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } | Expr::Return(_, _) | Expr::TryCatch { .. }) }
 
 #[inline(always)]
 pub(crate) fn rsrc_derived(reach: &collections::BTreeSet<String>, a_field: bool) -> collections::BTreeSet<String> {
@@ -2797,11 +2797,12 @@ pub(crate) fn rsrc_block(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here
                         rsrc_store(asked, target, &reach, flow);
                     }; },
                     _ => {
-                        let scalar = match rsrc_type(unit, asked, here, &flow, target) {
-                            Some(ref ty) => rsrc_scalar(asked, ty),
+                        let element = matches!(target, Expr::Index { .. });
+                        let owned = match rsrc_type(unit, asked, here, &flow, target) {
+                            Some(ref ty) => rsrc_scalar(asked, ty) || element && !ty.is_view && rsrc_plain_bytes(asked, ty),
                             None => false,
                         };
-                        if !scalar {
+                        if !owned {
                             rsrc_bind_root(asked, here, target, &reach, flow);
                             rsrc_store(asked, target, &reach, flow);
                         }
@@ -2975,7 +2976,10 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
     if !stored.is_empty() && !flow.places.is_empty() && rsrc_changes_described(asked, (ty).as_ref(), name) {
         let mut kept = rsrc_none();
         let params = rsrc_described_params(asked, (ty).as_ref(), name);
-        for i in 1..positional.len() as i64 { if ((i) as usize) >= params.len() || unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1 { if ((i) as usize) < params.len() && rsrc_method_stores_through(asked, (ty).as_ref(), name, &unsafe { nikaia_std::proven::read(&params, (i) as usize) }.0) { rsrc_join(&mut kept, &rsrc_past_lent(&flow, unsafe { nikaia_std::proven::read(&positional, (i) as usize) })); } else { rsrc_join(&mut kept, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); } } }
+        for i in 1..positional.len() as i64 {
+            if rsrc_an_owned_bytes_slot(asked, (ty).as_ref(), unsafe { nikaia_std::proven::sub::<i64>(i, 1) }, unsafe { nikaia_std::proven::sub::<i64>(positional.len() as i64, 1) }) { continue; }
+            if ((i) as usize) >= params.len() || unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1 { if ((i) as usize) < params.len() && rsrc_method_stores_through(asked, (ty).as_ref(), name, &unsafe { nikaia_std::proven::read(&params, (i) as usize) }.0) { rsrc_join(&mut kept, &rsrc_past_lent(&flow, unsafe { nikaia_std::proven::read(&positional, (i) as usize) })); } else { rsrc_join(&mut kept, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); } }
+        }
         rsrc_store(asked, receiver, &kept, flow);
     }
     if !stored.is_empty() && root.is_some() {
@@ -3563,6 +3567,17 @@ pub(crate) fn rsrc_views_inside(ty: &Type) -> bool { ::core::convert::identity({
 
 pub(crate) fn rsrc_plain_text(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool { (*ty.code).is_none() && !ty.is_nullable && ty.generics.is_empty() && asked.names.resolve(ty.name) == "String" }
 
+pub(crate) fn rsrc_plain_bytes(asked: &Asked<'_, '_, '_>, ty: &Type) -> bool { (*ty.code).is_none() && !ty.is_nullable && ty.generics.is_empty() && asked.names.resolve(ty.name) == "Bytes" }
+
+pub(crate) fn rsrc_an_owned_bytes_slot(asked: &Asked<'_, '_, '_>, ty: Option<&Type>, at: i64, given: i64) -> bool {
+    let holder = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let count = holder.generics.len() as i64;
+    if count == 0 || at < 0 { return false; }
+    let slot = if count == given && at < count { at } else { unsafe { nikaia_std::proven::sub::<i64>(count, 1) } };
+    if slot < 0 || slot >= holder.generics.len() as i64 { return false; }
+    !unsafe { nikaia_std::proven::read(&holder.generics, (slot) as usize) }.is_view && rsrc_plain_bytes(asked, unsafe { nikaia_std::proven::read(&holder.generics, (slot) as usize) })
+}
+
 pub(crate) fn rsrc_tail(body: &Block, tail: &collections::BTreeSet<String>, flow: &mut ResultSrcFlow) {
     let count = body.stmts.len() as i64;
     if count == 0 { return; }
@@ -3781,7 +3796,7 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
                 if arg.mutable && (*arg.ty.code).is_none() && !rsrc_scalar(asked, &arg.ty) && rsrc_type_holds_view(asked, &arg.ty) {
                     places.insert(nikaia_std::block::Text::from(named.to_string()));
                     sources.push_in(named, nikaia_std::block::place::Block);
-                } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && (!rsrc_lent(asked, (own_contract).as_ref(), position) || lent.contains(nikaia_std::index::as_text(&named))) && rsrc_type_holds_view(asked, &arg.ty) { sources.push_in(named, nikaia_std::block::place::Block); }
+                } else if !arg.mutable && (*arg.ty.code).is_none() && (rsrc_plain_text(asked, &arg.ty) || rsrc_plain_bytes(asked, &arg.ty) || arg.ty.is_view) && (arg.ty.is_view || rsrc_lent(asked, (own_contract).as_ref(), position)) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && rsrc_text_list(unit, asked, &arg.ty) && rsrc_lent(asked, (own_contract).as_ref(), position) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && rsrc_views_inside(&arg.ty) { sources.push_in(named, nikaia_std::block::place::Block); } else if !arg.mutable && (*arg.ty.code).is_none() && !arg.ty.is_view && (!rsrc_lent(asked, (own_contract).as_ref(), position) || lent.contains(nikaia_std::index::as_text(&named))) && rsrc_type_holds_view(asked, &arg.ty) { sources.push_in(named, nikaia_std::block::place::Block); }
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
             }
             if places.is_empty() || sources.is_empty() { return; }

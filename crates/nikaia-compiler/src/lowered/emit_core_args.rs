@@ -2800,7 +2800,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if signature_type_variables(&signature).len() != 1 { return None; }
+        if signature_type_variables(&signature).is_empty() { return None; }
         self.emit_call_types_written(world, walk, host, index)
     }
     pub(crate) fn type_argument_named(&self, name: String, overlaps: bool) -> String {

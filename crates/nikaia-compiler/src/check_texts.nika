@@ -376,7 +376,7 @@ impl CheckState {
 					for item in items {
 						self.text_literal(world, element, item, true)
 					}
-					return want.clone()
+					return want.owned()
 				}
 			},
 			Expr::Tuple(parts, _) => {
