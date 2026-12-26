@@ -649,6 +649,17 @@ pub struct CheckFacts {
 	/// is lowered to `get_mut`.
 	pub mut_view_gets: collections::BTreeSet[i64],
 	pub view_coalesces: collections::BTreeSet[i64],
+	/// **The `??`s of two views of one type** whose fallback is a name (#4183):
+	/// the name may be a view of a view below (a walk over `Vec[ref Held]`
+	/// binds `&&Held`), which Rust reads through where the type is known, and
+	/// never through an `.into()`. `true` where the left side is a call of a
+	/// function, whose `Option<&Held>` says the type itself.
+	pub viewed_fallbacks: collections::BTreeMap[i64, bool],
+	/// **The calls that lend a whole option** (#4183), by the receiver's id:
+	/// `kept.one.get(..)` of a `lock::Once[Held?]` is a `&Option<Held>` below,
+	/// where a `ref Held?` is an `Option<&Held>`. What is written after the
+	/// call to make it one: `.as_ref()`, and `.as_deref()` for text.
+	pub whole_options: collections::BTreeMap[i64, String],
 	/// The `??`s whose fallback is a name of the word the left side holds, a
 	/// number, `bool`, `char` or `scalar` (#1841): the fallback is written as
 	/// it is, never `.into()`, which left `Or`'s type open beside an
@@ -2047,6 +2058,8 @@ impl CheckFacts {
 			mut_view_reads: collections::BTreeMap(),
 			mut_view_gets: collections::BTreeSet(),
 			view_coalesces: collections::BTreeSet(),
+			viewed_fallbacks: collections::BTreeMap(),
+			whole_options: collections::BTreeMap(),
 			word_fallbacks: collections::BTreeSet(),
 			text_view_fallbacks: collections::BTreeSet(),
 			owned_stream_answers: collections::BTreeSet(),

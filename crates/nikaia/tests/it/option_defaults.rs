@@ -7,7 +7,7 @@
 //! written as.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program_reading};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -16,7 +16,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 fn codes(source: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -44,7 +44,7 @@ fn a_computed_default_is_evaluated_once_and_recorded() {
          \x20   println(wait(\"y\"; tries: 1))\n\
          }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = common::infer(&parsed).render();
+    let ledger = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(ledger.contains("timeout: i64 = 30000"), "{ledger}");
     assert!(ledger.contains("tries: i64 = 14"), "{ledger}");
 }
@@ -87,7 +87,7 @@ fn a_default_that_needs_itself_is_a_ring() {
 fn refused(source: &str) -> Vec<(String, String)> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -160,7 +160,7 @@ const A_STRUCT: &str = "struct Point {\n\
 #[test]
 fn a_struct_default_is_recorded() {
     let parsed = parse_to_ast(A_STRUCT).expect("the source parses");
-    let ledger = common::infer(&parsed).render();
+    let ledger = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(
         ledger.contains("at: Point = Point { x: 1, y: 2 }"),
         "{ledger}"
@@ -172,9 +172,9 @@ fn a_struct_default_is_recorded() {
 #[test]
 fn a_struct_default_is_read_back_from_a_ledger() {
     let parsed = parse_to_ast(A_STRUCT).expect("the source parses");
-    let written = common::infer(&parsed).render();
-    let read = Ledger::parse(&written).expect("the ledger reads back");
-    assert_eq!(read.render(), written);
+    let written = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
+    let read = nikaia_compiler::ledger::read(&written).expect("the ledger reads back");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), written);
 }
 
 /// A struct whose field owns memory is refused as a `comptime` of it is
@@ -326,7 +326,7 @@ fn a_refused_default_offers_an_optional_not_a_let() {
          }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let found = common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -381,7 +381,7 @@ fn a_duration_default_is_recorded() {
          \x20   println(wait(\"b\"; timeout: 2.seconds()))\n\
          }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = common::infer(&parsed).render();
+    let ledger = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(
         ledger.contains("timeout: time::Duration = time::Duration::new(0, 250000000)"),
         "{ledger}"
@@ -414,7 +414,7 @@ fn a_view_of_a_list_takes_a_list_default() {
          \x20   println(total(\"c\"; xs: [10, 20]))\n\
          }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = common::infer(&parsed).render();
+    let ledger = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(ledger.contains("xs: ref Vec[i64] = [1, 2, 3]"), "{ledger}");
     assert!(ledger.contains("xs: ref Vec[i64] = [4, 5]"), "{ledger}");
 }

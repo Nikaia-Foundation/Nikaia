@@ -14,7 +14,7 @@
 use crate::common;
 use nikaia::testing::assets::Reads;
 use nikaia::testing::check::{self, Finding};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -31,8 +31,8 @@ fn reads() -> Reads {
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_against(
         &parsed,
         &[],
@@ -197,8 +197,8 @@ fn an_unchanged_comptime_is_answered_from_what_was_kept() {
 /// in a moment.
 fn findings_bounded(source: &str, steps: u64, bytes: u64) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let reads = reads().bounded(nikaia::testing::comptime_run::Bounds { steps, bytes });
     check::check_against(
         &parsed,
@@ -382,8 +382,8 @@ fn a_callee_in_another_file_runs_and_a_stop_there_is_named() {
          }\n",
     )
     .expect("the source parses");
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
-    let own = Ledger::infer_package(&[&main, &helpers], &library);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer_package(&[&main, &helpers], &library);
     let found = check::check_against(
         &main,
         &[&main, &helpers],
@@ -425,8 +425,8 @@ fn a_file_the_build_reads_is_handed_to_a_compiled_call() {
     .building_in(build_time_dir());
     let checked = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
         let found = check::check_against(
             &parsed,
             &[],
@@ -729,8 +729,8 @@ fn a_comptime_a_call_computed_is_its_value_to_the_prover() {
 /// nothing to compile build-time code in.
 fn findings_without_a_build_time_dir(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_against(
         &parsed,
         &[],
@@ -750,8 +750,8 @@ fn findings_without_a_build_time_dir(source: &str) -> Vec<Finding> {
 /// at all: it builds in the shared one (D19 as amended, #2153).
 fn library_findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_program(&parsed, &own, &library, &BTreeSet::new())
         .findings
         .into_iter()

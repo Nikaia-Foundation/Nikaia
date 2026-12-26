@@ -1200,6 +1200,7 @@ impl FnContract {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TypeContract {
     pub public: bool,
+    pub params: Vec<String>,
     pub fields: Vec<FieldContract>,
     pub variants: Vec<VariantContract>,
     pub crosses: Crosses,
@@ -1221,7 +1222,7 @@ pub struct TypeContract {
 }
 
 impl TypeContract {
-    pub fn empty() -> TypeContract { TypeContract { public: false, fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![], functions: vec![] } }
+    pub fn empty() -> TypeContract { TypeContract { public: false, params: vec![], fields: vec![], variants: vec![], crosses: Crosses::Undecided, iterates_fallibly: false, compares: false, orders: false, equates: false, hashes: false, copies: false, touches: vec![], tethered: vec![], mixed: vec![], constant: String::from(""), mark: String::from(""), attributes: vec![], rules: vec![], operators: vec![], functions: vec![] } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

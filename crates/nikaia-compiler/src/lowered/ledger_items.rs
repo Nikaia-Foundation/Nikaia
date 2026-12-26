@@ -443,6 +443,8 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                     contract.tethered = tethered_fields(view.words, fields, &borrowing_names);
                     contract.mixed = mixed_fields(view.words, fields);
                     contract.fields = declared_fields(view.words, view.aliases, generics, fields, is_extern);
+                    let declared: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match generics.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |generic| { view.text(generic.name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+                    if type_params(&contract) != declared { contract.params = declared; }
                     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match fields.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
                         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, f) = __nikaia_item; 
                         let d = match f.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -696,6 +698,7 @@ pub(crate) fn ledger_code_at_once(ledger: &mut Ledger, derives: &LedgerDerives) 
 
 pub trait LedgerInferHost {
     fn check_units(&self, ledger: &Ledger);
+    fn check_units_again(&self, ledger: &Ledger, ats: &[i64]);
     fn outside_results(&self) -> collections::BTreeSet<String>;
     fn derives(&self) -> LedgerDerives;
     fn infer_sync(&self, ledger: &mut Ledger);
@@ -724,9 +727,13 @@ pub(crate) fn ledger_error_sets_named(typed: &Ledger, ledger: &Ledger) -> bool {
     typed.code_throws != ledger.code_throws
 }
 
-pub(crate) fn ledger_units_catch(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> bool {
-    for view in units.iter() { for item in view.items.iter() { if item_catches(&item.node, view.words) { return true; } } }
-    false
+pub(crate) fn ledger_units_catching(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Vec<i64> {
+    let mut catching: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, view) = __nikaia_item; 
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { item_catches(&item.node, view.words) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { catching.push(at); }
+    } } } }
+    catching
 }
 
 pub(crate) fn item_catches(item: &Item, words: &winnow_grammar::InternerContext) -> bool {
@@ -769,7 +776,8 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     ledger_lands_first(ledger, units.len() as i64, host);
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
-    if ledger_units_catch(units) && ledger_error_sets_named(&typed, &ledger) { host.check_units(&typed); }
+    let catching = ledger_units_catching(units);
+    if !catching.is_empty() && ledger_error_sets_named(&typed, &ledger) { host.check_units_again(&typed, &catching); }
     host.infer_panics(ledger, &typed);
     for contract in ledger.functions.values_mut() { (*contract).lands = vec![]; }
     host.infer_throws(ledger);

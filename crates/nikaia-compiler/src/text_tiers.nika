@@ -7476,6 +7476,10 @@ struct TierLate {
 	changing_methods: collections::BTreeSet[String],
 	/// The text fields of the program's structs, `S.f`.
 	text_fields: collections::BTreeSet[String],
+	/// The positions the program declares as a view of a value that is no
+	/// text of its own (`ref Ask`), by their words: a name put there is lent,
+	/// never moved.
+	lent_positions: collections::BTreeSet[String],
 	/// The names a binding of a struct literal took into a text field, by the
 	/// binding's `name serial`: each name's node, and the position's word and
 	/// how it is written.
@@ -7540,6 +7544,7 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		moved: collections::BTreeMap(),
 		changing_methods: collections::BTreeSet(),
 		text_fields: collections::BTreeSet(),
+		lent_positions: collections::BTreeSet(),
 		held: collections::BTreeMap(),
 		held_moves: collections::BTreeSet(),
 		temporaries: collections::BTreeSet(),
@@ -7602,6 +7607,21 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 	for (key, field) in declared.fields {
 		if !field.ty.is_nullable && plain_string(ask.names, field.ty) {
 			late.text_fields.insert(f"{key.0}.{key.1}")
+		}
+		if field.ty.is_view && !plain_string(ask.names, field.ty) {
+			late.lent_positions.insert(
+				position_word(TextOwner::Field(key.0.clone(), key.1.clone()), no_path()),
+			)
+		}
+	}
+	for (callee, parts) in declared.variants {
+		let (of, variant) = variant_named(callee)
+		for (at, part) in parts.iter().enumerate() {
+			if part.is_view && !plain_string(ask.names, part) {
+				late.lent_positions.insert(
+					position_word(TextOwner::Variant(of.clone(), variant.clone(), at), no_path()),
+				)
+			}
 		}
 	}
 	for (key, _) in declared.variants {
@@ -8621,7 +8641,14 @@ fn late_moved_into(
 	ask: ref TierAsk,
 	mut late: TierLate,
 ) {
-	late_moved(value, (position_word(owner, no_path()), written), ask, late)
+	let word = position_word(owner, no_path())
+	// **A name put where the program declares a view is lent, not moved**
+	// (ADR-views-v5 D5, D9): the position holds no text of its own, so a view
+	// of the name still read is no reason to refuse it.
+	if late.lent_positions.contains(word) {
+		late.held_moves.insert(node_key(value))
+	}
+	late_moved(value, (word, written), ask, late)
 }
 
 /// `let p = Parser { input: text, .. }`: the names `p` took into a text
@@ -15731,8 +15758,8 @@ fn hb_a_copied_fixed_array(
 		|| t.generics.len() != 2
 		|| t.generics[1].count == null
 		|| words.resolve(t.name) != "Array" {
-			return false
-		}
+		return false
+	}
 	let element = t.generics[0]
 	if element.is_view
 		|| element.is_nullable
@@ -15741,8 +15768,8 @@ fn hb_a_copied_fixed_array(
 		|| element.is_mut
 		|| element.code != null
 		|| element.count != null {
-			return false
-		}
+		return false
+	}
 	if hb_a_copied_fixed_array(element, words, plain) {
 		return true
 	}
