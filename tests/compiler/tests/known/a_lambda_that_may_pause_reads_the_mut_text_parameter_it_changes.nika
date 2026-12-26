@@ -1,0 +1,147 @@
+// Known defect: a lambda that may pause and assigns a text `mut` parameter an f-string that reads it is NK1343 (#5137)
+// A lambda that may pause reads the `mut` parameter it changes: in a hole, in
+// a comparison, lent to a function, handed on as `mut`, in a lambda in it, in
+// one that fails or hands a value back, and in a `sort_by_key` that pauses
+// (Part I 5.4 A).
+
+use std::time
+
+fn each(xs: Vec[i64], run: fn(i64)) {
+	for x in xs {
+		run(x)
+	}
+}
+
+fn tries(xs: Vec[i64], run: fn(i64) throws) throws {
+	for x in xs {
+		run(x)
+	}
+}
+
+fn sum(xs: Vec[i64], run: fn(i64) -> i64) -> i64 {
+	let mut n = 0
+	for x in xs {
+		n += run(x)
+	}
+	return n
+}
+
+fn slow(x: i64) -> i64 {
+	time::sleep(0.millis())
+	return x
+}
+
+fn twice(s: String) -> String {
+	return f"{s}{s}"
+}
+
+fn grow(mut s: String) {
+	s.push_str("k")
+}
+
+fn total(xs: Vec[i64]) -> i64 {
+	let mut n = 0
+	for x in xs {
+		n += x
+	}
+	return n
+}
+
+fn hole(mut s: String, xs: Vec[i64]) {
+	each(xs, fn(x) { s = f"{s}{x}" })
+}
+
+fn compared(mut s: String) {
+	each([1, 2], fn(x) {
+		if s == "" {
+			s = f"{x}"
+		}
+	})
+}
+
+fn lent(mut s: String) {
+	each([1, 2], fn(x) {
+		s = twice(s)
+		grow(s)
+		let copy = s.clone()
+		s = f"{copy}{x}"
+	})
+}
+
+fn nested(mut s: String, mut seen: String) {
+	each([1, 2], fn(x) {
+		each([3, 4], fn(y) { s = f"{s}{x}{y}" })
+		seen = f"{seen}{s}."
+	})
+}
+
+fn listed(mut xs: Vec[i64]) {
+	each([1, 2], fn(x) { xs = [x, total(xs)] })
+}
+
+fn failing(mut s: String) throws {
+	tries([1, 2], fn(x) {
+		println(s)
+		s = f"{s}{x}"
+	})
+}
+
+fn handed_back(mut s: String) -> i64 {
+	return sum([1, 2], fn(x) {
+		if s == "1" {
+			return 7
+		}
+		s = f"{s}{x}"
+		return x
+	})
+}
+
+fn grouped(mut s: String) {
+	each([1, 2], fn(x) {
+		let a = async slow(x)
+		s = f"{s}{x}"
+		s = f"{s}{a}"
+	})
+}
+
+fn sorted(mut s: String) {
+	let mut xs = [2, 1]
+	xs.sort_by_key(fn(x) {
+		let key = slow(x)
+		if s == "" {
+			s = "sorted"
+		}
+		key
+	})
+}
+
+fn main() throws {
+	let mut a = String()
+	hole(a, [1, 2])
+	println(a)
+	let mut b = String()
+	compared(b)
+	println(b)
+	let mut c = "c"
+	lent(c)
+	println(c)
+	let mut d = String()
+	let mut seen = String()
+	nested(d, seen)
+	println(f"{d} {seen}")
+	let mut e = [4]
+	listed(e)
+	println(f"{e[0]} {e[1]}")
+	let mut f = "f"
+	failing(f)
+	println(f)
+	let mut g = String()
+	println(handed_back(g))
+	println(g)
+	let mut h = String()
+	grouped(h)
+	println(h)
+	let mut i = String()
+	sorted(i)
+	println(i)
+}
