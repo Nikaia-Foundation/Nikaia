@@ -558,7 +558,7 @@ pub(crate) fn proofs_named_again(t: &mut ProofsThread, written: &str) -> Option<
         } else {
             let judged = if book.judged.contains_key(nikaia_std::index::as_text(&key)) { match book.judged.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } } else { match book.beneath.judged.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None } };
             let checked = match judged.entry.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if *checked != entry.as_ref().unwrap() { return None; }
+            if checked != entry.as_ref().unwrap() { return None; }
             asked = judged.asked.clone();
         }
     };

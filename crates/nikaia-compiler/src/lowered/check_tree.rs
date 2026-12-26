@@ -229,7 +229,7 @@ pub fn check_tree_functions(program: &Program, words: &winnow_grammar::InternerC
     check_tree_walked(program, words, &spans, "").functions
 }
 
-pub(crate) fn check_tree_walked<'r, 'r1>(program: &Program, words: &'r winnow_grammar::InternerContext, spans: &'r1 collections::BTreeMap<u32, Span>, source: &str) -> CheckTreeWalk<'r, 'r1> {
+pub(crate) fn check_tree_walked<'r>(program: &Program, words: &'r winnow_grammar::InternerContext, spans: &'r collections::BTreeMap<u32, Span>, source: &str) -> CheckTreeWalk<'r, 'r> {
     let mut starts: Vec<i64> = vec![0];
     let mut at: i64 = 0;
     for b in source.bytes() {
