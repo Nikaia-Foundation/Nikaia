@@ -2007,14 +2007,7 @@ pub(crate) fn copies_read_at_once(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
                     _ => { },
                 }
             }
-            if *op == BinaryOp::Eq || *op == BinaryOp::Ne || *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge {
-                for side in [lhs, rhs] {
-                    match side {
-                        Expr::Call { .. } | Expr::MethodCall { .. } => { },
-                        _ => { found.push(match handed_copy_read_in(world, expr, side, candidates) { Some(__nikaia_value) => __nikaia_value, None => continue }); },
-                    }
-                }
-            }
+            if *op == BinaryOp::Eq || *op == BinaryOp::Ne || *op == BinaryOp::Lt || *op == BinaryOp::Le || *op == BinaryOp::Gt || *op == BinaryOp::Ge { for side in [lhs, rhs] { found.push(match handed_copy_read_in(world, expr, side, candidates) { Some(__nikaia_value) => __nikaia_value, None => continue }); } }
         },
         Expr::LitInterpolated { parts, .. } => {
             for part in parts.iter() {

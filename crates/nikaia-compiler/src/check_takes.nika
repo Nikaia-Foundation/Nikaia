@@ -3808,15 +3808,7 @@ fn copies_read_at_once(
 				|| op == BinaryOp::Gt
 				|| op == BinaryOp::Ge {
 				for side in [lhs, rhs] {
-					match side {
-						Expr::Call { .. } | Expr::MethodCall { .. } => {},
-						else => found.push(handed_copy_read_in(
-							world,
-							expr,
-							side,
-							candidates,
-						) ?? continue),
-					}
+					found.push(handed_copy_read_in(world, expr, side, candidates) ?? continue)
 				}
 			}
 		},
