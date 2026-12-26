@@ -1,0 +1,128 @@
+// Known defect: a name assigned to a field that holds a view is refused, while the struct literal lends it (#5211)
+//
+// A field that holds a view is lent the place it is assigned, as a literal's
+// field is (ADR-views-v5 D5): the place stays its owner's, and one that ends
+// before the struct lives in a keep (ADR-tether-v1 D9, D23).
+
+struct Part { n: Vec[i64] }
+
+struct Holds { p: ref Part, k: i64 }
+
+struct Maybe { p: ref Part? }
+
+struct Outer { h: Holds }
+
+struct Owns { p: Part }
+
+struct May { p: Part? }
+
+fn count(h: Holds) -> i64 {
+	return h.p.n.len() + h.k
+}
+
+fn holds(p: Part) -> Holds {
+	return Holds { p: p, k: 0 }
+}
+
+fn a_name() -> i64 {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let mut h = Holds { p: a, k: 1 }
+	h.p = b
+	return h.p.n.len() * 100 + a.n.len() * 10 + b.n.len()
+}
+
+fn a_parameter(a: Part, b: Part) -> i64 {
+	let mut h = Holds { p: a, k: 0 }
+	h.p = b
+	return count(h)
+}
+
+fn an_option() -> i64 {
+	let b = Part { n: [1, 2] }
+	let m = May { p: Part { n: [1, 2, 3] } }
+	let mut h = Maybe { p: null }
+	h.p = b
+	let first = h.p?.n?.len() ?? 0
+	h.p = m.p
+	let second = h.p?.n?.len() ?? 0
+	h.p = null
+	return first * 100 + second * 10 + (h.p?.n?.len() ?? 0)
+}
+
+fn a_part_of_a_place() -> i64 {
+	let a = Part { n: [1] }
+	let b = Owns { p: Part { n: [1, 2] } }
+	let mut o = Outer { h: Holds { p: a, k: 0 } }
+	o.h.p = b.p
+	return count(o.h) * 10 + b.p.n.len()
+}
+
+fn an_element() -> i64 {
+	let all = [Part { n: [1] }, Part { n: [1, 2] }]
+	let mut h = Holds { p: all[0], k: 0 }
+	for i in 0..<all.len() {
+		h.p = all[i]
+	}
+	let mut hs = [Holds { p: all[1], k: 0 }]
+	hs[0].p = all[0]
+	return count(h) * 10 + count(hs[0])
+}
+
+fn a_choice(c: bool) -> i64 {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	let mut h = Holds { p: a, k: 0 }
+	h.p = if c { b } else { a }
+	return count(h)
+}
+
+// What the block or the turn made is still read after it.
+fn one_that_ends_first(c: bool) -> i64 {
+	let a = Part { n: [1] }
+	let mut h = Holds { p: a, k: 0 }
+	if c {
+		let b = Part { n: [1, 2] }
+		h.p = b
+	}
+	let first = count(h)
+	for i in 1..3 {
+		let b = Part { n: [i, i, i] }
+		h.p = b
+	}
+	return first * 10 + h.p.n[0]
+}
+
+// `Owns` has a field `p` too, which keeps what it is given.
+fn beside_one_that_owns(c: bool) -> i64 {
+	let a = Part { n: [1] }
+	let mut h = holds(a)
+	let mut o = Owns { p: Part { n: [] } }
+	if c {
+		let b = Part { n: [1, 2] }
+		h.p = b
+		let d = Part { n: [1, 2, 3] }
+		o.p = d
+	}
+	return count(h) * 10 + o.p.n.len()
+}
+
+fn handed_back(k: i64) -> Holds {
+	let a = Part { n: [k] }
+	let b = Part { n: [k, k] }
+	let mut h = Holds { p: a, k: 0 }
+	h.p = b
+	return h
+}
+
+fn main() throws {
+	println(a_name())
+	println(a_parameter(Part { n: [1] }, Part { n: [1, 2] }))
+	println(an_option())
+	println(a_part_of_a_place())
+	println(an_element())
+	println(a_choice(true) * 10 + a_choice(false))
+	println(one_that_ends_first(true))
+	println(beside_one_that_owns(true))
+	println(handed_back(3).p.n.len())
+}
