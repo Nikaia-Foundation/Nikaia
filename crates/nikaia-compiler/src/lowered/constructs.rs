@@ -131,46 +131,31 @@ pub(crate) fn constructs_block(walk: &mut ConstructsWalk, spans: &collections::B
 }
 
 pub(crate) fn constructs_stmt(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, stmt: &Stmt, line: i64) {
+    walk.found(format!("Stmt::{}", constructs_stmt_kind(stmt)), line);
     match stmt {
-        Stmt::Let { value, .. } => {
-            walk.found(String::from("Stmt::Let"), line);
-            constructs_expr(walk, spans, value, line);
-        },
+        Stmt::Let { value, .. } => { constructs_expr(walk, spans, value, line); },
         Stmt::Comptime { value, bounds, .. } => {
-            walk.found(String::from("Stmt::Comptime"), line);
             constructs_expr(walk, spans, value, line);
             constructs_config(walk, spans, bounds, line);
         },
         Stmt::Assign { target, value, .. } => {
-            walk.found(String::from("Stmt::Assign"), line);
             constructs_expr(walk, spans, target, line);
             constructs_expr(walk, spans, value, line);
         },
         Stmt::For { iter, body, handler, .. } => {
-            walk.found(String::from("Stmt::For"), line);
             constructs_expr(walk, spans, iter, line);
             constructs_block(walk, spans, body, line);
             if handler.is_some() { constructs_block(walk, spans, match handler { Some(__nikaia_value) => __nikaia_value, None => return }, line); }
         },
         Stmt::While { cond, body } => {
-            walk.found(String::from("Stmt::While"), line);
             constructs_expr(walk, spans, cond, line);
             constructs_block(walk, spans, body, line);
         },
-        Stmt::Return(value) => {
-            walk.found(String::from("Stmt::Return"), line);
-            if value.is_some() { constructs_expr(walk, spans, match value { Some(__nikaia_value) => __nikaia_value, None => return }, line); }
-        },
-        Stmt::Break => { walk.found(String::from("Stmt::Break"), line); },
-        Stmt::Continue => { walk.found(String::from("Stmt::Continue"), line); },
-        Stmt::Emit(value) => {
-            walk.found(String::from("Stmt::Emit"), line);
-            constructs_expr(walk, spans, value, line);
-        },
-        Stmt::Expr(value) => {
-            walk.found(String::from("Stmt::Expr"), line);
-            constructs_expr(walk, spans, value, line);
-        },
+        Stmt::Return(value) => { if value.is_some() { constructs_expr(walk, spans, match value { Some(__nikaia_value) => __nikaia_value, None => return }, line); } },
+        Stmt::Break => { },
+        Stmt::Continue => { },
+        Stmt::Emit(value) => { constructs_expr(walk, spans, value, line); },
+        Stmt::Expr(value) => { constructs_expr(walk, spans, value, line); },
     }
 }
 
@@ -184,6 +169,23 @@ pub(crate) fn constructs_opt(walk: &mut ConstructsWalk, spans: &collections::BTr
 pub(crate) fn constructs_fields(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, fields: &[FieldInit], line: i64) { for field in fields.iter() { constructs_opt(walk, spans, (field.value).as_ref(), line); } }
 
 pub(crate) fn constructs_exprs(walk: &mut ConstructsWalk, spans: &collections::BTreeMap<u32, Span>, exprs: &[Expr], line: i64) { for expr in exprs.iter() { constructs_expr(walk, spans, expr, line); } }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn constructs_stmt_kind(stmt: &Stmt) -> String {
+    match stmt {
+        Stmt::Let { .. } => String::from("Let"),
+        Stmt::Comptime { .. } => String::from("Comptime"),
+        Stmt::Assign { .. } => String::from("Assign"),
+        Stmt::For { .. } => String::from("For"),
+        Stmt::While { .. } => String::from("While"),
+        Stmt::Return(_) => String::from("Return"),
+        Stmt::Break => String::from("Break"),
+        Stmt::Continue => String::from("Continue"),
+        Stmt::Emit(_) => String::from("Emit"),
+        Stmt::Expr(_) => String::from("Expr"),
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
