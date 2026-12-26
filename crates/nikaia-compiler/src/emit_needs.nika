@@ -355,12 +355,13 @@ fn emit_needs_proved(rust: String, checks: ref Vec[EmitCheck]) -> String {
 		let line = emit_needs_line_at(starts, check.at)
 		let from = starts[line - 1]
 		// Rust's column counts from one, a scalar each and a tab as four.
-		let mut column = 1
+		// A column of a text held in memory stays far inside an `i64`.
+		let mut column: i64 = 1
 		for b in rust.bytes[from..<check.at] {
 			if b == 9 {
-				column += 4
+				column = column.wrapping_add(4)
 			} else if b < 128 || b >= 192 {
-				column += 1
+				column = column.wrapping_add(1)
 			}
 		}
 		places.entry((line, column)).or_insert(check.what.clone())

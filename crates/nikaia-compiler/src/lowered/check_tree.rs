@@ -40,9 +40,9 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         loop {
             let width = match high.checked_sub(low) { Some(__nikaia_value) => __nikaia_value, None => break };
             if width <= 1 { break; }
-            let middle = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
+            let middle: i64 = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
             if middle < 0 || middle >= self.starts.len() as i64 { break; }
-            if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
+            if *(&self.starts[nikaia_std::index::at(middle)]) <= at { low = middle; } else { high = middle; }
         }
         nikaia_std::index::or(low.checked_add(1), || low)
     }
