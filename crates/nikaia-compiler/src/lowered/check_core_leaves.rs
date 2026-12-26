@@ -208,7 +208,6 @@ pub(crate) fn check_core_element_read_of(value: &Expr) -> &Expr {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_leaves_a_deep_element_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, value: &Expr, span: &Span, known: Option<&Ty>) {
-    if !state.a_place_of_a_lent_parameter(world, value) { return; }
     let mut element = value;
     let mut part = false;
     let mut peeling = true;
@@ -238,7 +237,8 @@ pub(crate) fn check_core_leaves_a_deep_element_handed_back<H: CheckHost>(state: 
         _ => ty.clone(),
     };
     if ty.is_a_view() || !state.does_not_copy(world, &held) { return; }
-    check_core_leaves_an_element_refused(state, &held, &written_expression(world.words, list), &written_expression(world.words, element), &written_expression(world.words, value), part, check_reference_nullable(&ty), span);
+    let what = written_expression(world.words, value);
+    check_core_leaves_an_element_refused(state, &held, &written_expression(world.words, list), &written_expression(world.words, element), &what, part, check_reference_nullable(&ty), &check_span_at(world, value, span));
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,0 +1,23 @@
+// Defaults that are computed, and that leave out one another, called from
+// another package's build-time code
+// (`tests/a_build_time_run_leaves_out_a_dependencys_default.nika`, #5013).
+pub fn two_beside() -> i64 sync {
+	2
+}
+
+pub fn more_beside(x: i64; a: i64 = two_beside()) -> i64 sync {
+	x + a
+}
+
+pub fn most_beside(x: i64; a: i64 = more_beside(1)) -> i64 sync {
+	x + a
+}
+
+pub struct HeldBeside {
+	pub x: i64 = more_beside(4),
+}
+
+pub fn held_beside() -> i64 sync {
+	let held = HeldBeside {}
+	held.x
+}

@@ -1059,10 +1059,10 @@ fn tall_lost_method(
 		else => false,
 	}
 	let writes = method == "fill" || method.ends_with("_mut") || (!own && !keeps_items(method))
-	if writes || context.around.changing_receivers.contains(method) {
+	if writes || around_receiver(context.around, method) {
 		tall_lost_root(receiver, words, lost)
 	}
-	if context.around.changing_methods.contains(method) {
+	if around_changes(context.around, method) {
 		for at in 0..<args.len() {
 			if changes_argument(context.around, method, at) {
 				tall_lost_root(args[at], words, lost)

@@ -3,7 +3,7 @@ bounds in tests/a_checked_conversion_is_the_number_it_took.nika: 6 indexes, 6 pr
     21  self.starts[k]               proved
     30  xs[at]                       proved
     37  xs[k.checked_u32() ?? …]     proved
-    42  a + b                        checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    42  a + b                        checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): `a < b` is not proved by the call on line 71: the number handed there does not keep it
     45  xs[at]                       proved
     50  b[at]                        proved
     57  k - d                        checked: a parameter no precondition bounds, of a function whose body reads no parameter in a shape a claim is proposed for (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)

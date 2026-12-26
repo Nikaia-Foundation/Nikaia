@@ -1488,6 +1488,32 @@ fn call_path(func: ref Expr, names: ref winnow_grammar::InternerContext) -> Stri
 	}
 }
 
+/// **`f[T](…)` calls `f`** (ADR-type-kinds-v1 D9): the name before the
+/// brackets, where it is a path or a function of the program's own ledger that
+/// no name in scope hides. `null` for anything else: `handlers[0](s)` runs code
+/// nobody can name, so a handle it is given keeps the count that may cross.
+fn filled_callee(
+	func: ref Expr,
+	asked: ref Asked,
+	scope: ref collections::BTreeMap[String, Ty],
+) -> String? {
+	let base = match func {
+		Expr::Index { base, .. } => base,
+		else => return null,
+	}
+	return match base {
+		Expr::Variable(name, _) => {
+			let named = asked.names.resolve(name)
+			if scope.contains_key(named) || !asked.own.functions.contains_key(named) {
+				return null
+			}
+			named.clone()
+		},
+		Expr::Path(segments, _) => joined_segments(segments, asked.names),
+		else => null,
+	}
+}
+
 // ---------------------------------------------------------------------------
 // The walk (ADR-312, ADR-037): every `Shared` handle a unit makes or is
 // handed, joined into allocation classes, with what forces a class atomic
@@ -2149,7 +2175,7 @@ fn sharing_expression(
 			sharing_expression(body, asked, holes_of, ty_of, walk)
 		}
 		Expr::Call { func, args, config, .. } => {
-			let callee = call_path(func, asked.names)
+			let callee = call_path(func, asked.names) ?? filled_callee(func, asked, walk.scope)
 			// A door over several locks names the handles it holds together
 			// (ADR-281 D18).
 			let path = callee?.clone() ?? ""

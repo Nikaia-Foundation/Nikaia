@@ -1,0 +1,56 @@
+error[NK2305]: `a` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_view_a_variant_holds_is_watched.nika:33:2
+    |
+ 32 | 	let q = Var::One(a)
+    |      - `q` keeps a view into `a` here
+ 33 | 	a.n.push(3)
+    |  ^ `a` changes here
+ 34 | 	return read(q)
+    |              - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `o` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_view_a_variant_holds_is_watched.nika:40:2
+    |
+ 39 | 	let q = Var::One(o.a)
+    |      - `q` keeps a view into `o` here
+ 40 | 	o.a.n.push(3)
+    |  ^ `o` changes here
+ 41 | 	return read(q)
+    |              - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `all` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_view_a_variant_holds_is_watched.nika:47:2
+    |
+ 46 | 	let q = Var::One(all[0])
+    |      - `q` keeps a view into `all` here
+ 47 | 	all.push(Part { n: [] })
+    |  ^^^ `all` changes here
+ 48 | 	return read(q)
+    |              - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `b` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_view_a_variant_holds_is_watched.nika:55:2
+    |
+ 54 | 	let q = Var::One(if c { a } else { b })
+    |      - `q` keeps a view into `b` here
+ 55 | 	b.n.push(3)
+    |  ^ `b` changes here
+ 56 | 	return read(q)
+    |              - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `a` is changed here, but `w` may point into its data and is used later.
+   --> tests/a_view_a_variant_holds_is_watched.nika:62:2
+    |
+ 61 | 	let w = Kept { v: Var::One(a) }
+    |      - `w` keeps a view into `a` here
+ 62 | 	a.n.push(3)
+    |  ^ `a` changes here
+ 63 | 	return read(w.v)
+    |              - `w` is used here, after the change
+    |
+    = help: Use `w` before this change, or put a copy of the text into it with `.clone()`.
+5 changes to data a view still to be used may point into

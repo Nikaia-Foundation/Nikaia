@@ -1,0 +1,22 @@
+error[NK1106]: `Var::One` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_variant_part_that_views_refuses_what_ends_there.nika:27:24
+    |
+ 27 | 	println(read(Var::One(make())))
+    |                        ^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK1106]: `Var::One` holds a view of a `Part`, but you're giving it a `Part` of its own.
+   --> tests/a_variant_part_that_views_refuses_what_ends_there.nika:28:24
+    |
+ 28 | 	println(read(Var::One(Part { n: [1] })))
+    |                        ^^^^^^^^^^^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
+error[NK1106]: `Var::One` holds a view of a `Part`, but you're giving it `Other`.
+   --> tests/a_variant_part_that_views_refuses_what_ends_there.nika:29:24
+    |
+ 29 | 	println(read(Var::One(other)))
+    |                        ^^^^^
+    |
+    = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Other`.
+3 type errors

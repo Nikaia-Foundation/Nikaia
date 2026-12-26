@@ -360,6 +360,13 @@ pub(crate) fn emit_holes_built_at_build_time<H: EmitHolesHost>(host: &H, words: 
         match &item.node {
             Item::Comptime { value, .. } => { emit_holes_names_deep(host, words, value, 1, &mut waiting); },
             Item::Impl { methods, .. } => { for method in methods.iter() { emit_holes_fn_builds(host, words, &method.node, &mut waiting); } },
+            Item::Struct { fields, .. } => {
+                for field in fields.iter() {
+                    let default = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    emit_holes_names_deep(host, words, &default.value, 1, &mut waiting);
+                }
+            },
+            Item::Grammar(def) => { for rule in def.rules.iter() { for option in rule.config.iter() { emit_holes_names_deep(host, words, &option.default, 1, &mut waiting); } } },
             Item::Fn { name, .. } => {
                 let name = *name;
                 emit_holes_fn_builds(host, words, &item.node, &mut waiting);

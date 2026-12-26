@@ -912,6 +912,8 @@ fn check_core_call_on_map_part(
 			met: [],
 			typed: false,
 			sites: [],
+			lets: [],
+			arms: [],
 		},
 	)
 	state.flow.open_map_parts.insert(at, (keys, other))
@@ -1582,6 +1584,8 @@ fn check_core_call_on_pushed(
 				met: [],
 				typed: false,
 				sites: [],
+				lets: [],
+				arms: [],
 			},
 		)
 		state.open_number_given(world, at, args[0], span)

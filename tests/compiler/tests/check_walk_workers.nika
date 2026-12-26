@@ -16,6 +16,22 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The files of the folder `folder` as one JSON document (D10), with the `code`
+/// of the sources in `tmp`.
+fn document(tmp: String, nikaia: String, folder: String) -> String throws {
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", folder, "--source", "."],
+	).dir(tmp).run()
+	print(tool.stderr)
+	return tool.stdout.clone()
+}
+
 /// The part of `line` between `before` and the next `after`.
 fn between(line: String, before: String, after: String) -> String? {
 	let start = line.find(before) ?? return null
@@ -113,7 +129,8 @@ fn numbered(all: ref Vec[Walk]) throws {
 }
 
 fn checked(tmp: String, nikaia: String, entry: String) -> String throws {
-	return process::command(nikaia, ["check", "--walk", entry]).dir(tmp).run().stdout
+	process::command(nikaia, ["check", "--walk", "walk", entry]).dir(tmp).run()
+	return document(tmp, nikaia, "walk")
 }
 
 fn package(scratch: fs::Root, name: String) throws {

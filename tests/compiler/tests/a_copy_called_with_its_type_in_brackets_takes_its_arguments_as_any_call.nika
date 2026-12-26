@@ -1,0 +1,90 @@
+// Known defect: a function that walks a type's fields, called with its type in brackets, gets its arguments without `&mut`, `Some` or a handle's copy (#5303)
+//
+// ADR-type-kinds-v1 D9: the brackets say the type and nothing else, so a
+// value lent, one changed, one put into an option and a shared handle are
+// each handed over as the call without them hands them over.
+
+struct One { a: i64 }
+
+struct Two { name: String, b: i64 }
+
+fn text() -> String {
+	let mut made = String()
+	made.push_str("x")
+	return made
+}
+
+fn lent[T: Struct](_value: ref T) -> i64 {
+	let mut n = 0
+	for f in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn stored[T: Struct](mut into: Vec[T], keep value: T) -> i64 {
+	let mut n = 0
+	for f in T::fields {
+		n += 1
+	}
+	into.push(value)
+	return n
+}
+
+fn counted[T: Struct](_value: ref T, mut into: Vec[i64]) {
+	for f in T::fields {
+		into.push(1)
+	}
+}
+
+// The changed parameter handed on, from one copy to another.
+fn counted_twice[T: Struct](value: ref T, mut into: Vec[i64]) {
+	for f in T::fields {
+		into.push(1)
+	}
+	counted[T](value, into)
+}
+
+fn optional[T: Struct](_value: ref T, more: i64?) -> i64 {
+	let mut n = 0
+	for f in T::fields {
+		n += 1
+	}
+	return n + (more ?? 0)
+}
+
+fn shared[T: Struct](_value: ref T, held: Shared[Two]) -> i64 {
+	let mut n = 0
+	for f in T::fields {
+		n += 1
+	}
+	return n + held.b
+}
+
+fn measured[T: Struct](mut value: T, by: fn(T) -> i64) -> i64 {
+	let mut n = 0
+	for f in T::fields {
+		n += 1
+	}
+	return n + by(value)
+}
+
+fn main() throws {
+	println(f"{lent[One](One { a: 1 })}")
+	let mut two = Two { name: text(), b: 2 }
+	println(f"{lent[Two](two)} {two.name}")
+
+	let mut all: Vec[Two] = []
+	println(f"{stored[Two](all, Two { name: text(), b: 3 })} {all.len()}")
+
+	let mut turns: Vec[i64] = []
+	counted_twice[Two](two, turns)
+	println(f"{turns.len()}")
+
+	println(f"{optional[Two](two, 5)} {optional[Two](two, null)} {optional[Two](two, two.b)}")
+
+	let held = Shared(Two { name: text(), b: 3 })
+	println(f"{shared[Two](two, held)} {shared[Two](two, held)} {held.b}")
+
+	println(f"{measured[Two](two, fn(x) { x.b })}")
+}

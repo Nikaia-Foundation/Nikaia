@@ -442,9 +442,7 @@ fn check_core_element_read_of(value: ref Expr) -> ref Expr {
 
 /// **An element of an element, or a field of an element, handed back by
 /// value** (#4927, Part I 5.3): `return b[0][0]`, `return b[0].inner`. What a
-/// list keeps is lent, as for `return b[0]`. Asked for a place of a lent
-/// parameter: `check_core_a_kept_element_handed_back` leaves that one out and
-/// refuses every other.
+/// list keeps is lent, as for `return b[0]`, whoever holds the outer list.
 fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -453,9 +451,6 @@ fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 	span: ref Span,
 	known: ref Ty?,
 ) sync {
-	if !state.a_place_of_a_lent_parameter(world, value) {
-		return
-	}
 	let mut element = value
 	let mut part = false
 	let mut peeling = true
@@ -492,15 +487,16 @@ fn check_core_leaves_a_deep_element_handed_back[H: CheckHost](
 	if ty.is_a_view() || !state.does_not_copy(world, held) {
 		return
 	}
+	let what = written_expression(world.words, value)
 	check_core_leaves_an_element_refused(
 		state,
 		held,
 		written_expression(world.words, list),
 		written_expression(world.words, element),
-		written_expression(world.words, value),
+		what,
 		part,
 		check_reference_nullable(ty),
-		span,
+		check_span_at(world, value, span),
 	)
 }
 
