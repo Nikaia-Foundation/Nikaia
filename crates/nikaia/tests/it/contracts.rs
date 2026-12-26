@@ -742,6 +742,20 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
             let mut shipped_contract = shipped_contract.clone();
             shipped_contract.twin.clear();
             contract.twin.clear();
+            // `in_nikaia` is written by hand on `std`'s entries (Part III
+            // 13.5, #3837): a module's own ledger holds nothing else. Every
+            // entry of a module that takes code carries it.
+            let takes_code = contract.signature.as_ref().is_some_and(|signature| {
+                signature
+                    .params
+                    .iter()
+                    .any(|(_, ty)| matches!(ty, nikaia::testing::contracts::ty::Ty::Fn { .. }))
+            });
+            assert!(
+                shipped_contract.in_nikaia || !takes_code,
+                "`{key}` takes code and `{module}.nika` declares it: add `in_nikaia = true`"
+            );
+            shipped_contract.in_nikaia = false;
             assert_eq!(
                 &shipped_contract, &contract,
                 "std.contracts and {module}.nika disagree about `{key}`"
@@ -1307,9 +1321,8 @@ fn a_sync_function_may_not_pause_inside_a_hole_either() {
 /// start and was in no ledger, so nothing could ask it — which held for as long
 /// as the only `Bytes` a program had came out of `fs::read`.
 /// `net::Connection::read` says **empty means the peer closed**, and a loop over
-/// a socket cannot be written without the question. `http1::Buffer::len` is the
-/// same rule on a type that grows: a server reads until the body is as long as
-/// the head promised.
+/// a socket cannot be written without the question. (The eighth,
+/// `http1::Buffer::len`, left with its module for the package `http1`, #4656.)
 ///
 /// **And the ninth to eleventh** (0.0.232): the other three collections got
 /// their constructors and first methods when `collections::HashSet()` was
@@ -1342,7 +1355,6 @@ fn the_lengths_are_i64_and_are_all_called_len() {
             "collections::HashSet::len",
             "fs::File::len",
             "fs::Metadata::len",
-            "http1::Buffer::len",
             "str::len",
         ],
         "D1's names, and no others"

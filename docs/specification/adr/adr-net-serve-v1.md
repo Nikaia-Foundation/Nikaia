@@ -47,7 +47,7 @@ algorithm, and a crash that ends only its own unit of work.
 
 A socket is an operating-system resource of the kind `fs` and `io` own, and a Nikaia package cannot make a
 syscall. `std` lends the socket; the package speaks HTTP. (The text half of
-HTTP/1.1 — where a head ends, what its lines say — is `std::http1`, reaching no
+HTTP/1.1 — where a head ends, what its lines say — is the package `http1`'s, reaching no
 socket, by [ADR-rust-boundary-1](adr-rust-boundary-1.md)'s route; the protocol's meaning stays the
 package's.)
 

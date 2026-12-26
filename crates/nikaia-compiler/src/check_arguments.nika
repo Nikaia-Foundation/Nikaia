@@ -736,10 +736,8 @@ fn check_arguments[H: CheckHost](
 	}
 	let mut run_vars: collections::BTreeSet[String] = collections::BTreeSet()
 	for argument in expanded {
-		if argument.at >= wanted.len() {
-			continue
-		}
-		let var = check_arguments_var_name(wanted[argument.at].1) ?? continue
+		let slot = wanted.get(argument.at) ?? continue
+		let var = check_arguments_var_name(slot.1) ?? continue
 		// A view of `Bytes` handed back leaves the call as the run it views.
 		if check_arguments_a_run(argument.found, argument.given)
 			|| (var == handed_back && check_arguments_viewed_bytes(argument.found)) {

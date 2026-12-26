@@ -1,0 +1,36 @@
+// Known defect: A trait's method cannot walk its own type parameter (#4903)
+struct Point {
+    x: i64,
+    y: i64,
+}
+
+struct User {
+    name: String,
+    age: i64,
+}
+
+trait Teller {
+    fn tell[T: Struct](self, v: ref T) throws
+}
+
+struct Out {
+    n: i64,
+}
+
+impl Teller for Out {
+    fn tell[T: Struct](self, v: ref T) throws {
+        for f in T::fields {
+            println(f"{self.n} {f.name}")
+        }
+    }
+}
+
+fn all[O: Teller](o: ref O) throws {
+    o.tell(Point { x: 1, y: 2 })
+}
+
+fn main() throws {
+    let o = Out { n: 1 }
+    all(o)
+    o.tell(User { name: "Ada", age: 3 })
+}

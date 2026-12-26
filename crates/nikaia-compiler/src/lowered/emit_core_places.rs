@@ -71,7 +71,7 @@ impl EmitState {
             let nullable = Ty::Nullable(nikaia_std::block::Boxed::placed(contract.ty.clone()));
             return held_literal(&contract.default, &nullable);
         }
-        format!("None::<{}>", plain_rust_spelling(&contract.ty))
+        format!("None::<{}>", self.copy_type_spelled(&contract.ty))
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -310,6 +310,19 @@ impl EmitState {
             out.push("\"");
             return Ok(());
         }
+        let changing = walk.reflected(world, base, name, "changes");
+        if changing.is_some() {
+            let owner = nikaia_std::index::or(walk.reflected_owner(world, base), || "".into());
+            let on = nikaia_std::index::or(owner.strip_suffix("::functions"), || "");
+            let key = format!("{}::{}", on, nikaia_std::index::or(changing.as_deref(), || ""));
+            let contract = self.listed_contract(world, &key);
+            let changes = match contract {
+                None => true,
+                Some(ref held) => touches_change(held),
+            };
+            out.push(&format!("{}", changes));
+            return Ok(());
+        }
         let reached = self.reflected_field_type(world, &walk, base, name, "ty::access");
         if reached.is_some() {
             out.push(&format!("nikaia_std::meta::Access::{}", emit_access_of(nikaia_std::index::or(reached.as_deref(), || ""))));
@@ -323,13 +336,7 @@ impl EmitState {
         if self.facts.reflected_docs.contains(&node_key(node)) {
             let doc_of = walk.reflected(world, base, name, "doc");
             if doc_of.is_some() {
-                let owner: String = match base {
-                    Expr::Variable(binding, _) => { let binding = *binding; nikaia_std::index::or(match walk.field_owners.get(nikaia_std::index::as_text(&(emit_text(world, binding)))) {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                        None => None,
-                    }, || nikaia_std::index::or(walk.specialised_to(), || "".into()).into()) },
-                    _ => String::from(""),
-                };
+                let owner = nikaia_std::index::or(walk.reflected_owner(world, base), || "".into());
                 let field = nikaia_std::index::or(doc_of, || "".into());
                 out.push(&self.doc_text(&format!("{}.{}", owner, field)));
                 return Ok(());
@@ -341,7 +348,7 @@ impl EmitState {
             }
         }
         let default_of = walk.reflected(world, base, name, "default");
-        let on = walk.specialised_to();
+        let on = walk.reflected_owner(world, base);
         if default_of.is_some() && on.is_some() {
             let owner = nikaia_std::index::or(on, || "".into());
             let field = nikaia_std::index::or(default_of, || "".into());
@@ -697,9 +704,11 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                if opened != "" { out.push("("); } else if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
-                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-                if opened != "" { out.push(&format!("){}", opened)); }
+                if opened != "" {
+                    out.push("(");
+                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                    out.push(&format!("){}", opened));
+                } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);
@@ -750,6 +759,21 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    pub(crate) fn emit_core_lent_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut close: &'static str = "";
+        if self.facts.lent_fields.contains(&node_key(value)) {
+            let put = self.field_put_call(&walk, &scope.function, flow.statement, node_key(value));
+            if put.is_some() { close = ")"; }
+            out.push(nikaia_std::index::or(put.as_deref(), || "&"));
+        }
+        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        out.push(close);
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_with<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, fields: &[FieldInit], at: u32, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let known = self.facts.with_types.get(&node_key(node));
         if known.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The type of this `with` is unknown. This is a compiler bug: the check should have reported it first."), at: Some(at as i64) }, &"emit_core_with")); }
@@ -775,7 +799,7 @@ impl EmitState {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
                 out.push(&before);
-                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
+                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 out.push(&after);
             } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
             out.push(", ");

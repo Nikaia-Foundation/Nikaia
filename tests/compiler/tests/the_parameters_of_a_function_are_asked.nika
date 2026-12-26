@@ -1,0 +1,53 @@
+// **`F::params` is what a function takes, while building**
+// (ADR-function-reflection-v1 D1, #4654): each parameter has its `name` and
+// its `ty`, which stands wherever a field's `ty` does.
+
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+fn place(name: String, at: Point, tags: Vec[String]) -> String {
+	return f"{name} {at.x} {tags.len()}"
+}
+
+fn nothing() -> i64 {
+	return 7
+}
+
+fn type_name[T](T) -> String {
+	return T::name.clone()
+}
+
+fn kind_of[T](T) -> String {
+	return match T::kind {
+		Struct(s) => f"a struct {s::name}",
+		List(it) => f"a list of {it::name}",
+		Text => "a text",
+		I64 => "an integer",
+		else => "something else",
+	}
+}
+
+fn describe[F: Fn](_f: F) throws {
+	println(F::name)
+	for p in F::params {
+		println(f"  {p.name}: {type_name(p.ty)}, {kind_of(p.ty)}")
+	}
+}
+
+fn count[F: Fn](_f: F) -> i64 {
+	let mut n = 0
+	for _p in F::params {
+		n += 1
+	}
+	return n
+}
+
+fn main() throws {
+	describe(place)
+	describe(fn(left: i64, right: bool) { if right { left } else { 0 } })
+	describe(nothing)
+	println(count(place))
+	println(count(nothing))
+}

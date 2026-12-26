@@ -458,8 +458,8 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
     let handed_back: String = if check_core_call_hands_back_a_variable(contract) { nikaia_std::index::or(check_arguments_var_name(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown)), || "".into()) } else { String::from("") }; #[allow(clippy::redundant_locals)] let wanted = wanted;
     let mut run_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     for argument in expanded.iter() {
-        if argument.at >= wanted.len() as i64 { continue; }
-        let var = match check_arguments_var_name(&(&wanted[nikaia_std::index::at(argument.at)]).1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let slot = &match wanted.get::<usize>(nikaia_std::count::of(argument.at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let var = match check_arguments_var_name(&slot.1) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if check_arguments_a_run(&argument.found, argument.given) || var == handed_back && check_arguments_viewed_bytes(&argument.found) { run_vars.insert(var); }
     }
     let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;

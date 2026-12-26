@@ -1,6 +1,6 @@
 a stream's lines: exit 0
-nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(line))), false, true)?;
+(match nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(line))), false, true) { __nikaia_result => __nikaia_result? });
 text of its own: exit 0
-nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(word))), false, true)?;
+(match nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(word))), false, true) { __nikaia_result => __nikaia_result? });
 a number: exit 0
-nikaia_std::io::println(format_args!("{}", n))?;
+(match nikaia_std::io::println(format_args!("{}", n)) { __nikaia_result => __nikaia_result? });

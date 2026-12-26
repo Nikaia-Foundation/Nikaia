@@ -298,6 +298,7 @@ impl CheckState {
         if root == "self" { return self.borrowing_self; }
         let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let mut a_parameter = false;
+        if self.flow.lent_elements.contains(&found.id) { return true; }
         if found.without_mut.is_some() {
             let held = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
             a_parameter = held.kind == CheckKind::Parameter;
@@ -308,6 +309,17 @@ impl CheckState {
             _ => false,
         };
         a_parameter && a_view
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_list_inside_a_loan(&self, list: &str) -> bool {
+        if !list.contains('.') { return false; }
+        let root = a_root_segment(list);
+        if root == "self" { return self.borrowing_self; }
+        let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let held = match found.without_mut { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if held.kind == CheckKind::Loop { return self.flow.lent_elements.contains(&found.id); }
+        held.kind == CheckKind::Parameter && found.ty.is_a_view()
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

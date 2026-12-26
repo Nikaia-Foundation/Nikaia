@@ -25,6 +25,21 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."MethodBeside::plus"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> i64"
+
+[fn."MethodBeside::said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(ref self, tag: String) -> String"
+
 [fn."MutLentColumns::diff"]
 pub = true
 sync = "inferred"
@@ -419,6 +434,26 @@ panics = false
 touches = []
 signature = "()"
 
+[fn."method_beside_calls"]
+pub = true
+locks = "?"
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "() -> String"
+
+[fn."method_beside_run"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(ref MethodBeside, ref String) -> String) -> String"
+
+[fn."method_beside_said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(one: MethodBeside, tag: String) -> String"
+
 [fn."mirrored"]
 pub = true
 sync = "inferred"
@@ -774,6 +809,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["resolve"]
 
 [type."FieldsWorld"]
 pub = true
@@ -818,6 +854,16 @@ fields = ["pub tag: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["list_beside_made"]
+
+[type."MethodBeside"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+functions = ["plus", "said"]
 
 [type."MutLentColumns"]
 pub = true
@@ -825,6 +871,7 @@ fields = ["pub vars: MutLentVars"]
 compares = true
 equates = true
 hashes = true
+functions = ["diff"]
 
 [type."MutLentVars"]
 pub = true
@@ -832,6 +879,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["column"]
 
 [type."NamedLikeHolder"]
 pub = true
@@ -855,6 +903,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["named_like_frame_of", "named_like_twice"]
 
 [type."Nest"]
 pub = true
@@ -863,6 +912,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["open", "close"]
 
 [type."OptionBeside"]
 pub = true
@@ -870,6 +920,7 @@ fields = ["pub name: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["counted"]
 
 [type."OwnedTextBeside"]
 pub = true
@@ -971,6 +1022,7 @@ fields = ["pub words: Vec[String]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true
+functions = ["peek", "next", "ident"]
 
 [type."ViewsBesideGrammar"]
 pub = true

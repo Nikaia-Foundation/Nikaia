@@ -3886,6 +3886,8 @@ fn resolved_callee(
 	let written = match func {
 		Expr::Variable(ident, _) => interner.resolve(ident).clone(),
 		Expr::Path(segments, _) => written_path(interner, segments),
+		// `f[T](…)` calls `f`, its type parameters filled (ADR-type-kinds-v1 D9).
+		Expr::Index { base, .. } => return resolved_callee(base, interner, own, library),
 		else => return null,
 	}
 	if own.functions.contains_key(written) || library.functions.contains_key(written) {
@@ -5166,7 +5168,7 @@ fn keeps_connect(
 // view, which a borrow below would need a lifetime for, and every parameter
 // of a method a grammar's `fold` names, whose type the runtime fixes.
 fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref Ledger) {
-	let named = keeps_named_as_values(units, ledger)
+	let named = keeps_named_in_grammars(units, ledger)
 	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (key, contract) in ledger.functions {
 		let signature = contract.signature ?? continue
@@ -5179,7 +5181,7 @@ fn keeps_by_value(mut ledger: Ledger, units: ref Vec[ParsedView], library: ref L
 				by_value.push(name.clone())
 			}
 		}
-		// A method named as a function value takes its options by value
+		// A method a grammar names takes its options by value
 		// too (`lends_option`, #1452).
 		if named.contains(key) {
 			for option in signature.config {
@@ -5424,7 +5426,7 @@ fn keeps_a_tethered_type(name: String, ledger: ref Ledger) -> bool {
 // the runtime as it is. One a body names is called by the closure the
 // lowering writes around it, which lends as the method's signature says
 // (`emit_arg_lent_params`, #4911), so it stays as declared.
-fn keeps_named_as_values(
+fn keeps_named_in_grammars(
 	units: ref Vec[ParsedView],
 	ledger: ref Ledger,
 ) -> collections::BTreeSet[String] {

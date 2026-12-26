@@ -1,0 +1,47 @@
+// #5012: `walks::made[f.ty](…)` is a call of another package's generic function
+// whose type only the brackets say, one that is known in each turn of the loop
+// (ADR-type-kinds-v1 D9, ADR-grammar-typed-read-v2 D11), and so is `[i64]`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn said(tmp: ref fs::Root, command: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), [command]).dir(f"{at}/app").run()
+	print(out.stdout.replace(at, "TMP"))
+	if out.code != 0 || out.stderr.contains("warning") { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/lib/src", f"{at}/app/src"]).run()
+	fs::write(
+		"lib/nikaia.toml",
+		tmp,
+		"[package]\nname = \"walks\"\nversion = \"0.1.0\"\n",
+	)
+	fs::write(
+		"lib/src/lib.nika",
+		tmp,
+		"pub fn made[T](word: String) -> String throws {\n\treturn match T::kind {\n\t\tI64 => f\"number {word}\",\n\t\telse => f\"other {word}\",\n\t}\n}\npub fn dispatch[S: Struct](_service: ref S) throws {\n\tfor f in S::fields {\n\t\tprintln(made[f.ty](f.name))\n\t}\n}\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		tmp,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nwalks = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"use walks\nstruct Books { shelf: String, count: i64 }\nfn here[S: Struct](_service: ref S) throws {\n\tfor f in S::fields {\n\t\tprintln(walks::made[f.ty](f.name))\n\t}\n}\nfn main() throws {\n\there(Books { shelf: \"north\", count: 1 })\n\tprintln(walks::made[i64](\"x\"))\n}\n",
+	)
+	said(tmp, "run")
+}
