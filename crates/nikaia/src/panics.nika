@@ -578,7 +578,7 @@ pub fn panics_preconditions(
 	let empty = compiler::CheckFacts::empty()
 	// A worker's book holds one unit's answers, which are kept with it
 	// (`prove_kept.nika`, ADR-100 D8).
-	let told: Vec[String] = if parallel { bounds::ledgers_told(ledger, library) } else { [] }
+	let told = bounds::ledgers_told(ledger, library, parallel)
 	let one_proved = fn(at: i64) {
 		let facts = panics_checked(checked, at, empty)
 		proofs::in_unit(at, fn() {

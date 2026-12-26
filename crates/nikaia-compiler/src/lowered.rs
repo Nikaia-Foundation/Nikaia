@@ -4225,7 +4225,7 @@ pub mod proofs_book {
 }
 pub mod prove_kept {
     #[allow(unused_imports)]
-    pub use super::{ProveLedgered, prove_reads, prove_ledgered_text, prove_ledgered_of_text};
+    pub use super::{ProveLedgered, ProveTold, ProvePart, prove_told, prove_part, prove_part_ledger, prove_reads, prove_ledgered_text, prove_ledgered_of_text};
 }
 pub mod prove_run {
     #[allow(unused_imports)]
@@ -4512,4 +4512,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "427b7325991c4cd8f54f0b5144a840fb87ec5825ba7dc4ad77d5f3bb54f512a5";
+pub const LOWERED_DIGEST: &str = "60819bcacff5e62b474e22e4c398e6514d3b1f3243cba6d5a11d13a864f2961b";
