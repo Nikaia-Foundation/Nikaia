@@ -700,9 +700,11 @@ impl EmitState {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || "".into());
-                if opened != "" { out.push("("); } else if self.facts.lent_fields.contains(&node_key(value)) { out.push("&"); }
-                self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
-                if opened != "" { out.push(&format!("){}", opened)); }
+                if opened != "" {
+                    out.push("(");
+                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                    out.push(&format!("){}", opened));
+                } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 if self.ledger_either_result(world, value) && self.owned_text_field(world, &owner, &plain) { out.push(".into()"); }
                 if self.facts.stored_handles.contains(&node_key(value)) { out.push(".clone()"); }
                 out.push(&after);
@@ -758,6 +760,21 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    #[inline(never)]
+    pub(crate) fn emit_core_lent_value<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut close: &'static str = "";
+        if self.facts.lent_fields.contains(&node_key(value)) {
+            let put = self.field_put_call(&walk, &scope.function, flow.statement, node_key(value));
+            if put.is_some() { close = ")"; }
+            out.push(nikaia_std::index::or(put.as_deref(), || "&"));
+        }
+        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        out.push(close);
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_with<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, base: &Expr, fields: &[FieldInit], at: u32, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let known = self.facts.with_types.get(&node_key(node));
         if known.is_none() { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The type of this `with` is unknown. This is a compiler bug: the check should have reported it first."), at: Some(at as i64) }, &"emit_core_with")); }
@@ -783,7 +800,7 @@ impl EmitState {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
                 out.push(&before);
-                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_expr(world, walk, out, host, value, depth, flow, scope)?; }
+                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 out.push(&after);
             } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
             out.push(", ");
