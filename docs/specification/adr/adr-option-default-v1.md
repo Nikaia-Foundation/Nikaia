@@ -139,6 +139,18 @@ visible to a reader of the signature, which are the two things D2 is for; it
 runs nothing and needs no body of the callee's package. A default that holds
 `meta::here()` as a part of a larger expression is refused with `NK1127`.
 
+### D9 — A function named as a value takes its options at their defaults.
+
+An option is not part of a function type, so `kept` with the signature
+`fn(n: i64; by: i64 = 2) -> i64` is an `fn(i64) -> i64` wherever it is a value:
+handed to a parameter, bound by a `let`, kept in a field, an element of a list.
+A method named by its path and a type's constructor are the same. The value
+calls the function with every option at its default, and no caller of the value
+can give it one; who wants another value writes the lambda,
+`fn(n) { kept(n; by: 5) }`. For `meta::here()` (D8) the place is where the
+function is **named**: the call through the value may stand in another package,
+and the name is what this program wrote.
+
 ## 5. Consequences
 
 * **The unit is in the signature**: `timeout: time::Duration = 30.seconds()`,
