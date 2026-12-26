@@ -666,9 +666,11 @@ impl EmitState {
 
 	/// **A `+` that joins text makes a text of its own** (#1251), which dies
 	/// at the `;` as a call's result does: `("a " + tail).split(" ")` kept in
-	/// a `let` is held like `f().split(" ")`.
+	/// a `let` is held like `f().split(" ")`. So does an `f"…"`:
+	/// `f" {n} ".trim()`.
 	fn emit_core_a_concatenation(ref self, at: ref Expr) -> bool {
 		return match at {
+			Expr::LitInterpolated { .. } => true,
 			Expr::Binary { span, .. } => self.facts.concatenations.contains(span.start as i64),
 			else => false,
 		}

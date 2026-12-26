@@ -319,6 +319,7 @@ impl EmitState {
     }
     pub(crate) fn emit_core_a_concatenation(&self, at: &Expr) -> bool {
         match at {
+            Expr::LitInterpolated { .. } => true,
             Expr::Binary { span, .. } => self.facts.concatenations.contains(&(span.start as i64)),
             _ => false,
         }
