@@ -1,0 +1,35 @@
+bounds in tests/a_field_of_a_lists_elements_keeps_its_check_where_it_may_change.nika: 19 indexes, 5 proved; 7 operations, 7 proved
+    17  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    21  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    25  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    26  self.items[0]    proved
+    31  self.value[…]    proved
+    31  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    35  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    36  self.value[…]    proved
+    40  self.items[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    41  self.value[at]   proved
+    52  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    52  n += 1           proved
+    54  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    54  n += 1           proved
+    64  value[at]        proved
+    64  n += 1           proved
+    82  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    82  n += 1           proved
+    97  self.marks[k]    checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+   102  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   102  n += 1           proved
+   117  self.rows[k]     checked: a parameter no precondition bounds, of a name defined more than once in the file: an `assert` at the top of the function makes it one (ADR-269 D5)
+   122  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   122  n += 1           proved
+   144  self.value[…]    checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+   144  n += 1           proved
+  derived  cast: 0 <= k, k <= self.value.len(), k < self.value.len(), proved at the calls on lines 173
+  derived  direct: 0 <= k, k <= self.value.len(), k < self.value.len(), proved at the calls on lines 173
+  derived  lent: 0 <= items[..].blocker, items[..].blocker < value.len(), proved at the calls on lines 45
+  derived  moved: 0 <= k, proved at the calls on lines 172
+  derived  named: 0 <= k, k <= self.value.len(), k < self.value.len(), proved at the calls on lines 173
+  derived  put: 0 <= k, k <= l, k < l, proved at the calls on lines 170
+  derived  raise: 0 <= k, proved at the calls on lines 175
+  derived  twice: 0 <= k, proved at the calls on lines 171
