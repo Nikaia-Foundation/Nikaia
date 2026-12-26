@@ -1,0 +1,29 @@
+Gate: red short-checks
+nikaia test of the changed tests, scripts and areas
+running 4 tests
+program "lowered_digest_names_its_set" (tests/lowered_digest_names_its_set.nika) ... ok
+program "nikaia_test_names_the_place_of_a_stop_without_cargo" (tests/nikaia_test_names_the_place_of_a_stop_without_cargo.nika) ... FAILED
+program "nikaia_test_of_a_program_that_needs_only_std_starts_no_cargo" (tests/nikaia_test_of_a_program_that_needs_only_std_starts_no_cargo.nika) ... FAILED
+program "nikaia_test_of_a_program_with_a_dependency_goes_through_cargo" (tests/nikaia_test_of_a_program_with_a_dependency_goes_through_cargo.nika) ... ok
+
+failures:
+
+--- program "nikaia_test_names_the_place_of_a_stop_without_cargo" (tests/nikaia_test_names_the_place_of_a_stop_without_cargo.nika)
+standard output (- expected, + printed):
+  …
+  test result: FAILED. 0 passed; 1 failed
+  tests/stops.nika:3: the program stopped: no further
++ Cargo started: true
+- Cargo started: false
+  exit 1
+  running 1 test
+
+--- program "nikaia_test_of_a_program_that_needs_only_std_starts_no_cargo" (tests/nikaia_test_of_a_program_that_needs_only_std_starts_no_cargo.nika)
+standard output (- expected, + printed):
+  …
+  
+  test result: ok. 1 passed; 0 failed
++ Cargo started: true
+- Cargo started: false
+
+test result: FAILED. 2 passed; 2 failed
