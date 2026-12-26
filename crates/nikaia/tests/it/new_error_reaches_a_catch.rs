@@ -26,13 +26,13 @@ use std::collections::BTreeSet;
 
 use nikaia::testing::assets::Reads;
 use nikaia::testing::check::{self, Finding, Newly};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str, newly: &[(&str, &[&str])]) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let newly: Newly = newly
         .iter()
         .map(|(name, errors)| (name.to_text(), errors.iter().map(|e| e.to_text()).collect()))
@@ -205,7 +205,7 @@ fn a_set_that_gained_two_is_one_note() {
 /// note at all.
 #[test]
 fn no_handler_in_the_repository_is_noted_without_a_change() {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let root = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let mut checked = 0;
     for path in every_program(&root) {
@@ -215,7 +215,7 @@ fn no_handler_in_the_repository_is_noted_without_a_change() {
         let Ok(parsed) = parse_to_ast(&source) else {
             continue;
         };
-        let own = Ledger::infer(&parsed);
+        let own = nikaia::contracts::infer(&parsed);
         let found = check::check_against(
             &parsed,
             &[],

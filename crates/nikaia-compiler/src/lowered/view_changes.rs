@@ -1347,7 +1347,7 @@ pub(crate) fn vc_view_reads(nodes: &[&Expr], at: &Span, views: &[VcView], ask: &
                     Some(of) => vc_lent_path_of(of, ask),
                 };
                 if path != "" {
-                    let root = match root_of(ask.names, nikaia_std::index::or(map, || receiver.into())) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    let root = match root_of(ask.names, nikaia_std::index::or(map, || receiver)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     vc_view_indices(receiver, &root, &path, views, ask, &mut &mut *holes_of, walk);
                     for arg in args.iter() { vc_view_read(arg, &root, &path, views, ask, &mut &mut *holes_of, walk); }
                 }
@@ -1901,7 +1901,7 @@ pub fn vc_entry_map<'r>(receiver: &'r Expr, entries: &collections::BTreeSet<i64>
 
 pub(crate) fn vc_entry_base<'r>(value: &'r Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<&'r Expr> {
     match value {
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); if ask.entries.contains(&(id_of(value) as i64)) { Some(nikaia_std::index::or(vc_entry_base(receiver, ask), || receiver.into())) } else { None } },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); if ask.entries.contains(&(id_of(value) as i64)) { Some((vc_entry_base(receiver, ask)).unwrap_or_else(|| receiver)) } else { None } },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); vc_entry_base(base, ask) },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); vc_entry_base(base, ask) },
         _ => None,

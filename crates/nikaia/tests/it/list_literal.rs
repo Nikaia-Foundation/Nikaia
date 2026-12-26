@@ -8,7 +8,7 @@
 //! two rulings, and both are pinned here: what `[]` is (D2), and what a `[` at
 //! the start of a line means (D3).
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -16,8 +16,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 

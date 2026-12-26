@@ -20,7 +20,7 @@
 //! refusal either.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, Lock};
+use nikaia::testing::contracts::Lock;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -28,7 +28,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// What the ledger says one function's lock property is.
 fn locks(source: &str, name: &str) -> Lock {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed).functions[name].touches_a_lock
+    nikaia::contracts::infer(&parsed).functions[name].touches_a_lock
 }
 
 /// **A body that opens a door holds one**, which is the base case the whole
@@ -173,22 +173,25 @@ fn the_column_renders_and_parses_back() {
          pub fn plain(n: i64) -> i64 sync { return n + 1 }\n",
     )
     .expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
-    let rendered = ledger.render();
+    let ledger = nikaia::contracts::infer(&parsed);
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(rendered.contains("locks = true"), "{rendered}");
     assert!(rendered.contains("locks = \"?\""), "{rendered}");
 
-    let read = Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     assert_eq!(read.functions["bump"].touches_a_lock, Lock::Holds);
     assert_eq!(read.functions["murky"].touches_a_lock, Lock::Undecided);
     assert_eq!(read.functions["plain"].touches_a_lock, Lock::No);
-    assert_eq!(read.render(), rendered);
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), rendered);
 
     // And a function that touches none writes no line, so no existing ledger
     // grows a column of falses.
     let plain = parse_to_ast("pub fn width(n: i64) -> i64 sync { return n + 1 }")
         .expect("the source parses");
-    assert!(!Ledger::infer(&plain).render().contains("locks"));
+    assert!(
+        !nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&plain))
+            .contains("locks")
+    );
 }
 
 /// **A constructor and a variant are values being built, not doubts.**
@@ -248,7 +251,7 @@ fn what_the_corpus_holds_is_the_prints() {
         let Ok(parsed) = parse_to_ast(&text) else {
             continue;
         };
-        for (name, contract) in &Ledger::infer(&parsed).functions {
+        for (name, contract) in &nikaia::contracts::infer(&parsed).functions {
             if contract.touches_a_lock.holds() {
                 held.push(format!("{}:{name}", path.display()));
             }

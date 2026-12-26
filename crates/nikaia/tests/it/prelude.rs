@@ -12,15 +12,15 @@
 //! printing functions said *they are in the prelude* while Part I's list wrote
 //! three of the four. This is the test that would have said so.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 /// What the checker says about a source.
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -60,7 +60,7 @@ fn the_list() -> Vec<String> {
 /// **nobody** meets, which is why it needs a test rather than a program.
 #[test]
 fn every_bare_name_in_std_is_on_the_list() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let listed = the_list();
     let unlisted: Vec<_> = library
         .functions

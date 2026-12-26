@@ -17,7 +17,7 @@
 
 use nikaia::testing::contracts::order::{self, Accounted};
 use nikaia::testing::contracts::touch::TouchOps;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -44,8 +44,8 @@ const TWO_READS: &str = "use std::fs\n\
 /// below are about.
 fn overlaps(source: &str) -> bool {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
 
     let body = parsed
         .program
@@ -79,8 +79,9 @@ fn overlaps(source: &str) -> bool {
 /// `library` lets a test hand in a probe ledger of its own; `None` is `std`'s.
 fn why_with(source: &str, library: Option<Ledger>) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = library.unwrap_or_else(|| Ledger::parse(STD).expect("std's ledger"));
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        library.unwrap_or_else(|| nikaia_compiler::ledger::read(STD).expect("std's ledger"));
     let body = parsed
         .program
         .items
@@ -417,7 +418,7 @@ fn a_resource_this_compiler_cannot_name_reaches_everything() {
          touches = [\"endpoint(url) write\"]\n\
          signature = \"(url: ?) -> ?\"\n";
 
-    let library = nikaia::testing::contracts::Ledger::parse(LEDGER).expect("the ledger parses");
+    let library = nikaia_compiler::ledger::read(LEDGER).expect("the ledger parses");
     let source = "fn main() throws {\n\
              net::post(\"https://eins\")\n\
              net::post(\"https://zwei\")\n\
@@ -442,8 +443,8 @@ fn a_resource_this_compiler_cannot_name_reaches_everything() {
 /// reviewer cannot do by eye.
 #[test]
 fn the_std_ledger_names_only_known_resources() {
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std's ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std's ledger");
     for (name, contract) in &library.functions {
         for touch in &contract.touches {
             assert!(
@@ -584,8 +585,7 @@ fn a_lambdas_own_effects_are_not_in_the_statements_touch_set() {
             nikaia::testing::contracts::STD.to_text(),
             permissive.clone(),
         ] {
-            let library =
-                nikaia::testing::contracts::Ledger::parse(&ledger).expect("the ledger parses");
+            let library = nikaia_compiler::ledger::read(&ledger).expect("the ledger parses");
             let reason = why_with(source, Some(library.clone()));
             assert!(
                 reason.contains("in order"),

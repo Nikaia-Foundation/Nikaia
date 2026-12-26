@@ -15,7 +15,7 @@
 //! What a program built this way computes is in
 //! `tests/language/src/anonymous_constructors.nika`.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -30,8 +30,8 @@ fn lowered(source: &str) -> String {
 
 fn refusals(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -91,8 +91,8 @@ fn a_constructed_vec_keeps_its_element_type() {
          }\n",
     )
     .expect("it parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -150,8 +150,8 @@ fn a_package_that_nothing_describes_is_not_refused() {
 
 fn every_finding(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library).findings
 }
 
@@ -223,8 +223,8 @@ fn a_struct_without_a_constructor_is_not_called() {
                   \x20   println(e.text)\n\
                   }\n";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     let found: Vec<_> = nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()

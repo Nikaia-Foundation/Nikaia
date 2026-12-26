@@ -28,14 +28,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use nikaia::testing::contracts::send::held_across_a_pause;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::parser::parse_to_ast;
 
 /// What the checker found each `spawn` in this source holds across a pause.
 fn held(source: &str) -> BTreeSet<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(&parsed, &own, &library, &BTreeSet::new())
         .facts
         .held_across_a_pause
@@ -184,7 +184,7 @@ fn nothing_may_not_cross_into_our_own_code_today() {
     use nikaia::testing::contracts::send::{Crossing, Destination, crossing};
 
     let own = Ledger::blank();
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     for text in [
         "i64",
         "String",

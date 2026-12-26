@@ -277,11 +277,10 @@ fn a_kept_option_is_owned_and_listed_in_keeps() {
 
 /// The `NK1261` warnings of `source`, each message.
 fn redundant_refs(source: &str) -> Vec<String> {
-    use nikaia::testing::contracts::LedgerOps;
     let parsed = nikaia::testing::parser::parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,

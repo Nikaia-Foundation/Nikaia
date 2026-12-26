@@ -15,9 +15,9 @@
 //! and nothing escapes, so the shape that dangles cannot be written.
 
 use crate::common;
+use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::ty::Ty;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -25,8 +25,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -247,7 +247,7 @@ fn a_declaration_ships_in_this_languages_words() {
          }\n",
     )
     .expect("the source parses");
-    let written = Ledger::infer(&parsed).render();
+    let written = nikaia_compiler::ledger_text::ledger_text(&nikaia::contracts::infer(&parsed));
     assert!(
         written.contains("signature = \"(fd: i32, buf: ref mut Array[u8], count: usize) -> i64\""),
         "{written}"
@@ -828,7 +828,7 @@ fn the_question_mark_binds_to_the_pointee() {
 /// the copy fails in one way rather than two.
 #[test]
 fn the_copy_fails_in_one_way() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let copy = library
         .functions
         .get("foreign::CStr::to_string")

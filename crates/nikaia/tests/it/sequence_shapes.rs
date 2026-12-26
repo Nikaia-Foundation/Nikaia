@@ -18,8 +18,6 @@ use nikaia::testing::check::CodeOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
-use nikaia::testing::contracts::LedgerOps;
-
 use nikaia::testing::contracts::ty::Ty;
 use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::emit::{Build, emit_program};
@@ -32,9 +30,9 @@ fn lowered(source: &str, how: Build) -> String {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,

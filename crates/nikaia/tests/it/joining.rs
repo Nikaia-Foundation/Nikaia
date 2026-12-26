@@ -22,7 +22,6 @@
 //! lowering, a failure that leaves `main`, and what `rustc` says.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -38,7 +37,9 @@ fn lowered(source: &str) -> String {
 /// What the ledger derives for one function's `sync` column.
 fn is_sync(source: &str, of: &str) -> bool {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed).functions[of].sync_claim.is_sync()
+    nikaia::contracts::infer(&parsed).functions[of]
+        .sync_claim
+        .is_sync()
 }
 
 /// A `select` over two arms that cannot pause.
