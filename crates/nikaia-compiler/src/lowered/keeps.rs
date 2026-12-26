@@ -19,6 +19,8 @@ pub struct KeepsBody<'a, 'a1, 'a2> {
     pub bounds: collections::BTreeMap<String, Vec<String>>,
     pub written_keeps: collections::BTreeSet<String>,
     pub literals_lend: bool,
+    pub filled: collections::BTreeMap<String, Ty>,
+    pub lasting: collections::BTreeSet<String>,
     pub view: &'a2 ParsedView<'a2, 'a2, 'a2, 'a2, 'a2, 'a2, 'a2, 'a2, 'a2, 'a2>,
 }
 impl<'a, 'a1, 'a2> KeepsBody<'a, 'a1, 'a2> {
@@ -1264,7 +1266,7 @@ pub(crate) fn keeps_a_text_parameter(base: &Expr, interner: &winnow_grammar::Int
         Expr::Variable(ident, _) => {
             let ident = *ident;
             let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            return ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str"));
+            return ty == "String" || ty == "str";
         },
         _ => return false,
     }
@@ -1514,7 +1516,7 @@ pub(crate) fn keeps_text_as_is(expr: &Expr, interner: &winnow_grammar::InternerC
                 Expr::Variable(ident, _) => {
                     let ident = *ident;
                     let ty = match *nikaia_std::index::get(&context.types, interner.resolve(ident)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-                    return ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String"));
+                    return ty == "String";
                 },
                 _ => return false,
             }
@@ -1601,7 +1603,7 @@ pub(crate) fn keeps_bytes_source(value: &Expr, interner: &winnow_grammar::Intern
     };
     if text == "self" || context.options.contains(nikaia_std::index::as_text(&text)) { return None; }
     let ty = match *nikaia_std::index::get(&context.types, &text) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    if ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("String")) && ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("str")) { return None; }
+    if ty != "String" && ty != "str" { return None; }
     Some(nikaia_std::block::Text::from(text.to_string()))
 }
 
@@ -1661,7 +1663,7 @@ pub(crate) fn keeps_place_root(expr: &Expr, interner: &winnow_grammar::InternerC
 pub(crate) fn keeps_a_lent_text(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool {
     if name == "self" || !context.lent.contains(nikaia_std::index::as_text(&name)) { return false; }
     let ty = match *nikaia_std::index::get(&context.types, name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String"))
+    ty == "String"
 }
 
 pub(crate) fn keep_viewed_name(name: &str, walk: &mut KeepsWalk) {
@@ -2297,7 +2299,7 @@ pub(crate) const KEEPS_SCALARS: [&str; 15] = ["i8", "i16", "i32", "i64", "isize"
 pub(crate) fn no_uses() -> Uses { Uses { kept: collections::BTreeSet::new(), passed: vec![] } }
 
 #[inline(always)]
-pub(crate) fn hand_to_the_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item, owner: &str, uses: &mut Uses) {
+pub(crate) fn hand_to_the_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item, owner: &str, uses: &mut Uses) {
     match method {
         Item::Fn { name, receiver, args, .. } => {
             let name = *name;
@@ -2313,7 +2315,7 @@ pub(crate) fn hand_to_the_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Vec<Option<KeepsFound>>> {
+pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ledger: &Ledger, library: &Ledger, own_methods: &MethodIndex, library_methods: &MethodIndex, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Vec<Option<KeepsFound>>> {
     let indexes = KeepsIndexes { own: own_methods, library: library_methods };
     let mut out: Vec<Vec<Option<KeepsFound>>> = vec![];
     out.reserve(view.items.iter().size_hint().0); for item in view.items.iter() {
@@ -2336,7 +2338,7 @@ pub fn keeps_unit_bodies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, 
     out
 }
 
-pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: &mut impl ::core::ops::FnMut(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
+pub fn keeps_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>, bodies_of: &mut impl ::core::ops::FnMut(&Ledger, &MethodIndex, &MethodIndex) -> Vec<Vec<Vec<Option<KeepsFound>>>>) -> KeepsColumn {
     let own_methods = method_index(&ledger);
     let library_methods = method_index(library);
     let indexes = KeepsIndexes { own: &own_methods, library: &library_methods };
@@ -3126,6 +3128,15 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
         _ => { return None; },
     }
 }
+
+pub(crate) fn keeps_lasting(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg]) -> collections::BTreeSet<String> {
+    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for arg in args.iter() { if keeps_a_lasting_type(&arg.ty) { found.insert(view.text(arg.name)); } }
+    for held in fields_held(view.words, view.items) { for (field, ty) in held.fields.iter() { if keeps_a_lasting_type(ty) { found.insert(format!("{}.{}", view.text(held.name), field)); } } }
+    found
+}
+
+pub(crate) fn keeps_a_lasting_type(ty: &Type) -> bool { ty.lasting || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { keeps_a_lasting_type(each) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 pub(crate) fn keeps_result_copies(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ret_type: Option<&Type>) -> bool {
     let ty = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };

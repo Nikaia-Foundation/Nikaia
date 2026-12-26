@@ -2038,7 +2038,7 @@ pub(crate) fn prover_carried_found(walk: &ProverWalk, stmt: &Stmt, scope: &Prove
 pub(crate) fn prover_carry_fills(scope: &mut ProverScope, fills: &collections::BTreeMap<String, String>) {
     for (n, from) in fills.iter() {
         let parameter = match *nikaia_std::index::get(&scope.carried_from, from) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if ::core::convert::AsRef::<str>::as_ref(&(parameter)) == ::core::convert::AsRef::<str>::as_ref(&(from)) { scope.carry(n, Some(from)); }
+        if parameter == from { scope.carry(n, Some(from)); }
     }
 }
 
@@ -7302,7 +7302,7 @@ pub(crate) fn prover_listed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, w
         let t = match ty { Some(__nikaia_value) => __nikaia_value, None => return false };
         return !t.is_nullable && words.resolve(t.name) == "Vec";
     }
-    ::core::convert::AsRef::<str>::as_ref(&(match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false })) == ::core::convert::AsRef::<str>::as_ref(&("Vec"))
+    (match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false }) == "Vec"
 }
 
 pub(crate) fn prover_mapped_length(walk: &mut ProverWalk, n: &str, listed: bool, value: &Expr, scope: &mut ProverScope, words: &winnow_grammar::InternerContext) {

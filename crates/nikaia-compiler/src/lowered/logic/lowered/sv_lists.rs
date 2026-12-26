@@ -148,7 +148,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     match ((lists.at(1, 2)), ) { (__nikaia_left, ) => if !(__nikaia_left == 9u32) { nikaia_std::abort::assertion_failed("assert(lists.at(1, 2) == 9)", None, &[("lists.at(1, 2)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     match ((lists.at(0, 2)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2u32) { nikaia_std::abort::assertion_failed("assert(lists.at(0, 2) == 2)", None, &[("lists.at(0, 2)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     match ((lists.at(2, 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 200u32) { nikaia_std::abort::assertion_failed("assert(lists.at(2, 0) == 200)", None, &[("lists.at(2, 0)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
-    lists.lay(&vec![1u32, 0u32, 2u32], &0u32);
+    lists.lay(&vec![1u32, 0u32, 2u32], &0u32, 0);
     if !(lists.items.len() == 3) { nikaia_std::abort::assertion_failed("assert(lists.items.len() == 3)", None, &[("lists.items.len()", (&&nikaia_std::abort::Operand(&(lists.items.len() as i64))).shown()), ]) };
     for l in 0i64..3i64 {
         match ((lists.len(l)), ) { (__nikaia_left, ) => if !(__nikaia_left == 0) { nikaia_std::abort::assertion_failed("assert(lists.len(l) == 0)", None, &[("lists.len(l)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };

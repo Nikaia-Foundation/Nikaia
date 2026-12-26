@@ -610,7 +610,7 @@ pub(crate) fn bounding_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             _ => { },
         }
     }
-    let mut walk = BoundsWalk { arena: logic::TermArena::empty(), proven: no_proofs(), axioms: collections::BTreeMap::new(), called: collections::BTreeMap::new(), unsized_names: collections::BTreeSet::new(), floors: collections::BTreeMap::new(), pinned, nonnegative, codes: 0, unnamed: collections::BTreeMap::new(), apart: collections::BTreeMap::new(), ensuring: collections::BTreeMap::new(), call_names: collections::BTreeMap::new(), loop_classes: collections::BTreeMap::new(), shape, assumed: context.around.field_bounds.copy_owned(), assumed_read: collections::BTreeSet::new(), self_read: collections::BTreeMap::new(), found_asked: collections::BTreeSet::new(), found_read: collections::BTreeSet::new(), written: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), assumed_ends: collections::BTreeMap::new(), written_ends: collections::BTreeMap::new(), negative: collections::BTreeSet::new(), followed: collections::BTreeMap::new(), steady: bounding_changed(body, context, words), end_roots: collections::BTreeSet::new(), unread: collections::BTreeSet::new(), collecting: false, at: 0, growing: collections::BTreeSet::new(), grow_failed: collections::BTreeSet::new(), falling: collections::BTreeSet::new(), fall_failed: collections::BTreeSet::new(), entries: 0, open: 0, missed: collections::BTreeMap::new(), missed_goals: vec![], through_loops: context.through_loops, turns: vec![], leaving: collections::BTreeSet::new(), settled_loops: collections::BTreeSet::new(), past_trial: 0, past_skipped: 0, passed: vec![], passed_in: -1, pass: 0, made: CheckProving::begun(false, false, false), past_tried: collections::BTreeMap::new(), trial_settled: collections::BTreeSet::new(), flagged: collections::BTreeMap::new(), typed: collections::BTreeMap::new(), rules: vec![], rule_roots: collections::BTreeMap::new(), rule_facts: vec![], capped: vec![], ordered: vec![], checking: false, checked_results: collections::BTreeSet::new(), rule_failed: collections::BTreeSet::new(), failing_steps: collections::BTreeSet::new(), rule_given: collections::BTreeSet::new(), rule_evicted: false, rule_lost_rows: collections::BTreeMap::new(), rule_open: vec![], rule_open_at: -1, rule_method: String::new(), trace_why: collections::BTreeMap::new(), rule_lost: vec![], rule_locals: collections::BTreeMap::new(), rule_loops: vec![], pair_pending: vec![], pair_extra: vec![], span_pending: vec![], span_moves: collections::BTreeMap::new(), loose: vec![], loose_pending: vec![], rule_built: collections::BTreeSet::new(), rule_built_literal: -1, lists: collections::BTreeSet::new(), return_params: vec![], return_each: false, return_below: None, return_names: collections::BTreeSet::new(), return_seen: collections::BTreeSet::new(), return_arms: collections::BTreeSet::new(), tall: collections::BTreeMap::new(), tall_lost: collections::BTreeSet::new(), return_lost: false, return_ranging: false, return_range: None, return_unranged: false, return_scalars: vec![], return_tops: vec![], return_at_most: None, return_ties: vec![], return_tied: None, return_tie_count: 0, return_tie_goals: collections::BTreeSet::new(), return_lens: vec![], return_at_least: None, return_within: None, return_under: None, return_scale: 0, return_scaled_lens: vec![], return_scaled: None, return_wanted: collections::BTreeMap::new(), return_wanted_alike: collections::BTreeSet::new(), return_wanted_filled: collections::BTreeSet::new(), return_sources: vec![], return_listed: collections::BTreeSet::new(), return_lengths: None, return_reaches: None, return_alike: None, return_filled: None, return_fixed: None, return_measured: collections::BTreeSet::new(), return_assumed: vec![], return_field: String::from(""), found_at: -1, found_field: String::from(""), trace: context.trace.copy_owned(), defining: collections::BTreeMap::new(), comparing: false, element_links: collections::BTreeMap::new(), turn_rows: vec![], answers: collections::HashMap::default(), asked: vec![], decided: vec![], walks: 0, asks: 0, kept: vec![], own_check: false, asked_shape: vec![], asked_fresh: vec![], refuting: vec![] };
+    let mut walk = BoundsWalk { arena: logic::TermArena::empty(), proven: no_proofs(), axioms: collections::BTreeMap::new(), called: collections::BTreeMap::new(), unsized_names: collections::BTreeSet::new(), floors: collections::BTreeMap::new(), pinned, nonnegative, codes: 0, unnamed: collections::BTreeMap::new(), apart: collections::BTreeMap::new(), ensuring: collections::BTreeMap::new(), call_names: collections::BTreeMap::new(), loop_classes: collections::BTreeMap::new(), shape, assumed: context.around.field_bounds.copy_owned(), assumed_read: collections::BTreeSet::new(), self_read: collections::BTreeMap::new(), found_asked: collections::BTreeSet::new(), found_read: collections::BTreeSet::new(), written: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), assumed_ends: collections::BTreeMap::new(), written_ends: collections::BTreeMap::new(), negative: collections::BTreeSet::new(), followed: collections::BTreeMap::new(), steady: bounding_changed(body, context, words), end_roots: collections::BTreeSet::new(), unread: collections::BTreeSet::new(), collecting: false, at: 0, growing: collections::BTreeSet::new(), grow_failed: collections::BTreeSet::new(), falling: collections::BTreeSet::new(), fall_failed: collections::BTreeSet::new(), entries: 0, open: 0, missed: collections::BTreeMap::new(), missed_goals: vec![], through_loops: context.through_loops, turns: vec![], leaving: collections::BTreeSet::new(), settled_loops: collections::BTreeSet::new(), past_trial: 0, past_skipped: 0, passed: vec![], passed_in: -1, pass: 0, made: CheckProving::begun(false, false, false), past_tried: collections::BTreeMap::new(), trial_settled: collections::BTreeSet::new(), flagged: collections::BTreeMap::new(), typed: collections::BTreeMap::new(), rules: vec![], rule_roots: collections::BTreeMap::new(), rule_facts: vec![], capped: vec![], ordered: vec![], checking: false, checked_results: collections::BTreeSet::new(), rule_failed: collections::BTreeSet::new(), failing_steps: collections::BTreeSet::new(), rule_given: collections::BTreeSet::new(), rule_evicted: false, rule_lost_rows: collections::BTreeMap::new(), rule_open: vec![], rule_open_at: -1, rule_method: String::new(), trace_why: collections::BTreeMap::new(), rule_lost: vec![], rule_locals: collections::BTreeMap::new(), rule_loops: vec![], pair_pending: vec![], pair_extra: vec![], span_pending: vec![], span_moves: collections::BTreeMap::new(), loose: vec![], loose_pending: vec![], rule_built: collections::BTreeSet::new(), rule_built_literal: -1, lists: collections::BTreeSet::new(), return_params: vec![], return_each: false, return_below: None, return_names: collections::BTreeSet::new(), return_seen: collections::BTreeSet::new(), return_arms: collections::BTreeSet::new(), tall: collections::BTreeMap::new(), tall_lost: collections::BTreeSet::new(), return_lost: false, return_ranging: false, return_range: None, return_unranged: false, return_scalars: vec![], return_tops: vec![], return_at_most: None, return_ties: vec![], return_tied: None, return_tie_count: 0, return_tie_goals: collections::BTreeSet::new(), return_lens: vec![], return_at_least: None, return_within: None, return_under: None, return_scale: 0, return_scaled_lens: vec![], return_scaled: None, return_wanted: collections::BTreeMap::new(), return_wanted_alike: collections::BTreeSet::new(), return_wanted_filled: collections::BTreeSet::new(), return_sources: vec![], return_listed: collections::BTreeSet::new(), return_lengths: None, return_reaches: None, return_alike: None, return_filled: None, return_fixed: None, return_measured: collections::BTreeSet::new(), return_assumed: vec![], return_field: String::from(""), found_at: -1, found_field: String::from(""), trace: context.trace.copy_owned(), defining: collections::BTreeMap::new(), comparing: false, element_links: collections::BTreeMap::new(), turn_rows: vec![], answers: collections::HashMap::default(), near: vec![], asked: vec![], decided: vec![], walks: 0, asks: 0, kept: vec![], own_check: false, asked_shape: vec![], asked_fresh: vec![], refuting: vec![] };
     for arg in args.iter() {
         let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
         let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
@@ -1817,6 +1817,7 @@ pub(crate) fn bounding_rule_open<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
 }
 
 pub(crate) fn bounding_proves_asked<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, goal: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked, check: bool) -> bool {
+    if (facts.facts.len() as i64) > most_facts() { bounding_near_keep(walk, facts); }
     let key = bounding_known(&walk, facts, goal);
     if !check || (facts.facts.len() as i64) <= most_facts() { return ({ let __nikaia_arg4 = check || walk.own_check; bounding_asked(walk, key, goal, &mut *ask, __nikaia_arg4) }); }
     if bounding_asked(walk, key, goal, &mut *ask, false) { return true; }
@@ -2331,9 +2332,73 @@ pub(crate) fn bounding_constants_hold(arena: &logic::TermArena, a: i64, b: i64, 
 }
 
 pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, asked: i64, most: i64) -> Vec<bool> {
-    let mut names: Vec<i64> = vec![];
-    let mut starts: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    starts.reserve_in(facts.facts.iter().size_hint().0, nikaia_std::block::place::Block); for fact in facts.facts.iter() {
+    let kept = bounding_near_kept(walk, facts);
+    if kept >= 0 { return bounding_near_taken(walk, unsafe { nikaia_std::proven::read(&walk.near, (kept) as usize) }, asked, most); }
+    bounding_near_taken(walk, &bounding_near_of(walk, facts), asked, most)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct BoundsNear {
+    pub(crate) facts: Vec<i64>,
+    pub(crate) stamp: Vec<i64>,
+    pub(crate) unread: Vec<String>,
+    pub(crate) held: i64,
+    pub(crate) names: Vec<i64>,
+    pub(crate) starts: Vec<i64>,
+    pub(crate) lone: Vec<i64>,
+    pub(crate) first: Vec<i64>,
+    pub(crate) next: Vec<i64>,
+    pub(crate) reads: Vec<i64>,
+    pub(crate) many: Vec<i64>,
+    pub(crate) defined: Vec<i64>,
+}
+
+#[inline(always)]
+pub(crate) fn bounding_near_stamp<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, unread: &mut Vec<String>) -> Vec<i64> {
+    let mut out: Vec<i64> = vec![];
+    out.push(walk.arena.variable_count());
+    out.reserve(walk.axioms.iter().size_hint().0); for (_, axiom) in walk.axioms.iter() {
+        out.push(-1);
+        out.extend(axiom.iter().cloned());
+    }
+    out.push(-2);
+    for (each, fact, id) in walk.rule_facts.iter() {
+        let fact = *fact;let id = *id;
+        out.push(fact);
+        out.push(id);
+        if id < 0 { unread.push(nikaia_std::block::Text::from(each.to_string())); }
+    }
+    out
+}
+
+pub(crate) fn bounding_near_kept<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts) -> i64 {
+    let mut unread: Vec<String> = vec![];
+    let mut stamp: Vec<i64> = vec![];
+    for k in 0..walk.near.len() as i64 {
+        if unsafe { nikaia_std::proven::read(&walk.near, (k) as usize) }.facts != facts.facts { continue; }
+        if stamp.is_empty() { stamp = bounding_near_stamp(walk, &mut unread); }
+        if unsafe { nikaia_std::proven::read(&walk.near, (k) as usize) }.stamp == stamp && unsafe { nikaia_std::proven::read(&walk.near, (k) as usize) }.unread == unread { return k; }
+    }
+    -1
+}
+
+pub(crate) fn bounding_near_keep<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts) {
+    if bounding_near_kept(&walk, facts) >= 0 { return; }
+    let made = bounding_near_of(&walk, facts);
+    if walk.near.len() < 2 {
+        walk.near.push(made);
+        return;
+    }
+    walk.near.remove(0);
+    walk.near.push(made);
+}
+
+pub(crate) fn bounding_near_of<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts) -> BoundsNear {
+    let mut unread_names: Vec<String> = vec![];
+    let stamp = bounding_near_stamp(walk, &mut unread_names);
+    let mut names: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(4, facts.facts.len() as i64) }));
+    let mut starts: Vec<i64> = Vec::with_capacity(nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, facts.facts.len() as i64) }));
+    starts.reserve(facts.facts.iter().size_hint().0); for fact in facts.facts.iter() {
         let fact = *fact;
         { let __nikaia_pushed = names.len() as i64; unsafe { nikaia_std::proven::push(&mut starts, __nikaia_pushed) } };
         for v in walk.arena.variable_ids(fact) {
@@ -2423,46 +2488,38 @@ pub(crate) fn bounding_nearest<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
     BoundsNear { facts: facts.facts.copy_owned(), stamp, unread: unread_names, held, names, starts, lone, first, next, reads, many, defined }
 }
 
-pub(crate) fn bounding_near_taken<__S0: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0>, made: &BoundsNear, asked: i64, most: i64) -> Vec<bool> {
+pub(crate) fn bounding_near_taken<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, made: &BoundsNear, asked: i64, most: i64) -> Vec<bool> {
     let names = &made.names;
     let starts = &made.starts;
     let ways = unsafe { nikaia_std::proven::sub::<i64>(starts.len() as i64, 1) };
     let mut reached = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(made.first.len() as i64));
     let mut left: Vec<i64> = vec![];
     for k in 0..ways {
-        let from = nikaia_std::index::or(starts.get(nikaia_std::count::of(k)).copied(), || 0);
-        let to = nikaia_std::index::or(starts.get(nikaia_std::count::of(k.wrapping_add(1))).copied(), || from);
+        let from = nikaia_std::index::or(starts.get::<usize>(nikaia_std::count::of(k)).copied(), || 0);
+        let to = nikaia_std::index::or(starts.get::<usize>(nikaia_std::count::of(k.wrapping_add(1))).copied(), || from);
         left.push(to.wrapping_sub(from));
     }
     let mut near: Vec<i64> = vec![-1; nikaia_std::count::of(ways)];
     let mut taken = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(ways));
     let mut open: Vec<i64> = vec![];
     for k in 0..near.len() as i64 {
-        if starts.get(nikaia_std::count::of(k)).copied() == starts.get(nikaia_std::count::of(k.wrapping_add(1))).copied() {
+        if starts.get::<usize>(nikaia_std::count::of(k)).copied() == starts.get::<usize>(nikaia_std::count::of(k.wrapping_add(1))).copied() {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
             bounding_open_push(&mut open, bounding_open_key(0, k));
         }
     }
-    for v in walk.arena.variable_ids(asked) {
-        let v = *v;
-        if v >= count_names || *(&reached[nikaia_std::index::at(v)]) { continue; }
-        { let __nikaia_stored = true; (reached)[nikaia_std::index::at(v)] = __nikaia_stored; }
-        let head = nikaia_std::index::or(first.get::<usize>(nikaia_std::count::of(v)).copied(), || 0);
-        let through = bounding_chain_length(&next, head);
-        let mut place = head;
-        while place > 0 && place <= next.len() as i64 && place <= reads.len() as i64 {
-            let k: i64 = *unsafe { nikaia_std::proven::read(&reads, (place - 1) as usize) };
-            place = *unsafe { nikaia_std::proven::read(&next, (place - 1) as usize) };
-            if k < 0 || k >= left.len() as i64 || k >= near.len() as i64 { continue; }
-            if *unsafe { nikaia_std::proven::read(&left, (k) as usize) } > 0 { { let __nikaia_stored = 1; let __nikaia_at = (k) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::sub::<i64>(*nikaia_std::proven::read(&left, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut left, __nikaia_at, __nikaia_stored) }; } }
-            let step = if k < held && *unsafe { nikaia_std::proven::read(&left, (k) as usize) } == 0 && bounding_is_tie(&lone, k) { 0 } else if k < held && bounding_is_lone(&lone, k, v) {
-                let beside = nikaia_std::index::or(defined.get::<usize>(nikaia_std::count::of(v)).copied(), || 1);
-                if beside > 0 { beside - 1 } else { 0 }
-            } else { through };
-            if *unsafe { nikaia_std::proven::read(&near, (k) as usize) } < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
-                { let __nikaia_stored = step; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
-                bounding_open_push(&mut open, bounding_open_key(step, k));
-            }
+    let goal_names = walk.arena.variable_ids(asked);
+    let linked = !walk.element_links.is_empty();
+    for k in 0..near.len() as i64 {
+        if k >= made.held { break; }
+        let from = match starts.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        let to = match starts.get::<usize>(nikaia_std::count::of(k.wrapping_add(1))).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        let mut own = from < to;
+        let mut j = from;
+        while own && j < to {
+            let v = match names.get::<usize>(nikaia_std::count::of(j)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+            own = goal_names.contains(&v) || linked && bounding_element_asked(walk, v, goal_names);
+            j = j.wrapping_add(1);
         }
         if own {
             { let __nikaia_stored = 0; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
@@ -2481,30 +2538,13 @@ pub(crate) fn bounding_near_taken<__S0: nikaia_std::hash::Seed>(walk: &BoundsWal
         let distance: i64 = *unsafe { nikaia_std::proven::read(&near, (best) as usize) };
         if *unsafe { nikaia_std::proven::read(&taken, (best) as usize) } || distance != key / 4294967296i64 { continue; }
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut taken, (best) as usize, __nikaia_stored) }; }
-        if best < held { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
-        for j in *unsafe { nikaia_std::proven::read(&starts, (best) as usize) }..*unsafe { nikaia_std::proven::read(&starts, (nikaia_std::proven::add::<i64>(best, 1)) as usize) } {
-            if j < 0 || j >= names.len() as i64 { continue; }
-            let v = *unsafe { nikaia_std::proven::read(&names, (j) as usize) };
-            if *(&reached[nikaia_std::index::at(v)]) { continue; }
-            { let __nikaia_stored = true; (reached)[nikaia_std::index::at(v)] = __nikaia_stored; }
-            let head = nikaia_std::index::or(first.get::<usize>(nikaia_std::count::of(v)).copied(), || 0);
-            let through = (*unsafe { nikaia_std::proven::read(&near, (best) as usize) }).saturating_add(bounding_chain_length(&next, head));
-            let mut place = head;
-            while place > 0 && place <= next.len() as i64 && place <= reads.len() as i64 {
-                let k: i64 = *unsafe { nikaia_std::proven::read(&reads, (place - 1) as usize) };
-                place = *unsafe { nikaia_std::proven::read(&next, (place - 1) as usize) };
-                if k < 0 || k >= left.len() as i64 || k >= near.len() as i64 || k >= taken.len() as i64 { continue; }
-                if *unsafe { nikaia_std::proven::read(&left, (k) as usize) } > 0 { { let __nikaia_stored = 1; let __nikaia_at = (k) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::sub::<i64>(*nikaia_std::proven::read(&left, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut left, __nikaia_at, __nikaia_stored) }; } }
-                if *unsafe { nikaia_std::proven::read(&taken, (k) as usize) } { continue; }
-                let step = if k < held && *unsafe { nikaia_std::proven::read(&left, (k) as usize) } == 0 && bounding_is_tie(&lone, k) { *unsafe { nikaia_std::proven::read(&near, (best) as usize) } } else if k < held && bounding_is_lone(&lone, k, v) {
-                    let beside = nikaia_std::index::or(defined.get::<usize>(nikaia_std::count::of(v)).copied(), || 1);
-                    (*unsafe { nikaia_std::proven::read(&near, (best) as usize) }).saturating_add(if beside > 0 { beside - 1 } else { 0 })
-                } else { through };
-                if *unsafe { nikaia_std::proven::read(&near, (k) as usize) } < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
-                    { let __nikaia_stored = step; unsafe { nikaia_std::proven::write(&mut near, (k) as usize, __nikaia_stored) }; }
-                    bounding_open_push(&mut open, bounding_open_key(step, k));
-                }
-            }
+        if best < made.held { count = unsafe { nikaia_std::proven::add::<i64>(count, 1) }; }
+        let to = match starts.get::<usize>(nikaia_std::count::of(best.wrapping_add(1))).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        let mut j = match starts.get::<usize>(nikaia_std::count::of(best)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        while j < to {
+            let v = match names.get::<usize>(nikaia_std::count::of(j)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+            bounding_near_reach(made, v, distance, &taken, &mut reached, &mut left, &mut near, &mut open);
+            j = j.wrapping_add(1);
         }
     }
     let full = !open.is_empty();
@@ -2529,19 +2569,19 @@ pub(crate) fn bounding_is_number<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
 pub(crate) fn bounding_near_reach(made: &BoundsNear, v: i64, from: i64, taken: &[bool], reached: &mut Vec<bool>, left: &mut Vec<i64>, near: &mut Vec<i64>, open: &mut Vec<i64>) {
     if v < 0 || v >= reached.len() as i64 || *unsafe { nikaia_std::proven::read(&reached, (v) as usize) } { return; }
     { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *reached, (v) as usize, __nikaia_stored) }; }
-    let through = from.saturating_add(nikaia_std::index::or(made.many.get(nikaia_std::count::of(v)).copied(), || 0));
-    let beside = nikaia_std::index::or(made.defined.get(nikaia_std::count::of(v)).copied(), || 1);
+    let through = from.saturating_add(nikaia_std::index::or(made.many.get::<usize>(nikaia_std::count::of(v)).copied(), || 0));
+    let beside = nikaia_std::index::or(made.defined.get::<usize>(nikaia_std::count::of(v)).copied(), || 1);
     let defining = from.saturating_add(if beside > 0 { unsafe { nikaia_std::proven::sub::<i64>(beside, 1) } } else { 0 });
-    let mut place = nikaia_std::index::or(made.first.get(nikaia_std::count::of(v)).copied(), || 0);
+    let mut place = nikaia_std::index::or(made.first.get::<usize>(nikaia_std::count::of(v)).copied(), || 0);
     while place > 0 {
         let at = place.wrapping_sub(1);
-        let k = match made.reads.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
-        place = match made.next.get(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        let k = match made.reads.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
+        place = match made.next.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => break };
         if k < 0 || k >= near.len() as i64 { continue; }
-        let unreached = nikaia_std::index::or(left.get(nikaia_std::count::of(k)).copied(), || 0);
+        let unreached = nikaia_std::index::or(left.get::<usize>(nikaia_std::count::of(k)).copied(), || 0);
         let after = if unreached > 0 { unsafe { nikaia_std::proven::sub::<i64>(unreached, 1) } } else { 0 };
         { let __nikaia_stored = after; (left)[nikaia_std::index::at(k)] = __nikaia_stored; }
-        if nikaia_std::index::or(taken.get(nikaia_std::count::of(k)).copied(), || true) { continue; }
+        if nikaia_std::index::or(taken.get::<usize>(nikaia_std::count::of(k)).copied(), || true) { continue; }
         let step = if k < made.held && after == 0 && bounding_is_tie(&made.lone, k) { from } else if k < made.held && bounding_is_lone(&made.lone, k, v) { defining } else { through };
         if *unsafe { nikaia_std::proven::read(&near, (k) as usize) } < 0 || step < *unsafe { nikaia_std::proven::read(&near, (k) as usize) } {
             { let __nikaia_stored = step; unsafe { nikaia_std::proven::write(&mut *near, (k) as usize, __nikaia_stored) }; }
@@ -3258,7 +3298,7 @@ pub(crate) fn bounding_range_of<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
             let ty = match *nikaia_std::index::get(&context.shifts, &at) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let inside = match Range::of_type(ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
             let mut held: Option<Range> = None;
-            if ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("i64")) && ::core::convert::AsRef::<str>::as_ref(&(ty)) != ::core::convert::AsRef::<str>::as_ref(&("isize")) { held = Range::held_by_type(ty); }
+            if ty != "i64" && ty != "isize" { held = Range::held_by_type(ty); }
             let by = match bounding_range(walk, rhs, facts, context, program, words, &mut &mut *ask) { Some(__nikaia_value) => __nikaia_value, None => return held };
             let k = match by.lo { Some(__nikaia_value) => __nikaia_value, None => return held };
             let same = match by.hi { Some(__nikaia_value) => __nikaia_value, None => return held };

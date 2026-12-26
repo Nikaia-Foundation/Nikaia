@@ -811,7 +811,7 @@ impl EmitState {
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if source_kept && several_at.contains(&k) { how = kept_lt; }
-                    if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
+                    if nested && (ty.is_view || reference == "&") { how = EmitLifetimes::Inner; }
                     if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");

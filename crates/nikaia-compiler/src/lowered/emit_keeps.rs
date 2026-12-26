@@ -280,7 +280,7 @@ impl EmitState {
                     match &item.node {
                         Item::Struct { name, fields, .. } => {
                             let name = *name;
-                            if ::core::convert::AsRef::<str>::as_ref(&(world.words.resolve(name))) == ::core::convert::AsRef::<str>::as_ref(&(owner)) { for each in fields.iter() { if world.words.resolve(each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
+                            if world.words.resolve(name) == owner { for each in fields.iter() { if world.words.resolve(each.name) == wanted { return holds_view(&each.ty) || self.names_borrowing(world, &each.ty); } } }
                         },
                         _ => { },
                     }

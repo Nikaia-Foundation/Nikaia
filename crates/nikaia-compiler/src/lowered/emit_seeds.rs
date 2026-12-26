@@ -285,7 +285,7 @@ pub(crate) fn emit_seeds_mentions(tables: &EmitSeedsTables, words: &winnow_gramm
     tables.mentions_a_struct(words, ret)
 }
 
-pub(crate) fn emit_seeds_mentioning(tables: &EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_seeds_mentioning(tables: &EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         for item in unit.items.iter() {
@@ -308,7 +308,7 @@ pub(crate) fn emit_seeds_private(tables: &EmitSeedsTables, words: &winnow_gramma
     emit_seeds_mentions(tables, words, args, ret_type)
 }
 
-pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], named: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut items: Vec<(String, bool, Vec<String>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for unit in units.iter() {
         for item in unit.items.iter() {

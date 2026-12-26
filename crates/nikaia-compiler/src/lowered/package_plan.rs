@@ -61,8 +61,8 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3499| {
-                let (param, _) = __nikaia_tuple3499;
+            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3500| {
+                let (param, _) = __nikaia_tuple3500;
                 ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let mut held: Vec<String> = vec![];
@@ -76,6 +76,38 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
             contract.height = held;
         }
     }
+}
+
+pub fn bounds_package_weight(program: &Program) -> i64 {
+    let mut out: i64 = 0;
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn bounds_block_weight(block: &Block) -> i64 {
+    let mut out: i64 = 0;
+    for stmt in block.stmts.iter() {
+        out = out.saturating_add(1);
+        let dear: i64 = match &stmt.node {
+            Stmt::For { .. } | Stmt::While { .. } => 4,
+            _ => 1,
+        };
+        for inner in check_visit_stmt_blocks(&stmt.node) { out = out.saturating_add(bounds_block_weight(inner).saturating_mul(dear)); }
+    }
+    out
 }
 
 pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64], tall: &[bool]) -> BoundsPlan {

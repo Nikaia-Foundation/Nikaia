@@ -177,7 +177,8 @@ impl CheckState {
             return true;
         }
         let viewed = self.a_mut_view_name(world, given_expr);
-        if !(self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
+        let read_only = self.a_read_only_part(world, given_expr) && check_steps_fits(&mut *self, &unviewed_type(found), want);
+        if !(read_only || self.fits_through_deref(world, found, want) || (viewed || self.a_part_proved_in_place(world, given_expr)) && check_steps_fits(&mut *self, &unviewed_type(found), want) || hands_a_run(found, want)) { return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span); }
         if !viewed && self.a_name_that_changes(world, given_expr) {
             let handed_on: Option<String> = self.rooted_at(world, given_expr);
             if handed_on.is_some() { self.a_change_noted(nikaia_std::index::or(handed_on.as_deref(), || "")); }
