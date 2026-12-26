@@ -3656,7 +3656,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactWrap, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -3754,7 +3754,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -3768,7 +3768,7 @@ pub mod check_task_pauses {}
 pub mod check_texts {}
 pub mod check_tree {
     #[allow(unused_imports)]
-    pub use super::{check_tree_file, check_tree_document};
+    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions, check_tree_document};
 }
 pub mod check_types {
     #[allow(unused_imports)]
@@ -3948,7 +3948,7 @@ pub mod emit_reach {
 }
 pub mod emit_seeds {
     #[allow(unused_imports)]
-    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
+    pub use super::{EmitSeedsTables, emit_seeds_tables, EmitSeedsCall, EmitSeedsBody, EmitSeedsDeclared, emit_seeds_read, emit_seeds_fill_calls, emit_seeds_key, EmitSeedsSeen, EmitSeedsPlace, EmitSeedsShape, emit_seeds_returned_names, emit_seeds_tail_calls, emit_seeds_branches, emit_seeds_flowing, emit_seeds_joined, emit_seeds_held, emit_seeds_pinned, emit_seeds_seeded, emit_seeds_open, emit_seeds_write};
 }
 pub mod emit_state {
     #[allow(unused_imports)]
@@ -4124,7 +4124,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_weight, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4157,7 +4157,7 @@ pub mod parser_compare {
 }
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head};
+    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head, pg_read_at};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
@@ -4225,7 +4225,7 @@ pub mod proofs_book {
 }
 pub mod prove_kept {
     #[allow(unused_imports)]
-    pub use super::{ProveLedgered, prove_reads, prove_ledgered_text, prove_ledgered_of_text};
+    pub use super::{ProveLedgered, ProveTold, ProvePart, prove_told, prove_part, prove_part_ledger, prove_reads, prove_ledgered_text, prove_ledgered_of_text};
 }
 pub mod prove_run {
     #[allow(unused_imports)]
@@ -4318,7 +4318,7 @@ pub mod spelling {
 }
 pub mod spread {
     #[allow(unused_imports)]
-    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written};
+    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written, spread_written_word};
 }
 pub mod surface {
     #[allow(unused_imports)]
@@ -4454,6 +4454,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(package_plan_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4512,4 +4513,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "28f571eb5905276ad57c1dab77199cd0265d7066d6db77b7003acff6ec056fd8";
+pub const LOWERED_DIGEST: &str = "493f743a4849ffd9a3356f1c7cb6462aebbde9e8de5688ff7df30747ab54d395";

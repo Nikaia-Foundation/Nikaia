@@ -13,18 +13,23 @@ pub struct BoundsPlan {
 	/// The files whose functions' returns are found before any file is
 	/// proved (ADR-prover-found-facts-v1 D4, #3840), in file order.
 	pub finding: Vec[i64],
-	/// The files proved, the largest first, so no core is left with a long
+	/// The files proved, the heaviest first, so no core is left with a long
 	/// file at the end: all at once, each with what stands of its
 	/// candidates (`bounds_package_settle`, ADR-prover-graph-v1 D4).
 	pub proved: Vec[i64],
 }
 
-/// **What a file is handed of the other files before any is proved**:
-/// their candidates its calls are asked about (`foreign`) and the found
-/// returns of their functions (`returns`, ADR-prover-found-facts-v1 D4).
-pub struct BoundsHanded {
-	pub foreign: Vec[DerivedFunction],
-	pub returns: collections::BTreeMap[String, BoundsReturns],
+/// **The candidates every file offers, by name** (#5047): of each name, the
+/// files that offer it and where in their list, in file order.
+pub struct BoundsOffers {
+	named: collections::BTreeMap[String, Vec[(i64, i64)]],
+}
+
+/// **The returns exactly one file finds, by the name a caller says**
+/// (#5047): of each name, the file and its key (`Owner.name`, `name#field`).
+/// A call is resolved by its name, so a key two files find is in none.
+pub struct BoundsSaid {
+	named: collections::BTreeMap[String, Vec[(i64, String)]],
 }
 
 /// The names of a file's free functions: those another file may call by
@@ -106,10 +111,54 @@ pub fn bounds_package_heights(mut ledger: Ledger, founds: ref Vec[BoundsFound?])
 	}
 }
 
+/// **What a file's walks cost, guessed** (#3399): the statements of its
+/// bodies, each four times as dear for every loop it stands in, since a
+/// loop's walks walk the loops of its body again. By items a file of a few
+/// functions with deep loops (`sv_xor.nika` of `packages/logic`) started
+/// last and ran alone at the end.
+pub fn bounds_package_weight(program: ref Program) -> i64 {
+	let mut out = 0
+	for item in program.items {
+		match item.node {
+			Item::Fn { body, .. } => {
+				out = out.saturating_add(bounds_block_weight(body))
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { body, .. } => {
+							out = out.saturating_add(bounds_block_weight(body))
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	out
+}
+
+/// [`bounds_package_weight`] of one block and the blocks in it.
+fn bounds_block_weight(block: ref Block) -> i64 {
+	let mut out = 0
+	for stmt in block.stmts {
+		out = out.saturating_add(1)
+		let dear = match stmt.node {
+			Stmt::For { .. } | Stmt::While { .. } => 4,
+			else => 1,
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			out = out.saturating_add(bounds_block_weight(inner).saturating_mul(dear))
+		}
+	}
+	out
+}
+
 /// **The plan** (#4040): of each file its candidates offered to the others
 /// (`bounds_offered`), what it names (`BoundsBeside`), its free functions
-/// (`bounds_free_functions`) and its size in items; `worth` are the files
-/// the panics walk finds worth proving. A file that calls another file's
+/// (`bounds_free_functions`) and its weight (`bounds_package_weight`);
+/// `worth` are the files the panics walk finds worth proving. A file that calls another file's
 /// private function is proved even where it is not worth it, as its
 /// lowering would prove it. Walked for their returns are the files proved
 /// and those that declare a name another file says, when there are two
@@ -134,7 +183,7 @@ pub fn bounds_package_plan(
 			finding.push(at)
 		}
 	}
-	// Largest first, as the proofs (#4474): a large file late in file
+	// Heaviest first, as the proofs (#4474): a heavy file late in file
 	// order would otherwise start last and run alone at the end.
 	finding.sort_by_key(fn(at) { (0 as i64).wrapping_sub(sizes[at]) })
 	let mut proved: Vec[i64] = []
@@ -164,44 +213,65 @@ fn bounds_package_said(
 	false
 }
 
-/// **What file `at` is handed before any file is proved** (#4040): the
-/// other files' candidates, and the returns the other files found of a
-/// name only one file finds (a call is resolved by its name, so a name two
-/// files find has none). `founds` holds each file's found returns, `null`
-/// for a file not walked.
-pub fn bounds_package_handed(
+/// [`BoundsOffers`] of the package, read once for all its files.
+pub fn bounds_package_offers(offered: ref Vec[Vec[DerivedFunction]]) -> BoundsOffers {
+	let mut named: collections::BTreeMap[String, Vec[(i64, i64)]] = collections::BTreeMap()
+	for (file, functions) in offered.iter().enumerate() {
+		for (place, function) in functions.iter().enumerate() {
+			named.entry(function.name.clone()).or_default().push((file, place))
+		}
+	}
+	BoundsOffers { named }
+}
+
+/// **The other files' candidates file `at` may ask** (#4040, #5047): those
+/// of a name it says, in file order. A name it says without calling it is
+/// handed too; the walk asks only at a call.
+pub fn bounds_package_foreign(
 	offered: ref Vec[Vec[DerivedFunction]],
-	founds: ref Vec[BoundsFound?],
+	offers: ref BoundsOffers,
+	besides: ref Vec[ref BoundsBeside],
 	at: i64,
-) -> BoundsHanded {
-	let mut foreign: Vec[DerivedFunction] = []
-	for other in 0..<offered.len() {
-		if other != at {
-			for function in offered[other] {
-				foreign.push(function.clone())
+) -> Vec[DerivedFunction] {
+	let mut places: Vec[(i64, i64)] = []
+	for name in besides[at].names {
+		let offering = offers.named.get(name) ?? continue
+		for (file, place) in offering {
+			if file != at {
+				places.push((file, place))
 			}
 		}
 	}
+	places.sort()
+	let mut out: Vec[DerivedFunction] = []
+	for (file, place) in places {
+		out.push(offered[file][place].clone())
+	}
+	out
+}
+
+/// [`BoundsSaid`] of what the files found so far (`founds`, `null` for a
+/// file not walked), read once for all the files of a round.
+pub fn bounds_package_said_once(founds: ref Vec[BoundsFound?]) -> BoundsSaid {
 	let mut said: collections::BTreeMap[String, i64] = collections::BTreeMap()
 	for one in founds {
 		let found = one ?? continue
-		for (name, _) in found.returns {
-			said.insert(name.clone(), (said.get(name) ?? 0).saturating_add(1))
+		for (key, _) in found.returns {
+			said.insert(key.clone(), (said.get(key) ?? 0).saturating_add(1))
 		}
 	}
-	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
-	for other in 0..<founds.len() {
-		if other == at {
-			continue
-		}
-		let found = founds[other] ?? continue
-		for (name, one) in found.returns {
-			if (said.get(name) ?? 0) == 1 {
-				returns.insert(name.clone(), one.clone())
+	let mut named: collections::BTreeMap[String, Vec[(i64, String)]] = collections::BTreeMap()
+	for (file, one) in founds.iter().enumerate() {
+		let found = one ?? continue
+		for (key, _) in found.returns {
+			if (said.get(key) ?? 0) == 1 {
+				let function = key.split("#").next() ?? ""
+				let name = (function.split(".").last() ?? "").clone()
+				named.entry(name).or_default().push((file, key.clone()))
 			}
 		}
 	}
-	BoundsHanded { foreign, returns }
+	BoundsSaid { named }
 }
 
 /// **The files proved again, with what stands of their candidates**
@@ -271,21 +341,24 @@ pub fn bounds_package_settle(
 pub comptime BOUNDS_NARROWINGS: i64 = 4
 
 /// **What file `at` reads of the returns the other files are found to
-/// return** (ADR-prover-graph-v1 D3, #4043): of `bounds_package_handed`'s,
-/// those of a name the file says (a method's `Owner.name` by its name, a
-/// struct result's field `name#field` by its function).
+/// return** (ADR-prover-graph-v1 D3, #4043): of `said`, those of a name the
+/// file says (a method's `Owner.name` by its name, a struct result's field
+/// `name#field` by its function), its own left out.
 pub fn bounds_package_reads(
-	offered: ref Vec[Vec[DerivedFunction]],
+	said: ref BoundsSaid,
 	besides: ref Vec[ref BoundsBeside],
 	founds: ref Vec[BoundsFound?],
 	at: i64,
 ) -> collections::BTreeMap[String, BoundsReturns] {
-	let handed = bounds_package_handed(offered, founds, at)
 	let mut out: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
-	for (key, one) in handed.returns {
-		let function = (key.split("#").next() ?? "").clone()
-		let name = (function.split(".").last() ?? "").clone()
-		if besides[at].names.contains(name) {
+	for name in besides[at].names {
+		let finding = said.named.get(name) ?? continue
+		for (file, key) in finding {
+			if file == at {
+				continue
+			}
+			let found = founds[file] ?? continue
+			let one = found.returns.get(key) ?? continue
 			out.insert(key.clone(), one.clone())
 		}
 	}
@@ -299,7 +372,6 @@ pub fn bounds_package_reads(
 /// file was last walked with, `""` for none, and `narrowed` how often each
 /// was walked again; both are updated for the files woken.
 pub fn bounds_package_wake(
-	offered: ref Vec[Vec[DerivedFunction]],
 	besides: ref Vec[ref BoundsBeside],
 	founds: ref Vec[BoundsFound?],
 	finding: ref Vec[i64],
@@ -307,6 +379,7 @@ pub fn bounds_package_wake(
 	mut narrowed: Vec[i64],
 ) -> Vec[i64] {
 	let mut woken: Vec[i64] = []
+	let said = bounds_package_said_once(founds)
 	for at in finding {
 		if at < 0 || at >= walked_with.len() || at >= narrowed.len() || at >= besides.len() {
 			continue
@@ -314,7 +387,7 @@ pub fn bounds_package_wake(
 		if narrowed[at] >= BOUNDS_NARROWINGS {
 			continue
 		}
-		let reads = bounds_package_reads(offered, besides, founds, at)
+		let reads = bounds_package_reads(said, besides, founds, at)
 		let mut text: String = ""
 		if !reads.is_empty() {
 			let none: collections::BTreeMap[String, Range] = collections::BTreeMap()
@@ -431,4 +504,106 @@ fn bounds_set_join[T: Ord + Clone](
 	for one in more {
 		into.insert(one.clone())
 	}
+}
+
+/// The found returns of a file, by key.
+fn plan_found(keys: Vec[String]) -> BoundsFound? {
+	let mut returns: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for key in keys {
+		returns.insert(key.clone(), bf_returns_empty())
+	}
+	return BoundsFound {
+		field_bounds: collections::BTreeMap(),
+		returning: collections::BTreeSet(),
+		returns: returns,
+	}
+}
+
+/// A candidate named `name`.
+fn plan_offered(name: String, position: i64) -> DerivedFunction {
+	return DerivedFunction {
+		name,
+		key: 0,
+		position,
+		params: [],
+		claims: [],
+		sites: [],
+		leaves: [],
+		across: null,
+	}
+}
+
+/// A file that says `names`.
+fn plan_beside(names: Vec[String]) -> BoundsBeside {
+	let mut out = wv_beside(false)
+	for name in names {
+		out.names.insert(name.clone())
+	}
+	return out
+}
+
+/// The keys file `at` reads of what `founds` found.
+fn plan_reads(founds: ref Vec[BoundsFound?], besides: ref Vec[BoundsBeside], at: i64) -> String {
+	let said = bounds_package_said_once(founds)
+	let views: Vec[ref BoundsBeside] = besides.iter().collect()
+	let mut keys: Vec[String] = []
+	for (key, _) in bounds_package_reads(said, views, founds, at) {
+		keys.push(key)
+	}
+	return keys.join(" ")
+}
+
+/// The candidates file `at` is handed, each with its position.
+fn plan_handed(
+	offered: ref Vec[Vec[DerivedFunction]],
+	besides: ref Vec[BoundsBeside],
+	at: i64,
+) -> String {
+	let offers = bounds_package_offers(offered)
+	let views: Vec[ref BoundsBeside] = besides.iter().collect()
+	let mut names: Vec[String] = []
+	for function in bounds_package_foreign(offered, offers, views, at) {
+		names.push(f"{function.name}{function.position}")
+	}
+	return names.join(" ")
+}
+
+test "a file reads the returns one other file finds, of the names it says" {
+	// `twice` is found by two files, `unsaid` is said by none, `own` is the
+	// file's own.
+	let founds: Vec[BoundsFound?] = [
+		plan_found(["own", "twice"]),
+		plan_found(["one", "twice", "Owner.name", "cut#left", "Owner.cut#right", "unsaid"]),
+		null,
+	]
+	let besides = [
+		plan_beside(["own", "one", "twice", "name", "cut", "none"]),
+		plan_beside(["own", "one"]),
+		plan_beside([]),
+	]
+	let first = plan_reads(founds, besides, 0)
+	let second = plan_reads(founds, besides, 1)
+	let third = plan_reads(founds, besides, 2)
+	assert(first == "Owner.cut#right Owner.name cut#left one")
+	assert(second == "own")
+	assert(third == "")
+}
+
+test "a file is handed the candidates of the names it says, in file order" {
+	let offered = [
+		[plan_offered("own", 0), plan_offered("shared", 1)],
+		[plan_offered("late", 0), plan_offered("unsaid", 1), plan_offered("early", 2)],
+		[plan_offered("shared", 0)],
+	]
+	let besides = [
+		plan_beside(["own", "shared", "early", "late"]),
+		plan_beside(["shared"]),
+		plan_beside([]),
+	]
+	let first = plan_handed(offered, besides, 0)
+	let second = plan_handed(offered, besides, 1)
+	let third = plan_handed(offered, besides, 2)
+	assert(first == "late0 early2 shared0")
+	assert(second == "shared1 shared0")
+	assert(third == "")
 }

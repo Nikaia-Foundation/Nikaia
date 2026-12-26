@@ -1,0 +1,15 @@
+// A literal names a field of a variant or a struct that has none: NK1107, as
+// one the type does not have is (it was NK1343).
+struct Empty {}
+
+enum E {
+	A { n: i64 },
+	B,
+}
+
+fn main() throws {
+	let e = E::B { k: 1 }
+	let z = Empty { k: 1 }
+	let a = E::A { n: 1 }
+	let b = Empty {}
+}

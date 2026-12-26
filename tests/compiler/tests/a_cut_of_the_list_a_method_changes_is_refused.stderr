@@ -1,0 +1,137 @@
+error[NK2305]: `self` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:13:3
+    |
+ 13 | 		self.a.extend(self.a[1..])
+    |   ^^^^ `extend` changes `self` and is handed a view into it
+    |
+    = note: `extend` changes `self`, which it is called on, for the whole call, so no argument it borrows reads `self`.
+    = help: Hand `extend` a copy: `self.a[1..<self.a.len()].clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:27:2
+    |
+ 27 | 	w.extend(w[0..<1])
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy: `w[0..<1].clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:28:2
+    |
+ 28 | 	u[0].extend(u[1][0..<1])
+    |  ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy: `u[1][0..<1].clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:29:2
+    |
+ 29 | 	u[i].extend(u[i][0..])
+    |  ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy: `u[i][0..<u[i].len()].clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:30:2
+    |
+ 30 | 	w.extend(w[0..][0..<1])
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy: `w[0..<w.len()][0..<1].clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:31:2
+    |
+ 31 | 	w.extend(if i > 0 { w[0..<1] } else { w[1..] })
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:32:2
+    |
+ 32 | 	w.extend(match i {
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:36:2
+    |
+ 36 | 	w.extend(first(w))
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy of what it reads, with `.clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:41:2
+    |
+ 41 | 	w.extend(c)
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy: `c.clone()`.
+error[NK2305]: `w` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:43:2
+    |
+ 43 | 	w.extend(d[0..<1])
+    |  ^ `extend` changes `w` and is handed a view into it
+    |
+    = note: `extend` changes `w`, which it is called on, for the whole call, so no argument it borrows reads `w`.
+    = help: Hand `extend` a copy: `d[0..<1].clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:45:2
+    |
+ 45 | 	u[0].extend(e)
+    |  ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy: `e.clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:49:8
+    |
+ 49 | 	match u.get(1) {
+    |        ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy: `xs.clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:53:2
+    |
+ 53 | 	u[0].extend(u.get(1) ?? return)
+    |  ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy of what it reads, with `.clone()`.
+error[NK2305]: `u` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:55:2
+    |
+ 55 | 	u[0].extend(x)
+    |  ^ `extend` changes `u` and is handed a view into it
+    |
+    = note: `extend` changes `u`, which it is called on, for the whole call, so no argument it borrows reads `u`.
+    = help: Hand `extend` a copy: `x.clone()`.
+error[NK2305]: `p` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:59:2
+    |
+ 59 | 	p.extend(p[0..<1])
+    |  ^ `extend` changes `p` and is handed a view into it
+    |
+    = note: `extend` changes `p`, which it is called on, for the whole call, so no argument it borrows reads `p`.
+    = help: Hand `extend` a copy: `p[0..<1].clone()`.
+error[NK2305]: `t` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:60:2
+    |
+ 60 | 	t.extend(t[0..<1])
+    |  ^ `extend` changes `t` and is handed a view into it
+    |
+    = note: `extend` changes `t`, which it is called on, for the whole call, so no argument it borrows reads `t`.
+    = help: Hand `extend` a copy: `t[0..<1].clone()`.
+error[NK2305]: `b` is read here, but `extend` changes it in the same call.
+   --> tests/a_cut_of_the_list_a_method_changes_is_refused.nika:61:2
+    |
+ 61 | 	b[0].extend(b[1][0..<1])
+    |  ^ `extend` changes `b` and is handed a view into it
+    |
+    = note: `extend` changes `b`, which it is called on, for the whole call, so no argument it borrows reads `b`.
+    = help: Hand `extend` a copy: `b[1][0..<1].clone()`.
+17 changes to data a view still to be used may point into

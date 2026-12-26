@@ -92,7 +92,7 @@ fn no_example_is_neither_run_nor_declared() {
         // A directory is an example too: a package that checks itself, or
         // one DIRECTORIES_CHECKED_ELSEWHERE says where it is checked.
         if path.is_dir() {
-            if name == "target" {
+            if name == "target" || only_build_output(&path) {
                 continue;
             }
             seen += 1;
@@ -127,6 +127,17 @@ fn no_example_is_neither_run_nor_declared() {
     }
 
     assert!(seen > 0, "no examples found in {}", dir.display());
+}
+
+/// A directory holding nothing but `target/` is what a build left behind in a
+/// checkout after the example moved away (git removes the sources and keeps the
+/// ignored output), so it is no example.
+fn only_build_output(dir: &Path) -> bool {
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries
+            .filter_map(|entry| entry.ok())
+            .all(|entry| entry.file_name() == "target")
+    })
 }
 
 /// **An example that is a package with output tests checks itself**

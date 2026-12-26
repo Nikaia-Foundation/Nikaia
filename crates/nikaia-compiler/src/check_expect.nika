@@ -483,6 +483,12 @@ impl CheckState {
 			either = self.flow.field_either
 			self.flow.field_either = false
 		}
+		// **Not a view of text dropped here** (#5467): what `text(n)` made is
+		// gone when the caller has the result.
+		if either && value != null {
+			let given = value ?? return
+			either = !world.here.dropped_views.contains(node_key(given))
+		}
 		if either && a_plain_str_view(found) && a_plain_string(want) {
 			return
 		}
