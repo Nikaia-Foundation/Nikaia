@@ -1949,11 +1949,12 @@ pub(crate) struct ResultSrcFlow {
     pub(crate) stores: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub(crate) grown: collections::BTreeSet<String>,
     pub(crate) held: collections::BTreeSet<String>,
+    pub(crate) bounds: collections::BTreeMap<String, Vec<String>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ResultSrcFlow {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.env) + nikaia_std::__nikaia_deep_size!(self.ways) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.shadow) + nikaia_std::__nikaia_deep_size!(self.annotated) + nikaia_std::__nikaia_deep_size!(self.matched) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.grown) + nikaia_std::__nikaia_deep_size!(self.held)
+        nikaia_std::__nikaia_deep_size!(self.env) + nikaia_std::__nikaia_deep_size!(self.ways) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.inner) + nikaia_std::__nikaia_deep_size!(self.shadow) + nikaia_std::__nikaia_deep_size!(self.annotated) + nikaia_std::__nikaia_deep_size!(self.matched) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.stores) + nikaia_std::__nikaia_deep_size!(self.grown) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.bounds)
     }
 }
 
@@ -2050,7 +2051,7 @@ pub(crate) fn rsrc_all_loose(entries: &collections::BTreeSet<String>) -> collect
 
 pub(crate) fn rsrc_flow(at: &Span) -> ResultSrcFlow {
     let env: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
-    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), library: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none() }
+    ResultSrcFlow { env, ways: vec![], at: Span { start: at.start, end: at.end }, depth: 0, inner: rsrc_none(), shadow: rsrc_none(), annotated: collections::BTreeMap::new(), matched: collections::BTreeMap::new(), built: collections::BTreeMap::new(), library: collections::BTreeMap::new(), places: rsrc_none(), stores: collections::BTreeMap::new(), grown: rsrc_none(), held: rsrc_none(), bounds: collections::BTreeMap::new() }
 }
 
 pub(crate) fn rsrc_shadow(asked: &Asked<'_, '_, '_>, here: &Here, name: &str, flow: &mut ResultSrcFlow) { if variable_type(asked, here, name).is_some() { flow.shadow.insert(nikaia_std::block::Text::from(name.to_string())); } }
@@ -2856,6 +2857,10 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
     for i in 1..positional.len() as i64 { rsrc_join(&mut stored, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); }
     let root = rsrc_root_local(asked, here, &flow, receiver);
     let ty = nikaia_std::index::or_maybe(rsrc_type(unit, asked, here, &flow, receiver), || rsrc_local_type(asked, &flow, receiver));
+    if !stored.is_empty() && !flow.places.is_empty() {
+        let kept = rsrc_kept_by_bound(asked, &flow, (ty).as_ref(), name, &positional);
+        rsrc_store(asked, receiver, &kept, flow);
+    }
     if !stored.is_empty() && !flow.places.is_empty() && rsrc_changes_described(asked, (ty).as_ref(), name) {
         let mut kept = rsrc_none();
         let params = rsrc_described_params(asked, (ty).as_ref(), name);
@@ -2950,6 +2955,28 @@ pub(crate) fn rsrc_changes_described(asked: &Asked<'_, '_, '_>, ty: Option<&Type
     });
     let contract = match described { Some(__nikaia_value) => __nikaia_value, None => return false };
     contract.mutates
+}
+
+pub(crate) fn rsrc_kept_by_bound(asked: &Asked<'_, '_, '_>, flow: &ResultSrcFlow, ty: Option<&Type>, name: &str, positional: &[collections::BTreeSet<String>]) -> collections::BTreeSet<String> {
+    let mut kept = rsrc_none();
+    let kind = match ty { Some(__nikaia_value) => __nikaia_value, None => return kept };
+    let owners = match *nikaia_std::index::get(&flow.bounds, asked.names.resolve(kind.name)) { Some(__nikaia_value) => __nikaia_value, None => return kept };
+    for owner in owners.iter() {
+        let named = format!("{}::{}", owner, name);
+        let contract = match *nikaia_std::index::get(&asked.own.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&asked.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for ((param, held), reach) in signature.params.iter().zip(positional.iter()) { if ::core::convert::AsRef::<str>::as_ref(&(param)) != ::core::convert::AsRef::<str>::as_ref(&("self")) && nikaia_std::list::contains(&contract.keeps, &param) && (held.is_a_view() || keeps_a_held_view(&held, asked.own, asked.library)) { rsrc_join(&mut kept, reach); } }
+    }
+    kept
+}
+
+pub(crate) fn rsrc_bounds_of(names: &winnow_grammar::InternerContext, generics: &[GenericParam], out: &mut collections::BTreeMap<String, Vec<String>>) {
+    for param in generics.iter() {
+        if !param.bounds.is_empty() {
+            let traits: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |one| { nikaia_std::block::Text::from(names.resolve(*one).to_string()) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+            out.insert(nikaia_std::block::Text::from(names.resolve(param.name).to_string()), traits);
+        }
+    }
 }
 
 pub(crate) fn rsrc_described_params(asked: &Asked<'_, '_, '_>, ty: Option<&Type>, name: &str) -> Vec<(String, bool)> {
@@ -3619,12 +3646,16 @@ pub fn places_stored_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, lets
     rsrc_solve(&unit, asked, items, &mut *own_buffer, &mut known, &mut ignored);
     let mut out: Vec<PlacesStored> = vec![];
     let nothing: Option<Type> = None;
+    let none_bound: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for item in items.iter() {
         match &item.node {
-            Item::Fn { .. } => { places_of(&unit, asked, (nothing).as_ref(), &item.span, &item.node, &mut *own_buffer, &known, &mut out); },
-            Item::Impl { target, methods, .. } => {
+            Item::Fn { .. } => { places_of(&unit, asked, (nothing).as_ref(), &none_bound, &item.span, &item.node, &mut *own_buffer, &known, &mut out); },
+            Item::Impl { target, methods, bounds, generics, .. } => {
                 let subject: Option<Type> = Some(target.clone());
-                for method in methods.iter() { places_of(&unit, asked, (subject).as_ref(), &method.span, &method.node, &mut *own_buffer, &known, &mut out); }
+                let mut head: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
+                rsrc_bounds_of(asked.names, generics, &mut head);
+                rsrc_bounds_of(asked.names, bounds, &mut head);
+                for method in methods.iter() { places_of(&unit, asked, (subject).as_ref(), &head, &method.span, &method.node, &mut *own_buffer, &known, &mut out); }
             },
             _ => { },
         }
@@ -3633,9 +3664,9 @@ pub fn places_stored_in(asked: &Asked<'_, '_, '_>, package: &ResultPackage, lets
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, at: &Span, item: &Item, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<PlacesStored>) {
+pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Option<&Type>, head: &collections::BTreeMap<String, Vec<String>>, at: &Span, item: &Item, own_buffer: &mut impl ::core::ops::FnMut(&Expr) -> bool, known: &collections::BTreeMap<String, ResultSrcKnown>, out: &mut Vec<PlacesStored>) {
     match item {
-        Item::Fn { name, receiver, args, config, body, .. } => {
+        Item::Fn { name, generics, receiver, args, config, body, .. } => {
             let name = *name;
             let owner = text_of(asked, subject);
             let function = function_name(asked.names, name);
@@ -3671,6 +3702,8 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
             }, subject_fields: fields_of_type(unit, asked, subject), declared, ours: None, carriers: collections::BTreeSet::new(), locals: collections::BTreeSet::new(), ours_listed: None, backs: collections::BTreeSet::new(), rebound: collections::BTreeSet::new(), twice: collections::BTreeSet::new(), places: collections::BTreeSet::new(), made: collections::BTreeMap::new(), found: vec![] };
             let mut flow = rsrc_flow(at);
             flow.places = places;
+            flow.bounds = head.copy_owned();
+            rsrc_bounds_of(asked.names, generics, &mut flow.bounds);
             for source in sources.iter() {
                 let mut own = rsrc_none();
                 own.insert(format!("+{}", source));

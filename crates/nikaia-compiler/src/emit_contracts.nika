@@ -320,7 +320,16 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 			if !ensures.is_empty() { kani_ensures.insert(name.clone(), ensures.clone()) }
 		}
 	}
+	let borrowing: collections::BTreeSet[String] = emit_tables_borrowing_structs_beside(
+		words,
+		items,
+		package_wide,
+	).iter().map(fn(s) {
+		words.resolve(s).clone()
+	}).chain(package_wide.iter().cloned()).collect()
+	let tethered = emit_tables_tethered(own_contracts, beside)
 	let mut state = EmitState {
+		keeping_traits: emit_tables_keeping_traits(units, own_contracts, borrowing, tethered),
 		described: described,
 		// **A dependency's type keeps its places where it is written**
 		// (ADR-views-v5 D10, #1037): the program's own ledger holds the types
@@ -335,14 +344,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		// **A type of another file of the package that holds a view
 		// borrows here too**: `impl TrEm` in a second file declares the
 		// lifetime the struct was written with in the first.
-		borrowing: emit_tables_borrowing_structs_beside(
-			words,
-			items,
-			package_wide,
-		).iter().map(fn(s) {
-			words.resolve(s).clone()
-		}).chain(package_wide.iter().cloned()).collect(),
-		tethered: emit_tables_tethered(own_contracts, beside),
+		borrowing: borrowing,
+		tethered: tethered,
 		declared_errors: emit_tables_declared_errors(units),
 		crossing_candidates: emit_tables_crossing_candidates(units),
 		carries_input: host.carries_input(own_contracts),

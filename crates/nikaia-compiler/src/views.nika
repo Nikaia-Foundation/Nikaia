@@ -3228,6 +3228,10 @@ struct ResultSrcFlow {
 	// ADR-text-representation-v2 D21) is theirs, and a view of it dies with
 	// the call.
 	held: collections::BTreeSet[String],
+	// The traits that bound each type parameter in scope: what a method called
+	// on a value of one keeps, its trait says (#5050). Empty outside
+	// `places_stored`.
+	bounds: collections::BTreeMap[String, Vec[String]],
 }
 
 fn rsrc_none() -> collections::BTreeSet[String] {
@@ -3402,6 +3406,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		stores: collections::BTreeMap(),
 		grown: rsrc_none(),
 		held: rsrc_none(),
+		bounds: collections::BTreeMap(),
 	}
 }
 
@@ -4958,6 +4963,10 @@ fn rsrc_method(
 	}
 	let root = rsrc_root_local(asked, here, flow, receiver)
 	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? rsrc_local_type(asked, flow, receiver)
+	if stored.len() > 0 && flow.places.len() > 0 {
+		let kept = rsrc_kept_by_bound(asked, flow, ty, name, positional)
+		rsrc_store(asked, receiver, kept, flow)
+	}
 	if stored.len() > 0 && flow.places.len() > 0 && rsrc_changes_described(asked, ty, name) {
 		// **Only what the method keeps is stored** (#1344): `v.push(b)` keeps
 		// `b`, `seen.remove(name)` only looks `name` up (the `keeps` column).
@@ -5087,6 +5096,50 @@ fn rsrc_changes_described(asked: ref Asked, ty: ref Type?, name: String) -> bool
 		?? asked.library.functions[f"{subject}::{name}"]?.clone()
 	let contract = described ?? return false
 	return contract.mutates
+}
+
+// **What a method called on a type parameter keeps of its arguments' views**
+// (ADR-views-v5 D2, #5050): the parameters the trait that bounds it marks
+// `keep`, where their type holds a view.
+fn rsrc_kept_by_bound(
+	asked: ref Asked,
+	flow: ref ResultSrcFlow,
+	ty: ref Type?,
+	name: String,
+	positional: ref Vec[collections::BTreeSet[String]],
+) -> collections::BTreeSet[String] {
+	let mut kept = rsrc_none()
+	let kind = ty ?? return kept
+	let owners = flow.bounds[asked.names.resolve(kind.name)] ?? return kept
+	for owner in owners {
+		let named = f"{owner}::{name}"
+		let contract = asked.own.functions[named] ?? asked.library.functions[named] ?? continue
+		let signature = contract.signature ?? continue
+		for ((param, held), reach) in signature.params.iter().zip(positional.iter()) {
+			if param != "self"
+				&& contract.keeps.contains(param)
+				&& (held.is_a_view() || keeps_a_held_view(held, asked.own, asked.library)) {
+				rsrc_join(kept, reach)
+			}
+		}
+	}
+	return kept
+}
+
+// The traits that bound each type parameter, by its name.
+fn rsrc_bounds_of(
+	names: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	mut out: collections::BTreeMap[String, Vec[String]],
+) {
+	for param in generics {
+		if !param.bounds.is_empty() {
+			let traits: Vec[String] = param.bounds.iter().map(fn(one) {
+				names.resolve(one).clone()
+			}).collect()
+			out.insert(names.resolve(param.name).clone(), traits)
+		}
+	}
 }
 
 // A described method's parameters, the receiver first, each with whether the
@@ -6215,25 +6268,31 @@ pub fn places_stored_in(
 	rsrc_solve(unit, asked, items, own_buffer, known, ignored)
 	let mut out: Vec[PlacesStored] = []
 	let nothing: Type? = null
+	let none_bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
 			Item::Fn { .. } => places_of(
 				unit,
 				asked,
 				nothing,
+				none_bound,
 				item.span,
 				item.node,
 				own_buffer,
 				known,
 				out,
 			),
-			Item::Impl { target, methods, .. } => {
+			Item::Impl { target, methods, bounds, generics, .. } => {
 				let subject: Type? = target.clone()
+				let mut head: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				rsrc_bounds_of(asked.names, generics, head)
+				rsrc_bounds_of(asked.names, bounds, head)
 				for method in methods {
 					places_of(
 						unit,
 						asked,
 						subject,
+						head,
 						method.span,
 						method.node,
 						own_buffer,
@@ -6256,6 +6315,7 @@ fn places_of(
 	unit: ref Unit,
 	asked: ref Asked,
 	subject: ref Type?,
+	head: ref collections::BTreeMap[String, Vec[String]],
 	at: ref Span,
 	item: ref Item,
 	own_buffer: fn(ref Expr) -> bool sync,
@@ -6263,7 +6323,7 @@ fn places_of(
 	mut out: Vec[PlacesStored],
 ) {
 	match item {
-		Item::Fn { name, receiver, args, config, body, .. } => {
+		Item::Fn { name, generics, receiver, args, config, body, .. } => {
 			let owner = text_of(asked, subject)
 			let function = function_name(asked.names, name)
 			let key = rsrc_key(owner, function)
@@ -6352,6 +6412,8 @@ fn places_of(
 			}
 			let mut flow = rsrc_flow(at)
 			flow.places = places
+			flow.bounds = head.clone()
+			rsrc_bounds_of(asked.names, generics, flow.bounds)
 			for source in sources {
 				let mut own = rsrc_none()
 				own.insert(f"+{source}")

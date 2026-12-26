@@ -153,6 +153,17 @@ fn emit_same_symbol(one: winnow_grammar::Symbol?, other: winnow_grammar::Symbol)
 	}
 }
 
+/// Whether a type names a parameter a trait with a lifetime bounds
+/// (`emit_item_feeding`): `S`, `Runner[S]`.
+fn emit_fn_feeds(
+	world: ref EmitWorld,
+	ty: ref Type,
+	feeding: ref collections::BTreeSet[String],
+) -> bool {
+	return feeding.contains(emit_text(world, ty.name))
+		|| ty.generics.iter().any(fn(one) { emit_fn_feeds(world, one, feeding) })
+}
+
 fn emit_store_source(stores: ref Vec[EmitPair], name: String) -> bool {
 	for each in stores {
 		if each.second == name {
@@ -903,6 +914,11 @@ impl EmitState {
 				// (ADR-tether-v1 D27): `v:s` in the ledger's `stores`. Only a place
 				// whose type is written with the lifetime.
 				let mut stores: Vec[EmitPair] = []
+				// **So is a place whose type a trait with a lifetime bounds**
+				// (#5050): `s: &mut S` under `S: Sink<'a>` keeps over `'a`.
+				let mut feeding = self.emit_item_feeding(world, generics)
+				let feeds = !feeding.is_empty()
+				feeding.extend(walk.feeding.clone())
 				if emit_is_elided(lifetimes) {
 					for entry in self.emit_fn_stores(key) {
 						match entry.split_once(":") {
@@ -921,7 +937,8 @@ impl EmitState {
 												key,
 												stored,
 											)
-											if spelled.contains("'a") {
+											if spelled.contains("'a")
+												|| emit_fn_feeds(world, each.ty, feeding) {
 												stores.push(EmitPair {
 													first: stored.clone(),
 													second: source.clone(),
@@ -963,7 +980,8 @@ impl EmitState {
 												key,
 												stored,
 											)
-											if spelled.contains("'a") {
+											if spelled.contains("'a")
+												|| emit_fn_feeds(world, each.ty, feeding) {
 												stores.push(EmitPair {
 													first: stored.clone(),
 													second: source.clone(),
@@ -1530,6 +1548,7 @@ impl EmitState {
 						// (#3324) is lent for the call: `&Vec<&'a T>`.
 						if reference == ""
 							&& spelled.starts_with("&'a Vec<")
+							&& !walk.kept_by_trait.contains(pname)
 							&& emit_stores_its_elements(world, args, stores, each) {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
 						}
@@ -1608,13 +1627,15 @@ impl EmitState {
 					} else if by_three && plain_list && spelled.starts_with("Vec<") {
 						let inner = (spelled.strip_prefix("Vec<") ?? "").strip_suffix(">") ?? ""
 						spelled = f"[{inner}]"
-					} else if reference == "" && plain_list && (spelled.starts_with("&Vec<")
-							|| spelled.starts_with("&'r Vec<")) {
-								// `&Vec<T>`, or `&'r Vec<T>` where the result shares
-								// a lifetime with it (#1016); a stored `&'a` and a
-								// kept `&'k` stay as the field or keep spells them.
-								spelled = a_list_read_as_a_slice(spelled)
-							}
+					} else if reference == ""
+						&& plain_list
+						&& !walk.kept_by_trait.contains(pname)
+						&& (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) {
+							// `&Vec<T>`, or `&'r Vec<T>` where the result shares
+							// a lifetime with it (#1016); a stored `&'a` and a
+							// kept `&'k` stay as the field or keep spells them.
+							spelled = a_list_read_as_a_slice(spelled)
+						}
 					// **A `ref Bytes` the body keeps takes the `Bytes` with its
 					// owner** (ADR-373 D1, D4).
 					if plain_bytes && self.emit_fn_keeps_bytes(key, at) {
@@ -1768,7 +1789,7 @@ impl EmitState {
 				// **The buffer a struct parameter carries is named on the
 				// function** where no `impl` names it already.
 				if emit_is_elided(lifetimes)
-					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty()) {
+					&& (!input_empty || !inner_views.is_empty() || !stores.is_empty() || (feeds && walk.specialising == null)) {
 					declared.insert(0, "'a")
 				}
 				if lifted_whole && !declared.contains("'a") {

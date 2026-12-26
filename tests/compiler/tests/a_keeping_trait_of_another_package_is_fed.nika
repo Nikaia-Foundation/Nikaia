@@ -1,0 +1,56 @@
+// #5050, ADR-views-v5 D2: a keeping trait of another package
+// (`src/trait_view_beside.nika`), implemented here by a type that stores the
+// view and by one that does not, and fed by a function of either package.
+use compiler_tests
+
+struct Two {
+	first: ref compiler_tests::TraitViewBesideItem,
+	last: ref compiler_tests::TraitViewBesideItem,
+}
+
+impl compiler_tests::TraitViewBesideSink for Two {
+	fn put(mut self, keep e: ref compiler_tests::TraitViewBesideItem) {
+		self.first = self.last
+		self.last = e
+	}
+	fn total(ref self) -> i64 { return self.first.n * 10 + self.last.n }
+}
+
+struct Sum { n: i64 }
+
+impl compiler_tests::TraitViewBesideSink for Sum {
+	fn put(mut self, keep e: ref compiler_tests::TraitViewBesideItem) { self.n += e.n }
+	fn total(ref self) -> i64 { return self.n }
+}
+
+fn send[S: compiler_tests::TraitViewBesideSink](
+	mut s: S,
+	keep e: ref compiler_tests::TraitViewBesideItem,
+) {
+	s.put(e)
+}
+
+fn main() throws {
+	let a = compiler_tests::TraitViewBesideItem { n: 1 }
+	let es = [
+		compiler_tests::TraitViewBesideItem { n: 2 },
+		compiler_tests::TraitViewBesideItem { n: 3 },
+	]
+	let mut l = compiler_tests::TraitViewBesideLast { last: a }
+	send(l, es[0])
+	print(f"{l.total()} ")
+	compiler_tests::trait_view_beside_feed(l, es)
+	println(l.total())
+
+	let mut t = Two { first: a, last: a }
+	send(t, es[0])
+	print(f"{t.total()} ")
+	compiler_tests::trait_view_beside_feed(t, es)
+	println(t.total())
+
+	let mut s = Sum { n: 0 }
+	send(s, a)
+	print(f"{s.total()} ")
+	compiler_tests::trait_view_beside_feed(s, es)
+	println(s.total())
+}

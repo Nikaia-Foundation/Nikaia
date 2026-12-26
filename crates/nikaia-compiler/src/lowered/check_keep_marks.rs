@@ -19,6 +19,7 @@ pub fn keep_marks_check(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, besid
                         let owner = view.text(t);
                         for method in methods.iter() {
                             keep_marks_against_trait(view, method, &owner, &traits, &mut out);
+                            keep_marks_view_past_trait(view, method, Some(&nikaia_std::block::Text::from(target_name.to_string())), &owner, &traits, own, library, &indexes, resolved, &mut *holes_of, &mut out);
                             keep_marks_fed_without_from(view, method, Some(&nikaia_std::block::Text::from(target_name.to_string())), &owner, &traits, own, library, &indexes, resolved, &mut *holes_of, &mut out);
                         }
                     },
@@ -202,6 +203,50 @@ pub(crate) fn keep_marks_against_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_,
         },
         _ => { },
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn keep_marks_view_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, method: &Spanned<Item>, target: Option<&str>, owner: &str, traits: &collections::BTreeMap<String, Vec<bool>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
+    match &method.node {
+        Item::Fn { name, args, .. } => {
+            let name = *name;
+            let called = view.text(match name { Some(__nikaia_value) => __nikaia_value, None => return });
+            let at_trait = format!("{}::{}", owner, called);
+            let here = traits.contains_key(nikaia_std::index::as_text(&at_trait));
+            if !here && !own.functions.contains_key(nikaia_std::index::as_text(&at_trait)) && !library.functions.contains_key(nikaia_std::index::as_text(&at_trait)) { return; }
+            out.reserve(args.iter().size_hint().0); for arg in args.iter() {
+                if arg.keep || arg.mutable || (*arg.ty.code).is_some() { continue; }
+                if !here && !arg.ty.is_view { continue; }
+                let ty = written_ty(view.words, view.aliases, &arg.ty);
+                if !ty.is_a_view() && !keeps_a_held_view(&ty, own, library) { continue; }
+                let parameter = view.text(arg.name);
+                let subject = nikaia_std::index::or(match target {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }, || "".into());
+                let into = keep_marks_stored_in(own, &format!("{}::{}", subject, called), &parameter);
+                if !into.is_empty() { if !into.contains("self") { continue; } } else if !keep_marks_body_keeps(view, method, (match target {
+                    Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
+                    None => None,
+                }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of) { continue; }
+                let place = if here { format!("in `{}` and here", at_trait) } else { format!("in `{}`, which its package declares, and here", at_trait) };
+                out.push(check_refusal("NK1264", &arg.span, format!("`{}::{}` keeps `{}`, which `{}` lends.", subject, called, parameter, at_trait), vec![String::from("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call.")], Some(format!("Write `keep {}` {}, or store a copy with `.clone()`.", parameter, place))));
+            }
+        },
+        _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keep_marks_stored_in(own: &Ledger, key: &str, parameter: &str) -> collections::BTreeSet<String> {
+    let mut into: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let contract = match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return into };
+    for entry in contract.stores.iter() {
+        let (place, source) = match entry.split_once(':') { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if ::core::convert::AsRef::<str>::as_ref(&(source)) == ::core::convert::AsRef::<str>::as_ref(&(parameter)) { into.insert(nikaia_std::block::Text::from(place.to_string())); }
+    }
+    into
 }
 
 #[allow(clippy::too_many_arguments)]

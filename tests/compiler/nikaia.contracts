@@ -125,6 +125,32 @@ pub = true
 keeps = ["text"]
 signature = "(ref self, keep text: String) -> i64"
 
+[fn."TraitViewBesideLast::put"]
+keeps = ["e"]
+panics = false
+touches = []
+views = ["self: borrowed", "e: borrowed"]
+signature = "(ref mut self, keep e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideLast::total"]
+panics = false
+touches = []
+views = ["self: borrowed"]
+signature = "(ref self) -> i64"
+
+[fn."TraitViewBesideLent::see"]
+pub = true
+signature = "(ref self, e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideSink::put"]
+pub = true
+keeps = ["e"]
+signature = "(ref self, keep e: ref TraitViewBesideItem)"
+
+[fn."TraitViewBesideSink::total"]
+pub = true
+signature = "(ref self) -> i64"
+
 [fn."VariantBesideStream::ident"]
 pub = true
 sync = "inferred"
@@ -661,6 +687,14 @@ reaches = ["readiness", "tasks", "timers"]
 views = ["text: borrowed"]
 signature = "[S: TraitKeepBesideSink](mut sink: S, text: String) -> i64"
 
+[fn."trait_view_beside_feed"]
+pub = true
+keeps = ["es"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+views = ["es: borrowed"]
+signature = "[S: TraitViewBesideSink](mut s: S, keep es: ref Vec[TraitViewBesideItem])"
+
 [fn."unparsed"]
 sync = "inferred"
 panics = false
@@ -721,12 +755,18 @@ types = ["Item"]
 
 [trait."TraitKeepBesideSink"]
 
+[trait."TraitViewBesideLent"]
+
+[trait."TraitViewBesideSink"]
+
 [impl."PackageTraitNamed for PackageTraitHolder"]
 
 [impl."Store[T] for StoreShelf[T]"]
 
 [impl."Tally for TallyMarks"]
 types = ["Item = i64"]
+
+[impl."TraitViewBesideSink for TraitViewBesideLast"]
 
 [type."BesideHolder"]
 pub = true
@@ -917,6 +957,23 @@ fields = ["code: String", "help: String?"]
 compares = true
 equates = true
 hashes = true
+
+[type."TraitViewBesideItem"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+
+[type."TraitViewBesideLast"]
+pub = true
+fields = ["pub last: ref TraitViewBesideItem"]
+compares = true
+equates = true
+hashes = true
+copies = true
+tethered = ["last"]
 
 [type."VariantBesidePattern"]
 pub = true

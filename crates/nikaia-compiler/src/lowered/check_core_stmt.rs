@@ -990,8 +990,14 @@ pub(crate) fn check_core_stmt_a_view_home(state: &CheckState, world: &CheckWorld
                 let on = check_core_stmt_path_type(state, world, path);
                 match on {
                     Ty::Named { name: ref owner, .. } => {
-                        let wanted = check_function_held_param(world, &format!("{}::{}", owner, method), at);
-                        wanted.is_some() && check_core_stmt_holds_view_of(nikaia_std::index::or(wanted.as_ref(), || &Ty::Unknown), found)
+                        let owners = nikaia_std::index::or(match *nikaia_std::index::get(&state.type_parameters, owner) {
+                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                            None => None,
+                        }, || vec![nikaia_std::block::Text::from(owner.to_string())].into());
+                        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match owners.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| {
+                            let wanted = check_function_held_param(world, &format!("{}::{}", one, method), at);
+                            wanted.is_some() && check_core_stmt_holds_view_of(nikaia_std::index::or(wanted.as_ref(), || &Ty::Unknown), found)
+                        }) { __nikaia_found = true; break; } } __nikaia_found } } })
                     },
                     _ => false,
                 }

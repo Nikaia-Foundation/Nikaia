@@ -128,6 +128,8 @@ pub(crate) fn emit_same_symbol(one: Option<winnow_grammar::Symbol>, other: winno
     }
 }
 
+pub(crate) fn emit_fn_feeds(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, ty: &Type, feeding: &collections::BTreeSet<String>) -> bool { feeding.contains(nikaia_std::index::as_text(&(emit_text(world, ty.name)))) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ty.generics.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { emit_fn_feeds(world, one, feeding) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
 pub(crate) fn emit_store_source(stores: &[EmitPair], name: &str) -> bool {
     for each in stores.iter() { if each.second == name { return true; } }
     false
@@ -472,6 +474,9 @@ impl EmitState {
                     }
                 }
                 let mut stores: Vec<EmitPair> = vec![];
+                let mut feeding = self.emit_item_feeding(world, generics);
+                let feeds = !feeding.is_empty();
+                feeding.extend(walk.feeding.iter().cloned());
                 if emit_is_elided(&lifetimes) {
                     for entry in self.emit_fn_stores(&key) {
                         match entry.split_once(':') {
@@ -482,7 +487,7 @@ impl EmitState {
                                     for each in args.iter() {
                                         if emit_text(world, each.name) == stored {
                                             let spelled = self.emit_fn_ty(world, walk, host, &each.ty, &EmitLifetimes::Named, &key, &stored);
-                                            if spelled.contains("'a") { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
+                                            if spelled.contains("'a") || emit_fn_feeds(world, &each.ty, &feeding) { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
                                             break;
                                         }
                                     }
@@ -502,7 +507,7 @@ impl EmitState {
                                     for each in args.iter() {
                                         if emit_text(world, each.name) == stored {
                                             let spelled = self.emit_fn_ty(world, walk, host, &each.ty, &EmitLifetimes::Named, &key, &stored);
-                                            if spelled.contains("'a") { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
+                                            if spelled.contains("'a") || emit_fn_feeds(world, &each.ty, &feeding) { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
                                             break;
                                         }
                                     }
@@ -720,7 +725,7 @@ impl EmitState {
                                 open.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for text in texts.iter() { open.push_in(format!("{}: ::core::ops::Deref<Target = str> + ::core::convert::AsRef<str> + ::core::fmt::Display + ::core::clone::Clone + ::core::cmp::Ord + ::core::hash::Hash", text), nikaia_std::block::place::Block); }
                             }
                         }
-                        if reference == "" && spelled.starts_with("&'a Vec<") && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
+                        if reference == "" && spelled.starts_with("&'a Vec<") && !walk.kept_by_trait.contains(nikaia_std::index::as_text(&pname)) && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
                         if elements_at.contains(&k) && spelled.starts_with("&'r ") { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'r "), || "").to_string())); }
                         if on_a_cycle && runs && reference.starts_with('&') && !reference.starts_with("&mut") && (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());
@@ -745,7 +750,7 @@ impl EmitState {
                     if by_four && plain_bytes { spelled = String::from("[u8]"); } else if by_four && plain_text { spelled = String::from("str"); } else if by_three && plain_list && spelled.starts_with("Vec<") {
                         let inner = nikaia_std::index::or(nikaia_std::index::or(spelled.strip_prefix("Vec<"), || "").strip_suffix('>'), || "");
                         spelled = format!("[{}]", inner);
-                    } else if reference == "" && plain_list && (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) { spelled = a_list_read_as_a_slice(spelled); }
+                    } else if reference == "" && plain_list && !walk.kept_by_trait.contains(nikaia_std::index::as_text(&pname)) && (spelled.starts_with("&Vec<") || spelled.starts_with("&'r Vec<")) { spelled = a_list_read_as_a_slice(spelled); }
                     if plain_bytes && self.emit_fn_keeps_bytes(&key, at) {
                         let stripped = spelled.strip_suffix("[u8]");
                         match stripped {
@@ -819,7 +824,7 @@ impl EmitState {
                     let both = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match stores.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |pair| { self.tethered_position(&key, &pair.first) }) { __nikaia_found = true; break; } } __nikaia_found } } });
                     declared.insert(0, if both { String::from("'k: 'a") } else { String::from("'k") });
                 }
-                if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty()) { declared.insert(0, String::from("'a")); }
+                if emit_is_elided(&lifetimes) && (!input_empty || !inner_views.is_empty() || !stores.is_empty() || feeds && walk.specialising.is_none()) { declared.insert(0, String::from("'a")); }
                 if lifted_whole && !nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'a")); }
                 if shared && source_stored && nikaia_std::list::contains(&declared, &"'a") { declared.insert(0, String::from("'r: 'a")); } else if shared { declared.insert(0, String::from("'r")); }
                 for named in changed_over.iter() { declared.insert(0, nikaia_std::block::Text::from(named.to_string())); }

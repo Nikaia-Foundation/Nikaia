@@ -1,0 +1,33 @@
+/// A trait whose method keeps a view it is handed (ADR-views-v5 D2, #5050),
+/// one whose method lends it, and what calls them through a bound:
+/// `tests/a_keeping_trait_of_another_package_is_fed.nika` and
+/// `tests/an_impl_that_keeps_a_view_a_foreign_trait_lends_is_refused.nika`
+/// implement them from outside this package.
+pub struct TraitViewBesideItem {
+	pub n: i64,
+}
+
+pub trait TraitViewBesideSink {
+	fn put(mut self, keep e: ref TraitViewBesideItem)
+	fn total(ref self) -> i64
+}
+
+pub trait TraitViewBesideLent {
+	fn see(mut self, e: ref TraitViewBesideItem)
+}
+
+pub struct TraitViewBesideLast {
+	pub last: ref TraitViewBesideItem,
+}
+
+impl TraitViewBesideSink for TraitViewBesideLast {
+	fn put(mut self, keep e: ref TraitViewBesideItem) { self.last = e }
+	fn total(ref self) -> i64 { return self.last.n }
+}
+
+pub fn trait_view_beside_feed[S: TraitViewBesideSink](
+	mut s: S,
+	keep es: ref Vec[TraitViewBesideItem],
+) {
+	for e in es { s.put(e) }
+}

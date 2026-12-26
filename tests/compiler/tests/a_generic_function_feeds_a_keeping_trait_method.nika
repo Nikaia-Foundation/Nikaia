@@ -1,0 +1,50 @@
+// #5050, ADR-views-v5 D2: a function that hands its own parameter to a trait's
+// method that keeps it, through a bound, keeps it too and says `keep`: called
+// once, in a loop, through another such function, and from a method of a type
+// that holds the bounded value.
+struct E { n: i64 }
+
+trait Sink {
+	fn put(mut self, keep e: ref E)
+	fn total(ref self) -> i64
+}
+
+struct Last { last: ref E }
+
+impl Sink for Last {
+	fn put(mut self, keep e: ref E) { self.last = e }
+	fn total(ref self) -> i64 { return self.last.n }
+}
+
+struct Sum { n: i64 }
+
+impl Sink for Sum {
+	fn put(mut self, keep e: ref E) { self.n += e.n }
+	fn total(ref self) -> i64 { return self.n }
+}
+
+fn one[S: Sink](mut s: S, keep e: ref E) { s.put(e) }
+
+fn feed[S: Sink](mut s: S, keep es: ref Vec[E]) {
+	for e in es { s.put(e) }
+}
+
+fn through[S: Sink](mut s: S, keep es: ref Vec[E]) { feed(s, es) }
+
+fn ask[S: Sink](s: S) -> i64 { return s.total() }
+
+fn main() throws {
+	let a = E { n: 1 }
+	let es = [E { n: 2 }, E { n: 3 }]
+	let mut l = Last { last: a }
+	let mut s = Sum { n: 0 }
+	one(l, a)
+	one(s, a)
+	println(f"{ask(l)} {ask(s)}")
+	feed(l, es)
+	feed(s, es)
+	println(f"{ask(l)} {ask(s)}")
+	through(l, es)
+	through(s, es)
+	println(f"{l.total()} {s.total()}")
+}

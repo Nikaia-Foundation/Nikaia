@@ -1415,10 +1415,14 @@ fn check_core_stmt_a_view_home(
 			CheckHome::Argument(path, method, at) => {
 				let on = check_core_stmt_path_type(state, world, path)
 				match on {
+					// A type parameter's method is its trait's (#5050).
 					Ty::Named { name: owner, .. } => {
-						let wanted = check_function_held_param(world, f"{owner}::{method}", at)
-						wanted != null
-							&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						let owners = state.type_parameters[owner]?.clone() ?? [owner.clone()]
+						owners.iter().any(fn(one) {
+							let wanted = check_function_held_param(world, f"{one}::{method}", at)
+							wanted != null
+								&& check_core_stmt_holds_view_of(wanted ?? Ty::Unknown, found)
+						})
 					},
 					else => false,
 				}

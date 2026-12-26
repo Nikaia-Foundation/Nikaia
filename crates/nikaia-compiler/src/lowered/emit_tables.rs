@@ -311,6 +311,56 @@ pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_
     out
 }
 
+pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for (name, methods) in own.traits.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { emit_tables_keeps_a_view(own, &format!("{}::{}", name, method), borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { found.insert(nikaia_std::block::Text::from(name.to_string())); } }
+    if found.is_empty() { return found; }
+    let mut grew = true;
+    while grew {
+        let before = found.len() as i64;
+        for unit in units.iter() {
+            for item in unit.items.iter() {
+                match &item.node {
+                    Item::Trait { name, generics, types, .. } => {
+                        let name = *name;
+                        if generics.iter().chain(types.iter()).any(|param| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match param.bounds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { found.contains(nikaia_std::index::as_text(&(unit.text(*one)))) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { found.insert(unit.text(name)); }
+                    },
+                    _ => { },
+                }
+            }
+        }
+        grew = (found.len() as i64) != before;
+    }
+    found
+}
+
+#[inline(always)]
+pub(crate) fn emit_tables_keeps_a_view(own: &Ledger, key: &str, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> bool {
+    let contract = match *nikaia_std::index::get(&own.functions, key) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for (param, ty) in signature.params.iter() { if param != "self" && nikaia_std::list::contains(&contract.keeps, &param) && emit_tables_holds_a_view(ty, borrowing, tethered) { return true; } }
+    false
+}
+
+pub(crate) fn emit_tables_holds_a_view(ty: &Ty, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match ty {
+        Ty::Named { name, args, view } => { let view = *view; view || borrowing.contains(nikaia_std::index::as_text(&name)) || tethered.contains(nikaia_std::index::as_text(&name)) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { emit_tables_holds_a_view(one, borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { emit_tables_holds_a_view(one, borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => ty.is_a_view(),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
+}
+
 pub(crate) fn emit_tables_read_view_slots(ledger: &Ledger) -> collections::BTreeMap<String, Vec<String>> {
     let mut thrown: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (_, function) in ledger.functions.iter() { thrown.extend(function.fails_with.iter().cloned()); }

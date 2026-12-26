@@ -211,10 +211,19 @@ impl EmitState {
 		param: ref GenericParam,
 	) -> String sync {
 		let mut spelled: Vec[String] = []
-		for (at, written) in param.bound_args.iter().enumerate() {
+		for (at, bound) in param.bounds.iter().enumerate() {
 			let mut parts: Vec[String] = []
-			for t in written {
-				parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
+			// `S: Sink<'a>`, a trait that keeps what it is handed (#5050).
+			if self.keeping_traits.contains(emit_text(world, bound)) {
+				parts.push("'a")
+			}
+			match param.bound_args.get(at) {
+				null => {},
+				written => {
+					for t in written {
+						parts.push(self.emit_item_ty(world, walk, host, t, EmitLifetimes::Elided))
+					}
+				},
 			}
 			// **A bound that fixes an associated type** (ADR-associated-types-v1
 			// D7): `Source<Item = i64>`, after the trait's arguments.
@@ -236,6 +245,46 @@ impl EmitState {
 			spelled.push(emit_angled(parts))
 		}
 		return emit_bounded_with(world, param, spelled)
+	}
+
+	/// **The parameters a trait with a lifetime bounds** (#5050), by name.
+	fn emit_item_feeding(
+		ref self,
+		world: ref EmitWorld,
+		generics: ref Vec[GenericParam],
+	) -> collections::BTreeSet[String] {
+		return generics.iter().filter(fn(param) {
+			param.bounds.iter().any(fn(one) {
+				self.keeping_traits.contains(emit_text(world, one))
+			})
+		}).map(fn(param) { emit_text(world, param.name).clone() }).collect()
+	}
+
+	/// **A type's own declaration leaves a bound with a lifetime out** (#5050):
+	/// `struct Runner<S>`, whose `S: Sink<'a>` each `impl` and function says,
+	/// where `'a` is declared. A type that no field ties to `'a` cannot name it.
+	fn emit_item_declared_bounds(
+		ref self,
+		world: ref EmitWorld,
+		generics: ref Vec[GenericParam],
+	) -> Vec[GenericParam] {
+		let mut out: Vec[GenericParam] = []
+		for param in generics {
+			let mut kept = param.clone()
+			kept.bounds = []
+			kept.bound_args = []
+			kept.fixes = []
+			for (at, one) in param.bounds.iter().enumerate() {
+				if self.keeping_traits.contains(emit_text(world, one)) {
+					continue
+				}
+				kept.bounds.push(one)
+				kept.bound_args.push(param.bound_args.get(at)?.clone() ?? [])
+				kept.fixes.push(param.fixes.get(at)?.clone() ?? [])
+			}
+			out.push(kept)
+		}
+		return out
 	}
 
 	/// **Each projection a function's parameters allow, as Rust writes it**
@@ -271,6 +320,9 @@ impl EmitState {
 					continue
 				}
 				let mut parts: Vec[String] = []
+				if self.keeping_traits.contains(trait_text) {
+					parts.push("'a")
+				}
 				match g.bound_args.get(at) {
 					null => {},
 					args => {
@@ -638,7 +690,8 @@ impl EmitState {
 						more += 1
 					}
 				}
-				for g in generics {
+				let own_bounds = self.emit_item_declared_bounds(world, generics)
+				for g in own_bounds {
 					parts.push(self.emit_item_bounded(world, walk, host, g))
 				}
 				for s in emit_seeds_declared(0, hidden, true) {
@@ -711,7 +764,7 @@ impl EmitState {
 						more += 1
 					}
 				}
-				for g in generics {
+				for g in own_bounds {
 					declared.push(self.emit_item_bounded(world, walk, host, g))
 					applied.push(escaped_name(world.words.resolve(g.name)))
 				}
@@ -748,6 +801,8 @@ impl EmitState {
 				)
 			},
 			Item::Impl { trait_name, target, methods, words, bounds, trait_args, generics, types } => {
+				let head = impl_head_bounds(generics, bounds)
+				walk.feeding = self.emit_item_feeding(world, head)
 				self.emit_item_impl(
 					world,
 					walk,
@@ -757,11 +812,12 @@ impl EmitState {
 					target,
 					methods,
 					words,
-					impl_head_bounds(generics, bounds),
+					head,
 					trait_args,
 					generics,
 					types,
 				)
+				walk.feeding = collections::BTreeSet()
 			},
 			// Kap 4.7: `trait Summarize { … }` becomes the same trait below, and
 			// the method is a signature with a `;` where an `impl`'s has a body
@@ -770,6 +826,11 @@ impl EmitState {
 				let vis = if is_public || self.every_item_public { "pub " } else { "" }
 				// `trait Store[T]` is `trait Store<T>` (ADR-generic-traits-v1 D9).
 				let mut declared: Vec[String] = []
+				// **A trait that keeps a view is written over its lifetime**
+				// (ADR-views-v5 D2, #5050): `trait Sink<'a>`.
+				if self.keeping_traits.contains(emit_text(world, name)) {
+					declared.push("'a")
+				}
 				for g in generics {
 					declared.push(self.emit_item_bounded(world, walk, host, g))
 				}
@@ -926,6 +987,23 @@ impl EmitState {
 			params = "<'a>"
 			lifetimes = EmitLifetimes::Inner
 		}
+		// **A trait that keeps a view is implemented over its lifetime**
+		// (ADR-views-v5 D2, #5050): `impl<'a> Sink<'a> for Last<'a>`. A type
+		// that holds no view is one for any lifetime, `impl<'t> Sink<'t> for
+		// Sum`, whose methods lend; one a bound names it for (`Runner[S:
+		// Sink]`) writes its methods over `'a` too.
+		let keeping = trait_name != null
+			&& self.keeping_traits.contains(emit_item_text_of(world, trait_name))
+		let feeds = !walk.feeding.is_empty() || (keeping && methods.iter().any(fn(method) {
+			match method.node {
+				Item::Fn { generics, .. } => !self.emit_item_feeding(world, generics).is_empty(),
+				else => false,
+			}
+		}))
+		if feeds {
+			lifetimes = EmitLifetimes::Inner
+		}
+		let lifetime = if borrows || feeds { "'a" } else { "'t" }
 		let target_name = emit_text(world, target.name)
 		let trait_text = emit_item_text_of(world, trait_name)
 		let has_trait = trait_name != null
@@ -961,8 +1039,8 @@ impl EmitState {
 		// Store[T] for Shelf` is `impl<T> Store<T> for Shelf`.
 		let declares_names = impl_declared_parameters(world.words, generics, target, declared)
 		let mut head_parts: Vec[String] = []
-		if borrows {
-			head_parts.push("'a")
+		if borrows || feeds || keeping {
+			head_parts.push(lifetime.clone())
 		}
 		// **A bounded slot declares its bounds** (ADR-295 D20):
 		// `impl Table[K: Hash, V]` is `impl<K: Hash + Eq, V> Table<K, V>`.
@@ -1192,6 +1270,9 @@ impl EmitState {
 			// `impl Store[T] for Shelf[T]` is `impl<T> Store<T> for Shelf<T>`
 			// (ADR-generic-traits-v1 D9).
 			let mut given: Vec[String] = []
+			if keeping {
+				given.push(lifetime.clone())
+			}
 			for a in trait_args {
 				given.push(self.emit_item_ty(world, walk, host, a, EmitLifetimes::Elided))
 			}
@@ -1224,6 +1305,9 @@ impl EmitState {
 			}
 			match w {
 				null => {
+					if keeping {
+						walk.kept_by_trait = self.emit_item_kept_views(world, method.node)
+					}
 					self.emit_item_method(
 						world,
 						walk,
@@ -1235,6 +1319,7 @@ impl EmitState {
 						declared_by?.clone(),
 						null,
 					)
+					walk.kept_by_trait = collections::BTreeSet()
 				},
 				declared => {
 					out.push("    ")
@@ -1247,6 +1332,7 @@ impl EmitState {
 						declared,
 						target_name,
 						method.node,
+						lifetime.clone(),
 					)
 				},
 			}
@@ -1266,6 +1352,23 @@ impl EmitState {
 				borrows,
 				hidden,
 			)
+		}
+	}
+
+	/// **The views a method keeps by its trait's signature** (#5050): the
+	/// parameters marked `keep` whose type carries one.
+	fn emit_item_kept_views(
+		ref self,
+		world: ref EmitWorld,
+		method: ref Item,
+	) -> collections::BTreeSet[String] {
+		match method {
+			Item::Fn { args, .. } => {
+				return args.iter().filter(fn(arg) {
+					arg.keep && arg.ty.code == null && self.carries_a_view(world, arg.ty)
+				}).map(fn(arg) { emit_text(world, arg.name).clone() }).collect()
+			},
+			else => return collections::BTreeSet(),
 		}
 	}
 
@@ -1415,6 +1518,10 @@ impl EmitState {
 			// **`mut` lowers to `&mut T` here as it does in the impl** (ADR-views-v5 D3).
 			let mut reference = if arg.mutable && !foreign { "&mut " } else { "" }
 			let mut written: String = ""
+			let keeps_a_view = arg.keep
+				&& arg.ty.code == null
+				&& self.keeping_traits.contains(trait_name)
+				&& self.carries_a_view(world, arg.ty)
 			let lent_source = if !arg.mutable && !arg.keep && from_names.contains(emit_text(
 				world,
 				arg.name,
@@ -1435,6 +1542,10 @@ impl EmitState {
 				// The views it receives live as long as their source (D32).
 				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Shared)
 				shares_a_lifetime = shares_a_lifetime || written.contains("'r")
+			} else if keeps_a_view && !foreign {
+				// **A view the method keeps lives as long as the trait's
+				// lifetime** (ADR-views-v5 D2, #5050).
+				written = self.emit_item_ty(world, walk, host, arg.ty, EmitLifetimes::Named)
 			} else if foreign {
 				written = self.emit_foreign_ty(world, walk, host, arg.ty)
 			} else if arg.ty.code != null && !arg.mutable && !arg.ty.is_view {
@@ -1555,6 +1666,11 @@ impl EmitState {
 		let mut generics: Vec[String] = []
 		if shares_a_lifetime {
 			generics.push("'r")
+		}
+		// `fn run<'a, S: Sink<'a>>`, where the trait has no `'a` of its own.
+		if !self.keeping_traits.contains(trait_name)
+			&& !self.emit_item_feeding(world, method.generics).is_empty() {
+			generics.push("'a")
 		}
 		for g in method.generics {
 			generics.push(self.emit_item_bounded(world, walk, host, g))
@@ -1905,6 +2021,7 @@ impl EmitState {
 		declared: ref TraitMethod,
 		target: String,
 		method: ref Item,
+		over: String,
 	) sync throws {
 		let mut own_throws = false
 		match method {
@@ -1924,7 +2041,10 @@ impl EmitState {
 			false,
 		)
 		let trimmed = written.buf.trim_end()
-		let signature = (trimmed.strip_suffix(";") ?? trimmed).clone()
+		let mut signature = (trimmed.strip_suffix(";") ?? trimmed).clone()
+		if self.keeping_traits.contains(trait_name) && over != "'a" {
+			signature = emit_renamed_lifetime(signature, "'a", over)
+		}
 		let mut passed: Vec[String] = []
 		if declared.receiver != null {
 			passed.push("self")

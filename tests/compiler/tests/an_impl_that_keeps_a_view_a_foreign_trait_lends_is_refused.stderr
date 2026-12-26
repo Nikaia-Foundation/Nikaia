@@ -1,0 +1,9 @@
+error[NK1264]: `Bad::see` keeps `e`, which `compiler_tests::TraitViewBesideLent::see` lends.
+  --> tests/an_impl_that_keeps_a_view_a_foreign_trait_lends_is_refused.nika:8:19
+   |
+ 8 | 	fn see(mut self, e: ref compiler_tests::TraitViewBesideItem) {
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call.
+   = help: Write `keep e` in `compiler_tests::TraitViewBesideLent::see`, which its package declares, and here, or store a copy with `.clone()`.
+1 type error

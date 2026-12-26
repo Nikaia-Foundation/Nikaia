@@ -1,0 +1,59 @@
+// #5050, ADR-views-v5 D2: a type that holds a value of a type parameter whose
+// trait keeps a view: its own method and its own implementation of the trait
+// hand the view on, and so does a generic method of another type.
+struct E { n: i64 }
+
+trait Sink {
+	fn put(mut self, keep e: ref E)
+	fn total(ref self) -> i64
+}
+
+struct Last { last: ref E }
+
+impl Sink for Last {
+	fn put(mut self, keep e: ref E) { self.last = e }
+	fn total(ref self) -> i64 { return self.last.n }
+}
+
+struct Runner[S: Sink] { sink: S, fed: i64 }
+
+impl Runner[S: Sink] {
+	fn run(mut self, keep e: ref E) {
+		self.sink.put(e)
+		self.fed += 1
+	}
+	fn total(ref self) -> i64 { return self.sink.total() + self.fed }
+}
+
+struct Twice[S: Sink] { sink: S }
+
+impl Sink for Twice[S: Sink] {
+	fn put(mut self, keep e: ref E) { self.sink.put(e) }
+	fn total(ref self) -> i64 { return self.sink.total() * 2 }
+}
+
+struct Loader { n: i64 }
+
+impl Loader {
+	fn load[S: Sink](mut self, mut s: S, keep es: ref Vec[E]) {
+		for e in es {
+			s.put(e)
+			self.n += 1
+		}
+	}
+}
+
+fn main() throws {
+	let a = E { n: 1 }
+	let es = [E { n: 2 }, E { n: 3 }]
+	let mut r = Runner { sink: Last { last: a }, fed: 0 }
+	r.run(es[0])
+	println(r.total())
+	let c = E { n: 1 }
+	let mut t = Twice { sink: Last { last: c } }
+	t.put(es[1])
+	println(t.total())
+	let mut b = Loader { n: 0 }
+	b.load(t, es)
+	println(f"{t.total()} {b.n}")
+}

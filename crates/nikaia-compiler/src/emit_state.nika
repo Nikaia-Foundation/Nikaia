@@ -69,6 +69,10 @@ pub struct EmitState {
 	pub borrowing: collections::BTreeSet[String],
 	/// The types that carry a tether, by name, this package's and the ones beside it.
 	pub tethered: collections::BTreeSet[String],
+	/// **The traits written with a lifetime** (ADR-views-v5 D2, #5050), by the
+	/// name a bound says, this package's and its dependencies': a method of one
+	/// marks `keep` on a parameter that holds a view, so the trait is `Sink<'a>`.
+	pub keeping_traits: collections::BTreeSet[String],
 	/// The view-holding fields of a struct that holds two or more, in order:
 	/// one lifetime each (ADR-views-v5 D8). A struct not here takes one.
 	pub view_slots: collections::BTreeMap[String, Vec[String]],
@@ -266,6 +270,13 @@ pub struct EmitState {
 
 /// The places the walk writes to as it goes.
 pub struct EmitWalk {
+	/// **The type parameters of the `impl` being written that a trait with a
+	/// lifetime bounds** (#5050): a place of one keeps views over `'a`.
+	pub feeding: collections::BTreeSet[String],
+	/// **The views the method being written keeps by its trait's signature**
+	/// (#5050), by parameter: a list among them is `&Vec<T>` in the trait and
+	/// in every implementation, whether or not its body stores it.
+	pub kept_by_trait: collections::BTreeSet[String],
 	/// The `let` names bound to a task whose body cannot fail: their `join`
 	/// throws `task::Crashed` alone (ADR-328 D8), never the box.
 	pub plain_tasks: collections::BTreeSet[String],
@@ -720,6 +731,8 @@ impl EmitWalk {
 	/// Nothing written yet.
 	pub fn fresh() -> EmitWalk {
 		return EmitWalk {
+			feeding: collections::BTreeSet(),
+			kept_by_trait: collections::BTreeSet(),
 			plain_tasks: collections::BTreeSet(),
 			dropped_catch: -1,
 			compared_receiver: -1,

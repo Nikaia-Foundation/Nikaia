@@ -75,6 +75,19 @@ pub fn keep_marks_check(
 						let owner = view.text(t)
 						for method in methods {
 							keep_marks_against_trait(view, method, owner, traits, out)
+							keep_marks_view_past_trait(
+								view,
+								method,
+								target_name.clone(),
+								owner,
+								traits,
+								own,
+								library,
+								indexes,
+								resolved,
+								holes_of,
+								out,
+							)
 							keep_marks_fed_without_from(
 								view,
 								method,
@@ -497,6 +510,107 @@ fn keep_marks_against_trait(
 		},
 		else => {},
 	}
+}
+
+/// **An `impl` method keeps a view its trait's method lends** (ADR-views-v5
+/// D2, #5050): `self.last = e` with `e: ref E` unmarked in the trait. A
+/// caller through the trait hands a view that ends with the call, and the
+/// trait has no lifetime to say otherwise. `NK1264` at the parameter, also
+/// where the view is a field of what is handed over (`held: Held`), and for a
+/// trait of another package, whose ledger entry says what it keeps. A value
+/// that holds no view is not asked here.
+fn keep_marks_view_past_trait(
+	view: ref ParsedView,
+	method: ref Spanned[Item],
+	target: String?,
+	owner: String,
+	traits: ref collections::BTreeMap[String, Vec[bool]],
+	own: ref Ledger,
+	library: ref Ledger,
+	indexes: KeepsIndexes,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: Vec[CheckFinding],
+) {
+	match method.node {
+		Item::Fn { name, args, .. } => {
+			let called = view.text(name ?? return)
+			let at_trait = f"{owner}::{called}"
+			let here = traits.contains_key(at_trait)
+			// The method of neither: what is wrong there is said elsewhere.
+			if !here
+				&& !own.functions.contains_key(at_trait)
+				&& !library.functions.contains_key(at_trait) {
+				return
+			}
+			for arg in args {
+				if arg.keep || arg.mutable || arg.ty.code != null {
+					continue
+				}
+				// A trait of another package runs a value handed over by its
+				// ledger's column (`keeps_the_impls_own`).
+				if !here && !arg.ty.is_view {
+					continue
+				}
+				let ty = written_ty(view.words, view.aliases, arg.ty)
+				if !ty.is_a_view() && !keeps_a_held_view(ty, own, library) {
+					continue
+				}
+				let parameter = view.text(arg.name)
+				let subject = target?.clone() ?? ""
+				// `self.last = held.e` stores a view out of `held`, which the
+				// `stores` column says. What goes into a `mut` parameter is
+				// its `from`'s (`keep_marks_fed_without_from`).
+				let into = keep_marks_stored_in(own, f"{subject}::{called}", parameter)
+				if !into.is_empty() {
+					if !into.contains("self") {
+						continue
+					}
+				} else if !keep_marks_body_keeps(
+					view,
+					method,
+					target?.clone(),
+					parameter,
+					own,
+					library,
+					indexes,
+					resolved,
+					holes_of,
+				) {
+					continue
+				}
+				let place = if here { f"in `{at_trait}` and here" } else {
+					f"in `{at_trait}`, which its package declares, and here"
+				}
+				out.push(check_refusal(
+					"NK1264",
+					arg.span,
+					f"`{subject}::{called}` keeps `{parameter}`, which `{at_trait}` lends.",
+					["A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call."],
+					f"Write `keep {parameter}` {place}, or store a copy with `.clone()`.",
+				))
+			}
+		},
+		else => {},
+	}
+}
+
+/// The places a function's body stores views out of `parameter` into, by the
+/// ledger's `stores`.
+fn keep_marks_stored_in(
+	own: ref Ledger,
+	key: String,
+	parameter: String,
+) -> collections::BTreeSet[String] {
+	let mut into: collections::BTreeSet[String] = collections::BTreeSet()
+	let contract = own.functions[key] ?? return into
+	for entry in contract.stores {
+		let (place, source) = entry.split_once(":") ?? continue
+		if source == parameter {
+			into.insert(place.clone())
+		}
+	}
+	return into
 }
 
 /// **An `impl` method stores a part of a parameter into a `mut` parameter
