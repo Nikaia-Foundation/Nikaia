@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1830] — 2026-12-26
+
+**Test programs that need only std build without Cargo**
+- A test program that names neither its package nor a dependency is built by `nikaia test` without Cargo, so its first build takes about a quarter of the time (#5403).
+
 ## [0.0.1829] — 2026-12-25
 
 **a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
