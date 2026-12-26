@@ -1,0 +1,29 @@
+error[NK1104]: You're returning a `(String, String)` whose parts are views, but the function is declared to return a `(String, String)` whose parts are their own.
+   --> tests/a_tuple_part_viewing_a_temporary_beside_a_real_view_is_refused.nika:14:9
+    |
+ 14 | 	return (arg.trim(), text(n).trim())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `(String, String)` whose parts are their own.
+error[NK1104]: You're returning a `(String, String)` whose parts are views, but the function is declared to return a `(String, String)` whose parts are their own.
+   --> tests/a_tuple_part_viewing_a_temporary_beside_a_real_view_is_refused.nika:18:9
+    |
+ 18 | 	return (arg.trim(), names(n).first() ?? "")
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `(String, String)` whose parts are their own.
+error[NK1104]: You're returning a `(String, String)` whose parts are views, but the function is declared to return a `(String, String)` whose parts are their own.
+   --> tests/a_tuple_part_viewing_a_temporary_beside_a_real_view_is_refused.nika:22:9
+    |
+ 22 | 	return (arg.trim(), arg.to_uppercase().trim())
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `(String, String)` whose parts are their own.
+error[NK1104]: You're returning a `Vec[String]` whose items are views, but the function is declared to return a `Vec[String]` whose items are their own.
+   --> tests/a_tuple_part_viewing_a_temporary_beside_a_real_view_is_refused.nika:26:9
+    |
+ 26 | 	return [arg.trim(), text(n).trim()]
+    |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Make it a `Vec[String]` whose items are their own.
+4 type errors
