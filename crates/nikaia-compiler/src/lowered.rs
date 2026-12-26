@@ -4124,7 +4124,7 @@ pub mod package_graph {
 }
 pub mod package_plan {
     #[allow(unused_imports)]
-    pub use super::{BoundsPlan, BoundsHanded, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_plan, bounds_package_handed, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
+    pub use super::{BoundsPlan, BoundsOffers, BoundsSaid, bounds_free_functions, bounds_publishes_height, bounds_package_heights, bounds_package_plan, bounds_package_offers, bounds_package_foreign, bounds_package_said_once, bounds_package_settle, BOUNDS_NARROWINGS, bounds_package_reads, bounds_package_wake, bounds_found_meet};
 }
 pub mod panics {
     #[allow(unused_imports)]
@@ -4453,6 +4453,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(locks_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(manifest_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(modules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(package_plan_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4511,4 +4512,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7c000d8e5ef5121c26f02ff960566f6d2430e7fd052293578cb0859040d23956";
+pub const LOWERED_DIGEST: &str = "427b7325991c4cd8f54f0b5144a840fb87ec5825ba7dc4ad77d5f3bb54f512a5";
