@@ -143,6 +143,21 @@ impl CheckState {
 		}
 	}
 
+	/// Whether the expression is a `T?` an arm of a `match` bound in place,
+	/// out of a subject that may change, read where a test proves it (#5345):
+	/// typed as a view of the `T`, it is lent `mut` out of its option.
+	fn a_part_proved_in_place(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
+		return match expr {
+			Expr::Variable(symbol, _) => {
+				let name = world.words.resolve(symbol).clone()
+				let found = self.binding(name) ?? return false
+				self.narrowing.in_place_refs.contains(found.id)
+					&& self.facts.narrowed_reads.contains_key(id_of(expr) as i64)
+			},
+			else => false,
+		}
+	}
+
 	/// Whether the expression is a name a `let mut` bound to a view of a
 	/// `String` slot (#1388).
 	fn a_text_slot_name(ref self, world: ref CheckWorld, expr: ref Expr) -> bool sync {
@@ -240,7 +255,8 @@ impl CheckState {
 		// **A list, an array or a part of either goes to a `mut`
 		// `Array[T]`** (ADR-views-v5 D11, #1209): `&mut v[a..b]`.
 		if !(self.fits_through_deref(world, found, want)
-				|| (viewed && check_steps_fits(self, unviewed_type(found), want))
+				|| ((viewed || self.a_part_proved_in_place(world, given_expr))
+						&& check_steps_fits(self, unviewed_type(found), want))
 				|| hands_a_run(found, want)) {
 					return self.a_text_parameter_lacks_mut(world, given_expr, found, want, span)
 				}

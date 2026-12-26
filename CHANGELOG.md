@@ -8,6 +8,45 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1838] — 2026-12-26
+
+**What a call stores is seen through methods, bounds and paths; a part of a `T?` that was tested is read in place; what a local owns is not handed back or kept as a view**
+- What a function stores into a `mut` parameter is seen by its caller through a method, a trait bound and a second function, and text made after the list lives as long as it. It was an internal compiler error. (#3798, #3797)
+- A call written with a path, `xlib::plain(base)` or `Bag::of(base)`, keeps, changes and views its arguments as a call by a bare name does. (#3794)
+- A view of a lent parameter's field, or a struct with view fields, may be put into a `mut` list; the caller still has what it lent. Both were internal compiler errors. (#3891, #3911)
+- A whole value the body owns that is put into a list of declared views, `out.push(make())` into `Vec[ref Tree]`, is refused with NK1102, which says to declare the items without `ref`. (#3890)
+- A parameter that only goes into a value that stays in the function, also nested in a literal or a variant, is not kept: the caller reads it again. (#3919, #3940)
+- `let mut v = xs[0]` of a list the function may not change, and then `v.push(3)`, is refused at the change with NK1138 or NK1139 instead of being an internal compiler error. (#3883)
+- After `if h.b != null`, a field, an element or a method result of `h.b` is read, bound and changed in place; it was an internal compiler error. (#3815, #3816)
+- A method that hands back a view of a local struct's field, and a local text in a field written `ref String`, work past the function. (#3829, #4872)
+- A `for` that is the last use of a list takes its elements where a function of another package, a method or a variant keeps them, and in a test block. (#3810, #3809)
+- An empty list walked by `for` is typed by the lent parameter its element is handed to. (#3889)
+- `a ?? ref b` builds where `a` is a view of text. (#3941)
+- A struct pattern names only fields its type has, each once; an unknown field and one named twice (NK1172) are refused at the pattern. (#3943)
+- `return l[0]` of a local list is refused with NK1104 like `let y = l[0]; return y`; it was an internal compiler error. (#3945)
+
+## [0.0.1837] — 2026-12-26
+
+**A type's rule holds before every step that can fail, wherever it stands, and a package version is published and checked against the index**
+- A type's rule must hold before each step of a `for` that can fail, `for line in io::lines()`, and before a `std` call that can fail, such as `println`; `nikaia check` accepted a method that broke it there. A call whose failure is caught in the method no longer asks for the rule, and an index is no longer taken as proved from a rule that is broken where it stands. (#5254)
+- A type's rule broken before a call that can fail is refused wherever the call stands: in an `if` or a `match` inside an argument, an assignment, a `return`, an operand or a condition, not only in a `let`. (#5345)
+- A part of a borrowed value may be handed to a `mut` parameter of a function value, `for mut arm in arms { job(arm.body) }`; it was NK1131. An optional part bound in a `match` arm may be handed to a `mut` parameter once `!= null` is proved; it was NK1102 or an internal compiler error. (#5345)
+- A `catch` whose every arm returns, breaks or continues is taken where the guarded block ends in a number whose type its use has not decided yet; it was NK1103. (#5255)
+- Assigning a whole `mut` parameter to a field or a name, `self.field = xs`, gives it away and is NK1131, as a `let` was; it was an internal compiler error. (#4432)
+- Two files of a program that run grammars at build time side by side are no longer refused at random with NK1178.
+- `nikaia run --project tools/registry -- publish` checks that a package is committed, pushed, builds and tests with `--locked`, signs the tag of the version and pushes its entry for the index; `-- check` answers for a new entry merge, wait, review or refuse, with the reasons. (#4610, #4611)
+- The SAT engine eliminates variables through gate definitions (equivalence, AND, ITE, XOR), adds at most two clauses for a variable it removes, keeps its clauses flat and checks its proof while it searches. It no longer rejects its own refutation when the proof buffer fills while the file is read. A local walk, `walk=N`, is there and off: it solved fewer files of the sample. (#4435, #4496, #5111, #5407)
+- The driver's check of a commit no longer takes the library built from its last merge as its own. (#5415)
+
+## [0.0.1836] — 2026-12-26
+
+**nikaia test takes a program's last run, and nikaia check takes a whole project**
+- `nikaia test` does not build and run a test program again whose Rust, packages, `std`, compiler and settings are what they were when it last passed: what it did then is compared with what it expects now. A program that may reach files, network, clock, environment or other programs always runs, and `--run-all` runs every one. (#5402)
+- `nikaia test` does not run a `test` block or an output test again when its program is unchanged, it last passed and it reaches nothing outside the program; the summary counts it as taken from its last run. (#5402, #5454)
+- A cached run is no longer taken when one of twelve further `NIKAIA_` variables changed, and a rebuilt or restored comptime bundle with the same bytes keeps the programs linked against it. (#5454)
+- `nikaia check` without a file, in a project, checks the package and every test program that is meant to compile in one process; a refused program is named with its findings and does not stop the others. (#5435)
+- `contains` on an `Array` of text takes a formatted text, as on a `Vec`. (#5402)
+
 ## [0.0.1835] — 2026-12-26
 
 **The types in a call's brackets reach another package's functions; what is handed to a function value is typed by its parameter; a `null` nothing types is refused where it stands**
@@ -118,7 +157,6 @@ has no heading here; `CLAUDE.md` draws the line.
 - A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
 - The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
 - Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
-
 
 ## [0.0.1827] — 2026-12-25
 

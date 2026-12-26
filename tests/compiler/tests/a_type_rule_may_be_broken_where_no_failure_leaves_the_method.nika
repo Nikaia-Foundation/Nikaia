@@ -1,0 +1,92 @@
+// tests/compiler/tests/a_type_rule_may_be_broken_where_no_failure_leaves_the_method.nika
+//
+// **A type's rule may be broken for a while** (ADR-369 D2) where nothing
+// leaves the method: a call or a loop whose failure a `catch` takes, a loop
+// whose step cannot fail, and a walked value whose making alone can fail
+// (#5254).
+
+use std::io
+
+enum Bad {
+	Big,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "big"
+	}
+}
+
+fn fail(n: i64) -> i64 throws {
+	if n > 1 {
+		throw Bad::Big
+	}
+	return n
+}
+
+fn some(n: i64) -> Vec[i64] throws {
+	return [fail(n), 1]
+}
+
+struct Count {
+	n: i64,
+	assert(n >= 0; message: "never negative"),
+}
+
+impl Count {
+	fn caught(mut self) throws {
+		self.n = -1
+		let y = fail(2) catch { 7 }
+		self.n = 1
+		println(y)
+	}
+
+	fn caught_loop(mut self) throws {
+		let mut k = 0
+		self.n = -1
+		for line in io::lines() {
+			self.n = -2
+			if line.is_empty() {
+				continue
+			}
+			k += 1
+		} catch {
+			io::IoError::NotText(_) => {},
+			else => { k = 0 },
+		}
+		self.n = 1
+		println(k)
+	}
+
+	fn over_a_list(mut self) throws {
+		let mut k = 0
+		for x in some(1) {
+			self.n = -1
+			if x > 5 {
+				continue
+			}
+			k += 1
+		}
+		self.n = 2
+		println(k)
+	}
+
+	fn whole_again(mut self) throws {
+		for line in io::lines() {
+			self.n = -1
+			let long = line.bytes.len()
+			self.n = 1
+			println(long)
+		}
+		self.n = 1
+	}
+}
+
+fn main() throws {
+	let mut c = Count { n: 1 }
+	c.caught()
+	c.caught_loop()
+	c.over_a_list()
+	c.whole_again()
+	println(c.n)
+}
