@@ -1,0 +1,101 @@
+// ADR-views-v5 D5 (#3950): a list literal handed whole to a `ref Vec[String]`
+// holds text of its own, so it takes the names it is built of: `let t = text`
+// is a rename, and the list may be renamed, handed back or a struct's field.
+// A caller that reads its argument again after the call is not refused.
+struct Held {
+	list: Vec[String],
+}
+
+struct Counter {
+	from: i64,
+}
+
+impl Counter {
+	fn counted(ref self, l: ref Vec[String]) -> i64 {
+		return self.from + l.len()
+	}
+}
+
+fn count(l: ref Vec[String]) -> i64 {
+	return l.len()
+}
+
+fn nested_count(l: ref Vec[Vec[String]]) -> i64 {
+	return l.len()
+}
+
+fn views(l: ref Vec[ref String]) -> i64 {
+	return l.len()
+}
+
+fn held_count(h: ref Held) -> i64 {
+	return count(h.list)
+}
+
+// The issue's own shape.
+fn parse(text: String) -> i64 {
+	let l: Vec[String] = [text]
+	return count(l)
+}
+
+fn renamed(text: String) -> i64 {
+	let t = text
+	let l: Vec[String] = [t]
+	return count(l)
+}
+
+fn inferred(text: String) -> i64 {
+	let t = text
+	let l = [t]
+	return count(l)
+}
+
+fn list_renamed(text: String) -> i64 {
+	let t = text
+	let l: Vec[String] = [t]
+	let m = l
+	return count(m)
+}
+
+fn nested(text: String) -> i64 {
+	let t = text
+	let l: Vec[Vec[String]] = [[t]]
+	return nested_count(l)
+}
+
+fn by_method(text: String) -> i64 {
+	let t = text
+	let l: Vec[String] = [t]
+	return Counter { from: 10 }.counted(l)
+}
+
+fn in_a_field(text: String) -> i64 {
+	let t = text
+	let h = Held { list: [t] }
+	return held_count(h)
+}
+
+// A list lent only to a `ref Vec[ref String]` still lends the name.
+fn viewed(text: String) -> i64 {
+	let l: Vec[String] = [text]
+	return views(l) + text.bytes.len()
+}
+
+fn made() -> String {
+	let mut v = String()
+	v.push_str("abc")
+	return v
+}
+
+fn main() throws {
+	let v = made()
+	println(parse(v))
+	println(renamed(made()))
+	println(inferred(made()))
+	println(list_renamed(made()))
+	println(nested(made()))
+	println(by_method(made()))
+	println(in_a_field(made()))
+	println(viewed(v))
+	println(v)
+}

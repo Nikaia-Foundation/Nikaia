@@ -1375,6 +1375,12 @@ struct Flows {
 	/// Positions inside a parameter a list goes into whole that the walk
 	/// cannot link to it: never both kinds (#738).
 	unlinked: collections::BTreeSet[String],
+	/// Those among them a `ref Vec[String]` parameter lends (#3950): it is
+	/// `&[String]` below, so what goes in is text of its own, not a view.
+	owned_whole: collections::BTreeSet[String],
+	/// The names a `let`'s literal lends (`TierWalk::late_lent`), by their
+	/// nodes, and the position each goes into.
+	lent_parts: collections::BTreeSet[(i64, String)],
 	arg_uses: collections::BTreeMap[String, i64],
 	/// Positions changed in place, or read into a name that is assigned
 	/// again: not handed back unchanged.
@@ -1430,6 +1436,8 @@ fn no_flows() -> Flows {
 		arg_into: collections::BTreeSet(),
 		read_into: collections::BTreeSet(),
 		unlinked: collections::BTreeSet(),
+		owned_whole: collections::BTreeSet(),
+		lent_parts: collections::BTreeSet(),
 		arg_uses: collections::BTreeMap(),
 		changed: collections::BTreeSet(),
 		viewed_arms: collections::BTreeSet(),
@@ -1502,6 +1510,9 @@ struct TierWalk {
 	/// The arms that are a parameter named nowhere else, handed to one that
 	/// keeps its text: each is a view of the parameter (#716).
 	param_arms: collections::BTreeSet[i64],
+	/// The names a literal takes rather than lends, by their nodes: their
+	/// position holds text of its own (`tier_taken_parts`, #3950).
+	taken_parts: collections::BTreeSet[i64],
 	/// What the unit walked read of the decisions so far.
 	reads: TierReads,
 	/// The function walked, and the statement walked in it.
@@ -1621,6 +1632,7 @@ struct TierReads {
 	tiers: collections::BTreeSet[String],
 	keeping: collections::BTreeSet[String],
 	arms: collections::BTreeSet[i64],
+	parts: collections::BTreeSet[i64],
 	adopted: collections::BTreeSet[i64],
 }
 
@@ -1629,6 +1641,7 @@ fn no_reads() -> TierReads {
 		tiers: collections::BTreeSet(),
 		keeping: collections::BTreeSet(),
 		arms: collections::BTreeSet(),
+		parts: collections::BTreeSet(),
 		adopted: collections::BTreeSet(),
 	}
 }
@@ -1642,6 +1655,16 @@ fn tier_keeping_read(word: String, mut walk: TierWalk) -> bool {
 fn tier_arm_read(node: i64, mut walk: TierWalk) -> bool {
 	walk.reads.arms.insert(node)
 	return walk.param_arms.contains(node)
+}
+
+/// Whether a name a `let`'s literal lends is taken by it after all
+/// (`tier_taken_parts`).
+fn tier_part_taken(node: i64, mut walk: TierWalk) -> bool {
+	if !walk.late_lent.contains(node) {
+		return false
+	}
+	walk.reads.parts.insert(node)
+	return walk.taken_parts.contains(node)
 }
 
 fn plain_local(kinds: Kinds) -> TierLocal {
@@ -2037,6 +2060,9 @@ fn flow_value(
 			walk.flows.param_into.insert((from_word, to))
 		}
 	}
+	if value != null {
+		lent_parts_into(value ?? return, owner, ty, path.clone(), ask, walk)
+	}
 	if plain && value != null {
 		let read = value ?? return
 		let mut sources: Vec[String] = []
@@ -2113,7 +2139,10 @@ fn flow_value(
 	}
 	if ty.is_view && value != null {
 		let lent_value = value ?? return
-		lent_whole(lent_value, ask, walk)
+		let inside = lent_whole(lent_value, ask, walk)
+		if a_container(ask.names, through_ref(ty)) && holds_text(ask.names, through_ref(ty)) {
+			walk.flows.owned_whole.extend(inside)
+		}
 		if path.len() == 0 {
 			adopt_lent(lent_value, going, ask, walk)
 		}
@@ -4021,30 +4050,93 @@ fn demote_inside(
 	}
 }
 
-/// Every `String` position inside a type, remembered as one a list the walk
-/// cannot link goes into whole (#738).
-fn unlinked_inside(
+/// **The names a `let`'s literal lends, with the position each goes into**
+/// (#3950): `text` in `[text]` goes into the list's element.
+fn lent_parts_into(
+	value: ref Expr,
 	owner: ref TextOwner,
 	ty: ref Type,
 	mut path: Vec[i64],
 	ask: ref TierAsk,
 	mut walk: TierWalk,
 ) {
+	match value {
+		Expr::Variable(_, _) => {
+			if plain_string(ask.names, ty) && walk.late_lent.contains(node_key(value)) {
+				let word = seen(owner, path, walk)
+				walk.flows.lent_parts.insert((node_key(value), word))
+			}
+		}
+		Expr::ListLit { items, .. } => {
+			if !a_container(ask.names, ty) || a_map(ask.names, ty) {
+				return
+			}
+			let element = ty.generics.first() ?? return
+			path.push(0)
+			for item in items {
+				lent_parts_into(item, owner, element, path.clone(), ask, walk)
+			}
+		}
+		else => {}
+	}
+}
+
+/// **The names a literal takes, not lends** (ADR-views-v5 D5, #3950): each
+/// goes into a position a `ref Vec[String]` lends whole (`owned_whole`), or
+/// one linked to it - a list renamed, handed back or put into a field. The
+/// list holds text of its own there, so the name is moved into it, and a
+/// read of it after that is `NK2105`, as for the literal written at the call.
+fn tier_taken_parts(flows: ref Flows) -> collections::BTreeSet[i64] {
+	let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+	if flows.owned_whole.is_empty() || flows.lent_parts.is_empty() {
+		return out
+	}
+	let mut owned = flows.owned_whole.clone()
+	let mut growing = true
+	while growing {
+		growing = false
+		for (a, b) in flows.links {
+			if owned.contains(a) != owned.contains(b) {
+				owned.insert(a.clone())
+				owned.insert(b.clone())
+				growing = true
+			}
+		}
+	}
+	for (node, word) in flows.lent_parts {
+		if owned.contains(word) {
+			out.insert(node)
+		}
+	}
+	return out
+}
+
+/// Every `String` position inside a type, remembered as one a list the walk
+/// cannot link goes into whole (#738), and handed back.
+fn unlinked_inside(
+	owner: ref TextOwner,
+	ty: ref Type,
+	mut path: Vec[i64],
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Vec[String] {
 	if plain_string(ask.names, ty) {
 		let word = seen(owner, path, walk)
-		walk.flows.unlinked.insert(word)
-		return
+		walk.flows.unlinked.insert(word.clone())
+		return [word]
 	}
+	let mut words: Vec[String] = []
 	if !a_followed(ask.names, ty) {
-		return
+		return words
 	}
 	let mut at = 0
 	for arg in ty.generics {
 		path.push(at)
-		unlinked_inside(owner, arg, path.clone(), ask, walk)
+		words.extend(unlinked_inside(owner, arg, path.clone(), ask, walk))
 		path.pop()
 		at += 1
 	}
+	return words
 }
 
 /// **A container lent whole to a `ref` one** - `ref Vec[String]`, a `ref`
@@ -4052,21 +4144,21 @@ fn unlinked_inside(
 /// (`&[String]`), so the positions of the container it comes from are never
 /// both kinds, and neither is anything linked to them (a list handed back,
 /// a field it was stored in): a view kept there is built into text of its
-/// own, not taken as `EitherText`.
-fn lent_whole(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) {
+/// own, not taken as `EitherText`. Hands back the words of those positions.
+fn lent_whole(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Vec[String] {
 	let inner = inner_list(value, ask, walk)
 	if inner != null {
-		let list = inner ?? return
+		let list = inner ?? return []
 		if a_followed(ask.names, list.at.ty) {
-			unlinked_inside(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
+			return unlinked_inside(list.at.owner, list.at.ty, list.path.clone(), ask, walk)
 		}
-		return
+		return []
 	}
-	let source = source_of(value, ask, walk) ?? return
+	let source = source_of(value, ask, walk) ?? return []
 	if !a_followed(ask.names, source.ty) {
-		return
+		return []
 	}
-	unlinked_inside(source.owner, source.ty, [], ask, walk)
+	return unlinked_inside(source.owner, source.ty, [], ask, walk)
 }
 
 /// Every position a value's text may be read out of whole: through the
@@ -7338,6 +7430,9 @@ struct TierLateFound {
 	/// (ADR-views-v5 D5, #1490): one read whole out of a position is a view
 	/// there, read again or not.
 	lent: collections::BTreeSet[i64],
+	/// The names moved while a view of them is still read, by their nodes
+	/// (ADR-views-v5 D9, #3950).
+	viewed: collections::BTreeSet[i64],
 	/// **The cuts of a local pushed into a parameter's list** (#2291), by
 	/// their nodes: the local is not read again where its node is not among
 	/// `args` too, so the cut may take its buffer (ADR-text-representation-v2 D32).
@@ -7444,6 +7539,10 @@ struct TierLate {
 	/// Those among them whose literal is handed whole to a `std` parameter
 	/// that keeps its text (#2631): they are moved into it, not lent.
 	kept_parts: collections::BTreeSet[i64],
+	/// The moves a view of the moved name waits at, by the move's node and
+	/// the view's name and serial, and those whose view is read after (D9, #3950).
+	beside: collections::BTreeSet[(i64, String, i64)],
+	viewed: collections::BTreeSet[i64],
 }
 
 /// The arms that are a name still read after their choice, or in a later turn
@@ -7484,6 +7583,8 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		cut_pushes: collections::BTreeMap(),
 		literal_parts: collections::BTreeMap(),
 		kept_parts: collections::BTreeSet(),
+		beside: collections::BTreeSet(),
+		viewed: collections::BTreeSet(),
 	}
 	for (key, function) in declared.fns {
 		let result = function.result ?? continue
@@ -7587,6 +7688,7 @@ fn late_arms(program: ref Program, declared: ref TextDeclared, ask: ref TierAsk)
 		moved: moved,
 		held: held,
 		lent: lent,
+		viewed: late.viewed.clone(),
 		cuts: late_single_cuts(late),
 	}
 }
@@ -7738,6 +7840,11 @@ fn late_read(name: String, mut late: TierLate) {
 			} else {
 				read.push(arm.at)
 			}
+		}
+	}
+	for node in read {
+		if late.beside.contains((node, name.clone(), serial)) {
+			late.viewed.insert(node)
 		}
 	}
 	late.found.extend(read)
@@ -8810,6 +8917,7 @@ fn late_moved(value: ref Expr, position: (String, String)?, ask: ref TierAsk, mu
 	let held = late.viewers[key]?.clone() ?? return
 	for viewer in held {
 		if late_serial(viewer.0, late) == viewer.1 {
+			late.beside.insert((node_key(value), viewer.0.clone(), viewer.1))
 			late_defer(
 				TierLateArm {
 					at: node_key(value),
@@ -8906,9 +9014,11 @@ fn tier_expr(expr: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 			let kinds = kinds_of_local(ask.names.resolve(name), walk)
 			// **An arm that is a name still read later is a view of it**
 			// (ADR-text-representation-v2 D7, D13, #712): moving it would end what is read next.
-			let late = walk.late.contains(node_key(expr))
-				|| tier_arm_read(node_key(expr), walk)
-				|| tier_lent_view(expr, ask, walk)
+			// Not where the literal takes it (`tier_taken_parts`, #3950).
+			let late = !tier_part_taken(node_key(expr), walk)
+				&& (walk.late.contains(node_key(expr))
+						|| tier_arm_read(node_key(expr), walk)
+						|| tier_lent_view(expr, ask, walk))
 			if late {
 				count_arm_use(expr, ask, walk)
 			}
@@ -11126,6 +11236,8 @@ fn merge_flows(mut into: Flows, from: ref Flows) {
 	into.arg_into.extend(from.arg_into.clone())
 	into.read_into.extend(from.read_into.clone())
 	into.unlinked.extend(from.unlinked.clone())
+	into.owned_whole.extend(from.owned_whole.clone())
+	into.lent_parts.extend(from.lent_parts.clone())
 	for (word, count) in from.arg_uses {
 		let before = into.arg_uses[word] ?? 0
 		into.arg_uses.insert(word.clone(), before + count)
@@ -11155,6 +11267,7 @@ fn tier_reads_changed(
 	tiers: ref collections::BTreeSet[String],
 	keeping: ref collections::BTreeSet[String],
 	arms: ref collections::BTreeSet[i64],
+	parts: ref collections::BTreeSet[i64],
 	adopted: ref collections::BTreeSet[i64],
 ) -> bool {
 	for word in tiers {
@@ -11169,6 +11282,11 @@ fn tier_reads_changed(
 	}
 	for node in arms {
 		if reads.arms.contains(node) {
+			return true
+		}
+	}
+	for node in parts {
+		if reads.parts.contains(node) {
 			return true
 		}
 	}
@@ -12593,6 +12711,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		keeping: collections::BTreeSet(),
 		kept_into: collections::BTreeSet(),
 		param_arms: collections::BTreeSet(),
+		taken_parts: collections::BTreeSet(),
 		reads: no_reads(),
 		function: "",
 		stmt: Span { start: 0, end: 0 },
@@ -12654,7 +12773,10 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		let kept_into = tier_kept_into(walk.flows)
 		let keepers_moved = changed_keepers(kept_into, walk.kept_into)
 		let arms = viewed_param_arms(walk.flows, walk.param_arms)
+		let parts = tier_taken_parts(walk.flows)
+		let parts_moved = changed_nodes(parts, walk.taken_parts)
 		let settled = same_words(keeping, walk.keeping)
+			&& parts_moved.is_empty()
 			&& keepers_moved.len() == 0
 			&& arms.len() == walk.param_arms.len()
 		if same_tiers(next, walk.tiers)
@@ -12676,6 +12798,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 				tiers_moved,
 				keeping_moved,
 				arms_moved,
+				parts_moved,
 				adopted_moved,
 			)
 			v += 1
@@ -12685,6 +12808,7 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 		walk.keeping = keeping
 		walk.kept_into = kept_into
 		walk.param_arms = arms
+		walk.taken_parts = parts
 	}
 	let mut tiers: Vec[(TextPosition, Tier)] = []
 	for (word, tier) in walk.tiers {
@@ -12734,6 +12858,13 @@ pub fn text_tiers(program: ref Program, ask: ref TierAsk) -> TextTiers {
 					forced: walk.flows.forced[moved.0]?.clone(),
 				},
 			)
+		}
+	}
+	// **So is one a list takes that a `ref Vec[String]` lends** (#3950): the
+	// list holds text of its own, so the view read after ends at the move.
+	for node in walk.taken_parts {
+		if found.viewed.contains(node) {
+			refused_moves.insert(node, TierRefusal { position: "Vec[String]", forced: null })
 		}
 	}
 	return TextTiers {
@@ -15561,8 +15692,8 @@ fn hb_a_copied_fixed_array(
 		|| t.generics.len() != 2
 		|| t.generics[1].count == null
 		|| words.resolve(t.name) != "Array" {
-			return false
-		}
+		return false
+	}
 	let element = t.generics[0]
 	if element.is_view
 		|| element.is_nullable
@@ -15571,8 +15702,8 @@ fn hb_a_copied_fixed_array(
 		|| element.is_mut
 		|| element.code != null
 		|| element.count != null {
-			return false
-		}
+		return false
+	}
 	if hb_a_copied_fixed_array(element, words, plain) {
 		return true
 	}

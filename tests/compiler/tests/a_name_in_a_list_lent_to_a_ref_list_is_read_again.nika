@@ -1,0 +1,24 @@
+// ADR-views-v5 D5 (#3950): a list handed whole to a `ref Vec[String]` holds
+// text of its own, so `text` is moved into it, and the read after that is
+// `NK2105` with the `.clone()` to write, not a refusal of the call; while a
+// view of `text` is still read after it, the move is `NK2305` (D9).
+fn count(l: ref Vec[String]) -> i64 {
+	return l.len()
+}
+
+fn parse(text: String) -> i64 {
+	let l: Vec[String] = [text]
+	return count(l) + text.bytes.len()
+}
+
+fn viewed(text: String) -> i64 {
+	let p = text.trim()
+	let l: Vec[String] = [text]
+	return count(l) + p.bytes.len()
+}
+
+fn main() throws {
+	let mut v = String()
+	v.push_str("abc")
+	println(parse("a") + viewed(v))
+}

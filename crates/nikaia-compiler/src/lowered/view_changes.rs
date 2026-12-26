@@ -2060,6 +2060,7 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
             let of = nikaia_std::block::Text::from(ask.names.resolve(name).to_string());
             out.reserve(fields.iter().size_hint().0); for field in fields.iter() {
                 let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                out.extend(vc_list_moves(given, ask));
                 let moved = match vc_variable(given, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.push((moved, node_key(given), format!("{} {{ {}: ", of, ask.names.resolve(field.name))));
             }
@@ -2068,8 +2069,24 @@ pub(crate) fn vc_literal_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_,
             let func = nikaia_std::boxed::open(func);
             let callee = nikaia_std::index::or(vc_callee(func, ask), || nikaia_std::index::or(root_of(ask.names, func), || "".into()).into());
             out.reserve(args.iter().size_hint().0); for arg in args.iter() {
+                out.extend(vc_list_moves(arg, ask));
                 let moved = match vc_variable(arg, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.push((moved, node_key(arg), format!("{}(", callee)));
+            }
+        },
+        _ => { return vc_list_moves(value, ask); },
+    }
+    out
+}
+
+pub(crate) fn vc_list_moves(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Vec<(String, i64, String)> {
+    let mut out: Vec<(String, i64, String)> = vec![];
+    match value {
+        Expr::ListLit { items, .. } => {
+            out.reserve(items.iter().size_hint().0); for item in items.iter() {
+                out.extend(vc_list_moves(item, ask));
+                let moved = match vc_variable(item, ask) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                out.push((moved, node_key(item), String::from("[")));
             }
         },
         _ => { },
@@ -2102,7 +2119,7 @@ pub(crate) fn vc_refuse_move(root: &str, name: &str, head: &str, refusal: &TierR
         None => { },
         Some(way) => { notes.push(nikaia_std::block::Text::from(way.to_string())); },
     }
-    let close = if head.ends_with('(') { ")" } else { ", .. }" };
+    let close = if head.ends_with('(') { ")" } else if head == "[" { "]" } else { ", .. }" };
     let part = vc_part_of(head);
     let mut help = format!("Hand over a copy: `{}{}.clone(){}`", head, root, close); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if part != "" {

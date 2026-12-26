@@ -3851,7 +3851,8 @@ fn vc_moved_parts(name: String, value: ref Expr, ask: ref VcAsk) -> Vec[(String,
 
 /// The names a literal takes whole into a declared position - a struct's
 /// field or a variant's payload - each with its node and the literal's head
-/// as written: `Cursor { input: ` or `E::A(`.
+/// as written: `Cursor { input: ` or `E::A(`. A list's element is one too
+/// (`[`, #3950), also of a list inside another literal.
 fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String)] {
 	let mut out: Vec[(String, i64, String)] = []
 	match value {
@@ -3859,6 +3860,7 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 			let of = ask.names.resolve(name).clone()
 			for field in fields {
 				let given = field.value ?? continue
+				out.extend(vc_list_moves(given, ask))
 				let moved = vc_variable(given, ask) ?? continue
 				out.push((moved, node_key(given), f"{of} {{ {ask.names.resolve(field.name)}: "))
 			}
@@ -3866,8 +3868,25 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 		Expr::Call { func, args, .. } => {
 			let callee = vc_callee(func, ask) ?? root_of(ask.names, func) ?? ""
 			for arg in args {
+				out.extend(vc_list_moves(arg, ask))
 				let moved = vc_variable(arg, ask) ?? continue
 				out.push((moved, node_key(arg), f"{callee}("))
+			}
+		}
+		else => return vc_list_moves(value, ask),
+	}
+	return out
+}
+
+/// The names a list literal takes whole, and the lists inside it.
+fn vc_list_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String)] {
+	let mut out: Vec[(String, i64, String)] = []
+	match value {
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				out.extend(vc_list_moves(item, ask))
+				let moved = vc_variable(item, ask) ?? continue
+				out.push((moved, node_key(item), "["))
 			}
 		}
 		else => {}
@@ -3922,7 +3941,13 @@ fn vc_refuse_move(
 		null => {}
 		way => notes.push(way.clone()),
 	}
-	let close = if head.ends_with("(") { ")" } else { ", .. }" }
+	let close = if head.ends_with("(") {
+		")"
+	} else if head == "[" {
+		"]"
+	} else {
+		", .. }"
+	}
 	let part = vc_part_of(head)
 	let mut help = f"Hand over a copy: `{head}{root}.clone(){close}`"
 	if part != "" {
