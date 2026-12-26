@@ -32,6 +32,26 @@ pub enum FactWrap {
 	MappedBytes,
 }
 
+/// **How one part of two lists, tuples or options is compared** (#4990): a
+/// list of views beside a list of owned values holds references on one side
+/// only, and the language below compares no `&T` with a `T`.
+pub enum FactCompared {
+	/// Alike on both sides.
+	Same,
+	/// Text, read as `str` whichever way each side holds it.
+	Text,
+	/// The left part is a view of what the right one is, read through it.
+	Left,
+	/// ...and the right one of what the left one is.
+	Right,
+	/// A list's elements, each compared so.
+	List(FactCompared),
+	/// What an option holds.
+	Held(FactCompared),
+	/// Each place of a tuple.
+	Tuple(Vec[FactCompared]),
+}
+
 /// How a map's key is handed over.
 pub enum FactKeyForm {
 	Handed,
@@ -405,6 +425,16 @@ pub struct CheckFacts {
 	/// type holds views itself** (#4921), by its own node: the result may point
 	/// into what those view.
 	pub view_holders: collections::BTreeSet[i64],
+	/// **A walk that reads what it is made of while it is used** (#4924), by
+	/// its node: `xs.iter()`, `xs.iter().map(f)`, `s.scalars`, and beside them
+	/// each place such a call, a cut or a `for` is lent (`xs`). One that takes
+	/// its list (`drain`) is none.
+	pub walks: collections::BTreeSet[i64],
+	/// **What `extend` copies its items out of where it is a view** (#4923), by
+	/// the argument's node: the ledger says `extend` keeps what it is given,
+	/// but a cut or a lent list is only read, for as long as the call runs.
+	/// Whether a name or a call's result is one, the change walk says.
+	pub lent_runs: collections::BTreeSet[i64],
 	/// **A `Bytes` cut by a set** (ADR-375 D3), by the receiver: written
 	/// `nikaia_std::bytes::split(&b, set)`, since a slice's own `split` takes
 	/// a closure and is the one the language below would pick.
@@ -439,7 +469,8 @@ pub struct CheckFacts {
 	/// a name or a field read whose type is a `fn` that holds a `Kept` (not
 	/// a parameter that only runs it, not a named function), keyed by the
 	/// read; where it stands as a value the lowering clones the handle.
-	/// A callee and an assignment target are taken out again.
+	/// A callee and an assignment target are taken out again. So is a handle
+	/// on a shared value an arm of an `if` or a `match` comes to (ADR-312 D1).
 	pub kept_fn_copies: collections::BTreeSet[i64],
 	/// `P { f }` over such a name, by the struct literal and the field.
 	pub kept_fn_fields: collections::BTreeSet[(i64, String)],
@@ -1236,6 +1267,10 @@ pub struct CheckFacts {
 	/// tasks run on threads, its closure reaches each through a
 	/// `func::Lent` (`emit_arg_future`).
 	pub changed_captures: collections::BTreeMap[i64, Vec[String]],
+	/// **Those of them that are `mut` parameters read as the `&mut` they
+	/// are** (#5137), not one that copies, which is read as its value: a
+	/// lambda that pauses borrows each again where its body opens.
+	pub reborrowed_captures: collections::BTreeMap[i64, Vec[String]],
 	/// The parameters of code a run lambda runs, by the lambda's node.
 	pub lambda_runs: collections::BTreeMap[i64, Vec[String]],
 	/// **Code parameters run from tasks at once** (ADR-views-v5 D17),
@@ -1417,6 +1452,20 @@ pub struct CheckFacts {
 	/// (ADR-294 D9.1, #4745): in `use_rule(c.rules[0], c)` the element copies
 	/// by itself, so the lowering hands a copy of it, `&{ c.rules[0] }`.
 	pub read_ahead: collections::BTreeSet[i64],
+	/// **What a call reads through a view of the place it lends `mut`**
+	/// (#4925), by node: an argument, or an index of the receiver, bound
+	/// before the place is lent. The lowering's own, from the walk that
+	/// works out the give-ups (`vc_view_reads`).
+	pub view_reads: collections::BTreeSet[i64],
+	/// **The element a call borrows once** (#4926): in `ps[i].a.take(ps[i].b)`
+	/// each `ps[i]` written, by node, with the node of the one the changed
+	/// place is reached through. The lowering binds that one, `let e = &mut
+	/// ps[i]`, and writes `e` for each: `e.a` and `e.b` are apart. From the
+	/// walk that works out the give-ups, as `view_reads` is.
+	pub shared_elements: collections::BTreeMap[i64, i64],
+	/// The arguments and the indices of such a call that are read before the
+	/// element is bound, by node: `ps.len()`, `ps[j].n`.
+	pub shared_ahead: collections::BTreeSet[i64],
 	/// **How each argument of a call is taken**, by the argument's node, where
 	/// it may change one (#5153): at a call through a function value, by its
 	/// type, and at a call that takes an argument `mut`, by the callee's
@@ -1484,6 +1533,10 @@ pub struct CheckFacts {
 	pub lent_options: collections::BTreeSet[i64],
 	pub wrapped: collections::BTreeMap[i64, FactWrap],
 	pub compared_views: collections::BTreeSet[(i64, String)],
+	/// **Lists, tuples and options whose parts are views on one side and
+	/// values on the other** (#4990), by the operator's span: compared part
+	/// by part.
+	pub compared_parts: collections::BTreeMap[i64, FactCompared],
 	/// The calls whose result, a view of a parameter of a type bound to a
 	/// copied word, is read at the call (ADR-views-v5 D12, #1239).
 	pub copied_results: collections::BTreeSet[i64],
@@ -1979,6 +2032,8 @@ impl CheckFacts {
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),
 			view_holders: collections::BTreeSet(),
+			walks: collections::BTreeSet(),
+			lent_runs: collections::BTreeSet(),
 			bytes_splits: collections::BTreeSet(),
 			char_patterns: collections::BTreeMap(),
 			standard_compares: collections::BTreeMap(),
@@ -2207,6 +2262,7 @@ impl CheckFacts {
 			run_lambda_calls: collections::BTreeSet(),
 			changing_lambdas: collections::BTreeMap(),
 			changed_captures: collections::BTreeMap(),
+			reborrowed_captures: collections::BTreeMap(),
 			lambda_runs: collections::BTreeMap(),
 			code_at_once: collections::BTreeSet(),
 			code_hands: collections::BTreeSet(),
@@ -2266,6 +2322,9 @@ impl CheckFacts {
 			method_options: collections::BTreeMap(),
 			lent_args: collections::BTreeSet(),
 			read_ahead: collections::BTreeSet(),
+			view_reads: collections::BTreeSet(),
+			shared_elements: collections::BTreeMap(),
+			shared_ahead: collections::BTreeSet(),
 			handed_as: collections::BTreeMap(),
 			lent_rule_values: collections::BTreeSet(),
 			changed_rule_bindings: collections::BTreeSet(),
@@ -2290,6 +2349,7 @@ impl CheckFacts {
 			lent_options: collections::BTreeSet(),
 			wrapped: collections::BTreeMap(),
 			compared_views: collections::BTreeSet(),
+			compared_parts: collections::BTreeMap(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),

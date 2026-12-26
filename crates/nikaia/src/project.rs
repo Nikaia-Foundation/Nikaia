@@ -1469,6 +1469,7 @@ fn with_lower_host<R>(
         want,
         choices: RefCell::new(Some(choices)),
         gathered: RefCell::new(None),
+        trees: RefCell::default(),
         program: RefCell::new(None),
         key_source: RefCell::new(String::new()),
         cache: RefCell::new(None),
@@ -1516,6 +1517,8 @@ struct LowerHost<'a> {
     choices: RefCell<Option<Choices>>,
     /// The program's files as read, until its ledger is inferred (#2395).
     gathered: RefCell<Option<modules::Gathered>>,
+    /// Its files' syntax trees, where `check --tree` asked for them.
+    trees: RefCell<Vec<String>>,
     program: RefCell<Option<modules::Program>>,
     key_source: RefCell<String>,
     cache: RefCell<Option<Cache>>,
@@ -1656,6 +1659,10 @@ struct Checking {
     /// name, and what each promised. `modules` and `promised` are then without
     /// those, which no file the program wrote may name.
     copied: Option<(BTreeSet<String>, Ledger)>,
+    /// What the bounds walks of the program's own units read alike, built
+    /// once for the check by the first of them (#5048); `None` where the
+    /// library could not be read, which each unit's check then says.
+    alike: std::sync::OnceLock<Option<crate::bounds::Alike>>,
 }
 
 type HostResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
@@ -1701,6 +1708,20 @@ fn check_unit_of(
             },
         ),
         _ => (&checking.modules, &checking.promised, around),
+    };
+    // A unit `taken` is checked against a ledger of its own.
+    let around = Around {
+        alike: match taken || around.beside.len() < 2 {
+            true => None,
+            false => checking
+                .alike
+                .get_or_init(|| {
+                    let library = foreign_library(around.foreign).ok()?;
+                    Some(crate::bounds::alike(promised, &library, around.beside))
+                })
+                .as_ref(),
+        },
+        ..around
     };
     // Which ledger (issue #159) is Nikaia's (`project_check.nika`).
     let contracts = nikaia_compiler::project_check::project_check_contracts_of(
@@ -1990,7 +2011,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         // **Only the files** (#2395): they are all the key is made of, and a
         // hit needs no more; `infer_program` infers the ledger on a miss.
         let (input, packages) = (self.input, self.packages);
-        let gathered = match (self.settings.words.tests, self.layout.in_project) {
+        let read = || match (self.settings.words.tests, self.layout.in_project) {
             _ if self.program_test => {
                 modules::Gathered::program_test_open(input, packages, self.open)
             }
@@ -2000,6 +2021,8 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             (false, true) => modules::Gathered::with_open(input, packages, self.open),
             (false, false) => modules::Gathered::one_open(input, self.open),
         };
+        let (gathered, trees) = modules::with_trees(self.want.tree, read);
+        *self.trees.borrow_mut() = trees;
         let gathered = self.held(gathered)?;
         *self.key_source.borrow_mut() =
             String::from(gathered.sources().join("\n// --- unit ---\n"));
@@ -2026,7 +2049,11 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn infer_program(&self) -> HostResult<()> {
-        let inferred = self.inferred();
+        let (inferred, trees) = modules::with_trees(self.want.tree, || self.inferred());
+        // The files were read again with their spreads written out.
+        if !trees.is_empty() {
+            *self.trees.borrow_mut() = trees;
+        }
         self.held(inferred)
     }
 
@@ -2322,6 +2349,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             promised,
             facts_reusable,
             copied,
+            alike: std::sync::OnceLock::new(),
         });
         *self.checked_facts.borrow_mut() = BTreeMap::new();
         *self.par_sites.borrow_mut() = Vec::new();
@@ -2361,6 +2389,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let lsp = diagnostics::is_collecting();
         let keep = checking.facts_reusable && unit.package.is_none();
@@ -2471,6 +2500,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             reads: self.reads,
             tested: &checking.tested,
             package: None,
+            alike: None,
         };
         let program = &*program;
         // **The package's own units**, on every core with the build's book
@@ -2630,6 +2660,21 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
 
     fn unit_number(&self, at: i64) -> i64 {
         crate::proofs::walk_unit(&self.program().units[at as usize].parsed)
+    }
+
+    fn unit_functions(&self, at: i64) -> nikaia_compiler::check_tree::CheckTreeFunctions {
+        // The file as written, its `test` blocks not made functions.
+        let unit = &self.program().units[at as usize];
+        let parsed = unit.proved.as_ref().unwrap_or(&unit.parsed);
+        nikaia_compiler::check_tree::check_tree_functions(&parsed.program, &parsed.interner)
+    }
+
+    fn tree_asked(&self) -> bool {
+        self.want.tree
+    }
+
+    fn trees(&self) -> Vec<String> {
+        self.trees.borrow_mut().split_off(0)
     }
 
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
@@ -2948,6 +2993,9 @@ pub struct Around<'a> {
     /// them** (#2685, #3110), for an own unit checked against
     /// `checking.promised`; `None` where each check works it out itself.
     pub package: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of the program's own units read alike
+    /// (`Checking::alike`), for a unit checked against `checking.promised`.
+    pub alike: Option<&'a crate::bounds::Alike>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2979,6 +3027,7 @@ pub fn check(
         reads,
         tested,
         package: package_facts,
+        alike,
     } = around;
     let host = CheckHost {
         parsed,
@@ -2994,6 +3043,7 @@ pub fn check(
         foreign,
         tested,
         package_facts,
+        alike,
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
         before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
@@ -3040,6 +3090,8 @@ struct CheckHost<'a> {
     tested: &'a BTreeSet<String>,
     /// The package's facts made once for its own units (#2685, #3110).
     package_facts: Option<&'a check::PackageFacts<'a>>,
+    /// What the bounds walks of those units read alike (#5048).
+    alike: Option<&'a crate::bounds::Alike>,
     /// The check asked already with these inputs (#727), taken once.
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
@@ -3088,6 +3140,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
                 facts,
                 self.own,
                 &self.library,
+                self.alike,
                 refuses,
             ),
             None => Vec::new(),
@@ -3321,6 +3374,8 @@ pub struct Explain {
     /// ADR-check-walk-v1's `check --walk`: the steps of the check itself, so
     /// it is no report made before it ([`Explain::asked`]).
     pub walk: bool,
+    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read.
+    pub tree: bool,
 }
 
 /// What `--races` keeps, as `project_check_races` reads it: set once by the

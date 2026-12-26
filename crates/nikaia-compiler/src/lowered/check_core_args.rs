@@ -133,12 +133,18 @@ pub(crate) fn check_core_args_lambda_says_mut(state: &mut CheckState, world: &Ch
 #[inline(always)]
 pub(crate) fn check_core_args_what_a_lambda_changes(state: &mut CheckState, id: i64, changed_from: i64, runs_from: i64) {
     let mut at = changed_from;
-    let mut changes: Vec<String> = vec![];
+    #[allow(unused_mut)] let mut changes: Vec<String> = vec![];
+    let mut again: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut changes = changes;
     while at < state.changed.len() as i64 {
         let name = nikaia_std::block::Text::from((*(&state.changed[nikaia_std::index::at(at)])).to_string());
-        if state.binding(&name).is_some() && !nikaia_std::list::contains(&changes, &name) { changes.push(name); }
+        let bound = state.binding(&name).as_ref().map(|__nikaia_it| __nikaia_it.id);
+        if bound.is_some() && !nikaia_std::list::contains(&changes, &name) {
+            if !nikaia_std::index::or(state.facts.mut_parameters.get(&nikaia_std::index::or(bound, || -1)), || true) { again.push(nikaia_std::block::Text::from(name.to_string())); }
+            changes.push(name);
+        }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
+    if !again.is_empty() { state.facts.reborrowed_captures.insert(id, again); }
     if !changes.is_empty() {
         state.facts.changing_lambdas.insert(id, nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&changes, (0) as usize) }).to_string()));
         state.facts.changed_captures.insert(id, changes);
@@ -867,13 +873,14 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
-        walked.push(found);
+        walked.push(check_core_stmt_put_in(&state, world, item, &found));
     }
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
     let mut at: i64 = 0;
     for item in items.iter() {
-        state.hands_over(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, "put into a list", span);
-        check_core_places_store_handle(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        state.hands_over(world, item, &handed, "put into a list", span);
+        check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

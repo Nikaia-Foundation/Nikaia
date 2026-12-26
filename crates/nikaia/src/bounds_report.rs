@@ -183,7 +183,7 @@ pub fn report_checked(
     // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
     let proven = match through_loops {
-        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
+        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers, None),
         false => crate::bounds::proven(
             parsed,
             beside,
@@ -216,7 +216,7 @@ pub fn report_checked(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers)
+        true => crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers, None)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),
@@ -317,6 +317,7 @@ pub fn derived(
 /// (`proven_opened`, once per file and shared with `report_checked`, #4221)
 /// names them; a warning unless `refuses`, and only those sites are
 /// reported then.
+#[allow(clippy::too_many_arguments)]
 pub fn unproved(
     parsed: &Parsed,
     beside: &[&Parsed],
@@ -324,17 +325,22 @@ pub fn unproved(
     facts: &crate::check::CheckFacts,
     own: &Ledger,
     library: &Ledger,
+    alike: Option<&crate::bounds::Alike>,
     refuses: bool,
 ) -> Vec<crate::check::Finding> {
-    let published = crate::prove::with_published(own, &facts.published);
-    let ledgers = [&published, library];
-    let proven = crate::bounds::proven_kept_or_walked(parsed, beside, facts, &ledgers);
+    // The file's published contracts before the package's ledger, as the
+    // ledger's own proof hands them (#4174), so what every file reads alike
+    // can be read of the tables made once, `alike` (#5048).
+    let published = nikaia_compiler::prove_run::published_only(own, &facts.published);
+    let ledgers = [&published, own, library];
+    let alike = alike.and_then(|a| Some((a, crate::bounds::place_among(parsed, beside)?)));
+    let proven = crate::bounds::proven_kept_or_walked(parsed, beside, facts, &ledgers, alike);
     let open = facts
         .list_indices
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers)
+        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers, alike)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),

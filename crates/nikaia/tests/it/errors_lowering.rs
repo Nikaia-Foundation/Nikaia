@@ -580,6 +580,7 @@ fn the_ledger_is_never_published_for_a_caller_that_does_not_say_it_can_fail() {
             tested: &std::collections::BTreeSet::new(),
             // …and its facts are worked out by the check itself.
             package: None,
+            alike: None,
         },
         &path,
         source,

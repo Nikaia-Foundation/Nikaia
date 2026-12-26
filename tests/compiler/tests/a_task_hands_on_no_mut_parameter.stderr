@@ -1,0 +1,17 @@
+error[NK2107]: You're changing `s` in an `async` task, and `s` is bound outside it.
+   --> tests/a_task_hands_on_no_mut_parameter.nika:21:3
+    |
+ 21 | 		async grow(s)
+    |   ^^^^^^^^^^^^^
+    |
+    = note: A task runs at the same time as everything after its start, so it would write `s` while the rest of the program reads or writes it.
+    = help: Have the task produce a value, `let n = async count()`, and use it after, or keep `s` in a `SharedMut` and change it through `update`.
+error[NK2107]: You're changing `self` in an `async` task, and `self` is bound outside it.
+   --> tests/a_task_hands_on_no_mut_parameter.nika:29:4
+    |
+ 29 | 			async reset(self)
+    |    ^^^^^^^^^^^^^^^^^
+    |
+    = note: A task runs at the same time as everything after its start, so it would write `self` while the rest of the program reads or writes it.
+    = help: Have the task produce a value, `let n = async count()`, and use it after, or keep `self` in a `SharedMut` and change it through `update`.
+2 names changed from code that runs at the same time as other code

@@ -1891,6 +1891,62 @@ fn check_core_flow_frame(
 	return frame
 }
 
+/// **A part an arm binds out of a place that may not be changed is a
+/// read-only view of it** (ADR-views-v5 D3, Part I 6.5, #5419): `match e` over
+/// a parameter without `mut` binds its parts by reference, so a change to one
+/// is a change to `e`, and is refused where it stands as one through a `let
+/// mut` view is (`a_changed_binding_says_mut`). A part copied out at the head
+/// of the arm is the arm's own.
+fn check_core_flow_read_only_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	body: ref Expr,
+	frame: ref Vec[CheckLocal],
+) sync {
+	// What a list's `get`, `first` or `last` reads is a place in the list.
+	let read = id_of(value) as i64
+	let rooted: String? = match value {
+		Expr::MethodCall { receiver, .. } => {
+			if state.flow.std_gets.contains(read) || state.flow.list_ends.contains(read) {
+				state.rooted_at(world, receiver)
+			} else {
+				null
+			}
+		},
+		else => state.rooted_at(world, value),
+	}
+	let root: String = rooted ?? return
+	let owner = state.binding_view(root) ?? return
+	// A part of a part: what the outer arm may not change, this may not.
+	let above = state.flow.read_only_views.get(owner.id)?.clone()
+	let mut fixed: CheckImmutable? = owner.without_mut?.clone()
+	let mut from: String = root.clone()
+	if above != null {
+		fixed = above?.fixed?.clone()
+		from = above?.root?.clone() ?? root
+	}
+	let kept: CheckImmutable = fixed ?? return
+	let place: String = arith_shown(written_expression(world.words, value))
+	for local in frame {
+		if state.facts.copied_bindings.contains((id_of(body) as i64, local.name.clone())) {
+			continue
+		}
+		state.flow.read_only_views.insert(
+			local.id,
+			CheckReadOnlyView {
+				root: from.clone(),
+				fixed: kept.clone(),
+				name: local.name.clone(),
+				place: place.clone(),
+				copy: local.name.clone(),
+				whole: false,
+				part: true,
+			},
+		)
+	}
+}
+
 /// **A name an arm binds to an open number is that number** (ADR-285 D1,
 /// #4986): `match s.checked_add(4) { null => …, v => … }`, and a part of a
 /// tuple of them, by its place.
@@ -2247,7 +2303,7 @@ fn check_core_flow_arm[H: CheckHost](
 	state.an_or_pattern_that_binds_unevenly(world, arm.pattern, span)
 	state.a_pattern_naming_a_member_a_type_does_not_have(world, arm.pattern, span)
 	state.a_pattern_inside_a_box(world, arm.pattern, span)
-	state.a_struct_pattern_that_leaves_fields_out(world, arm.pattern, typed, span)
+	state.a_struct_pattern_against_its_fields(world, arm.pattern, typed, span)
 	check_core_flow_guard_box(state, world, host, arm.pattern, arm.body, arm.guard)
 	let parts = check_core_flow_parts(state, world, arm.pattern, typed, lendable, arm.body)
 	// **A whole number the arm binds is a number of the bounds walk**
@@ -2324,6 +2380,12 @@ fn check_core_flow_arm[H: CheckHost](
 		lent_parts,
 		owned_text,
 	)
+	// **What an arm binds out of a value the body owns is the body's own**
+	// (#3890): kept where a view is declared, it is refused.
+	let own = frame.len() > 0
+		&& !lent_parts
+		&& !typed.is_a_view()
+		&& check_core_call_on_all_made_here(state, world, value)
 	check_core_flow_open_names(state, world, arm.pattern, value, frame)
 	for local in frame {
 		let number = local.open_number ?? continue
@@ -2334,6 +2396,9 @@ fn check_core_flow_arm[H: CheckHost](
 	let made = !check_core_stmt_a_read_place(value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
+		if own {
+			state.flow.own_names.insert(local.id)
+		}
 		if made {
 			state.a_name_kept_to_its_end(world, id_of(arm.body) as i64, local)
 		}
@@ -2397,6 +2462,14 @@ fn check_core_flow_arm[H: CheckHost](
 	// (#4969).
 	let within = check_core_flow_bound_in_place(state, world, value)
 	let out_of_a_place = mut_subject != null || within >= 0
+	if !out_of_a_place
+		&& (typed.is_a_view()
+				|| through_the_reference
+				|| listed
+				|| got_subject
+				|| read_by_reference) {
+					check_core_flow_read_only_parts(state, world, value, arm.body, frame)
+				}
 	if out_of_a_place {
 		state.flow.in_place_parts.extend(in_place.clone())
 		let subject = dotted_path(world, value) ?? ""

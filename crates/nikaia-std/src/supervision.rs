@@ -101,6 +101,20 @@ impl Handed {
     }
 }
 
+/// **A child's fatal error thrown on by the handler that took it** (`throw
+/// error`), handed on again: the function's own set says [`Handed`], not the
+/// child's type (#5160).
+pub fn handed_on(error: impl Into<Box<dyn std::error::Error>>) -> Handed {
+    use crate::process::Ending;
+    let error = error.into();
+    Handed {
+        message: error.to_string(),
+        exit: error.exit_code(),
+        code: error.fatal_code().unwrap_or(1),
+        itself: crate::task::crossed(error),
+    }
+}
+
 impl PartialEq for Handed {
     fn eq(&self, other: &Self) -> bool {
         self.message == other.message && self.exit == other.exit && self.code == other.code

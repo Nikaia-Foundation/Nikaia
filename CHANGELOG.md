@@ -8,6 +8,96 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1844] — 2026-12-26
+
+**nikaia check builds the bounds tables once for a package**
+- What every bounds walk reads alike is built once for a check, not once per file (#5048).
+- The package's ledger and the library are hashed once for a check, not once per file (#5567).
+- A shared handle read in an arm of an `if` or a `match` is handed on.
+
+## [0.0.1843] — 2026-12-26
+
+**Twelve lanes land together: a faster prover and SAT core, the package registry's index, and many internal compiler errors fixed**
+- A `String` or a struct read out of a list or map past a jump (`get`, `first`, `last`, `m[k]`, a chain, a `match` or an `if` of them) compares with an owned one
+- A `catch` on `supervisor::run`, or on a function that hands its error on, takes a child's fatal error by naming its type, `process::Exit` included, instead of ending in an internal compiler error. A fatal error a handler does not name now also passes a `catch` over a block and reaches the `catch` around it.
+- A `for` in a `test` block of the compiler's own files takes the elements at the list's last use, as in a function, so handing one on needs no `.drain()` there.
+- A `for` over a list at its last use takes the elements also where its body hands them to another package's function, a method, an associated function or an enum's variant that keeps them, so no `.drain()` or `.clone()` is needed there.
+- A `match` on a `mut` text parameter against texts works; it was an internal compiler error.
+- A `pub` struct with two maps or sets of one type builds when a function or method picks one of them with an `if`, a `match` or a `??`, assigns one to the other, or puts both into a list; it was an internal compiler error (NK1343).
+- A boxed child moved on one branch and handed on in another keeps its box: a name bound out of a boxed part whose every read is a whole move stays shut, the move into a boxed part takes it bare and any other move opens it at that place; named-field patterns too (rbtree insert 41 to 35 allocations per insert)
+- A build takes less work to recognise a bounds question it has asked before
+- A call written with a path, into another package or a type (`xlib::plain(base)`, `Bag::of(base)`), is checked against the views still read like any other call: NK2305 where it keeps or changes what a view reads, instead of an internal compiler error, and a variable given a new value while the view such a call handed back is still read compiles.
+- A cold build solves each bounds question of the cheap tier once for all its passes, not once in each
+- A field the type does not have (`ParseError { line }`, `P { nea, .. }`), one named twice, one private to its package and one left out are refused with NK1107, NK1172, NK1110 and NK1234, for std's types too and wherever the pattern stands; a variant named inside a struct pattern and a struct pattern of another type are checked as well. Each was an internal compiler error (NK1343) before.
+- A field, an element or a method's result reached through a `T?` a test proved not `null` (`h.b.xs[0]`, `count(h.b.xs)`, `return b.n` into an `i64?`) is lent and wrapped as a whole; it was an internal compiler error.
+- A function may hand a parameter on to a call that stores a view of it into a `mut` parameter, whether that call is a method, a trait's method through a bound or another function: the parameter is lent and shares its lifetime with the list, instead of an internal compiler error (ADR-views-v5 D32). A change of a value a method stored a view of is NK2305, a value made after the list lives as long as it, and a trait's `mut out: T from n` works where the same field also takes text of its own.
+- A function whose last value is a call that makes a struct holding a map, plainly or in an `if`, a `match`, a `??` or a `catch`, builds; it was an internal compiler error.
+- A kept function type whose parameter is code taking text (`fn(fn(String) -> i64) -> i64`) now builds instead of failing in rustc with a shadowed `'call` lifetime.
+- A lambda that may pause can read the text or list `mut` parameter it changes, in an f-string, a comparison or an argument; it was an internal compiler error.
+- A lambda typed only by its written parameter types (`fn(a: i64) { half(a) }`) whose body fails can be called: it no longer stops at an internal compiler error (NK1343).
+- A list or struct handed to a function that only puts it into a nested literal, or into an enum's variant, that stays there can be read again after the call, where it was refused as kept (NK2105) (ADR-views-v5 D5, #3919).
+- A list's first() or last() kept as a T? of its own is copied out where T copies and refused with NK1102 otherwise, as its get is - let f: String? = ys.first() over a Vec[String] names ys.first()?.clone() instead of an internal compiler error (NK1343), and over a Vec[T?] first() and last() are one T?, never a T?? (#4563)
+- A map or a set keyed by `Bytes` is looked up with a text's `.bytes` (`m[s.bytes]`, `m.contains_key(s.bytes)`), and a `Vec[Bytes]` searched for them; both were an internal compiler error (NK1343).
+- A map or set made by a call in one branch of an `if`, a `match`, a `??` or a `catch` and handed into what a `pub` function returns builds; it was an internal compiler error (NK1343).
+- A map without types that nothing writes into is refused with NK1153 inside a `Shared`, `SharedMut`, `Locked` or a tuple too.
+- A map's or a list's read (`m[k]`, `get`, `first()`, `last()`) kept as a `T?` of its own in a field, in a `with`, or behind `?? null` or `??` with another `T?` is copied out where `T` copies and refused with NK1102 naming the `?.clone()` to write otherwise, instead of an internal compiler error (NK1343) (#4586)
+- A struct or a variant built in the lambda of `map`, `filter_map` or `for_each` over a lent list's `iter()` holds a view of the element, as the `for` form does, where the program was refused with NK1106 or NK2106.
+- A struct thrown as an error owns its text: storing a view of a borrowed value in one is refused with a `.clone()` help (NK1106/NK2106) instead of an internal compiler error, and its constructor's `String` parameters are kept (`keep`, ADR-views-v5 D2, in files that write `keep`).
+- A struct whose view fields a function pushes into a `mut` list may be made after the list and end before it: the function borrows the struct for the call only, and the text or bytes it views live as long as the list. Both were internal compiler errors (NK1343).
+- A task that hands a `mut` parameter or `mut self` of the function around it to a `mut` parameter is refused with NK2107, as one that assigns it is.
+- A text handed to a function that puts it into a struct inside another struct, or inside a list, that stays there can be read again after the call, where it was refused (NK2302) (ADR-views-v5 D5, #3919).
+- A value handed over as one arm of a `match` (`let s = match n { 2 => list, else => both(list) }`) may be read in another arm; it was refused as used again.
+- A value that is only lent, put whole into an enum's variant (`Node::Leaf(one)`), is refused with `NK1106` and its `.clone()`, as into a struct's field; it was an internal compiler error.
+- A variant or a struct built from a lent struct's text and handed back is a view of that text, also through a `let` or as the arm of an `if` or a `match`, where the program was refused with NK2105. `let kind = m[k]` over a map of numbers, then `kind ?? continue`, compiles where it was an internal compiler error.
+- A view of a call's result that leaves through `??`, `if`, `match`, `catch` or an assigned name is refused with NK1104, NK1106 or NK1102 and the `.clone()` help, no longer as the internal error NK1343.
+- A view of a lent parameter may be stored in a `mut` parameter. `out.push(a.name)` into `mut out: Vec[ref String]`, a map, a set, a field, or a method's receiver no longer takes `a` from the caller: it is lent, and what the view points into lives as long as the place it was stored in.
+- A walk of a list handed to the method that changes it is refused where it stands: `w[0].extend(w[1].iter())` is `NK2305` and names a copy (`w[1].clone()`), and no longer an internal error. So are a change while a walk bound to a name is still to be used, and one inside a `for` over a walk (`for x in v.iter() { v.push(x) }`). A name given a new value is no longer held to what it viewed before.
+- An `i64?` parameter proved by `!= null` can be handed on to a `mut i64` parameter, and `b += 1` works on a proved `T?`; on one no test proved it is refused with NK1102. All were internal compiler errors.
+- An argument, or the index of the element, may read the list a call changes through a view of it (`let x = w[1]`, then `w[0].push(x[0])`, `w[x[1]].push(9)`): it is read before the element is lent. A place read through such a view after a `mut` argument (`bump(w[0], x[0])`) is NK2305, no longer an internal error.
+- An element of a list that is not lent (a local list, or a parameter the function only reads) handed back by value where the result is no view is NK1131 with a .clone() help (T: Clone for a type parameter), not an internal compiler error.
+- An empty list made with `Vec()`, or held by a `Shared`, `SharedMut` or `Locked`, whose element type nothing says is refused with NK1153 instead of an internal compiler error.
+- An empty list or set walked by `for` (`let p = []`, `for x in p { show(x) }`) takes its element type from the first use of the element that declares one also where that is text, `Bytes`, a list or a struct, lent, kept or returned, and when the list is filled later (ADR-135 D2). It was an internal compiler error.
+- An option element of a lent list bound by a `let` and handed back (`let n = v[j]; return n` out of `ref Vec[String?]`) is refused with NK1104 instead of an internal compiler error, and the copy offered on an option is `?.clone()`.
+- An option element of a list lent to a function, handed back by value (`return v[j]` out of `ref Vec[String?]`), is refused with NK1131 and its `.clone()` help instead of an internal compiler error.
+- An option field of a name bound by an `if` or `match` whose arms read past a jump, and a lent value compared with an optional proved set, compile
+- An uncaught `io::read_line(within:)` now passes `task::TimedOut` on: the throws, sync and panics walks resolve a `within:` call to its `X(within)` ledger entry as the checker does (ADR-external-waits-v1 D4), which removes an NK1343 in a function that let the call's errors pass.
+- Changing a value through a `let mut` view of something that is not `mut` (`let mut v = plain[0]`, then `v.push(3)`) is refused with NK1138 or NK1139, naming the place and the copy to write; so is changing `self` in a method without `mut self`. `xs[i] ?? value` that would move an element out of a list is NK1131. All were internal compiler errors. A `let mut` past `?? { …; break }`, of `first()` or `last()`, of a tuple element or with its type written now changes the list's element.
+- Faster `??` at opt-level 0: `index::or` and its `Or` impls are inlined matches (-10 instructions a read, -31 for a view)
+- Faster number reads out of a view at opt-level 0: num::value is inlined (-10 instructions a read)
+- Faster text-keyed map lookups at opt-level 0: a text key is read through an inlined trait, not std's AsRef calls (-4 instructions for a &String key, -3 for a &str, -5 to -10 for a mixed text)
+- Fixed: NK1308 is no longer drawn for a list of checked program arguments that is bound to another name or extended by another such list (ADR-raw-sinks-1 D18)
+- Fixed: a lambda bound by an untyped `let` and typed by a use that may pause is awaited where it is called by name, instead of an internal compiler error (NK1343).
+- Fixed: a method of the compiler package called from crates/nikaia lends its parameter as the compiler lowered it (lower-std checks a package against std's library, its dependencies read from its own ledger, as a project does)
+- Fixed: a program whose files run each other's grammars at build time could overflow the compiler's stack
+- Fixed: a struct, an enum, a list or any other value of its own pushed or inserted where the items are declared views (`Vec[ref Arm]`) is refused with NK1102, as text already was, instead of an internal compiler error (NK1343).
+- Fixed: a text made inside a block, looked at there and handed out as the block's value is moved out of it, instead of an internal compiler error
+- Grammars: a commit point `=>` inside the rule that `recover(p, sync)` parses commits within that rule, so an item broken behind it is skipped instead of ending the parse; `dec[T](p)` says why the text is no `T`, such as a number too large.
+- NK2720 on a task that sends on the channel it waits on (a crawler feeding its own queue) no longer suggests `try_send`; it names a local frontier or a collector task holding the only sender (ADR-wait-order-v1 D5).
+- The SAT core keeps clauses of two literals only in its watch lists; on the hardware model it now peaks at 46 MiB instead of 69, on the other two files at 17.9 and 9.8 MiB (18.3 and 10.1 before)
+- The SAT core takes about a sixth fewer instructions per propagation
+- The SAT core's conflict analysis, proof check and variable elimination read the clauses in place: 26 %, 19 % and 17 % fewer instructions on the three measured files, with the same search
+- The SAT core's propagation loop takes 8 to 13 % fewer instructions, with the same search; on two of the three measured files it is now below kissat's
+- The bounds prover keeps what it knows of a list's elements when the list, or a cut of it, is lent to a function that indexes with a cast element
+- The bounds walk finds a question's nearest facts without reading every fact again for each question
+- A generic struct with a type parameter no field uses compiles (#3723).
+- The fallback `ref name`, `ref p.field` or `ref xs[i]` of a `??` beside a view, or beside what a map or list holds, is viewed where it stands; it was an internal compiler error (NK1343). A plain name beside a list's `first()` or `last()` is viewed too, and stays usable.
+- The registry's index has its workflows: a version is built and tested without secrets, checked again without its code, and merged with the registry's signature; `registry -- workflows` compares the index's copies with ours.
+- The solver's cheap tier stops at the first clause its fast paths cannot read
+- Two different fields of one element can be used in one call, one changed and one lent: `ps[i].a.take(ps[i].b)`, `ps[0].a.extend(ps[0].b[0..])`, `add(ps[i].a, ps[i].b)` compile where both sides use the same literal or name as index. Where the indices differ or are computed, and where a view of one field bound earlier is still used when another field of an element changes, the program is refused with NK2305, no longer with an internal error.
+- Where one `return` hands back a view of a parameter and another a view of a temporary, only the temporary's is refused; the parameter's view leaves as it is, so one `.clone()` is enough.
+- `[v] == [S { t: [1] }]` with `v` read out of a list or map past a jump, `(v, 1) == (s, 1)`, `all.get(0) == some` and a list of views beside a list of values were internal errors (NK1343) and compare now; `v` stays usable after `[v]`, and a list of such views kept as a list of values is refused instead of failing in rustc.
+- `extend` with a cut of the list it changes is refused where it stands: `w.extend(w[0..<1])` and `w[0].extend(w[1][0..<1])` are `NK2305` and name the copy (`w[0..<1].clone()`), and no longer an internal error. So is a view of the list held by a name, read by `get` or returned by a call. A `Bytes` copied into a list or set inside an element of the same list (`rs[i].v.extend(rs[0].b.clone())`) compiles.
+- `for i in 0..<2 { let v = l.get(i) ?? continue }`, and an index by such a loop's number where the list's length is not known, were internal errors (NK1343); the range is now written with the type the number's uses decided.
+- `h.b.xs[i] += v` where a test proved `h.b` not `null` writes through the option as `=` does; it was an internal compiler error.
+- `let mut xs = h.b.xs` after `if h.b != null`, an element, a `get` or a `for mut` reached that way was an internal compiler error, and `let mut b = h.b` changed a copy; each is now the view of the place it is without the `T?`.
+- A part a `match` arm binds is not changed where its subject is not `mut`: `match e { E::If { a, .. } => add(a, 2) }` over a parameter without `mut`, and every other change of such a part (`a.n += 1`, a changing method, a part of a part, `self`, a `for` binding), is NK1138 or NK1139 on `e`, with the `mut` or the copy to write. A `let mut` view of a field or an element of a part the arm owns now changes it.
+- `nikaia check --tree` writes a program's syntax tree as small binary files, and a tool makes JSON of them (ADR-check-tree-v1).
+- `return l[0]` of a `Vec[String]` a function owns, a field of an element (`ps[0].name`), an element of a call's result and the same in an arm, as a last value or in a lambda are refused with NK1104 for text and NK1131 for any other value that does not copy, with the `.clone()` to write.
+- `return v.name()` and `return make(t).name()`, where `name` hands back text of its struct, were internal compiler errors; the struct now lives in the caller's keep, as it did for a function called with it. A copy of such a view (`cut(v).clone()`) leaves the struct free to be moved.
+- check: a lambda handed for code whose result is `T?` wraps its plain last value and each plain `return v` in `Some`, as under a `let`'s type (#2665)
+- The bounds proof of a large project is handed only what a file names of its package, gathered once: 18 % fewer instructions over 80 files (#5047).
+- After a new function, `lower-std` and `check` prove only the requirements it touches: 4 files of the compiler instead of 309 (#5560).
+
 ## [0.0.1842] — 2026-12-26
 
 **The compiler's panic and trust analyses are Nikaia, and check asks its second round only of files with a catch**

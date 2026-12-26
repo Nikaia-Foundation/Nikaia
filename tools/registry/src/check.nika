@@ -9,7 +9,9 @@
 // opened it, that person's keys and since when it is open, is handed in: this
 // tool reaches no network but Git's.
 //
-// The package's own code runs last, and only where nothing else is wrong.
+// The package's own code runs last, and only where nothing else is wrong. With
+// `--static` it does not run at all: the workflow that merges asks for the
+// verdict so, since foreign code could change what stands beside it (D3).
 
 use nkpkg
 use std::env
@@ -39,6 +41,8 @@ struct Asked {
 	/// The second the pull request was opened, since the Unix epoch; null
 	/// where it is new.
 	since: String?,
+	/// Whether the package is neither built nor tested.
+	static: bool,
 }
 
 /// What becomes of the pull request, `merge`, `wait`, `review` or `refuse`,
@@ -50,9 +54,13 @@ struct Verdict {
 
 /// **The verdict**: whatever cannot be shown to be right is refused.
 fn check(asked: ref Asked) -> Verdict {
-	return judged(asked) catch {
+	let mut verdict = judged(asked) catch {
 		Verdict { word: "refuse", reasons: [f"{error}"] }
 	}
+	if asked.static && verdict.word != "refuse" {
+		verdict.reasons.push(f"{asked.package}: `nikaia build` and `nikaia test` were not run (--static)")
+	}
+	return verdict
 }
 
 /// The verdict as it is printed: its word on the first line, then one line for
@@ -270,6 +278,9 @@ fn verified(
 		}
 	}
 	let key = signed_by_author(asked, entry, top, scratch)
+	if asked.static {
+		return key
+	}
 	for command in ["build", "test"] {
 		if !runs(dir, command) {
 			throw Refused { why: f"{what}: `nikaia {command} --locked` fails" }
@@ -386,7 +397,9 @@ fn allowed_signers(asked: ref Asked) -> String throws {
 	return out
 }
 
-/// **The pull request changes the package's file and nothing else.**
+/// **The pull request changes the package's file and nothing else**, and
+/// leaves it a plain file: Git keeps a symlink's target as a text like any
+/// other, so the entry could read well and be no file.
 fn one_file(asked: ref Asked, path: String) throws {
 	let changed = git(
 		asked.index,
@@ -402,6 +415,10 @@ fn one_file(asked: ref Asked, path: String) throws {
 				why: f"{asked.package}: the change touches {file}, and only {path} is the package's"
 			}
 		}
+	}
+	let listed = git(asked.index, ["ls-tree", "HEAD", "--", path.clone()], f"reading {path}")
+	if !listed.is_empty() && !listed.starts_with("100644 blob ") {
+		throw Refused { why: f"{path}: it is no plain file" }
 	}
 }
 

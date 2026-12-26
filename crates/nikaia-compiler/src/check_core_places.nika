@@ -429,6 +429,14 @@ fn check_core_field_walked[H: CheckHost](
 		Expr::Coalesce { .. } => true,
 		else => false,
 	}
+	// **`s.scalars` walks the text where it lies** (#4924): a change of `s`
+	// while the walk is used is `NK2305`.
+	if !safe
+		&& check_core_method_text_receiver(unviewed_type(on))
+		&& (field == "scalars" || field == "graphemes") {
+		state.facts.walks.insert(id_of(expr) as i64)
+		state.a_walk_is_lent(base, on)
+	}
 	if coalesced
 		&& !safe
 		&& check_core_method_text_receiver(unviewed_type(on))
@@ -898,7 +906,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, span)
 		} else {
 			let v: ref Expr = value ?? return true
-			check_core_places_store_handle(state, v, given)
+			check_core_places_store_handle(state, world, v, given)
 			state.a_handle_handed_on(world, v, given, span)
 		}
 	}
@@ -1191,7 +1199,12 @@ fn check_core_places_a_handle(ty: ref Ty) -> bool sync {
 /// a name or a field path of a handle's type put into a field or a list,
 /// which the lowering clones.
 @inline(never)
-fn check_core_places_store_handle(mut state: CheckState, value: ref Expr, ty: ref Ty) sync {
+fn check_core_places_store_handle(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	ty: ref Ty,
+) sync {
 	if !check_core_places_a_handle(ty) {
 		return
 	}
@@ -1202,6 +1215,15 @@ fn check_core_places_store_handle(mut state: CheckState, value: ref Expr, ty: re
 	}
 	if place {
 		state.facts.stored_handles.insert(id_of(value) as i64)
+		return
+	}
+	// **And one an arm comes to** (#5048): `if own { s.held } else { fresh() }`
+	// hands on a second handle, as `s.held` written alone does.
+	for leaf in state.value_leaves(world, value) {
+		let named = check_peeled(leaf)
+		if check_arm_is_a_place(named) {
+			state.facts.kept_fn_copies.insert(id_of(named) as i64)
+		}
 	}
 }
 
@@ -1219,7 +1241,7 @@ fn check_core_places_give_handle(
 	if !check_core_places_a_handle(ty) {
 		return
 	}
-	check_core_places_store_handle(state, value, ty)
+	check_core_places_store_handle(state, world, value, ty)
 	state.a_handle_handed_on(world, value, ty, span)
 }
 
@@ -1242,6 +1264,12 @@ fn check_core_struct_literal[H: CheckHost](
 	// unqualified only.
 	if declared == null && !name.contains("::") && !state.declares_a_type(world, name) {
 		state.a_struct_nothing_declares(world, name, span)
+	}
+	// **A type that declares no field takes none** (`NK1107`): `E::B { k: 1 }`
+	// over a variant without values, `Z { k: 1 }` over a `struct Z {}`.
+	if declared == null && fields.len() > 0 && state.fields_declared(world, name) != null {
+		let field = world.words.resolve(fields[0].name).clone()
+		state.no_field_at_all(name, field, "Leave the field out.", span)
 	}
 	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
@@ -3023,6 +3051,10 @@ fn check_core_index_of(
 		}
 	}
 	let written_range = check_core_places_a_range(index)
+	// **A cut is lent what it cuts** (#4924): a walk of it reads that.
+	if written_range {
+		state.a_walk_is_lent(base, first)
+	}
 	check_core_places_array_length(state, id_of(base) as i64, on)
 	// **A name that views a fixed array is read as it is** (#4097): a part
 	// of a lent `self` a `match` bound is `&[T; N]` below.
@@ -3097,6 +3129,7 @@ fn check_core_index_of(
 	}
 	let a_range = written_range || replays
 	if a_range && !written_range {
+		state.a_walk_is_lent(base, first)
 		state.facts.slice_indices.insert(id_of(index) as i64)
 	}
 	let b = check_core_places_base(name)

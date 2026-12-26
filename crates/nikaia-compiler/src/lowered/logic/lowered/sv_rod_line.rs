@@ -79,8 +79,18 @@ pub fn sv_smtcomp_answer(source: &str) -> String {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
+pub fn sv_file_line(source: &mut String, engine: &str, stats: bool) -> String {
     if sv_engine_name(engine) == "xor" { return sv_xor_line(source, sv_engine_settings(engine), stats); }
+    sv_line_stats(&source, engine, stats)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
+    if sv_engine_name(engine) == "xor" {
+        let mut text = nikaia_std::block::Text::from(source.to_string());
+        return sv_xor_line(&mut text, sv_engine_settings(engine), stats);
+    }
     if engine == "class" { return sv_class_line(source); }
     let status = sv_status(source);
     let mut reals: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -127,7 +137,7 @@ pub fn sv_line_stats(source: &str, engine: &str, stats: bool) -> String {
     format!("{} {}", answer, run.work)
 }
 
-pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
+pub(crate) fn sv_xor_line(source: &mut String, settings: &str, stats: bool) -> String {
     let mut rows: i64 = 300;
     let mut budget: i64 = 10000000;
     let mut gather: i64 = 5;
@@ -152,7 +162,12 @@ pub(crate) fn sv_xor_line(source: &str, settings: &str, stats: bool) -> String {
         let line = raw.trim();
         if line.starts_with("c EXPECT: ") { expect = nikaia_std::block::Text::from(nikaia_std::index::or(line.strip_prefix("c EXPECT: "), || "").trim().to_string()); }
     }
-    let out = sv_dimacs_line_set(source, budget, rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats);
+    let cnf = match sv_dimacs_parse(&source) {
+        SvDimacsParsed::File(c) => c,
+        SvDimacsParsed::Failed(ref why) => return format!("malformed ({})", why),
+    };
+    *source = String::from("");
+    let out = sv_dimacs_file_line(&cnf, budget, rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats);
     if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("wrong (answered against the stated {}) ", expect), ::core::convert::AsRef::<str>::as_ref(&*out))); }
     out
 }
@@ -207,8 +222,8 @@ pub(crate) fn sv_new_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sv_nl_line(arena: &TermArena, facts: &[i64], goal: i64, budget: &LgBudget, status: &str, theory: &str, reals: &collections::BTreeSet<String>, settings: &str, defs: &[SvNl]) -> String {
-    let __keep_15900 = nikaia_std::tether::Keep::new();
-    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_15900) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
+    let __keep_16475 = nikaia_std::tether::Keep::new();
+    let nl = match sv_nl_engine(arena, facts, goal, budget, theory, reals, settings, defs, &__keep_16475) { Some(__nikaia_value) => __nikaia_value, None => return format!("unknown (settings {}) 0", settings) };
     let run = nl.run.clone();
     if nl.why == "budget" { return format!("unknown (non-linear, budget) {}", run.work); }
     if nl.why == "overflow" { return format!("unknown (overflow) {}", run.work); }
