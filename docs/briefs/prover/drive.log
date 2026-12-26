@@ -1,0 +1,26 @@
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 11498
+STOP-HOOK watch 2026-12-26T07:25:49Z: emptied in /root, written 1490 s ago, container up 1517 s
+STOP-HOOK start 2026-12-26T07:25:49Z: already empty in /root
+RESUME 9e32344e from drive-backup/prover: 0 commits, 220 lane files
+BACKUP 286bc443 and docs/briefs/prover pushed to drive-backup/prover
+QUEUED-FLAG +#5216
+QUEUED-FLAG +#5396
+QUEUED-FLAG +#5217
+QUEUED-FLAG +#5218
+QUEUED-FLAG +#5219
+QUEUED-FLAG +#4985
+QUEUED-FLAG +#5220
+QUEUED-FLAG +#5221
+QUEUED-FLAG +#5222
+QUEUED-FLAG +#5223
+QUEUED-FLAG +#5226
+QUEUED-FLAG +#5224
+QUEUED-FLAG +#5225
+QUEUED-FLAG +#5227
+QUEUED-FLAG +#5194
+QUEUED-FLAG +#4400
+BINS 286bc443f66a made
+WATCH the driver 11498 runs: watched
+builder done b6a4910d report /home/user/Nikaia/docs/briefs/prover/issue-5216.md.report.md cost 6.2857876 turns 9
+COMMENT #4045 issue-5216
