@@ -395,9 +395,19 @@ fn complete(
                 .collect()
         })
         .collect();
+    let tests: Vec<Vec<bool>> = ranges
+        .iter()
+        .map(|of| {
+            ranges
+                .iter()
+                .map(|range| tests_of(&units[of.start], &units[range.start]))
+                .collect()
+        })
+        .collect();
     let mut packages = Vec::new();
     let mut left = &mut units[..];
-    for (range, (called, unnamed)) in ranges.iter().zip(called.into_iter().zip(unnamed)) {
+    let named = called.into_iter().zip(unnamed).zip(tests);
+    for (range, ((called, unnamed), tests)) in ranges.iter().zip(named) {
         let (these, rest) = left.split_at_mut(range.len());
         left = rest;
         let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
@@ -405,6 +415,7 @@ fn complete(
             files,
             called,
             unnamed,
+            tests,
         });
     }
     let completed = parser::complete_packages(&mut packages);
@@ -525,6 +536,15 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
         None if unit.renames.contains_key(package) => None,
         None => Some(package.clone()),
     }
+}
+
+/// Whether `unit` is the program's and that program is one of the test programs
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
+    unit.package.is_none()
+        && theirs.parsed.package_root.as_ref().is_some_and(|root| {
+            nikaia_compiler::project_tests::project_tests_tests_of(root, &unit.path)
+        })
 }
 
 /// **Whether the package at `root` offers what is copied where it is called**:
@@ -1339,6 +1359,46 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         let unit = &self.units[at as usize];
         crate::diagnostics::render_finding(finding, &unit.path.display().to_text(), &unit.source)
     }
+
+    fn unit_in_a_batch(&self, at: i64) -> Option<String> {
+        let unit = &self.units[at as usize];
+        let alone = crate::project::in_a_batch()
+            && unit.parsed.copied_from.is_none()
+            && unit.proved.is_none();
+        alone.then(|| format!("{} {:?}", unit.parsed.spread_left, unit.spreads).into())
+    }
+
+    fn batch_ledger(&self, key: &str, from: i64) -> Option<crate::contracts::Ledger> {
+        let (ledger, spreads) = batch_ledgers().get(key).cloned()?;
+        self.spreads.borrow_mut()[from as usize..][..spreads.len()].clone_from_slice(&spreads);
+        Some(ledger)
+    }
+
+    fn batch_remember_ledger(
+        &self,
+        key: &str,
+        from: i64,
+        to: i64,
+        ledger: &crate::contracts::Ledger,
+    ) {
+        let spreads: Vec<parser::Spreads> = self.spreads.borrow()[from as usize..to as usize]
+            .to_vec()
+            .into();
+        batch_ledgers().insert(key.to_text(), (ledger.clone(), spreads));
+    }
+}
+
+/// What the batch remembers of a dependency: its ledger and the spreads its
+/// inference found.
+type BatchLedgers = BTreeMap<String, (crate::contracts::Ledger, Vec<parser::Spreads>)>;
+
+/// The batch's memo of its dependencies' ledgers (`modules_package_ledger`,
+/// which builds the key).
+fn batch_ledgers() -> std::sync::MutexGuard<'static, BatchLedgers> {
+    static LEDGERS: std::sync::Mutex<BatchLedgers> = std::sync::Mutex::new(BTreeMap::new());
+    LEDGERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// **What emitting a program asks of the compiler** (M3b): the emitter over

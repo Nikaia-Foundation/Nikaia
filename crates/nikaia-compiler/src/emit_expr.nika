@@ -84,6 +84,18 @@ impl EmitState {
 			walk.weighing = around
 			return
 		}
+		// **The lists of views a path ends here** (#5077), before the arm's
+		// value or the `return` that hands on what they view.
+		if walk.ending_lists != at && self.facts.view_list_ends_at.contains_key(at) {
+			let around = walk.ending_lists
+			walk.ending_lists = at
+			out.push("{ ")
+			self.emit_view_lists_ended_at(out, at)
+			self.emit_expr(world, walk, out, host, node, depth, flow, scope)
+			out.push(" }")
+			walk.ending_lists = around
+			return
+		}
 		// **A map value that goes nowhere the result is** is made with the
 		// package's hasher (#3779).
 		if walk.unpinned && walk.pinned_values.contains(at) {
@@ -2193,7 +2205,7 @@ impl EmitState {
 			names.push(emit_text(world, n))
 		}
 		// In a list no type is declared for it says its own (#4236).
-		let named = self.emit_kept_code_type(host, at, pauses, fails, false)
+		let named = self.emit_kept_code_type(host, at, pauses, fails, false, [])
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")

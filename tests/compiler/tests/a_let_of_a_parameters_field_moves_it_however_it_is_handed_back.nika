@@ -1,0 +1,40 @@
+// A `let` over a field of a parameter moves the field out, so reading it again
+// is refused (#4268, #665): through a second `let`, and handed back inside a
+// struct or a tuple. A `let` over an element is a view (ADR-views-v5 D5, D8),
+// so `first` is accepted.
+struct P { items: Vec[i64] }
+struct R { got: Vec[i64] }
+
+fn chained(p: P) -> Vec[i64] throws {
+	let a = p.items
+	let k = a
+	print(p.items.len())
+	return k
+}
+
+fn in_a_struct(p: P) -> R throws {
+	let k = p.items
+	print(p.items.len())
+	return R { got: k }
+}
+
+fn in_a_tuple(p: P) -> (Vec[i64], i64) throws {
+	let k = p.items
+	print(p.items.len())
+	return (k, 1)
+}
+
+struct Rows { rows: Vec[Vec[i64]] }
+
+fn first(r: Rows) -> Vec[i64] throws {
+	let k = r.rows[0]
+	print(r.rows.len())
+	return k
+}
+
+fn main() throws {
+	print(chained(P { items: [1] }).len())
+	print(in_a_struct(P { items: [1] }).got.len())
+	print(in_a_tuple(P { items: [1] }).0.len())
+	print(first(Rows { rows: [[1]] }).len())
+}

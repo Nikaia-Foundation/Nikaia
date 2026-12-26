@@ -201,6 +201,13 @@ struct VcWalk {
 	/// The parameters of the function walked, `self` among them: a place
 	/// that outlives every place of its body (ADR-pointers-v1 D6).
 	params: collections::BTreeSet[String],
+	/// Those of them that are the caller's place, changed in place: `mut
+	/// self`, and a `mut` parameter that is not a view itself, whose data
+	/// lies elsewhere (ADR-views-v5 D3, #5078).
+	places: collections::BTreeSet[String],
+	/// The `return`s of the function walked, by their first byte: not one in
+	/// a lambda or a task, which leaves only that (`vc_leaving`).
+	leaving: collections::BTreeSet[i64],
 	/// The unit's `extern` declarations, by name: C may keep a pointer it
 	/// is handed (ADR-c-boundary-v2 D9).
 	externs: collections::BTreeSet[String],
@@ -292,6 +299,8 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 		},
 		lets: collections::BTreeMap(),
 		params: collections::BTreeSet(),
+		places: collections::BTreeSet(),
+		leaving: collections::BTreeSet(),
 		externs: collections::BTreeSet(),
 		tails: collections::BTreeSet(),
 		ended: [],
@@ -401,13 +410,23 @@ fn vc_function(
 	match item.node {
 		Item::Fn { body, receiver, args, ret_type, .. } => {
 			walk.params.clear()
+			walk.places.clear()
+			walk.leaving.clear()
+			vc_leaving(body, walk.leaving)
+			walk.lets.clear()
 			walk.tails.clear()
 			walk.ended.clear()
 			if receiver != null {
 				walk.params.insert("self")
+				if (receiver?.is_mut ?? false) && !(receiver?.is_keep ?? false) {
+					walk.places.insert("self")
+				}
 			}
 			for arg in args {
 				walk.params.insert(ask.names.resolve(arg.name).clone())
+				if arg.mutable && !arg.ty.is_view {
+					walk.places.insert(ask.names.resolve(arg.name).clone())
+				}
 			}
 			if ret_type != null {
 				vc_tails(body, walk)
@@ -415,6 +434,42 @@ fn vc_function(
 			let none: Vec[VcView] = []
 			vc_block_from(body, none, vc_position_parameters(item.span, ask), ask, holes_of, walk)
 		}
+		else => {},
+	}
+}
+
+/// The `return`s in `block` and in the branches, arms and loops that are
+/// statements of it. One anywhere else is not listed, so what follows it
+/// counts as reached.
+fn vc_leaving(block: ref Block, mut out: collections::BTreeSet[i64]) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Return(_) => {
+				out.insert(stmt.span.start as i64)
+			}
+			Stmt::For { body, .. } => vc_leaving(body, out),
+			Stmt::While { body, .. } => vc_leaving(body, out),
+			Stmt::Expr(expr) => vc_leaving_expr(expr, out),
+			else => {},
+		}
+	}
+}
+
+fn vc_leaving_expr(expr: ref Expr, mut out: collections::BTreeSet[i64]) {
+	match expr {
+		Expr::If { then_branch, else_branch, .. } => {
+			vc_leaving(then_branch, out)
+			match else_branch {
+				null => {}
+				otherwise => vc_leaving(otherwise, out),
+			}
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				vc_leaving_expr(arm.body, out)
+			}
+		}
+		Expr::Block(block, _) => vc_leaving(block, out),
 		else => {},
 	}
 }
@@ -3442,9 +3497,15 @@ fn vc_block_from(
 	let mut blocks: Vec[ref Block] = []
 	let mut renames: Vec[VcRename] = []
 	let leaves = vc_leaves(block)
+	// **A block that ends in the function's `return`** (#5078): what follows
+	// it is not reached from here, so a view from outside is used by the
+	// rest of the block or not at all.
+	let returning = block.stmts.len() > 0
+		&& walk.leaving.contains(block.stmts[block.stmts.len() - 1].span.start as i64)
+	let followed_from = if returning { 0 } else { own_from }
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
-		for v in own_from..<views.len() {
+		for v in followed_from..<views.len() {
 			let name = views[v].name.clone()
 			if !views[v].lent_only {
 				views[v].used = vc_used_after(block, j + 1, name, ask, holes_of)
@@ -3922,6 +3983,7 @@ fn vc_assigns_to(stmt: ref Stmt, name: String, ask: ref VcAsk) -> bool {
 // An assignment: a change to a part of a watched place is refused, and a
 // whole new value is given up (D3) - as a binding of its own where the
 // variable is declared in this block, into the frame's keep where it is not.
+// A new value of the caller's place (`walk.places`) is a change of it.
 fn vc_assign(
 	block: ref Block,
 	j: i64,
@@ -3958,6 +4020,10 @@ fn vc_assign(
 		// Given up in a nested block: the frame's keep.
 		let bound = walk.lets[root] ?? 0
 		walk.give_ups.kept.insert(bound, views[viewer].name.clone())
+	} else if whole && viewer >= 0 && walk.places.contains(root) {
+		// The caller's place holds one value: the old one is not kept beside
+		// the new one, so this changes what the view reads (D9, #5078).
+		vc_refuse(root, at, views, walk)
 	}
 	if whole {
 		// The name holds other data now.

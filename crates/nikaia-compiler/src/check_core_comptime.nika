@@ -945,31 +945,6 @@ fn check_core_comptime_walked[H: CheckHost](
 	return (found, met)
 }
 
-/// Whether `value` runs a grammar of another package, `p::G::rule(input)`: a
-/// call of three segments whose contract fails with a grammar's error alone and
-/// takes `input` first, as `grammar_a_stream_entry` reads one.
-fn check_core_comptime_runs_a_package_grammar(world: ref CheckWorld, value: ref Expr) -> bool sync {
-	return visited_in_expr(value).iter().any(fn(expr) {
-		let func = match expr {
-			Expr::Call { func, .. } => func,
-			else => return false,
-		}
-		let segments = match func {
-			Expr::Path(segments, _) => segments,
-			else => return false,
-		}
-		if segments.len() != 3 {
-			return false
-		}
-		let contract = world.own.functions.get(check_core_call_joined(world, segments))
-			?? return false
-		let signature = contract.signature ?? return false
-		let error = contract.fails_with.get(0) ?? return false
-		let first = signature.params.get(0) ?? return false
-		contract.fails_with.len() == 1 && a_grammar_error(error) && first.0 == "input"
-	})
-}
-
 /// **`NK2605`: a value computed while the program is built can fail** (#4125),
 /// `met` being what its walk came to; whether it was refused. A grammar run by
 /// the value itself is no such failure: input it refuses fails the build, in
@@ -999,7 +974,6 @@ fn check_core_comptime_can_fail(
 	}
 	let (grammars, _) = host_grammars_and_enums(world)
 	let runs = host_runs_a_grammar(world, value, grammars)
-		|| check_core_comptime_runs_a_package_grammar(world, value)
 	if runs && met.thrown.iter().all(fn(error) { a_grammar_error(error) }) {
 		return false
 	}
@@ -1171,6 +1145,9 @@ fn check_core_dsl_rules(
 		}
 		rules.push(name)
 	}
+	for name in def.closed {
+		rules.push(view.text(name))
+	}
 	return CheckDslNamed {
 		path: path,
 		written: written,
@@ -1194,8 +1171,8 @@ fn a_grammar_without_the_entry(owner: String, rule: String) -> String {
 
 /// What a call of `rule` of the grammar `owner` of `package` is refused with
 /// where that rule is no entry; `null` where it is one, or nothing here holds
-/// it. A rule not found is not said to be missing: one that takes types is
-/// taken out of its grammar before the check (`grammar_types_def`).
+/// it. A rule not found is not said to be missing: an entry that takes types
+/// is taken out of its grammar before the check (`grammar_types_def`).
 fn a_grammar_not_entered(
 	world: ref CheckWorld,
 	package: String,
@@ -1223,6 +1200,9 @@ fn a_rule_not_entered(
 		if view.text(one.name) == rule {
 			return if one.is_entry { null } else { a_rule_that_is_no_entry(owner, rule) }
 		}
+	}
+	if def.closed.iter().any(fn(name) { view.text(name) == rule }) {
+		return a_rule_that_is_no_entry(owner, rule)
 	}
 	return null
 }

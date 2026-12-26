@@ -148,6 +148,10 @@ impl CheckState {
 	/// answering it wrongly, for C.4's reason again: the cost of silence is a
 	/// backend message, and the cost of speaking is a correct program refused.
 	fn an_empty_list_with_no_element_type(ref mut self, name: String, span: ref Span) sync {
+		if self.flow.empty_nulls.contains(span.start as i64) {
+			self.a_null_with_no_type(name, span)
+			return
+		}
 		// **A map nothing writes into and nothing types** (ADR-285 D43).
 		let is_map = self.flow.empty_maps.contains(span.start as i64)
 		// **What a hull holds** (#3774): the type to write names the hull.
@@ -208,6 +212,45 @@ impl CheckState {
 			f"`{name}` {is_one} {what}, and nothing says what it holds.",
 			[note],
 			f"Write the type, `let {name}: {listed} = {made}`, or {instead}.",
+		))
+	}
+
+	/// `NK1342`: a `null` a `let` binds that no use gives a type (ADR-278 D4,
+	/// #5237), asked where `NK1153` asks an empty list: the language below
+	/// would have to guess what it holds (ADR-005 D7).
+	fn a_null_with_no_type(ref mut self, name: String, span: ref Span) sync {
+		let hull: String = self.flow.empty_hulls[span.start as i64]?.clone() ?? ""
+		let is_one = if hull == "" { "is" } else { "holds" }
+		let typed = if hull == "" { "String?" } else { f"{hull}[String?]" }
+		let made = if hull == "" { "null" } else { f"{hull}(null)" }
+		let note = "`null` has no type of its own. It gets one from how it's used, and nothing here says one."
+		// A `let` that takes a tuple apart can't have a type (`NK1136`).
+		if self.flow.taken_apart.contains(span.start as i64) {
+			let part = if name == "_" { "The part `_` drops" } else { f"`{name}`" }
+			self.findings.push(check_refusal(
+				"NK1342",
+				span,
+				f"{part} {is_one} `null`, and nothing says what type it can hold.",
+				[note],
+				f"Bind the tuple to one name and write its type on that `let`, such as `{typed}` for the `null`.",
+			))
+			return
+		}
+		let whole: String = match name.find(".") {
+			null => "",
+			dot => name.before(dot.start).clone(),
+		}
+		let help = if whole != "" {
+			f"Write the type of `{whole}` on its `let`, such as `{typed}` for `{name}`."
+		} else {
+			f"Write the type, such as `let {name}: {typed} = {made}`."
+		}
+		self.findings.push(check_refusal(
+			"NK1342",
+			span,
+			f"`{name}` {is_one} `null`, and nothing says what type it can hold.",
+			[note],
+			help,
 		))
 	}
 

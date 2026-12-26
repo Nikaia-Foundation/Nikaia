@@ -938,8 +938,10 @@ once for a package, and a green run there lands.
   line, which names the machine's rustc, is taken back first.
 * **Beside a builder.** It starts only with 8 GB of memory and 8 GB of disk free
   (20 GB the first time) and while `develop` is not red, takes half the cores at
-  a low priority, and is stopped below 1 GB of memory or 3 GB of disk. A check
-  stopped so runs again; twice in a row escalates.
+  a low priority, one compile for each 8 GB of the machine, and is stopped
+  below 1 GB of memory or 3 GB of disk. A check stopped so runs again alone,
+  and the next issue waits for it (`CHECK runs alone`); twice in a row
+  escalates.
 * **Red comes before new issues.** The driver starts QA on `DIR/check.log`
   before it takes the next issue, and the check runs again. After two QA rounds
   it escalates, and again at each start until the lane's HEAD has moved. A
@@ -1154,6 +1156,11 @@ own driver run:
   the integrator lands that ref before the others. To have its work
   integrated faster and undisturbed, it may ask the integrator to hold the
   other lanes' queues; in that agreement the priority lane decides.
+* **Test-speed lane, `docs/briefs/test-speed/`** (owner, 2026-12-25): the
+  issues labelled `test-speed`, which make `nikaia test` faster: a program's
+  last run taken again (#5402) and a single program built without Cargo
+  (#5403). It has high priority: what it finished, measured before and after,
+  goes to the integrator as a priority package (*Packages*).
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with

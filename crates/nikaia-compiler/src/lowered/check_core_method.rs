@@ -33,7 +33,7 @@ pub(crate) fn check_core_method_string(ty: &Ty) -> bool {
 
 pub(crate) fn check_core_method_text_items(on: &Ty) -> bool {
     let item: Ty = match on {
-        Ty::Named { name, args, .. } => { if (name == "Vec" || name == ARRAY) && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
+        Ty::Named { name, args, .. } => { if name == "Vec" && args.len() == 1 || name == ARRAY && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
             if slice { item.clone() } else { return check_core_method_text_items(item); }
@@ -556,7 +556,7 @@ pub(crate) fn check_core_method_copied_receiver(state: &mut CheckState, world: &
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr]) {
+pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, args: &[Expr], span: &Span) {
     let last: Option<String> = match state.flow.last_resolved.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -565,6 +565,11 @@ pub(crate) fn check_core_method_resolved(state: &mut CheckState, world: &CheckWo
     check_core_method_text_searched(state, world, on, receiver, args, (last).as_deref());
     let key: String = match last { Some(__nikaia_value) => __nikaia_value, None => return };
     check_core_method_copied_receiver(state, world, &key, receiver, args);
+    let contract: Option<FnContract> = match world.own.functions.get(nikaia_std::index::as_text(&key)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    if contract.is_some() { state.reachable(world, &key, false, &match contract { Some(__nikaia_value) => __nikaia_value, None => return }, span); }
     let library = key.ends_with("::clone") && world.library.functions.contains_key(nikaia_std::index::as_text(&key)) && !world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     if library && args.is_empty() {
         state.facts.owned_copies.insert(id_of(receiver) as i64);
@@ -969,7 +974,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    check_core_method_resolved(state, world, &on, receiver, args);
+    check_core_method_resolved(state, world, &on, receiver, args, span);
     state.flow.receiver_name = outer_named;
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;

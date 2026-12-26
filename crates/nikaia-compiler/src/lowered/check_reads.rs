@@ -495,7 +495,7 @@ impl CheckState {
             view = self.a_view_described(&root);
             around = self.frame_of(&root);
         }
-        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from) { return; }
+        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from, &view, around) { return; }
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -558,7 +558,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64) -> bool {
+    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
         let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (name, id) in found.iter() {
             let id = *id;
@@ -591,7 +591,7 @@ impl CheckState {
         }
         for (taken, handed, stand_in) in takes {
             self.facts.taken_parts.insert(taken.node, nikaia_std::block::Text::from(stand_in.to_string()));
-            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: String::from(""), frame: -1, ends: -1, from: -1, choices: vec![], whole: false });
+            self.parts_out.push(CheckPartOut { subject: nikaia_std::block::Text::from(subject.to_string()), part: nikaia_std::block::Text::from(taken.path.to_string()), binding: nikaia_std::index::or(taken.binding, || -1), subject_binding, handed, given_out: if handed < 0 { Some(taken.clone()) } else { None }, until: None, view: nikaia_std::block::Text::from(view.to_string()), frame: around, ends: -1, from: -1, choices: vec![], whole: false });
         }
         true
     }
@@ -620,7 +620,7 @@ impl CheckState {
 
 pub(crate) fn check_reads_list_of_runs(on: &Ty) -> bool {
     let item: Ty = match on {
-        Ty::Named { name, args, .. } => { if (name == "Vec" || name == ARRAY) && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
+        Ty::Named { name, args, .. } => { if name == "Vec" && args.len() == 1 || name == ARRAY && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
             if slice { item.clone() } else { return check_reads_list_of_runs(item); }

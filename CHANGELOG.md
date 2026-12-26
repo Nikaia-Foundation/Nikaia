@@ -8,6 +8,45 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1836] — 2026-12-26
+
+**nikaia test takes a program's last run, and nikaia check takes a whole project**
+- `nikaia test` does not build and run a test program again whose Rust, packages, `std`, compiler and settings are what they were when it last passed: what it did then is compared with what it expects now. A program that may reach files, network, clock, environment or other programs always runs, and `--run-all` runs every one. (#5402)
+- `nikaia test` does not run a `test` block or an output test again when its program is unchanged, it last passed and it reaches nothing outside the program; the summary counts it as taken from its last run. (#5402, #5454)
+- A cached run is no longer taken when one of twelve further `NIKAIA_` variables changed, and a rebuilt or restored comptime bundle with the same bytes keeps the programs linked against it. (#5454)
+- `nikaia check` without a file, in a project, checks the package and every test program that is meant to compile in one process; a refused program is named with its findings and does not stop the others. (#5435)
+- `contains` on an `Array` of text takes a formatted text, as on a `Vec`. (#5402)
+
+## [0.0.1835] — 2026-12-26
+
+**The types in a call's brackets reach another package's functions; what is handed to a function value is typed by its parameter; a `null` nothing types is refused where it stands**
+- A function of another package is called with several types in brackets, `lib::twop[i64, u8](2, 3)`: they fill its type parameters in the order it declares them, which its ledger now records. It was refused with "`i64` isn't declared anywhere" (NK1117). (#5162)
+- A package's own tests call its private generics that are copied for a type, and its private methods. Calling another package's private method on a value, `n.show()`, is NK1110 and says what to make `pub`; it was an internal compiler error. (#5161)
+- Calling a grammar's rule that takes types and is no entry, `Own::one[i64]("2")`, names the rule as written and proposes `entry rule one`; it showed the name of its copy, `one__i64`. (#5188)
+- Grammars: a `members` list without a required field, and a `throw` after a cut, are reported as such, at their place, and no longer replaced by an unrelated "expected ..." from further on. (#2624)
+- A view handed to a function value that takes it `mut` is refused with NK1102. Text, lists, tuples, arrays and bytes written out at a call of a function value are typed by its parameter, as at a named call. (#5154)
+- A `String` parameter without `mut` handed to a `mut` parameter is refused with NK1138, which asks for the `mut`, instead of NK1102. (#5155)
+- A `let` of `null` that nothing gives a type is refused with NK1342 and a way out, instead of an internal compiler error; an empty list passed on by a field shorthand is no longer refused. (#5237, #4888)
+- Another package's error message can be used in your own: `why.message()` compiles in your error's `message` and in a `sync` function, and so do `==`, `<` and hashing over another package's types. An error's `message` that pauses is refused with NK1129 where it stands. (#5045)
+- A call through a callback or a bound name whose type has no `throws` adds no unnamed error to the function's error set, and a `catch` around such a call needs no `else`. (#5044)
+- A view of a `Bytes` parameter can be kept in another parameter's place, `n.push(name_of(b))`, and an argument a method keeps a view of lives as long as its subject. (#5129)
+- A text parameter a `catch` hands on, `return cut(a) catch { other }`, is taken by value and handed back instead of being refused with NK2302. (#4968)
+
+## [0.0.1834] — 2026-12-26
+
+**A number keeps its type through an option, a tuple and a walk, and a list of views ends where it was last read**
+- A number literal is typed through what a method hands back: `let r: i64? = s.checked_add(4)`, `s.checked_add(4) ?? y` and `let (v, o) = s.overflowing_add(4)` take the type of the use, as do `widening_mul` and `narrowing_div_rem`. It was an internal compiler error. (#4986)
+- A tuple written in number literals keeps its numbers' types open through a list, a walk, `zip`, a `collect` and a pattern: `[(1, 2), (3, 4)].iter().map(fn((a, b)) { a * b }).sum()`. It was an internal compiler error. (#4950)
+- `xs.iter().map(fn(x) { 1 }).sum()` builds, also with an `if`, a `match`, `zip`, `par_iter()` or a range. A literal that does not fit the type asked for is NK1116. A literal also takes its type through a collected list and a `for` over a walk. (#4949)
+- A text may be returned, kept or changed inside an `if`, a `match` or a loop whose condition or body is the last to read a list of views into it. (#5077)
+- A method that takes `mut self` may assign the whole of it, `self = Kind::None`. A new value of `self` or of a `mut` parameter while a view of the old one is still used is NK2305 instead of an internal compiler error; a branch that then returns no longer clashes with a view read after it. (#5078)
+- A kept lambda or a detached task may read a `mut` parameter that copies, a number or a small struct, and takes its own copy. One that does not copy, and a borrowed `self` that does not, is NK1131 there. Both were internal compiler errors. (#5135, #5136)
+- A lambda handed to a `fn(mut T)` parameter may hand its own `mut` parameter on to a function, a method or other code. (#4964)
+- A view of text that came out of a `String?` can outlive the block that made the text: `let file = found(line) ?? continue`. (#5131)
+- A name that holds a view or text of its own may be read again after a call that keeps its parameter; it was refused with NK2105. (#5253) A grammar call may be a default of an option or a field; it ended the compiler's stack. (#5013)
+- `nikaia check --walk` lists the prover's passes beside the checker's, each expression and statement with the questions asked, put to the solver and proved; `nikaia lower-std --walk` does it for the compiler's own package. (#5252)
+- The driver tests a commit with the script, the compiler and the `std` of that commit, finishes a merge where one side fixed the emitter and the other declared a `std` function, and brings back no lane file it had handled. (#5319, #5253, #5320)
+
 ## [0.0.1833] — 2026-12-26
 
 **A choice stands wherever its value does: between lambdas, in a field that holds a view, beside a value made there**

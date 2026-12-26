@@ -155,15 +155,6 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn kept_arguments_are_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[Expr], params: &[Ty]) {
-        let mut at: i64 = 0;
-        while at < args.len() as i64 && at < params.len() as i64 {
-            let built = self.text_literal(world, unsafe { nikaia_std::proven::read(&params, (at) as usize) }, unsafe { nikaia_std::proven::read(&args, (at) as usize) }, true);
-            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-        }
-    }
-    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-    // this was written - see `contracts::sync`.
     pub(crate) fn a_match_over_several_error_types(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
         if !self.flow.caught_several || !several_errors_of(on).is_empty() { return; }
         let is_error = match value {

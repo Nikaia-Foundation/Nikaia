@@ -1,0 +1,78 @@
+// #5402: a test program whose Rust, packages and `std` are what they were when
+// it last passed is not built and run again: `nikaia test` takes what it did
+// then, compares it with what the program expects now, and says how many it
+// took. `greets` is taken; `reads` reads a file of the package, `asks` the
+// environment, `waits` names a length of time and `fails` did not pass, so
+// these run every time. A changed expectation is compared, a changed program is
+// run, and so is every one under `--run-all`.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn tested(title: String, dir: String, args: Vec[String]) throws {
+	let out = process::command(toolchain(), args).dir(dir).run()
+	println(f"{title}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("program ") || line.starts_with("test result") {
+			println(f"  {line}")
+		}
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	fs::create_dir("src", tmp; recursive: true)
+	fs::create_dir("tests", tmp; recursive: true)
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"kept\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub fn word() -> String { return \"hello\" }\n\nfn main() {}\n",
+	)
+	fs::write("note.txt", tmp, "one\n")
+	fs::write(
+		"tests/greets.nika",
+		tmp,
+		"use kept\n\nfn main() throws {\n    let words: Vec[String] = \"a b\".split(\" \").collect()\n    println(f\"{kept::word()} {words.len()}\")\n}\n",
+	)
+	fs::write("tests/greets.stdout", tmp, "hello 2\n")
+	fs::write(
+		"tests/reads.nika",
+		tmp,
+		"use std::fs\n\nfn main() throws {\n    print(fs::read_to_string(\"note.txt\", fs::Root::Anywhere))\n}\n",
+	)
+	fs::write("tests/reads.stdout", tmp, "one\n")
+	fs::write("tests/fails.nika", tmp, "fn main() throws {\n    println(\"wrong\")\n}\n")
+	fs::write("tests/fails.stdout", tmp, "right\n")
+	fs::write(
+		"tests/asks.nika",
+		tmp,
+		"use std::env\n\nfn main() throws {\n    println(env::var(\"NO_SUCH_NAME\") ?? \"none\")\n}\n",
+	)
+	fs::write("tests/asks.stdout", tmp, "none\n")
+	fs::write(
+		"tests/waits.nika",
+		tmp,
+		"fn main() throws {\n    println(1.millis() < 2.millis())\n}\n",
+	)
+	fs::write("tests/waits.stdout", tmp, "true\n")
+	tested("first", at, ["test"])
+	tested("again", at, ["test"])
+	tested("run all", at, ["test", "--run-all"])
+	fs::write("tests/greets.stdout", tmp, "bye 2\n")
+	fs::write("note.txt", tmp, "two\n")
+	tested("expected otherwise", at, ["test"])
+	fs::write("note.txt", tmp, "one\n")
+	fs::write("src/main.nika", tmp, "pub fn word() -> String { return \"bye\" }\n\nfn main() {}\n")
+	tested("the package says it", at, ["test"])
+	fs::write("tests/greets.nika", tmp, "fn main() throws {\n    println(\"bye 2\")\n}\n")
+	tested("the program says it", at, ["test"])
+	tested("and again", at, ["test", "--filter", "greets"])
+}

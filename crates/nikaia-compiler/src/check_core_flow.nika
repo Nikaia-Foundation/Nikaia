@@ -1814,6 +1814,16 @@ fn check_core_flow_takes_apart(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
+/// Whether `pattern` is `null`, `else` or one name, which say nothing of the
+/// type of what is matched (#5237).
+fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Otherwise => true,
+		MatchPattern::Path(segments) => segments.len() == 1,
+		else => check_core_flow_a_null_pattern(pattern),
+	}
+}
+
 /// Whether `pattern` names the whole payload of a nullable `typed`.
 fn check_core_flow_binds_the_payload(pattern: ref MatchPattern, typed: ref Ty) -> bool {
 	// Beside a `null` arm the arms are typed as what is inside, which is the
@@ -1863,7 +1873,9 @@ fn check_core_flow_frame(
 	let mut bound: Vec[CheckLocal] = []
 	for name in names {
 		let id = state.a_new_binding()
-		bound.push(CheckLocal::free(name.clone(), Ty::Unknown, id))
+		let mut local = CheckLocal::free(name.clone(), Ty::Unknown, id)
+		local.empty_list = state.flow.matched_null
+		bound.push(local)
 	}
 	let mut frame: Vec[CheckLocal] = []
 	for local in bound {
@@ -1878,9 +1890,94 @@ fn check_core_flow_frame(
 		state.arm_bound.insert(id, at)
 		let mut kept = CheckLocal::free(local.name.clone(), ty.clone(), id)
 		kept.lent = lent_parts && (!state.copied(world, ty) || text)
+		kept.empty_list = state.flow.matched_null
 		frame.push(kept)
 	}
 	return frame
+}
+
+/// **A name an arm binds to an open number is that number** (ADR-285 D1,
+/// #4986): `match s.checked_add(4) { null => …, v => … }`, and a part of a
+/// tuple of them, by its place.
+fn check_core_flow_open_names(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	value: ref Expr,
+	mut frame: Vec[CheckLocal],
+) sync {
+	match pattern {
+		MatchPattern::Path(_) => {
+			let numbers = state.open_numbers_in(world, value)
+			check_core_flow_open_name(world, pattern, numbers.first() ?? -1, frame)
+			let parts = state.open_tuple_of(world, value)
+			if parts.len() > 0 {
+				let name = pattern_names(world, pattern).first()?.clone() ?? return
+				for local in frame {
+					if local.name == name {
+						state.flow.open_parts.insert(local.id, parts.clone())
+					}
+				}
+			}
+		},
+		MatchPattern::Or(alternatives) => {
+			for alternative in alternatives {
+				check_core_flow_open_names(state, world, alternative, value, frame)
+			}
+		},
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() > 0 {
+				return
+			}
+			let written: Vec[ref Expr] = match value {
+				Expr::Tuple(values, _) => values.iter().collect(),
+				else => [],
+			}
+			let numbers = state.open_tuple_of(world, value)
+			let width = if written.len() > 0 { written.len() } else { numbers.len() }
+			let mut past = 0
+			for (at, part) in parts.iter().enumerate() {
+				if pattern_is_rest(part) {
+					past = width.saturating_sub(parts.len())
+					continue
+				}
+				let place = at.saturating_add(past)
+				// More parts than the value is known to have: the value's own type
+				// says what fits, and a part before its first is no part of it.
+				if place < 0 { continue }
+				let here = written.get(place)
+				if here != null {
+					check_core_flow_open_names(state, world, part, here ?? return, frame)
+				} else {
+					check_core_flow_open_name(world, part, numbers.get(place) ?? -1, frame)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// The name `pattern` binds, where it is one of no known type or a `T?` of
+/// none, is the open number `number`.
+fn check_core_flow_open_name(
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	number: i64,
+	mut frame: Vec[CheckLocal],
+) sync {
+	let one = match pattern {
+		MatchPattern::Path(path) => path.len() == 1,
+		else => false,
+	}
+	if !one || !an_open_part(number) {
+		return
+	}
+	let name = pattern_names(world, pattern).first()?.clone() ?? return
+	for mut local in frame {
+		if local.name == name && number_option_inside(local.ty).is_open() {
+			local.open_number = number
+		}
+	}
 }
 
 /// **A part lent where it is not kept** (ADR-291).
@@ -2234,7 +2331,7 @@ fn check_core_flow_arm[H: CheckHost](
 	if lent_parts {
 		owned_text = check_core_flow_owned_texts(state, world, arm.pattern, typed, arm.body)
 	}
-	let frame = check_core_flow_frame(
+	let mut frame = check_core_flow_frame(
 		state,
 		world,
 		arm.pattern,
@@ -2243,6 +2340,7 @@ fn check_core_flow_arm[H: CheckHost](
 		lent_parts,
 		owned_text,
 	)
+	check_core_flow_open_names(state, world, arm.pattern, value, frame)
 	let made = !check_core_stmt_a_read_place(value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
@@ -2348,6 +2446,9 @@ fn check_core_flow_arm[H: CheckHost](
 		state.flow.ended_at = state.flow.loops
 	}
 	let ty = check_core_flow_guarded_body(state, world, host, arm.guard, arm.body, span)
+	// **An arm made of the number its pattern bound comes to that number**
+	// (#4986), read before the name goes, as a block's last value is.
+	state.a_block_comes_to(world, arm.body)
 	state.flow.ended_at = ended_before
 	if taken_apart {
 		check_core_flow_retype_error(state, on)
@@ -2734,7 +2835,17 @@ fn check_core_flow_match[H: CheckHost](
 	// of the element read by value (rustc's E0308).
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
+	// **Arms that only ask for `null` or name what is there say nothing of
+	// its type** (#5237): the question passes to the names they bind.
+	let untyped_null = if arms.iter().all(fn(arm) { check_core_flow_types_nothing(arm.pattern) }) {
+		check_core_stmt_an_untyped_null(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let on = check_core_expr(state, world, host, value, span)
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
 	state.flow.read_a_map = outer_read || state.flow.read_a_map
 	// **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
 	// lends it, the lowering matches what it points to.
@@ -2926,6 +3037,8 @@ fn check_core_flow_match[H: CheckHost](
 			check_core_flow_arm_discarded(state, arm.body)
 		}
 	}
+	let outer_null = state.flow.matched_null
+	state.flow.matched_null = if untyped_null.0 >= 0 { untyped_null.0 } else { null }
 	for arm in arms {
 		// **An error, one of several, is taken apart by member** (ADR-280 D30).
 		let mut arm_typed = typed.clone()
@@ -2973,6 +3086,7 @@ fn check_core_flow_match[H: CheckHost](
 			}
 		}
 	}
+	state.flow.matched_null = outer_null
 	state.stamped_condition = outer_condition
 	check_core_flow_lent_options_beside_null(state, world, arms, answered)
 	let over = check_core_flow_caught(state, world, on, value)

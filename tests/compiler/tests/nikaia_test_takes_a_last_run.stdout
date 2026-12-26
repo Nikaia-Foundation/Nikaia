@@ -1,0 +1,45 @@
+first: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... ok
+  program "reads" (tests/reads.nika) ... ok
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 4 passed; 1 failed
+again: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... ok
+  program "reads" (tests/reads.nika) ... ok
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 4 passed; 1 failed; 1 taken from their last run
+run all: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... ok
+  program "reads" (tests/reads.nika) ... ok
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 4 passed; 1 failed
+expected otherwise: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... FAILED
+  program "reads" (tests/reads.nika) ... FAILED
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 2 passed; 3 failed
+the package says it: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... ok
+  program "reads" (tests/reads.nika) ... ok
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 4 passed; 1 failed
+the program says it: exit 1
+  program "asks" (tests/asks.nika) ... ok
+  program "fails" (tests/fails.nika) ... FAILED
+  program "greets" (tests/greets.nika) ... ok
+  program "reads" (tests/reads.nika) ... ok
+  program "waits" (tests/waits.nika) ... ok
+  test result: FAILED. 4 passed; 1 failed
+and again: exit 0
+  program "greets" (tests/greets.nika) ... ok
+  test result: ok. 1 passed; 0 failed; 1 taken from their last run

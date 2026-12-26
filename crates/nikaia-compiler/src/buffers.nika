@@ -92,9 +92,9 @@ pub struct BufferPlan {
 	/// handed back - put into their keep whole, where no view is found by
 	/// address (ADR-tether-v1 D15: one that leaves it is copied).
 	pub opaque_puts: collections::BTreeSet[i64],
-	/// The buffer `let`s whose value is an optional buffer, a `String?` a call
-	/// handed back (#3598): put whole, `null` keeping nothing, and viewed in
-	/// its option (`.as_deref()`).
+	/// The buffer `let`s whose value may be `null` (`let file = found(line)`
+	/// of a `String?`, #5131), and the assignments that put one again: the
+	/// text goes into its keep inside its `Some`.
 	pub optional_puts: collections::BTreeSet[i64],
 	/// The buffer `let`s the body changes after they bind (#1276): `xs.push(..)`,
 	/// `text += ".."`. Put into their keep only after the last change, where
@@ -405,6 +405,10 @@ struct BufferWalk {
 	/// while the arm's own locals are in scope (#4262): `let r = rule(n)`
 	/// then `keep(r)` hands back what `rule` put in its keep.
 	tails: collections::BTreeMap[i64, collections::BTreeSet[(i64, String)]],
+	/// **A buffer of the arm its last expression moves out** (#5131), by that
+	/// expression, and its type: `put` in `if c { .. } else { let put =
+	/// made(); put }`, which is what the arm makes, no view of it.
+	moved_tails: collections::BTreeMap[i64, String],
 	/// Whether the block walked next is an arm, whose tail `tails` keeps.
 	arm_tail: bool,
 	/// The last change of a local after its `let` (#1276), by that `let`.
@@ -2441,6 +2445,7 @@ fn walked_body(
 		owned_lets: collections::BTreeMap(),
 		hoisted: collections::BTreeMap(),
 		tails: collections::BTreeMap(),
+		moved_tails: collections::BTreeMap(),
 		arm_tail: false,
 		mutated: collections::BTreeMap(),
 		pointers: collections::BTreeMap(),
@@ -2655,7 +2660,8 @@ fn buffer_of(origins: ref collections::BTreeSet[(i64, String)], walk: ref Buffer
 
 // **Whether a value put at `path` can be checked against `buffer`'s place**
 // (#2842, #2848): `0` not, `1` with a miss copied (the buffer is assigned
-// again), `2` with a miss the compiler's fault. The buffer goes into the
+// again), `2` with a miss the compiler's fault. One that may be `null` has no
+// one place, so its views are searched for (#5131). The buffer goes into the
 // task's keep for a packed name, or into a keep of its own that holds the
 // argument (`alone`: that keep only); one put late stands before the value.
 fn placeable(
@@ -2668,7 +2674,7 @@ fn placeable(
 	walk: ref BufferWalk,
 	plan: ref BufferPlan,
 ) -> i64 {
-	if buffer < 0 || plan.opaque_puts.contains(buffer) || plan.either_puts.contains(buffer) {
+	if buffer < 0 || plan.opaque_puts.contains(buffer) || plan.optional_puts.contains(buffer) || plan.either_puts.contains(buffer) {
 		return 0
 	}
 	let keep = plan.puts.get(buffer) ?? return 0
@@ -3198,12 +3204,48 @@ fn buffer_block(
 			Stmt::Expr(value) => {
 				walk.statement = last.span.start as i64
 				let origins = origins_of(value, ask, holes_of, unaliased, walk)
-				walk.tails.insert(last.span.start as i64, origins)
+				// A buffer of the arm's own handed on whole is a move: the
+				// value views nothing of the arm (#5131).
+				if !note_moved_tail(value, ask, walk) {
+					walk.tails.insert(last.span.start as i64, origins)
+				}
 			}
 			else => {}
 		}
 	}
 	close_scope(walk)
+}
+
+// Notes the buffer bound in the block walked now that its last expression
+// `value` hands on whole (`BufferWalk.moved_tails`), and says whether it does.
+fn note_moved_tail(value: ref Expr, ask: ref BufferAsk, mut walk: BufferWalk) -> bool {
+	let name = match value {
+		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
+		else => return false,
+	}
+	let scope = walk.frames.last() ?? return false
+	if !scope.contains(name) || ask.viewed.contains(node_key(value)) {
+		return false
+	}
+	let made = local_buffer_type(name, walk) ?? return false
+	walk.moved_tails.insert(node_key(value), made)
+	return true
+}
+
+// The type of the buffer a local holds whole; null for one that holds none.
+fn local_buffer_type(name: String, walk: ref BufferWalk) -> String? {
+	let local = local_of(name, walk) ?? return null
+	if !local.buffer {
+		return null
+	}
+	for origin in local.origins {
+		let sourced = walk.sources.get(origin) ?? continue
+		match sourced.source {
+			Source::Buffer { ty, .. } => return ty.clone(),
+			else => {},
+		}
+	}
+	return null
 }
 
 fn nested(
@@ -3638,12 +3680,19 @@ fn let_statement(
 	// And the parts of a cut text (#901): `let (_, bound) = line.split_once("let ")
 	// ?? ("", "")` binds two texts, so `bound.clone()` is a copy of text that
 	// keeps no view of `line`.
-	let text = ty == null
+	// So is a name that holds text of its own (#5131): a copy of a cut of it
+	// (`(named.strip_prefix("a") ?? continue).clone()`) views nothing.
+	let own_text = match made {
+		Buffer::Named(buffer) => buffer == "String" || buffer == "String?",
+		else => false,
+	}
+	let copied = ty == null
 		&& ((names.len() == 1 && copies_text(value, ask, walk)) || (names.len() == 2 && cuts_text(
 			value,
 			ask,
 			walk,
 		)))
+	let text = own_text || copied
 	let is_buffer = a_named_buffer(made) || is_the_buffer(value, ask, walk)
 	let mut lends = lent_by_the_buffer(value, ask, walk)
 	let mut origins: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
@@ -3772,7 +3821,7 @@ fn let_statement(
 		note_bare(value, ty, at, ask, unaliased, walk)
 	}
 	// A list built in place is a `Vec`, though no type is written (#3257),
-	// and a struct written out is of its own type.
+	// and a struct written out is of its own type (#5129).
 	let shape: String? = match names.len() == 1 && ty == null {
 		true => match value {
 			Expr::ListLit { .. } => "Vec",
@@ -4631,15 +4680,15 @@ fn made_by(
 		Asked { names: ask.names, own: ask.own, library: ask.library },
 		unaliased,
 	)
-	if a_named_buffer(found) {
-		return found
+	match found {
+		Buffer::Named(buffer) => return Buffer::Named(caught_as_null(value, buffer)),
+		else => {},
 	}
-	// **The value of an optional buffer a call hands back is the buffer**
-	// (#3598): `let t = made(w) ?? "?"` and `made(w) ?? return null` bind the
-	// text the call made (a literal beside it is a copy of its own).
-	let opened = optional_buffer_opened(value, ask, unaliased)
-	if opened != null {
-		return Buffer::Named(opened ?? "")
+	// **Text taken out of a `T?` with `??` is this frame's own** (#5131), as
+	// text a function hands back is.
+	let coalesced = coalesced_made_here(value, at, ask, unaliased, walk)
+	if coalesced != null {
+		return Buffer::Named(coalesced ?? "")
 	}
 	// **A literal bound without a type, whose views are used after it is
 	// changed, is text of this frame's own** (ADR-text-representation-v2 D31): the checker
@@ -4666,28 +4715,111 @@ fn made_by(
 	return found
 }
 
-// The buffer type a `??` opens out of an optional buffer a call makes, where
-// its fallback is a text literal or leaves; else null.
-fn optional_buffer_opened(
+// The type of a buffer a call makes, `T?` where its `catch` answers `null`:
+// `let text = fs::read_to_string(path) catch { null }`.
+fn caught_as_null(value: ref Expr, buffer: String) -> String {
+	let answer = match value {
+		Expr::TryCatch { handler, .. } => ending_of(handler) ?? return buffer.clone(),
+		else => return buffer.clone(),
+	}
+	let nulled = match answer {
+		Expr::LitNull(_) => true,
+		else => false,
+	}
+	if nulled && !buffer.ends_with("?") {
+		return f"{buffer}?"
+	}
+	return buffer.clone()
+}
+
+// **The buffer type an `a ?? b` makes** (#5131), where `a` is a `T?` made
+// here or a buffer moved whole: `T` where `b` leaves (`?? continue`), is a
+// literal, a lent parameter, a trimmed text (made text of its own by the
+// `??`) or a `T` made here or moved, and `T?` where `b` is one too; else null.
+fn coalesced_made_here(
 	value: ref Expr,
+	at: i64,
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
 ) -> String? {
-	let (inner, fallback) = match value {
-		Expr::Coalesce { value: inner, fallback, .. } => (inner, fallback),
+	let (first, second) = match value {
+		Expr::Coalesce { value: one, fallback, .. } => (one, fallback),
 		else => return null,
 	}
-	if !a_text_literal(fallback) && !leaves(fallback) {
-		return null
+	let maybe = buffer_type_of(first, at, ask, unaliased, walk) ?? return null
+	let inside = (maybe.strip_suffix("?") ?? return null).clone()
+	if hands_nothing_back(second)
+		|| a_text_literal(second)
+		|| a_lent_text(second, ask, walk)
+		|| views_nothing_here(second, ask, walk)
+		|| a_trimmed_text(second, ask) {
+		return inside
 	}
-	let made = makes_a_buffer(
-		inner,
-		Asked { names: ask.names, own: ask.own, library: ask.library },
-		unaliased,
-	)
-	return match made {
-		Buffer::Named(buffer) => buffer.strip_suffix("?")?.clone(),
+	let other = buffer_type_of(second, at, ask, unaliased, walk) ?? return null
+	if other == inside || other == maybe {
+		return other
+	}
+	return null
+}
+
+// The type of the buffer an expression is, made in it or a local's moved whole.
+fn buffer_type_of(
+	value: ref Expr,
+	at: i64,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	match value {
+		Expr::Variable(name, _) => return local_buffer_type(ask.names.resolve(name), walk),
+		else => {},
+	}
+	return match made_by(value, null, false, at, ask, unaliased, walk) {
+		Buffer::Named(buffer) => buffer.clone(),
 		else => null,
+	}
+}
+
+// Whether an expression is a name bound here that views nothing this frame
+// made: the item of a `for` over a parameter or over literals.
+fn views_nothing_here(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	let local = match expr {
+		Expr::Variable(name, _) => local_of(ask.names.resolve(name), walk) ?? return false,
+		else => return false,
+	}
+	return !local.buffer && !local.keeps && local.origins.len() == 0
+}
+
+// Whether an expression is a method call that cuts a text (`buffers_a_trim`).
+fn a_trimmed_text(expr: ref Expr, ask: ref BufferAsk) -> bool {
+	return match expr {
+		Expr::MethodCall { method, .. } => buffers_a_trim(ask.names.resolve(method), ask),
+		else => false,
+	}
+}
+
+// Whether an expression hands nothing back: `return`, `break`, `continue` or
+// `throw`, also as the end of a block.
+fn hands_nothing_back(value: ref Expr) -> bool {
+	return match value {
+		Expr::Return(_, _) => true,
+		Expr::Break(_) => true,
+		Expr::Continue(_) => true,
+		Expr::Throw(_, _) => true,
+		Expr::Block(block, _) => {
+			if block.stmts.len() == 0 {
+				return false
+			}
+			match block.stmts[block.stmts.len() - 1].node {
+				Stmt::Return(_) => true,
+				Stmt::Break => true,
+				Stmt::Continue => true,
+				Stmt::Expr(last) => hands_nothing_back(last),
+				else => false,
+			}
+		},
+		else => false,
 	}
 }
 
@@ -4705,22 +4837,32 @@ fn tails_made_here(
 	match value {
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return null
-			tails.push(ending_value(then_branch, ask) ?? return null)
-			tails.push(ending_value(other, ask) ?? return null)
+			tails.push(ending_value(then_branch, ask, walk) ?? return null)
+			tails.push(ending_value(other, ask, walk) ?? return null)
 		}
 		Expr::Match { arms, .. } => {
 			for arm in arms {
 				tails.push(arm.body.clone())
 			}
 		}
-		Expr::Block(block, _) => tails.push(ending_value(block, ask) ?? return null),
+		Expr::Block(block, _) => tails.push(ending_value(block, ask, walk) ?? return null),
 		else => return null,
 	}
 	let mut made: String? = null
+	let mut nulled = false
 	let mut cloned = false
 	for tail in tails {
-		if is_the_buffer(tail, ask, walk) {
+		let moved = walk.moved_tails.get(node_key(tail))
+		if moved == null && is_the_buffer(tail, ask, walk) {
 			continue
+		}
+		// **`null` beside text made here is a `T?`** (#5131).
+		match tail {
+			Expr::LitNull(_) => {
+				nulled = true
+				continue
+			}
+			else => {}
 		}
 		// **A literal beside text made here is text of its own too**: the
 		// tier joins it to the other tails, and it is lowered as a copy
@@ -4744,7 +4886,7 @@ fn tails_made_here(
 		if a_lent_text(tail, ask, walk) {
 			continue
 		}
-		let inner = match tail {
+		let inner = moved?.clone() ?? match tail {
 			Expr::If { .. } => tails_made_here(tail, at, ask, unaliased, walk),
 			Expr::Match { .. } => tails_made_here(tail, at, ask, unaliased, walk),
 			Expr::Block(_, _) => tails_made_here(tail, at, ask, unaliased, walk),
@@ -4759,10 +4901,14 @@ fn tails_made_here(
 		}
 		made = ty
 	}
-	if cloned && (made ?? "") != "String" {
+	let whole = made ?? return null
+	if cloned && whole != "String" {
 		return null
 	}
-	return made
+	if nulled && !whole.ends_with("?") {
+		return f"{whole}?"
+	}
+	return whole
 }
 
 // Whether an expression is a `.clone()`.
@@ -4817,13 +4963,15 @@ fn ending_of(block: ref Block) -> Expr? {
 // binds itself the value of that `let`. The name is out of scope where the
 // block's own value is asked, and `{ let put = made(x); …; put }` moves the
 // text out as `made(x)` alone does. A tail taken as a view stays the name.
-fn ending_value(block: ref Block, ask: ref BufferAsk) -> Expr? {
+fn ending_value(block: ref Block, ask: ref BufferAsk, walk: ref BufferWalk) -> Expr? {
 	let tail = ending_of(block) ?? return null
 	let name = match tail {
 		Expr::Variable(symbol, _) => ask.names.resolve(symbol).clone(),
 		else => return tail,
 	}
-	if ask.viewed.contains(node_key(tail)) {
+	// A name already known to hand its buffer on (`note_moved_tail`) stays
+	// itself, since that is recorded under the name's own node.
+	if ask.viewed.contains(node_key(tail)) || walk.moved_tails.contains_key(node_key(tail)) {
 		return tail
 	}
 	let mut bound: Expr? = null
@@ -4863,7 +5011,8 @@ fn text_by_every_method(ask: ref BufferAsk, method: String, owner: String?) -> S
 			}
 			let signature = contract.signature ?? return null
 			let result = signature.result ?? return null
-			if !is_a_buffer(result) || a_ledger_type_with_a_view(result) {
+			let maybe = contract.mixed.contains("<result>") && is_a_buffer_or_none(result)
+			if !is_a_buffer(result) || maybe || a_ledger_type_with_a_view(result) {
 				return null
 			}
 			let text = result.text()
@@ -5050,7 +5199,7 @@ fn struct_of_its_own(
 		Expr::If { then_branch, else_branch, .. } => {
 			let other = else_branch ?? return null
 			return struct_of_arms(
-				[ending_value(then_branch, ask), ending_value(other, ask)],
+				[ending_value(then_branch, ask, walk), ending_value(other, ask, walk)],
 				ask,
 				unaliased,
 				walk,
@@ -5064,7 +5213,7 @@ fn struct_of_its_own(
 			return struct_of_arms(values, ask, unaliased, walk)
 		},
 		Expr::Block(block, _) => return struct_of_arms(
-			[ending_value(block, ask)],
+			[ending_value(block, ask, walk)],
 			ask,
 			unaliased,
 			walk,
@@ -5102,7 +5251,7 @@ fn struct_of_arms(
 	let mut one: String? = null
 	for given in values {
 		let value = given ?? continue
-		if leaves(value) {
+		if hands_nothing_back(value) {
 			continue
 		}
 		let made = struct_of_its_own(value, ask, unaliased, walk) ?? return null
@@ -5368,10 +5517,14 @@ fn buffers_a_trim(method: String, ask: ref BufferAsk) -> bool {
 // one type, trimmed or not: `dflt = (arg.strip_prefix("|") ?? "").clone()`
 // keeps no view of `arg`. Only for the origins: a `let` of it stays the
 // owned value it was.
+//
+// So is `opt ?? continue` where `opt` is a cut of a text that may be missing
+// (#5131): `(name.strip_prefix("a") ?? continue).clone()`.
 fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
 	return match receiver {
 		Expr::Coalesce { value, fallback, .. } => clones_text(value, ask, walk)
-			|| clones_text(fallback, ask, walk),
+			|| clones_text(fallback, ask, walk)
+			|| (hands_nothing_back(fallback) && cuts_text_or_null(value, ask, walk)),
 		// `(opt ?? "").trim()`, and a copy of one.
 		Expr::MethodCall { receiver: inner, method, .. } => match buffers_a_trim(
 			ask.names.resolve(method),
@@ -5388,6 +5541,22 @@ fn clones_text(receiver: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> 
 			!= null,
 		else => copies_text(receiver, ask, walk),
 	}
+}
+
+// Whether a value is a view of a text, or `null` (`text.strip_prefix("a")`).
+fn cuts_text_or_null(value: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	let (receiver, method) = match value {
+		Expr::MethodCall { receiver, method, .. } => (receiver, ask.names.resolve(method)),
+		else => return false,
+	}
+	let contract = ask.library.functions[f"str::{method}"] ?? return false
+	let signature = contract.signature ?? return false
+	let result = signature.result ?? return false
+	let a_view_or_null = match result {
+		Ty::Nullable(inner) => inner.text() == "ref String",
+		else => false,
+	}
+	return a_view_or_null && contract.borrows.contains("self") && clones_text(receiver, ask, walk)
 }
 
 // Whether a value is two texts cut from a text (#901): `split_once` or
@@ -5533,25 +5702,13 @@ fn is_the_buffer(expr: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bo
 			}
 			arms.len() > 0
 		}
-		Expr::Block(block, _) => ends_in_the_buffer(block, ask, walk),
-		// **The value of an optional buffer is the buffer** (#3598): `x ?? ""`
-		// and `x ?? return null` move it out whole, as `x` alone does; a
-		// literal beside it is a copy of its own.
+		// **A buffer that may be `null` handed over with what stands in for
+		// it is a move too** (#5131): `names.push(part ?? "")`.
 		Expr::Coalesce { value, fallback, .. } => is_the_buffer(value, ask, walk)
-			&& (a_text_literal(
-				fallback,
-			) || leaves(fallback) || is_the_buffer(fallback, ask, walk)),
-		else => false,
-	}
-}
-
-// Whether an expression leaves instead of giving a value: `return`, `break`,
-// `continue`.
-fn leaves(expr: ref Expr) -> bool {
-	return match expr {
-		Expr::Return(_, _) => true,
-		Expr::Break(_) => true,
-		Expr::Continue(_) => true,
+			&& (hands_nothing_back(fallback)
+					|| a_text_literal(fallback)
+					|| is_the_buffer(fallback, ask, walk)),
+		Expr::Block(block, _) => ends_in_the_buffer(block, ask, walk),
 		else => false,
 	}
 }
@@ -6679,20 +6836,20 @@ fn struct_named_by(
 		Expr::StructLit { name, .. } => ask.names.resolve(name).clone(),
 		Expr::With { base, .. } => struct_named_by(base, ask, unaliased, walk),
 		Expr::If { then_branch, else_branch, .. } => {
-			let first = ending_value(then_branch, ask)
-			let other = ending_value(else_branch ?? return null, ask)
+			let first = ending_value(then_branch, ask, walk)
+			let other = ending_value(else_branch ?? return null, ask, walk)
 			struct_named_by(first ?? other ?? return null, ask, unaliased, walk)
 		},
 		Expr::Match { arms, .. } => {
 			for arm in arms {
-				if !leaves(arm.body) {
+				if !hands_nothing_back(arm.body) {
 					return struct_named_by(arm.body, ask, unaliased, walk)
 				}
 			}
 			null
 		},
 		Expr::Block(block, _) => struct_named_by(
-			ending_value(block, ask) ?? return null,
+			ending_value(block, ask, walk) ?? return null,
 			ask,
 			unaliased,
 			walk,
@@ -7044,7 +7201,7 @@ fn method_origins(
 			position += 1
 		}
 		origins_of(receiver, ask, holes_of, unaliased, walk)
-		stored_method_arguments(receiver, method, args, each, ask, walk)
+		stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 		return out
 	}
 	// **Only what the result is from is a source** (#1390): where every
@@ -7082,7 +7239,7 @@ fn method_origins(
 		}
 		position += 1
 	}
-	stored_method_arguments(receiver, method, args, each, ask, walk)
+	stored_method_arguments(receiver, method, on_self, args, each, ask, unaliased, walk)
 	made_method_arguments(method, args, ask, unaliased, out, walk)
 	return out
 }
@@ -7147,41 +7304,38 @@ fn lent_method_roots(
 }
 
 // **An argument a method keeps a view of in another one's place, or in its
-// subject** (ADR-tether-v1 D27, #5179), as `stored_arguments` finds one in a
-// function call: `log.add(b)`, where `add` pushes `Event { names: names }`
-// into `self.all`, puts what `b` points into where `log` lives.
+// subject** (ADR-tether-v1 D27, #5129, #5179), as `stored_arguments` finds one
+// in a function call: `log.add(b)`, where `add` pushes `Event { names: names }`
+// into `self.all`, puts what `b` points into where `log` lives, and
+// `k.remember(f"a {i}")` the text made in the call. The receiver is the
+// contract's first parameter, so `each`, of the arguments, starts after it.
 fn stored_method_arguments(
 	receiver: ref Expr,
 	method: String,
+	on_self: bool,
 	args: ref Vec[Expr],
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
 	mut walk: BufferWalk,
 ) {
-	let key = one_own_method(receiver, method, ask, walk) ?? return
-	let contract = ask.own.functions[key] ?? return
-	let copying: Vec[ref Ledger] = [ask.own, ask.library]
-	for entry in contract.stores {
-		let parts = entry.split(":").collect()
-		if parts.len() != 2 {
-			continue
-		}
-		let place = parameter_index(contract, parts[0])
-		let (from, _) = store_source(parts[1])
-		let k = parameter_index(contract, from)
-		if place < 0 || k < 1 || place == k || place > args.len() || k > each.len() {
-			continue
-		}
-		if !lends_in_own(contract, k, copying) {
-			continue
-		}
-		let root = if place == 0 {
-			root_of(ask.names, receiver)
-		} else {
-			root_of(ask.names, args[place - 1])
-		}
-		flow_into(root ?? continue, each[k - 1].clone(), walk)
+	let owner = if on_self { walk.target?.clone() } else {
+		receiver_written_type(receiver, ask, walk)
 	}
+	let narrowed = if owner != null { methods_of(ask.own_methods, method, owner ?? "") } else { [] }
+	let keys = if narrowed.len() > 0 { narrowed } else { method_keys(ask.own_methods, method) }
+	if keys.len() != 1 {
+		return
+	}
+	let contract = ask.own.functions[keys[0]] ?? return
+	if contract.stores.is_empty() {
+		return
+	}
+	let mut given: Vec[Expr] = [receiver.clone()]
+	given.extend(args.clone())
+	let mut from: Vec[collections::BTreeSet[(i64, String)]] = [collections::BTreeSet()]
+	from.extend(each.clone())
+	stored_arguments(contract, method, given, 1, from, ask, unaliased, walk)
 }
 
 // **What a method keeps of its own lives with what keeps it** (ADR-tether-v1
@@ -7598,7 +7752,7 @@ fn made_arguments(
 	mut out: collections::BTreeSet[(i64, String)],
 	mut walk: BufferWalk,
 ) {
-	stored_arguments(contract, named, args, each, ask, unaliased, walk)
+	stored_arguments(contract, named, args, 0, each, ask, unaliased, walk)
 	let signature = contract.signature ?? return
 	let result = signature.result ?? return
 	// **A text result that may borrow** (`EitherText`, #3394) borrows a
@@ -7652,10 +7806,13 @@ fn note_made_struct(id: (i64, String), name: String, node: i64, mut walk: Buffer
 // argument the caller made before** flows its own origins into `v` (ADR-views-v5
 // D32, #2815): `let s = make()` after `let mut out = []`, then `put(s, out)`,
 // puts `s`'s buffer in the frame's keep, as `out.push(first(s))` does (D9).
+// `receivers` is 1 where `args` starts with a method's receiver: a call's
+// argument is named by its place after it.
 fn stored_arguments(
 	contract: ref FnContract,
 	named: String,
 	args: ref Vec[Expr],
+	receivers: i64,
 	each: ref Vec[collections::BTreeSet[(i64, String)]],
 	ask: ref BufferAsk,
 	unaliased: fn(ref String) -> String sync,
@@ -7674,7 +7831,14 @@ fn stored_arguments(
 		if place < 0 || k < 0 || place == k || place >= args.len() || k >= args.len() {
 			continue
 		}
-		if !lends_in(contract, k, copying) {
+		// An own method's parameter is lent by its own column, as
+		// `made_method_arguments` asks it.
+		let lent = if receivers > 0 {
+			lends_in_own(contract, k, copying)
+		} else {
+			lends_in(contract, k, copying)
+		}
+		if !lent {
 			continue
 		}
 		// **Only what a struct's views point into is kept** (`v:*s`, #5070):
@@ -7706,17 +7870,22 @@ fn stored_arguments(
 			continue
 		}
 		let root = root_of(ask.names, args[place]) ?? continue
-		let id = (walk.statement, f"{named}#{k}")
+		let id = (walk.statement, f"{named}#{k - receivers}")
 		if !walk.sources.contains_key(id) {
 			let source = Source::Argument {
 				at: walk.statement,
 				callee: named.clone(),
-				index: k,
+				index: k - receivers,
 				span: Span { start: walk.statement as u32, end: walk.statement as u32 },
 			}
 			walk.sources.insert(id.clone(), Sourced { source: source, path: walk.path.clone() })
 		}
 		let mut origins: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+		// What a method's argument made in the call points into goes with it
+		// (`log.add(Event { names: b })`, #5179).
+		if receivers > 0 && k < each.len() {
+			origins = each[k].clone()
+		}
 		origins.insert(id)
 		flow_into(root, origins, walk)
 	}
@@ -8051,6 +8220,9 @@ fn decide(
 		if plan.opaque_puts.contains(bound) {
 			plan.opaque_puts.insert(statement)
 		}
+		if plan.optional_puts.contains(bound) {
+			plan.optional_puts.insert(statement)
+		}
 	}
 	// **One keep per buffer, as many as the widest value needs** (ADR-tether-v1 D2).
 	for (place, by_arg) in plan.holds {
@@ -8354,11 +8526,13 @@ fn decide_source(
 	match source {
 		Source::Buffer { at, ty, .. } => {
 			plan.puts.insert(at, keep)
-			if !a_viewed_buffer(ty) {
-				plan.opaque_puts.insert(at)
-			}
-			if ty.ends_with("?") {
+			// A `String?` holds its text in a `Some`, where it is viewed (#5131).
+			let inside = ty.strip_suffix("?")
+			if inside != null {
 				plan.optional_puts.insert(at)
+			}
+			if !a_viewed_buffer(inside ?? ty) {
+				plan.opaque_puts.insert(at)
 			}
 		}
 		Source::Call { at, callee, .. } => {

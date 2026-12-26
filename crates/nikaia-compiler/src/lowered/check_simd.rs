@@ -234,7 +234,7 @@ pub(crate) fn check_simd_wanted(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     } { Some(__nikaia_value) => __nikaia_value, None => return None };
     let list = is_a_list_literal(value);
     if list && (check_simd_element(Some(&ty)).is_some() || check_core_args_array_element(Some(&ty)).is_some()) { return Some(ty); }
-    if list { return a_list_of_code_wanted(value, &ty); }
+    if is_a_list_literal(value) { return a_list_of_code_wanted(value, &ty); }
     if !check_simd_a_call(world, value) || check_simd_kind(&ty).is_empty() { return None; }
     Some(ty)
 }
