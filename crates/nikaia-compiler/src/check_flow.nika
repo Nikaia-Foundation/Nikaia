@@ -493,6 +493,10 @@ pub struct CheckFlow {
 	/// written on the list's `let`. Beside it, the walk's key where the walk
 	/// lends (the element is then read out of its view), else `-1`.
 	pub empty_elements: collections::BTreeMap[i64, (i64, i64)],
+	/// **The `let mut`s without a type over a text place** (ADR-views-v5 D5,
+	/// #5468), the `let`'s byte by the binding: `facts.lent_text_rebound`
+	/// where one is assigned again.
+	pub lent_text_lets: collections::BTreeMap[i64, i64],
 	/// The numbers whose uses decide their type, by the `let` (ADR-285).
 	pub open_numbers: collections::BTreeMap[i64, CheckOpenNumber],
 	/// The `'…'`s a `let` binds whose uses decide `u8` or `scalar`, by the
@@ -1064,6 +1068,7 @@ impl CheckFlow {
 			empty_hulls: collections::BTreeMap(),
 			taken_apart: collections::BTreeSet(),
 			empty_elements: collections::BTreeMap(),
+			lent_text_lets: collections::BTreeMap(),
 			open_numbers: collections::BTreeMap(),
 			open_chars: collections::BTreeMap(),
 			high_bytes: collections::BTreeMap(),

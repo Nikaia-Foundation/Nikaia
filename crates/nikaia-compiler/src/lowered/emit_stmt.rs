@@ -1067,6 +1067,7 @@ impl EmitState {
         }
         let (before, after) = emit_around(self.facts.nullable_sites.get(&at))?;
         if mut_word != "" && self.facts.view_list_rebound.contains(&at) || lambda_muted { out.push("#[allow(unused_mut)] "); }
+        if annotation == "" && self.facts.lent_text_rebound.contains(&at) { annotation = String::from(": &str"); }
         out.push(&format!("let {}{}{} = ", mut_word, local, annotation));
         out.push(&before);
         match value {

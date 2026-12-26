@@ -893,6 +893,22 @@ pub(crate) fn check_core_stmt_has_no_arithmetic(world: &CheckWorld<'_, '_, '_, '
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_name_field_or_element(value: &Expr) -> bool { matches!(value, Expr::Variable(_, _) | Expr::Field { .. } | Expr::Index { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_lent_text_assigned(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr) {
+    let name: String = match target {
+        Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
+        _ => return,
+    };
+    let id: i64 = match state.binding_id(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let start: i64 = match state.flow.lent_text_lets.get(&id).copied() { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+    state.facts.lent_text_rebound.insert(start);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_viewed(ty: &Ty) -> Ty {
     if *ty == a_string_type() { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; }
     match ty {
@@ -1976,6 +1992,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         _ => { },
     }
     state.declared_binding(id, span, &name);
+    if mutable && ty.is_none() && names.len() == 1 && shape.is_empty() && bound.is_a_view() && is_text_type(&bound.unseen()) && check_core_stmt_a_name_field_or_element(value) && !state.facts.mut_view_reads.contains_key(&(id_of(value) as i64)) { state.flow.lent_text_lets.insert(id, span.start as i64); }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && found.is_open() {
         let pair = check_core_stmt_received_on(&state, world, value);
         if pair.is_some() { state.flow.received_items.insert(id, nikaia_std::index::or(pair, || -1)); }
@@ -2535,6 +2552,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         let built = nikaia_std::index::or_maybe(state.text_literal(world, &into, value, true), || nikaia_std::index::or_maybe(state.array_literal(world, &found, &into, value, span), || state.collect_by_use(world, &found, &into, value)));
         if built.is_some() { found = nikaia_std::index::or(built, || found.clone().into()); }
     }
+    if op.is_none() { check_core_stmt_a_lent_text_assigned(state, world, target); }
     if !check_core_stmt_a_shift(op) {
         let open = check_core_stmt_open_target(&state, world, target);
         if open.is_some() { if integer_named(&value_of_a_copy(&number_option_inside(&found.unseen()))).is_some() { state.number_asked(world, target, &found, span, true); } else if state.number_shaped(world, value) || !state.open_numbers_in(world, value).is_empty() { state.open_number_given(world, nikaia_std::index::or(open, || 0), value, span); } } else if op.is_none() { check_core_stmt_open_tuple_assigned(state, world, target, value, &found, span); }

@@ -2077,6 +2077,11 @@ impl EmitState {
 		if (mut_word != "" && self.facts.view_list_rebound.contains(at)) || lambda_muted {
 			out.push("#[allow(unused_mut)] ")
 		}
+		// **A `let mut` over a text place that is assigned again** is the text
+		// view (ADR-views-v5 D5, #5468), which each later value is too.
+		if annotation == "" && self.facts.lent_text_rebound.contains(at) {
+			annotation = ": &str"
+		}
 		out.push(f"let {mut_word}{local}{annotation} = ")
 		out.push(before)
 		// **A `let mut` over a list's element is the `&mut` of it** (#959).

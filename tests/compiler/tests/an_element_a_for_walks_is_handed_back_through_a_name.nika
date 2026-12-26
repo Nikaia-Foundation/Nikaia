@@ -18,7 +18,7 @@ fn newest(words: ref Vec[String]) -> String {
 	return last
 }
 
-fn main() {
+fn main() throws {
 	println(named(["c", "d"]))
 	println(newest(["c", "d"]))
 }

@@ -1350,6 +1350,33 @@ fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool 
 		|| is_a_text_position(ty)
 }
 
+/// A name, a field or an element: what a `let` views where it is.
+fn check_core_stmt_a_name_field_or_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// **A `let mut` over a text place, assigned again** (ADR-views-v5 D5, #5468):
+/// `let mut last = words[0]`, then `last = "none"`. Its `let` is the text view
+/// each value it is given is (`facts.lent_text_rebound`).
+fn check_core_stmt_a_lent_text_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+) sync {
+	let name: String = match target {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return,
+	}
+	let id: i64 = state.binding_id(name) ?? return
+	let start: i64 = state.flow.lent_text_lets.get(id) ?? return
+	state.facts.lent_text_rebound.insert(start)
+}
+
 /// The view of a type a `let` over a place binds (ADR-views-v5 D5): text is
 /// a text view, as an unwritten `let` over a `String` place is, another
 /// named type its `view`; any other type stays as written.
@@ -3449,6 +3476,16 @@ fn check_core_stmt_let[H: CheckHost](
 		else => {},
 	}
 	state.declared_binding(id, span, name)
+	if mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& bound.is_a_view()
+		&& is_text_type(bound.unseen())
+		&& check_core_stmt_a_name_field_or_element(value)
+		&& !state.facts.mut_view_reads.contains_key(id_of(value) as i64) {
+		state.flow.lent_text_lets.insert(id, span.start as i64)
+	}
 	// **An item received on a channel made without its item type is typed
 	// by a later `send`** (ADR-135 D2's rule, #3051): the name is filed
 	// under its pair, and asked about once the body is walked.
@@ -4510,6 +4547,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		if built != null {
 			found = built ?? found.clone()
 		}
+	}
+	if op == null {
+		check_core_stmt_a_lent_text_assigned(state, world, target)
 	}
 	// **An assignment is a use of both sides** (ADR-285 D24, D25).
 	if !check_core_stmt_a_shift(op) {

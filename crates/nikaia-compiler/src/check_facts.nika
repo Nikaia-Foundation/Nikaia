@@ -900,6 +900,11 @@ pub struct CheckFacts {
 	/// The `let`s of the lists `view_list_rebinds` binds again, by the
 	/// `let`'s start: a `let mut` there may change nothing before.
 	pub view_list_rebound: collections::BTreeSet[i64],
+	/// **The `let mut`s over a text place that are assigned again**
+	/// (ADR-views-v5 D5, #5468), by the `let`'s start: `let mut last =
+	/// words[0]`, then `last = "none"`. The emitter types each as the text
+	/// view, which the later value is too, not as a borrow of the place.
+	pub lent_text_rebound: collections::BTreeSet[i64],
 	pub counted: collections::BTreeSet[i64],
 	pub lent_bindings: collections::BTreeMap[i64, collections::BTreeSet[String]],
 	/// **The parts an arm keeps in place out of a field of a `mut`
@@ -2098,6 +2103,7 @@ impl CheckFacts {
 			turn_regions: collections::BTreeMap(),
 			view_list_rebinds: collections::BTreeMap(),
 			view_list_rebound: collections::BTreeSet(),
+			lent_text_rebound: collections::BTreeSet(),
 			counted: collections::BTreeSet(),
 			lent_bindings: collections::BTreeMap(),
 			in_place_bindings: collections::BTreeMap(),
