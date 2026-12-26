@@ -1365,12 +1365,33 @@ pub(crate) fn own_call_result(func: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut
 }
 
 pub(crate) fn called_type(value: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) -> Option<Ty> {
-    let (_, result) = match value {
-        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match own_call_result(func, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return None } },
-        _ => return None,
-    };
-    if holds_shared(&result) || !names_an_own_type(&result, asked) { return None; }
+    let (_, result) = match call_handing(value, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !holds_shared(&result) && !names_an_own_type(&result, asked) { return None; }
     Some(result)
+}
+
+pub(crate) fn call_handing(value: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) -> Option<(String, Ty)> {
+    match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); own_call_result(func, asked, walk) },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let owner = match named_type(receiver, asked.names, &walk.scope) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let key = format!("{}::{}", owner, asked.names.resolve(method));
+            let contract = match *nikaia_std::index::get(&asked.own.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let result = match match contract.signature.as_ref().and_then(|__nikaia_it| __nikaia_it.result.as_ref()) {
+                Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some((key, result))
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn result_slot(value: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut SharingWalk) -> Option<String> {
+    let (key, result) = match call_handing(value, asked, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !holds_shared(&result) { return None; }
+    Some(slot(&key, RESULT))
 }
 
 pub(crate) fn names_an_own_type(ty: &Ty, asked: &Asked<'_, '_, '_>) -> bool {
@@ -1528,7 +1549,7 @@ pub(crate) fn slot_of(expr: &Expr, asked: &Asked<'_, '_, '_>, walk: &mut Sharing
     if handle.is_some() { return Some(slot(&walk.function, nikaia_std::index::or(handle.as_deref(), || ""))); }
     match expr {
         Expr::Field { base, name, .. } => { let base = nikaia_std::boxed::open(base); let name = *name; field_slot(base, asked.names.resolve(name), asked, walk) },
-        _ => None,
+        _ => result_slot(expr, asked, walk),
     }
 }
 
@@ -1860,7 +1881,7 @@ pub(crate) fn an_argument_that_is_not_a_handle(called: &SharingCall, described: 
     }
     let found = match source { Some(__nikaia_value) => __nikaia_value, None => return };
     let (owner, named) = split_slot(&found);
-    walk.slots.duplicates(&owner, &named, handed_on_to(&known.key, &param));
+    if named != RESULT { walk.slots.duplicates(&owner, &named, handed_on_to(&known.key, &param)); }
     walk.slots.reaches(&found, &slot(&known.key, &param), &known.key, called.node);
 }
 

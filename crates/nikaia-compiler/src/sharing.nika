@@ -2245,16 +2245,41 @@ fn own_call_result(func: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> (
 
 // **A value a call of this package's hands back is of the type it says**
 // (#5447), so that a task it goes to reaches the `Shared` its fields hold:
-// asked only of a type the package declares.
+// asked only of a type the package declares, or of a handle itself, which is
+// one with the callee's result (#5602).
 fn called_type(value: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> Ty? {
-	let (_, result) = match value {
-		Expr::Call { func, .. } => own_call_result(func, asked, walk) ?? return null,
-		else => return null,
-	}
-	if holds_shared(result) || !names_an_own_type(result, asked) {
+	let (_, result) = call_handing(value, asked, walk) ?? return null
+	if !holds_shared(result) && !names_an_own_type(result, asked) {
 		return null
 	}
 	return result
+}
+
+// What a call or a method call of this package's own hands back, with the
+// callee's key. A method is found where its receiver is a name whose type is
+// known.
+fn call_handing(value: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> (String, Ty)? {
+	return match value {
+		Expr::Call { func, .. } => own_call_result(func, asked, walk),
+		Expr::MethodCall { receiver, method, .. } => {
+			let owner = named_type(receiver, asked.names, walk.scope) ?? return null
+			let key = f"{owner}::{asked.names.resolve(method)}"
+			let contract = asked.own.functions[key] ?? return null
+			let result = contract.signature?.result?.clone() ?? return null
+			(key, result)
+		},
+		else => null,
+	}
+}
+
+// **A handle a call hands back is on the callee's allocation** (ADR-037 D7,
+// #5602): its slot is the callee's result.
+fn result_slot(value: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> String? {
+	let (key, result) = call_handing(value, asked, walk) ?? return null
+	if !holds_shared(result) {
+		return null
+	}
+	return slot(key, RESULT)
 }
 
 fn names_an_own_type(ty: ref Ty, asked: ref Asked) -> bool {
@@ -2509,7 +2534,7 @@ fn slot_of(expr: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> String? {
 	}
 	return match expr {
 		Expr::Field { base, name, .. } => field_slot(base, asked.names.resolve(name), asked, walk),
-		else => null,
+		else => result_slot(expr, asked, walk),
 	}
 }
 
@@ -3148,7 +3173,10 @@ fn an_argument_that_is_not_a_handle(
 	}
 	let found = source ?? return
 	let (owner, named) = split_slot(found)
-	walk.slots.duplicates(owner, named, handed_on_to(known.key, param))
+	// What a call hands back is moved on, no second handle.
+	if named != RESULT {
+		walk.slots.duplicates(owner, named, handed_on_to(known.key, param))
+	}
 	walk.slots.reaches(found, slot(known.key, param), known.key, called.node)
 }
 
