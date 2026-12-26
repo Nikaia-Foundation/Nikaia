@@ -1,0 +1,18 @@
+// One program of the project; the gate makes many of it, each with a number.
+use depot
+
+struct Case {
+	number: i64,
+	name: String,
+}
+
+fn main() throws {
+	let case = Case { number: 0, name: "case" }
+	let mut shelf = depot::Shelf(case.name.clone(), 30 + case.number)
+	for item in depot::sample_items(5) {
+		shelf.put(item)
+	}
+	let outcome = depot::take(shelf, "item-2", 2)
+	println(f"{case.number}: {depot::open_of(outcome, 2)} open, {shelf.worth()}")
+	println(depot::day_report(shelf, 1))
+}

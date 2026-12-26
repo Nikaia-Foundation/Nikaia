@@ -1,0 +1,36 @@
+// A shelf with room for so many pieces.
+pub struct Shelf {
+	pub name: String,
+	pub room: i64,
+	pub items: Vec[Item],
+}
+
+impl Shelf {
+	pub fn new(name: String, room: i64) -> Shelf {
+		return Shelf { name: name, room: room, items: [] }
+	}
+
+	pub fn filled(ref self) -> i64 {
+		let mut sum = 0
+		for item in self.items {
+			sum += item.count
+		}
+		return sum
+	}
+
+	pub fn put(mut self, item: Item) -> bool {
+		if self.filled() + item.count > self.room {
+			return false
+		}
+		self.items.push(item)
+		return true
+	}
+
+	pub fn worth(ref self) -> i64 {
+		let mut sum = 0
+		for item in self.items {
+			sum += item.worth()
+		}
+		return sum
+	}
+}

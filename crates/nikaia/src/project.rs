@@ -37,6 +37,7 @@ use nikaia_compiler::project_members::{
     ProjectMembersMember, ProjectMembersRefusal, project_members_canonical as canonical,
 };
 use nikaia_compiler::project_settings::{self, ProjectSettingsRefusal, ProjectWords};
+use nikaia_compiler::project_test_runs;
 use nikaia_compiler::project_tests::{self, ProjectTestsOutcome as Outcome};
 pub use nikaia_compiler::project_tests::{OutputTest, ProgramTest};
 use nikaia_compiler::project_write::{self, ProjectWriteRefusal};
@@ -67,9 +68,6 @@ pub const ENTRY: &str = "src/main.nika";
 /// flag or subcommand available to say which mode this is.
 pub const WRAPPER_MARKER: &str = "NIKAIA_RUSTC_WRAPPER";
 
-/// The roots of the packages whose own test program is built (ADR-403 D4),
-/// for the wrapper, which lowers each with every item `pub`.
-const TESTS_OF_VAR: &str = "NIKAIA_TESTS_OF";
 /// The roots of the packages the entry depends on, for the wrapper, which
 /// lowers each at `unproved-checks = "allow"` (Part III, `unproved-checks`).
 const DEPENDENCIES_VAR: &str = "NIKAIA_DEPENDENCIES";
@@ -824,6 +822,57 @@ pub fn packages_of_file(input: &Path) -> Result<Vec<modules::Dependency>> {
             false,
         ),
         false => packages_of(&manifest, &layout.root, false),
+    }
+}
+
+/// `nikaia check` of a project (#5435), as `project_check_project` asks for
+/// it: the settings the command line gives a file, and the reports it asks.
+pub struct CheckProject<'a> {
+    pub settings: &'a (dyn Fn(&Path) -> Result<Settings> + Sync),
+    pub allowlist: Option<&'a Path>,
+    pub want: Explain,
+}
+
+impl project_check::ProjectCheckProjectHost for CheckProject<'_> {
+    /// The settings and the dependencies are the project's, read once for all
+    /// of `files`, and a dependency's files are checked once ([`BATCH`]).
+    /// Reports print as they are made, so a call that asks one runs in order.
+    fn check_programs(&self, files: &[PathBuf]) -> Vec<project_check::ProjectCheckProgramSaid> {
+        let Some(first) = files.first() else {
+            return Vec::new();
+        };
+        let refused = |error: &anyhow::Error| project_check::ProjectCheckProgramSaid {
+            accepted: false,
+            said: diagnostics::error_text(error).into(),
+        };
+        let shared = (self.settings)(first).and_then(|s| Ok((s, packages_of_file(first)?)));
+        let (settings, packages) = match shared {
+            Ok(shared) => shared,
+            Err(error) => return vec![refused(&error)],
+        };
+        BATCH.store(true, std::sync::atomic::Ordering::Relaxed);
+        let order: Vec<usize> = (0..files.len()).collect();
+        let threads = self.want.asked().then_some(1);
+        crate::sysroot::in_parallel(&order, threads, |k| {
+            let (checked, mut said) = said_aside(|| {
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                    let (allowed, want) = (self.allowlist, self.want);
+                    lower_explaining(&files[k], &settings, true, &packages, allowed, want)
+                }))
+            });
+            // A panic printed what it says itself.
+            if let Ok(Err(error)) = &checked {
+                said.push_str(&diagnostics::error_text(error));
+            }
+            project_check::ProjectCheckProgramSaid {
+                accepted: matches!(checked, Ok(Ok(_))),
+                said: said.into(),
+            }
+        })
+    }
+
+    fn eprint(&self, said: &str) {
+        say(said);
     }
 }
 
@@ -2601,7 +2650,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn in_a_batch(&self) -> bool {
-        BATCH.load(std::sync::atomic::Ordering::Relaxed) && !diagnostics::is_collecting()
+        in_a_batch()
     }
 
     fn digest(&self, text: &str) -> String {
@@ -3211,12 +3260,7 @@ pub fn write_ledger(path: &Path, ledger: &str, locked: bool) -> Result<()> {
     block_on(project_write::project_write_ledger(
         path, ledger, locked, &mut whole,
     ))
-    .map_err(
-        |error| match nikaia_std::error::holds::<ProjectWriteRefusal>(&*error) {
-            true => written(nikaia_std::error::opened(error)),
-            false => anyhow!("{error}"),
-        },
-    )
+    .map_err(write_refusal)
 }
 
 /// The lines the build produced that the committed ledger does not have, each
@@ -4438,6 +4482,17 @@ pub struct Suite<'a> {
     pub known: bool,
     /// `--details`: under `--known`, the whole report of each that fails.
     pub details: bool,
+    /// `--run-all`: no test's last run is taken (#5402, #5454).
+    pub run_all: bool,
+    /// The tests whose last run was taken at every setting.
+    pub taken: std::cell::Cell<i64>,
+}
+
+impl Suite<'_> {
+    /// Whether every test runs, whatever it did last.
+    fn anew(&self) -> bool {
+        self.bless || self.bless_stderr || self.run_all || self.known || kani_asked()
+    }
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
@@ -4464,7 +4519,9 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         suite,
         failed: RefCell::new(None),
     };
-    let failed = match block_on(project_tests::project_tests_run(
+    let kept = project_tests::project_tests_places(&Layout::user_cache_dir(), suite.root);
+    let runs = (!suite.anew()).then(|| kept.join("runs"));
+    let (failed, taken) = match block_on(project_tests::project_tests_run(
         &host,
         &blocks,
         suite.test_builds,
@@ -4472,10 +4529,11 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         suite.programs,
         suite.programs_of_their_own.len() as i64,
         suite.root,
+        runs.as_deref(),
         suite.bless,
         suite.bless_stderr,
     )) {
-        Ok(failed) => failed,
+        Ok(done) => done,
         Err(error) => {
             return Err(host
                 .failed
@@ -4491,6 +4549,7 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         &failed,
         suite.known,
         suite.details,
+        suite.taken.get() + taken,
     ))
     .map_err(|error| anyhow!("{error}"))
 }
@@ -4625,10 +4684,21 @@ fn run_program_tests<'a>(
     // settings share Cargo's target directory and its lock), while the
     // workers already make the reports; a worker waits for a setting's build
     // only when it runs a program at that setting.
+    //
+    // **What the programs did last is asked first** (#5402): their keys once
+    // per run, then per setting the runs that still stand, before the batches
+    // are formed, so these hold only what must run.
+    let shared = Sandbox::kept(kept, "programs")?;
+    let runs = kept.join("runs");
+    let keyed: std::sync::OnceLock<BTreeMap<String, String>> = std::sync::OnceLock::new();
     let batch_places = (0..settings.len())
         .map(|k| Sandbox::kept(kept, &format!("batches-{k}")))
         .collect::<Result<Vec<_>>>()?;
-    let batches: Vec<std::sync::OnceLock<std::result::Result<BTreeMap<_, _>, String>>> = settings
+    let batches: Vec<
+        std::sync::OnceLock<
+            std::result::Result<Option<project_tests::ProjectTestsSetting>, String>,
+        >,
+    > = settings
         .iter()
         .map(|_| std::sync::OnceLock::new())
         .collect();
@@ -4648,13 +4718,26 @@ fn run_program_tests<'a>(
     let run = std::thread::scope(|scope| {
         let next = &next;
         let batch_places = &batch_places;
+        let (shared, runs, keyed) = (&shared.0, &runs, &keyed);
+        let blessing = suite.bless || suite.bless_stderr;
+        let anew = suite.anew();
         scope.spawn(move || {
             for ((setting, place), slot) in settings.iter().zip(batch_places).zip(batches) {
-                let found = if suite.bless || suite.bless_stderr {
-                    Ok(BTreeMap::new())
+                let found = if blessing {
+                    Ok(None)
                 } else {
-                    build_program_batches(programs, root, setting, &place.0)
-                        .map_err(|error| format!("{error:#}"))
+                    build_program_batches(programs, root, setting, &place.0, shared, runs, || {
+                        if keyed.get().is_none() {
+                            let keys = if anew {
+                                BTreeMap::new()
+                            } else {
+                                program_keys(programs, root, shared)?
+                            };
+                            let _ = keyed.set(keys);
+                        }
+                        Ok(keyed.get().expect("set above"))
+                    })
+                    .map_err(|error| format!("{error:#}"))
                 };
                 if found.is_err() {
                     next.store(programs.len(), Ordering::SeqCst);
@@ -4674,6 +4757,7 @@ fn run_program_tests<'a>(
                     let place = (0..settings.len().max(1))
                         .map(|s| Sandbox::kept(kept, &format!("{s}-{}", program.name)))
                         .collect::<Result<Vec<_>>>();
+                    let mut taken = !settings.is_empty();
                     // The reports once per program, not once per setting.
                     let outcomes = place.and_then(|place| {
                         program_reports(program, root, &place[0].0).and_then(|reports| {
@@ -4686,9 +4770,31 @@ fn run_program_tests<'a>(
                                     let batch = batch.wait();
                                     waited += waiting.elapsed();
                                     let batch = batch.as_ref().map_err(|e| anyhow!("{e}"))?;
-                                    let batched = batch.get(&program.name);
+                                    if let Some(kept) = batch
+                                        .as_ref()
+                                        .and_then(|batch| batch.taken.get(&program.name))
+                                    {
+                                        let outcome = project_tests::project_tests_taken_outcome(
+                                            program, kept, &reports,
+                                        );
+                                        return Ok((setting.clone(), outcome));
+                                    }
+                                    taken = false;
+                                    let batched = batch
+                                        .as_ref()
+                                        .and_then(|batch| batch.batched.get(&program.name));
+                                    let keeping = keyed.get().and_then(|keys| {
+                                        project_tests::project_tests_keeping(
+                                            &program.name,
+                                            setting,
+                                            shared,
+                                            runs,
+                                            keys,
+                                        )
+                                    });
                                     run_program_test(
                                         program, root, setting, &place.0, batched, &reports,
+                                        keeping,
                                     )
                                     .map(|outcome| (setting.clone(), outcome))
                                 })
@@ -4696,7 +4802,7 @@ fn run_program_tests<'a>(
                         })
                     });
                     let millis = started.elapsed().saturating_sub(waited).as_millis() as i64;
-                    if send.send((k, millis, outcomes)).is_err() {
+                    if send.send((k, millis, taken, outcomes)).is_err() {
                         break;
                     }
                 }
@@ -4705,8 +4811,13 @@ fn run_program_tests<'a>(
         drop(send);
         let mut finished = BTreeMap::new();
         let mut shown = 0;
-        for (k, millis, outcomes) in receive {
-            ran.push((programs[k].name.to_string(), millis));
+        for (k, millis, taken, outcomes) in receive {
+            // The time of a run that did not happen is no run time.
+            if taken {
+                suite.taken.set(suite.taken.get() + 1);
+            } else {
+                ran.push((programs[k].name.to_string(), millis));
+            }
             finished.insert(k, outcomes);
             while let Some(outcomes) = finished.remove(&shown) {
                 let reported = outcomes.and_then(|outcomes| done(&programs[shown], outcomes));
@@ -4745,25 +4856,51 @@ fn warm_program_std(programs: &[ProgramTest], setting: &str, own: &Path) -> Resu
     })
 }
 
-/// The one build per SETTING of the PROGRAMS (`project_tests_batches`).
-fn build_program_batches(
+/// The keys of the PROGRAMS' last runs, made in SHARED (`project_tests_keys`).
+fn program_keys(
+    programs: &[ProgramTest],
+    root: &Path,
+    shared: &Path,
+) -> Result<BTreeMap<String, String>> {
+    let host = ProgramHost {
+        exe: std::env::current_exe().context("finding this compiler")?,
+        failed: RefCell::new(None),
+    };
+    block_on(project_tests::project_tests_keys(
+        &host, programs, root, shared,
+    ))
+    .map_err(|error| {
+        host.failed
+            .into_inner()
+            .unwrap_or_else(|| anyhow!("{error}"))
+    })
+}
+
+/// The one build per SETTING of the PROGRAMS (`project_tests_batches`), but
+/// those whose last run in RUNS is taken by the KEYS.
+fn build_program_batches<'k>(
     programs: &[ProgramTest],
     root: &Path,
     setting: &str,
     place: &Path,
-) -> Result<BTreeMap<String, project_tests::ProjectTestsBatched>> {
+    shared: &Path,
+    runs: &Path,
+    keys: impl FnOnce() -> Result<&'k BTreeMap<String, String>>,
+) -> Result<Option<project_tests::ProjectTestsSetting>> {
+    let keys = keys()?;
     // The crate `cargo kani` checks is one program's (#2721).
     if kani_asked() {
-        return Ok(BTreeMap::new());
+        return Ok(None);
     }
     let host = ProgramHost {
         exe: std::env::current_exe().context("finding this compiler")?,
         failed: RefCell::new(None),
     };
-    match block_on(project_tests::project_tests_batches(
-        &host, programs, root, setting, place,
-    )) {
-        Ok(found) => Ok(found),
+    let found = block_on(project_tests::project_tests_setting(
+        &host, programs, root, setting, place, shared, runs, keys,
+    ));
+    match found {
+        Ok(found) => Ok(Some(found)),
         Err(error) => Err(host
             .failed
             .into_inner()
@@ -4800,13 +4937,21 @@ fn run_program_test(
     own: &Path,
     batched: Option<&project_tests::ProjectTestsBatched>,
     reports: &project_tests::ProjectTestsReports,
+    keeping: Option<project_tests::ProjectTestsKeeping>,
 ) -> Result<Outcome> {
     let host = ProgramHost {
         exe: std::env::current_exe().context("finding this compiler")?,
         failed: RefCell::new(None),
     };
     match block_on(project_tests::project_tests_program_test(
-        &host, test, root, setting, own, batched, reports,
+        &host,
+        test,
+        root,
+        setting,
+        own,
+        batched,
+        reports,
+        keeping.as_ref(),
     )) {
         Ok(outcome) => Ok(outcome),
         Err(error) => Err(host
@@ -5091,13 +5236,19 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         list: &Path,
         within: i64,
         main: &Path,
+        keys: bool,
     ) -> HostResult<project_tests::ProjectTestsBatchBuilt> {
+        let listing = if keys {
+            project_test_runs::project_test_runs_var()
+        } else {
+            project_batch::project_batch_var()
+        };
         let mut command = std::process::Command::new(&self.exe);
         command
             .args(["build", "--project"])
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
-            .env(project_batch::project_batch_var(), list)
+            .env(listing, list)
             .env(nikaia_std::env::MAIN_VAR, main)
             .env("CARGO_TERM_QUIET", "true");
         let built = self.held(self.ran(&self.exe, command, own, &[], within, 0))?;
@@ -5521,22 +5672,23 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             .into_iter()
             .map(|(name, value)| (name, value.to_string_lossy().to_text()))
             .collect();
-        // **The package whose own test program this is** (ADR-403 D4): the
-        // wrapper lowers it with every item `pub`, as `lower_member` does.
+        // **The package whose own test program this is** (ADR-403 D1, D4):
+        // the wrapper lowers it with every item `pub`, as `lower_member` does,
+        // and lets the program reach its private names.
         let entry = self.project.entry();
         let tested: Vec<String> = self
             .members
             .borrow()
             .iter()
             .skip(1)
-            .filter(|member| {
-                project_tests::project_tests_tests_of(&member.root, &entry)
-                    || modules::offers_typed_rules(&member.root)
-            })
+            .filter(|member| project_tests::project_tests_tests_of(&member.root, &entry))
             .map(|member| canonical(&member.root).display().to_text())
             .collect();
         if !tested.is_empty() {
-            env.push((TESTS_OF_VAR.to_text(), tested.join("\u{1f}").to_text()));
+            env.push((
+                project_tests::project_tests_tested_var(),
+                tested.join("\u{1f}").to_text(),
+            ));
         }
         // **The packages the entry depends on** (Part III, `unproved-checks`):
         // the wrapper lowers them at `allow`, as `lower_member` does.
@@ -6034,28 +6186,22 @@ fn wrapper_lower(
     // Without it a path from outside the manifest admits would still be
     // opened as under `Dir(".")` here (ADR-raw-sinks-1 D7).
     settings.words.allow = manifest.file().allow.clone();
-    // **A package built for its own test program** (ADR-403 D4): the drive
-    // names it in `TESTS_OF_VAR`, and its library is lowered with every item
-    // `pub`.
-    if !program
-        && let (Some(root), Some(tested)) = (manifest.root(), std::env::var_os(TESTS_OF_VAR))
-    {
-        let root = canonical(root).display().to_text();
-        settings.build.every_item_public = tested
-            .to_string_lossy()
-            .split('\u{1f}')
-            .any(|each| each == root.as_str());
-    }
     // **A dependency is built at `allow`** (Part III, `unproved-checks`):
     // the drive names the entry's dependencies in `DEPENDENCIES_VAR`.
     if let (Some(root), Some(dependencies)) = (manifest.root(), std::env::var_os(DEPENDENCIES_VAR))
     {
-        let root = canonical(root).display().to_text();
+        let named = canonical(root).display().to_text();
         if dependencies
             .to_string_lossy()
             .split('\u{1f}')
-            .any(|each| each == root.as_str())
+            .any(|each| each == named.as_str())
         {
+            // **Every item `pub`** where the program built is one of the
+            // package's own tests (ADR-403 D4) or holds a copy of its code,
+            // as `lower_member` decides it.
+            settings.build.every_item_public = !program
+                && (project_tests::project_tests_tests_of(root, source)
+                    || modules::offers_typed_rules(root));
             settings.words = project_settings::project_settings_of_a_dependency(&settings.words);
         }
     }
@@ -6090,6 +6236,12 @@ fn wrapper_lower(
 /// programs share their dependencies, so a dependency's file is checked once
 /// for all of them (`project_lower_check`), not once per program.
 static BATCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Whether this lowering is one program of such a batch: not under `nikaia
+/// lsp`, which keeps every unit's facts.
+pub(crate) fn in_a_batch() -> bool {
+    BATCH.load(std::sync::atomic::Ordering::Relaxed) && !diagnostics::is_collecting()
+}
 
 /// The batch's shared memo of what a dependency's file said
 /// (`project_lower_check`, which builds the key and replays it).

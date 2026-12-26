@@ -1,0 +1,28 @@
+a new key:
+verdict: wait
+- hello 0.2.0: the key FINGERPRINT(other) is new for the package: it waits 72 hours, until 2100-01-04T00:00:00Z
+exit 0
+a new key, three days on:
+verdict: merge
+- hello 0.2.0: the key FINGERPRINT(other) is new for the package and has waited 72 hours
+exit 0
+a key that is not the author's:
+verdict: refuse
+- hello 0.2.0: the tag v0.2.0 is signed with the key FINGERPRINT(other), which is none of ada's
+exit 1
+an author who is no owner:
+verdict: refuse
+- hello 0.2.0: eve is no owner of the package, which are [ada]
+exit 1
+no signature:
+verdict: refuse
+- hello 0.2.0: the tag v0.2.0 carries no SSH signature that fits it
+exit 1
+another key than the entry's:
+verdict: refuse
+- hello 0.2.0: the key is FINGERPRINT(other) in the entry, and the tag v0.2.0 is signed with FINGERPRINT(key)
+exit 1
+a key that signed before:
+verdict: merge
+- hello 0.2.0: signed by ada with the key FINGERPRINT(key), which signed a version before
+exit 0

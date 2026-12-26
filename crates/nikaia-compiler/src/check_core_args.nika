@@ -465,7 +465,8 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 }
 
 /// **Any other argument**: walked, and recorded where a declared function or a
-/// kept value lands in a parameter that only runs it (#502, #516).
+/// kept value lands in a parameter that only runs it (#502, #516). `changes` is
+/// whether the parameter is `mut`, of a named function or of a function type.
 fn check_core_args_other[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -476,6 +477,7 @@ fn check_core_args_other[H: CheckHost](
 	callee: ref FnContract?,
 	at: i64,
 	keeps: bool,
+	changes: bool,
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
@@ -535,7 +537,7 @@ fn check_core_args_other[H: CheckHost](
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.
-	if !lends && state.changing_self && check_core_args_changes(callee, at) {
+	if !lends && state.changing_self && changes {
 		lends = true
 	}
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
@@ -559,7 +561,7 @@ fn check_core_args_other[H: CheckHost](
 		if at < expected.len() as i64
 			&& !wants_fn
 			&& !expected[at].is_open()
-			&& !check_core_args_changes(callee, at) {
+			&& !changes {
 			check_core_a_lent_place_passed(
 				state,
 				world,
@@ -748,6 +750,7 @@ fn check_core_arguments_given[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null
@@ -770,16 +773,17 @@ fn check_core_arguments_given[H: CheckHost](
 /// keeps its function parameters (`fn(fn() -> R) -> R` takes a
 /// `Kept<dyn Fn() -> R>`), never a closure lent for the call. Each argument
 /// is of its parameter's type, as a named function's is (Part I 5.4 C,
-/// #1996).
+/// #1996), and one at a `mut` parameter is lent (#1134).
 fn check_core_arguments_to_code[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	args: ref Vec[Expr],
-	expected: ref Vec[Ty],
+	params: ref Vec[Ty],
 	name: String,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	let expected = unlent_each(params)
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -797,7 +801,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			))
 		} else {
-			let found = check_core_args_other(
+			let mut found = check_core_args_other(
 				state,
 				world,
 				host,
@@ -807,26 +811,60 @@ fn check_core_arguments_to_code[H: CheckHost](
 				null,
 				at,
 				true,
+				at < params.len() && lent_mut(params[at]) != null,
 				span,
 			)
 			if at < expected.len() {
-				check_core_argument_to_code_fits(
+				found = check_core_argument_written_out(
 					state,
 					world,
-					host,
 					arg,
 					found,
 					expected[at],
-					name,
-					at + 1,
 					span,
 				)
+				// **A text parameter the code changes lacks its `mut`**
+				// (#5155): `check_core_call_lent` says so.
+				let lacks_mut = lent_mut(params[at]) != null
+					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
+				if !lacks_mut {
+					check_core_argument_to_code_fits(
+						state,
+						world,
+						host,
+						arg,
+						found,
+						expected[at],
+						name,
+						at + 1,
+						span,
+					)
+				}
 			}
 			out.push(found)
 		}
 		at += 1
 	}
 	return out
+}
+
+/// **An argument written out is of its parameter's type** (#5154), as at a
+/// named call: a text literal, a list or a tuple of them is built there as text
+/// of its own (ADR-text-representation-v2 D4), and a list literal is the array
+/// an array parameter asks for.
+fn check_core_argument_written_out(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	return state.array_literal(world, found, want, arg, span)
+		?? state.text_literal(world, want, arg, true)
+		?? state.tuple_literal(world, found, want, arg)
+		?? state.tuple_list_literal(world, found, want, arg)
+		?? found.clone()
 }
 
 /// **An argument of code is of the parameter's type** (Part I 5.4 C, #1996):
@@ -976,6 +1014,7 @@ fn check_core_arguments_bound[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null
@@ -1902,6 +1941,18 @@ fn check_core_args_a_field_called(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// Record that the function being walked calls the name of code `key`, whose
+/// type cannot fail.
+fn check_core_args_a_sure_call(
+	mut state: CheckState,
+	current: String,
+	key: String,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,
@@ -1943,7 +1994,7 @@ fn check_core_a_called_field[H: CheckHost](
 				world,
 				host,
 				args,
-				unlent_each(params),
+				params,
 				world.words.resolve(method),
 				span,
 			)
@@ -1956,7 +2007,6 @@ fn check_core_a_called_field[H: CheckHost](
 				world.words.resolve(method),
 				span,
 			)
-			state.kept_arguments_are_its_own(world, args, params)
 			// **A call through a function field reaches what was stored
 			// there** (ADR-230 D1, D2).
 			match on {

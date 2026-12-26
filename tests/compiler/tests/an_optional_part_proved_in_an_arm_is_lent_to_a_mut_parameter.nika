@@ -1,0 +1,75 @@
+// An optional part an arm of a `match` binds out of a subject that may
+// change, proved by `if part != null`, is lent to a `mut` parameter of a named
+// function and of a function value (ADR-views-v5 D3, ADR-382 D5).
+struct Block { name: String, count: i64 }
+
+enum Statement { Choice { first: Block, other: Block? }, Empty }
+
+fn add(mut block: Block, by: i64) {
+	block.count += by
+}
+
+fn named(mut statement: Statement) {
+	match statement {
+		Statement::Choice { first, other } => {
+			add(first, 1)
+			if other != null {
+				add(other, 2)
+			}
+		},
+		Statement::Empty => {},
+	}
+}
+
+fn handed(mut statement: Statement, job: fn(mut Block) sync) sync {
+	match statement {
+		Statement::Choice { first, other } => {
+			job(first)
+			if other != null {
+				job(other)
+			}
+		},
+		Statement::Empty => {},
+	}
+}
+
+fn walked(mut statements: Vec[Statement], job: fn(mut Block) sync) sync {
+	for mut statement in statements {
+		match statement {
+			Statement::Choice { other, .. } => {
+				if other != null {
+					job(other)
+					other.count += 1
+				}
+			},
+			Statement::Empty => {},
+		}
+	}
+}
+
+fn shown(statement: Statement) -> String {
+	return match statement {
+		Statement::Choice { first, other } => f"{first.count} {other?.count ?? -1}",
+		Statement::Empty => "empty",
+	}
+}
+
+fn main() throws {
+	let mut both = Statement::Choice {
+		first: Block { name: "a", count: 0 },
+		other: Block { name: "b", count: 0 },
+	}
+	named(both)
+	println(shown(both))
+	handed(both, fn(mut block) { add(block, 10) })
+	println(shown(both))
+	let mut one = Statement::Choice { first: Block { name: "c", count: 0 }, other: null }
+	named(one)
+	handed(one, fn(mut block) { add(block, 10) })
+	println(shown(one))
+	let mut all = [both, one, Statement::Empty]
+	walked(all, fn(mut block) { add(block, 100) })
+	for statement in all {
+		println(shown(statement))
+	}
+}

@@ -8,6 +8,63 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1841] — 2026-12-26
+
+**lower-std and check ask what each function keeps and tethers on every core**
+- Two passes of the ledger, what a function keeps of its parameters and which values are tethered, ask each file's functions on every core. Their answers are the same; a check of the compiler after one edit is shorter by several seconds.
+
+## [0.0.1840] — 2026-12-26
+
+**lower-std and check prove a function's requirements again only where what the proof read has changed**
+- The proofs behind the requirements a package's ledger states are kept with the facts each of them read, as the panic proofs are. After an edit only the files whose proof read something changed are proved again; before, every edit proved every file again. What is stated stays the same. (#1308, #1913)
+
+## [0.0.1839] — 2026-12-26
+
+**a package's ledger with a generic type's methods is kept again (Part of #5162)**
+- A package's ledger with methods of a generic `impl` read back differently since the type's own parameters were told apart from the method's, so it was not kept and the package was inferred twice in every run. The method's own type parameters are now written beside the ledger, and it is kept.
+
+## [0.0.1838] — 2026-12-26
+
+**lower-std and check prove a function's panics again only where what the proof read has changed**
+- The panic proofs of the compiler's own sources and of `std` are kept with the facts each of them read. After an edit only the proofs that read something changed are run again; before, every edit ran the proofs of a whole file and its callers again. What is proved, and what is reported, stays the same. (#1308, #1913)
+
+## [0.0.1837] — 2026-12-26
+
+**A type's rule holds before every step that can fail, wherever it stands, and a package version is published and checked against the index**
+- A type's rule must hold before each step of a `for` that can fail, `for line in io::lines()`, and before a `std` call that can fail, such as `println`; `nikaia check` accepted a method that broke it there. A call whose failure is caught in the method no longer asks for the rule, and an index is no longer taken as proved from a rule that is broken where it stands. (#5254)
+- A type's rule broken before a call that can fail is refused wherever the call stands: in an `if` or a `match` inside an argument, an assignment, a `return`, an operand or a condition, not only in a `let`. (#5345)
+- A part of a borrowed value may be handed to a `mut` parameter of a function value, `for mut arm in arms { job(arm.body) }`; it was NK1131. An optional part bound in a `match` arm may be handed to a `mut` parameter once `!= null` is proved; it was NK1102 or an internal compiler error. (#5345)
+- A `catch` whose every arm returns, breaks or continues is taken where the guarded block ends in a number whose type its use has not decided yet; it was NK1103. (#5255)
+- Assigning a whole `mut` parameter to a field or a name, `self.field = xs`, gives it away and is NK1131, as a `let` was; it was an internal compiler error. (#4432)
+- Two files of a program that run grammars at build time side by side are no longer refused at random with NK1178.
+- `nikaia run --project tools/registry -- publish` checks that a package is committed, pushed, builds and tests with `--locked`, signs the tag of the version and pushes its entry for the index; `-- check` answers for a new entry merge, wait, review or refuse, with the reasons. (#4610, #4611)
+- The SAT engine eliminates variables through gate definitions (equivalence, AND, ITE, XOR), adds at most two clauses for a variable it removes, keeps its clauses flat and checks its proof while it searches. It no longer rejects its own refutation when the proof buffer fills while the file is read. A local walk, `walk=N`, is there and off: it solved fewer files of the sample. (#4435, #4496, #5111, #5407)
+- The driver's check of a commit no longer takes the library built from its last merge as its own. (#5415)
+
+## [0.0.1836] — 2026-12-26
+
+**nikaia test takes a program's last run, and nikaia check takes a whole project**
+- `nikaia test` does not build and run a test program again whose Rust, packages, `std`, compiler and settings are what they were when it last passed: what it did then is compared with what it expects now. A program that may reach files, network, clock, environment or other programs always runs, and `--run-all` runs every one. (#5402)
+- `nikaia test` does not run a `test` block or an output test again when its program is unchanged, it last passed and it reaches nothing outside the program; the summary counts it as taken from its last run. (#5402, #5454)
+- A cached run is no longer taken when one of twelve further `NIKAIA_` variables changed, and a rebuilt or restored comptime bundle with the same bytes keeps the programs linked against it. (#5454)
+- `nikaia check` without a file, in a project, checks the package and every test program that is meant to compile in one process; a refused program is named with its findings and does not stop the others. (#5435)
+- `contains` on an `Array` of text takes a formatted text, as on a `Vec`. (#5402)
+
+## [0.0.1835] — 2026-12-26
+
+**The types in a call's brackets reach another package's functions; what is handed to a function value is typed by its parameter; a `null` nothing types is refused where it stands**
+- A function of another package is called with several types in brackets, `lib::twop[i64, u8](2, 3)`: they fill its type parameters in the order it declares them, which its ledger now records. It was refused with "`i64` isn't declared anywhere" (NK1117). (#5162)
+- A package's own tests call its private generics that are copied for a type, and its private methods. Calling another package's private method on a value, `n.show()`, is NK1110 and says what to make `pub`; it was an internal compiler error. (#5161)
+- Calling a grammar's rule that takes types and is no entry, `Own::one[i64]("2")`, names the rule as written and proposes `entry rule one`; it showed the name of its copy, `one__i64`. (#5188)
+- Grammars: a `members` list without a required field, and a `throw` after a cut, are reported as such, at their place, and no longer replaced by an unrelated "expected ..." from further on. (#2624)
+- A view handed to a function value that takes it `mut` is refused with NK1102. Text, lists, tuples, arrays and bytes written out at a call of a function value are typed by its parameter, as at a named call. (#5154)
+- A `String` parameter without `mut` handed to a `mut` parameter is refused with NK1138, which asks for the `mut`, instead of NK1102. (#5155)
+- A `let` of `null` that nothing gives a type is refused with NK1342 and a way out, instead of an internal compiler error; an empty list passed on by a field shorthand is no longer refused. (#5237, #4888)
+- Another package's error message can be used in your own: `why.message()` compiles in your error's `message` and in a `sync` function, and so do `==`, `<` and hashing over another package's types. An error's `message` that pauses is refused with NK1129 where it stands. (#5045)
+- A call through a callback or a bound name whose type has no `throws` adds no unnamed error to the function's error set, and a `catch` around such a call needs no `else`. (#5044)
+- A view of a `Bytes` parameter can be kept in another parameter's place, `n.push(name_of(b))`, and an argument a method keeps a view of lives as long as its subject. (#5129)
+- A text parameter a `catch` hands on, `return cut(a) catch { other }`, is taken by value and handed back instead of being refused with NK2302. (#4968)
+
 ## [0.0.1834] — 2026-12-26
 
 **A number keeps its type through an option, a tuple and a walk, and a list of views ends where it was last read**
@@ -103,7 +160,6 @@ has no heading here; `CLAUDE.md` draws the line.
 - A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
 - The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
 - Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
-
 
 ## [0.0.1827] — 2026-12-25
 
