@@ -45,9 +45,10 @@ comptime COPIED: Array[ref String, 20] = [
 /// method alike - or, at a function, its value **moves** or it is a plain
 /// type variable, no ledger in `copying` says the type copies (ADR-294 D9.1),
 /// and the body does not keep it. A library method's inferred lending waits on the emitter knowing which
-/// entry a call goes to (ADR-288); an own method's is answered (`lends_in_own`).
+/// entry a call goes to (ADR-288); an own method's is answered (`lends_in_own`),
+/// and so is one of `std`'s that its entry says is Nikaia (`in_nikaia`, #3837).
 pub fn lends_in(contract: ref FnContract, at: i64, copying: ref Vec[ref Ledger]) -> bool {
-	return lends_with(contract, at, copying, false)
+	return lends_with(contract, at, copying, contract.in_nikaia)
 }
 
 /// The same, for a contract of **this program's own** method: a parameter it

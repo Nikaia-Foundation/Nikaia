@@ -294,6 +294,10 @@ fn function_text(name: String, contract: ref FnContract) -> String {
 	if contract.at_once.len() > 0 {
 		out.push_str(f"at_once = [{quoted_all(contract.at_once)}]\n")
 	}
+	// **A function of `std` written in Nikaia** (#3837).
+	if contract.in_nikaia {
+		out.push_str("in_nikaia = true\n")
+	}
 	// **How each `par_iter` call runs** (ADR-async-v7 D32): what the next
 	// build warns against (`NK2119`) where a call that ran in pieces pauses.
 	if contract.par_iter.len() > 0 {

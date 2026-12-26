@@ -64,6 +64,13 @@ impl CheckState {
         let own = !lent && check_core_call_on_all_made_here(self, world, value);
         let mut frame: i64 = 0;
         if !self.scope.is_empty() { frame = unsafe { nikaia_std::proven::sub::<i64>(self.scope.len() as i64, 1) }; }
+        let mut walks: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+        if shape.is_empty() {
+            match value {
+                Expr::Tuple(values, _) => { walks.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for part in values.iter() { walks.push_in(self.walk_held(world, part), nikaia_std::block::place::Block); } },
+                _ => { },
+            }
+        }
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
@@ -72,6 +79,8 @@ impl CheckState {
             if self.facts.copied_tuple_parts.contains(&(at, nikaia_std::block::Text::from(bound.to_string()))) { ty = ty.owned(); } else if lent && bound != "_" && !a_copy_by_value(&ty) { ty = ty.as_a_view(); }
             let id = self.a_new_binding();
             if own && !ty.is_a_view() { self.flow.own_names.insert(id); }
+            let walk: i64 = nikaia_std::index::or(walks.get::<usize>(nikaia_std::count::of(index)).copied(), || -1);
+            if walk >= 0 { self.flow.walk_lets.insert(id, walk); }
             let mut local = CheckLocal::free(nikaia_std::block::Text::from(bound.to_string()), ty, id);
             let changeable = mutable && (mut_names.is_empty() || *(&mut_names[(index) as usize]));
             local.written_mut = changeable;

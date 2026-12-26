@@ -129,8 +129,8 @@ pub fn shell_refusal(program: &str, argument: &str) -> String { format!("process
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let markup = html::Raw::escaped("a < b & c");
-    if !(markup.as_str() == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(markup.as_str() == \"a &lt; b &amp; c\")", None, &[("markup.as_str()", (&&nikaia_std::abort::Operand(&(markup.as_str()))).shown()), ]) };
-    if !(html::Raw::new(markup.as_str()).as_str() == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(html::Raw(markup.as_str()).as_str() == \"a &lt; b &amp; c\")", None, &[("html::Raw(markup.as_str()).as_str()", (&&nikaia_std::abort::Operand(&(html::Raw::new(markup.as_str()).as_str()))).shown()), ]) };
+    match (&(markup.as_str()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(markup.as_str() == \"a &lt; b &amp; c\")", None, &[("markup.as_str()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(html::Raw::new(markup.as_str()).as_str()), ) { (__nikaia_left, ) => if !((*__nikaia_left) == "a &lt; b &amp; c") { nikaia_std::abort::assertion_failed("assert(html::Raw(markup.as_str()).as_str() == \"a &lt; b &amp; c\")", None, &[("html::Raw(markup.as_str()).as_str()", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
@@ -164,27 +164,27 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let a: Vec<String> = vec![String::from("LC_ALL=C"), String::from("sh"), String::from("-c"), String::from("x")];
-    if !(runner_operand("env", &a) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", a) == 1)", None, &[("runner_operand(\"env\", a)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &a)))).shown()), ]) };
+    match ((runner_operand("env", &a)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", a) == 1)", None, &[("runner_operand(\"env\", a)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let b: Vec<String> = vec![String::from("-u"), String::from("root"), String::from("sh")];
-    if !(runner_operand("sudo", &b) == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", b) == 2)", None, &[("runner_operand(\"sudo\", b)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &b)))).shown()), ]) };
+    match ((runner_operand("sudo", &b)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", b) == 2)", None, &[("runner_operand(\"sudo\", b)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let c: Vec<String> = vec![String::from("-s"), String::from("KILL"), String::from("5"), String::from("sh")];
-    if !(runner_operand("/usr/bin/timeout", &c) == 3) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"/usr/bin/timeout\", c) == 3)", None, &[("runner_operand(\"/usr/bin/timeout\", c)", (&&nikaia_std::abort::Operand(&(runner_operand("/usr/bin/timeout", &c)))).shown()), ]) };
+    match ((runner_operand("/usr/bin/timeout", &c)), ) { (__nikaia_left, ) => if !(__nikaia_left == 3) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"/usr/bin/timeout\", c) == 3)", None, &[("runner_operand(\"/usr/bin/timeout\", c)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let d: Vec<String> = vec![String::from("--signal=KILL"), String::from("5")];
-    if !(runner_operand("timeout", &d) == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"timeout\", d) == 2)", None, &[("runner_operand(\"timeout\", d)", (&&nikaia_std::abort::Operand(&(runner_operand("timeout", &d)))).shown()), ]) };
+    match ((runner_operand("timeout", &d)), ) { (__nikaia_left, ) => if !(__nikaia_left == 2) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"timeout\", d) == 2)", None, &[("runner_operand(\"timeout\", d)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let e: Vec<String> = vec![String::from("-10"), String::from("sh")];
-    if !(runner_operand("nice", &e) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nice\", e) == 1)", None, &[("runner_operand(\"nice\", e)", (&&nikaia_std::abort::Operand(&(runner_operand("nice", &e)))).shown()), ]) };
+    match ((runner_operand("nice", &e)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nice\", e) == 1)", None, &[("runner_operand(\"nice\", e)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let f: Vec<String> = vec![String::from("-S"), String::from("sh -c x")];
-    if !(runner_operand("env", &f) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", f) == -1)", None, &[("runner_operand(\"env\", f)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &f)))).shown()), ]) };
+    match ((runner_operand("env", &f)), ) { (__nikaia_left, ) => if !(__nikaia_left == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", f) == -1)", None, &[("runner_operand(\"env\", f)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let g: Vec<String> = vec![String::from("-s")];
-    if !(runner_operand("sudo", &g) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", g) == -1)", None, &[("runner_operand(\"sudo\", g)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &g)))).shown()), ]) };
+    match ((runner_operand("sudo", &g)), ) { (__nikaia_left, ) => if !(__nikaia_left == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", g) == -1)", None, &[("runner_operand(\"sudo\", g)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let h: Vec<String> = vec![String::from("--frobnicate"), String::from("sh")];
-    if !(runner_operand("env", &h) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", h) == -1)", None, &[("runner_operand(\"env\", h)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &h)))).shown()), ]) };
+    match ((runner_operand("env", &h)), ) { (__nikaia_left, ) => if !(__nikaia_left == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", h) == -1)", None, &[("runner_operand(\"env\", h)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let i: Vec<String> = vec![String::from("--"), String::from("-x")];
-    if !(runner_operand("nohup", &i) == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nohup\", i) == 1)", None, &[("runner_operand(\"nohup\", i)", (&&nikaia_std::abort::Operand(&(runner_operand("nohup", &i)))).shown()), ]) };
+    match ((runner_operand("nohup", &i)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"nohup\", i) == 1)", None, &[("runner_operand(\"nohup\", i)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let j: Vec<String> = vec![String::from("-u")];
-    if !(runner_operand("sudo", &j) == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", j) == -1)", None, &[("runner_operand(\"sudo\", j)", (&&nikaia_std::abort::Operand(&(runner_operand("sudo", &j)))).shown()), ]) };
+    match ((runner_operand("sudo", &j)), ) { (__nikaia_left, ) => if !(__nikaia_left == -1) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"sudo\", j) == -1)", None, &[("runner_operand(\"sudo\", j)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     let none: Vec<String> = vec![];
-    if !(runner_operand("env", &none) == 0) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", none) == 0)", None, &[("runner_operand(\"env\", none)", (&&nikaia_std::abort::Operand(&(runner_operand("env", &none)))).shown()), ]) };
+    match ((runner_operand("env", &none)), ) { (__nikaia_left, ) => if !(__nikaia_left == 0) { nikaia_std::abort::assertion_failed("assert(runner_operand(\"env\", none) == 0)", None, &[("runner_operand(\"env\", none)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 

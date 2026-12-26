@@ -1,0 +1,107 @@
+// A `match` over a whole `for mut` element, or a `let mut` view, follows a
+// `mut` parameter's rules (Part I 3.3, ADR-views-v5 D23, D25): an arm changes a part in place,
+// hands it to a `mut` parameter, or takes it out and gives the element back,
+// and a number it binds is the arm's own copy.
+enum Shape { Many { xs: Vec[i64] }, One(i64) }
+
+struct Row { n: i64, name: String }
+
+enum Part { Text(String), Hole { row: Row, at: i64 } }
+
+fn grow(mut row: Row) {
+	row.n += 1
+}
+
+fn bump(mut n: i64) {
+	n += 1
+}
+
+struct Held { shape: Shape }
+
+fn count(mut held: Held) {
+	let mut shape = held.shape
+	match shape {
+		Shape::Many { xs } => {
+			let ys = keep(xs)
+			shape = Shape::One(ys.len())
+		},
+		else => {},
+	}
+}
+
+fn keep(xs: Vec[i64]) -> Vec[i64] {
+	let mut out: Vec[i64] = []
+	for x in xs.drain() {
+		out.push(x)
+	}
+	return out
+}
+
+fn all_of(mut parts: Vec[Part]) {
+	for mut part in parts {
+		match part {
+			Part::Hole { row: held, at } => {
+				grow(held)
+				bump(at)
+			},
+			else => {},
+		}
+	}
+}
+
+fn main() throws {
+	let mut shapes = [Shape::Many { xs: [1] }, Shape::One(3)]
+	for mut w in shapes {
+		match w {
+			Shape::Many { xs } => xs.push(2),
+			else => {},
+		}
+	}
+	let mut kept: Vec[Vec[i64]] = []
+	for mut w in shapes {
+		match w {
+			Shape::Many { xs } => {
+				kept.push(xs)
+				w = Shape::One(9)
+			},
+			Shape::One(n) => println(f"one {n}"),
+		}
+	}
+	println(f"{kept[0].len()}")
+	for w in shapes {
+		match w {
+			Shape::Many { xs } => println(f"many {xs.len()}"),
+			Shape::One(n) => println(f"now {n}"),
+		}
+	}
+	let mut parts = [Part::Text("a"), Part::Hole { row: Row { n: 4, name: "x" }, at: 1 }]
+	all_of(parts)
+	for part in parts {
+		match part {
+			Part::Hole { row, at } => println(f"{row.name} {row.n} {at}"),
+			Part::Text(text) => println(text),
+		}
+	}
+	let mut pairs = [("a", [1]), ("b", [2])]
+	for mut pair in pairs {
+		match pair {
+			(name, xs) if name == "a" => xs.push(2),
+			else => {},
+		}
+	}
+	println(f"{pairs[0].1.len()} {pairs[1].1.len()}")
+	let mut names: Vec[String?] = ["q", null]
+	for mut name in names {
+		match name {
+			null => { name = "w" },
+			text => println(text),
+		}
+	}
+	println(names[1] ?? "none")
+	let mut held = Held { shape: Shape::Many { xs: [1, 2, 3] } }
+	count(held)
+	match held.shape {
+		Shape::Many { .. } => println("many"),
+		Shape::One(n) => println(f"held {n}"),
+	}
+}

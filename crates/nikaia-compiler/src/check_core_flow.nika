@@ -611,10 +611,15 @@ fn check_core_flow_branches_meet(
 	other_leaves: bool,
 	span: ref Span,
 ) -> Ty sync {
-	if then == other || (other_leaves && !then_leaves) {
+	// **Both arms jump**: the `if` has no value, and its type is a jump's,
+	// as a `match`'s is (Part I 7.1, ADR-276 D20).
+	if then_leaves && other_leaves {
+		return Ty::Never
+	}
+	if then == other || other_leaves {
 		return then.clone()
 	}
-	if then_leaves && !other_leaves {
+	if then_leaves {
 		return other.clone()
 	}
 	// **A choice with an arm of no value has none** (Part I 3.2): `if a { x }

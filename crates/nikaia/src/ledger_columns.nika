@@ -125,7 +125,7 @@ pub fn throws_infer(
 	for (at, parsed) in units.iter().enumerate() {
 		let facts = if at < checked.len() { checked[at].facts } else { empty }
 		let tasks = task_facts(facts)
-		compiler::unit_throws(parsed.program, parsed.interner, fn(expr) {
+		compiler::unit_throws(parsed.program, parsed.interner, parsed.aliases, fn(expr) {
 			return emit::literal_expressions(parsed, expr)
 		}, fn(expr) {
 			return match expr {

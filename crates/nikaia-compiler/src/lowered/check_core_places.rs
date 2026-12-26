@@ -399,7 +399,12 @@ pub(crate) fn check_core_places_code_into<H: CheckHost>(state: &CheckState, worl
     match v {
         Expr::Closure { body, .. } => {
             stored.free.extend(host.free_calls(body));
-            let thrown = thrown_by(body, world.words, &mut |literal| { host.literal_holes(literal) }, &mut |_| { Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: None } });
+            let thrown = thrown_by(body, world.words, world.here.aliases, &mut |literal| { host.literal_holes(literal) }, &mut |expr| {
+                Contribution { call: None, given: vec![], errors: vec![], fatal: vec![], result: match *nikaia_std::index::get(&state.facts.thrown_types, &(id_of(expr) as i64)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                } }
+            });
             stored.thrown.extend(thrown.direct.iter().cloned());
         },
         Expr::Variable(named, _) => {
@@ -505,12 +510,20 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
         state.constant_fits(world, v, Some(&want), &check_span_at(world, v, span));
         found = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &found, &want, v, span), || found.into());
     }
-    let mut owns_it = match found {
+    let held: Ty = match found {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => found.clone(),
+    };
+    let viewed: Ty = match want {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => want.clone(),
+    };
+    let mut owns_it = match held {
         Ty::Named { ref name, view, .. } => !view && (name == "Vec" || name == "List"),
         _ => false,
     };
-    if state.inside_an_action.is_some() && !found.is_a_view() { owns_it = true; }
-    if slice_element(&want).is_some() && owns_it && !state.flow.inside_a_comptime {
+    if state.inside_an_action.is_some() && !held.is_a_view() && !check_core_places_a_null(value) { owns_it = true; }
+    if slice_element(&viewed).is_some() && owns_it && !state.flow.inside_a_comptime {
         state.a_run_this_body_owns(name, field, &found.text(), span);
         return true;
     }
@@ -811,6 +824,13 @@ pub(crate) fn check_core_places_a_local_lent(state: &CheckState, world: &CheckWo
         Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); check_core_places_a_range(index) && check_core_places_a_local_lent(state, world, base) },
         _ => false,
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_a_null(value: Option<&Expr>) -> bool {
+    let given: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    matches!(given, Expr::LitNull(_))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

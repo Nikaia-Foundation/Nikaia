@@ -1,0 +1,9 @@
+error[NK1102]: `total` expects `rows` to be `ref Array[i32?]`, but you're passing `Vec[i32]`.
+   --> tests/a_c_run_parameters_question_mark_is_its_elements.nika:10:20
+    |
+ 10 | 		println(f"{total(v, 1)}")
+    |                    ^
+    |
+    = note: It's declared as `total(rows: ref Array[i32?], n: i32) -> i32`.
+    = help: Make it a `ref Array[i32?]`, or change the declaration to `Vec[i32]`.
+1 type error
