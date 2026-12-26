@@ -243,7 +243,7 @@ fn check_core_call_lent(
 			let taken = check_core_call_taken_mut(state, given)
 			state.facts.handed_as.insert(id_of(given) as i64, taken)
 			if vc_is_a_place(given) {
-				changed.push((i, vc_path_of(given, world.words)))
+				changed.push((i, vc_lent_path(given, world.words)))
 			}
 			continue
 		}
@@ -3194,11 +3194,13 @@ fn check_core_tuple[H: CheckHost](
 ) -> Ty sync {
 	let mut found: Vec[Ty] = []
 	for part in parts {
-		found.push(check_core_expr(state, world, host, part, span))
+		let read = check_core_expr(state, world, host, part, span)
+		found.push(check_core_stmt_put_in(state, world, part, read))
 	}
 	let mut i = 0
 	for part in parts {
-		state.hands_over(world, part, found[i], "put into a tuple", span)
+		let handed = check_core_stmt_lent_in(state, world, part, found[i])
+		state.hands_over(world, part, handed, "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
 		i += 1
 	}
@@ -3312,7 +3314,9 @@ fn check_core_splat_lane_marked(mut state: CheckState, made: ref Ty, arg: ref Ex
 /// loan and stays refused (`NK2305`); at a method the receiver is lent after
 /// its arguments are read. A branch lent whole hands the copy its arms made,
 /// so it is marked wherever it stands. A map's read and a read a test proved set are
-/// views already, and are left out.
+/// views already, and are left out. **So is a view kept in a field or an
+/// element** (#4926): `held[0].all.extend(held[1].parts[0])` copies the view
+/// out, which points into what it views and not into `held`.
 fn check_core_call_read_ahead(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -3336,7 +3340,7 @@ fn check_core_call_read_ahead(
 				&& signature.mutable.contains(signature.params[at].0) {
 				lends_mut = true
 				if vc_is_a_place(args[i]) {
-					changed.push((i, vc_path_of(args[i], world.words)))
+					changed.push((i, vc_lent_path(args[i], world.words)))
 				}
 			}
 		}
@@ -3365,7 +3369,7 @@ fn check_core_call_read_ahead(
 		null => {},
 		on => {
 			if contract.mutates {
-				changed.push((args.len(), vc_path_of(on, world.words)))
+				changed.push((args.len(), vc_lent_path(on, world.words)))
 			}
 		},
 	}
@@ -3411,10 +3415,14 @@ fn check_core_call_copies_ahead(
 	}
 	for j in 0..<args.len() {
 		let node = id_of(args[j]) as i64
-		if j >= found.len() || !state.facts.lent_args.contains(node) {
+		if j >= found.len() {
 			continue
 		}
-		let copies = match found[j] {
+		let lent = state.facts.lent_args.contains(node)
+		if !lent && !check_core_call_a_kept_view(args[j], found[j]) {
+			continue
+		}
+		let copies = !lent || match found[j] {
 			Ty::OpenInteger => true,
 			ty => state.a_clone_that_copies(world, ty),
 		}
@@ -3438,10 +3446,25 @@ fn check_core_call_copies_ahead(
 		if a_map_read {
 			continue
 		}
-		let path = vc_path_of(args[j], world.words)
+		let path = vc_lent_path(args[j], world.words)
 		let before = changed.iter().any(fn(c) { j < c.0 && c.1 != "" && vc_paths_meet(path, c.1) })
 		if before {
 			state.facts.read_ahead.insert(node)
 		}
+	}
+}
+
+/// Whether an argument is a field or an element that is a view itself, handed
+/// on as the view it is. A cut is a view made here, of what it cuts.
+fn check_core_call_a_kept_view(arg: ref Expr, ty: ref Ty) -> bool sync {
+	let kept = match arg {
+		Expr::Index { index: Expr::Range { .. }, .. } => false,
+		Expr::Index { .. } | Expr::Field { .. } => true,
+		else => false,
+	}
+	return kept && match ty {
+		Ty::Named { view, .. } => view,
+		Ty::Pointed { mutable, .. } => !mutable,
+		else => false,
 	}
 }

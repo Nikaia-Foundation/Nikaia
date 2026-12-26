@@ -1,0 +1,61 @@
+error[NK1104]: This function returns a view of a `String`, but it's declared to return a `String` of its own.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:10:2
+    |
+ 10 | 	text(n).trim()
+    |  ^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: This function returns a view of a `String`, but it's declared to return a `String` of its own.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:14:2
+    |
+ 14 | 	if n > 5 {
+    |  ^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:22:9
+    |
+ 22 | 	return match n {
+    |         ^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:31:9
+    |
+ 31 | 	return word
+    |         ^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:37:9
+    |
+ 37 | 	return text(n).trim()
+    |         ^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1106]: `Made.name` holds a `String` of its own, but you're giving it a view of a `String`.
+   --> tests/each_view_of_a_temporary_beside_a_real_view_is_refused_alone.nika:42:22
+    |
+ 42 | 	return Made { name: text(n).trim() }
+    |                      ^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: `Made` keeps its `name` after this line, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+6 type errors

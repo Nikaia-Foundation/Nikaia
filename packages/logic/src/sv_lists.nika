@@ -56,15 +56,23 @@ impl SvLists[T: Clone] {
 	}
 
 	/// Appends `x` to list `l`.
+	@inline
 	pub fn push(ref mut self, l: i64, x: T) sync {
+		let s = self.spans[l]
+		if s.size < s.room {
+			self.items[s.from as i64 + s.size as i64] = x
+			self.spans[l].size = s.size + 1
+			return
+		}
+		self.push_moving(l, x)
+	}
+
+	/// Appends `x` to list `l`, which is full: the list moves to the end.
+	@inline(never)
+	fn push_moving(ref mut self, l: i64, x: T) {
 		let s = self.spans[l]
 		let from = s.from as i64
 		let size = s.size as i64
-		if s.size < s.room {
-			self.items[from + size] = x
-			self.spans[l].size += 1
-			return
-		}
 		let room = if size < 2 { 4 } else { 2 * size }
 		let to = self.items.len()
 		let mut i = 0
@@ -89,8 +97,9 @@ impl SvLists[T: Clone] {
 	}
 
 	/// Empties every list and lays them out anew without holes, list `l`
-	/// with room for `rooms[l]` items; `x` fills the room.
-	pub fn lay(ref mut self, rooms: ref Vec[u32], x: T) sync {
+	/// with room for `rooms[l]` items; `x` fills the room. Lists that move
+	/// first take `spare` items more, for which nothing is copied.
+	pub fn lay(ref mut self, rooms: ref Vec[u32], x: T, spare: i64) sync {
 		let mut to: i64 = 0
 		for l in 0..<self.spans.len() {
 			let room = rooms[l]
@@ -99,7 +108,7 @@ impl SvLists[T: Clone] {
 		}
 		self.items.truncate(to)
 		if self.items.len() < to {
-			self.items.reserve(to - self.items.len())
+			self.items.reserve(to - self.items.len() + spare)
 		}
 		while self.items.len() < to {
 			self.items.push(x.clone())
@@ -205,7 +214,7 @@ test "a list keeps its items when it moves, and a laid out one starts empty" {
 	assert(lists.at(0, 2) == 2)
 	assert(lists.at(2, 0) == 200)
 
-	lists.lay([1, 0, 2], 0)
+	lists.lay([1, 0, 2], 0, 0)
 	assert(lists.items.len() == 3)
 	for l in 0..<3 {
 		assert(lists.len(l) == 0)

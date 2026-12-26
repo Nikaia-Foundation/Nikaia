@@ -3,7 +3,7 @@
 // program's text, the Rust text `nikaia lower` writes for it, how deep Rust's
 // syntax tree goes in each of its lines, the steps rustc made and its plan of
 // one function. The figures are cast.js; land.js calls in from its own frame.
-import { HAZE, fractal } from "./terrain.js";
+import { HAZE, fractal, clearTo } from "./terrain.js";
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -121,9 +121,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         vec3 red=mix(vec3(.50,.13,.07),vec3(.80,.31,.15),band*.7+fine*.3);
         red=mix(red,vec3(.88,.55,.34),steep*(.55+.3*big));
         vec3 c=mix(own,red,smoothstep(12.,17.,vP.y+2.*big));
-        vec2 mist=vec2(soft(vP*.12+3.),soft(vP*.2));
         c*=sunColour*max(dot(N,toSun)*.85+.15,0.)*1.05+skyLight*(.42+.38*N.y);
-        c=mix(c,mix(hazeLow,hazeHigh,.3),smoothstep(-7.5,-11.5,vR+2.*mist.x)*.85);
         gl_FragColor=vec4(withHaze(c,vW,cameraPosition),1.);
         #include <colorspace_fragment>
         }`,
@@ -554,7 +552,7 @@ export function journey(THREE, { data, map, field, scene, ground, shared, view, 
         if (camera.position.y > high(camera.position.x, camera.position.z) + 0.45) break;
       }
       camera.lookAt(target);
-      shared.hazeFar.value = edgeNow ? 190 : 150 + far * 2.2;
+      shared.hazeFar.value = clearTo(far);
       return far;
     },
     /** What the panel says, only where it has changed. */

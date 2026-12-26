@@ -1551,6 +1551,128 @@ On the sample, 60 s, three at once, ours only:
 
 The record is `target/research/issue-4432.rec`, not committed.
 
+### 7.11 Where the SAT core's instructions go, beside kissat's (#4432)
+
+Counted with callgrind on 2026-12-26, on the three files of §7.2, each run
+stopped after 30,000 conflicts (ours `xor:budget=30000`, kissat 4.0.5
+`--conflicts=30000`). Counts are Ir, instructions executed. The parts include
+what they call, so they overlap: the proof log runs inside the analysis.
+
+The whole run before the changes of this section:
+
+| file | ours | kissat | propagations, ours | propagations, kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 15,255 M | 13,812 M | 8.40 M | 11.77 M |
+| hardware-verification | 19,673 M | 20,649 M | 14.83 M | 32.23 M |
+| termination-analysis | 6,482 M | 6,617 M | 4.55 M | 6.47 M |
+
+Shares of our run, and the same parts of kissat's where it has one function
+for them:
+
+| part | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| conflict analysis, with the log | 61.0 % | 33.6 % | 47.8 % |
+| the log and its checker | 19.7 % | 13.4 % | 15.0 % |
+| clause propagation | 21.2 % | 21.7 % | 35.9 % |
+| variable elimination | 12.6 % | 28.6 % | 4.4 % |
+| reading the file | 0.3 % | 2.1 % | not read off |
+| kissat: analysis | 39.4 % | 12.5 % | 20.9 % |
+| kissat: propagation in the search | 21.3 % | 25.1 % | 41.8 % |
+| kissat: elimination | 3.5 % | 22.7 % | 1.5 % |
+
+**Analysis was the largest gap**, not propagation: ours took 310k, 220k and
+103k Ir per conflict, kissat's 182k, 86k and 46k.
+
+**The propagation loop**, Ir per propagation:
+
+| state | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| before | 385 | 288 | 511 |
+| after | 315 | 246 | 412 |
+| after, with a resume place per clause | 357 | 275 | 465 |
+| kissat, propagation in the search | 314 | 188 | 500 |
+
+* **What changed**: a scan borrows the watch list, the values and the clauses
+  once; moved watches wait in a buffer until the scan ends; a visit that moves
+  no watch writes nothing to the clause; level, trail place and reason of a
+  variable stand together in 16 bytes.
+* **The resume place is not used.** Going on in a long clause where the last
+  search ended costs instructions on all three files, as #4443 found before.
+* **The search differs from the one before**, since the buffer changes the
+  order within the watch lists. The propagations to 30,000 conflicts are now
+  8.77 M, 11.39 M and 5.51 M.
+
+**Analysis, the checker and elimination** came next, the largest gaps. The
+search is the same on all three files before and after, so the whole runs
+compare directly:
+
+| file | whole run before | whole run after | analysis per conflict before | after | kissat |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| bitvector | 13,714 M | 10,109 M | 272k | 172k | 182k |
+| hardware-verification | 16,858 M | 13,608 M | 189k | 127k | 86k |
+| termination-analysis | 6,824 M | 5,683 M | 114k | 78k | 46k |
+
+* **Analysis** copies no clause and no list of hints, and the walk that shows
+  a literal redundant stops at one assigned before every literal the conflict
+  met on its level, as CaDiCaL and kissat do.
+* **The checker** keeps a value per literal instead of per atom, and reads a
+  learned step where the log holds it.
+* **Elimination** reads the clauses of a variable in place instead of copying
+  them. The search for the XOR a variable is defined by numbers its atoms from
+  0: it made a table as long as the highest variable for each. On
+  hardware-verification 5,218 M became 4,014 M, on bitvector 1,781 M became
+  1,356 M.
+* **What is left**: per conflict, analysis still costs 1.5 and 1.7
+  times kissat's on hardware-verification and termination-analysis.
+
+**Binary clauses only in the watch lists, and leaner memory** (2026-12-26). A
+clause of two literals is no longer in the clause store: it is one entry in
+each literal's list of binary clauses, the other literal and the clause's
+number in the proof log. kissat's entry is one word, the other literal; ours
+needs the number, since every learned clause names the clauses it follows
+from. The proof checker stores no number beside a clause, the text of the file
+is freed once it is read, and lists that grow close their holes first.
+
+Peak memory in MiB, each run stopped after 30,000 conflicts:
+
+| file | before | after | kissat | after to kissat |
+| :--- | ---: | ---: | ---: | ---: |
+| bitvector | 18.3 | 17.9 | 12.5 | 1.43 |
+| hardware-verification | 69.2 | 46.1 | 27.3 | 1.69 |
+| termination-analysis | 10.1 | 9.8 | 7.7 | 1.27 |
+
+* **hardware-verification misses the goal of 1.5 times**, by 5 MiB. Its peak
+  falls in a round of variable elimination. What is held then, about: the
+  clauses of the search 7 MB, the checker's copy of them 5 MB and its index
+  3 MB, the clauses as read 4.8 MB, the occurrence lists 3.6 MB. The clauses
+  as read are kept to check a model at the end; the checker's copy and its
+  index are the price of a checked answer. kissat holds none of the three.
+* **The search differs from the one before**: binary clauses are visited first
+  and in another order. The propagations to 30,000 conflicts are now 8.49 M,
+  11.86 M and 5.12 M.
+
+**One loop over the trail** (2026-12-26). The propagation borrows the watch
+lists, the clauses, the values and the trail once for the whole trail, no
+longer once per literal. Ir per propagation in the loop:
+
+| state | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| binary clauses apart, borrowed per literal | 324 | 259 | 430 |
+| borrowed once for the trail | 283 | 239 | 389 |
+| the same, with a stored search position in the clause | 322 | 239 | 422 |
+| kissat, propagation in the search | 314 | 188 | 500 |
+
+The search is the same in the first two rows, so their whole runs compare:
+11,121 M became 10,766 M, 15,058 M became 14,812 M and 5,490 M became 5,273 M.
+The stored position (kissat keeps one) is not used, for it gains on no file.
+
+* **hardware-verification is still 27 % above kissat.** Of its 239 Ir, the
+  checks of an index against its list's length are about 33, the visits of
+  binary clauses 45, the visits of long clauses decided by their blocker 30,
+  the search for a new literal to watch 45. The checks stay because the prover
+  does not carry what is known of a list's elements to a field of an element,
+  nor to a function the list is lent to.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
@@ -1640,7 +1762,11 @@ often than the default order.
 kissat and the entries built on it, Satsuma and Tactix are MIT (Satsuma's
 optional part `cliquer` is GPL, so the winner's package is GPLv3).
 LymphoSAT's archive holds no licence of its own: its ideas may be described,
-its code not taken. We take ideas, and no code, from any of them.
+its code not taken. From kissat and Tactix we may take code
+as well as ideas: a file that closely follows one of them names it, the commit
+and its copyright line in its head comment, and the full licence text stands
+in `packages/logic/NOTICE`. From the others we take ideas only. Nothing has
+been copied so far.
 
 ### 8.4 What we take
 

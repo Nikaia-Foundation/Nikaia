@@ -1,0 +1,62 @@
+error[NK2305]: `ps` is changed here, but `c` may point into its data and is used later.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:30:2
+    |
+ 29 | 	let c = ps[0].b
+    |      - `c` is a view into `ps`
+ 30 | 	ps[0].a.s.push_str("x")
+    |  ^^ `ps` changes here
+ 31 | 	println(c.s)
+    |          - `c` is used here, after the change
+    |
+    = help: Use `c` before this change, or take a copy of it with `c.clone()` before the change.
+error[NK2305]: `ps` is changed here, but `c` may point into its data and is used later.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:36:2
+    |
+ 35 | 	let c = ps[0].b
+    |      - `c` is a view into `ps`
+ 36 | 	ps[0].a.n = 7
+    |  ^^ `ps` changes here
+ 37 | 	println(c.s)
+    |          - `c` is used here, after the change
+    |
+    = help: Use `c` before this change, or take a copy of it with `c.clone()` before the change.
+error[NK2305]: `ps` is changed here, but `c` may point into its data and is used later.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:42:6
+    |
+ 41 | 	let c = ps[0].b
+    |      - `c` is a view into `ps`
+ 42 | 	add(ps[0].a, other)
+    |      ^^ `ps` changes here
+ 43 | 	println(c.s)
+    |          - `c` is used here, after the change
+    |
+    = help: Use `c` before this change, or take a copy of it with `c.clone()` before the change.
+error[NK2305]: `ps` is read here, but `take` changes it in the same call.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:48:2
+    |
+ 48 | 	ps[0].a.take(c.b)
+    |  ^^ `take` changes `ps` and is handed a view into it
+    |
+    = note: `take` changes `ps`, which it is called on, for the whole call, so no argument it borrows reads `ps`.
+    = help: Read what `take` needs into a name before the call, with `.clone()` where its type does not copy by itself, and hand that.
+error[NK2305]: `ls` is changed here, but `c` may point into its data and is used later.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:53:2
+    |
+ 52 | 	let c = ls[0].b[0..]
+    |      - `c` is a view into `ls`
+ 53 | 	ls[0].a.push(1)
+    |  ^^ `ls` changes here
+ 54 | 	println(f"{c.len()}")
+    |             - `c` is used here, after the change
+    |
+    = help: Use `c` before this change, or take a copy of it with `c.clone()` before the change.
+error[NK2305]: `ls` is changed here, inside the loop that lends it.
+   --> tests/a_field_of_an_element_changed_while_a_view_of_another_is_used_is_refused.nika:59:3
+    |
+ 58 | 	for x in ls[0].b {
+    |           ------- `ls[0].b` is lent to this loop
+ 59 | 		ls[0].a.push(x)
+    |   ^^ `ls` changes here
+    |
+    = help: Collect what the loop wants to add in a list of its own and add it after the loop with `ls[0].b.extend(more)`, or walk `0..<n` with `let n = ls[0].b.len()` before the loop.
+6 changes to data a view still to be used may point into

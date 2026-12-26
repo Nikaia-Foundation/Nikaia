@@ -1,0 +1,117 @@
+// Known defect: An empty list walked by `for` whose element is handed to a `ref String` parameter reaches rustc (#3889)
+//
+// An empty list a `for` walks takes its element type from the element's first
+// use that declares one (ADR-135 D2), where that use lends it as a view:
+// text, `Bytes`, a list; and where it keeps it or hands it back.
+use std::collections
+
+struct Kept {
+	all: Vec[String],
+}
+
+impl Kept {
+	fn add(ref mut self, s: String) {
+		self.all.push(s)
+	}
+}
+
+fn show(s: String) -> i64 {
+	s.bytes.len()
+}
+
+fn size(b: Bytes) -> i64 {
+	b.len()
+}
+
+fn count(v: ref Array[i64]) -> i64 {
+	v.len()
+}
+
+fn num(n: i64) -> i64 {
+	n
+}
+
+fn empty() throws {
+	let p = []
+	for x in p {
+		println(f"{show(x)}")
+	}
+	let q = []
+	for (i, x) in q.iter().enumerate() {
+		println(f"{i} {show(x)}")
+	}
+	let b = []
+	for x in b {
+		println(f"{size(x)}")
+	}
+	let v = []
+	for x in v.iter() {
+		println(f"{count(x)}")
+	}
+	let s = Shared([])
+	for x in s {
+		println(f"{show(x)}")
+	}
+	println("empty")
+}
+
+// Filled after the walk that types it.
+fn filled() throws {
+	let mut p = []
+	let mut v = []
+	for i in 0..<2 {
+		for x in p {
+			println(f"text {show(x)}")
+		}
+		for x in v {
+			println(f"list {count(x)}")
+		}
+		p.push(f"a{i}")
+		v.push([num(i), 1])
+	}
+	let mut s = collections::HashSet()
+	for x in s {
+		println(f"{show(x)}")
+	}
+	s.insert("abc")
+	for x in s {
+		println(f"set {show(x)}")
+	}
+}
+
+fn kept() throws {
+	let mut k = Kept { all: [] }
+	let p = []
+	for x in p {
+		k.add(x)
+	}
+	println(f"kept {k.all.len()}")
+}
+
+fn first(other: String) -> String {
+	let p = []
+	for x in p {
+		return x
+	}
+	other
+}
+
+// Walked twice, the numbers are read out of the list in both walks.
+fn twice() throws {
+	let p = []
+	for x in p {
+		println(f"{num(x)}")
+	}
+	for y in p {
+		println(f"{num(y)}")
+	}
+	println("twice")
+}
+
+fn main() throws {
+	empty()
+	filled()
+	kept()
+	println(first("first"))
+	twice()
+}
