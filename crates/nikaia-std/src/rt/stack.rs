@@ -1,8 +1,8 @@
 //! **The stack of a program that has a recursion**
 //! ([ADR-recursion-depth-v1](../../../../docs/specification/adr/adr-recursion-depth-v1.md)
 //! D6): its `main` and the threads that run its functions may go as deep as
-//! the machine's memory, and what a deep call took goes back to the system
-//! where the thread waits.
+//! half of the memory that is free, and what a deep call took goes back to the
+//! system where the thread waits.
 //!
 //! **Only what the generated `main` installed** (ADR-threads-v3 D9): it calls
 //! [`raise`] where the compiler found a recursion that stays a call, or a type
@@ -15,9 +15,11 @@
 use std::io::Result;
 use std::sync::OnceLock;
 
-use crate::runtime::deep_stack::stack_given;
+use crate::block::Text;
+
 #[cfg(all(target_os = "linux", target_pointer_width = "64", not(kani)))]
 use crate::runtime::deep_stack::stack_limit;
+use crate::runtime::deep_stack::{free_memory, stack_given};
 #[cfg(target_os = "linux")]
 use crate::runtime::deep_stack::{stack_kept, stack_reached};
 
@@ -47,7 +49,7 @@ pub fn install_threads() {
         size: || {
             // Asked of the system once.
             static SIZE: OnceLock<Option<usize>> = OnceLock::new();
-            let found = || stack_given(memory(), THREAD, &mut threads, &mut given);
+            let found = || stack_given(free_memory(&mut read), THREAD, &mut threads, &mut given);
             *SIZE.get_or_init(|| found().map(bytes))
         },
     });
@@ -59,18 +61,25 @@ fn give_back() {
 }
 
 /// **The generated `main` of a program with a recursion begins here**: its
-/// stack may grow as far as the machine's memory. The kernel holds the first
-/// thread's stack against the limit of the moment, so raising the soft one
-/// needs no thread of its own. Where the limit cannot be raised, or is as
-/// high already, the program runs with what it has.
+/// stack may grow as far as half of the memory that is free now. The kernel
+/// holds the first thread's stack against the limit of the moment, so raising
+/// the soft one needs no thread of its own. Where the limit cannot be raised,
+/// or is as high already, the program runs with what it has. Done once: a loop
+/// that starts again as a recursion comes here each time.
 pub fn raise() {
+    static RAISED: std::sync::Once = std::sync::Once::new();
+    RAISED.call_once(raise_now);
+}
+
+fn raise_now() {
     let _ = REST.set(give_back);
     #[cfg(all(target_os = "linux", target_pointer_width = "64", not(kani)))]
     {
         use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
         let limit = getrlimit(Resource::Stack);
         let of = |limit: Option<u64>| limit.map_or(i64::MAX, |most| most.min(MOST) as i64);
-        let Some(size) = stack_limit(memory(), of(limit.current), of(limit.maximum)) else {
+        let Some(size) = stack_limit(free_memory(&mut read), of(limit.current), of(limit.maximum))
+        else {
             return;
         };
         let raised = Rlimit {
@@ -160,17 +169,13 @@ fn bytes(size: i64) -> usize {
     usize::try_from(size).unwrap_or(0)
 }
 
-/// **The machine's memory in bytes** (ADR-platform-layer-v1: `sysinfo`), on
-/// 64 bits; 0 where the large stack was not tried (D6): the program then runs
-/// as it does without a recursion.
-#[cfg(all(target_os = "linux", target_pointer_width = "64"))]
-fn memory() -> i64 {
-    let system = rustix::system::sysinfo();
-    let bytes = (system.totalram as u64).saturating_mul(u64::from(system.mem_unit));
-    i64::try_from(bytes).unwrap_or(i64::MAX)
-}
-
-#[cfg(not(all(target_os = "linux", target_pointer_width = "64")))]
-fn memory() -> i64 {
-    0
+/// **A file of the system** (ADR-platform-layer-v1), on 64 bits; empty where
+/// there is none, and where the large stack was not tried (D6): the program
+/// then runs as it does without a recursion.
+fn read(path: &str) -> Text {
+    if cfg!(all(target_os = "linux", target_pointer_width = "64")) {
+        std::fs::read_to_string(path).unwrap_or_default().into()
+    } else {
+        Text::new()
+    }
 }

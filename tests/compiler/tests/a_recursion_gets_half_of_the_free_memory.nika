@@ -1,0 +1,33 @@
+// ADR-recursion-depth-v1 D6 (#4796): the stack of a program with a recursion
+// goes as far as half of the memory that is free when it starts, not as far as
+// the machine's, so a recursion without an end leaves the others theirs. Other
+// programs take and give memory between the two looks, so the half is measured
+// with room on both sides; the machine's whole memory lies outside of it.
+use std::fs
+use std::text
+
+fn down(n: i64) -> i64 {
+	if n == 0 {
+		return 0
+	}
+	let below = down(n - 1)
+	return 1 + below
+}
+
+/// The number at `place` of the line of `path` that begins with `name`.
+fn said(path: String, name: String, place: i64) -> i64 throws {
+	for line in fs::read_to_string(path, fs::Root::Anywhere).lines() {
+		if line.starts_with(name) {
+			return text::parse_i64(line.split_whitespace().skip(place).next() ?? "") ?? 0
+		}
+	}
+	return 0
+}
+
+fn main() throws {
+	let stack = said("/proc/self/limits", "Max stack", 3)
+	let half = said("/proc/meminfo", "MemAvailable:", 1) * 1024 / 2
+	println(f"raised: {stack > 8 * 1024 * 1024}")
+	println(f"half: {stack > half / 2 && stack < half / 2 * 3}")
+	println(down(1_000_000))
+}

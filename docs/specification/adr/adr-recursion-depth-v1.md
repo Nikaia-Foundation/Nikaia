@@ -173,7 +173,7 @@ The sizes are kept with the build's cache, so only a changed function asks
 again. A frame that cannot be read (a call through a value with unknown
 targets, a function the system supplies) makes the step not hold.
 
-### D6 — The stack goes on as far as the machine's memory, and what it took goes back.
+### D6 — The stack goes on as far as half of the free memory, and what it took goes back.
 
 Step 4 is the system's own stack, asked for larger (owner, 2026-12-24, #4795).
 Memory is only used where a call touches it, so a large stack costs addresses,
@@ -189,15 +189,22 @@ not memory, and the functions stay as they are: none gets a check.
   the limit where it does, so its program is generated without it. A thread
   cannot raise its own: `reaches` has the part `"stack-again"`, and a `main`
   that reaches it and tasks sizes its threads.
-* **`main`:** the soft limit of the first thread's stack is raised to the
-  machine's memory, or to the hard limit where that is less. The kernel holds
+* **The limit is half of the memory that is free when the program starts**, in
+  the machine or in the container, whichever is less (owner, 2026-12-26, for
+  the rule of D8). The machine's whole memory, as it was built first, let a
+  recursion without an end use it up, and the system may then end other
+  programs. The free memory is asked for once, at the start; D8 asks again on
+  the way down.
+* **`main`:** the soft limit of the first thread's stack is raised to that half,
+  or to the hard limit where that is less. The kernel holds
   the stack against the limit of the moment, so no thread is started. How far
   it then gets is the room below it, which the system places at random.
 * **Threads that run the program's functions** (the task pool, the pools of a
-  walk, the stand-in, a library's own) are started with a stack of the machine's
-  memory. Where the system refuses that, a limit is set on this process, and a
-  stack takes from the heap: the largest size it gives is looked for by
-  halves, and half of it is shared by the threads. A `stack_bytes:` the program
+  walk, the stand-in, a library's own) share such a half, taken when the first
+  of them starts: each gets a stack of its share. Where the system refuses a
+  stack of the free memory, a limit is set on this process, and a stack takes
+  from the heap: the largest size it gives is looked for by halves, and half of
+  that is shared. A `stack_bytes:` the program
   wrote stays what it is.
 * **What a deep call took goes back when its thread goes to sleep**: at a wait
   of the executor and of the pool, after a task or a walk on `rayon`'s threads,
@@ -294,8 +301,9 @@ the recursion ends are Nikaia.
 ## 5. Consequences
 
 * A recursion without an end ends its task with an error, before the machine's
-  memory is used up (D8). Until D8 is built the system may end the program, or
-  another one.
+  memory is used up (D8). Until D8 is built it ends the program, with the
+  message of an overflow, at half of the memory that was free at its start
+  (D6); a deep walk of a value ends there too.
 * The common recursion, over a value a reader bounded or one the program built
   to a known height, is as fast as before and cannot overflow.
 * A value from a grammar called without `depth:` has no known height (D7): a

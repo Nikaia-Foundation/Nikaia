@@ -3,17 +3,45 @@
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn stack_limit(memory: i64, now: i64, hard: i64) -> Option<i64> {
-    let size = memory.min(hard);
+pub fn free_memory(read: &mut impl ::core::ops::FnMut(&str) -> String) -> i64 {
+    let machine = named(&read("/proc/meminfo"), "MemAvailable:").saturating_mul(1024);
+    let mut most = number(&read("/sys/fs/cgroup/memory.max"));
+    let mut used = "/sys/fs/cgroup/memory.current";
+    let mut kept = "/sys/fs/cgroup/memory.stat";
+    let mut files: String = String::from("inactive_file ");
+    if most == 0 {
+        most = number(&read("/sys/fs/cgroup/memory/memory.limit_in_bytes"));
+        used = "/sys/fs/cgroup/memory/memory.usage_in_bytes";
+        kept = "/sys/fs/cgroup/memory/memory.stat";
+        files = String::from("total_inactive_file ");
+    }
+    if most == 0 || most > 1i64 << 60i64 { return machine; }
+    let held = number(&read(used)).saturating_sub(named(&read(kept), &files)).max(0);
+    machine.min(most.saturating_sub(held).max(0))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn number(said: &str) -> i64 { nikaia_std::index::or(text::parse_i64(said.trim()), || 0) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn named(said: &str, name: &str) -> i64 {
+    for line in nikaia_std::text::text_lines(&said) { if line.starts_with(::core::convert::AsRef::<str>::as_ref(name)) { return number(nikaia_std::index::or(line.split_whitespace().nth(1), || "")); } }
+    0
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn stack_limit(free: i64, now: i64, hard: i64) -> Option<i64> {
+    let size = (free / 2).min(hard);
     if size > now { Some(size) } else { None }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn stack_given(memory: i64, today: i64, threads: &mut impl ::core::ops::FnMut() -> i64, given: &mut impl ::core::ops::FnMut(i64) -> bool) -> Option<i64> {
-    if memory <= today { return None; }
-    if given(memory) { return Some(memory); }
-    let mut size = memory / 2;
+pub fn stack_given(free: i64, today: i64, threads: &mut impl ::core::ops::FnMut() -> i64, given: &mut impl ::core::ops::FnMut(i64) -> bool) -> Option<i64> {
+    let mut size = free;
     while size > today && !given(size) { size /= 2; }
     let asking = threads();
     let parts = if asking < 1 { 1 } else { asking };
@@ -29,27 +57,69 @@ pub fn stack_reached() -> i64 { 1048576 }
 // this was written - see `contracts::sync`.
 pub fn stack_kept() -> i64 { 65536 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn told(path: &str, more: &mut impl ::core::ops::FnMut(&str) -> String) -> String { if path == "/proc/meminfo" { String::from("MemTotal:  16000 kB\nMemFree:  100 kB\nMemAvailable:  8000 kB\n") } else { more(path) } }
+
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    match ((nikaia_std::index::or(stack_limit(1000, 8, 5000), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1000) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 5000) ?? 0) == 1000)", None, &[("stack_limit(1000, 8, 5000) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
-    match ((nikaia_std::index::or(stack_limit(1000, 8, 100), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 100) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 100) ?? 0) == 100)", None, &[("stack_limit(1000, 8, 100) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
-    match (&(stack_limit(1000, 5000, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(1000, 5000, 5000) == null)", None, &[("stack_limit(1000, 5000, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(stack_limit(0, 8, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(0, 8, 5000) == null)", None, &[("stack_limit(0, 8, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    let bare = free_memory(&mut |path| { told(path, &mut |_| { String::from("") }) });
+    if !(bare == 8192000) { nikaia_std::abort::assertion_failed("assert(bare == 8192000)", None, &[("bare", (&&nikaia_std::abort::Operand(&(bare))).shown()), ]) };
+    let unlimited = free_memory(&mut |path| { told(path, &mut |_| { String::from("max\n") }) });
+    if !(unlimited == 8192000) { nikaia_std::abort::assertion_failed("assert(unlimited == 8192000)", None, &[("unlimited", (&&nikaia_std::abort::Operand(&(unlimited))).shown()), ]) };
+    let first = free_memory(&mut |path| { told(path, &mut |_| { String::from("9223372036854771712\n") }) });
+    if !(first == 8192000) { nikaia_std::abort::assertion_failed("assert(first == 8192000)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    let unknown = free_memory(&mut |_| { String::from("") });
+    if !(unknown == 0) { nikaia_std::abort::assertion_failed("assert(unknown == 0)", None, &[("unknown", (&&nikaia_std::abort::Operand(&(unknown))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let size = stack_given(1000, 10, &mut || { 4 }, &mut |size| { size > 0 });
-    match ((nikaia_std::index::or(size, || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1000) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 1000)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    let second = free_memory(&mut |path| {
+        told(path, &mut |file| {
+            match file {
+                "/sys/fs/cgroup/memory.max" => String::from("5000\n"),
+                "/sys/fs/cgroup/memory.current" => String::from("3000\n"),
+                "/sys/fs/cgroup/memory.stat" => String::from("anon 1\ninactive_file 1000\n"),
+                _ => String::from(""),
+            }
+        })
+    });
+    if !(second == 3000) { nikaia_std::abort::assertion_failed("assert(second == 3000)", None, &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ]) };
+    let first = free_memory(&mut |path| {
+        told(path, &mut |file| {
+            match file {
+                "/sys/fs/cgroup/memory/memory.limit_in_bytes" => String::from("5000\n"),
+                "/sys/fs/cgroup/memory/memory.usage_in_bytes" => String::from("4500\n"),
+                "/sys/fs/cgroup/memory/memory.stat" => String::from("inactive_file 7\ntotal_inactive_file 100\n"),
+                _ => String::from(""),
+            }
+        })
+    });
+    if !(first == 600) { nikaia_std::abort::assertion_failed("assert(first == 600)", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    match ((nikaia_std::index::or(stack_limit(1000, 8, 5000), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 500) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 5000) ?? 0) == 500)", None, &[("stack_limit(1000, 8, 5000) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match ((nikaia_std::index::or(stack_limit(1000, 8, 100), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 100) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 100) ?? 0) == 100)", None, &[("stack_limit(1000, 8, 100) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match (&(stack_limit(1000, 500, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(1000, 500, 5000) == null)", None, &[("stack_limit(1000, 500, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(stack_limit(0, 8, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(0, 8, 5000) == null)", None, &[("stack_limit(0, 8, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let size = stack_given(1000, 10, &mut || { 4 }, &mut |size| { size > 0 });
+    match ((nikaia_std::index::or(size, || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 125) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 125)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let size = stack_given(1000, 10, &mut || { 2 }, &mut |size| { size <= 300 });
     match ((nikaia_std::index::or(size, || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 62) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 62)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let small = stack_given(8, 8, &mut || { 1 }, &mut |size| { size > 0 });
     if !(small.is_none()) { nikaia_std::abort::assertion_failed("assert(small == null)", None, &[("small", (&&nikaia_std::abort::Operand(&(small))).shown()), ]) };
     let refused = stack_given(1000, 10, &mut || { 1 }, &mut |size| { size < 0 });
@@ -63,9 +133,11 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn deep_stack_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
-        ("deep_stack::the_first_thread_s_stack_grows_to_the_memory_or_to_what_is_allowed", __nikaia_test_0),
-        ("deep_stack::a_thread_has_the_machine_s_memory_where_it_is_given", __nikaia_test_1),
-        ("deep_stack::where_it_is_refused_half_of_the_largest_given_is_shared", __nikaia_test_2),
-        ("deep_stack::nothing_larger_than_today_s_stack_is_none_of_its_own", __nikaia_test_3),
+        ("deep_stack::the_free_memory_is_the_machine_s_where_no_group_limits_it", __nikaia_test_0),
+        ("deep_stack::a_container_leaves_what_it_does_not_hold_its_read_files_not_counted", __nikaia_test_1),
+        ("deep_stack::the_first_thread_s_stack_grows_to_half_of_the_free_memory_or_to_what_is_allowed", __nikaia_test_2),
+        ("deep_stack::the_threads_share_half_of_the_free_memory", __nikaia_test_3),
+        ("deep_stack::where_it_is_refused_half_of_the_largest_given_is_shared", __nikaia_test_4),
+        ("deep_stack::nothing_larger_than_today_s_stack_is_none_of_its_own", __nikaia_test_5),
     ]
 }
