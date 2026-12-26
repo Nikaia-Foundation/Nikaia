@@ -565,7 +565,7 @@ pub(crate) fn vc_shared_mut(at: i64, callee: &str, method: &str, j: i64, ask: &V
 
 pub(crate) fn vc_mut_param(contract: &FnContract, index: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    index >= 0 && index < signature.params.len() as i64 && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
+    index >= 0 && ((index) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
 #[inline(always)]

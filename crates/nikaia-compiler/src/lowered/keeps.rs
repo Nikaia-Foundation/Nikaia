@@ -251,7 +251,7 @@ pub(crate) fn keeps_by_position(value: &Expr, k: i64, width: i64, interner: &win
     }
     match value {
         Expr::Tuple(items, _) => {
-            if (items.len() as i64) != width || k < 0 || k >= items.len() as i64 { return of(value, context); }
+            if items.len() != ((width) as usize) || k < 0 || k >= items.len() as i64 { return of(value, context); }
             return of(unsafe { nikaia_std::proven::read(&items, (k) as usize) }, context);
         },
         Expr::Coalesce { value, fallback, .. } => {
@@ -3140,7 +3140,7 @@ pub(crate) fn keeps_uses_walked(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_
             for a in args.iter() {
                 if (*a.ty.code).is_none() { continue; }
                 let mut each: Vec<bool> = vec![];
-                for at in 0..a.ty.generics.len() as i64 { each.push((&a.ty.generics[(at) as usize]).is_view || code_lends_at(view.words, &a.ty, at)); }
+                for at in 0..a.ty.generics.len() as i64 { each.push(unsafe { nikaia_std::proven::read(&a.ty.generics, (at) as usize) }.is_view || code_lends_at(view.words, &a.ty, at)); }
                 code_lends.insert(view.text(a.name), each);
             }
             let mut context = KeepsBody { parameters: parameters.copy_owned(), every_parameter: parameters.copy_owned(), lent, fields, returns_a_view, hands_back_its_last: ret_type.is_some() && !returns_a_view, unresolved, types, own_methods: indexes.own, library_methods: indexes.library, cloned_keeps, code_lends, options, bounds, written_keeps: args.iter().filter(|&a| { a.keep }).map(move |a| { view.text(a.name) }).collect(), literals_lend, lasting: keeps_lasting(view, args), filled: args.iter().filter(|&a| { a.mutable }).map(move |a| { (view.text(a.name), written_ty(view.words, view.aliases, &a.ty)) }).collect(), view };

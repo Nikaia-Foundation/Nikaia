@@ -101,7 +101,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
                 copied = at;
             }
         } else if start && depth == 1 && in_struct {
-            let field: i64 = at + 4;
+            let field: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 4) };
             let mut name: i64 = 0;
             while field + name < n && sysroot_package_word_byte(*(&text.as_bytes()[nikaia_std::index::at(field + name)]) as i64) { name += 1; }
             if sysroot_package_at(text, at, "    ") && name > 0 && !sysroot_package_at(text, field, "pub") && sysroot_package_at(text, field + name, ": ") {
@@ -110,7 +110,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
                 copied = field;
             }
         } else if start && depth == 1 && inherent {
-            let method: i64 = at + 4;
+            let method: i64 = unsafe { nikaia_std::proven::add::<i64>(at, 4) };
             if sysroot_package_at(text, at, "    ") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match method_keywords.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |k| { sysroot_package_at(text, method, k) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 out.push_str(sysroot_package_slice(text, copied, method));
                 out.push_str("pub(crate) ");
@@ -119,38 +119,38 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
         }
         start = false;
         let b = *(&text.as_bytes()[nikaia_std::index::at(at)]) as i64;
-        let next = match at + 1 < n {
-            true => *(&text.as_bytes()[nikaia_std::index::at(at + 1)]) as i64,
+        let next = match unsafe { nikaia_std::proven::add::<i64>(at, 1) } < n {
+            true => *unsafe { nikaia_std::proven::read(&text.as_bytes(), (nikaia_std::proven::add::<i64>(at, 1)) as usize) } as i64,
             false => -1,
         };
-        let raw = match (b == 114 || b == 98) && (at == 0 || !sysroot_package_word_byte(*(&text.as_bytes()[nikaia_std::index::at(at - 1)]) as i64)) {
+        let raw = match (b == 114 || b == 98) && (at == 0 || !sysroot_package_word_byte(*unsafe { nikaia_std::proven::read(&text.as_bytes(), (nikaia_std::proven::sub::<i64>(at, 1)) as usize) } as i64)) {
             true => nikaia_std::index::or(sysroot_package_raw_string(text, at), || -1),
             false => -1,
         };
-        if b == 10 { start = true; } else if b == 123 { depth += 1; } else if b == 125 { depth -= 1; } else if b == 47 && next == 47 { while at + 1 < n && *(&text.as_bytes()[nikaia_std::index::at(at + 1)]) != 10 { at += 1; } } else if b == 47 && next == 42 {
+        if b == 10 { start = true; } else if b == 123 { depth += 1; } else if b == 125 { depth -= 1; } else if b == 47 && next == 47 { while unsafe { nikaia_std::proven::add::<i64>(at, 1) } < n && *unsafe { nikaia_std::proven::read(&text.as_bytes(), (nikaia_std::proven::add::<i64>(at, 1)) as usize) } != 10 { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; } } else if b == 47 && next == 42 {
             let mut nest = 0;
             while at < n {
                 if sysroot_package_at(text, at, "/*") {
                     nest += 1;
-                    at += 1;
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 } else if sysroot_package_at(text, at, "*/") {
                     nest -= 1;
-                    at += 1;
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                     if nest == 0 { break; }
                 }
-                at += 1;
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
             at = at.min(unsafe { nikaia_std::proven::sub::<i64>(n, 1) });
         } else if raw >= 0 { at = raw; } else if b == 34 {
-            at += 1;
-            while at < n && *(&text.as_bytes()[nikaia_std::index::at(at)]) != 34 {
-                if *(&text.as_bytes()[nikaia_std::index::at(at)]) == 92 { at += 1; }
-                at += 1;
+            at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+            while at < n && *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } != 34 {
+                if *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } == 92 { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
             }
         } else if b == 39 {
             if next == 92 {
-                at += 2;
-                while at < n && *(&text.as_bytes()[nikaia_std::index::at(at)]) != 39 { at += 1; }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 2) };
+                while at < n && *unsafe { nikaia_std::proven::read(&text.as_bytes(), (at) as usize) } != 39 { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
             } else if next >= 0 {
                 let width: i64 = match next < 128 {
                     true => 1,
@@ -162,7 +162,7 @@ pub(crate) fn sysroot_package_shared(text: &str) -> String {
                         },
                     },
                 };
-                if at + 1 + width < n && *(&text.as_bytes()[nikaia_std::index::at(at + 1 + width)]) == 39 { at += 1 + width; }
+                if unsafe { nikaia_std::proven::add::<i64>(at, 1) } + width < n && *(&text.as_bytes()[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) } + width)]) == 39 { at += 1 + width; }
             }
         }
         at += 1;

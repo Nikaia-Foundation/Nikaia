@@ -3076,6 +3076,7 @@ pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rules_exit<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+    if walk.lambdas > 0 { return; }
     bounding_returned(walk, facts, returned, throwing, context, program, words, &mut *ask);
     for built in walk.rule_built.copy_owned() { if walk.checking && (built.contains('.') || rules_handed_back(returned, &built, words) > 0) { rules_lengths_hold(walk, facts, &built, &mut *ask); } }
     if !walk.checking || !walk.rule_roots.contains_key("self") { return; }

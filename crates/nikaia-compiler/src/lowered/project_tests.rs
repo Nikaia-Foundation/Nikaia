@@ -518,11 +518,11 @@ pub(crate) fn project_tests_difference(expected: &[u8], produced: &[u8]) -> Stri
     differing_lines(want, got)
 }
 
-pub(crate) fn project_tests_agree(outcomes: &[(String, ProjectTestsOutcome)]) -> bool { (nikaia_std::range::span(1, outcomes.len() as i64)).all(|at| { (&outcomes[nikaia_std::index::at(at - 1)]).1 == (&outcomes[nikaia_std::index::at(at)]).1 }) }
+pub(crate) fn project_tests_agree(outcomes: &[(String, ProjectTestsOutcome)]) -> bool { (nikaia_std::range::span(1, outcomes.len() as i64)).all(|at| { unsafe { nikaia_std::proven::read(&outcomes, (nikaia_std::proven::sub::<i64>(at, 1)) as usize) }.1 == unsafe { nikaia_std::proven::read(&outcomes, (at) as usize) }.1 }) }
 
 pub(crate) fn project_tests_verdict(label: &str, outcomes: &[(String, ProjectTestsOutcome)]) -> Result<bool, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
     let agree = project_tests_agree(outcomes);
-    let passed = agree && (nikaia_std::range::span(0, outcomes.len() as i64)).all(|at| { (&outcomes[nikaia_std::index::at(at)]).1.passed });
+    let passed = agree && (nikaia_std::range::span(0, outcomes.len() as i64)).all(|at| { unsafe { nikaia_std::proven::read(&outcomes, (at) as usize) }.1.passed });
     let said = match (passed, agree) {
         (true, _) => "ok",
         (false, true) => "FAILED",
@@ -757,9 +757,9 @@ pub(crate) fn project_tests_program_label(program: &ProgramTest) -> String {
 }
 
 pub(crate) fn project_tests_wrote(got: &[(String, Option<Bytes>)], want: &[(String, Bytes)], at: i64) -> bool {
-    match &(&got[nikaia_std::index::at(at)]).1 {
+    match &(&got[(at) as usize]).1 {
         None => false,
-        Some(written) => *written == (&want[nikaia_std::index::at(at)]).1,
+        Some(written) => *written == unsafe { nikaia_std::proven::read(&want, (at) as usize) }.1,
     }
 }
 
