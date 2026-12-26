@@ -4747,7 +4747,9 @@ fn bounding_known_of(
 	// asked again never has the facts it had before.
 	let read = bounding_apart_read(walk, asked, all)
 	for (name, axiom) in walk.axioms {
-		if !walk.unsized_names.contains(name) && !bounding_apart_unread(walk, name, read) && bounding_axiom_stands(walk, facts, name) {
+		if !walk.unsized_names.contains(name)
+			&& !bounding_apart_unread(walk, name, read)
+			&& bounding_axiom_stands(walk, facts, name) {
 			for fact in axiom {
 				all.push(fact)
 			}
@@ -4854,7 +4856,8 @@ fn bounding_apart_unread(walk: ref BoundsWalk, name: String, read: ref Vec[bool]
 		return false
 	}
 	let id = walk.arena.variable_id(name) ?? return false
-	return !bounding_was_read(read, id) && (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
+	return !bounding_was_read(read, id)
+		&& (walk.apart.contains_key(id) || walk.ensuring.contains_key(id))
 }
 
 /// The axiom `held` of the number of its own `name`, which says only what
@@ -7759,7 +7762,9 @@ fn bounding_lin(
 			}
 		},
 		// **`x ?? d` where `x != null` holds is `x`** (#2833): the
-		// default is never taken.
+		// default is never taken. Nor is a default that leaves, `x ?? return`
+		// (#3446): the value taken out of an optional holds its facts
+		// whichever way it is taken out.
 		// **And `x.m() ?? return` what the ledger ensures of the number `m`
 		// gives**, as the rest is read only where it gives one.
 		Expr::Coalesce { value: held, fallback, .. } => match held {

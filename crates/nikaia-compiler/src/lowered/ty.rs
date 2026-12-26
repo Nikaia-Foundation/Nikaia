@@ -1851,7 +1851,7 @@ pub struct MethodIndex {
 pub fn method_index(ledger: &Ledger) -> MethodIndex {
     let mut keys: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, _) in ledger.functions.iter() {
-        let last = nikaia_std::index::or(key.rsplit(':').next(), || "");
+        let last = after_last_path(key);
         if keys.contains_key(nikaia_std::index::as_text(&last)) {
             let held = match keys.get_mut(nikaia_std::index::as_text(&last)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             held.push(nikaia_std::block::Text::from(key.to_string()));

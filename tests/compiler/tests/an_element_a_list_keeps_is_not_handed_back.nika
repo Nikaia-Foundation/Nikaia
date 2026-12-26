@@ -1,0 +1,135 @@
+// Known defect: `return l[0]` of a local `Vec[String]` is an internal compiler error (#3945)
+//
+// What a list keeps is lent (Part I 5.3): text of it handed back is a view
+// (`NK1104`), as `let y = l[0]` and `return y` is, and any other value that
+// does not copy is given away (`NK1131`).
+
+struct Name {
+	text: String,
+}
+
+struct Person {
+	name: Name,
+	age: i64,
+}
+
+fn text() -> String {
+	let mut s = String()
+	s.push_str("a")
+	return s
+}
+
+fn texts() -> Vec[String] {
+	return [text()]
+}
+
+fn people() -> Vec[Person] {
+	return [Person { name: Name { text: text() }, age: 4 }]
+}
+
+fn returned() -> String {
+	let l = [text()]
+	return l[0]
+}
+
+fn last() -> String {
+	let l = [text()]
+	l[0]
+}
+
+fn into_an_option() -> String? {
+	let l = [text()]
+	return l[0]
+}
+
+fn an_option() -> String? {
+	let l: Vec[String?] = [text()]
+	return l[0]
+}
+
+fn in_an_arm(c: bool) -> String {
+	let l = [text()]
+	return if c { l[0] } else { "none" }
+}
+
+fn beside_a_view(p: String, c: bool) -> String {
+	let l = [text()]
+	if c {
+		return p
+	}
+	return l[0]
+}
+
+fn a_name_beside_a_view(p: String, c: bool) -> String {
+	let l = [text()]
+	if c {
+		return p
+	}
+	let y = l[0]
+	return y
+}
+
+fn past_a_jump() -> String {
+	let l: Vec[String?] = [text()]
+	return l[0] ?? return "none"
+}
+
+fn of_a_call() -> String {
+	return texts()[0]
+}
+
+fn of_a_list_in_a_list() -> String {
+	let l = [texts()]
+	return l[0][0]
+}
+
+fn of_a_mut_parameter(mut l: Vec[String]) -> String {
+	l.push("b")
+	return l[0]
+}
+
+fn text_of_a_part() -> String {
+	let ps = people()
+	return ps[0].name.text
+}
+
+fn a_part() -> Name {
+	let ps = people()
+	return ps[0].name
+}
+
+fn a_part_last() -> Name {
+	let ps = people()
+	ps[0].name
+}
+
+fn in_a_lambda() -> String {
+	let l = [text()]
+	let g: fn() -> String = fn() { l[0] }
+	return g()
+}
+
+fn a_part_that_copies() -> i64 {
+	let ps = people()
+	return ps[0].age
+}
+
+fn main() throws {
+	println(returned())
+	println(last())
+	println(into_an_option() ?? "none")
+	println(an_option() ?? "none")
+	println(in_an_arm(true))
+	println(beside_a_view("p", false))
+	println(a_name_beside_a_view("p", false))
+	println(past_a_jump())
+	println(of_a_call())
+	println(of_a_list_in_a_list())
+	let mut l = texts()
+	println(of_a_mut_parameter(l))
+	println(text_of_a_part())
+	println(a_part().text)
+	println(a_part_last().text)
+	println(in_a_lambda())
+	println(a_part_that_copies())
+}

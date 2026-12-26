@@ -1,0 +1,80 @@
+// Known defect: `split_once(..)?.0 ?? ref name` is refused by rustc, `&str: From<&&str>` (#3941)
+//
+// A place lent by hand is viewed where it stands (ADR-279 D7): the answer of
+// `?? ref name` is a view, whatever the name is below and wherever the left
+// side reads its view from. A plain name beside a list's end is one too.
+use std::collections
+
+struct Entry {
+	name: String,
+}
+
+fn literal() -> String {
+	return "a::b"
+}
+
+fn made(text: String) -> String {
+	let mut out = String()
+	out.push_str(text)
+	return out
+}
+
+fn entry(text: String) -> Entry {
+	return Entry { name: made(text) }
+}
+
+fn rest(text: String) -> String? {
+	return text.strip_prefix("q")
+}
+
+fn beside_a_view_of_text() throws {
+	let name = literal()
+	let head = name.split_once("::")?.0 ?? ref name
+	println(head)
+	let own = made("c::d")
+	println(own.split_once("::")?.1 ?? ref own)
+	println(own.split_once("--")?.1 ?? ref own)
+	println(own.strip_prefix("z") ?? ref own)
+	println(own.strip_prefix("z") ?? rest(own) ?? ref own)
+	let held = entry("field")
+	println(own.strip_prefix("z") ?? ref held.name)
+	let list = [made("x"), made("y")]
+	println(own.strip_prefix("z") ?? ref list[1])
+	let view = ref own
+	println(own.strip_prefix("z") ?? ref view)
+}
+
+fn beside_what_a_container_holds() throws {
+	let name = made("name")
+	let list = [made("x"), made("y")]
+	println(list.get(7) ?? ref name)
+	println(list.first() ?? ref name)
+	println(list.last() ?? name)
+	let maybe: Vec[String?] = [null, made("some")]
+	println(maybe[0] ?? ref name)
+	let mut map: collections::HashMap[String, String] = collections::HashMap()
+	map.insert(made("k"), made("v"))
+	println(map["q"] ?? ref name)
+	println(map.get("k") ?? ref name)
+	println(name)
+}
+
+fn beside_a_view_of_another_type() throws {
+	let lists = [[1, 2], [3]]
+	let spare = [7, 8, 9]
+	let found = lists.get(4) ?? ref spare
+	println(found.len())
+	println((lists.first() ?? ref spare).len())
+	let entries = [entry("a"), entry("b")]
+	let other = entry("other")
+	println((entries.get(4) ?? ref other).name)
+	println((entries.last() ?? ref other).name)
+	println((entries.first() ?? other).name)
+	println(other.name)
+}
+
+fn main() throws {
+	beside_a_view_of_text()
+	beside_what_a_container_holds()
+	beside_a_view_of_another_type()
+}

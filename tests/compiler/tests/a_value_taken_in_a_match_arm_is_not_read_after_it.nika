@@ -1,0 +1,11 @@
+// A value handed over as one arm of a `match` is given up after the `match`
+// and later in the same arm's statement (ADR-collections-v4 D41, NK2105).
+fn main() throws {
+	let n = 2
+	let list: Vec[i64] = [n, 1]
+	let taken = match n {
+		2 => list,
+		else => [],
+	}
+	println(taken.len() + list.len())
+}

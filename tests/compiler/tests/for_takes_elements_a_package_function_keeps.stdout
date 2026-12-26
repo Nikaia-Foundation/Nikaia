@@ -1,0 +1,8 @@
+a function: exit 0
+2
+an alias: exit 0
+2
+a method: exit 0
+2
+read later: exit 1
+error[NK1102]: `lib::enrol` expects `one` to be a `lib::Part` of its own, but you're passing a view of a `lib::Part`.

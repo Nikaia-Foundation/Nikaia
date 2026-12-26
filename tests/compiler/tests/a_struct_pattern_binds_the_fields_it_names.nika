@@ -1,0 +1,71 @@
+// The fields a struct pattern names are looked up where the pattern stands: in
+// a list, a `T?`, after a tuple's `..`, in a type argument, in a `std` type
+// (#3943).
+use std::process
+
+struct P { near: i64, far: i64 }
+
+struct Pair[T] { first: T, second: T }
+
+enum E {
+	A { n: i64 },
+	B,
+}
+
+grammar G {
+	entry rule Top -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+fn in_a_list(all: Vec[P]) -> i64 {
+	return match all {
+		[P { near, .. }] => near,
+		[.., P { near: _, far }] => far,
+		else => 0,
+	}
+}
+
+fn a_nullable(p: P?) -> i64 {
+	return match p {
+		P { near, far } => near + far,
+		null => 0,
+	}
+}
+
+fn after_the_rest(t: (i64, i64, P)) -> i64 {
+	return match t {
+		(.., P { far, .. }) => far,
+	}
+}
+
+fn in_a_type_argument(pair: Pair[P]) -> i64 {
+	return match pair {
+		Pair { first: P { near: 1, .. }, second } => second.far,
+		else => 0,
+	}
+}
+
+fn a_variant(e: E) -> i64 {
+	return match e {
+		E::A { n } => n,
+		E::B { .. } => -1,
+	}
+}
+
+fn main() throws {
+	println(f"{in_a_list([P { near: 1, far: 2 }])}")
+	println(f"{in_a_list([P { near: 1, far: 2 }, P { near: 3, far: 4 }])}")
+	println(f"{a_nullable(P { near: 5, far: 6 })} {a_nullable(null)}")
+	println(f"{after_the_rest((1, 2, P { near: 3, far: 7 }))}")
+	let one = P { near: 1, far: 2 }
+	let two = P { near: 3, far: 8 }
+	println(f"{in_a_type_argument(Pair { first: one, second: two })}")
+	println(f"{a_variant(E::A { n: 9 })} {a_variant(E::B)}")
+	let n = G::Top("x") catch {
+		ParseError { .. } => error.offset(),
+	}
+	println(f"{n}")
+	let ran = process::command("true", []).run()
+	match ran {
+		process::Output { code, ok, .. } => println(f"{code} {ok}"),
+	}
+}

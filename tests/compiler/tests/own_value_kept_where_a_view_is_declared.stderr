@@ -1,0 +1,92 @@
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:32:11
+    |
+ 32 | 	out.push(local)
+    |           ^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:36:11
+    |
+ 36 | 	out.push(make())
+    |           ^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:37:11
+    |
+ 37 | 	out.push(Arm { name: "y" })
+    |           ^^^^^^^^^^^^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:40:11
+    |
+ 40 | 	out.push(again)
+    |           ^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:42:11
+    |
+ 42 | 	out.push(left)
+    |           ^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:44:11
+    |
+ 44 | 	out.push(found)
+    |           ^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:45:11
+    |
+ 45 | 	out.push(find() ?? make())
+    |           ^^^^^^^^^^^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:51:31
+    |
+ 51 | 		Tree::Leaf(arm) => out.push(arm),
+    |                               ^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `push` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:56:11
+    |
+ 56 | 	out.push(if a.name == "x" { a } else { b })
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is a `Tree` of its own, but `push` keeps it where a view of a `Tree` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:65:13
+    |
+ 65 | 	trees.push(Tree::Empty)
+    |             ^^^^^^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is a `(i64, Arm)` whose parts are their own, but `push` keeps it where a `(i64, Arm)` whose parts are views is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:68:13
+    |
+ 68 | 	pairs.push((1, part))
+    |             ^^^^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm?` whose content is its own, but `push` keeps it where an `Arm?` whose content is a view is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:70:15
+    |
+ 70 | 	options.push(find())
+    |               ^^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+error[NK1102]: This value is an `Arm` of its own, but `insert` keeps it where a view of an `Arm` is declared.
+   --> tests/own_value_kept_where_a_view_is_declared.nika:73:18
+    |
+ 73 | 	named.insert(1, value)
+    |                  ^^^^^
+    |
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.
+13 type errors

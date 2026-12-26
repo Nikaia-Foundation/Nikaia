@@ -1,0 +1,125 @@
+// A view field of a struct parameter pushed into a `mut` parameter's place
+// (ADR-views-v5 D32, #3911): the place points into what the struct views, not
+// into the struct, so the struct may be made after the list and end before it.
+// Pushed directly, through a local, by a method of the place, handed on to a
+// second function and through a trait's bound, into a list of the struct's own
+// type, and beside a call that only reads the struct. Text the struct holds
+// itself, and the struct whole, are views of the parameter, which then
+// outlives the list.
+
+struct Row {
+	name: ref Bytes,
+}
+
+struct Names {
+	seen: Vec[ref Bytes],
+}
+
+impl Names {
+	fn add(mut self, name: ref Bytes) {
+		self.seen.push(name)
+	}
+}
+
+struct Both {
+	name: ref Bytes,
+	own: String,
+	k: i64,
+}
+
+struct Event {
+	value: String,
+}
+
+struct Index {
+	rows: Vec[ref Row],
+}
+
+fn fill(mut c: Names, r: Row) {
+	c.seen.push(r.name)
+}
+
+fn fill_by_method(mut c: Names, r: Row) {
+	c.add(r.name)
+}
+
+fn fill_by_local(mut c: Names, r: Row) {
+	let n = r.name
+	c.seen.push(n)
+}
+
+fn fill_again(mut c: Names, r: Row, n: i64) {
+	if n > 0 {
+		fill(c, r)
+		let again = Row { name: r.name }
+		fill_again(c, again, n - 1)
+	}
+}
+
+fn same(mut c: Vec[Row], r: Row) {
+	c.push(Row { name: r.name })
+}
+
+fn of_the_view(mut c: Names, b: Both) throws {
+	println(b.k)
+	c.seen.push(b.name)
+}
+
+fn of_the_struct(mut c: Vec[Event], b: Both) {
+	c.push(Event { value: b.own })
+}
+
+fn whole(mut c: Index, r: Row) {
+	c.rows.push(r)
+}
+
+trait Layer {
+	fn lay_in(self, r: Row, mut c: Names from r)
+}
+
+struct Direct {
+	k: i64,
+}
+
+impl Layer for Direct {
+	fn lay_in(self, r: Row, mut c: Names) {
+		c.seen.push(r.name)
+	}
+}
+
+fn through[P: Layer](p: P, r: Row, mut c: Names) {
+	p.lay_in(r, c)
+}
+
+fn main() throws {
+	let s: Bytes = "abc".bytes.clone()
+	let mut c = Names { seen: [] }
+	let r = Row { name: s }
+	fill(c, r)
+	fill_by_method(c, r)
+	fill_by_local(c, r)
+	fill_again(c, r, 2)
+	let t: Bytes = "abc".bytes.clone()
+	let b = Both { name: t, own: "own", k: 7 }
+	of_the_view(c, b)
+	println(f"{c.seen.len()} {c.seen[0].len()} {c.seen[5][1]}")
+
+	let u: Bytes = "abc".bytes.clone()
+	let mut rows: Vec[Row] = []
+	for _turn in 0..<2 {
+		let each = Row { name: u }
+		same(rows, each)
+	}
+	println(f"{rows.len()} {rows[1].name.len()}")
+
+	let mut events: Vec[Event] = []
+	of_the_struct(events, b)
+	println(events[0].value)
+
+	let mut index = Index { rows: [] }
+	whole(index, r)
+	let mut laid = Names { seen: [] }
+	Direct { k: 1 }.lay_in(r, laid)
+	through(Direct { k: 2 }, r, laid)
+	println(f"{index.rows[0].name.len()} {laid.seen.len()}")
+}

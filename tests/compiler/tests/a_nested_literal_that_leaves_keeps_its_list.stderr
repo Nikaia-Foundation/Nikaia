@@ -1,0 +1,73 @@
+error[NK2302]: `give` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:25:2
+    |
+ 25 | 	return o
+    |  ^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give`.
+error[NK2302]: `give_part` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:30:2
+    |
+ 30 | 	return o.r
+    |  ^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give_part`.
+error[NK2302]: `give_renamed` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:36:2
+    |
+ 36 | 	return o
+    |  ^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give_renamed`.
+error[NK2302]: `stored` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:40:2
+    |
+ 40 | 	all.push(Outer { r: R { t: v, pos: 0 } })
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `stored`.
+error[NK2302]: `walked` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:45:2
+    |
+ 45 | 	for x in l {
+    |  ^^^^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `walked`.
+error[NK2302]: `give_variant` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:52:2
+    |
+ 52 | 	return k
+    |  ^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `give_variant`.
+error[NK2302]: `variant_arm` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:57:2
+    |
+ 57 | 	match k {
+    |  ^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `variant_arm`.
+error[NK2302]: `struct_arm` keeps `v`, but `v` is not marked `keep`.
+   --> tests/a_nested_literal_that_leaves_keeps_its_list.nika:65:2
+    |
+ 65 | 	match r {
+    |  ^^^^^^^^^
+    |
+    = note: A parameter the body keeps - stores into something that outlives the call, gives to a task, or hands to a parameter that keeps it - says so in the signature (ADR-views-v5 D2).
+    = note: Raised in a file that writes `keep` at least once, until the migration has written it everywhere (#1213).
+    = help: Write `keep v` in the signature of `struct_arm`.
+8 views kept past the call that was given it

@@ -125,6 +125,7 @@ impl CheckState {
 		let lent = self.facts.lent_lets.contains(at)
 			|| self.a_tuple_over_a_lent_name(world, value)
 			|| self.a_tuple_got_past_a_jump(world, value)
+		let own = !lent && check_core_call_on_all_made_here(self, world, value)
 		let mut frame = 0
 		if self.scope.len() > 0 {
 			frame = self.scope.len() - 1
@@ -176,6 +177,9 @@ impl CheckState {
 			let walk: i64 = walks.get(index) ?? -1
 			if walk >= 0 {
 				self.flow.walk_lets.insert(id, walk)
+			}
+			if own && !ty.is_a_view() {
+				self.flow.own_names.insert(id)
 			}
 			let mut local = CheckLocal::free(bound.clone(), ty, id)
 			let changeable = mutable && (mut_names.len() == 0 || mut_names[index])
