@@ -319,7 +319,7 @@ pub(crate) fn compute(
     library: &crate::contracts::Ledger,
     build_time_dir: &crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
-    outer: Option<&crate::contracts::Ledger>,
+    outer: &crate::contracts::Ledger,
     keys: &ProgramKeys,
 ) -> Computed {
     // **The sub-program's own inference and lowering compute no default
@@ -330,8 +330,9 @@ pub(crate) fn compute(
     // where the user cache does not hold it, so the questions its walk
     // asks are kept in no book (`proofs::apart`), or the build's
     // `nikaia.proofs` would depend on that cache.
+    let recorded = recorded_defaults(outer, library, files[here], files);
     crate::proofs::apart(|| {
-        defaults_known_from(outer, || {
+        defaults_known_from(recorded, || {
             defaults_compiled_in(None, || {
                 let host = ComputeHost {
                     files,
@@ -855,6 +856,8 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
             self.files,
             &reads,
             &so_far,
+            // The thread holds the ones this run reads (`compute`).
+            None,
         )
         .ok()
     }
@@ -944,9 +947,39 @@ thread_local! {
         const { std::cell::RefCell::new(None) };
 }
 
-/// Read with `outer`'s recorded defaults as the ones the inference takes.
-fn defaults_known_from<R>(outer: Option<&crate::contracts::Ledger>, read: impl FnOnce() -> R) -> R {
-    let before = KNOWN.with(|held| std::mem::replace(&mut *held.borrow_mut(), outer.cloned()));
+/// **The defaults a grammar run's sub-program reads** (#5013): none is
+/// compiled again, as in [`compute`], and what `recorded` holds is read;
+/// without it, what the run around it already reads.
+pub(crate) fn defaults_of_a_grammar_run<R>(
+    recorded: Option<crate::contracts::Ledger>,
+    run: impl FnOnce() -> R,
+) -> R {
+    defaults_compiled_in(None, || match recorded {
+        Some(recorded) => defaults_known_from(recorded, run),
+        None => run(),
+    })
+}
+
+/// **The defaults a run over `files` reads** (`bt_known_defaults`): those of
+/// `own`, the ledger of the package `file` stands in, and those `library`
+/// holds of the other packages.
+pub(crate) fn recorded_defaults(
+    own: &crate::contracts::Ledger,
+    library: &crate::contracts::Ledger,
+    file: &Parsed,
+    files: &[&Parsed],
+) -> crate::contracts::Ledger {
+    let packages: BTreeSet<String> = files
+        .iter()
+        .filter(|other| other.package != file.package)
+        .filter_map(|other| other.package.clone())
+        .collect();
+    nikaia_compiler::build_eval::bt_known_defaults(own, file.package.as_deref(), library, &packages)
+}
+
+/// Read with the defaults `recorded` holds as the ones the inference takes.
+fn defaults_known_from<R>(recorded: crate::contracts::Ledger, read: impl FnOnce() -> R) -> R {
+    let before = KNOWN.with(|held| held.borrow_mut().replace(recorded));
     let out = read();
     KNOWN.with(|held| *held.borrow_mut() = before);
     out
@@ -995,11 +1028,17 @@ impl Carried {
 
 /// What the program's ledger recorded for option `at` of `key` - qualified
 /// by the package for one that is not the program's - where a run's
-/// sub-program is being read and the ledger holds a value.
-pub(crate) fn known_default(package: Option<&str>, key: &str, at: usize) -> Option<String> {
+/// sub-program is being read and the ledger holds a value; with `field`, for
+/// field `at` of the struct `key`.
+pub(crate) fn known_default(
+    package: Option<&str>,
+    key: &str,
+    at: usize,
+    field: bool,
+) -> Option<String> {
     KNOWN.with(|held| {
         held.borrow().as_ref().and_then(|ledger| {
-            nikaia_compiler::build_eval::bt_known_default(ledger, package, key, at as i64)
+            nikaia_compiler::build_eval::bt_known_default(ledger, package, key, at as i64, field)
         })
     })
 }

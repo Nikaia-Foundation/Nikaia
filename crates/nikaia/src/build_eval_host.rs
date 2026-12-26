@@ -22,7 +22,8 @@ use nikaia_compiler::ty::Ty;
 /// program (a variant or a grammar may be declared in any of them), `reads`
 /// what this build may read ([ADR-310](../../../docs/specification/adr/adr-310.md):
 /// [`Reads::none`] turns the whole class off) and `known` the names already
-/// worked out. A refusal is the tools' `BtRefusal` held in place, as the
+/// worked out. `outer` is the ledger of `parsed`'s package and the library beside
+/// it, whose recorded defaults a grammar's run reads. A refusal is the tools' `BtRefusal` held in place, as the
 /// lowered tools allow it (`result_large_err`).
 #[allow(clippy::result_large_err)]
 pub(crate) fn evaluate(
@@ -31,6 +32,7 @@ pub(crate) fn evaluate(
     beside: &[&Parsed],
     reads: &Reads,
     known: &dyn Fn(&str) -> Option<BuildValue>,
+    outer: Option<(&crate::contracts::Ledger, &crate::contracts::Ledger)>,
 ) -> Result<BuildValue, BtRefusal> {
     let mut units: Vec<&Parsed> = vec![parsed];
     units.extend(beside.iter().copied());
@@ -39,6 +41,7 @@ pub(crate) fn evaluate(
         units: &units,
         reads,
         known,
+        outer,
     };
     bt_evaluate(expr, &views, &host).map_err(|thrown| thrown.split().0)
 }
@@ -48,6 +51,7 @@ struct Host<'h> {
     units: &'h [&'h Parsed],
     reads: &'h Reads,
     known: &'h dyn Fn(&str) -> Option<BuildValue>,
+    outer: Option<(&'h crate::contracts::Ledger, &'h crate::contracts::Ledger)>,
 }
 
 impl BtHost for Host<'_> {
@@ -63,11 +67,15 @@ impl BtHost for Host<'_> {
             result,
             units: &self.units[1..],
         };
-        let outcome = self
-            .reads
-            .build_time_dir()
-            .run(self.units[at as usize], &ask)
-            .and_then(|dump| crate::grammar_run::decode(&dump));
+        let recorded = self.outer.map(|(own, library)| {
+            crate::comptime_run::recorded_defaults(own, library, self.units[0], self.units)
+        });
+        let outcome = crate::comptime_run::defaults_of_a_grammar_run(recorded, || {
+            self.reads
+                .build_time_dir()
+                .run(self.units[at as usize], &ask)
+        })
+        .and_then(|dump| crate::grammar_run::decode(&dump));
         match outcome {
             Ok(value) => BtRan {
                 found: true,
