@@ -1,0 +1,23 @@
+// Known defect: A trait's generic method cannot be called through a bound (#4933)
+trait Pair {
+    fn pair[T](self, v: T) -> (i64, T)
+}
+
+struct Out {
+    n: i64,
+}
+
+impl Pair for Out {
+    fn pair[T](self, v: T) -> (i64, T) {
+        (self.n, v)
+    }
+}
+
+fn all[O: Pair](o: ref O) -> (i64, String) {
+    o.pair("Ada")
+}
+
+fn main() throws {
+    let (n, name) = all(Out { n: 1 })
+    println(f"{n} {name}")
+}

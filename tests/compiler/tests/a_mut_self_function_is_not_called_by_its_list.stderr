@@ -1,0 +1,19 @@
+error[NK1180]: `Counter::add` can't be called through `S::functions`.
+   --> tests/a_mut_self_function_is_not_called_by_its_list.nika:31:3
+    |
+ 31 | 		f.call(service) fn(_p) { 1 }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is listed, but it takes `mut self`, and a list of functions is called on a value it only reads.
+    = note: This happened while going through `S::functions` for `Counter`, at the function `add`.
+    = help: Call `add` by its name, or declare it without `pub`, so it isn't listed.
+error[NK1180]: `Shelf::same` can't be called through `S::functions`.
+   --> tests/a_mut_self_function_is_not_called_by_its_list.nika:37:3
+    |
+ 37 | 		f.call(service) fn(_p) { 1 }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It is listed, but it has type parameters of its own, and nothing at the list says which types they are.
+    = note: This happened while going through `S::functions` for `Shelf`, at the function `same`.
+    = help: Call `same` by its name, or declare it without `pub`, so it isn't listed.
+2 type errors

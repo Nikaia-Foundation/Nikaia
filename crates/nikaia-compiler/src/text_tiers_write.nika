@@ -17,8 +17,9 @@ use std::node_id
 /// the functions one file declares and another calls (`tier_beside_calls`,
 /// #1831), those declared to hand back a list of text of its own
 /// (`tier_beside_lists`, #1510), and the methods that hand back a view of
-/// their receiver only (`tier_beside_views`, #585), and the structs a
-/// grammar's `members[S]` fills (`tier_beside_members`, #4619), and the
+/// their receiver only (`tier_beside_views`, #585), the structs a grammar's
+/// `members[S]` fills (`tier_beside_members`, #4619), what the methods of the
+/// packages it depends on hand back (`TierAsk.beneath`, #4656), and the
 /// function fields, with what each parameter takes
 /// (`tier_code_fields`, #4963).
 pub struct TierBeside {
@@ -27,19 +28,25 @@ pub struct TierBeside {
 	pub calls: collections::BTreeSet[String],
 	pub lists: collections::BTreeSet[String],
 	pub views: collections::BTreeSet[String],
+	pub beneath: collections::BTreeMap[String, bool],
 	pub members: collections::BTreeSet[String],
 	pub code_fields: collections::BTreeMap[String, Vec[(String, Vec[CodeTake])]],
 }
 
 /// What `files` read of each other, read before any of them is decided, so
-/// the answer does not hang on the order.
-pub fn tier_beside(files: ref Vec[ParsedView]) -> TierBeside {
+/// the answer does not hang on the order. `beneath` is what the packages they
+/// depend on declare.
+pub fn tier_beside(
+	files: ref Vec[ParsedView],
+	keep beneath: collections::BTreeMap[String, bool],
+) -> TierBeside {
 	return TierBeside {
 		fields: tier_beside_fields(files),
 		fills: tier_slice_fills(files),
 		calls: tier_beside_calls(files),
 		lists: tier_beside_lists(files),
 		views: tier_beside_views(files),
+		beneath: beneath,
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
 	}
@@ -54,6 +61,7 @@ pub fn tier_alone(file: ParsedView) -> TierBeside {
 		calls: collections::BTreeSet(),
 		lists: collections::BTreeSet(),
 		views: collections::BTreeSet(),
+		beneath: collections::BTreeMap(),
 		members: tier_beside_members(files),
 		code_fields: tier_code_fields(files),
 	}
@@ -99,6 +107,7 @@ pub fn tier_refine(
 		beside_calls: beside.calls,
 		beside_lists: beside.lists,
 		beside_views: beside.views,
+		beneath: beside.beneath,
 		members: beside.members,
 		code_fields: beside.code_fields,
 	}
@@ -318,7 +327,7 @@ fn tier_visit_stmt(mut stmt: Stmt, job: ref TierJob) {
 /// and the call is a node of its own. The value's place stood empty for a
 /// moment under the id first taken here, which keeps the ids handed out
 /// after it where they were.
-fn tier_wrapped(mut expr: Expr, method: winnow_grammar::Symbol) {
+fn tier_wrapped(mut expr: Expr, keep method: winnow_grammar::Symbol) {
 	node_id::NodeId::fresh()
 	expr = Expr::MethodCall {
 		receiver: expr.clone(),
@@ -485,7 +494,7 @@ fn tier_walk_expr(mut expr: Expr, mut job: TierJob) {
 /// **The node with a new id** (ADR-340 D2, `ast::set_id`): built again of its
 /// own parts, which is how a variant's field is changed (`NK1173`'s help), a
 /// number bound out of it being the arm's own copy (#730).
-fn tier_set_id(mut expr: Expr, id: node_id::NodeId) {
+fn tier_set_id(mut expr: Expr, keep id: node_id::NodeId) {
 	match expr {
 		Expr::LitInt { value, negative, .. } => expr = Expr::LitInt { value, negative, id },
 		Expr::Match { value, arms, .. } => expr = Expr::Match { value, arms, id },
