@@ -3865,11 +3865,45 @@ impl EmitState {
 			return false
 		}
 		let mut lets = EmitOut::empty()
-		lets.push("let __nikaia_arg0 = ")
-		self.emit_expr_written(world, walk, lets, host, given, depth, flow, scope)
+		// A `Bytes` lent is read where it is (#5584): bound by value it would
+		// be moved out of what holds it. A choice's arms are lent one by one.
+		if self.facts.lent_bytes.contains(node_key(given)) {
+			lets.push("let __nikaia_arg0: &[u8] = ")
+			lets.push(if check_arm_is_a_place(given) { "&" } else { "" })
+		} else {
+			lets.push("let __nikaia_arg0 = ")
+		}
+		self.emit_core_extended(world, walk, lets, host, given, depth, flow, scope)
 		lets.push("; ")
 		walk.hoisted_lets = lets
 		return true
+	}
+
+	/// What `extend` copies out of, written as it reads; a `Bytes?` a test
+	/// proved set is the `Bytes` in it (ADR-382, #5584).
+	fn emit_core_extended[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		given: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		if self.facts.narrowed_reads.contains_key(node_key(given)) {
+			self.emit_expr(world, walk, out, host, given, depth, flow, scope)
+			return
+		}
+		self.emit_expr_written(world, walk, out, host, given, depth, flow, scope)
+	}
+
+	/// Whether `given` is a choice whose arms are each lent to `extend`
+	/// (#5584): the whole is a view already, and what it is handed to says
+	/// it is one of bytes, so an arm over a `Bytes` and one over a run agree.
+	fn emit_core_extend_lent_arms(ref self, given: ref Expr) -> bool {
+		return self.facts.lent_bytes.contains(node_key(given)) && !check_arm_is_a_place(given)
 	}
 
 	/// Whether the call is a list's `get` whose index is written through
@@ -4672,15 +4706,14 @@ impl EmitState {
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 			// A written-out list is an array and a cut a run of the list or
 			// of a `Bytes`: lent, either reads as a slice.
-			out.push(if grown != "" { ".extend_from_slice_in(&" } else {
-				".extend_from_slice(&"
-			})
+			out.push(if grown != "" { ".extend_from_slice_in(" } else { ".extend_from_slice(" })
 			// Written as it reads: the items are copied, so a cut of a `Bytes`
 			// is its slice and not a `Bytes` made to hold it.
 			if ahead {
-				out.push("__nikaia_arg0")
+				out.push("&__nikaia_arg0")
 			} else {
-				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+				out.push(if self.emit_core_extend_lent_arms(args[0]) { "" } else { "&" })
+				self.emit_core_extended(world, walk, out, host, args[0], depth, flow, scope)
 			}
 			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
 			return
@@ -4694,13 +4727,14 @@ impl EmitState {
 			let target = receiver ?? return
 			let ahead = self.emit_core_extend_ahead(world, walk, host, args[0], depth, flow, scope)
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
-			out.push(".extend((&")
+			let lent_arms = !ahead && self.emit_core_extend_lent_arms(args[0])
+			out.push(if lent_arms { ".extend(<[u8]>::iter(" } else { ".extend((&" })
 			if ahead {
 				out.push("__nikaia_arg0")
 			} else {
-				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+				self.emit_core_extended(world, walk, out, host, args[0], depth, flow, scope)
 			}
-			out.push(").iter().copied())")
+			out.push(if lent_arms { ").copied())" } else { ").iter().copied())" })
 			return
 		}
 		// **`m.extend(other.clone())` of a map** (ADR-collections-v4 D6, D4):

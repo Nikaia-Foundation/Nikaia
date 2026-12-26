@@ -1985,8 +1985,9 @@ has apart from hashing, and `BTreeSet` what `HashSet` has: `m.entry(k)` with
 `String`, a number, `bool`, or a struct every field of which has a default;
 another `V` is `NK1102` ([ADR-collections-v4](adr/adr-collections-v4.md) D10). `extend` takes a list, a set or a
 sequence of owned elements, and keeps them; `s.extend(xs.clone())` copies the
-elements, never a list in between. Only what depends on order (`first`,
-`last`) is the ordered kind's alone.
+elements, never a list in between. A whole `Bytes` handed to one that holds
+bytes is copied out of and lent, as its cut is, so it is used again after the
+call. Only what depends on order (`first`, `last`) is the ordered kind's alone.
 
 **A set is walked as a list is** ([ADR-collections-v4](adr/adr-collections-v4.md)
 D9): `s.iter()` lends the elements one at a time, the sequence `Vec::iter()` is,

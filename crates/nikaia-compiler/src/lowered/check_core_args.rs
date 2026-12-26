@@ -315,6 +315,20 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
             lends = !seen.is_open() && state.a_view_that_copies(world, &seen) && check_steps_fits(state, &unviewed_type(&seen), unsafe { nikaia_std::proven::read(&expected, (at) as usize) });
         }
     }
+    if !lends {
+        match match state.flow.extended_by.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } {
+            None => { },
+            Some((node, ref into)) => {
+                if node == id_of(arg) as i64 {
+                    let read = check_core_expr(state, world, host, arg, span);
+                    lends = check_core_call_on_bytes_into(into, &value_of_a_copy(&read.unseen()));
+                }
+            },
+        }
+    }
     if !lends && state.changing_self && changes { lends = true; }
     let taken = !lends && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
     if !lends && !taken {

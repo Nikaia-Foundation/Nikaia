@@ -839,6 +839,10 @@ pub struct CheckFlow {
 	/// only a part no view slot lent (`lent_reads`, `text_parts`,
 	/// `nullable_args`) is given away.
 	pub element_parts_in_tuples: Vec[(i64, CheckFinding)],
+	/// **The place handed to an `extend`**, by its node, with the type of the
+	/// container it goes into (#5584): a `Bytes` read there is lent, so no part
+	/// is given away (`check_core_args_other`).
+	pub extended_by: (i64, Ty)?,
 	/// **The names no view is ever taken of** in the body (`lone_texts_of`):
 	/// only such a text can be handed to a `replace` at its last use.
 	pub lone_texts: collections::BTreeSet[String],
@@ -1179,6 +1183,7 @@ impl CheckFlow {
 			clone_loans: [],
 			replaces: [],
 			element_parts_in_tuples: [],
+			extended_by: null,
 			lone_texts: collections::BTreeSet(),
 			rebuild_calls: [],
 			last_walks: collections::BTreeMap(),

@@ -2002,12 +2002,27 @@ impl EmitState {
         walk.hoisted_args = None;
         if !hoisted.contains(&0) { return Ok(false); }
         let mut lets = EmitOut::empty();
-        lets.push("let __nikaia_arg0 = ");
-        self.emit_expr_written(world, walk, &mut lets, host, given, depth, flow, scope)?;
+        if self.facts.lent_bytes.contains(&node_key(given)) {
+            lets.push("let __nikaia_arg0: &[u8] = ");
+            lets.push(&if check_arm_is_a_place(given) { String::from("&") } else { String::from("") });
+        } else { lets.push("let __nikaia_arg0 = "); }
+        self.emit_core_extended(world, walk, &mut lets, host, given, depth, flow, scope)?;
         lets.push("; ");
         walk.hoisted_lets = Some(lets);
         Ok(true)
     }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_extended<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, given: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if self.facts.narrowed_reads.contains_key(&node_key(given)) {
+            self.emit_expr(world, walk, out, host, given, depth, flow, scope)?;
+            return Ok(());
+        }
+        self.emit_expr_written(world, walk, out, host, given, depth, flow, scope)?;
+        Ok(())
+    }
+    pub(crate) fn emit_core_extend_lent_arms(&self, given: &Expr) -> bool { self.facts.lent_bytes.contains(&node_key(given)) && !check_arm_is_a_place(given) }
     pub(crate) fn emit_call_get_by_count(&self, on_node: i64, args: &[Expr]) -> bool {
         if nikaia_std::index::or(*nikaia_std::index::get(&self.facts.method_callees, &on_node), || "") != "Vec::get" || args.len() != 1 { return false; }
         self.facts.count_args.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) && !(only_literals(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && a_size_as_written(unsafe { nikaia_std::proven::read(&args, (0) as usize) }))
@@ -2379,8 +2394,11 @@ impl EmitState {
             let ahead = self.emit_core_extend_ahead(world, walk, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
             let grown = self.grown_place(on_node);
             self.emit_core_receiver(world, walk, out, host, Some(target), depth, flow, scope, false)?;
-            out.push(&if grown != "" { String::from(".extend_from_slice_in(&") } else { String::from(".extend_from_slice(&") });
-            if ahead { out.push("__nikaia_arg0"); } else { self.emit_expr_written(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?; }
+            out.push(&if grown != "" { String::from(".extend_from_slice_in(") } else { String::from(".extend_from_slice(") });
+            if ahead { out.push("&__nikaia_arg0"); } else {
+                out.push(&if self.emit_core_extend_lent_arms(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { String::from("") } else { String::from("&") });
+                self.emit_core_extended(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
+            }
             out.push(&if grown != "" { format!(", nikaia_std::block::place::{})", grown) } else { String::from(")") });
             return Ok(());
         }
@@ -2388,9 +2406,10 @@ impl EmitState {
             let target = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
             let ahead = self.emit_core_extend_ahead(world, walk, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?;
             self.emit_core_receiver(world, walk, out, host, Some(target), depth, flow, scope, false)?;
-            out.push(".extend((&");
-            if ahead { out.push("__nikaia_arg0"); } else { self.emit_expr_written(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?; }
-            out.push(").iter().copied())");
+            let lent_arms = !ahead && self.emit_core_extend_lent_arms(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
+            out.push(&if lent_arms { String::from(".extend(<[u8]>::iter(") } else { String::from(".extend((&") });
+            if ahead { out.push("__nikaia_arg0"); } else { self.emit_core_extended(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, depth, flow, scope)?; }
+            out.push(&if lent_arms { String::from(").copied())") } else { String::from(").iter().copied())") });
             return Ok(());
         }
         if name == "extend" && args.len() == 1 && receiver.is_some() && !copies_itself && walk.hoisted_args.is_none() && self.facts.map_clones.contains(&node_key(unsafe { nikaia_std::proven::read(&args, (0) as usize) })) {
@@ -4511,8 +4530,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple330445| {
-        let (i, word) = __nikaia_tuple330445;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple331960| {
+        let (i, word) = __nikaia_tuple331960;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

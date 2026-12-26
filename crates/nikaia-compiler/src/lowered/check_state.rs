@@ -453,10 +453,11 @@ pub struct CheckMethodCalls {
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub joined: collections::BTreeSet<String>,
     pub unchecked_pointer: bool,
+    pub lent_bytes: collections::BTreeSet<i64>,
 }
 
 impl CheckMethodCalls {
-    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false } }
+    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
