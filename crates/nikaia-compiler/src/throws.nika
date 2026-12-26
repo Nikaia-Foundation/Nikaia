@@ -1815,8 +1815,8 @@ fn throws_handler_passes_on(
 	return false
 }
 
-/// **The fatal types a handler takes** (ADR-345 D2): those whose variant a
-/// `match` arm over `error` names, at the handler's top level.
+/// **The fatal types a handler takes** (ADR-345 D2): those a `match` arm over
+/// `error` names, itself or by a variant, at the handler's top level.
 fn fatal_named(
 	handler: ref Block,
 	names: ref winnow_grammar::InternerContext,
@@ -1845,13 +1845,17 @@ fn named_in_match(
 			}
 			for arm in arms {
 				let path = pattern_path(arm.pattern) ?? continue
-				if path.len() < 2 {
-					continue
-				}
 				let mut parts: Vec[String] = []
 				for at in 0..<path.len() - 1 {
 					parts.push(names.resolve(path[at]).clone())
 				}
+				if !parts.is_empty() {
+					out.insert(parts.join("::"))
+				}
+				// **A struct error is named whole** (ADR-357 D1, #5160):
+				// `Boom { n }`, or `Boom` alone. A variant's whole path is no
+				// type, so it takes nothing by it.
+				parts.push(names.resolve(path[path.len() - 1]).clone())
 				out.insert(parts.join("::"))
 			}
 		}

@@ -838,26 +838,6 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             let named_member: Option<String> = Some(nikaia_std::block::Text::from(member.to_string()));
             let inside_scope = EmitScope { caught_member: named_member, ..scope.clone() };
             let variant = sum_variant(member);
-            if own && member == "supervisor::Handed" {
-                let mut k: i64 = 0;
-                for arm in arms.iter() {
-                    let at = *unsafe { nikaia_std::proven::read(&home, (k) as usize) };
-                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                    let foreign = member_of(world.words, &self.declared_errors, world.library, &self.own_contracts, &arm.pattern);
-                    if at >= 0 || foreign.is_none() || arm.guard.is_some() { continue; }
-                    let ty = nikaia_std::block::Text::from(nikaia_std::index::or(foreign.as_deref(), || "").to_string());
-                    if ty.contains("::") { continue; }
-                    let mut tested = EmitOut::empty();
-                    self.emit_core_pattern_written(world, walk, &mut tested, host, &arm.pattern, false, node_key(&arm.body), false, 0, depth + 2, inside, &inside_scope)?;
-                    out.push(&format!("{}#[allow(unused_variables)] {}{}::{}(error) if nikaia_std::error::handed::<{}>(error.held()).is_some_and(|error| matches!(error, ", pad, self.sum_root(), sum, variant, ty));
-                    out.append(&tested);
-                    out.push(&format!(")) => {{ let error = nikaia_std::error::opened::<{}>(std::boxed::Box::new(error.split().0)); #[allow(unreachable_patterns)] match error {{\n{}", ty, inner));
-                    self.emit_core_pattern_written(world, walk, out, host, &arm.pattern, false, node_key(&arm.body), false, 0, depth + 2, inside, &inside_scope)?;
-                    out.push(" => ");
-                    self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, 0, &arm.body, depth + 2, inside, &inside_scope, "")?;
-                    out.push(&format!(",\n{}_ => unreachable!(\"the guard asked\"),\n{}}} }},\n", inner, pad));
-                }
-            }
             if own { out.push(&format!("{}{}{}::{}(error) => {{ let (error, __nikaia_site) = error.split(); match error {{\n", pad, self.sum_root(), sum, variant)); } else { out.push(&format!("{}{}{}::{}(error) => match error {{\n", pad, self.sum_root(), sum, variant)); }
             for pass in 0..2 {
                 let mut k: i64 = 0;

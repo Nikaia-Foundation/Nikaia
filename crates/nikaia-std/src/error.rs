@@ -1078,8 +1078,8 @@ struct SumProbe {
 /// before its first statement.
 static SUMS: crate::rt::sync::Mutex<Vec<SumProbe>> = crate::rt::sync::Mutex::new(Vec::new());
 
-/// **Register a program's error sum** (#1372) so that [`holds`], [`opened`]
-/// and [`handed`] see its members through a box.
+/// **Register a program's error sum** (#1372) so that [`holds`] and
+/// [`opened`] see its members through a box.
 pub fn sum<T: Members + Error + 'static>() {
     SUMS.lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1149,6 +1149,11 @@ pub fn holds<E: Error + 'static>(error: &(dyn Error + 'static)) -> bool {
             .and_then(crate::task::Crashed::abandoned_by)
             .is_some_and(|why| (why as &dyn Error).is::<E>())
         || read_failed_holds::<E>(error)
+        || match error.downcast_ref::<crate::supervisor::Stopped>() {
+            Some(crate::supervisor::Stopped::Escalated(e)) => holds::<E>(e),
+            Some(crate::supervisor::Stopped::Handed(e)) => holds::<E>(e),
+            None => false,
+        }
         || error
             .downcast_ref::<crate::supervisor::Handed>()
             .and_then(crate::supervisor::Handed::itself)
@@ -1215,16 +1220,6 @@ fn read_failed_opened(error: Box<dyn Error>) -> Result<Box<dyn Error>, Box<dyn E
     }
 }
 
-/// **The child's own error a supervisor's hand-over carries**, if it is an
-/// `E` ([ADR-346](../../docs/specification/adr/adr-346.md) D7): what a `catch`
-/// arm naming the child's type over a typed channel looks at.
-pub fn handed<E: Error + 'static>(handed: &crate::supervisor::Handed) -> Option<&E> {
-    let itself = handed.itself()?;
-    itself
-        .downcast_ref::<E>()
-        .or_else(|| member_of(itself)?.downcast_ref::<E>())
-}
-
 /// **The `E` out of that box**; the emitter asks [`holds`] first. Each layer
 /// [`holds`] looks through is opened in turn: the envelope, a late task's
 /// error, a socket read's failure, a supervisor's hand-over and a sum (#1372).
@@ -1255,6 +1250,16 @@ pub fn opened<E: Error + 'static>(error: Box<dyn Error>) -> E {
         error = match read_failed_opened(error) {
             Ok(inner) => {
                 error = inner;
+                continue;
+            }
+            Err(error) => error,
+        };
+        error = match error.downcast::<crate::supervisor::Stopped>() {
+            Ok(stopped) => {
+                error = match *stopped {
+                    crate::supervisor::Stopped::Escalated(e) => Box::new(e),
+                    crate::supervisor::Stopped::Handed(e) => Box::new(e),
+                };
                 continue;
             }
             Err(error) => error,

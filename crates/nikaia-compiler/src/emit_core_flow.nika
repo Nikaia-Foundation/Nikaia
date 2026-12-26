@@ -2241,6 +2241,24 @@ impl EmitState {
 			sum = ""
 			boxed = true
 		}
+		// **A supervisor's hand-over is opened by the type each arm names**
+		// (Part II 12.8, #5160): a child's fatal error arrives inside a
+		// `supervisor::Handed`, which only the box looks into, so a handler
+		// that names such a type is given the box, over the call of
+		// `supervisor::run` itself and over a function that hands it on.
+		let mut supervised: Vec[String] = []
+		let arriving: Vec[String] = self.sum_members(sum ?? "") ?? []
+		if caught
+			&& (passing.contains("supervisor::Handed") || arriving.contains("supervisor::Handed")) {
+			supervised = self.fatal_taken(world, handler)
+		}
+		if !supervised.is_empty() {
+			sum = ""
+			boxed = true
+			named = false
+			opened_as = ""
+			read_into = ""
+		}
 		let inside = flow.handling(named)
 		let mut boxed_names: Vec[String] = []
 		if boxed {
@@ -2338,48 +2356,64 @@ impl EmitState {
 				boxed = (known ?? return).clone()
 			}
 		}
+		// **What passes goes to the `catch` around this one** (ADR-345 D2,
+		// #5160): inside a guarded block it leaves that block, as a `throw`
+		// there does, and the function otherwise.
+		let leave = if flow.breaks_to >= 0 {
+			f"break '__nikaia_caught_{flow.breaks_to}"
+		} else {
+			"return"
+		}
 		// **`supervisor::run` hands `Stopped` back** (ADR-346 D7): its
-		// `Handed` passes, and the handler gets the `Escalated` in it.
+		// `Handed` passes, and the handler gets the `Escalated` in it, or the
+		// box where it names a child's fatal type (`supervised`).
 		let mut handler_takes: String = f"Err({bound}) => "
 		if passing.len() > 0
 			&& (call_callee_name(world.words, world.aliases, guarded_expr) ?? "")
 			== "supervisor::run" {
-			out.push(f"{pad}Err(nikaia_std::supervisor::Stopped::Handed(error)) => return Err(error.into()),\n")
-			handler_takes = f"Err(nikaia_std::supervisor::Stopped::Escalated({bound})) => "
+			let unless = emit_unless_handed(supervised, "&error")
+			out.push(f"{pad}Err(nikaia_std::supervisor::Stopped::Handed(error)){unless} => {leave} Err(error.into()),\n")
+			if supervised.is_empty() {
+				handler_takes = f"Err(nikaia_std::supervisor::Stopped::Escalated({bound})) => "
+			}
 		} else if boxed.len() > 0 {
 			// **In the box, a fatal error is told by its type** (ADR-345 D2):
 			// one the handler does not name passes as itself.
-			for ty in boxed {
-				if !ty.contains("::") {
-					out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{ty}>(&*error) => return Err(nikaia_std::error::reopened::<{ty}>(error).into()),\n")
+			let hold_box = scope.channel == "std::boxed::Box<dyn std::error::Error>"
+			let leaving = self.set_in(scope)
+			// **A supervisor's hand-over is asked for first** (#5160), and
+			// passes whole: the child's type in it is not in the function's
+			// own set, which says `supervisor::Handed`.
+			if boxed.contains("supervisor::Handed") {
+				let handed = library_error_path("supervisor::Handed", self.is_std)
+				let mut unless: String = ""
+				for ty in self.fatal_taken(world, handler) {
+					unless = f"{unless} && !nikaia_std::error::holds::<{ty}>(&*error)"
 				}
+				out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{handed}>(&*error){unless} => {leave} Err(nikaia_std::error::reopened::<{handed}>(error).into()),\n")
+			}
+			for ty in boxed {
+				if ty == "supervisor::Handed" || (!hold_box && !leaving.contains(ty)) {
+					continue
+				}
+				let bare = self.error_path(world, ty)
+				out.push(f"{pad}Err(error) if nikaia_std::error::holds::<{bare}>(&*error) => {leave} Err(nikaia_std::error::reopened::<{bare}>(error).into()),\n")
 			}
 		} else if passing.len() > 0 {
 			let caught_in = self.caught_sum(world, guarded_expr)
+			// **A hand-over whose child's own type the handler names is the
+			// handler's** (ADR-346 D7).
+			let unless = emit_unless_handed(supervised, "error.held()")
 			if caught_in == null {
-				out.push(f"{pad}Err(error) => return Err(error.into()),\n")
-				out.push(f"{pad}#[allow(unreachable_patterns)]\n")
+				out.push(f"{pad}Err(error){unless} => {leave} Err(error.into()),\n")
+				if unless.is_empty() {
+					out.push(f"{pad}#[allow(unreachable_patterns)]\n")
+				}
 			} else {
 				let held_sum = (caught_in ?? "").clone()
 				for member in passing {
-					// **A hand-over whose child's own type the handler names is
-					// the handler's** (ADR-346 D7).
-					let mut unless: String = ""
-					if member == "supervisor::Handed" {
-						for ty in fatal_named(handler, world.words) {
-							if !ty.contains("::") && emit_is_fatal(self.own_contracts, ty) {
-								if !unless.is_empty() {
-									unless = f"{unless} && "
-								}
-								unless = f"{unless}nikaia_std::error::handed::<{ty}>(error.held()).is_none()"
-							}
-						}
-					}
-					if !unless.is_empty() {
-						out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) if {unless} => return Err(error.into()),\n")
-					} else {
-						out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)) => return Err(error.into()),\n")
-					}
+					let asked = if member == "supervisor::Handed" { unless.clone() } else { "" }
+					out.push(f"{pad}Err({self.sum_root()}{held_sum}::{sum_variant(member)}(error)){asked} => {leave} Err(error.into()),\n")
 				}
 			}
 		}
@@ -2411,6 +2445,42 @@ impl EmitState {
 		if !an_else {
 			out.push(f",\n{close}}}")
 		}
+	}
+
+	/// **The fatal types a handler names**, by their paths below, but
+	/// `supervisor::Handed`: what a supervisor's hand-over is asked for.
+	fn fatal_taken(ref self, world: ref EmitWorld, handler: ref Block) -> Vec[String] {
+		let mut out: Vec[String] = []
+		for ty in fatal_named(handler, world.words) {
+			if ty != "supervisor::Handed"
+				&& (emit_is_fatal(self.own_contracts, ty) || emit_is_fatal(world.library, ty)) {
+				out.push(self.error_path(world, ty))
+			}
+		}
+		return out
+	}
+
+	/// **The caught error in its envelope again**, for `throw error`. A child's
+	/// fatal error taken out of a supervisor's hand-over goes back into one
+	/// (#5160): the function's set says `supervisor::Handed`, not its type.
+	fn rethrown(ref self, world: ref EmitWorld, scope: ref EmitScope) -> String {
+		let held = "__nikaia_site.refill(error)"
+		let member: String = (scope.caught_member ?? "").clone()
+		let leaving = self.set_in(scope)
+		if leaving.contains("supervisor::Handed")
+			&& !leaving.contains(member)
+			&& (emit_is_fatal(self.own_contracts, member) || emit_is_fatal(world.library, member)) {
+			return f"nikaia_std::supervisor::handed_on({held})"
+		}
+		return held
+	}
+
+	/// The path below of the error type `name`.
+	fn error_path(ref self, world: ref EmitWorld, name: String) -> String {
+		if self.name_of_error(world, name) == 2 {
+			return library_error_path(name, self.is_std)
+		}
+		return name.clone()
 	}
 
 	/// The fatal errors that arrive at a `catch` over `guarded` and that its
@@ -2588,7 +2658,7 @@ impl EmitState {
 			}
 			if is_the_binding && flow.caught_named {
 				out.push(
-					f"break '__nikaia_caught_{flow.breaks_to} Err(__nikaia_site.refill(error).into())",
+					f"break '__nikaia_caught_{flow.breaks_to} Err({self.rethrown(world, scope)}.into())",
 				)
 				return
 			}
@@ -2636,7 +2706,7 @@ impl EmitState {
 			// a sum's member arm (ADR-280 D17).
 			let mut held: String = "error"
 			if flow.caught_named {
-				held = "__nikaia_site.refill(error)"
+				held = self.rethrown(world, scope)
 				// **Into the function's own channel where it is a sum or the
 				// box** (ADR-280 D16, D28, #3001): a function that prints
 				// fails with `io::IoError` beside what it caught.
@@ -3175,6 +3245,20 @@ impl EmitState {
 fn emit_is_fatal(ledger: ref Ledger, error: String) -> bool {
 	let types = ledger.implementations.get("Fatal") ?? return false
 	return types.contains(error)
+}
+
+/// The guard of an arm that passes a `supervisor::Handed` on, `held` its
+/// place: it carries none of the types the handler names. Empty for none.
+fn emit_unless_handed(types: ref Vec[String], held: String) -> String {
+	let mut asked: Vec[String] = []
+	for ty in types {
+		asked.push(f"!nikaia_std::error::holds::<{ty}>({held})")
+	}
+	if asked.is_empty() {
+		return ""
+	}
+	let all = asked.join(" && ")
+	return f" if {all}"
 }
 
 /// The name a plain `join()` is called on, or "" for anything else
