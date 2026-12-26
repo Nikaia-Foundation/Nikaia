@@ -1,0 +1,12 @@
+1. **Most time:** waiting on the build cycle and the tests. Few turns went to the search: reading the records under `~/.cache/nikaia/run-bundle/*/built` settled the cause in about 10 turns. I wasted one turn on a pointless `timeout … while` busy loop. After my last report edit the report changed on disk again (not by me); I left it as found.
+2. **Looked up:** who builds `build.<pid>.<n>.partial` (`unique_beside` in `comptime_run.rs`, used by `run_fast.rs`), where the bundle lives (`comptime_bundle.nika`, `comptime_bundle_recorded` and `comptime_bundle_library`), and that `build_time_tree`/`rlib_cache` key the shared tree without the sysroot path. I also checked whether a `tests/compiler` test can reach compiler functions; it cannot (`std_compiler_module_refused`).
+3. **Checks run:** the new test on `$NIKAIA_OLD` (failed, as it should) and on the fix (passes); four nearby tests; one probe through the shared cache; `lower-std` fixpoint; fmt; clippy; pre-push. Wasted: the busy loop, and an extra `cargo build` that was already up to date.
+4. **One change:** for a cache or link defect, have the brief say "read the cache's records first" (`~/.cache/nikaia/<kind>/*/built`). They showed the cause directly.
+5. **Issue judged:**
+   - `wrong I7`: the suspected run-cache key or crates hash was not the cause. The cause was the shared tree's un-hashed bundle dylib.
+   - `broke I7`: no settling check was given. Comparing the `nikaia_std=` lines across the run-bundle records would have settled it.
+   - `knowledge: Core | run_fast links scripts through comptime_bundle.nika's bundle, not through Cargo's run cache`.
+6. Fact: Core | Every `run-bundle`/`build-time-bundle` is built in one shared `~/.cache/nikaia/rlib/<key>` tree, keyed without the sysroot path, so anything without a hash in its file name there is shared by every std checkout.
+   Fact: Probes | A `tests/compiler` test that runs `nikaia run` with a fresh `NIKAIA_CACHE_DIR` builds the run bundle cold in about 26 s (2026-11-30, d7ce1aace), cheap enough for a test.
+7. Fact: CI and caches | Bundle code is in `crates/nikaia-std/src/compiler/comptime_bundle.nika` (record, fingerprint, library name) and `crates/nikaia/src/run_fast.rs` (rustc link); records are in `~/.cache/nikaia/run-bundle/<16hex>/built`.
+   Fact: CI and caches | Since dfb27ed4 (2026-11-30) the bundle library is named `libnikaia_run_bundle_<16 hex of the std dependency lines>.so`, and the test `each_run_bundle_names_a_library_of_its_own` pins this.

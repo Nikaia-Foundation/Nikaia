@@ -1,0 +1,23 @@
+Result: partial
+Files: crates/nikaia-std/src/compiler/bounds_rules.nika crates/nikaia-std/src/compiler/lowered/bounds_rules.rs tests/compiler/tests/a_found_rule_bounds_a_list_below_twice_another_length.nika tests/compiler/tests/a_found_rule_bounds_a_list_below_twice_another_length.stdout tests/compiler/tests/a_found_rule_bounds_a_list_below_twice_another_length.bounds tests/compiler/tests/a_write_above_twice_a_length_keeps_the_read_checked.nika tests/compiler/tests/a_write_above_twice_a_length_keeps_the_read_checked.stdout tests/compiler/tests/a_write_above_twice_a_length_keeps_the_read_checked.bounds
+Partial: crates/nikaia-std/src/compiler/lowered.rs
+Commit: Prover: a found index rule's end may be a linear term of one length (ADR-prover-found-facts-v1 D15)
+Body: A BoundsRule of kind index gains `plus`, and its `times` now applies too, so its end reads `c * b.len() + d`. rules_candidates proposes one index candidate for each term `c * self.b.len() +/- d` (c >= 1) that a method of the owner writes (rules_ends). The rule is proved at every push or write against that end (rules_position takes times/plus), and a read of the list gets `x < c*b.len()+d` (rules_give). A shrink of b still drops an index rule, as before. Only the digest line of lowered.rs is staged: the working tree's digest also covers another agent's uncommitted lowered/bounds_walk.rs.
+Part: #1790
+Tests: the new a_found_rule_bounds_a_list_below_twice_another_length shows `self.value[l / 2]` proved and `derived assign: 0 <= l, l < 2 * self.value.len()`. On $NIKAIA_OLD the same line was `checked: ... (D11)` with only `assign: 0 <= l`, so the test failed there. a_write_above_twice_a_length_keeps_the_read_checked (push under `l < 2*len+1`) stays checked, on both binaries. 137 found-rule/derived .bounds tests --both-settings green. clippy, fmt and pre-push green (lowered-digest green on the staged set). The second lower-std rewrote no lowered file.
+Gate: green
+Deviation: D2's second widening (a capped rule checked at a shrink) is not extended to a term; an index rule over b is dropped at any shrink of b, as before, so no shrink check takes the term.
+Found: sv_sat's lines 345-347, 361 and 369 stay checked after D15 (`cd packages/logic && nikaia check --bounds --bounds-trace sv_sat.nika:345 src/sv_sat.nika` gives `goal v >= 0 && v < self.value.len(): open`, rules found: `length activity level/reason/unit/place/phase`, `length watch_clause 2*activity`, none over `value` and none bounding a literal list). The same shape with `fn var(l: u32) -> i64 { return (l >> 1) as i64 }` and `lits: Vec[u32]` pushed under `(l as i64) < 2 * self.value.len()` is proved today, so shift and cast are not the cause. Suspected: assign's callers (sv_sat.nika:415, 456, 654, 670, 766) take literals from `arena` (a Vec[u32] that also holds clause sizes and ids, so no rule `every element < 2*value.len()` can hold over it), from the watch lists (a list of lists, #385) and from `pick`. Also no `length` rule over `value` is found beside `level`. Settling check: the trace of the rule candidates for `arena`. No decision yet on a rule over a strided part of a list.
+Needs: supervisor decision on the Done-when line about the sv_sat figure: it needs rules on the literal sources (arena, watch lists), not D15
+Changelog: Prover: a found field rule's end may be `c * xs.len() + d` (ADR-prover-found-facts-v1 D15): `if l < 2 * self.value.len() { self.lits.push(l) }` now proves `self.value[l / 2]` for a literal read back from `lits`.
+Issue: wrong I7: the Done-when expects D15 to gain sv_sat lines 345-347, 361 and 369, but the trace shows that no rule bounds their literal sources (arena, watch lists), while the issue's probe and its shift/u32 form are proved
+Owner: none
+Comment: #1790 D15 is built (index rules with end c*len+d, proved at writes, given at reads); the probe is proved. The sv_sat lines 345-347/361/369 stay checked because assign's literals come from arena (mixed sizes/ids/literals) and the watch lists (#385), not from a list a D15 rule bounds.
+Friction: lower-std re-proved std for about 13 minutes per pass, because another agent's uncommitted bounds_walk.nika is in the shared tree; lowered.rs's digest covers its file too, so the staged digest had to be computed separately
+Disk freed: none (cache 2.7G, / 9.5G free, no new entry over 100 MB)
+Reviewed: e51e4e83a708e841ad983229ba9d2b6593f320ba932fbaf04db038a4da5b6c5c
+Pushed: local 32ec7a33459ee5dac97f49090bbf176480a152d3
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
+Supervisor: accepted partial; D15 done, issue closed; the sv_sat figure (wrong I7) moved to #3239 (rules over arena/watch-list literal sources).
