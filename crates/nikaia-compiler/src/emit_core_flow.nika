@@ -313,6 +313,7 @@ impl EmitState {
 		pauses: bool,
 		fails: bool,
 		from_a_let: bool,
+		types: ref Vec[String],
 	) -> String? {
 		let code = self.facts.kept_code_types.get(key) ?? return null
 		let given: Vec[Ty] = match code {
@@ -325,8 +326,11 @@ impl EmitState {
 		}
 		let mut params: Vec[String] = []
 		let mut lent = false
-		for one in given {
-			let spelled = kept_code_part(one)
+		for (at, one) in given.iter().enumerate() {
+			// What the `fn` type a bound lambda is handed to says of its
+			// parameter (#5119) is written alike here and on the closure.
+			let said = types.get(at) ?? "_"
+			let spelled = if said == "_" { kept_code_part(one) } else { said.clone() }
 			if (spelled == "_" || spelled == "&mut _") && !from_a_let {
 				return null
 			}
@@ -672,7 +676,7 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, types)
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
@@ -770,7 +774,20 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		if named != null {
+			out.push("); __nikaia_code })")
+		} else if from_a_let {
+			// What nothing recorded a type for is cast to the `dyn Fn` of the
+			// parameters it is known to take (#5119).
+			let crossing = if host.overlaps_user_code() {
+				" + std::marker::Send + std::marker::Sync"
+			} else {
+				""
+			}
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
+		} else {
+			out.push("))")
+		}
 		if block {
 			out.push(" }")
 		}
@@ -3233,6 +3250,20 @@ fn emit_flow_typed_names(names: ref Vec[String], types: ref Vec[String]) -> Vec[
 	return names.iter().zip(types.iter()).map(fn((name, spelled)) {
 		if spelled == "_" { name.clone() } else { f"{name}: {spelled}" }
 	}).collect()
+}
+
+/// A parameter or a view a kept function type names, as plain Rust spells it:
+/// a list lent is a slice, as in a function type written out, and `_` is what
+/// it cannot spell.
+fn kept_code_part(ty: ref Ty) -> String {
+	return match ty {
+		Ty::Named { name, args, view } => if view && name != "str" && name != "String" {
+			a_list_read_as_a_slice(f"&{plain_named(name, args, false)}")
+		} else {
+			plain_rust_spelling(ty)
+		},
+		else => plain_rust_spelling(ty),
+	}
 }
 
 impl EmitState {
