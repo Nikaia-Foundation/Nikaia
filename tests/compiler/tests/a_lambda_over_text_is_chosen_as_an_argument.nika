@@ -1,0 +1,12 @@
+// A lambda with a text parameter is chosen by an `if` or a `match` as an argument.
+use std::cli
+
+fn shown(a: String, say: fn(String) -> String sync) -> String {
+	return say(a)
+}
+
+fn main() throws {
+	let polite = cli::args().len() > 5
+	println(shown("a", if polite { fn(x) { f"{x}, " } } else { fn(x) { f"{x}!" } }))
+	println(shown("b", match polite { true => fn(x) { f"{x}, " }, false => fn(x) { f"{x}?" } }))
+}

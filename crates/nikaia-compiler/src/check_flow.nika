@@ -674,6 +674,14 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
+	/// **The function type a choice's place asks for** (#4910), by each
+	/// lambda in its arms, and by the choice itself; `?` where the arms alone
+	/// say it.
+	pub leaf_lambdas: collections::BTreeMap[i64, Ty],
+	pub code_wanted: collections::BTreeMap[i64, Ty],
+	/// The choice of function values a body ends in (#4910), whose arms its
+	/// caller keeps.
+	pub code_tails: collections::BTreeSet[i64],
 	/// **The values a choice comes to where code is kept** (#5056), by their
 	/// nodes: the type of the place, and the statement the choice stands in.
 	pub kept_leaves: collections::BTreeMap[i64, (Ty, Span)],
@@ -1136,6 +1144,9 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
+			leaf_lambdas: collections::BTreeMap(),
+			code_wanted: collections::BTreeMap(),
+			code_tails: collections::BTreeSet(),
 			kept_leaves: collections::BTreeMap(),
 			pos_result: null,
 			pos_result_tail: -1,
