@@ -898,13 +898,20 @@ impl InferHost<'_> {
                 )
             })
         };
+        self.each_unit(check)
+    }
+
+    /// `ask` of every unit's place, on every core where `parallel`, the
+    /// answers in the units' order either way.
+    fn each_unit<T: Send>(&self, ask: impl Fn(usize) -> T + std::marker::Sync) -> Vec<T> {
+        let units = self.units;
         if !self.parallel {
-            return (0..units.len()).map(check).collect();
+            return (0..units.len()).map(ask).collect();
         }
         // The largest first, so no core is left with a long file at the end.
         let mut order: Vec<usize> = (0..units.len()).collect();
         order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
-        crate::proofs::in_parallel(&order, None, check)
+        crate::proofs::in_parallel(&order, None, ask)
     }
 
     /// Each pass's time, to stderr, beside `lower-std`'s phases.
@@ -1062,11 +1069,21 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_keeps(&self, ledger: &mut Ledger) {
         let column = self.timed("keeps", || {
+            let (units, library) = (self.units, self.library);
+            let resolved = self.resolved.borrow();
+            let resolved = &*resolved;
             crate::ledger_columns::keeps_infer(
                 ledger,
-                self.units,
-                self.library,
-                &self.resolved.borrow(),
+                units,
+                library,
+                resolved,
+                &mut |ledger, own, theirs| {
+                    self.each_unit(|at| {
+                        crate::ledger_columns::keeps_unit_bodies(
+                            units[at], ledger, library, own, theirs, resolved,
+                        )
+                    })
+                },
             )
         });
         *self.column.borrow_mut() = Some(column);
@@ -1161,7 +1178,26 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_tether(&self, ledger: &mut Ledger) {
         self.timed("tether", || {
-            crate::ledger_columns::tether_infer(ledger, self.units, self.library)
+            let (units, library) = (self.units, self.library);
+            crate::ledger_columns::tether_infer(
+                ledger,
+                units,
+                library,
+                &mut |ground, ledger| {
+                    self.each_unit(|at| {
+                        crate::ledger_columns::keep_unit_given_up(
+                            units[at], ground, ledger, library,
+                        )
+                    })
+                },
+                &mut |ground, ledger| {
+                    self.each_unit(|at| {
+                        crate::ledger_columns::keep_unit_plans(
+                            units[at], at as i64, ground, ledger, library,
+                        )
+                    })
+                },
+            )
         });
     }
 
