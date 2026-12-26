@@ -1006,7 +1006,7 @@ pub(crate) fn project_tests_build_timed_out_outcome(limit: i64, said: &str) -> P
 
 pub trait ProjectTestsProgramHost {
     fn manifest(&self, root: &std::path::Path) -> Result<ManifestFile, std::boxed::Box<dyn std::error::Error>>;
-    fn compiler(&self, verb: &str, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path, deny: bool) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
+    fn compiler(&self, verb: &str, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path, denies: Option<&str>) -> Result<ProjectTestsRan, std::boxed::Box<dyn std::error::Error>>;
     fn explained(&self, args: &[String], entry: &std::path::Path, own: &std::path::Path, main: &std::path::Path) -> Result<Bytes, std::boxed::Box<dyn std::error::Error>>;
     fn built(&self, setting: &str, project: &std::path::Path, dir: &std::path::Path, own: &std::path::Path, stdin: &[u8], within: i64, processes: i64, main: &std::path::Path) -> Result<Option<ProjectTestsRan>, std::boxed::Box<dyn std::error::Error>>;
     fn batched(&self, setting: &str, project: &std::path::Path, own: &std::path::Path, list: &std::path::Path, within: i64, main: &std::path::Path, keys: bool) -> Result<ProjectTestsBatchBuilt, std::boxed::Box<dyn std::error::Error>>;
@@ -1286,7 +1286,7 @@ pub async fn project_tests_warm_up<H: ProjectTestsProgramHost>(host: &H, program
     fs::write(&nikaia_std::fs::path::join(&(project), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere, "[package]\nname = \"warm_up\"\nversion = \"0.1.0\"\n", false, true).await?;
     fs::write(&nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(project), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), &fs::Root::Anywhere, "fn main() {\n}\n", false, true).await?;
     let limit = project_tests_build_time_limit();
-    let out = host.compiler("run", setting, &project, own, own, &Bytes(vec![]), limit, 0, &nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(project), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), false)?;
+    let out = host.compiler("run", setting, &project, own, own, &Bytes(vec![]), limit, 0, &nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(project), std::path::Path::new(&("src")))), std::path::Path::new(&("main.nika"))), None)?;
     if out.timed_out { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("the warm-up of the program std (#1955) timed out after {} s\n{}", limit, out.stderr.text_lossy())), &"project_tests_warm_up")); }
     if out.code != 0 { return Err(nikaia_std::error::raise(ProjectTestsRefusal::Refused(format!("the warm-up of the program std (#1955) failed, exit {}:\n{}", out.code, out.stderr.text_lossy())), &"project_tests_warm_up")); }
     Ok(())
@@ -1427,7 +1427,7 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
     let asserts = nikaia_std::block::Text::from(reports.asserts.to_string());
     let sharing = nikaia_std::block::Text::from(reports.sharing.to_string());
     let building = project_tests_build_time_limit();
-    let built = host.compiler("build", setting, &project, own, own, &Bytes(vec![]), building, 0, &main, !project_tests_pinned(program))?;
+    let built = host.compiler("build", setting, &project, own, own, &Bytes(vec![]), building, 0, &main, (project_check_deny_for(!project_tests_pinned(program))).as_deref())?;
     if built.timed_out { return Ok(project_tests_build_timed_out_outcome(building, &project_tests_relocated(&built.stderr, &entry, &written, root))); }
     if built.code != 0 {
         let refused = project_tests_refused_outcome(program, &project_tests_relocated(&built.stderr, &entry, &written, root));
@@ -1435,7 +1435,7 @@ pub(crate) async fn project_tests_program_tested<H: ProjectTestsProgramHost>(hos
     }
     let ran = match host.built(setting, &project, root, own, &program.stdin, limit, processes, &main)? {
         None => {
-            let out = host.compiler("run", setting, &project, root, own, &program.stdin, limit, processes, &main, false)?;
+            let out = host.compiler("run", setting, &project, root, own, &program.stdin, limit, processes, &main, None)?;
             let said = out.stderr.copy_of();
             (out, said)
         },
