@@ -2561,17 +2561,23 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
 pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, written: &str, given: &Expr, have: &Ty, want: &Ty, span: &Span) {
     if have.is_unknown() || check_core_call_on_holds_a_view(have) { return; }
     let part = check_peeled(given);
-    let is_a_part = matches!(part, Expr::Field { .. } | Expr::Index { .. });
-    if !is_a_part { return; }
+    let whole = match part {
+        Expr::Field { .. } => false,
+        Expr::Index { .. } => false,
+        Expr::Variable(_, _) => true,
+        _ => return,
+    };
     let root: String = match check_core_call_on_place_root(world, part) { Some(__nikaia_value) => __nikaia_value, None => return };
     let held: String = match check_core_call_on_place_root(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
     if root == "self" || root == held { return; }
+    if whole && (is_text_type(have) || state.frame_holding(&root) <= state.frame_holding(&held)) { return; }
     let made = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
     let holder = match state.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if made.id <= holder.id || made.lent || made.ty.is_a_view() || made.changing || !made.view_of.is_empty() || state.lent_here(&root) { return; }
+    if made.id <= holder.id || made.lent || whole && state.arm_bound.contains_key(&made.id) || made.ty.is_a_view() || made.changing || !made.view_of.is_empty() || state.lent_here(&root) { return; }
     let kind: CheckKind = nikaia_std::index::or(made.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let);
     if kind != CheckKind::Let { return; }
-    let said = spoken_in(&format!("This value is a part of `{}`, which this body owns, but `{}` keeps a view of it where `{}` is declared, and `{}` outlives `{}`.", root, written, want.text(), held, root), want, None);
+    let which = if whole { format!("`{}`", root) } else { format!("a part of `{}`", root) };
+    let said = spoken_in(&format!("This value is {}, which this body owns, but `{}` keeps a view of it where `{}` is declared, and `{}` outlives `{}`.", which, written, want.text(), held, root), want, None);
     state.findings.push(check_refusal("NK1102", &check_span_at(world, given, span), said, vec![], Some(String::from("Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4)."))));
 }
 

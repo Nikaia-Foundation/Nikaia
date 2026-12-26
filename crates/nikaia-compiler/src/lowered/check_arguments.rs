@@ -550,6 +550,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             Some(given) => match given {
                 Expr::Field { .. } => !found_here.is_a_view(),
                 Expr::Index { .. } => !found_here.is_a_view(),
+                Expr::Variable(_, _) => !found_here.is_a_view() && check_core_places_a_local_lent(&state, world, given) && !state.a_lent_parameter(world, given) && !state.an_either_parameter(world, given),
                 _ => false,
             },
         };

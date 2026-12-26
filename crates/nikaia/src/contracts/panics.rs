@@ -321,6 +321,9 @@ pub(super) fn infer(
             proofs.insert(at, proven);
         }
     }
+    if let Some(hashed) = own_hashed.get() {
+        crate::bounds_passes_said(hashed);
+    }
     for at in 0..units.len() {
         let proven = proofs
             .remove(&at)

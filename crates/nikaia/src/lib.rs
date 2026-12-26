@@ -29,6 +29,7 @@
     clippy::question_mark,
     clippy::redundant_closure,
     clippy::type_complexity,
+    clippy::unnecessary_cast,
     clippy::unnecessary_unwrap,
     clippy::useless_conversion
 )]

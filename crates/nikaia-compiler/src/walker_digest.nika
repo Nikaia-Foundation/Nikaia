@@ -15,23 +15,26 @@
 //   changed emitter changes the walker a compiler holds and not its source.
 //
 // **What a walk reaches is worked out, never listed.** It starts at the
-// functions of `bounds.rs` that walk and follows, in the Rust, what each
-// declaration names (`walker_rust_words`), and from there in the lowered
-// files every declaration of every name read, an `impl` with its type, a name
+// functions of `bounds_run.nika` that walk, in its lowered Rust, and follows,
+// in the Rust, what each declaration names (`walker_rust_words`), and from
+// there in the lowered files every declaration of every name read, an `impl` with its type, a name
 // declared twice for both. What no name reaches (an `impl` for a type of
 // `std`, a `grammar!`) always counts.
 
 use std::collections
 use std::hash
 
-/// The file of the compiler's own crate the walks are called from.
-comptime WALKER_HOST: ref String = "nikaia/src/bounds.rs"
+/// The file of the compiler's own crate the walks are called from, as it is
+/// lowered (`bounds_run.nika`): it is no part of the compiler's lowered set,
+/// so it counts whole, as the Rust beside it.
+comptime WALKER_HOST: ref String = "nikaia/src/lowered/bounds_run.rs"
 
 /// What `lower-std` says where it cannot name its walker.
 comptime WALKER_UNNAMED: ref String = "lower-std: every file's bounds are walked: `crates/` is not what this compiler was built from (#4715)"
 
-/// The functions of [`WALKER_HOST`] that walk, followed as far as names lead.
-comptime WALKER_WALKS: ref Array[ref String] = ["proven_run", "found_walked"]
+/// The functions of [`WALKER_HOST`] that walk, and the one that says what a
+/// walk is handed and has read, followed as far as names lead.
+comptime WALKER_WALKS: ref Array[ref String] = ["bounds_run", "bounds_found_seen", "bounds_viewed"]
 
 /// The compiler's lowered set: its index and the directory beside it.
 comptime WALKER_INDEX: ref String = "nikaia-compiler/src/lowered.rs"
@@ -1224,7 +1227,7 @@ fn walker_tried(body: String, beside: String, hand: String, index: String) -> Wa
 	let mut files: collections::BTreeMap[String, String] = collections::BTreeMap()
 	files.insert(
 		WALKER_HOST.clone(),
-		f"use nikaia_compiler::prove_words::walks;\n{hand}\npub fn proven_run() -> bool {{\n    walks(1)\n}}\nfn found_walked() -> bool {{\n    proven_run()\n}}\n",
+		f"use nikaia_compiler::prove_words::walks;\n{hand}\npub fn bounds_run() -> bool {{\n    walks(1)\n}}\nfn bounds_found_seen() -> bool {{\n    bounds_run()\n}}\nfn bounds_viewed() {{}}\n",
 	)
 	files.insert(
 		WALKER_INDEX.clone(),
@@ -1280,9 +1283,9 @@ test "a walk reaches what its own type, a renamed name and a macro lead to" {
 		"use nikaia_compiler::prove_words::steps as goes;",
 		"one",
 	)
-	let walks = "pub struct Host;\nimpl Seen for Host {}\nfn found_walked() -> bool {\n    goes(Host)\n}\n"
+	let walks = "pub struct Host;\nimpl Seen for Host {}\nfn bounds_found_seen() -> bool {\n    goes(Host)\n}\n"
 	let host = (tried.files[WALKER_HOST]?.clone() ?? "").replace(
-		"fn found_walked() -> bool {\n    proven_run()\n}\n",
+		"fn bounds_found_seen() -> bool {\n    bounds_run()\n}\n",
 		walks,
 	)
 	assert(host.contains("goes(Host)"))

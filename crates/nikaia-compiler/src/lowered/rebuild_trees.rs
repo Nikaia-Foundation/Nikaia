@@ -406,7 +406,7 @@ pub(crate) fn rebuild_plan_arm(state: &mut CheckState, world: &CheckWorld<'_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn rebuild_blocks<'r>(exprs: &'r [&'r Expr]) -> Vec<&'r Block> {
+pub(crate) fn rebuild_blocks<'r>(exprs: &[&'r Expr]) -> Vec<&'r Block> {
     let mut out: Vec<&Block> = vec![];
     for expr in exprs.iter() {
         let expr = *expr;

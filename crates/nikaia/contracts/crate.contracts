@@ -6,6 +6,15 @@ version = 2
 toolchain = "described"
 inference = "described"
 
+# How many names the table holds; only the compiler asks.
+[fn."winnow_grammar::InternerContext::len"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(self: ref winnow_grammar::InternerContext) -> i64"
+
 # What the parser hands back: the tree, its interner and the tiers' refusals.
 [type."parser::Parsed"]
 pub = false
@@ -250,14 +259,6 @@ sync = true
 throws = []
 signature = "() -> String?"
 
-# What each file of a package says to its walks, read on every core.
-[fn."bounds::trees"]
-pub = false
-sync = true
-touches = []
-throws = []
-signature = "(units: ref Vec[ref Parsed]) -> String"
-
 # What a walk reads of `std`'s ledger, made once in this process; `null` for
 # any other ledger.
 [fn."bounds::std_hashed"]
@@ -365,6 +366,12 @@ pub = false
 sync = true
 throws = []
 signature = "() -> Vec[(fs::Path, String)]"
+
+[fn."proofs::unit_text_here"]
+pub = false
+sync = true
+throws = []
+signature = "(at: i64) -> String?"
 
 [fn."proofs::rules_here"]
 pub = false

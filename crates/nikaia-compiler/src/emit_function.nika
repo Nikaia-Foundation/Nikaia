@@ -1038,6 +1038,8 @@ impl EmitState {
 					index += 1
 				}
 				let mut source_at: i64? = null
+				// The lists whose elements alone the result views.
+				let mut elements_at: Vec[i64] = []
 				if has_borrows && plain_signature && named.len() == 1 && named[0] != "self" {
 					let mut found: i64? = null
 					for k in 0..<args.len() {
@@ -1074,14 +1076,22 @@ impl EmitState {
 								args[at].ty,
 							) && (self.borrows(world, args[at].ty.name) || inside)) {
 								source_at = at
+								// **A list of views is lent for the call alone**,
+								// as one of several is (ADR-views-v5 D12): `fn
+								// parts<'r>(some: &[&'r Whole]) -> Vec<&'r Part>`,
+								// so a function that is lent the list hands it on.
+								if inside
+									&& !self.emit_fn_changes(key, emit_text(world, args[at].name))
+									&& self.emit_fn_a_list_of_views(world, args[at].ty)
+									&& !self.emit_fn_may_view_a_list(world, ret_type) {
+									elements_at.push(at)
+								}
 							}
 					}
 				}
 				// **A value holding views of several parameters at once**
 				// (ADR-352).
 				let mut several_at: Vec[i64] = []
-				// Of them, the lists whose elements alone the result views.
-				let mut elements_at: Vec[i64] = []
 				// A receiver the result does not view, by value or `ref mut`,
 				// takes no part in the lifetime (#1230: `fn pick(self, a, b) ->
 				// String from a | b`).

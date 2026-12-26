@@ -886,7 +886,7 @@ pub(crate) fn emit_seeds_flowing_in(tables: &EmitSeedsTables, flows: &collection
     }
 }
 
-pub fn emit_seeds_joined<'r>(tables: &EmitSeedsTables, words: &winnow_grammar::InternerContext, exprs: &'r [&'r Expr], fixed: &collections::BTreeSet<String>) -> Vec<&'r Expr> {
+pub fn emit_seeds_joined<'r>(tables: &EmitSeedsTables, words: &winnow_grammar::InternerContext, exprs: &[&'r Expr], fixed: &collections::BTreeSet<String>) -> Vec<&'r Expr> {
     let mut out: Vec<&Expr> = vec![];
     if fixed.is_empty() { return out; }
     for e in exprs.iter() {

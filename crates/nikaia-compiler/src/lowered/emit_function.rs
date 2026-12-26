@@ -537,6 +537,7 @@ impl EmitState {
                     index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
                 }
                 let mut source_at: Option<i64> = None;
+                let mut elements_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 if has_borrows && plain_signature && named.len() == 1 && *unsafe { nikaia_std::proven::read(&named, (0) as usize) } != "self" {
                     let mut found: Option<i64> = None;
                     for k in 0..args.len() as i64 { if found.is_none() && emit_text(world, unsafe { nikaia_std::proven::read(&args, (k) as usize) }.name) == *unsafe { nikaia_std::proven::read(&named, (0) as usize) } { found = Some(k); } }
@@ -546,11 +547,13 @@ impl EmitState {
                         let mut inside = false;
                         for g in unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.generics.iter() { if self.carries_a_view(world, g) || g.is_view && g.lasting { inside = true; } }
                         let owned = !loan && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty);
-                        if receiver.is_some() || lowered_views > 1 || has_kept || owned || loan && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && (self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) || inside) { source_at = Some(at); }
+                        if receiver.is_some() || lowered_views > 1 || has_kept || owned || loan && self.carries_a_view(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && (self.borrows(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty.name) || inside) {
+                            source_at = Some(at);
+                            if inside && !self.emit_fn_changes(&key, &emit_text(world, unsafe { nikaia_std::proven::read(&args, (at) as usize) }.name)) && self.emit_fn_a_list_of_views(world, &unsafe { nikaia_std::proven::read(&args, (at) as usize) }.ty) && !self.emit_fn_may_view_a_list(world, (ret_type).as_ref()) { elements_at.push_in(at, nikaia_std::block::place::Block); }
+                        }
                     }
                 }
                 let mut several_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-                let mut elements_at: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
                 let receiver_is_shared = receiver.is_none() || !nikaia_std::list::contains(&named, &"self") || nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_ref), || false) && !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false);
                 if has_borrows && plain_signature && named.len() >= 2 && receiver_is_shared && !has_kept && source_at.is_none() {
                     let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);

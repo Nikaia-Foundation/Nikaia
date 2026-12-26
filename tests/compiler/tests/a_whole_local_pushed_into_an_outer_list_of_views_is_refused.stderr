@@ -1,0 +1,8 @@
+error[NK1102]: This value is `own`, which this body owns, but `push` keeps a view of it where a view of a `P` is declared, and `views` outlives `own`.
+   --> tests/a_whole_local_pushed_into_an_outer_list_of_views_is_refused.nika:10:14
+    |
+ 10 | 		views.push(own)
+    |              ^^^
+    |
+    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+1 type error

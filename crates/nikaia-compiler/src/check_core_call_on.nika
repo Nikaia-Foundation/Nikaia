@@ -4406,23 +4406,29 @@ fn check_core_call_on_part_outlived(
 		return
 	}
 	let part = check_peeled(given)
-	let is_a_part = match part {
-		Expr::Field { .. } => true,
-		Expr::Index { .. } => true,
-		else => false,
-	}
-	if !is_a_part {
-		return
+	// **A name whole too** (#5294), but for text, which is refused by its type.
+	// In the list's own block it is lent: the list is bound after it there
+	// (`check_core_view_list_rebound`).
+	let whole = match part {
+		Expr::Field { .. } => false,
+		Expr::Index { .. } => false,
+		Expr::Variable(_, _) => true,
+		else => return,
 	}
 	let root: String = check_core_call_on_place_root(world, part) ?? return
 	let held: String = check_core_call_on_place_root(world, receiver) ?? return
 	if root == "self" || root == held {
 		return
 	}
+	if whole && (is_text_type(have) || state.frame_holding(root) <= state.frame_holding(held)) {
+		return
+	}
 	let made = state.binding(root) ?? return
 	let holder = state.binding(held) ?? return
 	if made.id <= holder.id
 		|| made.lent
+		// What an arm binds stands in the value it opens, which lives on.
+		|| (whole && state.arm_bound.contains_key(made.id))
 		|| made.ty.is_a_view()
 		|| made.changing
 		|| !made.view_of.is_empty()
@@ -4433,8 +4439,9 @@ fn check_core_call_on_part_outlived(
 	if kind != CheckKind::Let {
 		return
 	}
+	let which = if whole { f"`{root}`" } else { f"a part of `{root}`" }
 	let said = spoken_in(
-		f"This value is a part of `{root}`, which this body owns, but `{written}` keeps a view of it where `{want.text()}` is declared, and `{held}` outlives `{root}`.",
+		f"This value is {which}, which this body owns, but `{written}` keeps a view of it where `{want.text()}` is declared, and `{held}` outlives `{root}`.",
 		want,
 		null,
 	)

@@ -54,17 +54,6 @@ pub(crate) fn walker() -> Option<String> {
     WALKER.get().cloned()
 }
 
-/// What each file of a package says to its walks (`Parsed::walk_read`), in
-/// order, each on a thread of its own.
-pub(crate) fn trees(units: &[&Parsed]) -> String {
-    let order: Vec<usize> = (0..units.len()).collect();
-    crate::sysroot::in_parallel(&order, None, |at| {
-        units[at].walk_read(units[at].interner.len() as u32)
-    })
-    .concat()
-    .into()
-}
-
 /// A unit by its items, which stand where they are as long as its tree lives.
 pub(crate) fn unit_of(parsed: &Parsed) -> i64 {
     parsed.program.items.as_ptr() as i64

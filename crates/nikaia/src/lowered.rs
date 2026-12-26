@@ -32,6 +32,8 @@ use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
+use nikaia_std::env;
+#[allow(unused_imports)]
 use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::hash;
@@ -110,7 +112,7 @@ pub use recursion_run_lowered::*;
 
 pub mod bounds_run {
     #[allow(unused_imports)]
-    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, bounds_found_walked, BoundsHashed, BoundsStd};
+    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, bounds_found_walked, bounds_passes_said, BoundsHashed, BoundsStd};
 }
 pub mod cache {
     #[allow(unused_imports)]
@@ -180,4 +182,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6d2e3fb75c489b05149447ab9c2addecebe6437a1e615220e643535c4bf5f9eb";
+pub const LOWERED_DIGEST: &str = "a6e82cc54db123f17ab884b63d499870a409879289296c3aa30e46a2f9a528d2";

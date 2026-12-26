@@ -1,6 +1,8 @@
 use std::collections
+use std::env
 use std::fs
 use std::hash
+use std::lock
 use compiler
 
 // **Which index and overflow checks a proof shows are not needed**
@@ -129,7 +131,8 @@ struct BoundsAsking {
 /// proved; `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1
 /// D3); `nonnegative` are the signed values asked `>= 0` (ADR-285 D32);
 /// `beside` are the package's other files (ADR-prover-found-facts-v1
-/// D11).
+/// D11); `view`, where given, is what the walk is handed of the package
+/// ([`bounds_viewed`]) in place of the whole of it.
 fn bounds_run(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
@@ -138,8 +141,10 @@ fn bounds_run(
 	nonnegative: ref collections::BTreeSet[i64],
 	measures: ref compiler::MeasuresAsked,
 	asking: ref BoundsAsking,
+	view: ref compiler::WalkView?,
 ) -> compiler::BoundsAllProven sync {
-	let across = bounds_across_of(parsed)
+	let across = bounds_across_seen(parsed, view)
+	let seen = bounds_ledgers_seen(view, ledgers)
 	let none = compiler::BoundsFound {
 		field_bounds: collections::BTreeMap(),
 		returning: collections::BTreeSet(),
@@ -150,14 +155,14 @@ fn bounds_run(
 	return compiler::bounds_proven(
 		parsed.program,
 		parsed.interner,
-		bounds_others(parsed, beside),
+		bounds_beside_seen(parsed, beside, view),
 		across.foreign.iter().collect(),
 		across.taken,
 		handed,
 		found,
 		across.returns,
 		facts,
-		ledgers,
+		bounds_ledgers_handed(ledgers, seen),
 		nonnegative,
 		asking.through_loops,
 		project::kani_asked(),
@@ -200,6 +205,117 @@ fn bounds_others(
 		.collect()
 }
 
+/// [`bounds_across_of`], of the other files' functions only those `view` hands
+/// on.
+fn bounds_across_seen(parsed: ref Parsed, view: ref compiler::WalkView?) -> Across sync {
+	let mut across = bounds_across_of(parsed)
+	match view {
+		null => {},
+		view => {
+			across.foreign = view.foreign.clone()
+			across.returns = view.returns.clone()
+		},
+	}
+	return across
+}
+
+/// What the files `beside` say to a walk of `parsed`, or of it what `view`
+/// holds.
+fn bounds_beside_seen(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	view: ref compiler::WalkView?,
+) -> Vec[ref compiler::BoundsBeside] sync {
+	return match view {
+		null => bounds_others(parsed, beside),
+		view => view.beside.iter().collect(),
+	}
+}
+
+/// Of each of `ledgers` what `view` hands a walk; none where there is no view.
+fn bounds_ledgers_seen(
+	view: ref compiler::WalkView?,
+	ledgers: ref Vec[ref compiler::Ledger],
+) -> Vec[compiler::Ledger] sync {
+	let mut seen: Vec[compiler::Ledger] = []
+	let view = view ?? return seen
+	for (at, ledger) in ledgers.iter().enumerate() {
+		seen.push(compiler::walk_view_ledger(view, at as i64, ledger))
+	}
+	return seen
+}
+
+/// The ledgers a walk reads: `seen` where a view cut them, else `ledgers`.
+fn bounds_ledgers_handed(
+	ledgers: ref Vec[ref compiler::Ledger],
+	seen: ref Vec[compiler::Ledger],
+) -> Vec[ref compiler::Ledger] sync {
+	let mut handed: Vec[ref compiler::Ledger] = []
+	for ledger in seen {
+		handed.push(ledger)
+	}
+	if handed.is_empty() {
+		for ledger in ledgers {
+			handed.push(ledger)
+		}
+	}
+	return handed
+}
+
+/// **What a walk of `parsed` in this run is handed of its package**
+/// (`walk_view.nika`, ADR-100 D8): in `lower-std`, which keeps what a walk
+/// read by it, and in every run that walks afresh, so that both walk alike.
+/// `null` in every other run.
+fn bounds_viewed(
+	parsed: ref Parsed,
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	hashed: ref BoundsHashed,
+) -> compiler::WalkView? sync {
+	if bounds::walker() == null && !bounds::walks_afresh() {
+		return null
+	}
+	let at = hashed.place_of(parsed) ?? return null
+	if ledgers.len() != 3 {
+		return null
+	}
+	let source = proofs::unit_text_here(at) ?? return null
+	let said = hashed.said[at].get(fn() {
+		let count = parsed.interner.len() as u32
+		compiler::walk_own(
+			parsed.program,
+			parsed.interner,
+			count,
+			source,
+			parsed.walk_read(count),
+			facts,
+			f"{proofs::rules_here():?}",
+		)
+	})
+	let index = hashed.index.get(fn() { compiler::walk_index(hashed.besides) })
+	let published = compiler::walk_ledger(ledgers[0])
+	let mut words: Vec[ref compiler::WalkLedger] = []
+	words.push(published)
+	words.push(hashed.own_words.get(fn() { compiler::walk_ledger(ledgers[1]) }))
+	words.push(hashed.library_words.get(fn() { compiler::walk_ledger(ledgers[2]) }))
+	let across = bounds_across_of(parsed)
+	let found = match across.own {
+		null => "",
+		own => f"{own:?}",
+	}
+	return compiler::walk_view(
+		said,
+		index,
+		hashed.besides,
+		at,
+		words,
+		across.foreign.iter().collect(),
+		across.taken,
+		across.returns,
+		found,
+	)
+}
+
 /// **A walk nobody keeps**: `trace` and `rules` as [`BoundsAsking`] says. A
 /// walk through loops is counted, but one that only shows a trace or the
 /// rules.
@@ -222,6 +338,7 @@ pub fn bounds_walked(
 		nonnegative,
 		compiler::MeasuresAsked::none(),
 		BoundsAsking { trace: [], through_loops: through_loops },
+		null,
 	)
 }
 
@@ -244,6 +361,7 @@ pub fn bounds_shown(
 		collections::BTreeSet(),
 		compiler::MeasuresAsked::none(),
 		BoundsAsking { trace: trace, through_loops: through_loops, rules: rules },
+		null,
 	)
 }
 
@@ -267,6 +385,7 @@ pub fn bounds_measured(
 			collections::BTreeSet(),
 			measures,
 			BoundsAsking { trace: [] },
+			null,
 		)
 	})
 }
@@ -292,18 +411,28 @@ pub fn bounds_for_lowering(
 	// pass for both (#3942).
 	let asked = bounds_asked_of(facts, ledgers, hashed)
 	let key = bounds_walk_key(parsed, asked)
-	let own = bounds_own_key(key, parsed, facts, hashed)
-	let kept = bounds_walk_kept(own, key, book_written)
+	let view = bounds_viewed(parsed, facts, ledgers, hashed)
+	let entry = bounds_entry(parsed, "panics proof", hashed, view)
+	let kept = bounds_walk_kept(entry, key, book_written, hashed)
 	match kept {
 		null => {},
 		kept => compiler::bounds_work_again(kept.work),
 	}
 	let proven = kept ?? {
-		let walked = bounds_walked(parsed, beside, facts, ledgers, collections::BTreeSet(), true)
-		let text = bounds_keep_text(key, fn(recorded) {
+		bounds::count_walk()
+		let walked = bounds_run(
+			parsed,
+			beside,
+			facts,
+			ledgers,
+			collections::BTreeSet(),
+			compiler::MeasuresAsked::none(),
+			BoundsAsking { trace: [] },
+			view,
+		)
+		bounds_keep_text(parsed, entry, key, hashed, fn(recorded) {
 			compiler::bounds_proven_text(walked, recorded)
 		})
-		bounds_own_put(own, key, text, parsed, facts, hashed)
 		walked
 	}
 	let reads = bounds_ledger_reads(ledgers, hashed)
@@ -434,6 +563,7 @@ pub fn bounds_opened(
 				collections::BTreeSet(),
 				compiler::MeasuresAsked::none(),
 				BoundsAsking { trace: [], through_loops: false, opened: true },
+				null,
 			)
 			parsed.bounds.state.update(fn(mut state) {
 				state.opened.question = question.clone()
@@ -475,35 +605,48 @@ pub fn bounds_found_or_kept(
 		null => null,
 		walk => f"found-{walk}",
 	}
-	let own = bounds_own_key(key, parsed, facts, hashed)
-	let kept = bounds_kept_text(own, key, book_written) ?? ""
+	let view = bounds_viewed(parsed, facts, ledgers, hashed)
+	let entry = bounds_entry(parsed, "panics found", hashed, view)
+	let kept = bounds_kept_text(entry, key, book_written, hashed) ?? ""
 	return compiler::bounds_found_of_text(kept) ?? {
-		let found = bounds_found_walked(parsed, beside, facts, ledgers)
-		let text = bounds_keep_text(key, fn(recorded) {
+		let found = bounds_found_seen(parsed, beside, facts, ledgers, view)
+		bounds_keep_text(parsed, entry, key, hashed, fn(recorded) {
 			f"{compiler::bounds_found_text(found)}recorded\n{recorded}"
 		})
-		bounds_own_put(own, key, text, parsed, facts, hashed)
 		found
 	}
 }
 
-/// [`bounds_found_or_kept`]'s walks.
+/// [`bounds_found_or_kept`]'s walks, handed the package whole.
 pub fn bounds_found_walked(
 	parsed: ref Parsed,
 	beside: ref Vec[ref Parsed],
 	facts: ref compiler::CheckFacts,
 	ledgers: ref Vec[ref compiler::Ledger],
 ) -> compiler::BoundsFound sync {
-	let across = bounds_across_of(parsed)
+	return bounds_found_seen(parsed, beside, facts, ledgers, null)
+}
+
+/// [`bounds_found_or_kept`]'s walks, handed of the package what `view` holds,
+/// where there is one.
+fn bounds_found_seen(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	facts: ref compiler::CheckFacts,
+	ledgers: ref Vec[ref compiler::Ledger],
+	view: ref compiler::WalkView?,
+) -> compiler::BoundsFound sync {
+	let across = bounds_across_seen(parsed, view)
+	let seen = bounds_ledgers_seen(view, ledgers)
 	return compiler::bounds_found(
 		parsed.program,
 		parsed.interner,
-		bounds_others(parsed, beside),
+		bounds_beside_seen(parsed, beside, view),
 		across.foreign.iter().collect(),
 		across.taken,
 		across.returns,
 		facts,
-		ledgers,
+		bounds_ledgers_handed(ledgers, seen),
 		proofs::rules_here(),
 		fn(text, names) { prove::condition_nodes(text, names) },
 		fn(function, at, how, arena, known, goal) {
@@ -518,58 +661,145 @@ pub fn bounds_found_walked(
 	)
 }
 
-/// Keeps under `key` the text `write` makes of a walk and of what the book
-/// was asked so far, marked with this walker (`bounds_walk_recorded`), and
-/// gives it; `null` where there is no key.
-fn bounds_keep_text(key: ref String?, write: fn(ref String) -> String sync) -> String? sync {
-	let name = key ?? return null
-	let recorded = compiler::bounds_walk_recorded(proofs::recorded())
-	let text = write(recorded)
-	sysroot::kept_put(bounds_walks_root(), name, text)
-	return text
+/// Keeps the text `write` makes of a walk and of what the book was asked so
+/// far, marked with this walker (`bounds_walk_recorded`): under `key` and in
+/// `entry`, where there is one.
+fn bounds_keep_text(
+	parsed: ref Parsed,
+	entry: ref BoundsEntry?,
+	key: ref String?,
+	hashed: ref BoundsHashed,
+	write: fn(ref String) -> String sync,
+) sync {
+	if entry == null && key == null {
+		return
+	}
+	let text = write(compiler::bounds_walk_recorded(proofs::recorded()))
+	match key {
+		null => {},
+		key => sysroot::kept_put(bounds_walks_root(), key, text),
+	}
+	match entry {
+		null => {},
+		entry => bounds_entry_put(entry, parsed, hashed, text),
+	}
 }
 
-/// The key `lower-std` keeps a walk under for itself
-/// (`compiler::walker_own_key`, #4715): the run's settings, the package's
-/// trees and the count of the nodes numbered.
-fn bounds_own_key(
-	key: ref String?,
+/// **A file's entry in the user cache's `facts/`** (`facts_kept.nika`,
+/// ADR-100 D8): its key, what it holds, and what this walk read.
+struct BoundsEntry {
+	pass_name: String,
+	key: String,
+	held: String,
+	reads: Vec[compiler::FactsRead],
+	numbered: u32,
+}
+
+/// The entry of `parsed` for a pass, `null` where this run keeps none
+/// (`walker_facts_key`, #4715).
+fn bounds_entry(
 	parsed: ref Parsed,
-	facts: ref compiler::CheckFacts,
+	pass_name: String,
 	hashed: ref BoundsHashed,
-) -> String? sync {
-	return compiler::walker_own_key(
+	view: ref compiler::WalkView?,
+) -> BoundsEntry? sync {
+	let seen = view ?? return null
+	let at = hashed.place_of(parsed) ?? return null
+	let key = compiler::walker_facts_key(
 		bounds::walker(),
-		key?.clone(),
+		pass_name.clone(),
+		env::var("NIKAIA_LOWER_CACHE_SALT") ?? "",
 		project::kani_asked(),
 		proofs::locked(),
 		proofs::searching_unproved(),
-		fn() { hashed.trees.clone() },
-		facts,
-		parsed.next_id.get(),
-	)
+		proofs::book_open(),
+		parsed.program.items.len() as i64,
+		proofs::file_here(),
+		proofs::unit_text_here(at),
+	) ?? return null
+	let numbered = parsed.next_id.get()
+	let mut reads = seen.reads.clone()
+	reads.push(compiler::FactsRead { name: "numbered", told: f"{numbered}" })
+	let held = sysroot::kept_get(bounds_facts_root(), key) ?? ""
+	return BoundsEntry {
+		pass_name: pass_name,
+		key: key,
+		held: held,
+		reads: reads,
+		numbered: numbered,
+	}
 }
 
-/// Keeps `text` under `own`, the key [`bounds_own_key`] gave before the walk,
-/// where `compiler::walker_keeps` says so.
-fn bounds_own_put(
-	own: ref String?,
-	key: ref String?,
-	text: ref String?,
+/// The answer kept over the same reads, where it agrees with the book.
+fn bounds_entry_taken(entry: ref BoundsEntry, hashed: ref BoundsHashed) -> String? sync {
+	let text = compiler::facts_taken(entry.held, entry.reads) ?? return null
+	let kept = bounds_agreed(text, true) ?? return null
+	let file = proofs::file_here()
+	hashed.passes.update(fn(mut passes) {
+		passes.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).taken.insert(file.clone())
+	})
+	return kept
+}
+
+/// Keeps `text`, where the walk numbered no node (`walker_keeps`).
+fn bounds_entry_put(
+	entry: ref BoundsEntry,
 	parsed: ref Parsed,
-	facts: ref compiler::CheckFacts,
 	hashed: ref BoundsHashed,
+	text: String,
 ) sync {
-	let name = own ?? return
-	let written = text ?? return
-	if compiler::walker_keeps(own?.clone(), bounds_own_key(key, parsed, facts, hashed)) {
-		sysroot::kept_put(bounds_walks_root(), name, written)
+	let woken = compiler::facts_woken(entry.held, entry.reads)
+	let file = proofs::file_here()
+	hashed.passes.update(fn(mut passes) {
+		passes.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).proved.insert(
+			file.clone(),
+			woken.clone(),
+		)
+	})
+	if compiler::walker_keeps(entry.numbered, parsed.next_id.get()) {
+		let kept = compiler::facts_with(entry.held, entry.reads.clone(), text)
+		sysroot::kept_put(bounds_facts_root(), entry.key, kept)
 	}
+}
+
+/// The files a pass proved, each with what woke it, and those it took.
+struct BoundsPass {
+	proved: collections::BTreeMap[String, String],
+	taken: collections::BTreeSet[String],
+}
+
+impl BoundsPass {
+	fn none() -> BoundsPass sync {
+		return BoundsPass { proved: collections::BTreeMap(), taken: collections::BTreeSet() }
+	}
+}
+
+/// Says with `NIKAIA_LOWER_TIMES` what each pass over the package of `hashed`
+/// proved and took (`walker_facts_line`).
+pub fn bounds_passes_said(hashed: ref BoundsHashed) sync {
+	if env::var("NIKAIA_LOWER_TIMES") == null {
+		return
+	}
+	let lines: Vec[String] = hashed.passes.access(fn(passes) {
+		let mut lines: Vec[String] = []
+		for (pass_name, held) in passes {
+			lines.push(compiler::walker_facts_line(pass_name.clone(), held.proved, held.taken))
+		}
+		lines
+	})
+	for line in lines {
+		eprintln(line) catch {}
+	}
+}
+
+/// Where the user cache keeps the entries of the passes.
+fn bounds_facts_root() -> fs::Path sync {
+	return orchestrator::cache::Layout::user_cache_dir().join("facts")
 }
 
 /// Whether a kept walk may be taken (ADR-prover-loops-v1 D19): `lower-std`
 /// walks every file afresh but for the walks its own walker kept
-/// ([`bounds_own_key`]), as does a `--locked` or `--search-unproved`
+/// ([`bounds_entry`]), as does a `--locked` or `--search-unproved`
 /// build, a run where `CI` is set and one where `NIKAIA_FRESH_WALKS` is, or
 /// that counts the walks (`NIKAIA_WORK_LOG`, `NIKAIA_PROVER_COUNTS`); they
 /// still keep what they walk. A run that vouches for its cache
@@ -620,26 +850,38 @@ fn bounds_walk_key(parsed: ref Parsed, asked: ref BoundsAsked) -> String? sync {
 
 /// **The walk the user cache kept** ([`bounds_kept_text`]).
 fn bounds_walk_kept(
-	own: ref String?,
+	entry: ref BoundsEntry?,
 	key: ref String?,
 	book_written: bool,
+	hashed: ref BoundsHashed,
 ) -> compiler::BoundsAllProven? sync {
-	return compiler::bounds_proven_of_text(bounds_kept_text(own, key, book_written) ?? return null)
+	let text = bounds_kept_text(entry, key, book_written, hashed) ?? return null
+	return compiler::bounds_proven_of_text(text)
 }
 
-/// **What the user cache kept of a walk this run may take**: under `own`,
-/// else under `key` (`compiler::walker_kept_text`).
-fn bounds_kept_text(own: ref String?, key: ref String?, book_written: bool) -> String? sync {
+/// **What the user cache kept of a walk this run may take**: in `entry`, else
+/// under `key` (`compiler::walker_kept_text`).
+fn bounds_kept_text(
+	entry: ref BoundsEntry?,
+	key: ref String?,
+	book_written: bool,
+	hashed: ref BoundsHashed,
+) -> String? sync {
 	return compiler::walker_kept_text(
-		own?.clone(),
+		entry?.key?.clone(),
 		key?.clone(),
 		bounds_walks_read(),
 		book_written,
-		fn(name, strict) { bounds_kept_agreed(name, strict) },
+		fn(name, strict) {
+			match entry {
+				null => bounds_agreed(sysroot::kept_get(bounds_walks_root(), name) ?? "", strict),
+				entry => bounds_entry_taken(entry, hashed),
+			}
+		},
 	)
 }
 
-/// **What the user cache kept under `key`**, before its line `recorded`,
+/// **The answer of a kept walk's `text`**, before its line `recorded`,
 /// where it agrees with the book. Where the
 /// build writes the book after (`book_written`), or the run vouches for its
 /// cache (`compiler::bounds_walk_record_read`), only if the book still holds
@@ -651,8 +893,7 @@ fn bounds_kept_text(own: ref String?, key: ref String?, book_written: bool) -> S
 /// the walk is trusted by its version (D19), whatever the book holds now;
 /// `nikaia test` walks with the test functions' checker facts, so it asks
 /// what the build's book lacks.
-fn bounds_kept_agreed(name: ref String, book_written: bool) -> String? sync {
-	let text = sysroot::kept_get(bounds_walks_root(), name) ?? return null
+fn bounds_agreed(text: String, book_written: bool) -> String? sync {
 	let (facts, recorded) = text.split_once("\nrecorded\n") ?? return null
 	let held = match compiler::bounds_walk_record_ours(recorded) {
 		null => false,
@@ -717,10 +958,18 @@ pub struct BoundsHashed {
 	/// reads any, and the sum ([`bounds_ledger_reads`]).
 	reads: collections::BTreeMap[String, u64],
 	read: u64,
-	/// What the package's files say to their walks (`bounds::trees`), empty
-	/// but in a `lower-std` that writes, the one run that reads it
-	/// ([`bounds_own_key`]).
-	trees: String,
+	/// The package's files by where they stand in it (`bounds::unit_of`),
+	/// what each says to the others' walks, and what each says of itself, of
+	/// the others and of the ledgers, worked out at the first walk that is
+	/// handed a view ([`bounds_viewed`]).
+	places: Vec[i64],
+	besides: Vec[ref compiler::BoundsBeside],
+	said: Vec[lock::Once[compiler::WalkOwn]],
+	index: lock::Once[compiler::WalkIndex],
+	own_words: lock::Once[compiler::WalkLedger],
+	library_words: lock::Once[compiler::WalkLedger],
+	/// What each pass proved and took ([`bounds_passes_said`]).
+	passes: Locked[collections::BTreeMap[String, BoundsPass]],
 }
 
 impl BoundsHashed {
@@ -746,14 +995,34 @@ impl BoundsHashed {
 				}
 			}
 		}
-		let trees = if bounds::walker() == null { "" } else { bounds::trees(units) }
+		let mut said: Vec[lock::Once[compiler::WalkOwn]] = []
+		for _ in units {
+			said.push(lock::Once())
+		}
 		return BoundsHashed {
 			sum: bounds_functions_hash(own),
 			library: bounds_ledger_hash(library),
 			reads: reads,
 			read: read,
-			trees: trees,
+			places: units.iter().map(fn(unit) { bounds::unit_of(unit) }).collect(),
+			besides: units.iter().map(fn(unit) { unit.bounds_beside() }).collect(),
+			said: said,
+			index: lock::Once(),
+			own_words: lock::Once(),
+			library_words: lock::Once(),
+			passes: Locked(collections::BTreeMap()),
 		}
+	}
+
+	/// Where `parsed` stands among the package's files.
+	fn place_of(ref self, parsed: ref Parsed) -> i64? sync {
+		let here = bounds::unit_of(parsed)
+		for (at, place) in self.places.iter().enumerate() {
+			if place == here {
+				return at as i64
+			}
+		}
+		return null
 	}
 }
 

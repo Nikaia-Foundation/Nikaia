@@ -869,11 +869,17 @@ fn check_arguments[H: CheckHost](
 		// `out.push(arm.body)` on a `Vec[ref Tree]` keeps a view of the
 		// `Tree` field, as `out.push(arm)` keeps one of the element.
 		// **And an element read by its index**, `out.push(names[at])` (#577).
+		// **And a whole local** (#5294): `out.push(own)` keeps a view of `own`,
+		// which stays its owner. A parameter lent here is the view already.
 		let read_field = match given_here {
 			null => false,
 			given => match given {
 				Expr::Field { .. } => !found_here.is_a_view(),
 				Expr::Index { .. } => !found_here.is_a_view(),
+				Expr::Variable(_, _) => !found_here.is_a_view()
+					&& check_core_places_a_local_lent(state, world, given)
+					&& !state.a_lent_parameter(world, given)
+					&& !state.an_either_parameter(world, given),
 				else => false,
 			},
 		}
