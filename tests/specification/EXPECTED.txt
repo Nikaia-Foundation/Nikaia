@@ -141,7 +141,7 @@
 20-nikaia-advance.md #8 refused (a body) [NK1117]  let result = f.call(service) fn(p) { read_value[p.ty](r…
 20-nikaia-advance.md #9 refused (as written) [NK1135]  struct User {
 20-nikaia-advance.md #10 refused (as written) [NK1135,NK1181]  @meta::Attribute(field)
-20-nikaia-advance.md #11 refused (as written) [NK1171]  use std::meta
+20-nikaia-advance.md #11 lowered (as written)  use std::meta
 20-nikaia-advance.md #12 fragment (as written)  use sqlite                                // a driver p…
 20-nikaia-advance.md #13 lowered (as written)  impl Template {
 20-nikaia-advance.md #14 fragment (as written)  rule expr -> Expr # "expression" =
