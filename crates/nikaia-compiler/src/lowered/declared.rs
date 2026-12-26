@@ -16,8 +16,8 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     }
     if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
         let item = written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) });
-        if ty.is_nullable { return Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice: true, mutable: ty.is_mut }; }
-        return Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: true, mutable: ty.is_mut };
+        let run = Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice: true, mutable: ty.is_mut };
+        return if ty.is_nullable { Ty::Nullable(nikaia_std::block::Boxed::new(run)) } else { run };
     }
     if ty.is_mut && !ty.is_view && !ty.is_slice {
         let mut changed = ty.clone();

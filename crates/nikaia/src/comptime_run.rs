@@ -954,14 +954,15 @@ fn defaults_known_from<R>(outer: Option<&crate::contracts::Ledger>, read: impl F
 
 /// **What a build set on this thread around the program it reads**, taken
 /// to a worker thread (#1949): the build-time directory defaults are
-/// compiled in, the defaults a ledger recorded and the constants being
-/// worked out ahead. A pass that proves the units of a package on every core
+/// compiled in, the defaults a ledger recorded, the constants being
+/// worked out ahead and the grammar runs it is inside of. A pass that proves the units of a package on every core
 /// ([`crate::proofs::in_parallel`]) answers on each worker as on the thread
 /// that started it.
 pub(crate) struct Carried {
     defaults: Option<std::sync::Arc<crate::grammar_run::BuildTimeDir>>,
     known: Option<crate::contracts::Ledger>,
     ahead: BTreeSet<String>,
+    running: Vec<(usize, String)>,
 }
 
 /// This thread's [`Carried`].
@@ -970,6 +971,7 @@ pub(crate) fn carried() -> Carried {
         defaults: DEFAULTS.with(|held| held.borrow().clone()),
         known: KNOWN.with(|held| held.borrow().clone()),
         ahead: AHEAD.with(|held| held.borrow().clone()),
+        running: crate::grammar_run::running(),
     }
 }
 
@@ -983,7 +985,7 @@ impl Carried {
             KNOWN.with(|held| std::mem::replace(&mut *held.borrow_mut(), self.known.clone()));
         let ahead =
             AHEAD.with(|held| std::mem::replace(&mut *held.borrow_mut(), self.ahead.clone()));
-        let out = run();
+        let out = crate::grammar_run::running_within(self.running.clone(), run);
         DEFAULTS.with(|held| *held.borrow_mut() = defaults);
         KNOWN.with(|held| *held.borrow_mut() = known);
         AHEAD.with(|held| *held.borrow_mut() = ahead);

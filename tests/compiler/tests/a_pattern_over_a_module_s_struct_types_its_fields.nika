@@ -1,0 +1,24 @@
+// Known defect: a pattern over a struct of a module binds its fields without a type (#4035)
+// `io::BadText { what, .. }` binds `what` as the field's `String`, as
+// `text.what` reads it (Part I 3.4, ADR-291 D10): so `what.bytes.len()` is its
+// length in bytes, in a `match` over a local, inside another pattern and over
+// an alias of the module.
+use std::io
+use std::io as i
+
+fn bad(what: String, line: i64) -> io::BadText {
+	return io::BadText { what: what, bytes: "x".bytes, offset: 7, line: line }
+}
+
+fn main() throws {
+	let a = match bad("ab", 1) {
+		io::BadText { what, line, .. } => what.bytes.len() + (line ?? 0),
+	}
+	let b = match bad("abc", 2) {
+		i::BadText { what, offset, .. } => what.bytes.len() + offset,
+	}
+	let c = match (bad("abcd", 3), 1) {
+		(io::BadText { what, .. }, n) => what.bytes.len() + n,
+	}
+	println(f"{a} {b} {c}")
+}
