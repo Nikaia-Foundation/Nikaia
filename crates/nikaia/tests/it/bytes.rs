@@ -12,7 +12,7 @@
 
 use crate::common;
 use nikaia::testing::check::Finding;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -20,8 +20,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -41,7 +41,7 @@ fn refusals(source: &str) -> Vec<Finding> {
 /// ([ADR-tether-v1](../../../docs/specification/adr/adr-tether-v1.md) D10).
 fn tethers_its_result(source: &str, key: &str) -> bool {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     own.functions[key].views.iter().any(|h| {
         h.position == nikaia::testing::contracts::tether::RESULT
             && h.state == nikaia::testing::contracts::tether::State::Tethered
@@ -97,8 +97,11 @@ fn bytes_lowers_to_the_shared_buffer() {
 /// ledger did not: it keyed `Vec[u8]`.
 #[test]
 fn fs_read_hands_back_bytes() {
-    let library = Ledger::parse(STD).expect("std's ledger");
-    let (_, read) = library.lookup("fs::read").expect("`fs::read` is described");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
+    let read = library
+        .functions
+        .get("fs::read")
+        .expect("`fs::read` is described");
     let result = read
         .signature
         .as_ref()

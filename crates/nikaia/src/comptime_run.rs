@@ -215,8 +215,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
     }
 
     fn infer_package(&self, at: &[i64]) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
-        crate::contracts::Ledger::infer_package(&self.those(at), crate::contracts::std_ledger())
+        crate::contracts::infer_package(&self.those(at), crate::contracts::std_ledger())
     }
 }
 
@@ -242,9 +241,9 @@ pub(crate) fn lowered_units(
         .collect();
     let provenance = match checked {
         Some(checked) => {
-            crate::contracts::trust::analyse_package_checked(&beside, library, checked).provenance
+            crate::trust::trust_analyse_package_checked(&beside, library, checked).provenance
         }
-        None => crate::contracts::trust::analyse_package(&beside, library).provenance,
+        None => crate::trust::trust_analyse_package(&beside, library).provenance,
     };
     let host = LowerHost::new(units, build, provenance);
     // **The program's units are lowered knowing the packages they call**
@@ -295,10 +294,14 @@ pub(crate) fn with_packages(
     ledger: &crate::contracts::Ledger,
     packages: &BTreeMap<String, crate::contracts::Ledger>,
 ) -> crate::contracts::Ledger {
-    use crate::contracts::LedgerOps;
     let mut whole = ledger.clone();
     for (name, package) in packages {
-        whole.absorb(Some(name), package.clone());
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut whole,
+            Some(name),
+            &Default::default(),
+            package,
+        );
     }
     whole
 }
@@ -650,12 +653,10 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         units: &[i64],
         packages: &BTreeMap<String, crate::contracts::Ledger>,
     ) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
         let with_packages = with_packages(self.library, packages);
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
-        let (ledger, checked) =
-            crate::contracts::Ledger::infer_package_checked(&refs, &with_packages);
+        let (ledger, checked) = crate::contracts::infer_package_checked(&refs, &with_packages);
         // **Kept for the lowering** (#2150): against `library` alone, it is
         // the pass the emitter would run over the same units again.
         *self.derived_checked.borrow_mut() = packages

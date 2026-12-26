@@ -21,9 +21,9 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeSet;
 
+use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::ty::Ty;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit;
 use nikaia::testing::parser::parse_to_ast;
 
@@ -203,10 +203,10 @@ fn an_eager_walk_of_a_pausing_sequence_awaits_and_propagates() {
 /// fail fails the function around it, and nothing marks the call.
 #[test]
 fn a_walk_of_a_failing_sequence_makes_the_function_say_so() {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = |source: &str| {
         let parsed = parse_to_ast(source).expect("the source parses");
-        let own = Ledger::infer(&parsed);
+        let own = nikaia::contracts::infer(&parsed);
         nikaia::testing::check::check_program(&parsed, &own, &library, &BTreeSet::new()).findings
     };
 

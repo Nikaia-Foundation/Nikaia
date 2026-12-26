@@ -18,8 +18,8 @@ use nikaia::testing::check::CodeOps;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 use nikaia::testing::check;
+use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -38,8 +38,8 @@ fn lowered(source: &str) -> String {
 /// plain value came back as *"`User` is not an iterator"*.)
 fn compiled(purpose: &str, source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -84,8 +84,8 @@ fn compiled(purpose: &str, source: &str) -> String {
 /// the only thing that tells them apart is what the program prints.
 fn ran(purpose: &str, source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let found = check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -124,8 +124,8 @@ fn ran(purpose: &str, source: &str) -> String {
 /// What the checker says about `source`.
 fn findings(source: &str) -> Vec<check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -266,8 +266,8 @@ fn main() throws {
 }
 ";
     let parsed = parse_to_ast(source).expect("parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = check::check(&parsed, &own, &library).findings;
     let it = findings
         .iter()
@@ -383,8 +383,8 @@ fn main() throws {
 }
 ";
     let parsed = parse_to_ast(source).expect("parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -452,8 +452,8 @@ fn main() {
 }
 ";
     let parsed = parse_to_ast(source).expect("parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = check::check(&parsed, &own, &library).findings;
     assert!(
         !findings.iter().any(|f| f.code == "NK1121"),
@@ -891,8 +891,8 @@ fn main() throws {
 }
 ";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let found = check::check(&parsed, &own, &library).findings;
     let refused = found.iter().find(|f| f.code == "NK1185").expect("refused");
     assert!(
@@ -910,7 +910,7 @@ fn main() throws {
     // out: a text literal is already a view.
     let taken = source.replace("?? nobody", "?? \"nobody\"");
     let parsed = parse_to_ast(&taken).expect("the way out parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     assert!(
         check::check(&parsed, &own, &library).findings.is_empty(),
         "the way out is a program"
@@ -1517,8 +1517,8 @@ fn main() throws {
 fn none_is_answered_with_null() {
     let source = "fn f(line: ref String) -> bool {\n    return line.find(\"k\") == None\n}\n";
     let parsed = parse_to_ast(source).expect("parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let findings = check::check(&parsed, &own, &library).findings;
     let found = findings
         .iter()

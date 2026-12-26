@@ -144,10 +144,10 @@ fn a_type_that_is_dropped_is_not_a_copy() {
 #[test]
 fn a_described_type_that_copies_is_a_part_that_copies() {
     use nikaia::testing::check::check_program;
-    use nikaia::testing::contracts::{Ledger, LedgerOps};
+    use nikaia::testing::contracts::Ledger;
 
     let library = |copies: &str| {
-        Ledger::parse(&format!(
+        nikaia_compiler::ledger::read(&format!(
             "version = 2\n\
              toolchain = \"probe\"\n\
              inference = \"probe\"\n\
@@ -164,10 +164,15 @@ fn a_described_type_that_copies_is_a_part_that_copies() {
     )
     .expect("parses");
     let copied = |ledger: &Ledger| {
-        check_program(&parsed, &Ledger::empty(), ledger, &Default::default())
-            .facts
-            .copies
-            .contains("Held")
+        check_program(
+            &parsed,
+            &nikaia::ledger_columns::ledger_empty(),
+            ledger,
+            &Default::default(),
+        )
+        .facts
+        .copies
+        .contains("Held")
     };
     assert!(copied(&library("copies = true\n")));
     assert!(!copied(&library("")));

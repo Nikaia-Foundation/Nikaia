@@ -24,7 +24,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, order};
+use nikaia::testing::contracts::{STD, order};
 use nikaia::testing::parser::parse_to_ast;
 
 fn repo_root() -> PathBuf {
@@ -74,8 +74,8 @@ fn a_call_into_a_foreign_crate_orders_against_everything() {
     let source = std::fs::read_to_string(&path).expect("the probe is in the repository");
     let parsed = parse_to_ast(&source).expect("it parses");
 
-    let library = Ledger::parse(STD).expect("std ships a ledger");
-    let own = Ledger::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
     // **Every adjacent pair, asked directly.** It used to go through the
     // `--overlaps` report; ADR-292 D1 withdrew the reordering that report was
     // about, and the claim under test is the verdict rather than the schedule -

@@ -373,11 +373,10 @@ impl Driver<'_> {
     }
 
     fn ledger(&self) -> &std::sync::Arc<crate::contracts::Ledger> {
-        use crate::contracts::LedgerOps;
         self.ledger.get_or_init(|| {
             let library =
                 crate::comptime_run::with_packages(crate::contracts::std_ledger(), self.packages());
-            let own = crate::contracts::Ledger::infer_package(&self.package(), &library);
+            let own = crate::contracts::infer_package(&self.package(), &library);
             std::sync::Arc::new(crate::comptime_run::with_packages(&own, self.packages()))
         })
     }
@@ -411,8 +410,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
         let all = self.package();
         let ledger = self.ledger();
         let provenance =
-            crate::contracts::trust::analyse(self.parsed, crate::contracts::std_ledger())
-                .provenance;
+            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
         let unit = &crate::comptime_run::without_foreign(&self.beside[index], ledger);
         crate::emit::emit_module_body_at(
             unit,
@@ -434,8 +432,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
 
     fn dependency_modules(&self) -> Option<String> {
         let provenance =
-            crate::contracts::trust::analyse(self.parsed, crate::contracts::std_ledger())
-                .provenance;
+            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
             &self.others,
             self.packages(),
