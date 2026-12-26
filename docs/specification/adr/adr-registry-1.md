@@ -1,6 +1,6 @@
 # ADR-registry-1: Nikaia Packages Have a Registry of Their Own — a Git Index Whose Versions Arrive by Pull Request, a Canonical Archive Hashed With SHA-256, and Mirrors Anyone Can Run; crates.io Carries No Nikaia Package
 
-**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429))
+**Status:** Accepted (owner, December 22, 2026: D5 and D13 as rewritten that day; [#1429](https://github.com/Nikaia-Foundation/Nikaia/issues/1429)); the file's format in D1 December 25, 2026 (#4609)
 **Date:** November 8, 2026
 **Answers:** whether a Nikaia package keeps being published to crates.io under
 the `nikaia_` prefix with its `.nika` sources ([ADR-286](adr-286.md) D23-D27),
@@ -138,6 +138,66 @@ version is yanked or removed (D15); and, per dependency, whether it is public
 names the owners, as GitHub accounts (D5). A client reads only the files it
 needs, one by one over HTTP from the registry's subdomain (D13); it never
 clones the whole index.
+
+**The format of the file** (#4609) is TOML, as `nikaia.toml` is, so that an
+entry can be written by hand (D2) and read in a review. It is one table
+`[package]`, the head, and one `[[version]]` table for each version:
+
+```toml
+[package]
+name = "base85n"
+owners = ["ada", "grace"]
+
+[[version]]
+version = "0.1.0"
+repository = "https://github.com/ada/base85n"
+commit = "3f0c9a5be1d27448a6c0f1e2d3b4a5968778695a"
+hash = "sha256:nkpkg1:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+nikaia = "0.0.1800"
+licence = "MIT"
+description = "Base85 text for bytes"
+dependencies = []
+key = "SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDg4LwJXRkhbzWq3kE"
+state = { yanked = "reads past a short last group" }
+
+[[version]]
+version = "0.2.0"
+repository = "https://github.com/ada/base85n"
+subdir = "packages/base85n"
+commit = "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3"
+hash = "sha256:nkpkg1:60303ae22b998861bce3b28f33eec1be758a213c86c93c076dbe9f558c11c752"
+nikaia = "0.0.1823"
+licence = "MIT"
+description = "Base85 text for bytes"
+dependencies = [{ name = "bytes_view", range = "^1.2", public = true }]
+key = "SHA256:uNiVztksCsDhcc0u9e8BgrJXVGDg4LwJXRkhbzWq3kE"
+```
+
+| Table | Field | What it holds |
+| :--- | :--- | :--- |
+| `[package]` | `name` | the package's name, a lowercase identifier (D14) |
+| | `owners` | the owners' GitHub accounts (D5), at least one |
+| `[[version]]` | `version` | the version, in semver's spelling |
+| | `repository` | the Git URL of the source repository |
+| | `subdir` | the package's directory in it; left out where that is the root |
+| | `commit` | the whole commit, 40 lowercase hexadecimal digits |
+| | `hash` | the content hash (D4), `sha256:nkpkg1:` and 64 lowercase hexadecimal digits |
+| | `nikaia` | the lowest Nikaia version the package builds with |
+| | `licence` | the licence |
+| | `description` | one line |
+| | `dependencies` | the direct dependencies, each with its `name`, its `range` and whether it is `public` (D17); `[]` where there are none |
+| | `key` | the fingerprint of the SSH key that signed the version (D5), as `ssh-keygen -l` prints it |
+| | `state` | `{ yanked = "<reason>" }` or `{ removed = "<reason>" }` (D15); left out for a version that is neither |
+
+Every field but `subdir` and `state` must be given, and a field this table does
+not name is refused. The versions stand in strictly ascending semver order, so
+none stands twice; a file has at least one, since a package is registered with
+its first version. The tools write a file in one spelling, that of the example:
+the fields in the table's order.
+
+The file's path in the index repository is the first two characters of the
+name as a directory, then `<name>.toml`: `ba/base85n.toml`. A name of one
+character is its own directory: `x/x.toml`.
 
 ### D2 — A new version arrives by pull request, and the pull request carries metadata only.
 

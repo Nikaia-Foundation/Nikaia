@@ -348,11 +348,7 @@ impl CheckHost for Host<'_> {
         crate::contracts::impl_parameters(self.parsed, target, &declared)
     }
 
-    fn instantiations_beside(
-        &self,
-        at: i64,
-        modules: &BTreeSet<String>,
-    ) -> Vec<((String, String), Vec<FieldContract>)> {
+    fn instantiations_beside(&self, at: i64, modules: &BTreeSet<String>) -> CheckFacts {
         instantiations_in(
             self.beside[at as usize],
             self.beside,
@@ -361,8 +357,6 @@ impl CheckHost for Host<'_> {
             modules,
             self.reads,
         )
-        .into_iter()
-        .collect()
     }
 
     fn an_escape_nothing_names(&self, text: &str) -> Option<nikaia_compiler::escapes::NotAnEscape> {

@@ -1,0 +1,12 @@
+t 1 true 3 name
+token, header X-Token true
+page, note first, note second
+plain
+limit, default 20
+order, default name
+<token>
+<page>
+<plain>
+<limit>
+<order>
+alone

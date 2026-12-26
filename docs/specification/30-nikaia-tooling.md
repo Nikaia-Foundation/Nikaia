@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1831 (Draft)
+**Version:** 0.0.1832 (Draft)
 **Date:** 2026-12-26
 
 ---
@@ -423,6 +423,9 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `copies_whole` | fn | the lent parameters the body copies whole into another parameter, as parameter, receiver and the name of the element, which is empty where one `.clone()` copies the whole: `copies_whole = ["ts:out:t"]`. Inferred, never written. A caller in another file or package that hands such a parameter a value made for the call is warned (`NK1394`). A change of the column is no contract change. **Absent means none is copied whole** |
 | `copies_run` | fn | the parameters the result is a copy of a run of, as parameter, start, end and `incl` where the end is included; a bound is `@p` for a parameter, `#n` for a number or `len`: `copies_run = ["t,@a,@b,"]` ([ADR-views-v5](adr/adr-views-v5.md) D35). Inferred, never written. A caller in another file or package reads the run in place where no program could tell it from the copy, and is warned (`NK2310`). A change of the column is no contract change. **Absent means the result is no such copy** |
 | `at_once` | fn | the parameters of code the body runs **from tasks at once** - names in a `par_iter()` lambda, a task of `task::scope` or an `async` task, or hands on to a callee's such parameter ([ADR-views-v5](adr/adr-views-v5.md) D17): `at_once = ["f"]`. Inferred, never written. A caller in another file or package refuses a lambda that changes what it captures there (`NK2104`), and lends every other parameter of code it runs `&mut`, so such a lambda is taken. A `pub` function that runs one at once now and did not is a contract change (`NK1208`). **Absent means it runs every one a call at a time** |
+| `parameter_attributes` | fn | what the attributes on its parameters say, each with its parameter in front ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D1): `parameter_attributes = ["token: Header { … }"]`. Read through `F::params` where the function is passed |
+| `attributes` | fn | what the function's own attributes say, as `parameter_attributes` writes a value ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2): `attributes = ["Route { … }"]`. Read through `S::functions` |
+| `functions` | type | the names of the functions `S::functions` lists for a `struct`, in declaration order ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2): the `pub` ones with `self` in its own `impl` blocks. **Absent means there is none** |
 | `in_nikaia` | fn | a function of `std` **written in Nikaia** where a call of it differs from one of `std`'s Rust: `in_nikaia = true`, by hand in `std.contracts` (`io::Stdout::whole`, `text::Decode::pieces`). What it is handed is lent as in a call of another package's function ([ADR-views-v5](adr/adr-views-v5.md) D1), and code handed to it is lent `&mut` and may fail (D17); `std`'s Rust takes a lambda as it stands. **Absent on an entry of `std` means a call is one of Rust's**; a package's own ledger never writes it |
 | `par_iter` | fn | how each `par_iter()` call of the body runs, in the order the calls stand: `"pieces"` on the cores, or `"tasks"`, one task per element where a lambda of it can pause ([ADR-async-v7](adr/adr-async-v7.md) D25, D32): `par_iter = ["pieces", "tasks"]`. Inferred, never written. Where the committed entry says `"pieces"` and a lambda of that call can now pause, the build warns (`NK2119`) at the call that made it; committing the ledger acknowledges it. **Absent means the body makes no `par_iter()` call** |
 | `once` | fn | the lambda parameters the entry runs **at most once**, `once = ["f"]`: a lambda handed to one may give away what it captures (Part I 5.4 D, [ADR-lambdas-v2](adr/adr-lambdas-v2.md)). Inferred for user code, written by hand in `std.contracts` (`Entry::or_insert_with`, `Entry::and_modify`, `Locked::access`, `SharedMut::access`). **Absent means the entry may run it more than once** |
@@ -1691,7 +1694,7 @@ use http
 
 fn main() throws {
     let page = fs::map("index.html", fs::Root::Dir("site"))
-    http::Server(; state: [page])
+    http::Server(state: [page])
         .get("/") fn(page: State[fs::Mapped]) { page.value }
         .listen("127.0.0.1:8080")
 }
@@ -2568,7 +2571,7 @@ The compiler reads every backend diagnostic from `rustc --error-format=json` and
 | `NK1177` | an `asset` outside a `comptime`; the help offers `comptime` or `fs::read`. |
 | `NK1178` | a grammar this compiler could not run while it built: the parser refused its input (its diagnostic is relayed whole), the result has no build-time form, the grammar would run inside another still running, there is no directory to compile the parser in, or the generated parser did not compile or its result could not be read. The last two are this compiler's defect and say so. |
 | `NK1179` | a field declared as a view of a list something else keeps, given a list this body owns: a parameter lends a list on its own, a field does not. |
-| `NK1180` | a member of a reflected field from `T::fields` other than `.name`, `.of(value)`, `.ty`, `.doc`, `.default`, `.attribute(X)` and `.attributes(X)`, or of a variant from `T::variants` other than `.name`, `.is(value)`, `.attribute(X)` and `.attributes(X)`; what a variant carries is read with a `match`. |
+| `NK1180` | a member of a reflected field from `T::fields` other than `.name`, `.of(value)`, `.ty`, `.doc`, `.default`, `.attribute(X)` and `.attributes(X)`, or of a variant from `T::variants` other than `.name`, `.is(value)`, `.attribute(X)` and `.attributes(X)`; what a variant carries is read with a `match`. Also a member of a function from `S::functions` that it does not have, and `f.call(service) fn(p) { … }` on one that takes `mut self` or `keep self` or has type parameters of its own ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D3). |
 | `NK1181` | a path whose head is none of the five things a word in front of `::` may be: a type, a package `use` brings in, a package `nikaia.toml` declares, a Rust crate a description covers, or a `std` module, in a call (`nowhere::wobble(1)`) as in a value; the help is a `use` (with a `[dependencies]` line or `nikaia describe` where the head is not yet declared), never a new file, and names a known head one edit away first (*did you mean `fs`?*); the refusal fails open (C.4). |
 | `NK1182` | an `Array[T]` with no length as a field, an element or a result that would have to own: no piece of a buffer flows into it, so it cannot be a view (Part I 2.2, [ADR-views-v5](adr/adr-views-v5.md) D11). The help offers `Vec[T]`, `Array[T, N]`, or a named length, `fn f[comptime N: i64](xs: Array[T, N]) -> Array[T, N]` (Part I 4.6). |
 | `NK1183` | a `let` that declares an owned `T` that does not copy for the element a `for` lends (a type that copies is copied, ADR-387 D1); the help removes the type, or writes `.clone()` for a copy. |

@@ -7,4 +7,4 @@ version = "0.1.0"
 
 # A path is relative to this file (ADR-286 D16).
 [dependencies]
-http = { path = "../http" }
+http = { path = "../../packages/http" }
