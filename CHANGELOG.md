@@ -8,7 +8,7 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
-## [0.0.1830] — 2026-12-25
+## [0.0.1833] — 2026-12-25
 
 **A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
 - Lambdas and named functions in a list, a tuple or a nested list run without a written type (`let fs = [fn(x: i64) { x * 2 }, fn(x: i64) { x + 1 }]`). (#4236)
