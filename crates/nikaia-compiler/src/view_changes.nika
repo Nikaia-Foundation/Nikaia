@@ -3218,10 +3218,14 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 			}
 		}
 		Expr::Block(block, _) => vc_lent_block(block, ask, out),
-		// A variant's parts (#5180): no other argument is a lent field.
-		Expr::Call { args, .. } => {
+		// A variant's parts (#5180, #5210), as a literal's fields: no other
+		// argument is a lent field.
+		Expr::Call { func, args, .. } => {
+			let built = vc_builds_a_variant(func, ask)
 			for arg in args {
-				if ask.lent_fields.contains(node_key(arg)) {
+				if built {
+					vc_lent_part(arg, ask, out)
+				} else if ask.lent_fields.contains(node_key(arg)) {
 					out.push(arg.clone())
 				}
 			}
@@ -3238,6 +3242,17 @@ fn vc_lent_parts(value: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 		}
 		else => {},
 	}
+}
+
+/// Whether a call builds a variant of an `enum`, `Var::One(a)`.
+fn vc_builds_a_variant(func: ref Expr, ask: ref VcAsk) -> bool sync {
+	let named = match func {
+		Expr::Path(segments, _) => joined_segments(segments, ask.names),
+		else => return false,
+	}
+	let (owner, variant) = named.rsplit_once("::") ?? return false
+	let declared = ask.own.types[owner] ?? ask.library.types[owner] ?? return false
+	return declared.variants.iter().any(fn(one) { one.name == variant })
 }
 
 /// `vc_lent_parts` of a block's value, but for the block's own locals.

@@ -1,0 +1,31 @@
+// A variant's part that holds a view is given what something else keeps
+// (ADR-views-v5 D5), and is refused with a field's code where nothing does.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Other {
+	k: i64,
+}
+
+enum Var {
+	One(ref Part),
+	No(i64),
+}
+
+fn make() -> Part {
+	return Part { n: [1, 2, 3] }
+}
+
+fn read(q: Var) -> i64 {
+	return match q { Var::One(p) => p.n.len(), Var::No(k) => k }
+}
+
+fn main() throws {
+	let other = Other { k: 1 }
+	println(read(Var::One(make())))
+	println(read(Var::One(Part { n: [1] })))
+	println(read(Var::One(other)))
+	println(read(Var::No(1)))
+}

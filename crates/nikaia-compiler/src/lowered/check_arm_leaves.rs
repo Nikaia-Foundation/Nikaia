@@ -222,6 +222,11 @@ impl CheckState {
                 Expr::LitStr { .. } => (false, true),
                 _ => (false, false),
             };
+            let copied = check_arm_is_a_place(leaf) && a_copy_by_value(&value_of_a_copy(&ty)) && !self.names_what_stands_here(world, leaf);
+            if copied {
+                made.push_in(node_key(leaf), nikaia_std::block::place::Block);
+                continue;
+            }
             let a_view = named && (ty.is_a_view() || self.a_name_that_is_lent(world, leaf));
             if a_view { names += 1; }
             if named && !a_view || !named && check_arm_is_a_place(leaf) && !ty.is_a_view() {

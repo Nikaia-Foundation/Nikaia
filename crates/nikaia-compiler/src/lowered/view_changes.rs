@@ -1712,11 +1712,27 @@ pub(crate) fn vc_lent_parts(value: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_
             }
         },
         Expr::Block(block, _) => { vc_lent_block(block, ask, out); },
-        Expr::Call { args, .. } => { for arg in args.iter() { if ask.lent_fields.contains(&node_key(arg)) { out.push(arg.clone()); } } },
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            let built = vc_builds_a_variant(func, ask);
+            for arg in args.iter() { if built { vc_lent_part(arg, ask, out); } else if ask.lent_fields.contains(&node_key(arg)) { out.push(arg.clone()); } }
+        },
         Expr::Tuple(items, _) => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         Expr::ListLit { items, .. } => { for item in items.iter() { vc_lent_parts(item, ask, out); } },
         _ => { },
     }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn vc_builds_a_variant(func: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
+    let named = match func {
+        Expr::Path(segments, _) => joined_segments(segments, ask.names),
+        _ => return false,
+    };
+    let (owner, variant) = match named.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let declared = match *nikaia_std::index::get(&ask.own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return false } };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match declared.variants.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { ::core::convert::AsRef::<str>::as_ref(&(one.name)) == ::core::convert::AsRef::<str>::as_ref(&(variant)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

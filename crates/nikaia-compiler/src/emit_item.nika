@@ -457,7 +457,8 @@ impl EmitState {
 							let mut i = 0
 							for t in types {
 								let member = boxed_member(owner, i, "")
-								let lowered = self.emit_fn_ty(
+								// A list it views is a slice, as a struct's field is.
+								let lowered = a_list_read_as_a_slice(self.emit_fn_ty(
 									world,
 									walk,
 									host,
@@ -465,7 +466,7 @@ impl EmitState {
 									EmitLifetimes::Named,
 									"<field>",
 									variant_slot(enum_name, owner, i),
-								)
+								))
 								parts.push(self.boxed_ty(enum_name, member, lowered))
 								i += 1
 							}
@@ -475,13 +476,13 @@ impl EmitState {
 							let mut parts: Vec[String] = []
 							for f in fields {
 								let member = boxed_member(owner, -1, emit_text(world, f.name))
-								let lowered = self.emit_item_ty(
+								let lowered = a_list_read_as_a_slice(self.emit_item_ty(
 									world,
 									walk,
 									host,
 									f.ty,
 									EmitLifetimes::Named,
-								)
+								))
 								parts.push(f"{escaped_name(emit_text(world, f.name))}: {self.boxed_ty(enum_name, member, lowered)}")
 							}
 							out.push(f"    {vname} {{ {parts.join(", ")} }},\n")

@@ -1924,9 +1924,18 @@ impl EmitState {
 			walk.hold_places = places_held
 			return
 		}
-		// **Text of its own lent to a variant's part that views it** (#5180), as
-		// to a field.
-		if self.facts.lent_fields.contains(node) {
+		// **What a variant's part that holds a view is given is lent to it**
+		// (#5180, #5209), as to a field; a `T?` of its own is opened (#4290).
+		let opened: String = self.facts.opened_fields.get(node)?.clone() ?? ""
+		if opened != "" {
+			out.push("(")
+			self.emit_expr(world, walk, out, host, arg, depth, inside, scope)
+			out.push(f"){opened}")
+			return
+		}
+		// One put into a `ref T?` part is lent inside its `Some`, which is written
+		// around the value itself.
+		if self.facts.lent_fields.contains(node) && !self.facts.wrapped.contains_key(node) {
 			self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)
 			return
 		}

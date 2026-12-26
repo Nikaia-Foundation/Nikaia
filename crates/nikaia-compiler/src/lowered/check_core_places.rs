@@ -587,7 +587,10 @@ pub(crate) fn check_core_places_lent_to(state: &mut CheckState, world: &CheckWor
             None => state.binding(field).is_some(),
             Some(v) => check_core_places_a_local_lent(&state, world, v),
         };
-        if state.facts.lent_fields.contains(&key) && local && check_core_places_viewed_as(&found, want) { found = want.clone(); }
+        if state.facts.lent_fields.contains(&key) && local && check_core_places_viewed_as(&found, want) { found = want.clone(); } else if state.facts.lent_fields.contains(&key) && local {
+            let view = nikaia_std::index::or(a_view_of_type(&found), || Ty::Unknown);
+            if !view.is_unknown() && view.fits(want) { found = view; }
+        }
         let plain = !matches!(want, Ty::Nullable(_));
         let read = match value {
             None => false,

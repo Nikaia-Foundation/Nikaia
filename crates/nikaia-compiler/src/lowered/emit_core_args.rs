@@ -938,7 +938,17 @@ impl EmitState {
             walk.hold_places = places_held;
             return Ok(());
         }
-        if self.facts.lent_fields.contains(&node) {
+        let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
+        if opened != "" {
+            out.push("(");
+            self.emit_expr(world, walk, out, host, arg, depth, inside, scope)?;
+            out.push(&format!("){}", opened));
+            return Ok(());
+        }
+        if self.facts.lent_fields.contains(&node) && !self.facts.wrapped.contains_key(&node) {
             self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)?;
             return Ok(());
         }

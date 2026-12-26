@@ -1028,6 +1028,13 @@ fn check_core_places_lent_to(
 			&& local
 			&& check_core_places_viewed_as(found, want) {
 			found = want.clone()
+		} else if state.facts.lent_fields.contains(key) && local {
+			// A list of numbers nothing typed yet is lent too: `let a = [1, 2]`,
+			// then `W { own: a }` over a `ref Vec[i64]`.
+			let view = a_view_of_type(found) ?? Ty::Unknown
+			if !view.is_unknown() && view.fits(want) {
+				found = view
+			}
 		}
 		// **An element or a field read off a place is a view of it**
 		// (ADR-views-v5 D5, #1274), as under a `let` that declares a view:

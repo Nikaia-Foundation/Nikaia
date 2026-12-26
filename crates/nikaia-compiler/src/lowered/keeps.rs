@@ -684,6 +684,7 @@ pub(crate) fn keeps_viewed_of(expr: &Expr, interner: &winnow_grammar::InternerCo
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             found.extend(through_a_view(func, args, interner, context, own, library, walk));
+            found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk));
         },
         Expr::StructLit { .. } => { found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk)); },
         Expr::ListLit { .. } => { found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk)); },
@@ -1016,6 +1017,10 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             };
             for at in 0..args.len() as i64 {
                 if ((at) as usize) < lends.len() && *unsafe { nikaia_std::proven::read(&lends, (at) as usize) } { continue; }
+                if keeps_a_view_part(func, at, interner, own) {
+                    keep_field_value(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, "", "", true, interner, &mut *holes_of, context, own, library, walk);
+                    continue;
+                }
                 if !a_position_the_result_points_into((callee).as_deref(), at, own, library) { keep_argument(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, (callee).as_deref(), at, interner, &mut *holes_of, context, own, library, walk); }
             }
             for setting in config.iter() { keep_option(setting, (callee).as_deref(), interner, context, own, library, walk); }
@@ -1464,6 +1469,23 @@ pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger) -> bool {
 }
 
 #[inline(always)]
+pub(crate) fn keeps_a_view_part(func: &Expr, at: i64, interner: &winnow_grammar::InternerContext, own: &Ledger) -> bool {
+    let written = match func {
+        Expr::Path(segments, _) => written_path(interner, segments),
+        _ => return false,
+    };
+    let (owner, named) = match written.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let declared = match *nikaia_std::index::get(&own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for variant in declared.variants.iter() {
+        if ::core::convert::AsRef::<str>::as_ref(&(variant.name)) == ::core::convert::AsRef::<str>::as_ref(&(named)) {
+            let part = match variant.holds.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            return check_core_call_a_lent_part(&part.ty);
+        }
+    }
+    false
+}
+
+#[inline(always)]
 pub(crate) fn keeps_bytes_of_text(of: &str, field: &str, value: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, walk: &KeepsWalk) -> bool {
     if keeps_bytes_text_of(value, interner, context, walk).is_none() { return false; }
     let found = match *nikaia_std::index::get(&own.types, of) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -1505,6 +1527,18 @@ pub(crate) fn keeps_bytes_source(value: &Expr, interner: &winnow_grammar::Intern
 
 pub(crate) fn keeps_lendable(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool { context.lent.contains(nikaia_std::index::as_text(&name)) || name != "self" && context.parameters.contains(nikaia_std::index::as_text(&name)) }
 
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+pub(crate) fn keeps_lent_ways(value: &Expr, of: &str, at: &str, viewing: bool, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk, found: &mut collections::BTreeSet<String>) {
+    for (each, hides) in keeps_ways_out(value, interner, context, own, library, &walk.parts) {
+        let bytes = keeps_bytes_of_text(of, at, each, interner, context, own, walk);
+        let held = keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(each, interner, context), || "".into()), context);
+        if !bytes && !held && !viewing { continue; }
+        let root = match keeps_bytes_text_of(each, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(each, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+        if !hides.contains(nikaia_std::index::as_text(&root)) && keeps_lendable(&root, context) && !context.lent.contains(nikaia_std::index::as_text(&root)) { found.insert(root); }
+    }
+}
+
 pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     match expr {
@@ -1519,14 +1553,12 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
                     None => &shorthand,
                     Some(given) => given,
                 };
-                for (each, hides) in keeps_ways_out(value, interner, context, own, library, &walk.parts) {
-                    let bytes = keeps_bytes_of_text(of, at, each, interner, context, own, walk);
-                    let held = keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(each, interner, context), || "".into()), context);
-                    if !bytes && !held && !viewing { continue; }
-                    let root = match keeps_bytes_text_of(each, interner, context, walk) { Some(__nikaia_value) => __nikaia_value, None => match keeps_place_root(each, interner) { Some(__nikaia_value) => __nikaia_value, None => continue } };
-                    if !hides.contains(nikaia_std::index::as_text(&root)) && keeps_lendable(&root, context) && !context.lent.contains(nikaia_std::index::as_text(&root)) { found.insert(root); }
-                }
+                keeps_lent_ways(value, of, at, viewing, interner, context, own, library, walk, &mut found);
             }
+        },
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            for at in 0..args.len() as i64 { if keeps_a_view_part(func, at, interner, own) { keeps_lent_ways(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, "", "", true, interner, context, own, library, walk, &mut found); } }
         },
         Expr::ListLit { items, .. } => { held_items(items, interner, context, own, library, walk, &mut found); },
         Expr::Tuple(items, _) => { held_items(items, interner, context, own, library, walk, &mut found); },

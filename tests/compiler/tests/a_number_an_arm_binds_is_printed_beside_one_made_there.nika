@@ -1,0 +1,29 @@
+// A choice printed or lent whole takes a number an arm binds as a value of
+// that arm (#5209): the name ends with the arm, so no view of it is lent.
+
+struct Pt {
+	x: i64,
+}
+
+enum Own {
+	One(Vec[i64]),
+	Two(i64),
+	Three(Pt),
+}
+
+fn read(q: Own) throws {
+	let other = 5
+	println(match q { Own::One(n) => n.len(), Own::Two(k) => k, Own::Three(p) => p.x })
+	println(match q { Own::Two(k) => k, else => other })
+	println(match q { Own::Two(k) => k, Own::Three(_) => other, else => other * 2 })
+}
+
+fn main() throws {
+	read(Own::One([1, 2, 3]))
+	read(Own::Two(7))
+	read(Own::Three(Pt { x: 9 }))
+	let q = Own::Two(3)
+	println(match q { Own::Two(k) => k, Own::Three(p) => p.x, else => 1 + 3 })
+	let r = Own::Three(Pt { x: 6 })
+	println(match r { Own::Two(k) => k, Own::Three(p) => p.x, else => 1 + 3 })
+}

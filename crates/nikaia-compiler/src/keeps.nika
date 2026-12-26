@@ -1514,6 +1514,7 @@ fn keeps_viewed_of(
 	match expr {
 		Expr::Call { func, args, .. } => {
 			found.extend(through_a_view(func, args, interner, context, own, library, walk))
+			found.extend(keeps_lent_into_views(expr, interner, context, own, library, walk))
 		}
 		Expr::StructLit { .. } => found.extend(
 			keeps_lent_into_views(expr, interner, context, own, library, walk),
@@ -2267,6 +2268,23 @@ fn classify(
 			// result** (#697): `reached_of` and `keeps_viewed_of` follow it there.
 			for at in 0..<args.len() {
 				if at < lends.len() && lends[at] {
+					continue
+				}
+				// **A variant's part that holds a view lends what it is given**
+				// (ADR-views-v5 D5, #5209), as a struct's view field does.
+				if keeps_a_view_part(func, at, interner, own) {
+					keep_field_value(
+						args[at],
+						"",
+						"",
+						true,
+						interner,
+						holes_of,
+						context,
+						own,
+						library,
+						walk,
+					)
 					continue
 				}
 				if !a_position_the_result_points_into(callee, at, own, library) {
@@ -3230,6 +3248,29 @@ fn keeps_a_view_field(of: String, field: String, own: ref Ledger) -> bool {
 	return false
 }
 
+// A part of a variant that holds a view which is no text: `Var::One(a)` over
+// `One(ref Part)` (#5209). Text is the tiers' (#5180).
+fn keeps_a_view_part(
+	func: ref Expr,
+	at: i64,
+	interner: ref winnow_grammar::InternerContext,
+	own: ref Ledger,
+) -> bool {
+	let written = match func {
+		Expr::Path(segments, _) => written_path(interner, segments),
+		else => return false,
+	}
+	let (owner, named) = written.rsplit_once("::") ?? return false
+	let declared = own.types[owner] ?? return false
+	for variant in declared.variants {
+		if variant.name == named {
+			let part = variant.holds.get(at) ?? return false
+			return check_core_call_a_lent_part(part.ty)
+		}
+	}
+	return false
+}
+
 // **A `Bytes` field given the bytes of a text parameter** (Part I 6.6,
 // #3822): `L { bs: t.bytes }` puts a view of `t` into the literal, as
 // `L { s: t }` into a `String` field does, so it lends `t` while the struct
@@ -3306,6 +3347,55 @@ fn keeps_lendable(name: String, context: ref KeepsBody) -> bool {
 	return context.lent.contains(name) || (name != "self" && context.parameters.contains(name))
 }
 
+// The parameters the field `at` of a literal of `of` is lent, by each way its
+// value comes out; `viewing` where the field holds a view.
+fn keeps_lent_ways(
+	value: ref Expr,
+	of: String,
+	at: String,
+	viewing: bool,
+	interner: ref winnow_grammar::InternerContext,
+	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	walk: ref KeepsWalk,
+	mut found: collections::BTreeSet[String],
+) {
+	for (each, hides) in keeps_ways_out(
+		value,
+		interner,
+		context,
+		own,
+		library,
+		walk.parts,
+	) {
+		let bytes = keeps_bytes_of_text(
+			of,
+			at,
+			each,
+			interner,
+			context,
+			own,
+			walk,
+		)
+		let held = keeps_held_by_a_literal(
+			parameter_named(each, interner, context) ?? "",
+			context,
+		)
+		if !bytes && !held && !viewing {
+			continue
+		}
+		let root = keeps_bytes_text_of(each, interner, context, walk)
+			?? keeps_place_root(each, interner)
+			?? continue
+		if !hides.contains(root)
+			&& keeps_lendable(root, context)
+			&& !context.lent.contains(root) {
+			found.insert(root)
+		}
+	}
+}
+
 // **The parameters a struct literal lends into its view fields** that the
 // tiers, not the author, lend (#1225): where the struct leaves, they leave
 // with it. One the author lent is a reference whatever happens to the struct.
@@ -3329,38 +3419,36 @@ fn keeps_lent_into_views(
 					null => ref shorthand,
 					given => given,
 				}
-				for (each, hides) in keeps_ways_out(
+				keeps_lent_ways(
 					value,
+					of,
+					at,
+					viewing,
 					interner,
 					context,
 					own,
 					library,
-					walk.parts,
-				) {
-					let bytes = keeps_bytes_of_text(
-						of,
-						at,
-						each,
+					walk,
+					found,
+				)
+			}
+		}
+		// **So does a variant into its parts that hold views** (#5209).
+		Expr::Call { func, args, .. } => {
+			for at in 0..<args.len() {
+				if keeps_a_view_part(func, at, interner, own) {
+					keeps_lent_ways(
+						args[at],
+						"",
+						"",
+						true,
 						interner,
 						context,
 						own,
+						library,
 						walk,
+						found,
 					)
-					let held = keeps_held_by_a_literal(
-						parameter_named(each, interner, context) ?? "",
-						context,
-					)
-					if !bytes && !held && !viewing {
-						continue
-					}
-					let root = keeps_bytes_text_of(each, interner, context, walk)
-						?? keeps_place_root(each, interner)
-						?? continue
-					if !hides.contains(root)
-						&& keeps_lendable(root, context)
-						&& !context.lent.contains(root) {
-						found.insert(root)
-					}
 				}
 			}
 		}

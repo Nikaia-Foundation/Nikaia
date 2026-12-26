@@ -4115,6 +4115,33 @@ fn viewed_fields(
 	}
 }
 
+// **So does a value of its own a variant's `ref` part views** (#5209):
+// `Var::One(b)` points into `b`.
+fn viewed_variant_parts(
+	named: String,
+	args: ref Vec[Expr],
+	ask: ref BufferAsk,
+	walk: ref BufferWalk,
+	mut out: collections::BTreeSet[(i64, String)],
+) {
+	let (owner, variant) = named.rsplit_once("::") ?? return
+	let declared = ask.own.types[owner] ?? ask.library.types[owner] ?? return
+	for one in declared.variants {
+		if one.name != variant {
+			continue
+		}
+		for (part, given) in one.holds.iter().zip(args.iter()) {
+			if !part.ty.is_a_view() || !viewed_whole(part.ty, ask) {
+				continue
+			}
+			for root in owner_roots(given, OF_WHOLE, ask, walk) {
+				let no_callee: String = ""
+				out.insert((root, no_callee))
+			}
+		}
+	}
+}
+
 // The owners of the argument at `position` of a call of `named`, where the
 // callee lends that parameter and its type holds no view (#5179): what a
 // struct handed whole is (`held_whole`), for any other value.
@@ -7010,6 +7037,9 @@ fn call_origins(
 		}
 		position += 1
 	}
+	if variant {
+		viewed_variant_parts(named, args, ask, walk, by_args)
+	}
 	if callee != null {
 		let mut owned = false
 		if ask.own.functions.contains_key(named) {
@@ -8596,10 +8626,62 @@ fn untethered_fields(ty: ref Type, ask: ref BufferAsk, kind: i64) -> collections
 					}
 				}
 			}
+			// **A variant's parts are its fields** (#5209): `One#0`, `One.p`.
+			Item::Enum { name, variants, .. } => {
+				if kind == 0 && ask.names.resolve(name) == wanted {
+					for variant in variants {
+						untethered_variant_fields(variant, ask, out)
+					}
+				}
+			}
 			else => {}
 		}
 	}
 	return out
+}
+
+// The parts of a variant that are views and no text, by `untethered_part_key`
+// or by `Variant.field`.
+fn untethered_variant_fields(
+	variant: ref EnumVariant,
+	ask: ref BufferAsk,
+	mut out: collections::BTreeSet[String],
+) {
+	let named = ask.names.resolve(variant.name)
+	match variant.fields {
+		VariantFields::Tuple(parts) => {
+			for (i, part) in parts.iter().enumerate() {
+				if untethered_view(part, ask) {
+					out.insert(untethered_part_key(named, i))
+				}
+			}
+		}
+		VariantFields::Named(fields) => {
+			for field in fields {
+				if untethered_view(field.ty, ask) {
+					out.insert(f"{named}.{ask.names.resolve(field.name)}")
+				}
+			}
+		}
+		VariantFields::Unit => {}
+	}
+}
+
+fn untethered_part_key(variant: String, at: i64) -> String {
+	return f"{variant}#{at}"
+}
+
+// The variant of the result's `enum` that `func` builds: `One` of `Var::One`.
+fn untethered_variant(func: ref Expr, asked: ref UntetheredAsk, ask: ref BufferAsk) -> String? {
+	let named = match func {
+		Expr::Path(segments, _) => joined_segments(segments, ask.names),
+		else => return null,
+	}
+	let (owner, variant) = named.rsplit_once("::") ?? return null
+	if owner != asked.struct_name {
+		return null
+	}
+	return variant.clone()
 }
 
 fn untethered_block(
@@ -8716,7 +8798,8 @@ fn untethered_let(
 		Expr::ListRepeat { .. } => true,
 		Expr::StructLit { .. } | Expr::With { .. } => true,
 		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
-		Expr::Call { func, .. } => untethered_made_by(func, ask),
+		Expr::Call { func, .. } => untethered_made_by(func, ask)
+			|| untethered_variant(func, asked, ask) != null,
 		else => false,
 	}
 	if owned {
@@ -9006,10 +9089,32 @@ fn untethered_struct(
 			}
 			fields
 		}
+		Expr::Call { func, args, .. } => {
+			let variant = untethered_variant(func, asked, ask) ?? return out
+			for (i, arg) in args.iter().enumerate() {
+				if asked.fields.contains(untethered_part_key(variant, i)) {
+					untethered_lent(arg, ask, walk, out)
+				}
+			}
+			return out
+		}
 		else => return out,
 	}
+	// `Var::One { p: a }` names its variant before the field (#5209).
+	let mut within = String()
 	let of_another = match value {
-		Expr::StructLit { name, .. } => ask.names.resolve(name) != asked.struct_name,
+		Expr::StructLit { name, .. } => {
+			let written = ask.names.resolve(name)
+			match written.rsplit_once("::") {
+				(owner, variant) => {
+					if owner == asked.struct_name {
+						within = f"{variant}."
+					}
+				}
+				null => {}
+			}
+			written != asked.struct_name && within == ""
+		}
 		else => false,
 	}
 	if (asked.fields.len() == 0 && asked.text_fields.len() == 0) || of_another {
@@ -9024,7 +9129,7 @@ fn untethered_struct(
 	}
 	for field in fields {
 		let named = ask.names.resolve(field.name).clone()
-		if !asked.fields.contains(named) {
+		if !asked.fields.contains(f"{within}{named}") {
 			continue
 		}
 		if field.value == null {
@@ -9034,14 +9139,25 @@ fn untethered_struct(
 			}
 			continue
 		}
-		for tail in untethered_tails(field.value ?? continue) {
-			let root = untethered_root(tail, ask, walk) ?? continue
-			if walk.owned.contains(root) {
-				out.push(root)
-			}
-		}
+		untethered_lent(field.value ?? continue, ask, walk, out)
 	}
 	return out
+}
+
+// The owned locals a view field or part given `value` looks at, one for each
+// way the value comes out.
+fn untethered_lent(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	walk: ref UntetheredWalk,
+	mut out: Vec[String],
+) {
+	for tail in untethered_tails(value) {
+		let root = untethered_root(tail, ask, walk) ?? continue
+		if walk.owned.contains(root) {
+			out.push(root)
+		}
+	}
 }
 
 fn untethered_returned(
