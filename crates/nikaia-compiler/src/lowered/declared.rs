@@ -90,7 +90,7 @@ pub(crate) fn code_as_read(names: &winnow_grammar::InternerContext, ty: &Type) -
 #[inline(always)]
 pub(crate) fn code_spelled(names: &winnow_grammar::InternerContext, ty: &Type) -> CodeNames {
     let code = match (*ty.code).as_ref() { Some(__nikaia_value) => __nikaia_value, None => return CodeNames::none() };
-    let keeps: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..ty.generics.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |at| { nikaia_std::index::or(code.param_keeps.get(nikaia_std::count::of(at)).copied(), || false) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let keeps: Vec<bool> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match 0..ty.generics.len() as i64 { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |at| { nikaia_std::index::or(code.param_keeps.get::<usize>(nikaia_std::count::of(at)).copied(), || false) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     #[allow(unused_mut)] let mut from: Vec<String> = vec![];
     from.reserve(code.result_from.iter().size_hint().0); for source in code.result_from.iter() {
         let source = *source;
@@ -233,7 +233,7 @@ pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases
     let mut options: Vec<ConfigContract> = vec![];
     options.reserve(config.iter().size_hint().0); for option in config.iter() {
         let ty = written_ty(names, aliases, &option.ty).parameterise(&parameters);
-        options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty, default: default_text(&option.default) });
+        options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty, default: option_default_text(names, aliases, &option.default) });
     }
     let mut result: Option<Ty> = None;
     if ret_type.is_some() {
@@ -282,6 +282,11 @@ pub(crate) fn returns_a_view(ret_type: Option<&Type>) -> bool {
     holds_view(written)
 }
 
+pub(crate) fn option_default_text(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> String {
+    if source_is_here(names, aliases, expr) { return nikaia_std::block::Text::from(SOURCE_HERE_DEFAULT.to_string()); }
+    default_text(expr)
+}
+
 pub(crate) fn default_text(expr: &Expr) -> String {
     match expr {
         Expr::LitBool(value, _) => { let value = *value; if value { String::from("true") } else { String::from("false") } },
@@ -314,7 +319,7 @@ pub(crate) fn declared_trait_method(names: &winnow_grammar::InternerContext, ali
         if arg.mutable { mutable.push(arg_name); } else if arg.is_ref { reads.push(arg_name); }
     }
     let mut options: Vec<ConfigContract> = vec![];
-    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty), default: default_text(&option.default) }); }
+    options.reserve(method.config.iter().size_hint().0); for option in method.config.iter() { options.push(ConfigContract { name: nikaia_std::block::Text::from(names.resolve(option.name).to_string()), ty: written_ty(names, aliases, &option.ty), default: option_default_text(names, aliases, &option.default) }); }
     let result = optional_ty(names, aliases, (method.ret_type).as_ref());
     let mut contract = FnContract::empty();
     contract.public = public;

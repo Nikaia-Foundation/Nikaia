@@ -1,0 +1,12 @@
+// The far half of `tests/an_options_here_is_the_callers.nika` (#4753): a
+// function of another file, and a caller of it that is not the test.
+
+use std::meta
+
+pub fn here_beside_line(at: meta::Place = meta::here()) -> String {
+    return f"{at.file}:{at.line} {at.function} [{at.package}]"
+}
+
+pub fn here_beside_through() -> String {
+    return here_beside_line()
+}

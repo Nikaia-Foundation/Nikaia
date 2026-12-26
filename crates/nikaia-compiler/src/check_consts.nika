@@ -185,10 +185,12 @@ fn type_arguments(ty: ref Ty) -> Vec[Ty] {
 }
 
 /// Whether a list's element is a pair of a table's key and value; a `?` is.
-fn a_pair_of(held: ref Ty, key: ref Ty, value: ref Ty) -> bool {
+fn a_pair_of(mut state: CheckState, held: ref Ty, key: ref Ty, value: ref Ty) -> bool sync {
 	return match held {
 		Ty::Unknown | Ty::OpenInteger => true,
-		Ty::Tuple(parts) => parts.len() == 2 && parts[0].fits(key) && parts[1].fits(value),
+		Ty::Tuple(parts) => parts.len() == 2
+			&& check_steps_fits(state, parts[0], key)
+			&& check_steps_fits(state, parts[1], value),
 		else => false,
 	}
 }
@@ -236,7 +238,7 @@ impl CheckState {
 			if !a_growable_list(found) || args.len() != 2 {
 				return CheckCrossing::Other
 			}
-			if !a_pair_of(list_element(found), args[0], args[1]) {
+			if !a_pair_of(self, list_element(found), args[0], args[1]) {
 				return CheckCrossing::Other
 			}
 			if kind == 1 {
@@ -250,7 +252,7 @@ impl CheckState {
 			if !a_growable_list(found) {
 				return CheckCrossing::Other
 			}
-			if !list_element(found).fits(element ?? Ty::Unknown) {
+			if !check_steps_fits(self, list_element(found), element ?? Ty::Unknown) {
 				return CheckCrossing::Other
 			}
 			if kind == 1 {
@@ -288,7 +290,7 @@ impl CheckState {
 			self.findings.push(a_list_the_wrong_length_for_its_array(length, count, span, true))
 			return CheckCrossing::Said
 		}
-		if !list_element(found).fits(args[0]) {
+		if !check_steps_fits(self, list_element(found), args[0]) {
 			return CheckCrossing::Other
 		}
 		return CheckCrossing::Fits

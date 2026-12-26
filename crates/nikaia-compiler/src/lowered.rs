@@ -1312,6 +1312,17 @@ mod check_simd_lowered {
 pub use check_simd_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_spread_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_spread.rs");
+}
+#[allow(unused_imports)]
+pub use check_spread_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_state_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -1321,6 +1332,17 @@ mod check_state_lowered {
 }
 #[allow(unused_imports)]
 pub use check_state_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_steps_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_steps.rs");
+}
+#[allow(unused_imports)]
+pub use check_steps_lowered::*;
 
 #[allow(unsafe_code)]
 mod check_takes_lowered {
@@ -3028,6 +3050,17 @@ mod signature_lowered {
 pub use signature_lowered::*;
 
 #[allow(unsafe_code)]
+mod source_place_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/source_place.rs");
+}
+#[allow(unused_imports)]
+pub use source_place_lowered::*;
+
+#[allow(unsafe_code)]
 mod sources_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3059,6 +3092,17 @@ mod spelling_lowered {
 }
 #[allow(unused_imports)]
 pub use spelling_lowered::*;
+
+#[allow(unsafe_code)]
+mod spread_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/spread.rs");
+}
+#[allow(unused_imports)]
+pub use spread_lowered::*;
 
 #[allow(unsafe_code)]
 mod surface_lowered {
@@ -3643,9 +3687,14 @@ pub mod check_shapes {
     pub use super::{is_fixed, constructed};
 }
 pub mod check_simd {}
+pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
     pub use super::{CheckKind, CheckImmutable, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckStoredCode, CheckState};
+}
+pub mod check_steps {
+    #[allow(unused_imports)]
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3687,7 +3736,7 @@ pub mod check_words {
 pub mod claim_names {}
 pub mod cli_commands {
     #[allow(unused_imports)]
-    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
+    pub use super::{CliCommandsRefusal, CliTestHost, cli_commands_test, CliDescribed, cli_commands_describe_root, cli_commands_described, cli_commands_lowered, cli_commands_lowered_std, cli_commands_walk_refusal, cli_commands_bind_refusal, cli_commands_bind_target_refusal};
 }
 pub mod comptime_bundle {
     #[allow(unused_imports)]
@@ -3978,7 +4027,7 @@ pub mod migrate_views3 {
 }
 pub mod modules {
     #[allow(unused_imports)]
-    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
+    pub use super::{declared_at, a_use_refused, could_promise, SyncLost, lost_sync_all, lost_sync_against, lost_pieces_all, ModulesPause, declared_once, groups, contracts_of_today, contracts_as_promised, dependency_ledgers, shown_paths, package_names, is_single_file, test_function, test_dispatcher, modules_test_count, modules_cli_word, modules_dispatcher_as_main, modules_tests_as_functions, modules_test_wrappers, ModulesReach, modules_names_in, ModulesHost, ModulesRefusal, ModulesUnit, ModulesStanding, modules_qualify, modules_collect_with, modules_collect_program_test, modules_collect_one, modules_project_root, modules_origin, modules_stands, ModulesLedgerHost, modules_sources_of, modules_believed, ModulesNoted, modules_noted_none, ModulesInferred, ModulesProgramHost, modules_package_ledger, modules_keeper_said, ModulesProgramParts, modules_program_of, ModulesUnitEmitted, ModulesEmitted, ModulesEmitHost, modules_emit_reading};
 }
 pub mod named_steps {
     #[allow(unused_imports)]
@@ -4177,6 +4226,10 @@ pub mod signature {
     #[allow(unused_imports)]
     pub use super::{Translated, Resulted, translate, sends, WrittenFn, contract};
 }
+pub mod source_place {
+    #[allow(unused_imports)]
+    pub use super::{SourceFunction, SourceOrigin, source_nowhere, source_functions, source_place, source_package, source_field, source_asked, source_is_here, source_holds_here};
+}
 pub mod sources {}
 pub mod specbook {
     #[allow(unused_imports)]
@@ -4185,6 +4238,10 @@ pub mod specbook {
 pub mod spelling {
     #[allow(unused_imports)]
     pub use super::{distance, one_edit_apart};
+}
+pub mod spread {
+    #[allow(unused_imports)]
+    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written};
 }
 pub mod surface {
     #[allow(unused_imports)]
@@ -4245,7 +4302,7 @@ pub mod traits {
 }
 pub mod tree_build {
     #[allow(unused_imports)]
-    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
+    pub use super::{Postfix, split_mut, unpacked, flat_shape, marked_names, lambda, params_of, guarded, fold_binary, fold_casts, grouped, fold_postfix, counted_pattern, delimited_pattern, bracket_arguments};
 }
 pub mod trust {
     #[allow(unused_imports)]
@@ -4365,4 +4422,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "79b5b000cd85689335c483c671b6f85b4bd45c78bb55efbdeb77bfacfe896011";
+pub const LOWERED_DIGEST: &str = "1cb831eb4ae889946a99d26dcdb1eca5d8f5094ed10543b7abf8fda005b9ead8";

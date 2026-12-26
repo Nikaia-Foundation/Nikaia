@@ -266,7 +266,7 @@ pub(crate) fn check_grammar_entry_interns(world: &CheckWorld<'_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
+pub(crate) fn check_grammar_interns_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, owner: &str, entry: &str) -> Option<bool> {
     for item in view.items.iter() {
         match &item.node {
             Item::Grammar(def) => { if view.text(def.name) == owner { return Some(grammar_entry_interns(view.words, def, entry)); } },
@@ -716,19 +716,30 @@ pub(crate) fn check_core_field_copies(state: &mut CheckState, world: &CheckWorld
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let signature: Signature = match match contract.signature.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return };
-    let mut takes = false;
-    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { takes = true; } }
-    if !takes { return; }
+    if !check_core_field_among(&contract) { return; }
     let turn: CheckUnrolling = match match state.flow.unrolling.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
-    for on in check_program_reached(&state, &turn.on) {
-        let beside = !on.contains("::") && world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
+    check_core_field_copies_on(state, world, name, &turn.on);
+}
+
+pub(crate) fn check_core_field_among(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    for param in signature.params.iter() { if check_reflect_a_field(&param.1) { return true; } }
+    false
+}
+
+pub(crate) fn check_core_takes_a_field(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    let contract = match world.own.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_core_field_among(contract)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_field_copies_on(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, given: &str) {
+    for on in check_program_reached(&state, given) {
+        let beside = world.own.types.contains_key(nikaia_std::index::as_text(&on)) && !state.enums.contains_key(nikaia_std::index::as_text(&on));
         if !state.structs.contains_key(nikaia_std::index::as_text(&on)) && !beside { continue; }
         let fields: Vec<FieldContract> = match state.shape_of(&world.here, world, &on) { Some(__nikaia_value) => __nikaia_value, None => continue };
         state.facts.field_copies.insert((nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(on.to_string())), fields);
@@ -958,7 +969,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         }, || Ty::Unknown);
         let as_handed: Option<Ty> = state.kind_narrowed(&handed);
-        if as_handed.is_some() && got.fits(nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
+        if as_handed.is_some() && check_steps_fits(state, &got, nikaia_std::index::or(as_handed.as_ref(), || &Ty::Unknown)) {
             state.a_value_takes_the_arms_type(&handed);
             state.kind_test_hands_back(&handed, &arm.body);
             got = handed;
@@ -990,8 +1001,13 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
         } else if seen != got { agree = false; }
     }
     if !any { return Some(Ty::Unknown); }
-    if agree { return Some(seen); }
-    Some(check_core_flow_meet(state, world, expr, &answered, span))
+    let met = if agree { seen } else { check_core_flow_meet(state, world, expr, &answered, span) };
+    if state.facts.walk.on {
+        let mut types: Vec<String> = vec![];
+        types.reserve(answered.iter().size_hint().0); for arm in answered.iter() { types.push(arm.ty.shown()); }
+        check_steps_joined(state, types, &met);
+    }
+    Some(met)
 }
 
 pub(crate) fn check_reflect_narrowed(case: &str, names: &[String]) -> Option<Ty> {

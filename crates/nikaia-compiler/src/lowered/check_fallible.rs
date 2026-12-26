@@ -55,19 +55,11 @@ impl CheckState {
         if signature.config.is_empty() { return; }
         #[allow(unused_mut)] let mut options: Vec<(String, String)> = vec![];
         for option in lowered_options(contract) {
-            if option.default.starts_with("\"") && a_plain_string(&option.ty) {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), format!("String::from({})", option.default)));
-                continue;
-            }
             if option.default.ends_with(".start()") && a_text_pos(&option.ty) {
                 options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("nikaia_std::text::Pos::START")));
                 continue;
             }
-            if option.default == "null" {
-                options.push((nikaia_std::block::Text::from(option.name.to_string()), String::from("None")));
-                continue;
-            }
-            options.push((nikaia_std::block::Text::from(option.name.to_string()), nikaia_std::block::Text::from(option.default.to_string())));
+            options.push((nikaia_std::block::Text::from(option.name.to_string()), option_left_out(&option.default, &option.ty)));
         }
         if options.is_empty() { return; }
         let key = (on, nikaia_std::block::Text::from(world.words.resolve(method).to_string())); #[allow(unused_mut, clippy::redundant_locals)] let mut options = options;
@@ -236,10 +228,10 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn fits_through_deref(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
-        if found.fits(want) { return true; }
+    pub(crate) fn fits_through_deref(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty) -> bool {
+        if check_steps_fits(&mut *self, found, want) { return true; }
         let seen = match self.seen_through(world, found) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        seen.fits(want)
+        check_steps_fits(&mut *self, &seen, want)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

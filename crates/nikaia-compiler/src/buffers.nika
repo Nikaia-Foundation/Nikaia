@@ -275,6 +275,8 @@ struct Local {
 	/// The type its value's form shows where none is written: `Vec` for
 	/// `let xs = [" x", "y "]` (#3257).
 	shape: String?,
+	/// Bound to a `.clone()` of anything: it holds a value of its own.
+	copied: bool,
 	/// **What text of either kind may view beside its own** (#5128): `let n =
 	/// name_of(c)`, where `name_of` hands back a view of `c` on one path and
 	/// text of its own on another, points into `c` wherever it is moved.
@@ -522,6 +524,7 @@ fn a_local(
 		number: false,
 		parts: [],
 		shape: null,
+		copied: false,
 		lends: collections::BTreeSet(),
 	}
 }
@@ -2403,6 +2406,7 @@ fn walked_body(
 			number: false,
 			parts: [],
 			shape: null,
+			copied: false,
 			lends: collections::BTreeSet(),
 		}
 		bind_local(ask.names.resolve(arg.name).clone(), parameter, walk)
@@ -2426,6 +2430,7 @@ fn walked_body(
 				number: false,
 				parts: [],
 				shape: null,
+				copied: false,
 				lends: collections::BTreeSet(),
 			},
 			walk,
@@ -3105,27 +3110,33 @@ fn walked_statement(
 		Stmt::Assign { target, op, value } => {
 			spawns_in(value, ask, holes_of, walk)
 			nested_blocks(value, at, ask, holes_of, unaliased, walk)
+			let whole = op == null && match target {
+				Expr::Variable(_, _) => true,
+				else => false,
+			}
 			walk.held_bases = held_receivers(value, ask)
-			// **An arm that is the buffer moves it**, as `push` takes one of an
-			// `if` or a `match`: `made = match .. { null => site, .. }` leaves no
-			// view of `site` behind. A value that is the buffer in every arm
-			// hands on what it is made of, below.
-			let mut origins = if op == null && !is_the_buffer(value, ask, walk) {
+			// **An arm that names a buffer moves it** into a name of text of
+			// its own, as `xs.push(if c { a } else { b })` does (#969): `why =
+			// if c { made } else { f"{n}" }` views nothing of `made`. A name
+			// bound to a `.clone()` holds a value of its own whatever was
+			// copied: `let mut why = said.split(" ").collect()[0].clone()`.
+			// A field or an element takes the buffer in the same way:
+			// `line.from = match .. { null => site, .. }`.
+			let arms = op == null
+				&& (!whole || a_text_name(target, ask, walk) || a_copied_name(target, ask, walk))
+				&& !is_the_buffer(value, ask, walk)
+			let mut origins = if arms {
 				moved_origins(value, ask, holes_of, unaliased, walk)
 			} else {
 				origins_of(value, ask, holes_of, unaliased, walk)
 			}
 			walk.held_bases.clear()
 			let root = root_of(ask.names, target) ?? return
-			let whole = op == null && match target {
-				Expr::Variable(_, _) => true,
-				else => false,
-			}
 			// **A copy assigned to a name of text is text of its own**: the
 			// name holds a `String` (NK1105 asks for the `.clone()` of a view
 			// put into it), so `n = head[0].clone()` points into nothing,
 			// whatever the list `head` holds views of.
-			if whole && (text_local(root, ask, walk) || a_buffer_local(root, walk)) {
+			if whole && a_text_name(target, ask, walk) {
 				match value {
 					Expr::MethodCall { method, .. } => {
 						if ask.names.resolve(method) == "clone" {
@@ -3578,6 +3589,10 @@ fn let_statement(
 		},
 		false => null,
 	}
+	let copied = names.len() == 1 && match value {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "clone",
+		else => false,
+	}
 	// **A view of a plain view, bound once, is one too** (#2842).
 	let fixed = match stmt {
 		Stmt::Let { mutable, .. } => !mutable,
@@ -3589,6 +3604,7 @@ fn let_statement(
 		local.number = number
 		local.parts = parts.clone()
 		local.shape = shape?.clone()
+		local.copied = copied
 		local.lends = lends.clone()
 		bind_local(ask.names.resolve(bound).clone(), local, walk)
 		if plain {
@@ -5545,10 +5561,14 @@ fn origins_of(
 		}
 		// **A buffer handed to a field whole is moved there**, and takes
 		// nothing of this frame's along: `Seg { text }` holds the text.
-		Expr::StructLit { fields, .. } => field_origins(fields, ask, holes_of, unaliased, walk),
+		Expr::StructLit { name, fields, .. } => {
+			let owned = owned_text_fields(ask.names.resolve(name), ask)
+			field_origins(fields, owned, ask, holes_of, unaliased, walk)
+		}
 		Expr::With { base, fields, .. } => {
 			let mut out = origins_of(base, ask, holes_of, unaliased, walk)
-			add_all(field_origins(fields, ask, holes_of, unaliased, walk), out)
+			let owned = owned_text_fields(receiver_written_type(base, ask, walk) ?? "", ask)
+			add_all(field_origins(fields, owned, ask, holes_of, unaliased, walk), out)
 			out
 		}
 		// **And into a list or a tuple whole**, for the same reason.
@@ -5607,6 +5627,22 @@ fn origins_of(
 			origins_of(rhs, ask, holes_of, unaliased, walk)
 			none
 		}
+		// **A `return` inside an expression hands back what a `return`
+		// statement does** (`?? return made(k)`): its views leave with the
+		// caller's keep, and nothing of it is the expression's value.
+		Expr::Return(value, _) => {
+			let returned = value ?? return none
+			let handed = origins_of(returned, ask, holes_of, unaliased, walk)
+			if walk.result_carries && !is_the_buffer(returned, ask, walk) {
+				escape_all(handed, Escape::Returned, walk)
+			}
+			none
+		}
+		// A thrown value's call keeps into this frame (#3731).
+		Expr::Throw(thrown, _) => {
+			origins_of(thrown, ask, holes_of, unaliased, walk)
+			none
+		}
 		else => none,
 	}
 }
@@ -5617,6 +5653,29 @@ fn origins_of_local(
 ) -> collections::BTreeSet[(i64, String)] {
 	let local = local_of(name, walk) ?? return collections::BTreeSet()
 	return local.origins.clone()
+}
+
+// Whether `target` is a name that holds text of its own: one declared a
+// `String`, or bound to a buffer made here.
+fn a_text_name(target: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match target {
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			text_local(named, ask, walk) || a_buffer_local(named, walk)
+		}
+		else => false,
+	}
+}
+
+// Whether `target` is a name bound to a `.clone()`.
+fn a_copied_name(target: ref Expr, ask: ref BufferAsk, walk: ref BufferWalk) -> bool {
+	return match target {
+		Expr::Variable(name, _) => {
+			let local = local_of(ask.names.resolve(name), walk) ?? return false
+			local.copied
+		}
+		else => false,
+	}
 }
 
 fn a_buffer_local(name: String, walk: ref BufferWalk) -> bool {
@@ -5632,9 +5691,13 @@ fn add_all(
 }
 
 // What the values given to the fields of a literal or of a `with` view: a
-// buffer handed over whole is moved into its field and views nothing.
+// buffer handed over whole is moved into its field and views nothing, and a
+// field that holds text of its own (`owned`) takes a copy, so whatever it is
+// given is viewed by nothing: `Named { name: parts[0].clone(), file }` views
+// only `file` where `name` is owned (#5098).
 fn field_origins(
 	fields: ref Vec[FieldInit],
+	owned: ref collections::BTreeSet[String],
 	ask: ref BufferAsk,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	unaliased: fn(ref String) -> String sync,
@@ -5643,12 +5706,18 @@ fn field_origins(
 	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 	for field in fields {
 		if field.value == null {
-			let local = local_of(ask.names.resolve(field.name), walk) ?? continue
-			add_all(if local.buffer { local.lends } else { local.origins }, out)
+			let named = ask.names.resolve(field.name)
+			let local = local_of(named, walk) ?? continue
+			if !owned.contains(named) {
+				add_all(if local.buffer { local.lends } else { local.origins }, out)
+			}
 			continue
 		}
 		let value = field.value ?? continue
 		let of = origins_of(value, ask, holes_of, unaliased, walk)
+		if owned.contains(ask.names.resolve(field.name)) {
+			continue
+		}
 		if !is_the_buffer(value, ask, walk) || ask.viewed.contains(node_key(value)) {
 			add_all(of, out)
 		} else {
@@ -5656,6 +5725,13 @@ fn field_origins(
 		}
 	}
 	return out
+}
+
+// The fields of the program's struct `named` that hold text of their own,
+// whichever file of the package declares it.
+fn owned_text_fields(named: String, ask: ref BufferAsk) -> collections::BTreeSet[String] {
+	let declared = ask.context.structs[last_segment(named)] ?? return collections::BTreeSet()
+	return declared.owned.clone()
 }
 
 fn items_origins(
@@ -6251,14 +6327,16 @@ fn stored_arguments(
 		if !lends_in(contract, k, copying) {
 			continue
 		}
-		if !makes_a_source(args[k]) {
+		// **A call that hands back a view is no source either**: the view carries
+		// its own origins into the place, among them the buffer a callee made of
+		// its own text (`put(page, first(said))`), which lives where `page` does.
+		if !makes_a_source(args[k])
+			|| buffers_view_call(args[k], ask, unaliased)
+			|| a_view_on_a_keep(args[k], ask, unaliased) {
 			if k < each.len() {
 				let root = root_of(ask.names, args[place]) ?? continue
 				flow_into(root, each[k].clone(), walk)
 			}
-			continue
-		}
-		if buffers_view_call(args[k], ask, unaliased) {
 			continue
 		}
 		let root = root_of(ask.names, args[place]) ?? continue
@@ -6394,6 +6472,27 @@ fn buffers_view_call(
 		Expr::MethodCall { receiver, method, .. } => {
 			let name = ask.names.resolve(method)
 			name != "clone" && buffers_a_trim(name, ask) && !made_in_the_call(receiver)
+		}
+		else => false,
+	}
+}
+
+/// **A call that hands back a view and takes a keep** (ADR-tether-v1 D10): the
+/// buffer it makes is a source of its own already, named by the call's origins,
+/// so the view stored in a place puts that keep where the place lives.
+fn a_view_on_a_keep(
+	arg: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+) -> bool {
+	return match arg {
+		Expr::Call { func, .. } => {
+			let callee = written_callee(ask.names, func, unaliased)
+			let named = callee?.clone() ?? ""
+			let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return false
+			let signature = contract.signature ?? return false
+			let result = signature.result ?? return false
+			takes_a_keep(contract) && a_result_of_views(result, ask)
 		}
 		else => false,
 	}
@@ -6659,7 +6758,7 @@ fn written_view_fields(
 	let mut written = false
 	let mut found = false
 	for (name, field_ty) in declared.fields {
-		let carries = ask.context.carries(ask.names, field_ty)
+		let carries = ask.context.carries(declared.names, field_ty)
 		if carries {
 			views += 1
 		}
@@ -7015,7 +7114,7 @@ fn element_refusals(walk: ref BufferWalk, ask: ref BufferAsk, mut plan: BufferPl
 		if walk.struct_puts.contains_key(keeper) {
 			let mut seen: Vec[String] = []
 			let named = walk.struct_puts[keeper] ?? ""
-			let why = ask.context.struct_not_held(ask.names, named, seen)
+			let why = ask.context.struct_not_held(named, seen)
 			if why != null {
 				whys.push(why ?? "")
 			}
@@ -7105,7 +7204,7 @@ fn untethered_returns(
 	let bare = untethered_view(written, ask)
 	let text_fields = untethered_fields(written, ask, 1)
 	let text = untethered_text_view(written, ask)
-	let owned_text = untethered_owned_text(written, ask)
+	let owned_text = owns_text(ask.names, written)
 	let owned_text_fields = untethered_fields(written, ask, 2)
 	if !bare
 		&& !text
@@ -7193,14 +7292,6 @@ fn untethered_view(ty: ref Type, ask: ref BufferAsk) -> bool {
 	return true
 }
 
-// Text of its own: `String` the tier pass left so (#1368).
-fn untethered_owned_text(ty: ref Type, ask: ref BufferAsk) -> bool {
-	if ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable || ty.lasting {
-		return false
-	}
-	return last_segment(ask.names.resolve(ty.name)) == "String"
-}
-
 // A text view: `String` the tier pass made a view (ADR-text-representation-v2).
 fn untethered_text_view(ty: ref Type, ask: ref BufferAsk) -> bool {
 	if !ty.is_view || ty.is_tuple || ty.code != null || ty.is_nullable {
@@ -7225,9 +7316,9 @@ fn untethered_fields(ty: ref Type, ask: ref BufferAsk, kind: i64) -> collections
 					for field in fields {
 						if (kind == 0 && untethered_view(field.ty, ask))
 							|| (kind == 1 && untethered_text_view(field.ty, ask))
-							|| (kind == 2 && untethered_owned_text(field.ty, ask)) {
-							out.insert(ask.names.resolve(field.name).clone())
-						}
+							|| (kind == 2 && owns_text(ask.names, field.ty)) {
+								out.insert(ask.names.resolve(field.name).clone())
+							}
 					}
 				}
 			}
@@ -7536,9 +7627,9 @@ fn untethered_owned_list(ty: ref Type, ask: ref BufferAsk) -> bool {
 		|| ty.is_tuple
 		|| ty.generics.len() != 1
 		|| !is_a_container_name(ask.names.resolve(ty.name)) {
-		return false
-	}
-	return untethered_owned_text(ty.generics[0], ask)
+			return false
+		}
+	return owns_text(ask.names, ty.generics[0])
 }
 
 // The made local (`made`) whose element `value` reads whole: `xs[0]`, or a

@@ -1,0 +1,32 @@
+// The text form of an `int` or a `scalar`, a parameter or a field, is new
+// text, as an `i64`'s is: it is handed back beside a view and kept in a list
+// (#1215).
+struct Site { line: int, name: String }
+
+fn shown(n: int, other: String, number: bool) -> String {
+	return if number { n.to_string() } else { other }
+}
+
+fn sign(c: scalar, other: String, one: bool) -> String {
+	return if one { c.to_string() } else { other }
+}
+
+fn at(site: ref Site, number: bool) -> String {
+	return if number { site.line.to_string() } else { site.name }
+}
+
+fn listed(n: int) -> Vec[String] {
+	let mut all: Vec[String] = []
+	let text = n.to_string()
+	all.push(text)
+	return all
+}
+
+fn main() throws {
+	println(shown(1, "one", true))
+	println(shown(1, "one", false))
+	println(sign('z', "other", true))
+	println(at(Site { line: 7, name: "main" }, true))
+	println(at(Site { line: 7, name: "main" }, false))
+	println(listed(4)[0])
+}

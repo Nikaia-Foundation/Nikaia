@@ -1,0 +1,141 @@
+// A `return` in a grammar's action ends the action with the rule's value, and
+// the parse goes on (Part II 10.1, #1040).
+struct Bad {
+	why: String,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return self.why.clone()
+	}
+}
+
+fn sized(s: String) -> i64 throws {
+	if s == "bad" {
+		throw Bad { why: "bad" }
+	}
+	return s.bytes.len()
+}
+
+grammar G {
+	rule WS = "" -> { }
+
+	entry rule tag -> String = h:until("x") "x" -> {
+		for d in ["!e!"] {
+			if d == h {
+				return "found"
+			}
+		}
+		"other"
+	}
+
+	// The parse goes on after the action: `rest` reads what follows.
+	entry rule pair -> String = a:sign b:rest -> { f"{a} {b}" }
+	rule sign -> i64 = "-" -> { return -1 } | s:until(";") ";" -> {
+		if s == "" { return 0 }
+		s.bytes.len()
+	}
+	rule rest -> String = r:until("x") "x" -> { r }
+
+	// Both kinds of text: a view of the input and text of its own.
+	entry rule either -> String = h:until("x") "x" -> {
+		if h == "a" { return h }
+		if h == "b" { return h.to_uppercase() }
+		if h == "c" { return "sea" }
+		h
+	} | "!" h:until("z") "z" -> {
+		if h == "a" { return h.to_uppercase() } else { return h }
+	}
+
+	// A `return` where an expression stands, and one in a `match` arm.
+	entry rule first -> i64 = h:until("x") "x" -> {
+		let c = h.scalars.next() ?? return -1
+		match c {
+			'a' => return 1,
+			else => {},
+		}
+		let found = [98, 99].iter().map(fn(n) { return n + 1 }).max() ?? 0
+		found
+	}
+
+	// A `null`, a wrapped value and a value the action changes.
+	entry rule maybe -> i64? = h:until("x") "x" -> {
+		if h == "" { return null }
+		if h == "a" { return 1 }
+		h.bytes.len()
+	}
+	entry rule maybe_text -> String? = "null" -> { null } | h:until("x") "x" -> {
+		if h == "a" { return null }
+		if h == "b" { return h }
+		if h == "c" { return h.to_uppercase() }
+		h.to_uppercase()
+	} | "!" -> {
+		if true { return "mark" }
+		null
+	}
+	entry rule words -> Vec[String] = xs:list(word, ",") "." -> {
+		if xs.len() == 1 { return ["one"] }
+		xs.push("end")
+		xs
+	}
+	rule word -> String = a:alpha1 -> { a }
+
+	// An action that can fail, before a `return` and after.
+	entry rule failing -> i64 = h:until("x") "x" -> {
+		if h == "a" { return 1 }
+		let n = sized(h)
+		if n > 5 { return n * 2 }
+		n
+	} | "bad" "x" -> { -2 }
+	entry rule failing_text -> String = h:until("x") "x" -> {
+		let n = sized(h)
+		if n == 1 { return h.to_uppercase() }
+		if n == 2 { return h }
+		h
+	} | "badx" -> { "refused" }
+
+	// A caught failure ends the action too.
+	entry rule caught -> i64 = h:until("x") "x" -> {
+		let n = sized(h) catch { return -3 }
+		n
+	}
+
+	// A rule with no result ends its action with `return` alone.
+	entry rule through -> i64 = skipped "x" -> { 5 }
+	rule skipped = h:until("x") -> {
+		if h == "a" { return }
+		h.bytes.len()
+	}
+}
+
+fn main() throws {
+	println(G::tag("!e!x"))
+	println(G::tag("abx"))
+	println(G::pair("-restx"))
+	println(G::pair(";restx"))
+	println(G::pair("abc;restx"))
+	for s in ["ax", "bx", "cx", "dx", "!az", "!bz"] {
+		println(G::either(s))
+	}
+	for s in ["x", "ax", "bx"] {
+		println(G::first(s))
+	}
+	for s in ["x", "ax", "abx"] {
+		println(G::maybe(s) ?? -1)
+	}
+	for s in ["null", "ax", "bx", "cx", "dx", "!"] {
+		println(G::maybe_text(s) ?? "none")
+	}
+	println(G::words("a.").join(" "))
+	println(G::words("a,b.").join(" "))
+	for s in ["ax", "bbx", "abcdefx", "badx"] {
+		println(G::failing(s))
+	}
+	for s in ["ax", "bbx", "cccx", "badx"] {
+		println(G::failing_text(s))
+	}
+	println(G::caught("badx"))
+	println(G::caught("abx"))
+	println(G::through("ax"))
+	println(G::through("bx"))
+}

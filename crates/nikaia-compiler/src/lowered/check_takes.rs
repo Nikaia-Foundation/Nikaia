@@ -1840,7 +1840,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
                 let symbol = *symbol;
                 if !config.is_empty() { return None; }
                 let at = match candidates.get(nikaia_std::index::as_text(&(world.words.resolve(symbol)))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
-                let given = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if place_clone_root(world, given).is_none() { return None; }
                 return Some(given);
             },
@@ -1850,7 +1850,7 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
             let method = *method;
             if !config.is_empty() || candidates.is_empty() { return None; }
             let at = match candidates.get(nikaia_std::index::as_text(&(format!(".{}", world.words.resolve(method))))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None };
-            let given = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let given = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if place_clone_root(world, given).is_none() { return None; }
             return Some(given);
         },
@@ -1995,7 +1995,7 @@ pub(crate) fn handed_only_to_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
         None => false,
         Some(result) => result.is_a_view(),
     } { return false; }
-    let read = match args.get(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let read = match args.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(read, world.words, &mut names);
     for other in 0..args.len() as i64 {

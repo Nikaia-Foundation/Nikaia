@@ -543,12 +543,14 @@ signature = "() -> ref String"
 sync = "inferred"
 locks = "?"
 panics = true
+touches = []
 signature = "() -> String"
 
 [fn."async_groups_late_boom"]
 locks = "?"
 panics = true
 reaches = ["timers"]
+touches = []
 signature = "() -> String"
 
 [fn."async_groups_paused_len"]
@@ -2517,6 +2519,7 @@ sync = "inferred"
 throws = ["?"]
 locks = true
 panics = true
+touches = ["lock(attempts) read", "lock(attempts) add"]
 sharing = ["attempts: word"]
 signature = "(attempts: SharedMut[i64])"
 
@@ -2525,6 +2528,7 @@ throws = ["?"]
 locks = true
 panics = true
 reaches = ["timers"]
+touches = ["lock(attempts) read", "lock(attempts) add", "lock(starts) read"]
 sharing = ["attempts: word", "starts: plain"]
 signature = "(attempts: SharedMut[i64], starts: SharedMut[i64])"
 
@@ -2574,6 +2578,7 @@ signature = "(line: String) -> String"
 sync = true
 locks = "?"
 panics = true
+touches = []
 inferred = ["!!(n < 0) || result == n"]
 signature = "(n: i64) -> i64"
 

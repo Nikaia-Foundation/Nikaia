@@ -124,10 +124,11 @@ pub fn names_in(expr: &Expr, words: &winnow_grammar::InternerContext, out: &mut 
                 }
             }
         },
-        Expr::Dsl { target, package, context, content, .. } => {
-            let context = *context; let package = *package; let target = *target;
+        Expr::Dsl { target, package, entry, context, content, .. } => {
+            let context = *context; let entry = *entry; let package = *package; let target = *target;
             out.insert(nikaia_std::block::Text::from(words.resolve(target).to_string()));
             a_symbol(package, words, out);
+            a_symbol(entry, words, out);
             a_symbol(context, words, out);
             words_of(content, out);
         },

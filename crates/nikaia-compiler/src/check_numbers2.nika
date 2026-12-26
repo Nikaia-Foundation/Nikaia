@@ -440,7 +440,7 @@ impl CheckState {
 		if receiver.len() != 1 {
 			return null
 		}
-		if a_collect_into_an_option(world, found, want, value) {
+		if a_collect_into_an_option(self, world, found, want, value) {
 			self.facts.collected_into.insert(number_key(receiver[0]))
 			return want.clone()
 		}
@@ -450,7 +450,7 @@ impl CheckState {
 			else => want.clone(),
 		}
 		// A list is what `collect` builds where nothing is declared.
-		if a_list_type(into) || !collect_builds(item, into) {
+		if a_list_type(into) || !collect_builds(self, item, into) {
 			return null
 		}
 		self.facts.collected_into.insert(number_key(receiver[0]))
@@ -463,6 +463,7 @@ impl CheckState {
 /// the language below's `collect`, so it takes no `Some` around it. Items of
 /// `T?` into a `C[T?]?` are plain items of it, and are not this (#4734).
 fn a_collect_into_an_option(
+	mut state: CheckState,
 	world: ref CheckWorld,
 	found: ref Ty,
 	want: ref Ty,
@@ -471,7 +472,8 @@ fn a_collect_into_an_option(
 	let item = collected_item(world, found, value) ?? return false
 	return match want {
 		Ty::Nullable(whole) => match item {
-			Ty::Nullable(each) => !collect_builds(item, whole) && collect_builds(each, whole),
+			Ty::Nullable(each) => !collect_builds(state, item, whole)
+				&& collect_builds(state, each, whole),
 			else => false,
 		},
 		else => false,
@@ -502,7 +504,7 @@ fn a_list_type(ty: ref Ty) -> bool sync {
 /// Whether `collect` of `item`s builds an `into` (ADR-collections-v4 D35): a
 /// list or a set they fit, a map they fit as pairs, or text from characters or
 /// pieces of text.
-fn collect_builds(item: ref Ty, into: ref Ty) -> bool sync {
+fn collect_builds(mut state: CheckState, item: ref Ty, into: ref Ty) -> bool sync {
 	let base = match into {
 		Ty::Named { name, view, .. } => if view { return false } else { type_last_segment(name) },
 		else => return false,
@@ -510,11 +512,15 @@ fn collect_builds(item: ref Ty, into: ref Ty) -> bool sync {
 	let parts = named_arguments_of(into)
 	if parts.len() == 2 {
 		return (base == "HashMap" || base == "BTreeMap" || base == "TrustedMap")
-			&& item.fits(Ty::Tuple([parts[0].clone(), parts[1].clone()]))
+			&& check_steps_fits(
+				state,
+				item,
+				Ty::Tuple([parts[0].clone(), parts[1].clone()]),
+			)
 	}
 	if parts.len() == 1 {
 		return (base == "Vec" || base == "HashSet" || base == "BTreeSet" || base == "TrustedSet")
-			&& item.fits(parts[0])
+			&& check_steps_fits(state, item, parts[0])
 	}
 	return base == "String"
 		&& parts.len() == 0

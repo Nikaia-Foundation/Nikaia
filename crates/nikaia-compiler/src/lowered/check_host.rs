@@ -123,6 +123,7 @@ pub(crate) fn host_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, 
         },
         Expr::Call { func, args, config, .. } => {
             let func = nikaia_std::boxed::open(func);
+            if source_asked(world.words, world.here.aliases, value).is_some() { return true; }
             match func {
                 Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) == "asset" },
                 Expr::Path(path, _) => path.len() == 2 && enums.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) && config.is_empty() && host_all_fold(world, args, enums),
@@ -147,7 +148,7 @@ pub(crate) fn host_branch_folds(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
 }
 
 #[inline(always)]
-pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
     for item in view.items.iter() {
         let named: String = match &item.node {
             Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -158,10 +159,14 @@ pub(crate) fn host_enum_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out
 }
 
 #[inline(always)]
-pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, out: &mut collections::BTreeSet<String>) {
+pub(crate) fn host_grammar_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, here: &str, out: &mut collections::BTreeSet<String>) {
+    let from: String = nikaia_std::index::or(match view.package.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
     for item in view.items.iter() {
         let named: String = match &item.node {
-            Item::Grammar(def) => view.text(def.name),
+            Item::Grammar(def) => if from == here { view.text(def.name) } else { format!("{}::{}", from, view.text(def.name)) },
             _ => String::from(""),
         };
         if named != "" { out.insert(named); }
@@ -175,7 +180,13 @@ pub(crate) fn host_runs_a_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_,
             Expr::Call { func, .. } => {
                 let func = nikaia_std::boxed::open(func);
                 match func {
-                    Expr::Path(path, _) => { if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; } },
+                    Expr::Path(path, _) => {
+                        if !path.is_empty() && grammars.contains(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) })))) { runs = true; }
+                        if path.len() == 3 {
+                            let theirs = format!("{}::{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (0) as usize) }), world.words.resolve(*unsafe { nikaia_std::proven::read(&path, (1) as usize) }));
+                            if grammars.contains(nikaia_std::index::as_text(&(world.here.unaliased(&theirs)))) { runs = true; }
+                        }
+                    },
                     _ => { },
                 }
             },
@@ -231,7 +242,7 @@ pub(crate) fn host_assets_in<H: CheckHost>(world: &CheckWorld<'_, '_, '_, '_, '_
     found
 }
 
-pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
+pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &mut collections::BTreeSet<String>, options: &mut collections::BTreeMap<String, Vec<String>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, .. } => {
@@ -251,7 +262,7 @@ pub(crate) fn host_ring_names(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, com
     }
 }
 
-pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
+pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, out: &mut Vec<String>) {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -280,7 +291,7 @@ pub(crate) fn host_ring_edge(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, expr
     }
 }
 
-pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
+pub(crate) fn host_ring_graph(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, comptimes: &collections::BTreeSet<String>, options: &collections::BTreeMap<String, Vec<String>>, graph: &mut collections::BTreeMap<String, Vec<String>>, labels: &mut collections::BTreeMap<String, String>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Comptime { name, value, .. } => {
@@ -375,6 +386,11 @@ pub(crate) fn host_ring(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '
     vec![]
 }
 
+pub(crate) fn host_index_stop(at: &Integer, len: i64) -> String {
+    if at.negative { return format!("index out of bounds: the index is {}", integer_text(at)); }
+    format!("index out of bounds: the len is {} but the index is {}", len, integer_text(at))
+}
+
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -417,7 +433,7 @@ impl CheckState {
                 return (some, false);
             },
             CheckBuilt::Unevaluable => { return (None, false); },
-            CheckBuilt::OutOfBounds { at, len } => { self.a_build_time_index_is_not_there(&at, len, span); },
+            CheckBuilt::OutOfBounds { at, len } => { self.a_build_time_run_that_stopped_at(bound, &host_index_stop(&at, len), -1, None, span); },
             CheckBuilt::Circular { ref ring } => { self.a_constant_built_from_itself(bound, ring, span); },
             CheckBuilt::NotHere { ref what, ref why, ref way_out } => { self.a_build_time_body_that_is_not_here(bound, what, why, way_out, span); },
             CheckBuilt::MayNotRead { ref path, ref why } => { self.a_file_this_build_may_not_read(path, why, span); },
@@ -441,13 +457,17 @@ impl CheckState {
         let mut here = world.here_at;
         if here < 0 { here = 0; }
         let mut grammars: collections::BTreeSet<String> = collections::BTreeSet::new();
+        let package: String = nikaia_std::index::or(match world.here.package.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || "".into());
         let mut enums: collections::BTreeSet<String> = collections::BTreeSet::new();
         if world.here_at < 0 {
-            host_grammar_names(&world.here, &mut grammars);
+            host_grammar_names(&world.here, &package, &mut grammars);
             host_enum_names(&world.here, &mut enums);
         }
         for file in world.beside.iter() {
-            host_grammar_names(file, &mut grammars);
+            host_grammar_names(file, &package, &mut grammars);
             host_enum_names(file, &mut enums);
         }
         if host_runs_a_grammar(world, value, &grammars) { return nothing; }

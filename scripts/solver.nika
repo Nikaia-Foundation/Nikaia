@@ -2194,7 +2194,7 @@ fn solver_recorded(body: String) -> Vec[SolverRecorded] throws {
 // The run `recorded` holds of `solver` on `path`, else null.
 fn solver_find_recorded(recorded: Vec[SolverRecorded], solver: String, path: String) -> SolverRun? {
 	for r in recorded {
-		if r.solver == solver && r.path == path { return r.run.clone() }
+		if r.solver == solver && r.path == path { return r.run }
 	}
 	return null
 }
@@ -2411,7 +2411,7 @@ fn solver_compare(repo: String, nikaia: String, args: Vec[String]) throws {
 		let status = solver_status(fs::read_to_string(path, fs::Root::Dir(".")))
 		let mut row: Vec[SolverRun] = []
 		for k in 0..<solvers.len() {
-			let kept = solver_find_recorded(recorded, solvers[k], path)
+			let kept = solver_find_recorded(recorded, solvers[k], path)?.clone()
 			let r = match kept {
 				null => if exes[k] == "" && solvers[k] != "ours" {
 					// A solver named only by recorded runs, without this file's.
@@ -2688,7 +2688,7 @@ fn solver_sat_row(
 ) -> Vec[SolverRun] throws {
 	let mut row: Vec[SolverRun] = []
 	for k in 0..<solvers.len() {
-		let kept = solver_find_recorded(recorded, solvers[k], path)
+		let kept = solver_find_recorded(recorded, solvers[k], path)?.clone()
 		let r = match kept {
 			null => solver_sat_one(
 				solvers[k],

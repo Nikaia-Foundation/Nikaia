@@ -649,6 +649,7 @@ fn keep_given_up(
 		viewed: parsed.viewed_arms,
 		mut_viewed: none,
 		receiver_views: none,
+		view_holders: none,
 		cut_gives: none,
 		positions: no_positions,
 		lent_fields: none,
@@ -656,6 +657,7 @@ fn keep_given_up(
 		lent_args: none,
 		read_ahead: none,
 		handed_as: not_handed,
+		copied: none,
 	}
 	return compiler::vc_analyse(asked, fn(expr) {
 		return emit::literal_expressions(parsed, expr)

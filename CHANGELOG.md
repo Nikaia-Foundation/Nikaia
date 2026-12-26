@@ -8,6 +8,59 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1829] — 2026-12-25
+
+**a program names the place it stands at, build-time code reaches into other files and packages, and the home page follows Nik through the compiler**
+- A `comptime` may call a `sync` function that may `panic()`; a run that panics is refused with NK1244 in the words of the panic. A task that calls a function that may panic is checked against what runs beside it (NK2104) instead of warned about (NK2127).
+- `show[C]()` of a function that walks `T::fields` hands on its failure and waits for its pause; a failure in statement position was dropped before.
+- A `comptime` with a lower-case name no longer prints a naming warning of rustc.
+- A function that takes a `meta::Field`, or a walk over the shape of a type, can stand in another file of the package than the loop that calls it, and a walk can hand its type parameter on, `inner[T]()`.
+- Build-time code uses the types and traits of a dependency: a `name:` function or a `comptime` reads a text attribute declared in another package, walks a struct of a dependency, and calls a method of its trait.
+- `meta::here()` and `meta::package()`: a program names the place it stands at (file, line, column, function, module, package) and the name and version of its package. As the whole default of an option, `meta::here()` is the place of the call.
+- The default of an option or a field is checked against its type where it stands (NK1166, NK1116, NK1103). A nullable option takes a written default (`at: i64? = 4`).
+- A function, method or constructor with options, used as a value, takes the defaults of the options.
+- A copy that a call hands back as a view is the value where the value is wanted: `comptime D: time::Duration = same(3.seconds())` compiles.
+- `comptime Y = XS[7]` past the end of an array is NK1244 in the words the program would stop with; NK1165 is retired. `comptime(steps: -5)` and `comptime(ram: 0)` are refused with NK1102.
+- `dsl` blocks of two files of a program, each over a grammar run at build time, no longer refuse each other at random (NK1178, or `isn't a language the compiler knows`).
+- Website: the home page follows Nik through the compiler, from the source to the program.
+
+## [0.0.1828] — 2026-12-25
+
+**A call may spread a tuple, a `dsl` block names its entry, and a grammar action may return early**
+- A `dsl` block names the entry it runs, `dsl Json::value { .. } eod` or `dsl json::Json::value { .. } eod`. A grammar with several entries may mark one `main entry rule`, which a block that names none runs; without one the block is NK1242, and two `main` entries are NK1243. A block also runs a grammar of a package or of another file of the program. (#518)
+- `comptime X = lib::Num::n("4")` runs a `pub grammar` of a package while the program is built; it was NK1127. (#518)
+- `a ?? return made(k)` and a `match` arm that returns a call keep the call's text for the caller (was NK1343). (#518)
+- `[[0; 2]; 3]` is a `Vec[Array[i64, 2]]` or an `Array[Array[i64, 2], 3]` where one is asked for. A list literal is also the `Array[T, N]` asked for where a function ends in it, where it is assigned and where a method is handed it; one of the wrong length there is NK1157. (#643)
+- `return e` in a grammar's action ends the action with the rule's value, and the parse goes on. A value returned where a function or a rule declares no result is NK1104. An action may end in the bytes of a text where its rule returns `Bytes`, and in a view of the input where its rule returns `String?`. (#1040)
+- A call of a grammar's entry in a function that neither says `throws` nor handles the failure is NK2605; it reached rustc before. Direct left recursion in a grammar is specified: it groups to the left. (#1216)
+- A call may spread a tuple into its positional arguments: `f(..t)`, `f(x, ..t)`, `f(..t, y)`. A second spread before the `;`, or a spread of a value that is not a tuple, is NK1355. The struct spread after the `;` is not built yet. (#2636)
+- A list a C function hands back is followed when it is bound or assigned to another name, without a copy; a `return` or an assignment of such a list inside a branch is NK2509 instead of an internal compiler error. (#4489)
+- The help of NK1110 names what makes the item public, `pub grammar Priv` or `pub fn of` in the `impl`, and a private generic called with its types in brackets is NK1110, not NK1117. (#5124)
+- Calling a rule of a package's grammar, or of one in another file, that is no entry says so and proposes `entry rule`; it was NK1245. (#5125)
+
+## [0.0.1827] — 2026-12-25
+
+**An arm of an assigned `if` hands its text over whole**
+- `why = if why == "" { changed } else { f"{why}; {changed}" }` builds: a name that holds text of its own, or was bound to a `.clone()`, takes the text an arm names whole (was NK1343).
+- A field written in a list of structs of views that another file of the package declares builds: the compiler read the struct's field types in the wrong file's names and could stop with `Key out of bounds`.
+
+## [0.0.1826] — 2026-12-25
+
+**A change of what a view or a lambda still reads is refused by the checker, `match` and `??` change a value in place, and `nikaia check --walk` prints the checker's way through a program**
+- A `ref` bound to an element or a field is watched like any view: a change of the list while it is used is NK2305, no longer an internal error. (#4922)
+- A lambda that reads the list its method changes is NK2305 - `w.retain fn(x) { x != w[0] }`, on an element, in `sort_by_key`, on a map's entry and through a captured view; a lambda whose own parameter is called as the list is not. (#4922)
+- A view a call makes is refused beside the change of what it points into, also through `??`, `if` and `match`: `w[0].push_str(w[1].trim())` is NK2305; a view read out of a list of views is a copy. (#4921)
+- A `match` over the element of a `for mut` or over a `let mut` view changes the value in place, and an arm with a guard may take parts out of a `mut` place. (#1138)
+- What `or_insert`, `or_insert_with` and `or_default` hand back is a value of its own where its type copies; a `let mut` over it still changes the entry. (#1207)
+- An argument and an index may read the list whose element the method changes (`w[0].push(w[1][1])`), and `extend` on an element changes it in place. (#1206)
+- A `let mut` taken through `??` from an optional `mut` parameter changes the caller's value. (#3017)
+- A map's or list's read, also one bound to a name, goes straight to an optional parameter, and `v.get(i) ?? continue` in a `for` over a literal range builds. (#1258)
+- A field of an optional value a null test proved can be returned, lent and put into an optional; returning one of a `mut` parameter is NK1131, with the test as without it. (#1113)
+- Fewer false refusals about kept values: an `int` or a `scalar` beside a text is no view of its parameter, a change without `mut` is NK1138 alone, and a `ref` parameter in a tuple or list that stays in the function needs no `keep`. (#1215)
+- `nikaia check --walk FILE` prints the checker's way through a program as one JSON document: every pass with its worker, each expression it entered, and in `calc` what was compared, bound and joined, attempts that failed included. (#5021, #5022, #5023)
+- `nikaia lower-std --walk` prints the same for the compiler's own package. (#5036)
+- An inner node of an operator or cast chain, the lambda after `async` and the block of `async(on: s) { … }` have their own place in the file. (#5042, #5038)
+
 ## [0.0.1825] — 2026-12-25
 
 **A function value may change what it is lent `mut`, and a change through one is watched by the views of it**
