@@ -285,7 +285,10 @@ its parent, and an item without one line 1.
 A value of the **further words** is the count of its fields, and for each the
 number of its name in the texts, a number for its kind, and what it holds:
 0, a mark, nothing more; 1, a number in the texts; 2, a count and as many
-numbers in the texts; 3, a count and as many differences, each to 0.
+numbers in the texts; 3, a count and as many differences, each to 0; 4, a count
+and for each place a number in the texts plus 1, or 0 for `null`; 5, a count and
+for each place 1 for a mark, or 0 for `null`. The last two are the lists that go
+place by place with others, as the names of a function type's parameters.
 
 ## 5. Consequences
 

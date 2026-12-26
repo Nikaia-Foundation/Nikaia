@@ -278,6 +278,18 @@ fn more_read(mut reader: Reader, texts: ref Vec[String]) -> String throws {
 				all.push(f"{reader.signed()}")
 			}
 			fields.push(f"{name}: [{all.join(", ")}]")
+		} else if kind == 4 {
+			let mut all: Vec[String] = []
+			for _ in 0..<reader.number() {
+				all.push(quoted_or_null(reader.named_or_none(texts)))
+			}
+			fields.push(f"{name}: [{all.join(", ")}]")
+		} else if kind == 5 {
+			let mut all: Vec[String] = []
+			for _ in 0..<reader.number() {
+				all.push(if reader.number() == 0 { "null" } else { "true" })
+			}
+			fields.push(f"{name}: [{all.join(", ")}]")
 		} else {
 			throw Unread::Said(f"{reader.name} has a field of kind {kind}, which this tool does not know")
 		}
