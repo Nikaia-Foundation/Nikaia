@@ -1,0 +1,38 @@
+// NK1131 over a `mut` parameter assigned whole, to a field or to a name: it
+// is only borrowed, so an assignment gives it away as a `let` does. It was an
+// internal compiler error (#4432).
+struct Keep { field: Vec[i64], total: i64 }
+
+impl Keep {
+    fn hold(ref mut self, mut xs: Vec[i64]) {
+        self.field = xs
+    }
+}
+
+fn put(mut k: Keep, mut xs: Vec[i64]) {
+    k.field = xs
+}
+
+fn name(mut xs: Vec[i64]) -> i64 {
+    let mut ys: Vec[i64] = []
+    ys = xs
+    return ys.len()
+}
+
+// A copy, a number and a cut written into are not given away.
+fn fine(mut k: Keep, mut xs: Vec[i64], mut n: i64) {
+    k.field = xs.clone()
+    n += 1
+    k.total = n
+    k.field[0..<2] = xs
+}
+
+fn main() throws {
+    let mut k = Keep { field: [], total: 0 }
+    let mut xs: Vec[i64] = [1, 2]
+    let mut n = 1
+    k.hold(xs)
+    put(k, xs)
+    fine(k, xs, n)
+    println(f"{name(xs)} {k.total}")
+}

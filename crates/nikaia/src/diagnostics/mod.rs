@@ -88,6 +88,16 @@ pub fn is_a_refusal(error: &anyhow::Error) -> bool {
     error.chain().any(|link| link.is::<Refused>())
 }
 
+/// What the command line prints for `error`, with its line's end: a refusal's
+/// chain without the backtrace, so one wrapped in the path it came from still
+/// names the file, and a failure of this compiler with it.
+pub fn error_text(error: &anyhow::Error) -> std::string::String {
+    match is_a_refusal(error) {
+        true => std::format!("{error:#}\n"),
+        false => std::format!("Error: {error:?}\n"),
+    }
+}
+
 /// A refusal, written the way `anyhow!` is written - and [`refuse!`], written the
 /// way `bail!` is.
 ///

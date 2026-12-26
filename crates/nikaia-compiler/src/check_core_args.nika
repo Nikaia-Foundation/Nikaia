@@ -473,7 +473,8 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 }
 
 /// **Any other argument**: walked, and recorded where a declared function or a
-/// kept value lands in a parameter that only runs it (#502, #516).
+/// kept value lands in a parameter that only runs it (#502, #516). `changes` is
+/// whether the parameter is `mut`, of a named function or of a function type.
 fn check_core_args_other[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -484,6 +485,7 @@ fn check_core_args_other[H: CheckHost](
 	callee: ref FnContract?,
 	at: i64,
 	keeps: bool,
+	changes: bool,
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
@@ -543,7 +545,7 @@ fn check_core_args_other[H: CheckHost](
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.
-	if !lends && state.changing_self && check_core_args_changes(callee, at) {
+	if !lends && state.changing_self && changes {
 		lends = true
 	}
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
@@ -567,7 +569,7 @@ fn check_core_args_other[H: CheckHost](
 		if at < expected.len() as i64
 			&& !wants_fn
 			&& !expected[at].is_open()
-			&& !check_core_args_changes(callee, at) {
+			&& !changes {
 			check_core_a_lent_place_passed(
 				state,
 				world,
@@ -756,6 +758,7 @@ fn check_core_arguments_given[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null
@@ -778,7 +781,7 @@ fn check_core_arguments_given[H: CheckHost](
 /// keeps its function parameters (`fn(fn() -> R) -> R` takes a
 /// `Kept<dyn Fn() -> R>`), never a closure lent for the call. Each argument
 /// is of its parameter's type, as a named function's is (Part I 5.4 C,
-/// #1996).
+/// #1996), and one at a `mut` parameter is lent (#1134).
 fn check_core_arguments_to_code[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -816,6 +819,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				null,
 				at,
 				true,
+				at < params.len() && lent_mut(params[at]) != null,
 				span,
 			)
 			if at < expected.len() {
@@ -1018,6 +1022,7 @@ fn check_core_arguments_bound[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null

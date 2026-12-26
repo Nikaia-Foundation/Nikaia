@@ -84,6 +84,10 @@ reports under *Briefs and reports*.
   exception, so the guard needs no compiler) stops a `git push` whose refspec
   writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
   `develop`.
+* **Waiting with `sleep` is refused** (owner, 2026-12-26):
+  `.claude/hooks/sleep-guard.sh` stops a command that sleeps over 10 seconds,
+  and a foreground loop around a `sleep`; a pause between tries of a `git push`
+  or `git fetch` may take 60.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A merge refreshes the ledgers first and checks them once, at the end**:
@@ -1153,6 +1157,11 @@ own driver run:
   the integrator lands that ref before the others. To have its work
   integrated faster and undisturbed, it may ask the integrator to hold the
   other lanes' queues; in that agreement the priority lane decides.
+* **Test-speed lane, `docs/briefs/test-speed/`** (owner, 2026-12-25): the
+  issues labelled `test-speed`, which make `nikaia test` faster: a program's
+  last run taken again (#5402) and a single program built without Cargo
+  (#5403). It has high priority: what it finished, measured before and after,
+  goes to the integrator as a priority package (*Packages*).
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with
