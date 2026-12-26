@@ -69,12 +69,193 @@ fn check_defaults_a_text_for_string(value: ref Expr, want: ref Ty) -> bool {
 	}
 }
 
-/// **An option's default that is computed rather than written** (ADR-option-default-v1 D1,
-/// D7): evaluated as a `comptime` is, and refused as one is where it cannot
+/// **A default written as a literal, against the type its option or field
+/// declares** (ADR-option-default-v1 D7, #4812): refused at the default, with
+/// the codes a `let` of that type gets.
+fn check_defaults_a_literal[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	declared: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let walked_from = state.findings.len()
+	let found = check_core_expr(state, world, host, value, span)
+	if check_defaults_errors_since(state, walked_from) {
+		return
+	}
+	let nothing = match value {
+		Expr::LitNull(_) => true,
+		else => false,
+	}
+	let mut want: Ty = declared.clone()
+	match declared {
+		Ty::Nullable(inner) => {
+			if nothing {
+				return
+			}
+			want = inner.clone()
+		},
+		else => {},
+	}
+	if want.is_unknown() {
+		return
+	}
+	let wanted = want.shown()
+	if nothing {
+		state.findings.push(check_refusal(
+			"NK1103",
+			span,
+			f"`{name}` holds `{wanted}`, but its default is `null`.",
+			[],
+			f"Give `{name}` a default that is a `{wanted}`, or declare it `{wanted}?`.",
+		))
+		return
+	}
+	// Text written for an owned `String` is one (#498): the place gets text of
+	// its own.
+	if check_defaults_a_text_for_string(value, want) {
+		return
+	}
+	let kind = check_attributes_literal_misfit(value, want)
+	if kind != null {
+		let said = kind ?? return
+		state.findings.push(check_refusal(
+			"NK1166",
+			span,
+			f"`{name}` holds `{wanted}`, but its default is {said}.",
+			[],
+			f"Give `{name}` a default that is a `{wanted}`.",
+		))
+		return
+	}
+	check_defaults_a_value_typed(state, world, name, found, want, value, span)
+}
+
+/// **A list or a tuple written out as a default, item by item** against the
+/// type it is for, as a `let` of that type reads it: whether every item is a
+/// literal that type takes. An `Array[T, N]` of another length is `NK1157` and
+/// a number beyond its type `NK1116`, both said here.
+fn check_defaults_written_items(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) -> bool sync {
+	match want {
+		Ty::Nullable(inner) => {
+			return match value {
+				Expr::LitNull(_) => true,
+				else => check_defaults_written_items(state, world, found, inner, value, span),
+			}
+		},
+		Ty::Tuple(wanted) => {
+			match value {
+				Expr::Tuple(parts, _) => {
+					if parts.len() != wanted.len() {
+						return false
+					}
+					for (part, beside) in parts.iter().zip(wanted.iter()) {
+						if !check_defaults_written_items(
+							state,
+							world,
+							Ty::Unknown,
+							beside,
+							part,
+							span,
+						) {
+							return false
+						}
+					}
+					return true
+				},
+				else => return false,
+			}
+		},
+		else => {},
+	}
+	if is_a_list_literal(value) {
+		let args = named_arguments_of(want)
+		let listed = match want {
+			Ty::Named { name, .. } => a_list_named(name),
+			else => false,
+		}
+		if args.is_empty() || !listed {
+			return false
+		}
+		let measured_from = state.findings.len()
+		state.array_literal(world, found, want, value, span)
+		if check_defaults_errors_since(state, measured_from) {
+			return true
+		}
+		for item in items_of(value) {
+			if !check_defaults_written_items(state, world, Ty::Unknown, args[0], item, span) {
+				return false
+			}
+		}
+		return true
+	}
+	if !a_literal(value) || check_attributes_literal_misfit(value, want) != null {
+		return false
+	}
+	return match value {
+		Expr::LitNull(_) => false,
+		else => {
+			let beside: Ty? = want.clone()
+			state.constant_fits(world, value, beside, span)
+			true
+		},
+	}
+}
+
+/// **A default's value against the type it is for**: a float in an `f32`
+/// place and a number in its type's range (`NK1116`), then the types
+/// themselves (`NK1166`).
+fn check_defaults_a_value_typed(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	name: String,
+	found: ref Ty,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if check_float_literal_fits(value, want) {
+		state.floats_beyond_f32(value, want, span)
+		return
+	}
+	if !a_literal(value) && check_defaults_written_items(state, world, found, want, value, span) {
+		return
+	}
+	let measured_from = state.findings.len()
+	let beside: Ty? = want.clone()
+	state.constant_fits(world, value, beside, span)
+	if check_defaults_errors_since(state, measured_from) {
+		return
+	}
+	state.expect_type(
+		world,
+		found,
+		want,
+		span,
+		"const",
+		fn(found_text, wanted_text) {
+			f"`{name}` holds `{wanted_text}`, but its default is `{found_text}`."
+		},
+	)
+}
+
+/// **An option's default**: a literal is checked against the option's type
+/// ([`check_defaults_a_literal`]), and anything else is computed
+/// (ADR-option-default-v1 D1, D7): evaluated as a `comptime` is, and refused as one is where it cannot
 /// be. A number, text, a `bool`, and a struct or a variant of those, is what
 /// the ledger records; a list as a default is not built yet, and is said to be
 /// rather than handed to the language below empty.
-fn check_defaults_a_computed_default[H: CheckHost](
+fn check_defaults_an_option_default[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
@@ -82,6 +263,18 @@ fn check_defaults_a_computed_default[H: CheckHost](
 ) sync {
 	let name = world.here.text(option.name)
 	let declared = host.type_of(option.ty)
+	if a_literal(option.default) {
+		check_defaults_a_literal(
+			state,
+			world,
+			host,
+			name,
+			declared,
+			option.default,
+			option.default_span,
+		)
+		return
+	}
 	check_defaults_computed_value(
 		state,
 		world,
@@ -110,61 +303,23 @@ fn check_defaults_a_field_default[H: CheckHost](
 	let default: FieldDefault = given ?? return
 	let name = world.here.text(field.name)
 	let declared = host.type_of(field.ty)
-	if !a_literal(default.value) {
-		check_defaults_computed_value(
-			state,
-			world,
-			host,
-			name,
-			declared,
-			default.value,
-			default.span,
-			CheckComputing::Field,
-		)
+	if a_literal(default.value) {
+		check_defaults_a_literal(state, world, host, name, declared, default.value, default.span)
 		return
 	}
-	let found = check_core_expr(state, world, host, default.value, default.span)
-	let mut want: Ty = declared.clone()
-	match default.value {
-		Expr::LitNull(_) => return,
-		else => {
-			match declared {
-				Ty::Nullable(inner) => { want = inner.clone() },
-				else => {},
-			}
-		},
-	}
-	// Text written for an owned `String` is one, as an option's default is
-	// (#498): the field gets text of its own.
-	if check_defaults_a_text_for_string(default.value, want) {
-		return
-	}
-	let kind = check_attributes_literal_misfit(default.value, want)
-	if kind != null {
-		let said = kind ?? return
-		let wanted = want.shown()
-		state.findings.push(check_refusal(
-			"NK1166",
-			default.span,
-			f"`{name}` holds `{wanted}`, but its default is {said}.",
-			[],
-			f"Give `{name}` a default that is a `{wanted}`.",
-		))
-		return
-	}
-	state.expect_type(
+	check_defaults_computed_value(
+		state,
 		world,
-		found,
-		want,
+		host,
+		name,
+		declared,
+		default.value,
 		default.span,
-		"const",
-		fn(found_text, wanted_text) {
-			f"`{name}` holds `{wanted_text}`, but its default is `{found_text}`."
-		},
+		CheckComputing::Field,
 	)
 }
 
-/// [`check_defaults_a_computed_default`] over a type already read, which an
+/// A default computed, over a type already read, which an
 /// attribute's argument has: its field may be another package's (ADR-331 D4).
 fn check_defaults_computed_value[H: CheckHost](
 	mut state: CheckState,
@@ -179,8 +334,70 @@ fn check_defaults_computed_value[H: CheckHost](
 	if a_literal(default) {
 		return
 	}
+	// **The place of the call is no value of the declaration's**
+	// (ADR-option-default-v1 D8): only its type is asked here.
+	let asked = match kind {
+		CheckComputing::Attribute => false,
+		else => source_holds_here(world.words, world.here.aliases, default),
+	}
+	let whole = match kind {
+		CheckComputing::Option => source_is_here(world.words, world.here.aliases, default),
+		else => false,
+	}
+	if whole {
+		let found = check_core_expr(state, world, host, default, span)
+		let want: Ty = match ty {
+			Ty::Nullable(inner) => inner.clone(),
+			else => ty.clone(),
+		}
+		state.expect_type(
+			world,
+			found,
+			want,
+			span,
+			"const",
+			fn(found_text, wanted_text) {
+				f"`{name}` holds `{wanted_text}`, but its default is `{found_text}`."
+			},
+		)
+		return
+	}
+	if asked {
+		check_defaults_a_part_of_here(state, name, span, kind)
+		return
+	}
 	let walked_from = state.findings.len()
-	check_core_expr(state, world, host, default, span)
+	let found = check_core_expr(state, world, host, default, span)
+	let checked_here = match kind {
+		// An attribute's argument is the caller's to check (`NK1102`).
+		CheckComputing::Attribute => false,
+		else => !check_defaults_errors_since(state, walked_from),
+	}
+	if checked_here {
+		// A `T?` takes a `T` and a `T?`, and a view what it views, which the
+		// call lends (ADR-option-default-v1 D4).
+		let mut given: Ty = found.clone()
+		let mut want: Ty = ty.clone()
+		match ty {
+			Ty::Nullable(inner) => {
+				want = inner.clone()
+				match found {
+					Ty::Nullable(held) => { given = held.clone() },
+					else => {},
+				}
+			},
+			else => {},
+		}
+		check_defaults_a_value_typed(
+			state,
+			world,
+			name,
+			check_defaults_as_built(given),
+			check_defaults_as_built(want),
+			default,
+			span,
+		)
+	}
 	if check_defaults_errors_since(state, walked_from) {
 		return
 	}
@@ -250,6 +467,38 @@ fn check_defaults_computed_value[H: CheckHost](
 		),
 	}
 	state.findings.push(check_refusal("NK1127", span, message, [note.clone()], help))
+}
+
+/// **`NK1127`: `meta::here()` as a part of a default** (ADR-source-place-v1
+/// D3): only an option's whole default is the place of the call, and a part
+/// could be read as that or as the declaration's line.
+fn check_defaults_a_part_of_here(
+	mut state: CheckState,
+	name: String,
+	span: ref Span,
+	kind: CheckComputing,
+) sync {
+	let field = match kind {
+		CheckComputing::Field => true,
+		else => false,
+	}
+	let message = if field {
+		f"The default of the field `{name}` can't hold `meta::here()`."
+	} else {
+		f"The default of `{name}` can't hold `meta::here()` as a part."
+	}
+	let help = if field {
+		f"Take the place as an option of the function that builds the value, `at: meta::Place = meta::here()`, and give `{name}` in the literal."
+	} else {
+		f"Take the place as an option of its own, `at: meta::Place = meta::here()`, and compute `{name}` from it in the body."
+	}
+	state.findings.push(check_refusal(
+		"NK1127",
+		span,
+		message,
+		["`meta::here()` is the place of the call only where it is an option's whole default; a part of a default could mean the call's place or the declaration's."],
+		help,
+	))
 }
 
 /// **Every item-level `comptime`, in a frame that stays under the whole

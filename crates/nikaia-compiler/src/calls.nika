@@ -152,6 +152,18 @@ fn callee_named(
 	return Callee::Opaque(name)
 }
 
+/// **`panic` stops; it does not pause and touches nothing outside the program**
+/// (Part I 7.2, Part II 10.2, #1108): a `sync` function - an entry point C
+/// calls among them (ADR-284 D5) - may panic, as it may fail an `assert`, and
+/// so may a build-time run. The language's own word, which no ledger
+/// describes, so `callee_named` answers it `Opaque` - unless the body binds
+/// the name to code of its own, `code` (`code_of`), which does what that code
+/// does.
+fn a_stop(name: String?, code: ref collections::BTreeMap[String, bool]) -> bool {
+	let called = name ?? return false
+	return called == "panic" && !code.contains_key(called)
+}
+
 /// The name a call's target is written as, where it is a name.
 fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String? {
 	return match func {

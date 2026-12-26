@@ -1,0 +1,21 @@
+// Known defect: A field written in a held element of a `pub struct` of text is an internal compiler error: private type `__Views_Pair` (#5246)
+pub struct Pair { pub a: String, pub b: String }
+
+fn make(i: i64) -> String {
+	return f"a{i} rest"
+}
+
+fn main() throws {
+	let mut recent: Vec[Pair] = []
+	for i in 0..<4 {
+		let ta = make(i)
+		for w in ta.split(" ") {
+			if recent.len() < 2 {
+				recent.push(Pair { a: w, b: w })
+			} else {
+				recent[i % 2].a = w
+			}
+		}
+	}
+	println(f"{recent.len()} {recent[0].a}")
+}

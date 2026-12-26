@@ -1,0 +1,10 @@
+use compiler_tests
+
+/// Which fields of a struct from another file hold text of their own is read
+/// with that file's names (#5098, `src/owned_text_beside.nika`,
+/// `src/owned_text_beside_caller.nika`): the caller is lowered and runs.
+fn main() throws {
+	let file = f"f{1}"
+	let made = compiler_tests::owned_text_beside_made(file)
+	println(f"{made.label} {made.source} {made.count.many}")
+}
