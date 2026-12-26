@@ -1505,6 +1505,40 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **Two fields of one element, one changed, one lent** (#4926): the
+		// element is bound once, before the call.
+		let mut shares: Vec[ref Expr] = []
+		if !self.facts.shared_elements.is_empty() {
+			for arg in args {
+				if self.facts.mut_args.contains(node_key(arg)) {
+					shares.push(arg)
+				}
+			}
+		}
+		if shares.len() > 0 {
+			let mut element = EmitOut::empty()
+			let bound = self.emit_core_share_element(
+				world,
+				walk,
+				element,
+				host,
+				shares,
+				args,
+				depth,
+				flow,
+				scope,
+			)
+			if bound.len() > 0 {
+				out.push("({ ")
+				out.append(element)
+				self.emit_core_call(world, walk, out, host, func, args, config, depth, flow, scope)
+				out.push(" })")
+				for key in bound {
+					walk.held.remove(key)
+				}
+				return
+			}
+		}
 		// **A call into C is marked blocking** (ADR-blocking-calls-v1 D1,
 		// #4402): while it blocks, a stand-in may run the thread's other
 		// tasks. Its arguments are bound before the mark, so no code of the
@@ -1573,7 +1607,8 @@ impl EmitState {
 
 	/// The arguments of a call bound before it: none, unless one
 	/// after an argument lent to a `mut` parameter is made in the call and
-	/// uses the local that argument is rooted in, or one made in the call
+	/// uses the local that argument is rooted in, or a view of it
+	/// (`view_reads`, #4925), or one made in the call
 	/// names the parameter of code called. Then every argument up to
 	/// the last such one that is made in the call, is not code and is not
 	/// itself lent to a `mut` parameter.
@@ -1602,11 +1637,15 @@ impl EmitState {
 					for later in args {
 						if j > i
 							&& j > last
-							&& made_in_the_call(later)
 							&& !emit_arg_is_closure(later)
-							&& emit_mentions(world, later, name) {
-							last = j
-						}
+							&& (self.facts.view_reads.contains(node_key(later))
+									|| (made_in_the_call(later) && emit_mentions(
+										world,
+										later,
+										name,
+									))) {
+										last = j
+									}
 						j += 1
 					}
 				}
@@ -1636,7 +1675,10 @@ impl EmitState {
 		let mut hoisted: Vec[i64] = []
 		let mut k = 0
 		for arg in args {
-			if k <= last && made_in_the_call(arg) && !emit_arg_is_closure(arg) && !lent[k] {
+			if k <= last
+				&& (made_in_the_call(arg) || self.facts.view_reads.contains(node_key(arg)))
+				&& !emit_arg_is_closure(arg)
+				&& !lent[k] {
 				hoisted.push(k)
 			}
 			k += 1
@@ -2731,6 +2773,7 @@ impl EmitState {
 							entries: [],
 							unsafe_depth: 0,
 							checks: [],
+							postfix_at: -1,
 						},
 						how,
 						false,
@@ -3158,7 +3201,20 @@ impl EmitState {
 		match receiver {
 			on => {
 				let lent = self.emit_place_lent(world, on)
-				if lent != "" {
+				if !self.facts.shared_elements.is_empty() {
+					bound = self.emit_core_share_element(
+						world,
+						walk,
+						lets,
+						host,
+						[on],
+						args,
+						depth,
+						flow,
+						scope,
+					)
+				}
+				if lent != "" && bound.len() == 0 {
 					let hoisted = self.emit_method_hoisted(world, host, receiver, args)
 					self.emit_core_bind_indices(
 						world,
@@ -3202,6 +3258,81 @@ impl EmitState {
 		for key in bound {
 			walk.held.remove(key)
 		}
+	}
+
+	/// **An element borrowed once, its fields apart** (#4926): for
+	/// `ps[i].a.take(ps[i].b)`, `let e = &mut ps[i];` into `lets`, and each
+	/// `ps[i]` of the call held as `(*e)`; what the call reads of `ps`
+	/// otherwise is a value (`shared_ahead`), bound before that. `changed` are
+	/// the places the call changes. Answers the nodes held, none where the
+	/// call borrows no element so.
+	fn emit_core_share_element[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut lets: EmitOut,
+		host: ref H,
+		changed: ref Vec[ref Expr],
+		args: ref Vec[Expr],
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> Vec[i64] sync throws {
+		let mut bound: Vec[i64] = []
+		let mut elements: Vec[ref Expr] = []
+		let mut indices: Vec[ref Expr] = []
+		for place in changed {
+			for step in vc_steps(place) {
+				let key = node_key(step)
+				if walk.held.contains_key(key) {
+					continue
+				}
+				if (self.facts.shared_elements.get(key) ?? 0) == key {
+					elements.push(step)
+				}
+				let index = vc_step_index(step) ?? continue
+				if self.facts.shared_ahead.contains(node_key(index)) {
+					indices.push(index)
+				}
+			}
+		}
+		if elements.len() == 0 {
+			return bound
+		}
+		for index in indices {
+			let name = f"__nikaia_held_{walk.held.len()}"
+			lets.push(f"let {name} = ")
+			self.emit_core_index_expr(world, walk, lets, host, index, depth, flow, scope)
+			lets.push("; ")
+			walk.held.insert(node_key(index), name)
+			bound.push(node_key(index))
+		}
+		for arg in args {
+			let key = node_key(arg)
+			if !self.facts.shared_ahead.contains(key) && !self.facts.view_reads.contains(key) {
+				continue
+			}
+			let name = f"__nikaia_held_{walk.held.len()}"
+			lets.push(f"let {name} = ")
+			self.emit_expr(world, walk, lets, host, arg, depth, flow, scope)
+			lets.push("; ")
+			walk.held.insert(key, name)
+			bound.push(key)
+		}
+		for element in elements {
+			let key = node_key(element)
+			let name = f"__nikaia_element_{walk.held.len()}"
+			lets.push(f"let {name} = &mut ")
+			self.emit_expr(world, walk, lets, host, element, depth, flow.place(), scope)
+			lets.push("; ")
+			for (written, of) in self.facts.shared_elements {
+				if of == key {
+					walk.held.insert(written, f"(*{name})")
+					bound.push(written)
+				}
+			}
+		}
+		return bound
 	}
 
 	/// The indices of the place `at`, the innermost base first, each bound to
@@ -3260,7 +3391,8 @@ impl EmitState {
 					|| walk.held.contains_key(key) {
 					return
 				}
-				let mut first = self.emit_reads_place(world, host, index, lent)
+				let mut first = self.facts.view_reads.contains(key)
+					|| self.emit_reads_place(world, host, index, lent)
 				if ahead && !first {
 					first = made_in_the_call(index)
 						|| self.emit_holes_names_read(world, host, index).iter().any(fn(name) {
@@ -3288,7 +3420,7 @@ impl EmitState {
 		if !self.facts.changed_elements.contains(node_key(on)) {
 			return ""
 		}
-		let lent = emit_indexed_path(world, on)
+		let lent = vc_element_of(on, world.words)
 		return if lent.starts_with(".") { "" } else { lent }
 	}
 
@@ -3511,7 +3643,8 @@ impl EmitState {
 	/// **And one that reads the list whose element the method changes**
 	/// (#1206), a place too: Rust lends `w` for `w[0]` before it reads the
 	/// argument, so `w[0].push(w[1][1])` is `({ let a = w[1][1];
-	/// w[0].push(a) })`.
+	/// w[0].push(a) })`. So is one that reads it through a view, `x[0]` with
+	/// `let x = w[1]` (`view_reads`, #4925).
 	fn emit_method_hoisted[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -3571,12 +3704,13 @@ impl EmitState {
 			for arg in args {
 				if !emit_arg_is_closure(arg)
 					&& !self.facts.mut_args.contains(node_key(arg))
-					&& self.emit_reads_place(world, host, arg, lent) {
-					reading.push(j)
-					if j > last {
-						last = j
-					}
-				}
+					&& (self.facts.view_reads.contains(node_key(arg))
+							|| self.emit_reads_place(world, host, arg, lent)) {
+								reading.push(j)
+								if j > last {
+									last = j
+								}
+							}
 				j += 1
 			}
 		}
@@ -3713,6 +3847,33 @@ impl EmitState {
 		}
 		out.close_unsafe(walk.in_program_unsafe)
 		out.push(" }")
+		return true
+	}
+
+	/// **What `extend` copies in one run, bound ahead of the call** (#4923)
+	/// where it reads the list whose element is extended: `rs[i].v.extend(
+	/// rs[0].b.clone())` is `({ let a = rs[0].b.clone(); rs[i].v
+	/// .extend_from_slice(&a) })`. Whether it was bound.
+	fn emit_core_extend_ahead[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		given: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let hoisted: Vec[i64] = (walk.hoisted_args?.clone() ?? [])
+		walk.hoisted_args = null
+		if !hoisted.contains(0) {
+			return false
+		}
+		let mut lets = EmitOut::empty()
+		lets.push("let __nikaia_arg0 = ")
+		self.emit_expr_written(world, walk, lets, host, given, depth, flow, scope)
+		lets.push("; ")
+		walk.hoisted_lets = lets
 		return true
 	}
 
@@ -4411,7 +4572,7 @@ impl EmitState {
 		let copies_itself = name == "extend"
 			&& args.len() == 1
 			&& match receiver {
-			on => self.emit_reads_place(world, host, args[0], vc_path_of(on, world.words)),
+			on => self.emit_reads_place(world, host, args[0], vc_lent_path(on, world.words)),
 			null => false,
 		}
 		if name == "extend"
@@ -4509,9 +4670,9 @@ impl EmitState {
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
-			&& walk.hoisted_args == null
 			&& self.facts.slice_extends.contains(node_key(args[0])) {
 			let target = receiver ?? return
+			let ahead = self.emit_core_extend_ahead(world, walk, host, args[0], depth, flow, scope)
 			let grown = self.grown_place(on_node)
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 			// A written-out list is an array and a cut a run of the list or
@@ -4521,7 +4682,11 @@ impl EmitState {
 			})
 			// Written as it reads: the items are copied, so a cut of a `Bytes`
 			// is its slice and not a `Bytes` made to hold it.
-			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			if ahead {
+				out.push("__nikaia_arg0")
+			} else {
+				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			}
 			out.push(if grown != "" { f", nikaia_std::block::place::{grown})" } else { ")" })
 			return
 		}
@@ -4530,12 +4695,16 @@ impl EmitState {
 		if name == "extend"
 			&& args.len() == 1
 			&& receiver != null
-			&& walk.hoisted_args == null
 			&& self.facts.byte_extends.contains(node_key(args[0])) {
 			let target = receiver ?? return
+			let ahead = self.emit_core_extend_ahead(world, walk, host, args[0], depth, flow, scope)
 			self.emit_core_receiver(world, walk, out, host, target, depth, flow, scope, false)
 			out.push(".extend((&")
-			self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			if ahead {
+				out.push("__nikaia_arg0")
+			} else {
+				self.emit_expr_written(world, walk, out, host, args[0], depth, flow, scope)
+			}
 			out.push(").iter().copied())")
 			return
 		}
@@ -4668,6 +4837,9 @@ impl EmitState {
 			// **A `let mut` past a jump is a mutable view of the entry**
 			// (#952), as `m[k]`'s is (#816).
 			written = "get_mut"
+		} else if (name == "first" || name == "last") && args.len() == 0 && self.facts.mut_view_gets.contains(on_node) {
+			// So is a list's first or last element (#3883).
+			written = f"{name}_mut"
 		} else if name == "set" && witness.len() > 0 {
 			written = "set_after"
 		} else if name == "join" && args.len() == 0 && limit.len() == 0 && self.facts.handed_joins.contains(on_node) {
@@ -9671,19 +9843,6 @@ impl EmitState {
 		let on = receiver ?? return false
 		let callee = self.facts.method_callees[node_key(on)] ?? return false
 		return self.own_contracts.functions.contains_key(callee)
-	}
-}
-
-/// The place the first index on the way to `expr` is written on: `self.w` for
-/// `self.w[a].l[b]`, `""` where there is none.
-fn emit_indexed_path(world: ref EmitWorld, expr: ref Expr) -> String {
-	return match expr {
-		Expr::Index { base, .. } => {
-			let before = emit_indexed_path(world, base)
-			if before == "" { vc_path_of(base, world.words) } else { before }
-		},
-		Expr::Field { base, .. } => emit_indexed_path(world, base),
-		else => "",
 	}
 }
 

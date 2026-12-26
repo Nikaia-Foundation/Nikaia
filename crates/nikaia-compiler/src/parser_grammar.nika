@@ -3613,7 +3613,7 @@ fn pg_span(range: text::Span) -> Span sync {
 // The node with the range it was read from on its id, unless a rule inside
 // put one there (ADR-383 D4).
 fn pg_at(e: Expr, range: text::Span) -> Expr sync {
-	if pg_has_span(e) {
+	if pg_read_at(e) != null {
 		return e
 	}
 	return match e {
@@ -3791,51 +3791,53 @@ fn pg_at(e: Expr, range: text::Span) -> Expr sync {
 	}
 }
 
-fn pg_has_span(e: ref Expr) -> bool sync {
+/// Where `e` was read, before its node is numbered: its first byte and the byte
+/// after it, or `null` where no rule has said so.
+pub fn pg_read_at(e: ref Expr) -> (u32, u32)? sync {
 	return match e {
-		Expr::LitInt { id, .. } => id.span() != null,
-		Expr::Match { id, .. } => id.span() != null,
-		Expr::Range { id, .. } => id.span() != null,
-		Expr::Tuple(_, id) => id.span() != null,
-		Expr::ListLit { id, .. } => id.span() != null,
-		Expr::ListRepeat { id, .. } => id.span() != null,
-		Expr::LitStr { id, .. } => id.span() != null,
-		Expr::LitInterpolated { id, .. } => id.span() != null,
-		Expr::LitChar(_, id) => id.span() != null,
-		Expr::LitBool(_, id) => id.span() != null,
-		Expr::LitNull(id) => id.span() != null,
-		Expr::Variable(_, id) => id.span() != null,
-		Expr::Block(_, id) => id.span() != null,
-		Expr::Select(_, id, _, _, _, _) => id.span() != null,
-		Expr::If { id, .. } => id.span() != null,
-		Expr::Call { id, .. } => id.span() != null,
-		Expr::Spawn { id, .. } => id.span() != null,
-		Expr::Async(_, id, _, _, _) => id.span() != null,
-		Expr::AsyncGroup(_, id, _, _, _) => id.span() != null,
-		Expr::Dsl { id, .. } => id.span() != null,
-		Expr::Path(_, id) => id.span() != null,
-		Expr::MethodCall { id, .. } => id.span() != null,
-		Expr::Field { id, .. } => id.span() != null,
-		Expr::StructLit { id, .. } => id.span() != null,
-		Expr::With { id, .. } => id.span() != null,
-		Expr::Closure { id, .. } => id.span() != null,
-		Expr::Unary { id, .. } => id.span() != null,
-		Expr::Binary { id, .. } => id.span() != null,
-		Expr::SafeField { id, .. } => id.span() != null,
-		Expr::SafeMethod { id, .. } => id.span() != null,
-		Expr::Try(_, id) => id.span() != null,
-		Expr::Throw(_, id) => id.span() != null,
-		Expr::Return(_, id) => id.span() != null,
-		Expr::Break(id) => id.span() != null,
-		Expr::Continue(id) => id.span() != null,
-		Expr::LitFloat(_, id) => id.span() != null,
-		Expr::Index { id, .. } => id.span() != null,
-		Expr::TypeArgument(_, id) => id.span() != null,
-		Expr::Cast { id, .. } => id.span() != null,
-		Expr::Coalesce { id, .. } => id.span() != null,
-		Expr::Asm { id, .. } => id.span() != null,
-		Expr::Unsafe(_, id) => id.span() != null,
-		Expr::TryCatch { id, .. } => id.span() != null,
+		Expr::LitInt { id, .. } => id.span(),
+		Expr::Match { id, .. } => id.span(),
+		Expr::Range { id, .. } => id.span(),
+		Expr::Tuple(_, id) => id.span(),
+		Expr::ListLit { id, .. } => id.span(),
+		Expr::ListRepeat { id, .. } => id.span(),
+		Expr::LitStr { id, .. } => id.span(),
+		Expr::LitInterpolated { id, .. } => id.span(),
+		Expr::LitChar(_, id) => id.span(),
+		Expr::LitBool(_, id) => id.span(),
+		Expr::LitNull(id) => id.span(),
+		Expr::Variable(_, id) => id.span(),
+		Expr::Block(_, id) => id.span(),
+		Expr::Select(_, id, _, _, _, _) => id.span(),
+		Expr::If { id, .. } => id.span(),
+		Expr::Call { id, .. } => id.span(),
+		Expr::Spawn { id, .. } => id.span(),
+		Expr::Async(_, id, _, _, _) => id.span(),
+		Expr::AsyncGroup(_, id, _, _, _) => id.span(),
+		Expr::Dsl { id, .. } => id.span(),
+		Expr::Path(_, id) => id.span(),
+		Expr::MethodCall { id, .. } => id.span(),
+		Expr::Field { id, .. } => id.span(),
+		Expr::StructLit { id, .. } => id.span(),
+		Expr::With { id, .. } => id.span(),
+		Expr::Closure { id, .. } => id.span(),
+		Expr::Unary { id, .. } => id.span(),
+		Expr::Binary { id, .. } => id.span(),
+		Expr::SafeField { id, .. } => id.span(),
+		Expr::SafeMethod { id, .. } => id.span(),
+		Expr::Try(_, id) => id.span(),
+		Expr::Throw(_, id) => id.span(),
+		Expr::Return(_, id) => id.span(),
+		Expr::Break(id) => id.span(),
+		Expr::Continue(id) => id.span(),
+		Expr::LitFloat(_, id) => id.span(),
+		Expr::Index { id, .. } => id.span(),
+		Expr::TypeArgument(_, id) => id.span(),
+		Expr::Cast { id, .. } => id.span(),
+		Expr::Coalesce { id, .. } => id.span(),
+		Expr::Asm { id, .. } => id.span(),
+		Expr::Unsafe(_, id) => id.span(),
+		Expr::TryCatch { id, .. } => id.span(),
 	}
 }
 

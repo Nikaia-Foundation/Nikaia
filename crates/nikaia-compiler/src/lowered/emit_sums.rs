@@ -82,7 +82,7 @@ impl EmitState {
     pub(crate) fn sum_members(&self, sum: &str) -> Option<Vec<String>> {
         for members in self.sums.keys() {
             let name = match self.sums.get(members) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if name == sum { return Some(members.copy_owned()); }
+            if ::core::convert::AsRef::<str>::as_ref(&(name)) == ::core::convert::AsRef::<str>::as_ref(&(sum)) { return Some(members.copy_owned()); }
         }
         None
     }
@@ -480,7 +480,7 @@ impl EmitState {
     }
 }
 
-pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], used_here: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn emit_sums_written(sums: &collections::BTreeMap<Vec<String>, String>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], used_here: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut declared: Vec<collections::BTreeSet<String>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     declared.reserve_in(units.iter().size_hint().0, nikaia_std::block::place::Block); for unit in units.iter() { declared.push_in(declared_errors(unit.words, unit.items), nikaia_std::block::place::Block); }

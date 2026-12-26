@@ -1,0 +1,33 @@
+error[NK1138]: You're changing `self`, but this method takes it without `mut`.
+   --> tests/a_method_without_mut_self_does_not_change_self.nika:12:3
+    |
+ 12 | 		self.n = 3
+    |   ^^^^ one of its parts is changed here
+    |
+    = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+    = help: Write `mut self` in the parameter list.
+error[NK1138]: You're changing `self`, but this method takes it without `mut`.
+   --> tests/a_method_without_mut_self_does_not_change_self.nika:17:3
+    |
+ 17 | 		self.seen.push(3)
+    |   ^^^^ changed here, by `push`
+    |
+    = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+    = help: Write `mut self` in the parameter list.
+error[NK1138]: You're changing `self`, but this method takes it without `mut`.
+   --> tests/a_method_without_mut_self_does_not_change_self.nika:21:3
+    |
+ 21 | 		self.seen.push(3)
+    |   ^^^^ changed here, by `push`
+    |
+    = note: `keep self` hands the value to this method, but its name can't be changed.
+    = help: Change it under a name of its own: `let mut own = self`.
+error[NK1139]: `for mut one` changes the elements of `self.seen`, but `self.seen` wasn't declared as mutable.
+   --> tests/a_method_without_mut_self_does_not_change_self.nika:26:18
+    |
+ 26 | 		for mut one in self.seen {
+    |                  ^^^^^^^^^ can't be changed here
+    |
+    = note: A `for mut` binding is the element of the list itself, so a change to it reaches the list.
+    = help: Write `mut self` in the parameter list, or walk a copy of your own: `for mut one in self.seen.clone()`.
+4 type errors

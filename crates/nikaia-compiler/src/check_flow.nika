@@ -209,9 +209,6 @@ pub struct CheckFlow {
 	/// The copy of a function with `comptime` parameters this walk is in
 	/// (ADR-333 D3); `null` in the function as written.
 	pub value_copy: CheckValueCopy?,
-	/// The `let`s bound to a text a `std` read lends past a jump, by the
-	/// name's id: the `&Text` below (#4654).
-	pub got_texts: collections::BTreeSet[i64],
 	/// **The functions the copy this walk is in was handed**, by their keys
 	/// (ADR-function-reflection-v1 D1), among the types it is made for
 	/// (`check_walk_pairs`); `null` in the function as written.
@@ -444,6 +441,9 @@ pub struct CheckFlow {
 	/// The bindings a `let mut` made a mutable view of a place, by their id:
 	/// the `&mut` already, lent on to a `mut` parameter as `&mut *x` (#975).
 	pub mut_view_bindings: collections::BTreeSet[i64],
+	/// The bindings a `let mut` made a view of a place that may not be
+	/// changed, by their id (#3883).
+	pub read_only_views: collections::BTreeMap[i64, CheckReadOnlyView],
 	/// **The bindings a `let` gave views and text of its own**, by their id
 	/// (ADR-text-representation-v2 D14, #1310): typed as the view they may be, they hold
 	/// `EitherText`, which a read-only `String` parameter is lent (`&x`).
@@ -670,8 +670,16 @@ pub struct CheckFlow {
 	/// to, by name, for `lambda_parameter` to bind as lent.
 	pub lent_params: collections::BTreeSet[String],
 	/// **The text parameters of such a lambda** (#688), by binding: a view
-	/// of the item one level or two below, so compared as `str`.
+	/// of the item one level or two below, so compared as `str`. So is a
+	/// `let` of a text read out of a list or a map (#4965).
 	pub lent_text_params: collections::BTreeSet[i64],
+	/// **The names a `let` binds to an element read past a jump** (#4965), by
+	/// binding: a reference below, though the name is typed the element here.
+	/// Text is in `lent_text_params`.
+	pub got_elements: collections::BTreeSet[i64],
+	/// **The names a `let` binds to a list or tuple holding such text**
+	/// (#4990), by binding: typed `Vec[String]` here, references below.
+	pub lent_text_lists: collections::BTreeSet[i64],
 	/// **The names a `for` over a stream's call binds** (ADR-stream-buffers-v1
 	/// D10), by binding: each a view of the stream's pool, which a name that
 	/// holds a `String` keeps by the loop's count.
@@ -727,6 +735,9 @@ pub struct CheckFlow {
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
+	/// The bindings a `let` or a `match` arm bound to a value the body owns
+	/// whole, or to a part of one, by their ids: kept where a view is declared, each is `NK1102` (#3890).
+	pub own_names: collections::BTreeSet[i64],
 	/// The bindings a `let` bound to a `Shared`, `SharedMut` or `Locked`
 	/// made of a number nothing typed (`SharedMut(0)`), by their ids: its
 	/// content is a number whatever its uses make it (ADR-285), which a pool
@@ -987,7 +998,6 @@ impl CheckFlow {
 			method_moved: collections::BTreeMap(),
 			unrolling: null,
 			value_copy: null,
-			got_texts: collections::BTreeSet(),
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
 			harvesting: harvesting,
@@ -1068,6 +1078,7 @@ impl CheckFlow {
 			std_entry_views: collections::BTreeSet(),
 			changed_let: -1,
 			mut_view_bindings: collections::BTreeSet(),
+			read_only_views: collections::BTreeMap(),
 			either_bindings: collections::BTreeSet(),
 			text_slot: false,
 			text_walk: false,
@@ -1135,6 +1146,8 @@ impl CheckFlow {
 			lent_elements: collections::BTreeSet(),
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
+			got_elements: collections::BTreeSet(),
+			lent_text_lists: collections::BTreeSet(),
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
@@ -1153,6 +1166,7 @@ impl CheckFlow {
 			part_within: collections::BTreeMap(),
 			part_subjects: collections::BTreeMap(),
 			made_elements: collections::BTreeSet(),
+			own_names: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),

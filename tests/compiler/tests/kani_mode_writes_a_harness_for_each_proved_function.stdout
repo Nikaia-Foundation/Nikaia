@@ -10,3 +10,15 @@ fn __nikaia_kani_positives() {
 }
     #[cfg_attr(kani, kani::loop_invariant(((n as i128) >= (on_entry(n) as i128)) && ((kani::index as i128) >= 0i128) && (((n as i128) - (on_entry(n) as i128)) >= (0i128 * (kani::index as i128))) && (((n as i128) - (on_entry(n) as i128)) <= (1i128 * (kani::index as i128)))))]
 // not harnessed: counted: argument collections::BTreeMap[String, i64] has no Arbitrary
+#[cfg_attr(kani, kani::requires((0i128 < (xs.len() as i128))))]
+#[cfg(kani)]
+#[kani::proof]
+#[kani::unwind(17)]
+fn __nikaia_kani_first() {
+    let a0 = kani::vec::any_vec::<i64, 16>();
+    {
+        #[allow(unused_variables)] let xs = &a0;
+        kani::assume((0i128 < (xs.len() as i128)));
+    }
+    let _ = first(&a0);
+}

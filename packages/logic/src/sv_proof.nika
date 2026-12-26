@@ -324,7 +324,7 @@ impl SvSteps {
 	}
 
 	/// Appends the list `items`: its length, then its items.
-	fn put(ref mut self, items: Vec[u32]) {
+	fn put(ref mut self, items: ref Vec[u32]) {
 		self.words.push(items.len().checked_u32() ?? 0)
 		self.words.extend(items)
 	}
@@ -381,6 +381,14 @@ impl SvSteps {
 				self.rich.push(step)
 			},
 		}
+	}
+
+	/// Appends the step `SvStep::Learn(lits, hints)`.
+	fn push_learn(ref mut self, lits: ref Vec[u32], hints: ref Vec[u32]) {
+		self.starts.push(self.words.len())
+		self.kinds.push(1)
+		self.put(lits)
+		self.put(hints)
 	}
 
 	/// Step `i`, as it was pushed.
@@ -822,6 +830,13 @@ impl SvLog {
 
 	/// Appends `step`, which makes `made` entries; the id of the first.
 	fn add(ref mut self, step: SvStep, made: u32) -> u32 {
+		let id = self.make(made)
+		self.steps.push(step)
+		return id
+	}
+
+	/// The id of the first of the `made` entries of the next step.
+	fn make(ref mut self, made: u32) -> u32 {
 		let id = self.entries
 		if self.stream.on {
 			// Nothing a replay beside the search reads needs `walk`.
@@ -833,7 +848,6 @@ impl SvLog {
 			let at = self.steps.len().checked_u32() ?? 0
 			self.walk.made(at, made)
 		}
-		self.steps.push(step)
 		self.entries += made
 		return id
 	}
@@ -842,8 +856,10 @@ impl SvLog {
 		return self.add(SvStep::Input(clause), 1)
 	}
 
-	fn learn(ref mut self, lits: Vec[u32], hints: Vec[u32]) -> u32 {
-		return self.add(SvStep::Learn(lits, hints), 1)
+	fn learn(ref mut self, lits: ref Vec[u32], hints: ref Vec[u32]) -> u32 {
+		let id = self.make(1)
+		self.steps.push_learn(lits, hints)
+		return id
 	}
 
 	fn xor_input(ref mut self, k: u32) -> u32 {

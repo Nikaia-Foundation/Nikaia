@@ -1,0 +1,33 @@
+error[NK1103]: `p` is a `P`, so the pattern `Q { … }` can't match it.
+   --> tests/a_struct_pattern_of_another_type_is_refused.nika:14:2
+    |
+ 14 | 	return match p {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: An arm's pattern is a value of the type the `match` is over.
+    = help: Write a pattern of that type, or convert the value before the `match`.
+error[NK1103]: `n` is an `i64`, so the pattern `P { … }` can't match it.
+   --> tests/a_struct_pattern_of_another_type_is_refused.nika:21:2
+    |
+ 21 | 	return match n {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: An arm's pattern is a value of the type the `match` is over.
+    = help: Write a pattern of that type, or convert the value before the `match`.
+error[NK1103]: `error` is a `Bad`, so the pattern `Q { … }` can't match it.
+   --> tests/a_struct_pattern_of_another_type_is_refused.nika:33:24
+    |
+ 33 | 	return fails(0) catch {
+    |                        ^
+    |
+    = note: An arm's pattern is a value of the type the `match` is over.
+    = help: Write a pattern of that type, or convert the value before the `match`.
+error[NK1103]: `error` is one of `Bad`, `io::IoError`, so the pattern `Q` can't match it.
+   --> tests/a_struct_pattern_of_another_type_is_refused.nika:45:30
+    |
+ 45 | 	return fails_twice(0) catch {
+    |                              ^
+    |
+    = note: Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.
+    = help: Name a type that can arrive, or `else => …` for the rest.
+4 type errors
