@@ -17,3 +17,4 @@ bounds in tests/a_list_written_through_its_elements_keeps_no_fact_of_them.nika: 
    134  self.ks[0]             proved
    141  vals[self.ks[0]]       proved
    141  self.ks[0]             proved
+  derived  given: 0 < xs.len(), proved at the calls on lines 151

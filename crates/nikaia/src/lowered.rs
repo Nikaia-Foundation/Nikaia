@@ -156,7 +156,7 @@ pub mod ledger_columns {
 }
 pub mod panics {
     #[allow(unused_imports)]
-    pub use super::{KeptSummaries, panics_kept_none, panics_infer, panics_preconditions};
+    pub use super::{KeptSummaries, KeptProof, panics_kept_none, panics_infer, panics_preconditions};
 }
 pub mod parsed {
     #[allow(unused_imports)]
@@ -214,4 +214,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d4652c862ffb36bf07ac73eb6b845ece5bb9da19865fde467f02170f20be7fe1";
+pub const LOWERED_DIGEST: &str = "315f606b0d1d42b6e650aa78e097d1ac9463ce19e5691eba84c197be30abeca3";

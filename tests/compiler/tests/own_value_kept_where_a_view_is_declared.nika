@@ -1,0 +1,75 @@
+// A whole value the body owns, kept where the items are declared views, is
+// refused by the checker (#3890, ADR-views-v5 D5), as text is (#2990), and not
+// by rustc (NK1343).
+
+use std::collections
+
+struct Arm {
+	name: String,
+}
+
+enum Tree {
+	Leaf(Arm),
+	Empty,
+}
+
+fn make() -> Arm {
+	let mut s = String()
+	s.push_str("x")
+	return Arm { name: s }
+}
+
+fn find() -> Arm? {
+	return make()
+}
+
+fn two() -> (Arm, Arm) {
+	return (make(), make())
+}
+
+fn fill(mut out: Vec[ref Arm]) {
+	let local = make()
+	out.push(local)
+}
+
+fn fill_from_calls(mut out: Vec[ref Arm]) {
+	out.push(make())
+	out.push(Arm { name: "y" })
+	let renamed = make()
+	let again = renamed
+	out.push(again)
+	let (left, _) = two()
+	out.push(left)
+	let found = find() ?? return
+	out.push(found)
+	out.push(find() ?? make())
+}
+
+fn fill_from_arms(mut out: Vec[ref Arm]) {
+	let tree = Tree::Leaf(make())
+	match tree {
+		Tree::Leaf(arm) => out.push(arm),
+		Tree::Empty => {},
+	}
+	let a = make()
+	let b = make()
+	out.push(if a.name == "x" { a } else { b })
+}
+
+fn main() throws {
+	let mut out: Vec[ref Arm] = []
+	fill(out)
+	fill_from_calls(out)
+	fill_from_arms(out)
+	let mut trees: Vec[ref Tree] = []
+	trees.push(Tree::Empty)
+	let mut pairs: Vec[(i64, ref Arm)] = []
+	let part = make()
+	pairs.push((1, part))
+	let mut options: Vec[(ref Arm)?] = []
+	options.push(find())
+	let mut named: collections::BTreeMap[i64, ref Arm] = collections::BTreeMap()
+	let value = make()
+	named.insert(1, value)
+	println(out.len() + trees.len() + pairs.len() + options.len() + named.len())
+}

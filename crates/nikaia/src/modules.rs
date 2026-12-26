@@ -355,17 +355,62 @@ impl Parsing {
     }
 }
 
-/// **The files of a build completed, once all of them are parsed**: what each
-/// says of the others' grammars, the copies of a library's grammar a package
-/// calls with its types, and each package's text tiers
+thread_local! {
+    /// The trees [`with_trees`] keeps, `None` where none are asked for.
+    static TREES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+}
+
+/// `run`, and where `asked` the syntax tree of each file of the program it
+/// reads (`check --tree`, ADR-check-tree-v1). A lowering that did not ask
+/// keeps none for one around it.
+pub fn with_trees<R>(asked: bool, run: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let outer = TREES.with(|kept| kept.replace(asked.then(Vec::new)));
+    let out = run();
+    let trees = TREES.with(|kept| kept.replace(outer));
+    (out, trees.unwrap_or_default())
+}
+
+/// The trees of `units`, where they are asked for: from before the text
+/// tiers, which write into the types what the program does not say.
+fn keep_trees(units: &[Unit]) {
+    TREES.with(|kept| {
+        if let Some(trees) = kept.borrow_mut().as_mut() {
+            trees.extend(units.iter().map(|unit| {
+                nikaia_compiler::check_tree::check_tree_file(
+                    &unit.path.display().to_text(),
+                    &unit.parsed.program,
+                    &unit.parsed.interner,
+                    &unit.parsed.expr_spans,
+                    &unit.source,
+                )
+            }));
+        }
+    });
+}
+
+/// **The files of a build completed, once all of them are parsed**: their
+/// grammars, and each package's text tiers
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-/// `placed` writes into each file what it was read as, the copies too.
+/// Between the two their trees are kept. `placed` writes into each file what
+/// it was read as, the copies too.
 fn complete(
     units: &mut Vec<Unit>,
     dependencies: &[Dependency],
     host: &Parsing,
     mut placed: impl FnMut(usize, &mut Unit),
 ) -> Result<()> {
+    complete_grammars(units, dependencies)?;
+    for (at, unit) in units.iter_mut().enumerate() {
+        placed(at, unit);
+    }
+    keep_trees(units);
+    refine_groups(units, dependencies, host);
+    Ok(())
+}
+
+/// What each file says of the others' grammars, and the copies of a library's
+/// grammar a package calls with its types.
+fn complete_grammars(units: &mut Vec<Unit>, dependencies: &[Dependency]) -> Result<()> {
     // **What a file says of the others' grammars** (#3583), once all the
     // files of its package are parsed.
     let ranges = groups(units);
@@ -445,10 +490,6 @@ fn complete(
         unit.parsed.package_root = of.parsed.package_root.clone();
         units.insert(ranges[copy.package].end, unit);
     }
-    for (at, unit) in units.iter_mut().enumerate() {
-        placed(at, unit);
-    }
-    refine_groups(units, dependencies, host);
     Ok(())
 }
 
@@ -505,6 +546,16 @@ fn read_spread(
         unit.parsed = again;
         unit.proved = None;
     }
+    // These are the program's files now, and their trees stand for the ones
+    // of the read before (ADR-check-tree-v1 D4).
+    TREES.with(|kept| {
+        if let Some(trees) = kept.borrow_mut().as_mut() {
+            trees.clear();
+        }
+    });
+    // So do their walks, which name the nodes by the numbers of this read
+    // (ADR-check-walk-v1 D4).
+    crate::proofs::walks_taken();
     complete(&mut units, dependencies, &Parsing::default(), |_, unit| {
         if let Some(origin) = origins.get(&unit.path) {
             placed_at(&mut unit.parsed, origin);

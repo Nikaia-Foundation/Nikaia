@@ -815,8 +815,8 @@ fn derived_again(
 
 /// **What `item` hands its own parameters on as** (ADR-269 D5, #3199): of
 /// each call to a function of this file, the callee and, per argument, the
-/// path of a parameter the body never binds again, empty for any other
-/// argument.
+/// path of a parameter the body never binds again, or of the one a cut
+/// (`xs[a..<b]`) is taken of (#5521), empty for any other argument.
 fn derived_handed(
 	item: ref Item,
 	defined: ref collections::BTreeMap[String, i64],
@@ -847,7 +847,7 @@ fn derived_handed(
 						}
 						let mut paths: Vec[String] = []
 						for arg in args {
-							let path = path_of(arg, words) ?? ""
+							let path = path_of(uncut(arg), words) ?? ""
 							paths.push(if path != "" && kept.contains(path_root(path)) {
 								path
 							} else {
@@ -3047,7 +3047,8 @@ fn derived_step_functions(
 /// s[k]`, `for atom in s`, or `s[k]` itself) indexes `m`, `0 <= s[..]` and
 /// `s[..] < m.len()`. `s` is a parameter the body never changes - not `mut`, never
 /// bound again - or a path of fields from one; `m` a parameter or a path
-/// from one.
+/// from one. A cast around the value or the read (`m[atom as i64]`) proposes
+/// the same claims (#5521).
 fn derived_element_claims(
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -3086,7 +3087,7 @@ fn derived_element_claims(
 				if !params.contains(path_root(m)) {
 					continue
 				}
-				let s = match index {
+				let s = match rules_uncast(index) {
 					Expr::Variable(name, _) => {
 						let text = words.resolve(name)
 						if (bound[text] ?? 0) != 1 {
@@ -3163,9 +3164,14 @@ fn derived_element_lets(
 					bound.insert(text.clone(), (bound[text] ?? 0) + 1)
 				}
 				if names.len() == 1 {
-					match value {
+					match rules_uncast(value) {
 						Expr::Index { base, .. } => {
 							let list = path_of(base, words) ?? continue
+							read.insert(words.resolve(names[0]).clone(), list)
+						},
+						// `let w = x as i64`, `x` such a value itself (#5521).
+						Expr::Variable(name, _) => {
+							let list = read[words.resolve(name)]?.clone() ?? continue
 							read.insert(words.resolve(names[0]).clone(), list)
 						},
 						else => {},
@@ -3175,17 +3181,16 @@ fn derived_element_lets(
 			// `for atom in s` binds `atom` to each value read out of `s`, as
 			// `let atom = s[k]` does (#3910).
 			Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
+				let list = path_of(iter, words)
+				if bindings.len() == 1 && !mutable && !mut_names.contains(true) && list != null {
+					let text = words.resolve(bindings[0]).clone()
+					bound.insert(text.clone(), (bound[text] ?? 0) + 1)
+					read.insert(text, list ?? "")
+				}
 				derived_element_lets(inner, words, read, bound)
 				if handler != null {
 					derived_element_lets(handler ?? continue, words, read, bound)
 				}
-				if bindings.len() != 1 || mutable || mut_names.contains(true) {
-					continue
-				}
-				let list = path_of(iter, words) ?? continue
-				let text = words.resolve(bindings[0]).clone()
-				bound.insert(text.clone(), (bound[text] ?? 0) + 1)
-				read.insert(text, list)
 			},
 			Stmt::While { body: inner, .. } => derived_element_lets(inner, words, read, bound),
 			else => {},

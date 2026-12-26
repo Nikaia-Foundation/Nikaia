@@ -1,0 +1,38 @@
+// A cut of a `Bytes` stored into a list of `Bytes` counts on its owner (ADR-373
+// D4): it is no view of the parameter, so the caller changes `xs` and `h`
+// while the list is still read, also through a function that hands it on
+// (ADR-views-v5 D32, #3798).
+
+fn made(s: String) -> Bytes {
+	let mut v: Vec[u8] = []
+	for b in s.bytes { v.push(b) }
+	return Bytes(v)
+}
+fn put(b: Bytes, mut out: Vec[Bytes]) { out.push(b[0..<2]) }
+fn relay(b: Bytes, mut out: Vec[Bytes]) { put(b, out) }
+fn heads(xs: Vec[Bytes], mut out: Vec[Bytes]) { for b in xs { put(b, out) } }
+struct Holds {
+	raw: Bytes,
+}
+
+fn of_a_field(h: Holds, mut out: Vec[Bytes]) {
+	out.push(h.raw[2..<4])
+}
+
+fn relayed(h: Holds, mut out: Vec[Bytes]) {
+	of_a_field(h, out)
+}
+
+fn main() throws {
+	let mut out: Vec[Bytes] = []
+	let b = made("abcdef")
+	relay(b, out)
+	let mut xs = [b.clone()]
+	heads(xs, out)
+	xs.push(b.clone())
+	let mut h = Holds { raw: made("uvwxyz") }
+	relayed(h, out)
+	h.raw = made("new")
+	println(f"{h.raw.text()} {out[2].text()}")
+	println(f"{out[0].text()} {out[1].text()} {b.len()} {xs.len()}")
+}

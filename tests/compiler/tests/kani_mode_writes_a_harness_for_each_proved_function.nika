@@ -4,6 +4,7 @@
 // `#[cfg(kani)]` harness that runs it on any arguments (a list as
 // `kani::vec::any_vec` of at most sixteen, one under the run's bound),
 // and one whose argument has no `kani::Arbitrary` gets a line that says so.
+// `first` is proved under what its one call proves, so its harness assumes it.
 use std::env
 use std::fs
 use std::process

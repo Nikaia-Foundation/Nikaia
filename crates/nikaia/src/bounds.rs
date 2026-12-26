@@ -387,50 +387,54 @@ impl Entry {
     }
 }
 
-/// The two ledgers a package's files are proved against, each by its digest:
-/// in `lower-std`, which keeps what a proof read by them, and none in any other
-/// run.
+/// The two ledgers a package's files are proved against, as a kept proof reads
+/// them (`prove_kept.nika`): in `lower-std`, which keeps what a proof read, and
+/// nothing in any other run or where the files are not proved each on its own
+/// (`apart`).
 pub fn ledgers_told(
     own: &nikaia_compiler::ty::Ledger,
     library: &nikaia_compiler::ty::Ledger,
-) -> Vec<String> {
-    if WALKER.get().is_none() {
-        return Vec::new();
-    }
-    let told = |ledger| nikaia_compiler::facts_kept::facts_digest(&format!("{ledger:?}"));
-    vec![told(own), told(library)]
+    apart: bool,
+) -> nikaia_compiler::prove_kept::ProveTold {
+    nikaia_compiler::prove_kept::prove_told(own, library, apart && WALKER.get().is_some())
 }
 
 /// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
 /// D8): as an earlier run kept it where it was handed the same, else now, and
-/// kept. `told` is [`ledgers_told`], empty where nothing is kept.
+/// kept. `told` is [`ledgers_told`]; a proof that is kept is handed the part of
+/// the package's ledger its file can name.
 pub fn required(
     parsed: &Parsed,
     at: i64,
     own: &nikaia_compiler::ty::Ledger,
     library: &nikaia_compiler::ty::Ledger,
-    told: &[String],
+    told: &nikaia_compiler::prove_kept::ProveTold,
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &crate::prove::Comptimes,
 ) -> crate::prove::Proved {
     use nikaia_compiler::prove_kept::{
-        ProveLedgered, prove_ledgered_of_text, prove_ledgered_text, prove_reads,
+        ProveLedgered, prove_ledgered_of_text, prove_ledgered_text, prove_part, prove_part_ledger,
+        prove_reads,
     };
-    let entry = match told {
-        [own, library] => {
-            let reads = prove_reads(
-                parsed.walk_read(parsed.interner.len() as u32),
-                &format!("{claims:?}{comptimes:?}"),
-                &format!("{:?}", crate::proofs::invariants_here()),
-                &format!("{:?}", crate::proofs::rules_here()),
-                own.clone(),
-                library.clone(),
-            );
-            let source = crate::proofs::unit_text_here(at as usize);
-            Entry::over(parsed, "requires", source, reads)
-        }
-        _ => None,
-    };
+    let source = crate::proofs::unit_text_here(at as usize).filter(|_| told.kept);
+    let part = source.map(|source| {
+        let count = parsed.interner.len() as u32;
+        let checked = format!("{claims:?}{comptimes:?}");
+        let invariants = format!("{:?}", crate::proofs::invariants_here());
+        let rules = format!("{:?}", crate::proofs::rules_here());
+        let said = format!("{checked}{invariants}{rules}");
+        let part = prove_part(told, &parsed.interner, count, &source, &said);
+        let reads = prove_reads(
+            parsed.walk_read(count),
+            &checked,
+            &invariants,
+            &rules,
+            part.told.clone(),
+            told.library.clone(),
+        );
+        (Entry::over(parsed, "requires", Some(source), reads), part)
+    });
+    let (entry, part) = part.map_or((None, None), |(entry, part)| (entry, Some(part)));
     let kept = entry
         .as_ref()
         .and_then(Entry::taken)
@@ -443,9 +447,10 @@ pub fn required(
             ..Default::default()
         };
     }
+    let handed = part.map(|part| prove_part_ledger(told, &part, own));
     let mut proved = crate::prove::prove(
         parsed,
-        own,
+        handed.as_ref().unwrap_or(own),
         library,
         claims,
         comptimes,

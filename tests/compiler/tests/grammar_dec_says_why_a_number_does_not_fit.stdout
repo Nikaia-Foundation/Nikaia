@@ -1,0 +1,20 @@
+number too large to fit in target type at line 1, column 1
+   1 | 99999999999999999999
+       ^^^^^^^^^^^^^^^^^^^^
+in NUM
+in one
+0
+1 2
+number too large to fit in target type at line 1, column 3
+   1 | 1 99999999999999999999 3
+         ^^^^^^^^^^^^^^^^^^^^
+in list
+12
+invalid digit found in string at line 1, column 1
+   1 | 1 2
+       ^
+in spaced
+number too large to fit in target type at line 1, column 1
+   1 | 99999999999999999999
+       ^^^^^^^^^^^^^^^^^^^^
+in spaced

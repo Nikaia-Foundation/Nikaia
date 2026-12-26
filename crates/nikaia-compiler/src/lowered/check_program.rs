@@ -23,6 +23,8 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.mixed_text = check_function_mixed_text(&world.here, body, &state.flow.grown_text);
     let outer_lone = state.flow.lone_texts.copy_owned();
     state.flow.lone_texts = lone_texts_of(world.here.words, body);
+    let outer_walks = state.flow.last_walks.copy_owned();
+    state.flow.last_walks = check_last_walks(world.here.words, body);
     check_core_block(state, world, host, body);
     state.flow.grown_text = outer_grown;
     state.flow.grown_only_text = outer_grown_only;
@@ -31,6 +33,7 @@ pub(crate) fn check_program_body<H: CheckHost>(state: &mut CheckState, world: &C
     state.flow.home_types = outer_home_types;
     state.flow.mixed_text = outer_mixed;
     state.flow.lone_texts = outer_lone;
+    state.flow.last_walks = outer_walks;
     state.scope.pop();
     state.expected = outer;
 }
@@ -787,7 +790,7 @@ pub(crate) fn check_program_slot_calls(state: &CheckState, world: &CheckWorld<'_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
+pub(crate) fn check_program_holds(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
     match arg {
         Expr::Variable(symbol, _) => {
             let symbol = *symbol;
@@ -815,13 +818,13 @@ pub(crate) fn check_program_declares(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
     false
 }
 
-pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> CheckPackage {
+pub fn check_program_package(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> CheckPackage {
     let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     let walks_fields = check_program_walks(files, &none);
     CheckPackage { names_read: check_core_names_read(files, true), walks_fields, boxed_members: item_boxed_of(files, own, library), callees: check_package_callees(files) }
 }
 
-pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
+pub fn check_program_walks(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &collections::BTreeMap<String, String>) -> collections::BTreeMap<String, String> {
     let mut walks_fields = beside.copy_owned();
     for file in files.iter() { check_function_field_walks(file, &mut walks_fields); }
     let mut changed = true;

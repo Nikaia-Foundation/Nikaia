@@ -1,0 +1,48 @@
+// A copy of what a method or a function views in a struct is text of its own,
+// so the struct stays a plain local that may be moved afterwards, and one a
+// `mut self` method changes is never put into a keep, which lends it
+// read-only (ADR-tether-v1 D24, ADR-text-representation-v2 D9, #3829).
+struct V {
+	s: String,
+}
+
+impl V {
+	fn cut(self) -> String {
+		return self.s.trim()
+	}
+
+	fn grow(mut self) -> String {
+		self.s.push_str("+")
+		return self.s
+	}
+}
+
+fn cut(v: V) -> String {
+	return v.s.trim()
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("abc ")
+	let mut kept: Vec[V] = []
+	let mut xs: Vec[String] = []
+	for _i in 0..<2 {
+		let v = V { s: s.clone() }
+		xs.push(v.cut().clone())
+		kept.push(v)
+		let w = V { s: s.clone() }
+		xs.push(cut(w).clone())
+		kept.push(w)
+		let mut g = V { s: s.clone() }
+		xs.push(g.grow().clone())
+		kept.push(g)
+	}
+	println(xs.join("|"))
+	println(kept.len())
+	let mut last = ""
+	let mut v = V { s: s }
+	for _i in 0..<2 {
+		last = v.grow()
+	}
+	println(last)
+}

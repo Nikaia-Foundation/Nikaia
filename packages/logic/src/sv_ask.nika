@@ -117,12 +117,8 @@ pub fn sv_ask_cheap(
 		LgAnswer::Unknown { .. } => {},
 		else => return SvDriven::Answer(fm),
 	}
-	let reals: collections::BTreeSet[String] = collections::BTreeSet()
-	let apps: Vec[SvUfTerm] = []
-	let unames: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut why = lg_why()
-	let cnf = sv_cnf_euf(arena, facts, goal, reals, apps, unames, why)
-		?? return SvDriven::Answer(fm)
+	let cnf = sv_cnf_units(arena, facts, goal, why) ?? return SvDriven::Answer(fm)
 	if !sv_fast_applies(cnf) {
 		return SvDriven::Answer(fm)
 	}

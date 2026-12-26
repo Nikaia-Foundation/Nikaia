@@ -41,7 +41,7 @@ impl Newly {
 
 #[derive(Debug, Clone)]
 pub struct PackageFacts<'a> {
-    pub files: Vec<compiler::ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>>,
+    pub files: Vec<compiler::ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a>>,
     pub results: compiler::ResultPackage,
     pub check: compiler::CheckPackage,
     pub keep: compiler::KeepContext,
@@ -185,7 +185,7 @@ pub(crate) fn walked(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>) -> Checked 
 pub(crate) fn walked_with(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, own_methods: &compiler::MethodIndex) -> Checked {
     let library_methods = compiler::method_index(ask.library);
     let fields = compiler::fields_by_base(ask.own, ask.library);
-    let files: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
+    let files: Vec<compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![];
     walked_in(ask, &CheckIndexes { own: own_methods, library: &library_methods, fields: &fields, files: &files }, &::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.beside.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |other| { other.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }))
 }
 
@@ -194,7 +194,7 @@ pub(crate) struct CheckIndexes<'a, 'a1, 'a2, 'a3> {
     pub(crate) own: &'a compiler::MethodIndex,
     pub(crate) library: &'a1 compiler::MethodIndex,
     pub(crate) fields: &'a2 collections::BTreeMap<String, Vec<compiler::Ty>>,
-    pub(crate) files: &'a3 [compiler::ParsedView<'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3>],
+    pub(crate) files: &'a3 [compiler::ParsedView<'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3, 'a3>],
 }
 impl<'a, 'a1, 'a2, 'a3> CheckIndexes<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
@@ -203,7 +203,7 @@ impl<'a, 'a1, 'a2, 'a3> CheckIndexes<'a, 'a1, 'a2, 'a3> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
+pub(crate) fn walked_in(ask: &CheckAsk<'_, '_, '_, '_, '_, '_, '_, '_>, indexes: &CheckIndexes<'_, '_, '_, '_>, indexed: &[compiler::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> Checked {
     let parsed = ask.parsed;
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ask.beside.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |other| { other.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let at = here_among(parsed, ask.beside);
@@ -496,8 +496,8 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, compiler::Expr)>>, lent_fields: &collections::BTreeSet<i64>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, compiler::HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<compiler::CheckFinding> {
-        let ask = compiler::VcAsk { names: &self.parsed.interner, items: &self.parsed.program.items, own: self.own, library: self.library, own_methods: self.own_methods, library_methods: self.library_methods, lent, coalesced, refused: &self.parsed.refused_moves, viewed: &self.parsed.viewed_arms, mut_viewed, receiver_views, view_holders, cut_gives, positions, lent_fields, lent_args, read_ahead, handed_as, copied };
+    fn view_change_findings(&self, lent: &collections::BTreeSet<i64>, coalesced: &collections::BTreeSet<i64>, mut_viewed: &collections::BTreeSet<i64>, receiver_views: &collections::BTreeSet<i64>, view_holders: &collections::BTreeSet<i64>, walks: &collections::BTreeSet<i64>, cut_gives: &collections::BTreeSet<i64>, positions: &collections::BTreeMap<i64, Vec<(String, compiler::Expr)>>, lent_fields: &collections::BTreeSet<i64>, callees: &collections::BTreeMap<i64, String>, lent_args: &collections::BTreeSet<i64>, read_ahead: &collections::BTreeSet<i64>, handed_as: &collections::BTreeMap<i64, compiler::HandedAs>, copied: &collections::BTreeSet<i64>) -> Vec<compiler::CheckFinding> {
+        let ask = compiler::VcAsk { names: &self.parsed.interner, aliases: &self.parsed.aliases, items: &self.parsed.program.items, own: self.own, library: self.library, own_methods: self.own_methods, library_methods: self.library_methods, lent, coalesced, refused: &self.parsed.refused_moves, viewed: &self.parsed.viewed_arms, mut_viewed, receiver_views, view_holders, walks, cut_gives, positions, lent_fields, callees, lent_args, read_ahead, handed_as, copied };
         findings_of(&mut compiler::vc_analyse(&ask, &mut |expr| { compiler::emit_holes_literal(self.parsed, &self.parsed.interner, expr) }).findings)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
