@@ -148,10 +148,10 @@ pub(crate) fn emit_needs_proved(rust: &str, checks: &[EmitCheck]) -> String {
         if unproved.contains(&(check.at, emit_needs_check_kind(&check.what))) { continue; }
         let line = emit_needs_line_at(&starts, check.at);
         let from = *(&starts[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(line, 1) })]);
-        let mut column = 1;
+        let mut column: i64 = 1;
         for b in nikaia_std::index::get(&rust.as_bytes(), nikaia_std::index::part(from..check.at)).iter() {
             let b = *b;
-            if b == 9 { column += 4; } else if b < 128 || b >= 192 { column += 1; }
+            if b == 9 { column = column.wrapping_add(4); } else if b < 128 || b >= 192 { column = column.wrapping_add(1); }
         }
         places.entry((line, column)).or_insert(nikaia_std::block::Text::from(check.what.to_string()));
     }

@@ -1747,7 +1747,7 @@ fn grammar_types_choose(
 	if work.path.len() == 0 {
 		return none
 	}
-	let entry = work.path[0].clone()
+	let entry = work.path[0]
 	let mut reached: String = ""
 	if work.path.len() > 1 {
 		reached = f", reached by `{work.path.join("` then `")}`"

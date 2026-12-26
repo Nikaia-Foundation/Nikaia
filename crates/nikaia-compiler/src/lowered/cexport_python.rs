@@ -334,10 +334,10 @@ impl CxPython {
         let boundary_names: [&str; 7] = ["ArgumentError", "TooSmallError", "NotRunningError", "PanickedError", "ReentrantError", "CleanupError", "CancelledError"];
         #[allow(unused_mut)] let mut errors: Vec<(String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut errors = errors;
-        let mut number = 0;
+        let mut number: i64 = 0;
         errors.reserve_in(boundary_names.iter().size_hint().0, nikaia_std::block::place::Block); for name in boundary_names.iter() {
             let name = *name;
-            number -= 1;
+            number = unsafe { nikaia_std::proven::sub::<i64>(number, 1) };
             { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("class {}(BoundaryError):\n    code = {}\n\n\n", name, number)); };
             errors.push_in((nikaia_std::block::Text::from(name.to_string()), number), nikaia_std::block::place::Block);
             taken.insert(nikaia_std::block::Text::from(name.to_string()));

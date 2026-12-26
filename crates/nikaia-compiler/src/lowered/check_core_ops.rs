@@ -250,7 +250,7 @@ pub(crate) fn check_core_ops_viewed_text_part(world: &CheckWorld<'_, '_, '_, '_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_unsettled_number(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, side: &Expr, ty: &Ty) -> bool {
-    if a_known_value(ty) { return false; }
+    if a_known_value(ty) || check_core_ops_nullable(ty) { return false; }
     let literal: bool = match side {
         Expr::LitInt { .. } => true,
         Expr::LitFloat(_, _) => true,
@@ -753,6 +753,85 @@ pub(crate) fn check_core_ops_a_kept_stream_answer(state: &CheckState, world: &Ch
     }
 }
 
+pub(crate) const LEFT_OTHER: i64 = 0;
+
+pub(crate) const LEFT_MADE: i64 = 1;
+
+pub(crate) const LEFT_LENT: i64 = 2;
+
+pub(crate) const LEFT_VIEW: i64 = 3;
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_left_kind(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, inner: &Ty, from_a_map: bool) -> i64 {
+    if !is_text_type(inner) { return LEFT_OTHER; }
+    if check_core_ops_a_kept_stream_answer(state, world, value) { return LEFT_MADE; }
+    if inner.is_a_view() { return LEFT_VIEW; }
+    if from_a_map || state.flow.lent_ends.contains(&(id_of(value) as i64)) { return LEFT_LENT; }
+    if check_core_ops_index(value) { LEFT_OTHER } else { LEFT_MADE }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_mixed_chain(state: &mut CheckState, expr: &Expr) -> bool {
+    let mut kinds: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut at = expr;
+    loop {
+        match at {
+            Expr::Coalesce { fallback, .. } => {
+                let fallback = nikaia_std::boxed::open(fallback);
+                let node = id_of(at) as i64;
+                let kind = if state.facts.lent_coalesces.contains_key(&node) { LEFT_VIEW } else { nikaia_std::index::or(state.flow.chain_lefts.get(&node), || LEFT_OTHER) };
+                if kind == LEFT_OTHER { return false; }
+                kinds.push_in((node, kind), nikaia_std::block::place::Block);
+                at = fallback;
+            },
+            _ => { break; },
+        }
+    }
+    let (_, first) = match kinds.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kinds.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |each| { each.1 == first }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
+    for (node, kind) in kinds.iter() {
+        let node = *node;let kind = *kind;
+        state.facts.jump_lefts.insert(node, kind == LEFT_MADE);
+        if kind == LEFT_MADE { state.flow.in_a_slot.insert(node); }
+    }
+    true
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_in_a_slot(state: &CheckState, value: &Expr) -> bool {
+    let given = check_peeled(value);
+    if state.flow.in_a_slot.contains(&node_key(given)) { return true; }
+    match given {
+        Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); check_core_ops_in_a_slot(state, fallback) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_past_its_slot(state: &CheckState, value: &Expr, found: &Ty, want: &Ty) -> Ty {
+    let wanted = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+        _ => want.is_a_view(),
+    };
+    if !wanted || !found.is_a_view() || !check_core_ops_in_a_slot(state, value) { return found.clone(); }
+    unviewed_type(found)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_outlives_the_slot(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, place: &Expr) -> bool {
+    let root: String = match state.rooted_at(world, place) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let holder = state.frame_holding(&root);
+    match check_peeled(value) {
+        Expr::Variable(name, _) => { let name = *name; holder < state.frame_holding(&nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        _ => holder < unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) },
+    }
+}
+
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, expr: &Expr, value: &Expr, fallback: &Expr, span: &Span) -> Ty {
@@ -787,7 +866,17 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let held: Option<String> = check_core_ops_unsigned_held(&inner);
         if held.is_some() { state.constant_fits(world, fallback, Some(&check_core_ops_named(nikaia_std::index::or(held.as_deref(), || ""))), span); }
     }
-    if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
+    if nullable && !leaves && !state.jumps(world, fallback) {
+        let numbers = state.open_numbers_in(world, value);
+        if inner.is_open() && !numbers.is_empty() {
+            let number: i64 = nikaia_std::index::or(numbers.first().copied(), || 0);
+            state.number_asked(world, value, &other, span, true);
+            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); }
+        }
+        let parts = state.open_tuple_of(world, value);
+        if !parts.is_empty() { state.open_tuple_given(world, &parts, fallback, &other, span); }
+    }
+    if nullable && inner.is_open() && !leaves && !(inner.is_open_integer() && other.is_open_integer()) && !(!state.open_numbers_in(world, value).is_empty() && check_core_ops_kind(&other) != "") && !state.jumps(world, fallback) && !state.number_shaped(world, fallback) {
         let shown = arith_shown(&written_expression(world.words, value));
         state.findings.push(check_refusal("NK1342", span, format!("The compiler can't tell what type `{}` holds, so it can't tell what the fallback of this `??` becomes.", shown), vec![String::from("What is not known is not written: the compiler does not leave a type to the language below to guess (ADR-005 D7).")], Some(String::from("Write the type down where the value is made, such as `let x: T? = …`."))));
     }
@@ -830,6 +919,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             if refused.is_empty() { state.hands_over(world, value, &left, "given to `??`", span); }
             state.findings.extend(refused);
         }
+    }
+    if nullable && jumps_at_the_end(fallback) {
+        let kind = check_core_ops_left_kind(&state, world, value, &inner, from_a_map);
+        state.flow.chain_lefts.insert(id_of(expr) as i64, kind);
+        if check_core_ops_a_coalesce(fallback) && check_core_ops_a_mixed_chain(state, expr) { return check_core_ops_view("str"); }
     }
     if nullable && check_core_ops_lit_str(fallback) {
         if inner == check_core_ops_view("str") && check_core_ops_a_kept_stream_answer(&state, world, value) {
@@ -891,15 +985,20 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && state.a_package_copy(world, &unviewed_type(&inner)) && state.a_value_written_out(world, fallback) { return unviewed_type(&inner); }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && check_core_ops_not_plain(&inner) && state.a_value_written_out(world, fallback) {
-        if made_in_the_call(fallback) { state.facts.slot_fallbacks.insert(id_of(expr) as i64, false); } else { Some(state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)); }
+        if made_in_the_call(fallback) {
+            state.facts.slot_fallbacks.insert(id_of(expr) as i64, false);
+            state.flow.in_a_slot.insert(id_of(expr) as i64);
+        } else { state.facts.lent_map_fallbacks.insert(id_of(expr) as i64); }
         return inner;
     }
     if nullable && !from_a_map && inner.is_a_view() && !other.is_a_view() && made_in_the_call(fallback) && !state.jumps(world, fallback) && moves(&other) && check_core_ops_slot_fits(&inner, &other) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value)) {
         state.facts.slot_fallbacks.insert(id_of(expr) as i64, check_core_ops_plain_text(&other));
+        state.flow.in_a_slot.insert(id_of(expr) as i64);
         return inner;
     }
-    if nullable && from_a_map && !check_core_ops_variable(value) && check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) && made_in_the_call(fallback) && !state.jumps(world, fallback) {
+    if nullable && (from_a_map || state.flow.lent_ends.contains(&(id_of(value) as i64))) && !check_core_ops_variable(value) && check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) && made_in_the_call(fallback) && !state.jumps(world, fallback) {
         state.facts.slot_fallbacks.insert(id_of(expr) as i64, true);
+        state.flow.in_a_slot.insert(id_of(expr) as i64);
         return check_core_ops_view("str");
     }
     if nullable {
@@ -916,6 +1015,8 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         } else if !other.is_unknown() && !check_core_ops_nullable(&other) { state.expect_type(world, &other, &inner, span, "let", &mut |found, wanted| { format!("The fallback of this `??` is `{}`, but the left side holds `{}`.", found, wanted) }); }
     }
     if nullable && !from_a_map && !state.jumps(world, fallback) {
+        let held_open = inner.is_open() && !state.open_numbers_in(world, value).is_empty();
+        let inner: Ty = if !held_open { inner.clone() } else if integer_named(&other).is_some() { unviewed_type(&other) } else { check_core_ops_named("i64") };
         let held_kind = check_core_ops_kind(&inner);
         let mut given_kind = check_core_ops_kind(&other);
         if check_core_ops_a_number_written(fallback) { given_kind = String::from("number"); }

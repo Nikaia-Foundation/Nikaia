@@ -4,6 +4,8 @@
 // red in a row escalates until HEAD has moved; incomplete runs again, twice in
 // a row escalates; a green one whose mark did not get through is marked
 // without a second run; a conflict with develop is said and the lane goes on.
+// A result handled since the lane's last backup does not come back when the
+// driver starts again and resumes from it (#5320).
 // A red develop and a full machine hold a check back. `cargo`, `gh`, the
 // compiler and the agent are stubs: `bin/gate` is what the short checks do,
 // `bin/runs` what gh says of CI.
@@ -64,11 +66,22 @@ fn turn(bench: ref Bench, title: String, gate: String) throws {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 		if line.contains("ESCALATE ") { println("ESCALATE " + named(work, line.splitn(2, "ESCALATE ").collect()[1])) }
 	}
-	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 1500 ]; do sleep 0.2; n=$((n+1)); done")
 	let asked = sh(work, "cat bin/qa 2> /dev/null || true")
 	if asked != "" { println(f"QA asked: {named(work, asked)}") }
 	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
 	println(f"marked: {marks(work)}")
+}
+
+// The lane's backup (`--backup`) or the resume of a driver that starts again
+// (`--resume`), and the check's files after it.
+fn kept(bench: ref Bench, title: String, args: Vec[String]) throws {
+	let work = bench.work
+	println(f"== {title}")
+	let mut all: Vec[String] = ["run", f"{root()}/scripts/drive.nika", "--"]
+	for a in args { all.push(a.clone()) }
+	let out = process::command(toolchain(), all).dir(work).env("PATH", f"{work}/bin:{bench.path}").env("CARGO", bench.cargo).run()
+	println(f"exit {out.code}: {sh(work, "cd docs/briefs/lane; echo files: $(ls | sed -n '/^check-/p')")}")
 }
 
 fn marks(work: String) -> String throws {
@@ -96,8 +109,8 @@ fn main() throws {
 	)
 	fs::write("work/bin/gh", tmp, "#!/bin/sh\ncase \"$*\" in *workflows/nikaia.yml*) cat \"$(dirname \"$0\")/runs\" 2> /dev/null ;; esac\nexit 0\n")
 	let drive = if root().starts_with("/") { root() } else { sh(".", f"realpath {root()}") }
-	sh(work, f"ln -s '{drive}/scripts/drive.nika' scripts/drive.nika")
-	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; cp bin/nikaia target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\ndocs/\\nscripts/drive.nika\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
+	sh(work, f"cp '{drive}/scripts/drive.nika' scripts/drive.nika")
+	sh(work, "chmod +x bin/*; cp bin/nikaia target/ledger-target/fast/nikaia; cp bin/nikaia target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; git config core.abbrev 8; printf 'bin/\\ntarget/\\ndocs/\\n' > .git/info/exclude; echo base > crates/a.rs; echo base > notes; echo pass > scripts/badges.py; git add -A; git commit -q -m base;")
 	sh(work, "git remote add origin \"$(cd .. && pwd -P)/origin.git\"; git push -q origin develop")
 	sh(work, "git rev-parse HEAD:crates > target/ledger-target/fast/nikaia.crates")
 	fs::write("work/docs/qa-task.md", tmp, "# QA\n\nInput: docs/briefs/qa-input.txt\n")
@@ -123,11 +136,16 @@ fn main() throws {
 	turn(bench, "the driver started again, HEAD as it was", green)
 	sh(work, "echo hand >> repaired; git commit -q -am 'a repair by hand'")
 	turn(bench, "HEAD moved", green)
+	let lane = "docs/briefs/lane"
+	kept(bench, "backed up with the green result", ["--backup", lane])
 	turn(bench, "green: nothing left to do", green)
+	kept(bench, "the driver starts again: green stays handled", ["--resume", lane, "true", "true", "true"])
 	sh(work, beside)
 	turn(bench, "owed again", unfinished)
 	turn(bench, "incomplete: runs again", unfinished)
+	kept(bench, "backed up with the second incomplete result", ["--backup", lane])
 	turn(bench, "incomplete twice", green)
+	kept(bench, "the driver starts again: the escalation stays handled", ["--resume", lane, "true", "true", "true"])
 	turn(bench, "after the escalation", green)
 	sh(work, beside)
 	fs::write("origin.git/hooks/pre-receive", tmp, "#!/bin/sh\nexit 1\n")

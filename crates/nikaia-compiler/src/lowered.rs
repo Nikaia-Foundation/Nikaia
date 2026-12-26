@@ -1422,6 +1422,17 @@ mod check_values_lowered {
 pub use check_values_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_view_ends_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_view_ends.rs");
+}
+#[allow(unused_imports)]
+pub use check_view_ends_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_visit_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3468,7 +3479,7 @@ pub mod buffers {
 }
 pub mod build_eval {
     #[allow(unused_imports)]
-    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default};
+    pub use super::{BtRan, BtRead, BtHost, BtRefusal, bt_evaluate, bt_may_not_run, bt_known_default, bt_known_defaults};
 }
 pub mod build_values {
     #[allow(unused_imports)]
@@ -3706,7 +3717,7 @@ pub mod check_state {
 }
 pub mod check_steps {
     #[allow(unused_imports)]
-    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
+    pub use super::{CheckCalc, CheckStep, CheckSteps, CheckWalk, CheckProof, CheckProving, CheckWalks, CheckWalked, check_steps_opening, check_steps_closing, check_steps_path};
 }
 pub mod check_takes {
     #[allow(unused_imports)]
@@ -3726,6 +3737,7 @@ pub mod check_values {
     #[allow(unused_imports)]
     pub use super::{a_view_kept_owner, a_view_kept_help};
 }
+pub mod check_view_ends {}
 pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walked {
@@ -4338,7 +4350,7 @@ pub mod view_changes {
 }
 pub mod views {
     #[allow(unused_imports)]
-    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, FieldsHeld, carrying, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
+    pub use super::{Stored, Destination, Asked, ResultPackage, result_package, views_stored, views_stored_in, views_checked, views_checked_in, FieldsHeld, carrying, store_source, ResultSource, result_sources, result_sources_in, result_sources_inferred, result_sources_inferred_in, PlacesStored, places_stored, places_stored_in};
 }
 pub mod wait_order {}
 pub mod walker_digest {
@@ -4434,4 +4446,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "d0d09ac2cf70a7ca9ea0d316c2ded49726ab9b2f74f98879d2a2c4aa7b47eb7f";
+pub const LOWERED_DIGEST: &str = "35c85ff37ee7be04c1ca3a2e0ef4de424c3662a625135b6b209438d742cbeb35";

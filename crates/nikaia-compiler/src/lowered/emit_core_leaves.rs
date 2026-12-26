@@ -836,10 +836,18 @@ impl EmitState {
         out.push(" ");
         let then_tail = if else_block.is_none() { EmitTail::Statement } else { *tail };
         self.emit_core_block(world, walk, out, host, then_block, depth, flow, scope, &then_tail)?;
-        if else_block.is_none() { return Ok(()); }
+        if else_block.is_none() {
+            let ended = view_ends_else_key(condition);
+            if self.facts.view_list_ends_at.contains_key(&ended) {
+                out.push(" else { ");
+                self.emit_view_lists_ended_at(out, ended);
+                out.push("}");
+            }
+            return Ok(());
+        }
         let block = match else_block { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         out.push(" else ");
-        if block.stmts.len() == 1 {
+        if block.stmts.len() == 1 && !self.facts.view_list_ends_before.contains_key(&(unsafe { nikaia_std::proven::read(&block.stmts, (0) as usize) }.span.start as i64)) {
             for only in block.stmts.iter() {
                 match &only.node {
                     Stmt::Expr(inner) => {

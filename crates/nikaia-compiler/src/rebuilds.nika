@@ -675,9 +675,15 @@ impl CheckState {
 			}) {
 				continue
 			}
-			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) }) {
-				continue
-			}
+			if self.facts.view_list_drops.values().any(fn(names) { names.contains(one.name) })
+				|| self.facts.view_list_ends_before.values().any(fn(names) {
+					names.contains(one.name)
+				})
+				|| self.facts.view_list_ends_at.values().any(fn(names) {
+					names.contains(one.name)
+				}) {
+					continue
+				}
 			// **`xs = f(xs)`** gives the name its next list, so a later read
 			// is of that one, and a loop around hands over a new one a turn.
 			if !used.itself && (call.again || self.a_clone_read_after(one)) {

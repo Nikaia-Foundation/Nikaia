@@ -1,0 +1,64 @@
+error[NK2101]: You're using `a` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:14:2
+    |
+ 14 | 	println(f"{a.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `a` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = a.clone()`, then use `copy` inside.
+error[NK2101]: You're using `b` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:24:2
+    |
+ 24 | 	println(f"{b.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `b` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = b.clone()`, then use `copy` inside.
+error[NK2101]: You're using `c` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:37:2
+    |
+ 37 | 	println(f"{c.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `c` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = c.clone()`, then use `copy` inside.
+error[NK2101]: You're using `d` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:49:2
+    |
+ 49 | 	println(f"{d.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `d` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = d.clone()`, then use `copy` inside.
+error[NK2101]: You're using `e` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:58:2
+    |
+ 58 | 	println(f"{e.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `e` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = e.clone()`, then use `copy` inside.
+error[NK2101]: You're using `g` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:70:2
+    |
+ 70 | 	println(f"{g.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `g` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = g.clone()`, then use `copy` inside.
+error[NK2101]: You're using `v` after a detached task took it.
+   --> tests/a_task_that_also_reads_the_outer_name_takes_it.nika:79:2
+    |
+ 79 | 	println(f"{v.len()} {h.join()}")
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `v` is a `Vec[i64]`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = v.clone()`, then use `copy` inside.
+7 values a task took with it

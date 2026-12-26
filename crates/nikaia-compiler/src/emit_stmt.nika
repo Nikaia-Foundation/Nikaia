@@ -167,6 +167,14 @@ fn emit_stmt_put_call(keep: ref KeepAt, opaque: bool) -> String {
 	return f"{emit_keep_expr(keep, false)}.{method}("
 }
 
+/// **What closes a put of a value that may be `null`** (#5131), opened with
+/// `(`: `(found(line)).map(|v| &**keep.put_viewed(v))`, so that the keep holds
+/// the text and the name is a view of it in its `Some`, as `let t: String? =
+/// made()` binds one (#3405).
+fn emit_stmt_put_inside(put: String) -> String {
+	return f").map(|__nikaia_value| &**{put}__nikaia_value))"
+}
+
 /// The keep a put call (`emit_stmt_put_call`) puts into, for text of either
 /// kind, which `put_either` takes apart.
 fn emit_stmt_put_into(call: ref String?) -> String? {
@@ -178,6 +186,8 @@ fn emit_stmt_put_into(call: ref String?) -> String? {
 struct EmitStmtKept {
 	/// The keep the buffer goes into, with the call that puts it there.
 	put: String?,
+	/// Its value may be `null`, so its text is put inside its `Some` (#5131).
+	optional: bool,
 	/// A binding a task takes with it.
 	packed: bool,
 	/// The width a keeper that drops entries holds each text view with.
@@ -190,20 +200,17 @@ struct EmitStmtKept {
 	replaced: bool,
 	/// Its value is a call's text of either kind (`either_puts`, #5128).
 	either: bool,
-	/// The buffer is optional (#3598): the keep holds the option, and the
-	/// binding is the view in it.
-	optional: bool,
 }
 
 fn emit_stmt_kept_none() -> EmitStmtKept {
 	return EmitStmtKept {
 		put: null,
+		optional: false,
 		packed: false,
 		holding: null,
 		placed: false,
 		replaced: false,
 		either: false,
-		optional: false,
 	}
 }
 
@@ -322,8 +329,31 @@ impl EmitState {
 	/// a block's `List` would hold what it views to the end of the scope, so
 	/// each list the statement at `start` used last is dropped after it.
 	fn emit_view_list_drops(ref self, mut out: EmitOut, start: i64) {
-		for ended in self.facts.view_list_drops.get(start)?.clone() ?? [] {
+		let names = self.facts.view_list_drops.get(start)?.clone() ?? []
+		// The last statement of a branch nothing takes the value of may stand
+		// without its `;` (#5077).
+		if names.len() > 0 && !out.buf.trim_end().ends_with(";") && !out.buf.trim_end().ends_with(
+			"}",
+		) {
+			out.push(";")
+		}
+		for ended in names {
 			out.push(f" ::core::mem::drop({ended});")
+		}
+	}
+
+	/// **The lists of views a path ends before the statement at `start`**
+	/// (#5077, `view_list_ends_before`).
+	fn emit_view_list_ends_before(ref self, mut out: EmitOut, start: i64) {
+		for ended in self.facts.view_list_ends_before.get(start)?.clone() ?? [] {
+			out.push(f"::core::mem::drop({ended}); ")
+		}
+	}
+
+	/// The lists a path ends before the expression `key` (`view_list_ends_at`).
+	fn emit_view_lists_ended_at(ref self, mut out: EmitOut, key: i64) {
+		for ended in self.facts.view_list_ends_at.get(key)?.clone() ?? [] {
+			out.push(f"::core::mem::drop({ended}); ")
 		}
 	}
 
@@ -441,6 +471,7 @@ impl EmitState {
 			)
 			walk.async_keeps = keeps
 			rendered.record(block.stmts[0].span, st)
+			self.emit_view_list_drops(rendered, block.stmts[0].span.start as i64)
 			// A statement task's cell is waited for at the block's end
 			// (ADR-async-v7 D37), which only the long form writes.
 			if !rendered.buf.contains("\n") && walk.async_rests.len() == rests {
@@ -802,6 +833,7 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		self.emit_view_list_ends_before(out, span.start as i64)
 		let mark = out.buf.bytes.len()
 		// A tail wrapped in `Ok(` declares before the wrapper (#3081).
 		let declare = if walk.declare_at >= 0 { walk.declare_at } else { mark }
@@ -1407,12 +1439,12 @@ impl EmitState {
 		let optional = put != null && plan.optional_puts.contains(at)
 		return EmitStmtKept {
 			put: put,
+			optional: optional,
 			packed: packed,
 			holding: holding,
 			placed: placed,
 			replaced: emit_stmt_replaced(plan, at),
 			either: plan.either_puts.contains(at),
-			optional: optional,
 		}
 	}
 
@@ -1521,6 +1553,10 @@ impl EmitState {
 				written = f"{written} let ({mut_word}{local}, {place_mut}__place_{at}) = {put_at}{local});"
 				continue
 			}
+			if plan.optional_puts.contains(at) {
+				written = f"{written} let {mut_word}{local} = ({local}{emit_stmt_put_inside(put)};"
+				continue
+			}
 			written = f"{written} let {mut_word}{local} = {put}{local});"
 		}
 		return written
@@ -1587,6 +1623,13 @@ impl EmitState {
 		let plan = self.keep_plans.get(key) ?? return null
 		let keep = plan.reputs.get(at) ?? return null
 		return emit_stmt_put_call(keep, false)
+	}
+
+	/// Whether the assignment at `at` puts a value that may be `null` (#5131).
+	fn emit_stmt_reput_inside(ref self, walk: ref EmitWalk, function: String, at: i64) -> bool {
+		let key = self.keep_plan_key(walk, function) ?? return false
+		let plan = self.keep_plans.get(key) ?? return false
+		return plan.optional_puts.contains(at)
 	}
 
 	/// The annotation of a single-name `let`: the written type, or the type a
@@ -1750,6 +1793,10 @@ impl EmitState {
 					let local = self.emit_stmt_local(emit_text(world, each))
 					out.push(f" let {local} = nikaia_std::num::value({local});")
 				}
+				if self.facts.read_tuple_parts.contains((at, emit_text(world, each))) {
+					let local = self.emit_stmt_local(emit_text(world, each))
+					out.push(f" let {local} = *{local};")
+				}
 			}
 			return
 		}
@@ -1895,7 +1942,9 @@ impl EmitState {
 			} else {
 				null
 			}
-			if either_keep != null {
+			if kept.optional {
+				out.push(f"let {mut_word}{local} = (")
+			} else if either_keep != null {
 				out.push(f"let {mut_word}{local} = nikaia_std::either_text::put_either(&{either_keep ?? ""}, ")
 				if kept.either {
 					out.push("nikaia_std::either_text::either(")
@@ -1923,10 +1972,15 @@ impl EmitState {
 				out.push(")))")
 			}
 			walk.read_into = null
-			if either_keep != null && kept.either {
-				out.push(")")
+			if kept.optional {
+				out.push(emit_stmt_put_inside(kept.put ?? ""))
+				out.push(";")
+			} else {
+				if either_keep != null && kept.either {
+					out.push(")")
+				}
+				out.push(");")
 			}
-			out.push(");")
 			// **A buffer bound to a nullable name keeps its hull** (Part I
 			// 2.3, #3405): the keep holds the text, and `let t: String? =
 			// made(w)` is the view of it in its `Some`.
@@ -1941,11 +1995,6 @@ impl EmitState {
 				let viewed = (kept.put ?? "").contains(".put_viewed") && either_keep == null
 				let view = if viewed { f"&**{local}" } else { local.clone() }
 				out.push(f" let {mut_word}{local} = Some({view});")
-			} else if kept.optional && either_keep == null {
-				// **An optional buffer is viewed in its option** (ADR-tether-v1
-				// D9/D23, #3598): the keep holds the `Option`, and the name is
-				// the view in it, as a hulled one is.
-				out.push(f" let {mut_word}{local} = {local}.as_deref();")
 			}
 			return
 		}
@@ -2321,8 +2370,14 @@ impl EmitState {
 		// #2848): `(text, __place_N) = keep.put_viewed_at(..)`. Where it
 		// cannot, the place stays the old buffer's and a view of the new one
 		// is copied, which the plan allows for a buffer assigned again.
+		// `null` holds no text to put (#5131).
+		let nulled = match value {
+			Expr::LitNull(_) => true,
+			else => false,
+		}
 		let mut reput_place: i64? = null
 		if op == null
+			&& !nulled
 			&& rebound == null
 			&& !self.facts.view_list_assigns.contains(at)
 			&& (self.emit_stmt_reput(walk, scope.function, at) ?? "").contains(".put_viewed(") {
@@ -2366,10 +2421,13 @@ impl EmitState {
 		// **A kept buffer assigned again goes into its keep too** (#293): the
 		// binding is a place in the keep, and the views of the old value still
 		// point into the old one.
-		let reput = self.emit_stmt_reput(walk, scope.function, at)
+		let reput = if nulled { null } else { self.emit_stmt_reput(walk, scope.function, at) }
 		let reputted = reput != null
+		let inside = reputted && self.emit_stmt_reput_inside(walk, scope.function, at)
 		if reputted {
-			if reput_place != null {
+			if inside {
+				out.push("(")
+			} else if reput_place != null {
 				out.push((reput ?? "").replace(".put_viewed(", ".put_viewed_at("))
 			} else {
 				out.push(reput ?? "")
@@ -2590,7 +2648,9 @@ impl EmitState {
 		if grown != "" {
 			out.push(f", nikaia_std::block::place::{grown})")
 		}
-		if reputted {
+		if inside {
+			out.push(emit_stmt_put_inside(reput ?? ""))
+		} else if reputted {
 			out.push(")")
 		}
 		if bound_first {

@@ -1,0 +1,22 @@
+// Known defect: a `let` over a `match` on a `mut` parameter, one arm giving a part and one a value made there, is NK1343 (#5076)
+//
+// ADR-views-v5 D23: the name is only read, so it is a view of the part, and
+// the made value is lent where it stands.
+
+enum Kind { Text(Vec[i64]), None }
+
+fn g(mut k: Kind) -> i64 {
+	let got = match k {
+		Kind::Text(list) => list,
+		Kind::None => [],
+	}
+	return got.len()
+}
+
+fn main() throws {
+	let mut b = Kind::Text([7, 8])
+	println(f"{g(b)}")
+	println(f"{g(b)}")
+	let mut c = Kind::None
+	println(f"{g(c)}")
+}
