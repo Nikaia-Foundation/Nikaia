@@ -521,6 +521,12 @@ impl<'a> CheckDslNamed<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for CheckDslNamed<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.mains) + nikaia_std::__nikaia_deep_size!(self.rules)
+    }
+}
 
 impl<'a> CheckDslNamed<'a> {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

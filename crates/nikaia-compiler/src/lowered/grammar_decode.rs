@@ -6,6 +6,12 @@ pub enum GrDecoded {
     Value(BuildValue),
     Unreadable(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrDecoded {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unreadable(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct GrCursor {
@@ -13,6 +19,12 @@ pub(crate) struct GrCursor {
     pub(crate) at: i64,
     pub(crate) detail: String,
     pub(crate) failed: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrCursor {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.chars) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.detail) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
 }
 
 impl GrCursor {

@@ -1,0 +1,58 @@
+// ADR-recursion-depth-v1 D6 (#4795): an `impl Ord` or `Eq` that compares by a
+// field of a type of the language or of `std` calls the language's own order
+// and not itself. Where the field can hold the type again, the cycle stays.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+comptime PROGRAM = "use std::time
+
+struct Lap { at: time::Duration }
+
+impl Eq for Lap {
+	fn eq(self, other: Lap) -> bool { return self.at == other.at }
+}
+
+impl Ord for Lap {
+	fn compare(self, other: Lap) -> Ordering { return self.at.compare(other.at) }
+}
+
+struct Tag { text: String }
+
+impl Eq for Tag {
+	fn eq(self, other: Tag) -> bool { return self.text.eq(other.text) }
+}
+
+struct Nest { inner: Vec[Nest], size: i64 }
+
+impl Eq for Nest {
+	fn eq(self, other: Nest) -> bool { return self.size == other.size }
+}
+
+impl Ord for Nest {
+	fn compare(self, other: Nest) -> Ordering { return self.inner.compare(other.inner) }
+}
+
+fn main() throws {
+	println(\"none\")
+}
+"
+
+fn main() throws {
+	let tmp = fs::scratch()
+	fs::write("main.nika", tmp, PROGRAM)
+	let dir = tmp.path().to_text()
+	let out = process::command(toolchain(), ["check", "--stack", "main.nika"]).dir(dir).run()
+	for line in out.stdout.lines() {
+		println(line)
+	}
+	print(out.stderr)
+}

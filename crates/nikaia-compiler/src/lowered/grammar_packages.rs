@@ -18,6 +18,12 @@ pub(crate) struct GrammarPackagesWalk {
     pub(crate) bound: Vec<winnow_grammar::Symbol>,
     pub(crate) read: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarPackagesWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.read)
+    }
+}
 
 impl GrammarPackagesWalk {
     pub(crate) fn theirs(&self, name: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext) -> bool { self.names.contains(nikaia_std::index::as_text(&(words.resolve(name)))) && !self.bound.contains(&name) }

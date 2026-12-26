@@ -463,14 +463,12 @@ fn measures_of_loop(
 		words,
 		found,
 	)
-	let tests = found.len()
+	let tests: Vec[i64] = found.iter().map(fn(one) { one.0 }).collect()
 	measures_of_body(walk, body, facts, context, program, words, found)
 	measures_of_reads(walk, body, changed, facts, words, found)
-	for i in 0..<tests {
-		for j in i.saturating_add(1)..<tests {
-			let one = found.get(i) ?? continue
-			let other = found.get(j) ?? continue
-			let both = walk.arena.add(one.0, other.0)
+	for i in 0..<tests.len() {
+		for j in i + 1..<tests.len() {
+			let both = walk.arena.add(tests[i], tests[j])
 			found.push((both, "the condition"))
 		}
 	}
@@ -642,18 +640,18 @@ fn measures_loop(
 				}
 			}
 			for k in 0..<pairs.len() {
-				let pair = pairs[k]
-				let one = candidates.get(pair.0) ?? continue
-				let other = candidates.get(pair.1) ?? continue
+				let (a, b) = pairs[k]
+				let (one, one_kind) = candidates.get(a) ?? continue
+				let (two, two_kind) = candidates.get(b) ?? continue
 				let floors = held.len() + 1
 				if !turned.failed.contains(held.len() + 2 * candidates.len() + k)
-					&& !turned.failed.contains(floors.saturating_add(pair.0.saturating_mul(2)))
-					&& !turned.failed.contains(floors.saturating_add(pair.1.saturating_mul(2))) {
-					let first = measures_shown(walk.arena.text(one.0))
-					let second = measures_shown(walk.arena.text(other.0))
+					&& !turned.failed.contains(a.saturating_mul(2).saturating_add(floors))
+					&& !turned.failed.contains(b.saturating_mul(2).saturating_add(floors)) {
+					let first = measures_shown(walk.arena.text(one))
+					let second = measures_shown(walk.arena.text(two))
 					walk.proven.ended.insert(
 						start,
-						f"({first}, {second})|{one.1} and {other.1}",
+						f"({first}, {second})|{one_kind} and {two_kind}",
 					)
 					return
 				}

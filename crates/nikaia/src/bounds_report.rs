@@ -183,8 +183,8 @@ pub fn report_checked(
     // again apart from it, only to show the goals and facts.
     let ledgers = [&published, library];
     let proven = match through_loops {
-        true => crate::bounds::proven_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
-        false => crate::bounds::proven(
+        true => crate::bounds_kept_or_walked(parsed, beside, &checked.facts, &ledgers),
+        false => crate::bounds_walked(
             parsed,
             beside,
             &checked.facts,
@@ -196,14 +196,14 @@ pub fn report_checked(
     let shown = match trace.is_empty() {
         true => Vec::new(),
         false => {
-            crate::bounds::proven_traced(
+            crate::bounds_shown(
                 parsed,
                 beside,
                 &checked.facts,
                 &ledgers,
-                &std::collections::BTreeSet::new(),
                 through_loops,
-                &trace,
+                trace.clone(),
+                false,
             )
             .trace
         }
@@ -216,7 +216,7 @@ pub fn report_checked(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, &checked.facts, &ledgers)
+        true => crate::bounds_opened(parsed, beside, &checked.facts, &ledgers)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),
@@ -247,11 +247,11 @@ pub fn report_checked(
         arithmetic: checked.facts.arithmetic.clone(),
         divisions: checked.facts.divisions.clone(),
         negations: checked.facts.negations.clone(),
-        proven_indices: proven.indices.iter().copied().collect(),
-        proven_arithmetic: proven.arithmetic.iter().copied().collect(),
-        proven_below: proven.below.iter().map(|(at, l)| (*at, *l)).collect(),
-        proven_negations: proven.negations.iter().copied().collect(),
-        open_appends: proven.appends_open.iter().copied().collect(),
+        proven_indices: proven.indices,
+        proven_arithmetic: proven.arithmetic,
+        proven_below: proven.below,
+        proven_negations: proven.negations,
+        open_appends: proven.appends_open,
         derived: proven.derived,
         gates: proven.gates,
         outside: checked.facts.outside_indices.clone(),
@@ -286,14 +286,13 @@ pub fn derived(
     through_loops: bool,
 ) -> (Vec<String>, Vec<String>) {
     let published = crate::prove::with_published(own, &checked.facts.published);
-    let proven = crate::bounds::proven_asked(
+    let proven = crate::bounds_shown(
         parsed,
         beside,
         &checked.facts,
         &[&published, library],
-        &std::collections::BTreeSet::new(),
         through_loops,
-        &[],
+        Vec::new(),
         true,
     );
     (
@@ -325,7 +324,7 @@ pub fn unproved(
 ) -> Vec<crate::check::Finding> {
     let published = crate::prove::with_published(own, &facts.published);
     let ledgers = [&published, library];
-    let proven = crate::bounds::proven(
+    let proven = crate::bounds_walked(
         parsed,
         beside,
         facts,
@@ -338,7 +337,7 @@ pub fn unproved(
         .iter()
         .any(|at| !proven.indices.contains(at));
     let opened = match open {
-        true => crate::bounds::proven_opened(parsed, beside, facts, &ledgers)
+        true => crate::bounds_opened(parsed, beside, facts, &ledgers)
             .into_iter()
             .filter(|(at, _)| !proven.indices.contains(at))
             .collect(),
@@ -349,11 +348,11 @@ pub fn unproved(
         arithmetic: facts.arithmetic.clone(),
         divisions: facts.divisions.clone(),
         negations: facts.negations.clone(),
-        proven_indices: proven.indices.iter().copied().collect(),
-        proven_arithmetic: proven.arithmetic.iter().copied().collect(),
-        proven_below: proven.below.iter().map(|(at, l)| (*at, *l)).collect(),
-        proven_negations: proven.negations.iter().copied().collect(),
-        open_appends: proven.appends_open.iter().copied().collect(),
+        proven_indices: proven.indices,
+        proven_arithmetic: proven.arithmetic,
+        proven_below: proven.below,
+        proven_negations: proven.negations,
+        open_appends: proven.appends_open,
         derived: proven.derived,
         gates: proven.gates,
         outside: facts.outside_indices.clone(),

@@ -41,6 +41,12 @@ pub struct SvParams {
     pub(crate) hints: String,
     pub(crate) log: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvParams {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.pipeline) + nikaia_std::__nikaia_deep_size!(self.theory) + nikaia_std::__nikaia_deep_size!(self.fast) + nikaia_std::__nikaia_deep_size!(self.pre) + nikaia_std::__nikaia_deep_size!(self.walk_after) + nikaia_std::__nikaia_deep_size!(self.walk_first) + nikaia_std::__nikaia_deep_size!(self.walk) + nikaia_std::__nikaia_deep_size!(self.bland_after) + nikaia_std::__nikaia_deep_size!(self.bland_repeat) + nikaia_std::__nikaia_deep_size!(self.pivot_limit) + nikaia_std::__nikaia_deep_size!(self.big_budget) + nikaia_std::__nikaia_deep_size!(self.gcd_test) + nikaia_std::__nikaia_deep_size!(self.cut_kind) + nikaia_std::__nikaia_deep_size!(self.cut_rounds) + nikaia_std::__nikaia_deep_size!(self.cut_family) + nikaia_std::__nikaia_deep_size!(self.hermite_period) + nikaia_std::__nikaia_deep_size!(self.cube) + nikaia_std::__nikaia_deep_size!(self.lineality) + nikaia_std::__nikaia_deep_size!(self.lineality_cases) + nikaia_std::__nikaia_deep_size!(self.encode) + nikaia_std::__nikaia_deep_size!(self.pb) + nikaia_std::__nikaia_deep_size!(self.encode_width) + nikaia_std::__nikaia_deep_size!(self.encode_per_row) + nikaia_std::__nikaia_deep_size!(self.encode_total) + nikaia_std::__nikaia_deep_size!(self.dense_width) + nikaia_std::__nikaia_deep_size!(self.dense_share) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.cases) + nikaia_std::__nikaia_deep_size!(self.reduce_first) + nikaia_std::__nikaia_deep_size!(self.pb_watch) + nikaia_std::__nikaia_deep_size!(self.lattice) + nikaia_std::__nikaia_deep_size!(self.lattice_coefficient) + nikaia_std::__nikaia_deep_size!(self.stages) + nikaia_std::__nikaia_deep_size!(self.table) + nikaia_std::__nikaia_deep_size!(self.hints) + nikaia_std::__nikaia_deep_size!(self.log)
+    }
+}
 
 pub(crate) fn sv_params() -> SvParams { SvParams { version: "sv-params-12", pipeline: String::from("search"), theory: String::from("both"), fast: true, pre: true, walk_after: true, walk_first: 250, walk: sv_walk_params(), bland_after: 64, bland_repeat: 0, pivot_limit: 100000, big_budget: 50000000, gcd_test: true, cut_kind: String::from("gmi"), cut_rounds: 8, cut_family: String::from("turns"), hermite_period: 1, cube: false, lineality: String::from("all"), lineality_cases: 1048576, encode: false, pb: String::from("off"), encode_width: 16, encode_per_row: 512, encode_total: 50000, dense_width: 4, dense_share: 100, steps: 0, cases: 0, reduce_first: 0, pb_watch: 0, lattice: false, lattice_coefficient: 10, stages: String::from(""), table: true, hints: String::from(""), log: false } }
 
@@ -121,6 +127,12 @@ pub struct SvFeatures {
     pub(crate) max_constant: i64,
     pub(crate) boolean: i64,
     pub(crate) bounded: SvBoundedFeatures,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvFeatures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.reals) + nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.disjunctions) + nikaia_std::__nikaia_deep_size!(self.nonzeros) + nikaia_std::__nikaia_deep_size!(self.interval) + nikaia_std::__nikaia_deep_size!(self.difference) + nikaia_std::__nikaia_deep_size!(self.max_coefficient) + nikaia_std::__nikaia_deep_size!(self.max_constant) + nikaia_std::__nikaia_deep_size!(self.boolean) + nikaia_std::__nikaia_deep_size!(self.bounded)
+    }
 }
 
 pub(crate) fn sv_strategy_size(n: i64) -> i64 {
@@ -246,10 +258,22 @@ pub struct SvStage {
     pub(crate) settings: Vec<String>,
     pub(crate) share: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvStage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.settings) + nikaia_std::__nikaia_deep_size!(self.share)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvPipeline {
     pub(crate) stages: Vec<SvStage>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPipeline {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stages)
+    }
 }
 
 pub(crate) fn sv_stage_runs(name: &str) -> bool { name == "walk" || name == "lineality" || name == "search" }
@@ -628,6 +652,12 @@ pub(crate) fn sv_lineality_kinds(setting: &str) -> Vec<&str> {
 pub(crate) struct SvProjected {
     pub(crate) cnf: SvCnf,
     pub(crate) lift: Vec<SvRow>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvProjected {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cnf) + nikaia_std::__nikaia_deep_size!(self.lift)
+    }
 }
 
 pub(crate) fn sv_project_cells() -> i64 { 1048576 }

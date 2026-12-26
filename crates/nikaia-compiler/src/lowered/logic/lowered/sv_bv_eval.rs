@@ -6,11 +6,23 @@ pub(crate) struct SvWord {
     pub(crate) width: i64,
     pub(crate) value: bigint::BigInt,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvWord {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum SvWv {
     Truth(bool),
     Word(SvWord),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvWv {
+    fn heap(&self) -> usize {
+        match self { Self::Truth(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Word(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -23,6 +35,12 @@ pub(crate) struct SvBvEval {
     pub(crate) defined: collections::BTreeMap<String, SvWv>,
     pub(crate) funs: collections::BTreeMap<String, SvFun>,
     pub(crate) depth: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBvEval {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.bools) + nikaia_std::__nikaia_deep_size!(self.model) + nikaia_std::__nikaia_deep_size!(self.bound_names) + nikaia_std::__nikaia_deep_size!(self.bound_values) + nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.funs) + nikaia_std::__nikaia_deep_size!(self.depth)
+    }
 }
 
 pub(crate) fn sv_bv_eval_pow2(n: i64) -> bigint::BigInt {

@@ -1,0 +1,6 @@
+// Known defect: A `pub fn` that returns a `comptime` text is refused with NK1104 (#4698)
+comptime V: String = "10.9"
+
+pub fn whole() -> String { return V }
+
+fn main() throws { println(whole()) }

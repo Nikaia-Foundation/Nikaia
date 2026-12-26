@@ -1,0 +1,36 @@
+error[NK1102]: `==` compares an `i64` with a `String`.
+   --> tests/two_values_of_different_types_compared_are_refused.nika:6:2
+    |
+  6 | 	println(f"{count == name}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Compare two values of the same type.
+error[NK1102]: `<` compares an `i64` with a `String`.
+   --> tests/two_values_of_different_types_compared_are_refused.nika:7:2
+    |
+  7 | 	println(f"{count < name}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Compare two values of the same type.
+error[NK1102]: `.eq` compares an `i64` with a `String`.
+   --> tests/two_values_of_different_types_compared_are_refused.nika:8:2
+    |
+  8 | 	println(f"{count.eq(name)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Compare two values of the same type.
+error[NK1102]: `==` compares a `Vec[i64]` with a `Vec[String]`.
+   --> tests/two_values_of_different_types_compared_are_refused.nika:9:2
+    |
+  9 | 	println(f"{[1, 2] == [name]}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Compare two values of the same type.
+error[NK1102]: `==` compares a `(i64, i64)` with a `(i64, String)`.
+   --> tests/two_values_of_different_types_compared_are_refused.nika:10:2
+    |
+ 10 | 	println(f"{(1, 2) == (1, name)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: Compare two values of the same type.
+5 type errors

@@ -7,9 +7,21 @@ pub enum Buffering {
     Line,
     Block,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Buffering {
+    fn heap(&self) -> usize {
+        match self { Self::Auto => 0, Self::Line => 0, Self::Block => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Stdout {
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Stdout {
+    fn heap(&self) -> usize {
+        0
+    }
 }
 
 impl Stdout {

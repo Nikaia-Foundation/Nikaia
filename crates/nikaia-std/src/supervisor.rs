@@ -11,12 +11,24 @@ pub enum Next {
     Delay(time::Duration),
     Escalate,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Next {
+    fn heap(&self) -> usize {
+        match self { Self::Immediate => 0, Self::Delay(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Escalate => 0 }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Failures {
     pub last_uptime: time::Duration,
     pub consecutive: i64,
     pub since_first: time::Duration,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Failures {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.last_uptime) + nikaia_std::__nikaia_deep_size!(self.consecutive) + nikaia_std::__nikaia_deep_size!(self.since_first)
+    }
 }
 
 pub trait Restart {
@@ -32,6 +44,12 @@ pub struct Backoff {
     cycle_failures: i64,
     cycle_began: time::Duration,
     seed: u64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Backoff {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.first_delay) + nikaia_std::__nikaia_deep_size!(self.ceiling) + nikaia_std::__nikaia_deep_size!(self.healthy) + nikaia_std::__nikaia_deep_size!(self.give_up_after) + nikaia_std::__nikaia_deep_size!(self.cycle_failures) + nikaia_std::__nikaia_deep_size!(self.cycle_began) + nikaia_std::__nikaia_deep_size!(self.seed)
+    }
 }
 
 impl Backoff {

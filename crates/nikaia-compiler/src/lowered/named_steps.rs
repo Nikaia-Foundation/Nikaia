@@ -8,6 +8,12 @@ pub(crate) struct NamedStepsKnown {
     pub(crate) names: Vec<winnow_grammar::Symbol>,
     pub(crate) in_place: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NamedStepsKnown {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.in_place)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

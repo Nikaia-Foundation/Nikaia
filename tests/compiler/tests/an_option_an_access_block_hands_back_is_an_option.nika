@@ -1,0 +1,39 @@
+// What an `access` block hands back is stamped as read from the lock
+// (ADR-281 D22), an option inside: it is returned where a `T?` is declared,
+// and read with `??`.
+struct Kept {
+	question: i64,
+	answer: String,
+}
+
+struct Slot {
+	kept: Kept?,
+}
+
+fn answered(slot: ref Slot, question: i64) -> String? sync {
+	let kept = slot.kept ?? return null
+	if kept.question != question {
+		return null
+	}
+	return kept.answer.clone()
+}
+
+struct Held {
+	slot: Locked[Slot],
+}
+
+impl Held {
+	fn asked(ref self, question: i64) -> String? sync {
+		return self.slot.access(fn(slot) { answered(slot, question) })
+	}
+}
+
+fn main() throws {
+	let held = Held { slot: Locked(Slot { kept: null }) }
+	println(held.asked(1) ?? "none")
+	held.slot.set(Slot { kept: Kept { question: 1, answer: "one" } })
+	println(held.asked(1) ?? "none")
+	println(held.asked(2) ?? "none")
+	let direct = held.slot.access(fn(slot) { answered(slot, 1) })
+	println(direct ?? "none")
+}

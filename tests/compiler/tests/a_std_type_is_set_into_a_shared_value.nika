@@ -1,0 +1,20 @@
+//! **A type `std` writes in Nikaia goes into a shared value with `set`**
+//! (ADR-327 D9, #4699): its weight is counted as a program's own type's is,
+//! so the lowering writes it for every unit, the toolchain's own too.
+use std::bigint
+
+struct Kept {
+	total: bigint::BigInt,
+	name: String,
+}
+
+fn main() throws {
+	let one = Locked(bigint::BigInt::of(3))
+	one.set(bigint::BigInt::of(-4))
+	println(one.access(fn(n) { n.sign() }))
+
+	let held = SharedMut(Kept { total: bigint::BigInt::of(1), name: "a" })
+	held.set(Kept { total: bigint::BigInt::of(9), name: "bb" })
+	println(held.access(fn(k) { k.total.to_text() }))
+	println(held.access(fn(k) { k.name.bytes.len() }))
+}

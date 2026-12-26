@@ -10,6 +10,12 @@ pub enum LgUnknown {
     TooManySteps,
     NoContradiction,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgUnknown {
+    fn heap(&self) -> usize {
+        match self { Self::OutsideTheTheory => 0, Self::Overflow => 0, Self::TooManyCases => 0, Self::TooManyBounds => 0, Self::TooManySteps => 0, Self::NoContradiction => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgWhy {
@@ -17,6 +23,12 @@ pub struct LgWhy {
     pub quotients: Vec<i64>,
     pub reads: Vec<i64>,
     pub weakened: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgWhy {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unknown) + nikaia_std::__nikaia_deep_size!(self.quotients) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.weakened)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -27,6 +39,12 @@ pub fn lg_why() -> LgWhy { LgWhy { unknown: LgUnknown::NoContradiction, quotient
 pub struct LgBudget {
     pub cases: i64,
     pub bounds: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgBudget {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cases) + nikaia_std::__nikaia_deep_size!(self.bounds)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -43,10 +61,22 @@ pub enum LgStep {
     Tighten(i64),
     Combine { left: i64, by_left: i64, right: i64, by_right: i64 },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgStep {
+    fn heap(&self) -> usize {
+        match self { Self::Hypothesis(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Tighten(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Combine { left, by_left, right, by_right } => nikaia_std::__nikaia_deep_size!(*left) + nikaia_std::__nikaia_deep_size!(*by_left) + nikaia_std::__nikaia_deep_size!(*right) + nikaia_std::__nikaia_deep_size!(*by_right) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgRefutation {
     pub steps: Vec<LgStep>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgRefutation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.steps)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -54,10 +84,22 @@ pub enum LgCertificate {
     Refuted(LgRefutation),
     Split { disjunction: i64, cases: Vec<LgCertificate> },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgCertificate {
+    fn heap(&self) -> usize {
+        match self { Self::Refuted(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Split { disjunction, cases } => nikaia_std::__nikaia_deep_size!(*disjunction) + nikaia_std::__nikaia_deep_size!(*cases) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgModel {
     pub values: collections::BTreeMap<String, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgModel {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.values)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -65,6 +107,12 @@ pub enum LgAnswer {
     Proved { certificate: LgCertificate },
     Refuted { model: LgModel },
     Unknown { why: LgUnknown },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgAnswer {
+    fn heap(&self) -> usize {
+        match self { Self::Proved { certificate } => nikaia_std::__nikaia_deep_size!(*certificate), Self::Refuted { model } => nikaia_std::__nikaia_deep_size!(*model), Self::Unknown { why } => nikaia_std::__nikaia_deep_size!(*why) }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -76,6 +124,12 @@ pub enum LgRejected {
     Multiplier { case: i64, step: i64 },
     Overflow { case: i64, step: i64 },
     NotAContradiction { case: i64 },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgRejected {
+    fn heap(&self) -> usize {
+        match self { Self::NotReadable => 0, Self::NotOpen { disjunction } => nikaia_std::__nikaia_deep_size!(*disjunction), Self::Cases { expected, found } => nikaia_std::__nikaia_deep_size!(*expected) + nikaia_std::__nikaia_deep_size!(*found), Self::Reference { case, step } => nikaia_std::__nikaia_deep_size!(*case) + nikaia_std::__nikaia_deep_size!(*step), Self::Multiplier { case, step } => nikaia_std::__nikaia_deep_size!(*case) + nikaia_std::__nikaia_deep_size!(*step), Self::Overflow { case, step } => nikaia_std::__nikaia_deep_size!(*case) + nikaia_std::__nikaia_deep_size!(*step), Self::NotAContradiction { case } => nikaia_std::__nikaia_deep_size!(*case) }
+    }
 }
 
 impl LgRejected {
@@ -98,6 +152,12 @@ impl LgRejected {
 pub struct LgLin {
     pub terms: collections::BTreeMap<String, i64>,
     pub constant: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgLin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.terms) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
 }
 
 pub(crate) fn lg_constant(c: i64) -> LgLin { LgLin { terms: collections::BTreeMap::new(), constant: c } }
@@ -205,6 +265,12 @@ pub(crate) enum LgFormula {
     Le(LgLin),
     And(Vec<LgFormula>),
     Or(Vec<LgFormula>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgFormula {
+    fn heap(&self) -> usize {
+        match self { Self::True => 0, Self::False => 0, Self::Le(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::And(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn lg_linear(arena: &TermArena, id: i64, why: &mut LgWhy) -> Option<LgLin> {
@@ -420,6 +486,12 @@ pub struct LgItem {
     pub atom: bool,
     pub n: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgItem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atom) + nikaia_std::__nikaia_deep_size!(self.n)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct LgIndexed {
@@ -427,11 +499,23 @@ pub struct LgIndexed {
     pub ors: Vec<Vec<Vec<LgItem>>>,
     pub top: Vec<LgItem>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgIndexed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.ors) + nikaia_std::__nikaia_deep_size!(self.top)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct LgForm {
     pub(crate) atom: i64,
     pub(crate) constant: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgForm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atom) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
 }
 
 impl LgIndexed {
@@ -572,6 +656,12 @@ pub(crate) struct LgReadPair {
     pub(crate) a: i64,
     pub(crate) b: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgReadPair {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b)
+    }
+}
 
 pub(crate) fn lg_read_pairs(arena: &TermArena, r: i64, rows: &mut collections::BTreeMap<i64, LgLin>, why: &mut LgWhy) -> Option<Vec<LgReadPair>> {
     let mut pairs: Vec<LgReadPair> = vec![];
@@ -636,6 +726,12 @@ pub(crate) struct LgDeferred {
     pub(crate) rows: collections::BTreeMap<i64, LgLin>,
     pub(crate) first_or: i64,
     pub(crate) first_atom: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgDeferred {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.indexed) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.rows) + nikaia_std::__nikaia_deep_size!(self.first_or) + nikaia_std::__nikaia_deep_size!(self.first_atom)
+    }
 }
 
 impl LgDeferred {
@@ -768,12 +864,24 @@ pub(crate) struct LgHeld {
     pub(crate) step: i64,
     pub(crate) form: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.form)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum LgClosed {
     Refuted(LgRefutation),
     Consistent { found: bool, values: collections::BTreeMap<String, i64> },
     Unknown(LgUnknown),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgClosed {
+    fn heap(&self) -> usize {
+        match self { Self::Refuted(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Consistent { found, values } => nikaia_std::__nikaia_deep_size!(*found) + nikaia_std::__nikaia_deep_size!(*values), Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[inline(always)]
@@ -892,6 +1000,12 @@ pub(crate) struct LgNow {
     pub(crate) ups: Vec<i64>,
     pub(crate) downs: Vec<i64>,
     pub(crate) reads: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LgNow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.in_now) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.heads) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.occ) + nikaia_std::__nikaia_deep_size!(self.present) + nikaia_std::__nikaia_deep_size!(self.ups) + nikaia_std::__nikaia_deep_size!(self.downs) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
 }
 
 pub(crate) fn lg_now() -> LgNow { LgNow { in_now: vec![], count: 0, heads: vec![], next: vec![], occ: vec![], present: vec![], ups: vec![], downs: vec![], reads: 0 } }

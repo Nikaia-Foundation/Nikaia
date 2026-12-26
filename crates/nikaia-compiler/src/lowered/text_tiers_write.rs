@@ -11,6 +11,12 @@ pub struct TierBeside {
     pub members: collections::BTreeSet<String>,
     pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierBeside {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.fills) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.views) + nikaia_std::__nikaia_deep_size!(self.members) + nikaia_std::__nikaia_deep_size!(self.code_fields)
+    }
+}
 
 pub fn tier_beside(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> TierBeside { TierBeside { fields: tier_beside_fields(files), fills: tier_slice_fills(files), calls: tier_beside_calls(files), lists: tier_beside_lists(files), views: tier_beside_views(files), members: tier_beside_members(files), code_fields: tier_code_fields(files) } }
 
@@ -28,6 +34,12 @@ pub struct TierRefined {
     pub hole_wraps: collections::BTreeMap<u32, Vec<(i64, winnow_grammar::Symbol)>>,
     pub said: Option<Vec<String>>,
     pub views: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierRefined {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.grown_lets) + nikaia_std::__nikaia_deep_size!(self.refused_moves) + nikaia_std::__nikaia_deep_size!(self.hole_wraps) + nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.views)
+    }
 }
 
 pub fn tier_refine(program: &mut Program, names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, library: &Ledger, methods: &MethodIndex, beside: &TierBeside) -> TierRefined {
@@ -130,6 +142,12 @@ pub(crate) struct TierJob {
     pub(crate) text: Option<winnow_grammar::Symbol>,
     pub(crate) wraps: collections::BTreeMap<i64, winnow_grammar::Symbol>,
     pub(crate) read: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TierJob {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.wraps) + nikaia_std::__nikaia_deep_size!(self.read)
+    }
 }
 
 pub(crate) fn tier_job(kind: i64) -> TierJob { TierJob { kind, seen: collections::BTreeSet::new(), text: None, wraps: collections::BTreeMap::new(), read: collections::BTreeMap::new() } }

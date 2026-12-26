@@ -55,16 +55,16 @@ pub(super) fn infer(
         let empty = crate::check::CheckFacts::empty();
         let facts = checked.get(at).map(|c| &c.facts).unwrap_or(&empty);
         let checked = proven.is_some();
-        let proven = proven.unwrap_or_default();
+        let proven = proven.unwrap_or_else(crate::bounds::Proven::none);
         PanicFacts {
             checked,
             arithmetic: facts.arithmetic.clone(),
             negations: facts.negations.clone(),
             shifts: facts.shifts.clone(),
             map_keys: facts.map_keys.keys().map(|(key, _)| *key).collect(),
-            proven_indices: proven.indices.iter().copied().collect(),
-            proven_arithmetic: proven.arithmetic.iter().copied().collect(),
-            proven_negations: proven.negations.iter().copied().collect(),
+            proven_indices: proven.indices,
+            proven_arithmetic: proven.arithmetic,
+            proven_negations: proven.negations,
             placed: facts.placed_in_block.clone(),
         }
     };
@@ -103,7 +103,7 @@ pub(super) fn infer(
     // **The package's ledger hashed once** for every unit's questions
     // (#4224): it does not change while the package is proved.
     let own_hashed = std::sync::OnceLock::new();
-    let hashed = || own_hashed.get_or_init(|| crate::bounds::Hashed::of(own, library, &walking));
+    let hashed = || own_hashed.get_or_init(|| crate::BoundsHashed::of(own, library, &walking));
     // Read here: the workers below do not see this thread's build.
     let book_written = crate::project::proofs_written();
     let beside_of = |at: usize| -> Vec<&Parsed> {
@@ -147,7 +147,7 @@ pub(super) fn infer(
         let published = published_of(at);
         let proven = crate::proofs::in_unit(at, || {
             let summed = summed_of(at);
-            crate::bounds::proven_for_lowering(
+            crate::bounds_for_lowering(
                 walking[at],
                 &beside,
                 summed,
@@ -160,10 +160,10 @@ pub(super) fn infer(
         // D18, #3756): proved once with its `test` blocks left in, the parse
         // with the tests as functions is the same source read again.
         if let Some(tested) = proved_as.get(at).copied().flatten() {
-            crate::bounds::hand_over(walking[at], tested);
+            crate::bounds_hand_over(walking[at], tested);
         }
         if !std::ptr::eq(walking[at], units[at]) {
-            crate::bounds::hand_over(walking[at], units[at]);
+            crate::bounds_hand_over(walking[at], units[at]);
         }
         proven
     };
@@ -201,14 +201,15 @@ pub(super) fn infer(
         .map(|p| plan_of::bounds_publishes_height(&p.program, &p.interner))
         .collect();
     let plan = plan_of::bounds_package_plan(&offered, &besides, &free, &worth, &sizes, &tall);
-    let mut founds: Vec<Option<crate::bounds::Found>> = vec![None; walking.len()];
+    let mut founds: Vec<Option<nikaia_compiler::bounds_proven::BoundsFound>> =
+        vec![None; walking.len()];
     for at in 0..walking.len() {
         let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
-        crate::bounds::set_across(
+        crate::bounds_set_across(
             walking[at],
-            crate::bounds::Across {
+            &crate::Across {
                 foreign: handed.foreign,
-                ..Default::default()
+                ..crate::Across::none()
             },
         );
     }
@@ -222,7 +223,7 @@ pub(super) fn infer(
         let found = |at: usize| {
             let published = published_of(at);
             crate::proofs::in_unit(at, || {
-                crate::bounds::found(
+                crate::bounds_found_or_kept(
                     walking[at],
                     &beside_of(at),
                     summed_of(at),
@@ -257,14 +258,14 @@ pub(super) fn infer(
             let order: Vec<usize> = woken.iter().map(|at| *at as usize).collect();
             for &at in &order {
                 let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
-                crate::bounds::set_across(
+                crate::bounds_set_across(
                     walking[at],
-                    crate::bounds::Across {
+                    &crate::Across {
                         foreign: handed.foreign,
                         returns: plan_of::bounds_package_reads(
                             &offered, &besides, &founds, at as i64,
                         ),
-                        ..Default::default()
+                        ..crate::Across::none()
                     },
                 );
             }
@@ -277,9 +278,9 @@ pub(super) fn infer(
         }
         for (at, unit) in walking.iter().enumerate() {
             let handed = plan_of::bounds_package_handed(&offered, &founds, at as i64);
-            crate::bounds::set_across(
+            crate::bounds_set_across(
                 unit,
-                crate::bounds::Across {
+                &crate::Across {
                     foreign: handed.foreign,
                     taken: BTreeMap::new(),
                     own: founds[at].clone(),
@@ -313,7 +314,7 @@ pub(super) fn infer(
         }
         let order: Vec<usize> = woken.iter().map(|at| *at as usize).collect();
         for &at in &order {
-            crate::bounds::add_taken(walking[at], taken[at].clone().unwrap_or_default());
+            crate::bounds_add_taken(walking[at], taken[at].as_ref().unwrap_or(&BTreeMap::new()));
         }
         for (at, proven) in crate::proofs::in_parallel(&order, None, |at| (at, prove(at))) {
             reports[at] = Some(proven.across.clone());
@@ -321,7 +322,9 @@ pub(super) fn infer(
         }
     }
     for at in 0..units.len() {
-        let proven = proofs.remove(&at).unwrap_or_default();
+        let proven = proofs
+            .remove(&at)
+            .unwrap_or_else(crate::bounds::Proven::none);
         walk(&mut graph, at, &facts_of(at, Some(proven)), ledger);
     }
     // **The heights found of what `pub` functions hand back**

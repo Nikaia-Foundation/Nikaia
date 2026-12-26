@@ -15,6 +15,12 @@ pub struct Drafted {
     pub trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
     pub impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Drafted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.trait_params) + nikaia_std::__nikaia_deep_size!(self.trait_supers) + nikaia_std::__nikaia_deep_size!(self.implementations) + nikaia_std::__nikaia_deep_size!(self.trait_types) + nikaia_std::__nikaia_deep_size!(self.trait_rust_types) + nikaia_std::__nikaia_deep_size!(self.impl_types)
+    }
+}
 
 pub fn describe_into(ledger: &mut Ledger, drafted: &Drafted) {
     ledger.functions = drafted.functions.copy_owned();
@@ -72,6 +78,12 @@ pub(crate) struct Traited {
     pub(crate) trait_types: collections::BTreeMap<String, Vec<(String, Vec<String>)>>,
     pub(crate) trait_rust_types: collections::BTreeMap<String, Vec<(String, String)>>,
     pub(crate) impl_types: collections::BTreeMap<String, Vec<(String, String)>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Traited {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.trait_params) + nikaia_std::__nikaia_deep_size!(self.trait_supers) + nikaia_std::__nikaia_deep_size!(self.implementations) + nikaia_std::__nikaia_deep_size!(self.trait_types) + nikaia_std::__nikaia_deep_size!(self.trait_rust_types) + nikaia_std::__nikaia_deep_size!(self.impl_types)
+    }
 }
 
 pub(crate) fn traits_of(surface: &Surface, crate_word: &str, wanted: &collections::BTreeSet<String>, named_types: &mut collections::BTreeSet<String>, notes: &mut Notes) -> Traited {
@@ -194,6 +206,12 @@ pub(crate) fn trait_params_written(generics: &str) -> Vec<(String, Vec<String>)>
 pub(crate) struct MethodDrafted {
     pub(crate) entry: FnContract,
     pub(crate) opaque: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MethodDrafted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.opaque)
+    }
 }
 
 #[inline(always)]
@@ -381,6 +399,12 @@ pub struct DescribeOwn {
     pub sources: collections::BTreeMap<String, String>,
     pub narrow: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DescribeOwn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.drafted) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.narrow)
+    }
+}
 
 pub async fn describe_own<H: DescribeHost>(root: &std::path::Path, rust_root: &str, contracts: &str, host: &H) -> Result<DescribeOwn, nikaia_std::error::Thrown<Refused>> {
     let hand = nikaia_std::fs::path::join(&(root), std::path::Path::new(&(rust_root)));
@@ -499,6 +523,12 @@ pub fn describe_without_dots(path: &std::path::Path) -> fs::Path {
 pub struct DescribeSources {
     pub version: String,
     pub files: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DescribeSources {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
 }
 
 pub async fn describe_crate_sources<H: DescribeHost>(root: &std::path::Path, version: Option<&str>, declared: Option<&str>, crate_word: &str, key: &str, host: &H) -> Result<DescribeSources, nikaia_std::error::Thrown<Refused>> {

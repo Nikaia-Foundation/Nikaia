@@ -1,0 +1,18 @@
+// ADR-traits-order-v1 D1: `eq` and `compare` read both sides, so a parameter
+// they are asked of is lent and not kept, and its caller goes on using it.
+fn same(a: Vec[i64], b: Vec[i64]) -> bool { return a.eq(b) }
+
+fn order(a: Vec[String], b: Vec[String]) -> Ordering { return a.compare(b) }
+
+fn both(a: (i64, String), b: (i64, String)) -> bool { return a.eq(b) }
+
+fn main() throws {
+	let one = [1, 2]
+	let two = [1, 2, 3]
+	println(f"{same(one, two)} {same(one, one)} {one.len()} {two.len()}")
+	let early = ["a"]
+	let late = ["b"]
+	println(f"{order(early, late):?} {order(late, early):?} {early.len()} {late.len()}")
+	let pair = (1, "x")
+	println(f"{both(pair, pair)} {pair.0}")
+}

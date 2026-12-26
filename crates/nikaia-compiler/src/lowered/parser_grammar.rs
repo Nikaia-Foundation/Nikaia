@@ -7,6 +7,12 @@ pub struct PgToken {
     pub start: u32,
     pub broke: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.broke)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum PgKind {
@@ -19,6 +25,12 @@ pub enum PgKind {
     Digits(String),
     Doc(String),
     Other(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgKind {
+    fn heap(&self) -> usize {
+        match self { Self::Keyword(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Reserved(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Underscore => 0, Self::Str(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Char(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Digits(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Doc(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Other(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 grammar! {
@@ -7332,6 +7344,12 @@ pub(crate) fn pg_comments(source: &str) -> Result<Vec<Span>, nikaia_std::error::
 pub(crate) struct PgNumberRefused {
     pub(crate) message: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgNumberRefused {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.message)
+    }
+}
 
 impl PgNumberRefused {
     pub(crate) fn message(&self) -> String { nikaia_std::block::Text::from(self.message.to_string()) }
@@ -7634,11 +7652,23 @@ pub(crate) enum PgImplEntry {
     Method(Spanned<Item>),
     Fixed(FixedType),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgImplEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Method(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Fixed(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PgTraitEntry {
     Method(Spanned<TraitMethod>),
     Declared(GenericParam),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgTraitEntry {
+    fn heap(&self) -> usize {
+        match self { Self::Method(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Declared(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -7646,6 +7676,12 @@ pub(crate) struct PgBounds {
     pub(crate) names: Vec<winnow_grammar::Symbol>,
     pub(crate) args: Vec<Vec<Type>>,
     pub(crate) fixes: Vec<Vec<FixedType>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgBounds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.fixes)
+    }
 }
 
 impl PgBounds {
@@ -7660,10 +7696,22 @@ pub(crate) enum PgMembersOption {
     Unknown,
     Name,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgMembersOption {
+    fn heap(&self) -> usize {
+        match self { Self::Null => 0, Self::Unknown => 0, Self::Name => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct PgBoundEnd {
     pub(crate) end: Option<Expr>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgBoundEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.end)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -7672,11 +7720,23 @@ pub(crate) struct PgLoopCatch {
     pub(crate) handler: Option<Block>,
     pub(crate) armed: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgLoopCatch {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.handler) + nikaia_std::__nikaia_deep_size!(self.armed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PgListRest {
     Count(Expr),
     Items(Vec<Expr>),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgListRest {
+    fn heap(&self) -> usize {
+        match self { Self::Count(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Items(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -7684,6 +7744,12 @@ pub(crate) struct PgOptions {
     pub(crate) first: Option<Expr>,
     pub(crate) second: Option<Expr>,
     pub(crate) third: Option<Expr>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PgOptions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.second) + nikaia_std::__nikaia_deep_size!(self.third)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

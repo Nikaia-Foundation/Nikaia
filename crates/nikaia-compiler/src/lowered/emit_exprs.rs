@@ -23,6 +23,12 @@ pub(crate) struct EmitArg {
     pub(crate) name: String,
     pub(crate) ty: Ty,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitArg {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 pub(crate) fn emit_argument(contract: &FnContract, i: i64) -> Option<EmitArg> {
     let signature = match match contract.signature.as_ref() {

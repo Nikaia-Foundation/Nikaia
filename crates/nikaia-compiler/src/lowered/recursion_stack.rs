@@ -14,6 +14,10 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
     let mut heap = 0;
     for k in 0..graph.functions.len() as i64 {
         let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
+        let unit = function.unit;
+        if unit < 0 || unit >= out.len() as i64 { continue; }
+        let starts = match graph.starts.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let path = match graph.paths.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let mut class: String = String::from("A");
         let mut reason: String = String::from("not recursive");
         let answer = answers.get(&rec_known(graph, k));
@@ -38,10 +42,7 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
             heap += 1;
         }
         counts.insert(nikaia_std::block::Text::from(class.to_string()), nikaia_std::index::or(counts.get(nikaia_std::index::as_text(&class)), || 0).saturating_add(1));
-        let unit = function.unit;
-        let line = rec_line(match graph.starts.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue }, function.at);
-        let path = match graph.paths.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        if unit < 0 || unit >= out.len() as i64 { continue; }
+        let line = rec_line(&starts, function.at);
         (*unsafe { nikaia_std::proven::slot(&mut out, (unit) as usize) }).push_str(&format!("{}:{}: {} `{}`: {}\n", path, line, class, function.key, reason));
     }
     if !out.is_empty() {
@@ -62,10 +63,10 @@ pub fn recursion_stack_report(graph: &RecGraph, levels: &[collections::BTreeMap<
 }
 
 pub(crate) fn rec_unknown(graph: &RecGraph, k: i64) -> (String, bool) {
-    let mine = match graph.functions.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
     let group = match graph.group.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
-    for call in mine.opaque.iter() { return (format!("{}", call.said), call.value); }
-    for site in mine.sites.iter() {
+    let asked = match graph.functions.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => return (String::from("a call"), false) };
+    for call in asked.opaque.iter() { return (format!("{}", call.said), call.value); }
+    for site in asked.sites.iter() {
         let why = graph.open.get(nikaia_std::index::as_text(&site.callee));
         if why.is_some() { return (format!("the function value `{}`: {}", site.callee, nikaia_std::index::or(why, || "")), true); }
     }
@@ -84,6 +85,7 @@ pub(crate) fn rec_unknown(graph: &RecGraph, k: i64) -> (String, bool) {
 
 pub(crate) fn rec_through_unknown(graph: &RecGraph, k: i64) -> bool {
     let unknown = match graph.group.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    nikaia_std::index::or(graph.group.get::<usize>(nikaia_std::count::of(k)).copied(), || -1) == unknown
+    let mine = match graph.group.get::<usize>(nikaia_std::count::of(k)).copied() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    mine == unknown
 }
 

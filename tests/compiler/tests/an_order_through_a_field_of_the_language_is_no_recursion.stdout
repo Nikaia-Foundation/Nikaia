@@ -1,0 +1,9 @@
+main.nika:6: A `Lap::eq`: not recursive
+main.nika:10: A `Lap::compare`: not recursive
+main.nika:16: A `Tag::eq`: not recursive
+main.nika:22: A `Nest::eq`: not recursive
+main.nika:26: D `Nest::compare`: linear: each way round goes into a part of `self`, a `Nest`
+main.nika:29: A `main`: not recursive
+stack: A 5 B 0 C 0 D 1 E 0 of 6 functions
+stack: of E, 0 with no measure found (0 through a function value whose targets are known), 0 through an unknown call (0 of a function value)
+Checked main.nika

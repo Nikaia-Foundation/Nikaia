@@ -7,4 +7,10 @@ pub enum Access {
     Shared,
     SharedMut,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Access {
+    fn heap(&self) -> usize {
+        match self { Self::Owned => 0, Self::Shared => 0, Self::SharedMut => 0 }
+    }
+}
 

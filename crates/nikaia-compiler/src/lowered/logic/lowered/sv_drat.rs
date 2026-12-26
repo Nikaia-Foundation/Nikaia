@@ -16,6 +16,12 @@ pub struct SvCnfRun {
     pub(crate) query: SvQuery,
     pub(crate) steps: SvSteps,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvCnfRun {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.answer) + nikaia_std::__nikaia_deep_size!(self.why) + nikaia_std::__nikaia_deep_size!(self.model) + nikaia_std::__nikaia_deep_size!(self.conflicts) + nikaia_std::__nikaia_deep_size!(self.rounds) + nikaia_std::__nikaia_deep_size!(self.eliminated) + nikaia_std::__nikaia_deep_size!(self.query) + nikaia_std::__nikaia_deep_size!(self.steps)
+    }
+}
 
 pub(crate) fn sv_cnf_unknown(why: String) -> SvCnfRun { SvCnfRun { answer: String::from("unknown"), why, model: vec![], conflicts: 0, rounds: 0, eliminated: 0, query: SvQuery { atoms: vec![], clauses: vec![], columns: 0u32, reals: vec![], xors: vec![], apps: vec![] }, steps: sv_steps() } }
 
@@ -80,6 +86,12 @@ pub struct SvDrat {
     pub(crate) made_by: Vec<i64>,
     pub(crate) done: bool,
     pub refused: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDrat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.made_by) + nikaia_std::__nikaia_deep_size!(self.done) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

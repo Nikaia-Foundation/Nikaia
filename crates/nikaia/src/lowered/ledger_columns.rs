@@ -257,6 +257,12 @@ pub(crate) struct KeepGround {
     pub(crate) context: Option<compiler::KeepContext>,
     pub(crate) given_up: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for KeepGround {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.context) + nikaia_std::__nikaia_deep_size!(self.given_up)
+    }
+}
 
 pub(crate) fn keep_grounds(units: &[&Parsed], package: &compiler::KeepContext, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<KeepGround> {
     let own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::KeepContext::of(&unit.interner, &unit.program.items) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });

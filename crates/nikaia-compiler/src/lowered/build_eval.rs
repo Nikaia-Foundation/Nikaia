@@ -13,11 +13,23 @@ pub struct BtRan {
     pub value: Option<BuildValue>,
     pub wall: Option<CheckWall>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BtRan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.wall)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct BtRead {
     pub text: Option<String>,
     pub denied: Option<Denied>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BtRead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.denied)
+    }
 }
 
 pub trait BtHost {
@@ -35,6 +47,12 @@ pub enum BtRefusal {
     PathIsComputed,
     OutOfBounds { at: Integer, len: i64 },
     GrammarWall { owner: String, rule: String, why: CheckWall },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BtRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Unevaluable => 0, Self::NotHere { what, why, way_out } => nikaia_std::__nikaia_deep_size!(*what) + nikaia_std::__nikaia_deep_size!(*why) + nikaia_std::__nikaia_deep_size!(*way_out), Self::Circular { ring } => nikaia_std::__nikaia_deep_size!(*ring), Self::MayNotRead { path, why } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*why), Self::PathIsComputed => 0, Self::OutOfBounds { at, len } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*len), Self::GrammarWall { owner, rule, why } => nikaia_std::__nikaia_deep_size!(*owner) + nikaia_std::__nikaia_deep_size!(*rule) + nikaia_std::__nikaia_deep_size!(*why) }
+    }
 }
 
 impl BtRefusal {
@@ -61,6 +79,12 @@ impl std::error::Error for BtRefusal {}
 pub(crate) struct BtState {
     pub(crate) unit: i64,
     pub(crate) resolving: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BtState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unit) + nikaia_std::__nikaia_deep_size!(self.resolving)
+    }
 }
 
 pub(crate) fn bt_not_folded(what: String) -> BtRefusal { BtRefusal::NotHere { what, why: nikaia_std::block::Text::from(BT_NOT_FOLDED.to_string()), way_out: nikaia_std::block::Text::from(BT_FOLD_WAY_OUT.to_string()) } }

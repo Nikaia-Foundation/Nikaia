@@ -12,6 +12,12 @@ pub struct TailHole {
     pub place: i64,
     pub count: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailHole {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cell) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.option) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.count)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TailHoles {
@@ -22,11 +28,23 @@ pub struct TailHoles {
     pub ends: Vec<i64>,
     pub lead: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailHoles {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.option) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.empty) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.lead)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TailEnd {
     pub(crate) node: i64,
     pub(crate) unit: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailEnd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
 }
 
 pub(crate) fn tail_end_of(words: &winnow_grammar::InternerContext, value: &Expr) -> Option<TailEnd> {

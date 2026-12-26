@@ -7,11 +7,23 @@ pub struct Export {
     pub prefix: String,
     pub name: Option<Named>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Export {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.prefix) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Named {
     pub name: String,
     pub alias: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Named {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.alias)
+    }
 }
 
 pub fn after(path: &str, word: &str) -> Option<String> {

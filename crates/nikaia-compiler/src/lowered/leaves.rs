@@ -8,6 +8,12 @@ pub(crate) enum LeaveWays {
     Breaks,
     Continues,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for LeaveWays {
+    fn heap(&self) -> usize {
+        match self { Self::NoContinue => 0, Self::Every => 0, Self::Breaks => 0, Self::Continues => 0 }
+    }
+}
 
 impl LeaveWays {
     pub(crate) fn out(self) -> bool { matches!(self, LeaveWays::NoContinue | LeaveWays::Every) }

@@ -10,6 +10,12 @@ pub(crate) struct PrintThrowsFn {
     pub(crate) close: i64,
     pub(crate) says_throws: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PrintThrowsFn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.public) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.close) + nikaia_std::__nikaia_deep_size!(self.says_throws)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

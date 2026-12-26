@@ -28,6 +28,12 @@ pub fn recursion_stack_report(
 	let mut heap = 0
 	for k in 0..<graph.functions.len() {
 		let function = graph.functions[k]
+		let unit = function.unit
+		if unit < 0 || unit >= out.len() {
+			continue
+		}
+		let starts = graph.starts.get(unit) ?? continue
+		let path = graph.paths.get(unit) ?? continue
 		let mut class: String = "A"
 		let mut reason: String = "not recursive"
 		let answer = answers.get(rec_known(graph, k))
@@ -56,10 +62,7 @@ pub fn recursion_stack_report(
 			heap += 1
 		}
 		counts.insert(class.clone(), (counts.get(class) ?? 0).saturating_add(1))
-		let unit = function.unit
-		let line = rec_line(graph.starts.get(unit) ?? continue, function.at)
-		let path = graph.paths.get(unit) ?? continue
-		continue if unit < 0 || unit >= out.len()
+		let line = rec_line(starts, function.at)
 		out[unit].push_str(f"{path}:{line}: {class} `{function.key}`: {reason}\n")
 	}
 	if !out.is_empty() {
@@ -89,12 +92,12 @@ pub fn recursion_stack_report(
 /// first such call of a function of the group of `k`, its own first. The
 /// `bool` says whether it is a call through a function value.
 fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
-	let mine = graph.functions.get(k) ?? return ("a call", false)
 	let group = graph.group.get(k) ?? return ("a call", false)
-	for call in mine.opaque {
+	let asked = graph.functions.get(k) ?? return ("a call", false)
+	for call in asked.opaque {
 		return (f"{call.said}", call.value)
 	}
-	for site in mine.sites {
+	for site in asked.sites {
 		let why = graph.open.get(site.callee)
 		if why != null {
 			return (f"the function value `{site.callee}`: {why ?? ""}", true)
@@ -122,5 +125,6 @@ fn rec_unknown(graph: ref RecGraph, k: i64) -> (String, bool) {
 /// Whether the cycle `k` lies on runs, or may run, through `?`.
 fn rec_through_unknown(graph: ref RecGraph, k: i64) -> bool {
 	let unknown = graph.group.last() ?? return false
-	return (graph.group.get(k) ?? -1) == unknown
+	let mine = graph.group.get(k) ?? return false
+	return mine == unknown
 }

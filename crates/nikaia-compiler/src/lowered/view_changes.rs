@@ -7,11 +7,23 @@ pub struct VcGiveUps {
     pub unmuted: collections::BTreeSet<i64>,
     pub kept: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcGiveUps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rebound) + nikaia_std::__nikaia_deep_size!(self.unmuted) + nikaia_std::__nikaia_deep_size!(self.kept)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct VcAnswer {
     pub findings: Vec<Finding>,
     pub give_ups: VcGiveUps,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcAnswer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.give_ups)
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -40,6 +52,12 @@ impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, 'a16, 'a17, 'a18> nikaia_std::block::DeepSize for VcAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, 'a16, 'a17, 'a18> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.coalesced) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.viewed) + nikaia_std::__nikaia_deep_size!(self.mut_viewed) + nikaia_std::__nikaia_deep_size!(self.receiver_views) + nikaia_std::__nikaia_deep_size!(self.view_holders) + nikaia_std::__nikaia_deep_size!(self.cut_gives) + nikaia_std::__nikaia_deep_size!(self.positions) + nikaia_std::__nikaia_deep_size!(self.lent_fields) + nikaia_std::__nikaia_deep_size!(self.lent_args) + nikaia_std::__nikaia_deep_size!(self.read_ahead) + nikaia_std::__nikaia_deep_size!(self.handed_as)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct VcView {
@@ -63,6 +81,12 @@ pub(crate) struct VcView {
     pub(crate) writes: bool,
     pub(crate) reference: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcView {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.way_out) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.shown) + nikaia_std::__nikaia_deep_size!(self.help) + nikaia_std::__nikaia_deep_size!(self.looped) + nikaia_std::__nikaia_deep_size!(self.exclusive) + nikaia_std::__nikaia_deep_size!(self.lent_only) + nikaia_std::__nikaia_deep_size!(self.unsure) + nikaia_std::__nikaia_deep_size!(self.pointer) + nikaia_std::__nikaia_deep_size!(self.into_a_part) + nikaia_std::__nikaia_deep_size!(self.writes) + nikaia_std::__nikaia_deep_size!(self.reference)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct VcWalk {
@@ -74,6 +98,12 @@ pub(crate) struct VcWalk {
     pub(crate) tails: collections::BTreeSet<i64>,
     pub(crate) ended: Vec<VcEnded>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.give_ups) + nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.externs) + nikaia_std::__nikaia_deep_size!(self.tails) + nikaia_std::__nikaia_deep_size!(self.ended)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct VcEnded {
@@ -81,6 +111,12 @@ pub(crate) struct VcEnded {
     pub(crate) root: String,
     pub(crate) made: Span,
     pub(crate) ends: Option<Span>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcEnded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.ends)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -103,6 +139,12 @@ pub(crate) struct VcCall {
     pub(crate) lent_at: Vec<i64>,
     pub(crate) handed: Vec<VcHanded>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.lent_and_read) + nikaia_std::__nikaia_deep_size!(self.receiver_read) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.receiver_lent) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.lent_mut) + nikaia_std::__nikaia_deep_size!(self.lent_args) + nikaia_std::__nikaia_deep_size!(self.lent_at) + nikaia_std::__nikaia_deep_size!(self.handed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct VcHanded {
@@ -110,6 +152,12 @@ pub(crate) struct VcHanded {
     pub(crate) root: String,
     pub(crate) path: String,
     pub(crate) named: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcHanded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> VcAnswer {
@@ -496,6 +544,12 @@ pub(crate) struct VcLent {
     pub(crate) places: Vec<(String, String)>,
     pub(crate) at: Vec<i64>,
     pub(crate) and_read: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for VcLent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.and_read)
+    }
 }
 
 #[inline(always)]

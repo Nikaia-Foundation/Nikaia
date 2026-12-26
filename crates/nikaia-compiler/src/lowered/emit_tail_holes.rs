@@ -9,6 +9,12 @@ pub struct EmitTailFill {
     pub here: bool,
     pub inlined: Option<EmitOut>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailFill {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.inlined)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct EmitTailHoles {
@@ -24,6 +30,12 @@ pub struct EmitTailHoles {
     pub fill: Option<EmitTailFill>,
     pub lead: Option<EmitTailLead>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailHoles {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.filling) + nikaia_std::__nikaia_deep_size!(self.done) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.hole) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.fill) + nikaia_std::__nikaia_deep_size!(self.lead)
+    }
+}
 
 impl EmitTailHoles {
     pub fn nothing() -> EmitTailHoles { EmitTailHoles { on: false, facts: TailHoles { holes: vec![], option: false, plain: false, empty: String::from(""), ends: vec![], lead: 0 }, returned: String::from(""), filling: false, done: String::from(""), count: 0, broken: false, hole: 0, placed: EmitOut::empty(), fill: None, lead: None } }
@@ -36,11 +48,23 @@ pub struct EmitTailLead {
     pub value: Expr,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailLead {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.pattern) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct EmitTailBeside {
     pub(crate) helper: EmitOut,
     pub(crate) front: EmitOut,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailBeside {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.helper) + nikaia_std::__nikaia_deep_size!(self.front)
+    }
 }
 
 pub(crate) fn emit_tail_put(out: &mut EmitOut, value: &EmitOut, some: bool) {

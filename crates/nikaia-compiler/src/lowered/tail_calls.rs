@@ -14,6 +14,12 @@ pub struct TailCall {
     pub args: Vec<i64>,
     pub loops: Vec<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.loops)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct TailName<'a> {
@@ -24,6 +30,12 @@ pub(crate) struct TailName<'a> {
 impl<'a> TailName<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for TailName<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.from)
+    }
 }
 
 pub(crate) trait TailSites {
@@ -36,6 +48,12 @@ pub(crate) trait TailSites {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct TailListed {
     pub(crate) calls: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailListed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls)
+    }
 }
 
 impl TailSites for TailListed {
@@ -65,6 +83,12 @@ pub struct TailWalk {
     pub types: collections::BTreeMap<i64, Ty>,
     pub scopes: collections::BTreeMap<i64, Vec<CheckLocal>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.depth) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.scopes)
+    }
+}
 
 impl TailWalk {
     pub fn nothing() -> TailWalk { TailWalk { on: false, depth: 0, calls: collections::BTreeSet::new(), types: collections::BTreeMap::new(), scopes: collections::BTreeMap::new() } }
@@ -80,6 +104,12 @@ pub(crate) struct TailFunction<'a> {
 impl<'a> TailFunction<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for TailFunction<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.method) + nikaia_std::__nikaia_deep_size!(self.words)
+    }
 }
 
 pub(crate) fn tail_a_self_call(own: &TailFunction<'_>, expr: &Expr) -> bool {
@@ -488,6 +518,12 @@ pub(crate) struct TailJudge<'a, 'a1, 'a2, 'a3> {
 impl<'a, 'a1, 'a2, 'a3> TailJudge<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for TailJudge<'a, 'a1, 'a2, 'a3> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.world) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.config) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.judged) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.ends) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.mutable)
+    }
 }
 
 impl<'a> TailSites for TailJudge<'a, 'a, 'a, 'a> {

@@ -8,6 +8,12 @@ pub enum SvUnknown {
     Budget,
     NoContradiction,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvUnknown {
+    fn heap(&self) -> usize {
+        match self { Self::Overflow => 0, Self::OutsideTheTheory => 0, Self::Budget => 0, Self::NoContradiction => 0 }
+    }
+}
 
 pub(crate) fn sv_gcd(a: i64, b: i64) -> Option<i64> {
     let mut x = a;
@@ -138,6 +144,12 @@ pub(crate) fn sv_column_cost(xj: i64, yj: i64) -> Option<i64> {
 pub struct SvRat {
     pub(crate) num: i64,
     pub(crate) den: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.num) + nikaia_std::__nikaia_deep_size!(self.den)
+    }
 }
 
 pub(crate) fn sv_rat(n: i64, d: i64) -> Option<SvRat> {
@@ -294,6 +306,12 @@ pub struct SvDelta {
     pub(crate) c: SvRat,
     pub(crate) k: SvRat,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvDelta {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.k)
+    }
+}
 
 pub(crate) fn sv_delta(c: SvRat, k: SvRat) -> SvDelta { SvDelta { c, k } }
 
@@ -335,11 +353,23 @@ pub struct SvBigRat {
     pub(crate) num: bigint::BigInt,
     pub(crate) den: bigint::BigInt,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBigRat {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.num) + nikaia_std::__nikaia_deep_size!(self.den)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvBigDelta {
     pub(crate) c: SvBigRat,
     pub(crate) k: SvBigRat,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBigDelta {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.k)
+    }
 }
 
 pub(crate) fn sv_big(n: i64) -> bigint::BigInt { bigint::BigInt::of(n) }
@@ -548,6 +578,12 @@ pub struct SvBigSum {
     pub(crate) cols: Vec<u32>,
     pub(crate) ks: Vec<bigint::BigInt>,
     pub(crate) constant: bigint::BigInt,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBigSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cols) + nikaia_std::__nikaia_deep_size!(self.ks) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
 }
 
 pub(crate) fn sv_big_sum_zero() -> SvBigSum { SvBigSum { cols: vec![], ks: vec![], constant: sv_big(0) } }

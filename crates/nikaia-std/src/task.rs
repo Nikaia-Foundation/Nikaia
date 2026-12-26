@@ -22,12 +22,24 @@ pub struct Load {
     pub started: i64,
     pub halted_first: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Load {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.running) + nikaia_std::__nikaia_deep_size!(self.waiting) + nikaia_std::__nikaia_deep_size!(self.descriptors_in_use) + nikaia_std::__nikaia_deep_size!(self.descriptors_allowed) + nikaia_std::__nikaia_deep_size!(self.memory_reported) + nikaia_std::__nikaia_deep_size!(self.memory_held) + nikaia_std::__nikaia_deep_size!(self.ended) + nikaia_std::__nikaia_deep_size!(self.elapsed) + nikaia_std::__nikaia_deep_size!(self.shortest) + nikaia_std::__nikaia_deep_size!(self.started) + nikaia_std::__nikaia_deep_size!(self.halted_first)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Decision {
     pub start: i64,
     pub budget: i64,
     pub again: Option<time::Duration>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Decision {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.budget) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
 }
 
 pub trait Admission {
@@ -43,6 +55,12 @@ pub struct Adaptive {
     since_start: time::Duration,
     unhalted: i64,
     pressed: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Adaptive {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beat) + nikaia_std::__nikaia_deep_size!(self.stage) + nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.open_for) + nikaia_std::__nikaia_deep_size!(self.since_start) + nikaia_std::__nikaia_deep_size!(self.unhalted) + nikaia_std::__nikaia_deep_size!(self.pressed)
+    }
 }
 
 impl Adaptive {
@@ -148,6 +166,12 @@ impl Admission for Adaptive {
 pub struct Steps {
     raw: task::Stepper,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Steps {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.raw)
+    }
+}
 
 impl Steps {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -178,6 +202,12 @@ impl Steps {
 #[derive(Debug, Clone)]
 pub struct StepClock {
     raw: task::Stepper,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for StepClock {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.raw)
+    }
 }
 
 impl time::Clock for StepClock {

@@ -16,6 +16,12 @@ pub struct EmitTailAdds {
     pub value: String,
     pub calls: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailAdds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.times) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.throws_) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.ahead) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 impl EmitTailAdds {
     pub fn nothing() -> EmitTailAdds { EmitTailAdds { on: false, first: false, adds: vec![], times: false, returned: String::from(""), throws_: false, again: String::from(""), taken: vec![], broken: false, ahead: false, value: String::from(""), calls: String::from("") } }
@@ -25,6 +31,12 @@ impl EmitTailAdds {
 pub(crate) struct EmitTailSummed {
     pub(crate) body: Option<EmitOut>,
     pub(crate) helper: EmitOut,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailSummed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.body) + nikaia_std::__nikaia_deep_size!(self.helper)
+    }
 }
 
 pub(crate) fn emit_tail_step(planned: &EmitTailAdds, value: &str) -> String {

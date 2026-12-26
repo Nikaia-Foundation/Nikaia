@@ -376,7 +376,7 @@ impl CheckWalkedPasses for Host<'_> {
     }
 
     fn nonnegative(&self, facts: &CheckFacts, nodes: &BTreeSet<i64>) -> BTreeSet<i64> {
-        crate::bounds::proven(
+        crate::bounds_walked(
             self.parsed,
             self.beside,
             facts,
@@ -387,12 +387,10 @@ impl CheckWalkedPasses for Host<'_> {
             false,
         )
         .nonnegative
-        .into_iter()
-        .collect()
     }
 
     fn indices(&self, facts: &CheckFacts) -> BTreeSet<i64> {
-        crate::bounds::proven(
+        crate::bounds_walked(
             self.parsed,
             self.beside,
             facts,
@@ -431,7 +429,7 @@ impl CheckWalkedPasses for Host<'_> {
         };
         // What the bounds walk finds of each result (#4841).
         let related = || {
-            crate::bounds::found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
+            crate::bounds_found_walked(self.parsed, self.beside, facts, &[self.own, self.library])
                 .returns
         };
         let proved = crate::prove::prove(

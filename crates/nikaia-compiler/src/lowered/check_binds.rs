@@ -12,6 +12,12 @@ pub struct CheckBoundary {
     pub async_started: i64,
     pub async_depth: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckBoundary {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.ended_at) + nikaia_std::__nikaia_deep_size!(self.barrier) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.promised) + nikaia_std::__nikaia_deep_size!(self.async_group) + nikaia_std::__nikaia_deep_size!(self.async_started) + nikaia_std::__nikaia_deep_size!(self.async_depth)
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -23,4 +23,10 @@ pub enum SolverTerm {
     Not(i64),
     Other,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SolverTerm {
+    fn heap(&self) -> usize {
+        match self { Self::Bool(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Int(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Var(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Add(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Sub(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Neg(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Mul(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Quot(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Read(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Le(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Lt(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Ge(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Gt(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Eq(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Ne(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::And(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Or(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Not(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Other => 0 }
+    }
+}
 

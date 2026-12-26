@@ -11,16 +11,34 @@ pub struct EngineFailure {
     pub message: Option<String>,
     pub not_text: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EngineFailure {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.not_text)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Expected {
     Literal(String),
     Rule(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Expected {
+    fn heap(&self) -> usize {
+        match self { Self::Literal(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Rule(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParseError {
     pub(crate) failure: std::sync::Arc<EngineFailure>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParseError {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.failure)
+    }
 }
 
 impl ParseError {

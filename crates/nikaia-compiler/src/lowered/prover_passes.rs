@@ -10,6 +10,12 @@ pub struct ProverAnswers {
     pub entries: collections::BTreeMap<String, Vec<PreconditionCheck>>,
     pub published: collections::BTreeMap<String, Published>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverAnswers {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.published)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

@@ -7,11 +7,23 @@ pub struct SvRow {
     pub(crate) ks: Vec<i64>,
     pub(crate) constant: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRow {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cols) + nikaia_std::__nikaia_deep_size!(self.ks) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct SvTerm {
     pub(crate) col: u32,
     pub(crate) k: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvTerm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.col) + nikaia_std::__nikaia_deep_size!(self.k)
+    }
 }
 
 pub(crate) fn sv_row_constant(c: i64) -> SvRow { SvRow { cols: vec![], ks: vec![], constant: c } }
@@ -87,6 +99,12 @@ pub(crate) struct SvRowSum {
     pub(crate) row: SvRow,
     pub(crate) few: Vec<SvTerm>,
     pub(crate) constant: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvRowSum {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.few) + nikaia_std::__nikaia_deep_size!(self.constant)
+    }
 }
 
 pub(crate) fn sv_row_summing() -> SvRowSum { SvRowSum { row: sv_row_constant(0), few: vec![], constant: 0 } }
@@ -362,6 +380,12 @@ pub(crate) fn sv_row_text(r: &SvRow) -> String {
 pub struct SvVars {
     pub(crate) names: Vec<String>,
     pub(crate) index: collections::BTreeMap<String, u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvVars {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.index)
+    }
 }
 
 pub(crate) fn sv_vars() -> SvVars { SvVars { names: vec![], index: collections::BTreeMap::new() } }

@@ -1,0 +1,46 @@
+// Known defect: A long list started with null, or with a variant that holds no part, overflows the stack at the end of a loop turn (#5103)
+struct Cell { value: i64, next: Cell? }
+enum Expr { Num(i64), Add(Expr, Expr) }
+
+fn is_sum(tree: ref Expr) -> i64 sync {
+	return match tree {
+		Expr::Num(_) => 0,
+		Expr::Add(_, _) => 1,
+	}
+}
+
+fn is_there(cell: ref Cell?) -> i64 sync {
+	return match cell {
+		null => 0,
+		else => 1,
+	}
+}
+
+fn sums() -> i64 sync {
+	let mut total = 0
+	for round in 0..<3 {
+		let mut sum = Expr::Num(round)
+		for i in 1..<1000000 {
+			sum = Expr::Add(sum, Expr::Num(i))
+		}
+		total = total + is_sum(sum)
+	}
+	return total
+}
+
+fn lists() -> i64 sync {
+	let mut total = 0
+	for _ in 0..<3 {
+		let mut head: Cell? = null
+		for i in 0..<1000000 {
+			head = Cell { value: i, next: head }
+		}
+		total = total + is_there(head)
+	}
+	return total
+}
+
+fn main() throws {
+	println(f"{sums()}")
+	println(f"{lists()}")
+}

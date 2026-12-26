@@ -108,12 +108,24 @@ pub struct CheckTreeCall {
     pub whose: String,
     pub at: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.whose) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct RebuildPlaces {
     pub(crate) levels: collections::BTreeMap<String, i64>,
     pub(crate) whole: collections::BTreeSet<String>,
     pub(crate) in_block: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildPlaces {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.levels) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.in_block)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -327,6 +339,12 @@ pub(crate) fn rebuild_plan(state: &mut CheckState, world: &CheckWorld<'_, '_, '_
 pub(crate) struct RebuildPart {
     pub(crate) at: i64,
     pub(crate) name: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildPart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

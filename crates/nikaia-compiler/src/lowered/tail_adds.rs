@@ -10,6 +10,12 @@ pub struct TailAdd {
     pub times: bool,
     pub added: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailAdd {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.times) + nikaia_std::__nikaia_deep_size!(self.added)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TailAdds {
@@ -18,6 +24,12 @@ pub struct TailAdds {
     pub calls: Vec<String>,
     pub plain: bool,
     pub ahead: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailAdds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.adds) + nikaia_std::__nikaia_deep_size!(self.times) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.ahead)
+    }
 }
 
 pub(crate) fn tail_add_side(own: &TailFunction<'_>, expr: &Expr) -> i64 {
@@ -51,6 +63,12 @@ pub(crate) struct TailEffects {
     pub(crate) bound: collections::BTreeSet<String>,
     pub(crate) params: Vec<String>,
     pub(crate) hides: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TailEffects {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.hides)
+    }
 }
 
 impl TailEffects {

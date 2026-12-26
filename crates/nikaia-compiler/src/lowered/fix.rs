@@ -7,6 +7,12 @@ pub struct FixPlan {
     pub said: Vec<String>,
     pub left: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FixPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FixEdit {
@@ -17,6 +23,12 @@ pub(crate) struct FixEdit {
     pub(crate) group: i64,
     pub(crate) broke: bool,
     pub(crate) asked: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for FixEdit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.broke) + nikaia_std::__nikaia_deep_size!(self.asked)
+    }
 }
 
 pub async fn fix_run<H: LspHost>(host: &H, named: &[String], dry_run: bool, only: &[String]) -> Result<i64, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {

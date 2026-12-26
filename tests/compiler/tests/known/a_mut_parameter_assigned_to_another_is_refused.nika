@@ -1,0 +1,11 @@
+// Known defect: Assigning a `mut` parameter whole to another is an internal compiler error, not NK1131 (#4696)
+fn move_to(mut from: Vec[i64], mut to: Vec[i64]) {
+    to = from
+}
+
+fn main() throws {
+    let mut a: Vec[i64] = [1, 2]
+    let mut b: Vec[i64] = []
+    move_to(a, b)
+    println(f"{a.len()} {b.len()}")
+}

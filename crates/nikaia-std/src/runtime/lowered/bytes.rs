@@ -116,6 +116,12 @@ pub const BYTES_CHUNK: i64 = 65536;
 pub struct ByteStream {
     pub(crate) stream: io::Stream,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ByteStream {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stream)
+    }
+}
 
 impl ByteStream {
     pub fn next(&mut self) -> Result<Option<Bytes>, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
@@ -139,6 +145,12 @@ pub fn bytes() -> ByteStream { ByteStream { stream: io::Stream::stdin() } }
 pub struct TimedByteStream {
     pub(crate) stream: io::Stream,
     pub(crate) within: time::Duration,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TimedByteStream {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.stream) + nikaia_std::__nikaia_deep_size!(self.within)
+    }
 }
 
 impl TimedByteStream {

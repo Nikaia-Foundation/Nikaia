@@ -923,13 +923,10 @@ impl CheckState {
 		let root = a_root_segment(path)
 		let given = self.binding(root)?.changing ?? false
 		let a_view = !given && self.a_changing_view(root)
-		// A view matched here is the lambda's own (`a_changed_place`).
-		for repeat in self.repeats {
-			if repeat.what == "lambda" && !a_view {
-				return
-			}
-		}
-		if self.scope.len() == 0 {
+		// A lambda's own `mut` parameter is a function's; a captured name is
+		// not taken from (#4697). A view matched here is the lambda's own
+		// (`a_changed_place`).
+		if self.scope.len() == 0 || (!a_view && self.captured_by_a_lambda(root)) {
 			return
 		}
 		let frame = self.scope[self.scope.len() - 1].clone()
@@ -977,6 +974,7 @@ impl CheckState {
 				view: view.clone(),
 				frame: around,
 				ends: -1,
+				lambda: self.lambda_around(),
 				from: from,
 				choices: self.branch.clone(),
 			})

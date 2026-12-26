@@ -11,6 +11,12 @@ pub enum SolverAnswer {
     Rejected(String),
     NotProved,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SolverAnswer {
+    fn heap(&self) -> usize {
+        match self { Self::Proved => 0, Self::Rejected(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotProved => 0 }
+    }
+}
 
 pub(crate) fn refuting_values(arena: &mut logic::TermArena, facts: &[i64], claim: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>) -> Option<collections::BTreeMap<String, i64>> {
     let negation = arena.not(claim);

@@ -29,6 +29,12 @@ pub struct SvInproc {
     pub removed: i64,
     pub resolvents: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvInproc {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.effort) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.propagated) + nikaia_std::__nikaia_deep_size!(self.rounds) + nikaia_std::__nikaia_deep_size!(self.satisfied) + nikaia_std::__nikaia_deep_size!(self.elim) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.bound_limit) + nikaia_std::__nikaia_deep_size!(self.occ_limit) + nikaia_std::__nikaia_deep_size!(self.size_limit) + nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.gone) + nikaia_std::__nikaia_deep_size!(self.tried) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.marked) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.made_of) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.stack_at) + nikaia_std::__nikaia_deep_size!(self.eliminated) + nikaia_std::__nikaia_deep_size!(self.removed) + nikaia_std::__nikaia_deep_size!(self.resolvents)
+    }
+}
 
 pub(crate) fn sv_inproc() -> SvInproc { SvInproc { on: true, first: 500, step: 500, effort: 10000000, next: 0, propagated: 0, rounds: 0, satisfied: 0, elim: 1, bound: 0, bound_limit: 16, occ_limit: 2000, size_limit: 100, ticks: 0, gone: vec![], tried: vec![], occurs: vec![], marked: vec![], made: vec![], made_of: vec![], stack: vec![], stack_at: vec![], eliminated: 0, removed: 0, resolvents: 0 } }
 

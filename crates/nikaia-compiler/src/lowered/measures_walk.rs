@@ -14,6 +14,12 @@ pub struct MeasuresAsked {
     pub counts: collections::BTreeMap<String, i64>,
     pub functions: collections::BTreeMap<i64, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MeasuresAsked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.forms) + nikaia_std::__nikaia_deep_size!(self.counts) + nikaia_std::__nikaia_deep_size!(self.functions)
+    }
+}
 
 impl MeasuresAsked {
     pub fn none() -> MeasuresAsked { MeasuresAsked { on: false, loops: false, calls: collections::BTreeMap::new(), forms: collections::BTreeMap::new(), counts: collections::BTreeMap::new(), functions: collections::BTreeMap::new() } }
@@ -27,6 +33,12 @@ pub struct MeasureForm {
     pub first: String,
     pub second: String,
     pub shown: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for MeasureForm {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.second) + nikaia_std::__nikaia_deep_size!(self.shown)
+    }
 }
 
 pub const MEASURE_OPEN: i64 = 0;
@@ -232,14 +244,12 @@ pub(crate) fn measures_of_reads<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
 pub(crate) fn measures_of_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, cond: &Expr, body: &Block, changed: &BoundsChanged, facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Vec<(i64, String)> {
     let mut found: Vec<(i64, String)> = vec![];
     measures_of_comparison(walk, cond, true, String::from("the condition"), facts, context, program, words, &mut found);
-    let tests = found.len() as i64;
+    let tests: Vec<i64> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { one.0 }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     measures_of_body(walk, body, facts, context, program, words, &mut found);
     measures_of_reads(walk, body, changed, facts, words, &mut found);
-    for i in 0..tests {
-        for j in i.saturating_add(1)..tests {
-            let one = &match found.get::<usize>(nikaia_std::count::of(i)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let other = &match found.get::<usize>(nikaia_std::count::of(j)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let both = walk.arena.add(one.0, other.0);
+    for i in 0..tests.len() as i64 {
+        for j in unsafe { nikaia_std::proven::add::<i64>(i, 1) }..tests.len() as i64 {
+            let both = walk.arena.add(*unsafe { nikaia_std::proven::read(&tests, (i) as usize) }, *unsafe { nikaia_std::proven::read(&tests, (j) as usize) });
             found.push((both, String::from("the condition")));
         }
     }
@@ -348,14 +358,14 @@ pub(crate) fn measures_loop<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
                 }
             }
             for k in 0..pairs.len() as i64 {
-                let pair = *unsafe { nikaia_std::proven::read(&pairs, (k) as usize) };
-                let one = &match candidates.get::<usize>(nikaia_std::count::of(pair.0)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let other = &match candidates.get::<usize>(nikaia_std::count::of(pair.1)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let (a, b) = *unsafe { nikaia_std::proven::read(&pairs, (k) as usize) };
+                let (one, one_kind) = &match candidates.get::<usize>(nikaia_std::count::of(a)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let one = nikaia_std::num::value(one);
+                let (two, two_kind) = &match candidates.get::<usize>(nikaia_std::count::of(b)) { Some(__nikaia_value) => __nikaia_value, None => continue }; let two = nikaia_std::num::value(two);
                 let floors = unsafe { nikaia_std::proven::add::<i64>(held.len() as i64, 1) };
-                if !turned.failed.contains(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(held.len() as i64, nikaia_std::proven::mul::<i64>(2, candidates.len() as i64)), k) })) && !turned.failed.contains(&floors.saturating_add(pair.0.saturating_mul(2))) && !turned.failed.contains(&floors.saturating_add(pair.1.saturating_mul(2))) {
-                    let first = measures_shown(&walk.arena.text(one.0));
-                    let second = measures_shown(&walk.arena.text(other.0));
-                    walk.proven.ended.insert(start, format!("({}, {})|{} and {}", first, second, one.1, other.1));
+                if !turned.failed.contains(&(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(held.len() as i64, nikaia_std::proven::mul::<i64>(2, candidates.len() as i64)), k) })) && !turned.failed.contains(&a.saturating_mul(2).saturating_add(floors)) && !turned.failed.contains(&b.saturating_mul(2).saturating_add(floors)) {
+                    let first = measures_shown(&walk.arena.text(one));
+                    let second = measures_shown(&walk.arena.text(two));
+                    walk.proven.ended.insert(start, format!("({}, {})|{} and {}", first, second, one_kind, two_kind));
                     return;
                 }
             }

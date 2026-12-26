@@ -157,6 +157,17 @@ mod bounds_interval_lowered {
 pub use bounds_interval_lowered::*;
 
 #[allow(unsafe_code)]
+mod bounds_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_kept.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod bounds_matched_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3522,13 +3533,17 @@ pub mod bounds_interval {
     #[allow(unused_imports)]
     pub use super::{Range, candidate};
 }
+pub mod bounds_kept {
+    #[allow(unused_imports)]
+    pub use super::{bounds_proven_text, bounds_proven_of_text};
+}
 pub mod bounds_matched {
     #[allow(unused_imports)]
     pub use super::{BmMatched, bm_text_twins_agree, bm_names_text, bm_key_reads};
 }
 pub mod bounds_proven {
     #[allow(unused_imports)]
-    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
+    pub use super::{WALK_VERSION, bounds_walk_recorded, bounds_walk_record_ours, RUN_WALKS, bounds_walks_read, bounds_walks_own, bounds_walk_record_read, BoundsAllProven, bounds_body_key, bounds_proven, BoundsFound, bounds_found_text, bounds_found_of_text, bounds_found, bp_facts_text, WORK_LOG, bounds_work_again};
 }
 pub mod bounds_reasons {
     #[allow(unused_imports)]
@@ -4554,4 +4569,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "3152902b1d1f1e14b58dcb035099c4a96abacc1010954f969cc6294dafa366b7";
+pub const LOWERED_DIGEST: &str = "184356b86cda7335f6c60179cad7b75b5ff1a7c05582f771ec407f6e6bb84bc3";

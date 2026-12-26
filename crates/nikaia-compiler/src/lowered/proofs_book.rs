@@ -7,6 +7,12 @@ pub struct PbLine {
     pub kind: String,
     pub body: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PbLine {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.body)
+    }
+}
 
 pub(crate) fn pb_read(text: &str, long: &mut impl ::core::ops::FnMut(&str) -> Option<String>) -> Vec<PbLine> {
     let mut out: Vec<PbLine> = vec![];
@@ -45,6 +51,12 @@ pub const PB_FORMAT: &str = "# nikaia.proofs 2";
 pub struct PbRendered {
     pub text: String,
     pub long: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PbRendered {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.long)
+    }
 }
 
 pub(crate) fn pb_render(entries: &[PbLine], limit: i64) -> PbRendered {

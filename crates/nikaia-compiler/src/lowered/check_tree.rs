@@ -15,12 +15,24 @@ impl<'a, 'a1> CheckTreeWalk<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for CheckTreeWalk<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.below) + nikaia_std::__nikaia_deep_size!(self.items)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CheckTreeParent {
     pub(crate) at: i64,
     pub(crate) func: i64,
     pub(crate) line: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTreeParent {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.line)
+    }
 }
 
 impl<'a> CheckTreeWalk<'a, 'a> {

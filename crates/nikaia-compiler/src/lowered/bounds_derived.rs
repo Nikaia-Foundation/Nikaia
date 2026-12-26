@@ -17,12 +17,24 @@ pub struct DerivedClaim {
     pub flipped: bool,
     pub measured: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedClaim {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.strict) + nikaia_std::__nikaia_deep_size!(self.right) + nikaia_std::__nikaia_deep_size!(self.length) + nikaia_std::__nikaia_deep_size!(self.each) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.apart) + nikaia_std::__nikaia_deep_size!(self.room) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.flipped) + nikaia_std::__nikaia_deep_size!(self.measured)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DerivedStep {
     pub(crate) param: String,
     pub(crate) scale: i64,
     pub(crate) steps: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.steps)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -36,6 +48,12 @@ pub struct DerivedFunction {
     pub leaves: Vec<DerivedGrowth>,
     pub across: Option<Vec<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.position) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.sites) + nikaia_std::__nikaia_deep_size!(self.leaves) + nikaia_std::__nikaia_deep_size!(self.across)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct DerivedGrowth {
@@ -45,6 +63,12 @@ pub struct DerivedGrowth {
     pub by: i64,
     pub scale: i64,
     pub floor: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedGrowth {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.claim) + nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.by) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.floor)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -56,6 +80,12 @@ pub struct Derived {
     pub entry: collections::BTreeMap<i64, Vec<DerivedClaim>>,
     pub gates: collections::BTreeMap<String, String>,
     pub foreign: collections::BTreeMap<String, DerivedFunction>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Derived {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.order) + nikaia_std::__nikaia_deep_size!(self.walked) + nikaia_std::__nikaia_deep_size!(self.answers) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.foreign)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -70,6 +100,12 @@ pub(crate) struct DerivedScan {
     pub(crate) limits: Vec<i64>,
     pub(crate) answered: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.tall) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.answered)
+    }
+}
 
 pub(crate) fn most_claims() -> i64 { 12 }
 
@@ -81,6 +117,12 @@ pub(crate) fn no_derived() -> Derived { Derived { functions: collections::BTreeM
 pub(crate) struct DerivedMet {
     pub(crate) called: collections::BTreeSet<String>,
     pub(crate) valued: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedMet {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.valued)
+    }
 }
 
 pub(crate) fn derived_defined(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
@@ -248,6 +290,12 @@ pub(crate) fn derived_of(program: &Program, met: &DerivedMet, foreign: &[&Derive
 pub struct BoundsMentions {
     pub(crate) called: collections::BTreeMap<String, i64>,
     pub(crate) valued: collections::BTreeMap<String, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsMentions {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.valued)
+    }
 }
 
 pub fn bounds_mentions(files: &[&BoundsBeside]) -> BoundsMentions {
@@ -977,6 +1025,12 @@ pub struct DerivedCount {
     pub scale: i64,
     pub offset: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedCount {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by) + nikaia_std::__nikaia_deep_size!(self.scale) + nikaia_std::__nikaia_deep_size!(self.offset)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DerivedCounted {
@@ -987,12 +1041,24 @@ pub struct DerivedCounted {
     pub by_signed: bool,
     pub grows: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedCounted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.count) + nikaia_std::__nikaia_deep_size!(self.by_param) + nikaia_std::__nikaia_deep_size!(self.by_signed) + nikaia_std::__nikaia_deep_size!(self.grows)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DerivedTally {
     pub(crate) through: bool,
     pub(crate) at: DerivedCount,
     pub(crate) out: DerivedCount,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedTally {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.through) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.out)
+    }
 }
 
 pub(crate) fn derived_none() -> DerivedCount { DerivedCount { by: String::from(""), scale: 0, offset: 0 } }
@@ -2226,6 +2292,12 @@ pub(crate) struct DerivedGuard {
     pub(crate) fixed: Option<i64>,
     pub(crate) other: String,
     pub(crate) length: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DerivedGuard {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.op) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.other) + nikaia_std::__nikaia_deep_size!(self.length)
+    }
 }
 
 pub(crate) fn derived_guards(program: &Program, words: &winnow_grammar::InternerContext) -> collections::BTreeMap<String, Vec<DerivedClaim>> {

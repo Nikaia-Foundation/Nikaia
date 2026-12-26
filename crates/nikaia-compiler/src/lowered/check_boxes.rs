@@ -7,6 +7,12 @@ pub enum CheckDepth {
     InsideABox,
     InAlternative,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckDepth {
+    fn heap(&self) -> usize {
+        match self { Self::Arm => 0, Self::InsideABox => 0, Self::InAlternative => 0 }
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

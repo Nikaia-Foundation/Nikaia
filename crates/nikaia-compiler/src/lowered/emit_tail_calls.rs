@@ -13,6 +13,12 @@ pub struct EmitTailLoop {
     pub holes: EmitTailHoles,
     pub adds: EmitTailAdds,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitTailLoop {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.recv) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.adds)
+    }
+}
 
 impl EmitTailLoop {
     pub fn nothing() -> EmitTailLoop { EmitTailLoop { open: false, params: vec![], recv: 0, calls: vec![], changed: vec![], typed: String::from(""), label: String::from("'__nikaia_again"), holes: EmitTailHoles::nothing(), adds: EmitTailAdds::nothing() } }

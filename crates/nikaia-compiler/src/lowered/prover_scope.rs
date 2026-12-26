@@ -40,11 +40,23 @@ pub struct ProverScope {
     pub failed: collections::BTreeMap<String, Vec<i64>>,
     pub known_from: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverScope {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ints) + nikaia_std::__nikaia_deep_size!(self.tainted) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.carried) + nikaia_std::__nikaia_deep_size!(self.carried_from) + nikaia_std::__nikaia_deep_size!(self.carried_each) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.worded) + nikaia_std::__nikaia_deep_size!(self.roots) + nikaia_std::__nikaia_deep_size!(self.root_joins) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.start_names) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.exact) + nikaia_std::__nikaia_deep_size!(self.loose) + nikaia_std::__nikaia_deep_size!(self.calls_of) + nikaia_std::__nikaia_deep_size!(self.summed) + nikaia_std::__nikaia_deep_size!(self.leaned) + nikaia_std::__nikaia_deep_size!(self.mutables) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.loops) + nikaia_std::__nikaia_deep_size!(self.around) + nikaia_std::__nikaia_deep_size!(self.history) + nikaia_std::__nikaia_deep_size!(self.bits) + nikaia_std::__nikaia_deep_size!(self.maps) + nikaia_std::__nikaia_deep_size!(self.guards) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.failed) + nikaia_std::__nikaia_deep_size!(self.known_from)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ProverBits {
     pub lo: i64,
     pub hi: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProverBits {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lo) + nikaia_std::__nikaia_deep_size!(self.hi)
+    }
 }
 
 impl ProverScope {

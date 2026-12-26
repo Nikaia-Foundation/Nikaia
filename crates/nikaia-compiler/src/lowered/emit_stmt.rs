@@ -125,6 +125,12 @@ pub(crate) struct EmitStmtKept {
     pub(crate) either: bool,
     pub(crate) optional: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitStmtKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.either) + nikaia_std::__nikaia_deep_size!(self.optional)
+    }
+}
 
 pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, packed: false, holding: None, placed: false, replaced: false, either: false, optional: false } }
 

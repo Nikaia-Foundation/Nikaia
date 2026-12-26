@@ -236,6 +236,26 @@ pub(crate) fn check_core_call_on_comparable(state: &CheckState, world: &CheckWor
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_call_on_compared<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, on: &Ty, receiver: &Expr, args: &[Expr], entry: &str, span: &Span) -> Option<Ty> {
+    let wants_order = entry == "compare";
+    if !wants_order && entry != "eq" || args.len() != 1 { return None; }
+    if !check_core_call_on_comparable(&state, world, on, wants_order) { return None; }
+    let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
+    let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
+    state.facts.standard_compares.insert(id_of(receiver) as i64, code);
+    if check_core_call_on_outside(&state, world, on) { state.facts.compares_outside.insert(id_of(receiver) as i64); }
+    check_core_call_on_quiet(state, receiver);
+    if wants_order {
+        check_core_call_on_reached(state, Some("Ord::compare"));
+        return Some(check_core_call_on_named("Ordering"));
+    }
+    check_core_call_on_reached(state, Some("Eq::eq"));
+    Some(check_core_call_on_named("bool"))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_cloned_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty) -> bool {
     if world.own.traits.contains_key("Clone") { return false; }
     match on {
@@ -321,19 +341,8 @@ pub(crate) fn check_core_call_on_undescribed<H: CheckHost>(state: &mut CheckStat
             _ => on.clone(),
         };
     }
-    if (entry == "compare" || entry == "eq") && args.len() == 1 {
-        let wants_order = entry == "compare";
-        if check_core_call_on_comparable(&state, world, on, wants_order) {
-            let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-            let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
-            state.facts.standard_compares.insert(id_of(receiver) as i64, code);
-            if check_core_call_on_outside(&state, world, on) { state.facts.compares_outside.insert(id_of(receiver) as i64); }
-            if wants_order { check_core_call_on_reached(state, Some("Ord::compare")); } else { check_core_call_on_reached(state, Some("Eq::eq")); }
-            check_core_call_on_quiet(state, receiver);
-            if wants_order { return check_core_call_on_named("Ordering"); }
-            return check_core_call_on_named("bool");
-        }
-    }
+    let compared: Option<Ty> = check_core_call_on_compared(state, world, host, on, receiver, args, entry, span);
+    if compared.is_some() { return nikaia_std::index::or(compared, || Ty::Unknown); }
     if type_name == "Hasher" && entry == "add" && args.len() == 1 && !world.own.types.contains_key("Hasher") {
         let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
         let unhashed: Option<Ty> = check_core_call_on_unhashed(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &given);
@@ -2063,6 +2072,11 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         return result;
     }
     if !has_name {
+        let a_tuple = matches!(on, Ty::Tuple(_));
+        if a_tuple {
+            let compared: Option<Ty> = check_core_call_on_compared(state, world, host, &on, receiver, args, entry, span);
+            if compared.is_some() { return nikaia_std::index::or(compared, || Ty::Unknown); }
+        }
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         check_core_call_on_code(state, world, &on, receiver, entry, span);
         check_core_call_on_reached(state, None);

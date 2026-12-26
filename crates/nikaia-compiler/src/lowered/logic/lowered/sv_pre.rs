@@ -7,6 +7,12 @@ pub struct SvPre {
     pub(crate) lemmas: Vec<SvClause>,
     pub(crate) fixed: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPre {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.unsat) + nikaia_std::__nikaia_deep_size!(self.lemmas) + nikaia_std::__nikaia_deep_size!(self.fixed)
+    }
+}
 
 pub(crate) fn sv_pre_none() -> SvPre { SvPre { unsat: false, lemmas: vec![], fixed: 0 } }
 
@@ -16,11 +22,23 @@ pub struct SvPreElim {
     pub(crate) held: Vec<SvHeld>,
     pub(crate) solved: Vec<SvSolved>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPreElim {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.solved)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvPreMemo {
     pub(crate) kept: Option<SvPreKept>,
     pub(crate) eliminations: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPreMemo {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.eliminations)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -29,6 +47,12 @@ pub(crate) struct SvPreKept {
     pub(crate) steps: i64,
     pub(crate) book: SvBook,
     pub(crate) pre: SvPre,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPreKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.fast) + nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.book) + nikaia_std::__nikaia_deep_size!(self.pre)
+    }
 }
 
 pub(crate) fn sv_pre_memo() -> SvPreMemo { SvPreMemo { kept: None, eliminations: 0 } }
@@ -52,6 +76,12 @@ pub(crate) fn sv_pre_theory_atom(cnf: &SvCnf, a: i64) -> bool { ((a) as usize) >
 pub(crate) struct SvPreSide {
     pub(crate) value: i64,
     pub(crate) src: SvSrc,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPreSide {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.src)
+    }
 }
 
 pub(crate) fn sv_pre(book: &mut SvBook, cnf: &SvCnf, ids: &[u32]) -> SvPre {

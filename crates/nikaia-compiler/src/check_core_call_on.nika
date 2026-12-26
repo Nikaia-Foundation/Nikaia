@@ -338,6 +338,42 @@ fn check_core_call_on_comparable(
 	)
 }
 
+/// **`a.compare(b)` and `a.eq(b)` of what the language orders or equates**
+/// (ADR-traits-order-v1 D2, D4), a tuple among it: files how the two are
+/// lent and what the call reaches, and hands back `Ordering` or `bool`;
+/// `null` where it is no such call, with the argument not yet read.
+fn check_core_call_on_compared[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	entry: String,
+	span: ref Span,
+) -> Ty? sync {
+	let wants_order = entry == "compare"
+	if (!wants_order && entry != "eq") || args.len() != 1 {
+		return null
+	}
+	if !check_core_call_on_comparable(state, world, on, wants_order) {
+		return null
+	}
+	let given = check_core_expr(state, world, host, args[0], span)
+	let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
+	state.facts.standard_compares.insert(id_of(receiver) as i64, code)
+	if check_core_call_on_outside(state, world, on) {
+		state.facts.compares_outside.insert(id_of(receiver) as i64)
+	}
+	check_core_call_on_quiet(state, receiver)
+	if wants_order {
+		check_core_call_on_reached(state, "Ord::compare")
+		return check_core_call_on_named("Ordering")
+	}
+	check_core_call_on_reached(state, "Eq::eq")
+	return check_core_call_on_named("bool")
+}
+
 /// Whether `on` is a type parameter in scope bound by the language's `Clone`.
 fn check_core_call_on_cloned_parameter(
 	state: ref CheckState,
@@ -547,26 +583,9 @@ fn check_core_call_on_undescribed[H: CheckHost](
 			else => on.clone(),
 		}
 	}
-	if (entry == "compare" || entry == "eq") && args.len() == 1 {
-		let wants_order = entry == "compare"
-		if check_core_call_on_comparable(state, world, on, wants_order) {
-			let given = check_core_expr(state, world, host, args[0], span)
-			let code = check_core_call_on_view(on) + check_core_call_on_view(given) * 2
-			state.facts.standard_compares.insert(id_of(receiver) as i64, code)
-			if check_core_call_on_outside(state, world, on) {
-				state.facts.compares_outside.insert(id_of(receiver) as i64)
-			}
-			if wants_order {
-				check_core_call_on_reached(state, "Ord::compare")
-			} else {
-				check_core_call_on_reached(state, "Eq::eq")
-			}
-			check_core_call_on_quiet(state, receiver)
-			if wants_order {
-				return check_core_call_on_named("Ordering")
-			}
-			return check_core_call_on_named("bool")
-		}
+	let compared: Ty? = check_core_call_on_compared(state, world, host, on, receiver, args, entry, span)
+	if compared != null {
+		return compared ?? Ty::Unknown
 	}
 	// **`into.add(part)` feeds an `impl Hash`'s hasher** (ADR-010 D12): the
 	// part hashes itself, so it has to hash (NK1260); it never pauses.
@@ -3501,6 +3520,27 @@ fn check_core_call_on[H: CheckHost](
 		return result
 	}
 	if !has_name {
+		// **A tuple has no ledger name, and is compared by its parts**
+		// (ADR-traits-order-v1 D4).
+		let a_tuple = match on {
+			Ty::Tuple(_) => true,
+			else => false,
+		}
+		if a_tuple {
+			let compared: Ty? = check_core_call_on_compared(
+				state,
+				world,
+				host,
+				on,
+				receiver,
+				args,
+				entry,
+				span,
+			)
+			if compared != null {
+				return compared ?? Ty::Unknown
+			}
+		}
 		for a in args {
 			check_core_expr(state, world, host, a, span)
 		}

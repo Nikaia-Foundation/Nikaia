@@ -320,6 +320,12 @@ pub(crate) struct SvOcc {
     pub(crate) dirtied: Vec<bool>,
     pub(crate) clash: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvOcc {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.by_own) + nikaia_std::__nikaia_deep_size!(self.by_opp) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.opposite) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.rows_of) + nikaia_std::__nikaia_deep_size!(self.cost) + nikaia_std::__nikaia_deep_size!(self.partner) + nikaia_std::__nikaia_deep_size!(self.queue) + nikaia_std::__nikaia_deep_size!(self.pending) + nikaia_std::__nikaia_deep_size!(self.pended) + nikaia_std::__nikaia_deep_size!(self.dirty) + nikaia_std::__nikaia_deep_size!(self.dirtied) + nikaia_std::__nikaia_deep_size!(self.clash)
+    }
+}
 
 #[inline(always)]
 pub(crate) fn sv_occ_new(held: &[SvHeld]) -> SvOcc {

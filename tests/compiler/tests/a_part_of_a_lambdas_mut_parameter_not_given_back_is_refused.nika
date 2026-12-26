@@ -1,0 +1,62 @@
+// A part of a lambda's own `mut` parameter is back before the lambda is left:
+// at its end, at a `return` in it, and with no call that can fail between
+// (#4697, ADR-views-v5 D33). A `return` of the function around is no way out
+// of the lambda, nor is one of a lambda in it.
+struct Oops {
+	message: String,
+}
+
+impl Error for Oops {
+	fn message(ref self) -> String {
+		return self.message.clone()
+	}
+}
+
+struct Slot {
+	proof: Vec[i64],
+	kept: Vec[i64],
+}
+
+fn on(mut s: Slot, f: fn(mut Slot)) {
+	f(s)
+}
+
+fn on_failing(mut s: Slot, f: fn(mut Slot) throws) throws {
+	f(s)
+}
+
+fn may_fail(n: i64) -> i64 throws {
+	if n > 3 {
+		throw Oops { message: "no" }
+	}
+	return n
+}
+
+fn main() throws {
+	let mut s = Slot { proof: [1, 2], kept: [] }
+	on(s, fn(mut slot) {
+		slot.kept = slot.proof
+	})
+	on(s, fn(mut slot) {
+		slot.kept = slot.proof
+		if slot.kept.len() > 1 {
+			return
+		}
+		slot.proof = []
+	})
+	on_failing(s, fn(mut slot) {
+		slot.kept = slot.proof
+		let n = may_fail(2)
+		slot.proof = [n]
+	})
+	let l = Locked(Slot { proof: [1, 2, 3], kept: [] })
+	l.update(fn(mut slot) {
+		slot.kept = slot.proof
+	})
+	on(s, fn(mut slot) {
+		slot.kept = slot.proof
+		let twice = [1, 2].iter().map(fn(n) { return n * 2 }).sum()
+		slot.proof = [twice]
+	})
+	println(s.kept.len())
+}

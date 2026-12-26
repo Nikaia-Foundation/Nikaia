@@ -15,6 +15,12 @@ pub struct TallPart {
     pub ty: Ty,
     pub holds: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TallPart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.field) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.holds)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TallTypes {
@@ -24,6 +30,12 @@ pub struct TallTypes {
     pub gives: collections::BTreeMap<String, Ty>,
     pub aliases: collections::BTreeMap<String, String>,
     pub stated: collections::BTreeMap<String, BoundsReturns>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TallTypes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.counted) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.gives) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.stated)
+    }
 }
 
 pub(crate) fn no_tall_types() -> TallTypes { TallTypes { classes: collections::BTreeMap::new(), counted: collections::BTreeSet::new(), parts: collections::BTreeMap::new(), gives: collections::BTreeMap::new(), aliases: collections::BTreeMap::new(), stated: collections::BTreeMap::new() } }

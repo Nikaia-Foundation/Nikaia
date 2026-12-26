@@ -11,6 +11,12 @@ pub struct Failure {
     pub has_message: bool,
     pub message: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Failure {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.has_found) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.has_message) + nikaia_std::__nikaia_deep_size!(self.message)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParseReading {
@@ -19,6 +25,12 @@ pub struct ParseReading {
     pub message: String,
     pub notes: Vec<String>,
     pub help: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParseReading {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
 }
 
 pub const RESERVED_WORDS: [&str; 38] = ["as", "async", "break", "catch", "comptime", "continue", "dsl", "else", "enum", "extern", "false", "fn", "for", "grammar", "if", "immutable", "impl", "in", "let", "match", "mut", "null", "pub", "ref", "return", "select", "self", "struct", "sync", "test", "throw", "throws", "trait", "true", "unsafe", "use", "while", "with"];

@@ -12,6 +12,12 @@ pub enum CheckBuilt {
     PathIsComputed,
     GrammarWall { owner: String, rule: String, why: CheckWall },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckBuilt {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unevaluable => 0, Self::OutOfBounds { at, len } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*len), Self::Circular { ring } => nikaia_std::__nikaia_deep_size!(*ring), Self::NotHere { what, why, way_out } => nikaia_std::__nikaia_deep_size!(*what) + nikaia_std::__nikaia_deep_size!(*why) + nikaia_std::__nikaia_deep_size!(*way_out), Self::MayNotRead { path, why } => nikaia_std::__nikaia_deep_size!(*path) + nikaia_std::__nikaia_deep_size!(*why), Self::PathIsComputed => 0, Self::GrammarWall { owner, rule, why } => nikaia_std::__nikaia_deep_size!(*owner) + nikaia_std::__nikaia_deep_size!(*rule) + nikaia_std::__nikaia_deep_size!(*why) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum CheckComputed {
@@ -21,6 +27,12 @@ pub enum CheckComputed {
     NotHere(String),
     Refused { message: String, at: i64 },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckComputed {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Forbidden { callee, because } => nikaia_std::__nikaia_deep_size!(*callee) + nikaia_std::__nikaia_deep_size!(*because), Self::Stopped(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::NotHere(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused { message, at } => nikaia_std::__nikaia_deep_size!(*message) + nikaia_std::__nikaia_deep_size!(*at) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct CheckCompiled {
@@ -28,11 +40,23 @@ pub struct CheckCompiled {
     pub value: Option<BuildValue>,
     pub said: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCompiled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.answered) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.said)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPlace {
     pub at: i64,
     pub function: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.function)
+    }
 }
 
 pub trait CheckHost {

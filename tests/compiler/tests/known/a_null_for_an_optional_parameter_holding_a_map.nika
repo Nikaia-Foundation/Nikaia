@@ -1,0 +1,16 @@
+// Known defect: A literal `null` for an optional parameter that holds a map is an internal compiler error (#4701)
+use std::collections
+
+pub struct Slot {
+	pub text: String,
+	pub each: collections::HashMap[String, i64],
+}
+
+fn known(slot: ref Slot?) -> i64 sync {
+	let some = slot ?? return 0
+	return some.each.len()
+}
+
+fn main() throws {
+	println(f"{known(null)}")
+}

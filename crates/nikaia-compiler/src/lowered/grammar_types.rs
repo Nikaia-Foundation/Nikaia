@@ -8,6 +8,12 @@ pub struct GrammarTypesCall {
     pub types: Vec<Type>,
     pub function: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.function)
+    }
+}
 
 pub(crate) fn grammar_types_copy_name(words: &winnow_grammar::InternerContext, rule: &str, types: &[Type]) -> String {
     let mut spelled: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -33,6 +39,12 @@ pub struct GrammarTypesRefusal {
     pub note: String,
     pub help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.note) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct GrammarTypesExpanded {
@@ -40,12 +52,24 @@ pub struct GrammarTypesExpanded {
     pub refused: Vec<GrammarTypesRefusal>,
     pub again: Vec<(u32, u32)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesExpanded {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct GrammarTypesWanted {
     pub(crate) call: GrammarTypesCall,
     pub(crate) from: i64,
     pub(crate) path: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWanted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.path)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -60,17 +84,35 @@ pub(crate) struct GrammarTypesWork {
     pub(crate) path: Vec<String>,
     pub(crate) again: Vec<(u32, u32)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWork {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.queue) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarTypesStruct {
     pub params: Vec<String>,
     pub fields: Vec<GrammarTypesField>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesStruct {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.fields)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GrammarTypesField {
     pub name: String,
     pub ty: Type,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesField {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -81,6 +123,12 @@ pub struct GrammarTypesShared {
     pub function: bool,
     pub file: i64,
     pub id: u32,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesShared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.rule) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -99,6 +147,12 @@ pub struct GrammarTypesPackage {
     pub taken: collections::BTreeSet<(String, String)>,
     pub hidden: collections::BTreeSet<(String, String)>,
     pub asked: Vec<GrammarTypesShared>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesPackage {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.chooses) + nikaia_std::__nikaia_deep_size!(self.shapes) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.offered) + nikaia_std::__nikaia_deep_size!(self.forwards) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.asked)
+    }
 }
 
 pub fn grammar_types_package() -> GrammarTypesPackage { GrammarTypesPackage { rules: collections::BTreeSet::new(), chooses: false, shapes: collections::BTreeMap::new(), traits: collections::BTreeSet::new(), impls: collections::BTreeSet::new(), structs: collections::BTreeMap::new(), declared: collections::BTreeSet::new(), made: collections::BTreeSet::new(), offered: collections::BTreeSet::new(), forwards: collections::BTreeMap::new(), walks: collections::BTreeMap::new(), taken: collections::BTreeSet::new(), hidden: collections::BTreeSet::new(), asked: vec![] } }
@@ -1131,6 +1185,12 @@ pub struct GrammarTypesAsked {
     pub callee: String,
     pub untyped: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesAsked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.func) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.untyped)
+    }
+}
 
 pub(crate) fn grammar_types_asked(expr: &Expr, walk: &GrammarTypesWalk, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> Option<GrammarTypesAsked> {
     match expr {
@@ -1197,6 +1257,12 @@ pub(crate) fn grammar_types_asked_of(segments: &[winnow_grammar::Symbol], index:
 pub(crate) struct GrammarTypesBracket {
     pub(crate) types: Vec<Type>,
     pub(crate) value: Option<u32>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesBracket {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub(crate) fn grammar_types_bracket(index: &Expr, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol) -> GrammarTypesBracket {
@@ -1276,6 +1342,12 @@ pub(crate) struct GrammarTypesWalk {
     pub(crate) refused_at: Option<u32>,
     pub(crate) refused_callee: String,
     pub(crate) refused_untyped: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GrammarTypesWalk {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.putting) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.forwards) + nikaia_std::__nikaia_deep_size!(self.hidden) + nikaia_std::__nikaia_deep_size!(self.walks) + nikaia_std::__nikaia_deep_size!(self.taken) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.call_ids) + nikaia_std::__nikaia_deep_size!(self.refused_at) + nikaia_std::__nikaia_deep_size!(self.refused_callee) + nikaia_std::__nikaia_deep_size!(self.refused_untyped)
+    }
 }
 
 pub(crate) fn grammar_types_asking(package: &GrammarTypesPackage, aliases: &collections::BTreeMap<String, String>, within: bool) -> GrammarTypesWalk {

@@ -1,0 +1,11 @@
+// Known defect: Comparing two values of different types is an internal compiler error instead of a refusal (#5386)
+
+fn main() throws {
+	let count: i64 = 3
+	let name = "x"
+	println(f"{count == name}")
+	println(f"{count < name}")
+	println(f"{count.eq(name)}")
+	println(f"{[1, 2] == [name]}")
+	println(f"{(1, 2) == (1, name)}")
+}

@@ -325,6 +325,12 @@ pub struct CheckRebuildCall {
     pub again: bool,
     pub tree: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckRebuildCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.one) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.tree)
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -416,6 +422,12 @@ impl CheckState {
 pub(crate) struct RebuildUse {
     pub(crate) itself: bool,
     pub(crate) at: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildUse {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.itself) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

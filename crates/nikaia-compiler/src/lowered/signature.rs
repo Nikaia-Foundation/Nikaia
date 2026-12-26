@@ -6,11 +6,23 @@ pub struct Translated {
     pub ty: Ty,
     pub kept: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Translated {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.kept)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Resulted {
     pub ty: Ty,
     pub fails: Option<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Resulted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.fails)
+    }
 }
 
 pub fn translate(written: &str, crate_word: &str, parameters: &[String], types: &collections::BTreeSet<String>, mentioned: &mut collections::BTreeSet<String>) -> Translated {
@@ -142,6 +154,12 @@ pub struct WrittenFn {
     pub result: String,
     pub pauses: bool,
     pub parameters: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WrittenFn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parameters)
+    }
 }
 
 pub fn contract(written: &WrittenFn, crate_word: &str, types: &collections::BTreeSet<String>, mentioned: &mut collections::BTreeSet<String>) -> FnContract {

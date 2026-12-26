@@ -6,6 +6,12 @@ pub struct Arg {
     pub name: String,
     pub ty: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Arg {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Function {
@@ -16,6 +22,12 @@ pub struct Function {
     pub calls: Vec<String>,
     pub pauses: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Function {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.pauses)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RustMethod {
@@ -25,6 +37,12 @@ pub struct RustMethod {
     pub rust: String,
     pub default: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RustMethod {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.default)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct RustTrait {
@@ -32,6 +50,12 @@ pub struct RustTrait {
     pub supers: Vec<String>,
     pub methods: Vec<RustMethod>,
     pub associated: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RustTrait {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.supers) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.associated)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -42,6 +66,12 @@ pub struct RustImpl {
     pub type_args: String,
     pub generics: String,
     pub fixed: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RustImpl {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.trait_path) + nikaia_std::__nikaia_deep_size!(self.trait_args) + nikaia_std::__nikaia_deep_size!(self.type_path) + nikaia_std::__nikaia_deep_size!(self.type_args) + nikaia_std::__nikaia_deep_size!(self.generics) + nikaia_std::__nikaia_deep_size!(self.fixed)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -58,6 +88,12 @@ pub struct Surface {
     pub promises: Vec<String>,
     pub traits: collections::BTreeMap<String, RustTrait>,
     pub impls: Vec<RustImpl>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Surface {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.offers) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.derives) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.reachable) + nikaia_std::__nikaia_deep_size!(self.exports) + nikaia_std::__nikaia_deep_size!(self.promises) + nikaia_std::__nikaia_deep_size!(self.traits) + nikaia_std::__nikaia_deep_size!(self.impls)
+    }
 }
 
 pub fn empty() -> Surface { Surface { functions: collections::BTreeMap::new(), offers: collections::BTreeSet::new(), within: collections::BTreeSet::new(), fields: collections::BTreeMap::new(), types: collections::BTreeSet::new(), derives: collections::BTreeMap::new(), modules: collections::BTreeMap::new(), reachable: collections::BTreeMap::new(), exports: vec![], promises: vec![], traits: collections::BTreeMap::new(), impls: vec![] } }

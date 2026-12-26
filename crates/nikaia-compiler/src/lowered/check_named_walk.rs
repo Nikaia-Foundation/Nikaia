@@ -11,11 +11,23 @@ pub(crate) struct NamedLook {
     pub(crate) allowed: i64,
     pub(crate) refused: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NamedLook {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.strict) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.allowed) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct NamedReads {
     pub(crate) outer: collections::BTreeSet<String>,
     pub(crate) bound: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NamedReads {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.outer) + nikaia_std::__nikaia_deep_size!(self.bound)
+    }
 }
 
 impl CheckState {

@@ -1,0 +1,10 @@
+error[NK2105]: `outer.proof` is assigned to another name inside a lambda, but it was declared outside it.
+   --> tests/a_part_of_a_captured_name_is_not_taken_in_a_lambda.nika:15:3
+    |
+ 15 | 		outer.kept = outer.proof
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `outer.proof` is a `Vec[i64]`, so it's handed over itself, not a copy - a lambda may run more than once, and the second run would find it gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `outer.proof.clone()`.
+

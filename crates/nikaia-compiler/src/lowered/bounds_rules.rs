@@ -15,6 +15,12 @@ pub struct BoundsRule {
     pub plus: i64,
     pub by: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsRule {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.times) + nikaia_std::__nikaia_deep_size!(self.plus) + nikaia_std::__nikaia_deep_size!(self.by)
+    }
+}
 
 pub(crate) fn rules_last_name(name: &str) -> String { nikaia_std::block::Text::from(nikaia_std::index::or(name.split("::").last(), || "").to_string()) }
 
@@ -2083,6 +2089,12 @@ pub struct RulesWhy {
     pub broken: collections::BTreeMap<String, Vec<String>>,
     pub reads: collections::BTreeSet<i64>,
     pub lost: Vec<(BoundsRule, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RulesWhy {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bodies) + nikaia_std::__nikaia_deep_size!(self.broken) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.lost)
+    }
 }
 
 pub(crate) fn rules_why_none() -> RulesWhy { RulesWhy { bodies: vec![], broken: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), lost: vec![] } }
@@ -4371,6 +4383,12 @@ pub(crate) struct SpanPlace {
     pub(crate) a: String,
     pub(crate) b: String,
     pub(crate) by: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpanPlace {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.by)
+    }
 }
 
 pub(crate) fn rules_span_place(root: &str, at: i64, rule: &BoundsRule) -> SpanPlace {

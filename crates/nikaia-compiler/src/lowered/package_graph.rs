@@ -11,6 +11,12 @@ pub struct BoundsGraph {
     pub readers: Vec<Vec<i64>>,
     pub index: collections::BTreeMap<String, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.programs) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.ports) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.index)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct GraphPort {
@@ -19,6 +25,12 @@ pub struct GraphPort {
     pub input: bool,
     pub how: String,
     pub at: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GraphPort {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.input) + nikaia_std::__nikaia_deep_size!(self.how) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -32,6 +44,12 @@ pub(crate) struct GraphDeclared {
     pub(crate) results: collections::BTreeSet<String>,
     pub(crate) twice: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GraphDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lists) + nikaia_std::__nikaia_deep_size!(self.field_types) + nikaia_std::__nikaia_deep_size!(self.item_types) + nikaia_std::__nikaia_deep_size!(self.owners) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.results) + nikaia_std::__nikaia_deep_size!(self.twice)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct GraphScan {
@@ -42,6 +60,12 @@ pub(crate) struct GraphScan {
     pub(crate) result: String,
     pub(crate) typed: collections::BTreeMap<String, String>,
     pub(crate) done: collections::BTreeSet<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for GraphScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.graph) + nikaia_std::__nikaia_deep_size!(self.program) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.self_type) + nikaia_std::__nikaia_deep_size!(self.result) + nikaia_std::__nikaia_deep_size!(self.typed) + nikaia_std::__nikaia_deep_size!(self.done)
+    }
 }
 
 pub fn bounds_graph(programs: &[&Program], words: &[&winnow_grammar::InternerContext], library: &Ledger) -> BoundsGraph {

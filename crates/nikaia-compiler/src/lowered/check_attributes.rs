@@ -6,6 +6,12 @@ pub struct CheckAttributesMark {
     pub places: collections::BTreeSet<String>,
     pub repeatable: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckAttributesMark {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.repeatable)
+    }
+}
 
 pub(crate) fn check_attributes_mark_name() -> String { String::from("meta::Attribute") }
 

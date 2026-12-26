@@ -12,6 +12,12 @@ pub struct UnwrittenCheck {
     pub site: Span,
     pub left: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnwrittenCheck {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.fails) + nikaia_std::__nikaia_deep_size!(self.holds) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.left)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ParamSink {
@@ -23,6 +29,12 @@ pub struct ParamSink {
     pub guard: String,
     pub stated: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ParamSink {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.sink) + nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.root_part) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.stated)
+    }
+}
 
 impl ParamSink {
     pub(crate) fn same(&self, other: &ParamSink) -> bool { self.index == other.index && self.kind == other.kind && self.sink == other.sink && self.operation == other.operation && self.root_part == other.root_part && self.guard == other.guard && self.stated == other.stated }
@@ -32,6 +44,12 @@ impl ParamSink {
 pub struct RawPathCheck {
     pub root: i64,
     pub helps: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RawPathCheck {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.helps)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -50,6 +68,12 @@ pub struct OutsideIndex {
     pub base: i64,
     pub by_ranges: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutsideIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.proved) + nikaia_std::__nikaia_deep_size!(self.guard_at) + nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.operation) + nikaia_std::__nikaia_deep_size!(self.stated) + nikaia_std::__nikaia_deep_size!(self.within) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.base) + nikaia_std::__nikaia_deep_size!(self.by_ranges)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PreClaim {
@@ -59,6 +83,12 @@ pub struct PreClaim {
     pub message: Option<String>,
     pub origin: Option<String>,
     pub site: Option<CarriedFrom>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PreClaim {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written) + nikaia_std::__nikaia_deep_size!(self.computed) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.site)
+    }
 }
 
 impl PreClaim {
@@ -79,10 +109,22 @@ pub struct CarriedFrom {
     pub callee: String,
     pub place: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CarriedFrom {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.place)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Precondition {
     pub claims: Vec<PreClaim>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Precondition {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.claims)
+    }
 }
 
 impl Precondition {
@@ -94,6 +136,12 @@ pub struct PostClaim {
     pub term: i64,
     pub written: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PostClaim {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SummaryExit {
@@ -101,6 +149,12 @@ pub struct SummaryExit {
     pub value: i64,
     pub term: i64,
     pub written: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SummaryExit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.term) + nikaia_std::__nikaia_deep_size!(self.written)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -111,6 +165,12 @@ pub struct SummaryAlt {
     pub call: String,
     pub why: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SummaryAlt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.guard) + nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Foreign {
@@ -118,6 +178,12 @@ pub struct Foreign {
     pub whole_result: bool,
     pub requires: Vec<PreClaim>,
     pub ensures: Vec<PostClaim>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Foreign {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.whole_result) + nikaia_std::__nikaia_deep_size!(self.requires) + nikaia_std::__nikaia_deep_size!(self.ensures)
+    }
 }
 
 pub(crate) fn claim_text_of(text: Option<&str>) -> Option<String> {
@@ -135,6 +201,12 @@ pub struct ForeignShape {
     pub params: Vec<String>,
     pub names: collections::BTreeSet<String>,
     pub whole_result: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ForeignShape {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.whole_result)
+    }
 }
 
 pub(crate) fn foreign_shape(contract: &FnContract) -> ForeignShape {

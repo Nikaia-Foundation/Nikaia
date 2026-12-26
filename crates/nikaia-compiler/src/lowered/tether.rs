@@ -11,11 +11,23 @@ pub enum Buffer {
     Named(String),
     Unknown,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Buffer {
+    fn heap(&self) -> usize {
+        match self { Self::None => 0, Self::Named(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PackageTypes {
     pub borrowing: collections::BTreeSet<String>,
     pub named: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PackageTypes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.borrowing) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 impl PackageTypes {

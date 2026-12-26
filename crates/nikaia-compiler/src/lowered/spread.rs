@@ -6,6 +6,12 @@ pub struct SpreadWidth {
     pub width: i64,
     pub names: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadWidth {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SpreadPlan {
@@ -14,12 +20,24 @@ pub struct SpreadPlan {
     pub parts: Vec<winnow_grammar::Symbol>,
     pub names: Vec<winnow_grammar::Symbol>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadPlan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpreadCall {
     pub at: i64,
     pub width: i64,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.width) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
@@ -177,6 +195,12 @@ pub struct SpreadWritten {
     pub receiver: Expr,
     pub args: Vec<Expr>,
     pub value: Expr,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SpreadWritten {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lets) + nikaia_std::__nikaia_deep_size!(self.receiver) + nikaia_std::__nikaia_deep_size!(self.args) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
 }
 
 pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i64, width: i64) -> SpreadWritten {

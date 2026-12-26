@@ -25,6 +25,12 @@ pub struct WalkerToken {
     pub start: i64,
     pub end: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerToken {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WalkerFile {
@@ -32,6 +38,12 @@ pub struct WalkerFile {
     pub stem: String,
     pub text: String,
     pub tokens: Vec<WalkerToken>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerFile {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.stem) + nikaia_std::__nikaia_deep_size!(self.text) + nikaia_std::__nikaia_deep_size!(self.tokens)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -45,6 +57,12 @@ pub struct WalkerItem {
     pub name: String,
     pub owner: Vec<String>,
     pub of_trait: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerItem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.stem) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.to) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.of_trait)
+    }
 }
 
 pub(crate) fn walker_slice(text: &str, a: i64, b: i64) -> String {
@@ -344,6 +362,12 @@ pub(crate) struct WalkerRust {
     pub(crate) globs: Vec<bool>,
     pub(crate) stems: collections::BTreeSet<String>,
     pub(crate) renamed: collections::BTreeMap<String, collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerRust {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.named) + nikaia_std::__nikaia_deep_size!(self.impls) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.of_traits) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.globs) + nikaia_std::__nikaia_deep_size!(self.stems) + nikaia_std::__nikaia_deep_size!(self.renamed)
+    }
 }
 
 pub(crate) fn walker_listed(map: &mut collections::BTreeMap<String, Vec<i64>>, name: &str, at: i64) {
@@ -801,6 +825,12 @@ pub fn walker_digest_of(rust: Vec<WalkerFile>, ours: &[WalkerFile], whole: &str)
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WalkerTried {
     pub(crate) files: collections::BTreeMap<String, String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkerTried {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.files)
+    }
 }
 
 impl WalkerHost for WalkerTried {

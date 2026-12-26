@@ -7,6 +7,12 @@ pub enum CheckComputing {
     Field,
     Attribute,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckComputing {
+    fn heap(&self) -> usize {
+        match self { Self::Option => 0, Self::Field => 0, Self::Attribute => 0 }
+    }
+}
 
 pub(crate) fn check_defaults_as_built(ty: Ty) -> Ty {
     match ty {

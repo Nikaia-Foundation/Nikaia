@@ -10,6 +10,12 @@ pub struct CheckPause {
     pub here: String,
     pub level: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckPause {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.what) + nikaia_std::__nikaia_deep_size!(self.unpromised) + nikaia_std::__nikaia_deep_size!(self.before_walk) + nikaia_std::__nikaia_deep_size!(self.before_door) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.level)
+    }
+}
 
 pub(crate) fn or_build_for(level: &str) -> String {
     if level.is_empty() { return String::from(""); }

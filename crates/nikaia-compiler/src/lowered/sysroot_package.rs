@@ -10,6 +10,12 @@ impl<'a, 'a1> SysrootPackageHand<'a, 'a1> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1> nikaia_std::block::DeepSize for SysrootPackageHand<'a, 'a1> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.names)
+    }
+}
 
 pub(crate) const SYSROOT_PACKAGE_HAND_WRITTEN: &[SysrootPackageHand] = &[SysrootPackageHand { file: "ast.nika", names: &["LONGEST_SOURCE", "offset"] }, SysrootPackageHand { file: "http1.nika", names: &["written"] }, SysrootPackageHand { file: "rust.nika", names: &["file"] }];
 

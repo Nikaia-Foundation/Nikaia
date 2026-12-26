@@ -113,6 +113,12 @@ pub struct ProjectTestsOutcome {
     pub bounds: Vec<(String, Bytes, Bytes)>,
     pub unordered: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsOutcome {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ended_well) + nikaia_std::__nikaia_deep_size!(self.stopped) + nikaia_std::__nikaia_deep_size!(self.passed) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.unordered)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OutputTest {
@@ -126,6 +132,12 @@ pub struct OutputTest {
     pub stdin: Bytes,
     pub args: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OutputTest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.dir) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.stops) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.inputs) + nikaia_std::__nikaia_deep_size!(self.stdin) + nikaia_std::__nikaia_deep_size!(self.args)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProgramTest {
@@ -138,6 +150,12 @@ pub struct ProgramTest {
     pub asserts: Option<Bytes>,
     pub sharing: Option<Bytes>,
     pub stdin: Bytes,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProgramTest {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.dir) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.stops) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.sharing) + nikaia_std::__nikaia_deep_size!(self.stdin)
+    }
 }
 
 pub(crate) fn shown_path(path: &std::path::Path, root: &std::path::Path) -> String {
@@ -917,6 +935,12 @@ pub(crate) fn project_tests_lines_outcome<H: ProjectTestsProgramHost>(host: &H, 
 pub enum ProjectTestsRefusal {
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsRefusal {
+    fn heap(&self) -> usize {
+        match self { Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 impl ProjectTestsRefusal {
     pub fn message(&self) -> String {
@@ -939,6 +963,12 @@ pub struct ProjectTestsRan {
     pub stderr: Bytes,
     pub timed_out: bool,
     pub capped: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsRan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.timed_out) + nikaia_std::__nikaia_deep_size!(self.capped)
+    }
 }
 
 pub(crate) fn project_tests_time_limit() -> i64 {
@@ -998,11 +1028,23 @@ pub struct ProjectTestsBatchBuilt {
     pub binary: Option<fs::Path>,
     pub timed_out: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBatchBuilt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binary) + nikaia_std::__nikaia_deep_size!(self.timed_out)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectTestsBatched {
     pub binary: fs::Path,
     pub entry: fs::Path,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBatched {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.binary) + nikaia_std::__nikaia_deep_size!(self.entry)
+    }
 }
 
 pub fn project_tests_times_file(cache: &std::path::Path, root: &std::path::Path) -> fs::Path {
@@ -1270,6 +1312,12 @@ pub struct ProjectTestsReports {
     pub asserts: String,
     pub sharing: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsReports {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.asserts) + nikaia_std::__nikaia_deep_size!(self.sharing)
+    }
+}
 
 pub async fn project_tests_reports<H: ProjectTestsProgramHost>(host: &H, program: &ProgramTest, root: &std::path::Path, own: &std::path::Path) -> Result<ProjectTestsReports, std::boxed::Box<dyn std::error::Error>> {
     let mut found = ProjectTestsReports { bounds: String::from(""), asserts: String::from(""), sharing: String::from("") };
@@ -1345,6 +1393,12 @@ pub enum ProjectTestsBlessed {
     Unchanged,
     Written,
     Refused(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsBlessed {
+    fn heap(&self) -> usize {
+        match self { Self::Unchanged => 0, Self::Written => 0, Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub(crate) fn project_tests_blessed_line(label: &str, blessed: &ProjectTestsBlessed) -> Result<bool, nikaia_std::error::Thrown<nikaia_std::io::IoError>> {
@@ -1453,6 +1507,12 @@ pub struct ProjectTestsFailed {
     pub outcomes: Vec<(String, ProjectTestsOutcome)>,
     pub output: Option<OutputTest>,
     pub printed: Option<Bytes>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectTestsFailed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.label) + nikaia_std::__nikaia_deep_size!(self.outcomes) + nikaia_std::__nikaia_deep_size!(self.output) + nikaia_std::__nikaia_deep_size!(self.printed)
+    }
 }
 
 pub trait ProjectTestsHost {

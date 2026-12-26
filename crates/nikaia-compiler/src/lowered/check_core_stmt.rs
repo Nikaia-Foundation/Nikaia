@@ -560,8 +560,8 @@ pub(crate) fn check_core_stmt_over_a_changing_part(state: &CheckState, world: &C
         _ => { return 0; },
     }
     let path = match dotted_path(world, value) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
-    for around in state.repeats.iter() { if around.what == "lambda" { return 0; } }
     let root = a_root_segment(&path);
+    if state.captured_by_a_lambda(&root) { return 0; }
     if root == "self" { if !state.changing_self { return 0; } } else {
         let local = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return 0 };
         if !local.changing && !state.a_changing_view(&root) { return 0; }
@@ -3983,6 +3983,12 @@ impl<'a> CheckAhead<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for CheckAhead<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.block) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.until)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -6455,6 +6461,12 @@ pub(crate) struct CheckGivenBack {
     pub(crate) scalars: collections::BTreeSet<String>,
     pub(crate) others: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckGivenBack {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.callable) + nikaia_std::__nikaia_deep_size!(self.scalar_results) + nikaia_std::__nikaia_deep_size!(self.no_results) + nikaia_std::__nikaia_deep_size!(self.lent_lets) + nikaia_std::__nikaia_deep_size!(self.scalars) + nikaia_std::__nikaia_deep_size!(self.others)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -7373,6 +7385,7 @@ pub(crate) fn check_core_bare_part(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_returned_leaves(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, owner: &str, candidates: &collections::BTreeSet<String>, calls: &mut Vec<(String, String)>) {
+    if candidates.is_empty() { return; }
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
     names_in(expr, world.words, &mut read);
     for named in read.iter() { if candidates.contains(nikaia_std::index::as_text(&named)) { calls.push((nikaia_std::block::Text::from(named.to_string()), format!("!{}", owner))); } }
@@ -7436,6 +7449,7 @@ pub(crate) fn check_core_returned_among(block: &Block) -> bool {
 }
 
 pub(crate) fn check_core_returned_beside(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, candidates: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+    if candidates.is_empty() { return collections::BTreeSet::new(); }
     match world.package {
         None => check_core_returned_counted(world, &check_core_names_read(&world.beside, world.here_at >= 0), candidates),
         Some(given) => check_core_returned_counted(world, &given.names_read, candidates),

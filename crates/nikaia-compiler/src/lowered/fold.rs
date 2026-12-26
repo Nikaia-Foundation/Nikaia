@@ -6,6 +6,12 @@ pub struct Constant {
     pub value: Integer,
     pub pinned: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Constant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.value) + nikaia_std::__nikaia_deep_size!(self.pinned)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Folded {
@@ -13,6 +19,12 @@ pub enum Folded {
     Overflows(Constant),
     TooLarge(bool),
     Nothing,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Folded {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Overflows(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::TooLarge(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Nothing => 0 }
+    }
 }
 
 pub(crate) const I8_LOW: u64 = 128;

@@ -10,6 +10,12 @@ pub struct NodeNumbersItems {
     pub spreads: Vec<(i64, SpreadCall)>,
     pub spread_left: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersItems {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeNumbersExpr {
@@ -17,11 +23,23 @@ pub struct NodeNumbersExpr {
     pub spans: Vec<Option<Span>>,
     pub next: u32,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersExpr {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.expr) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct NodeNumbersAgain {
     pub alts: Vec<GrammarAlt>,
     pub pairs: Vec<(u32, u32)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersAgain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.alts) + nikaia_std::__nikaia_deep_size!(self.pairs)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -35,6 +53,12 @@ pub(crate) struct NodeNumbersState {
     pub(crate) plan: Option<SpreadPlan>,
     pub(crate) spreads: Vec<(i64, SpreadCall)>,
     pub(crate) spread_left: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.pairs) + nikaia_std::__nikaia_deep_size!(self.weight_words) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.plan) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.spread_left)
+    }
 }
 
 pub fn node_numbers_items(items: Vec<Spanned<Item>>, first: u32, weight_words: Vec<winnow_grammar::Symbol>, plan: Option<SpreadPlan>) -> NodeNumbersItems {
@@ -59,6 +83,12 @@ pub fn node_numbers_alts_again(alts: Vec<GrammarAlt>) -> NodeNumbersAgain {
 pub struct NodeNumbersItemAgain {
     pub item: Item,
     pub pairs: Vec<(u32, u32)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for NodeNumbersItemAgain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.item) + nikaia_std::__nikaia_deep_size!(self.pairs)
+    }
 }
 
 pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {

@@ -8,6 +8,12 @@ pub enum Callee {
     Method,
     Opaque(Option<String>),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Callee {
+    fn heap(&self) -> usize {
+        match self { Self::Own(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Library { key, never_pauses } => nikaia_std::__nikaia_deep_size!(*key) + nikaia_std::__nikaia_deep_size!(*never_pauses), Self::Method => 0, Self::Opaque(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub fn callee_of(names: &winnow_grammar::InternerContext, expr: &Expr, own: &Ledger, library: &Ledger, items: &[Spanned<Item>]) -> Option<Callee> {
     let name = match expr {

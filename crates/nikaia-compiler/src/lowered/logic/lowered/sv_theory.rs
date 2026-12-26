@@ -6,6 +6,12 @@ pub struct SvHeld {
     pub(crate) row: SvRow,
     pub(crate) src: SvSrc,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvHeld {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.row) + nikaia_std::__nikaia_deep_size!(self.src)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum SvChecked {
@@ -14,11 +20,23 @@ pub enum SvChecked {
     Lemmas(Vec<SvClause>),
     Unknown(LgUnknown),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvChecked {
+    fn heap(&self) -> usize {
+        match self { Self::Consistent => 0, Self::Conflict(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Lemmas(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSolved {
     pub(crate) column: u32,
     pub(crate) row: SvRow,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSolved {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.row)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,6 +49,12 @@ pub struct SvTheory {
     pub(crate) values: collections::BTreeMap<String, i64>,
     pub(crate) facts: Vec<u32>,
     pub(crate) exact: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvTheory {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.trail) + nikaia_std::__nikaia_deep_size!(self.levels) + nikaia_std::__nikaia_deep_size!(self.implied) + nikaia_std::__nikaia_deep_size!(self.implied_by) + nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.exact)
+    }
 }
 
 pub(crate) fn sv_theory(names: Vec<String>) -> SvTheory { SvTheory { names, trail: vec![], levels: vec![], implied: vec![], implied_by: vec![], values: collections::BTreeMap::new(), facts: vec![], exact: true } }
@@ -56,6 +80,12 @@ pub(crate) fn sv_column_name(c: u32, names: &[String]) -> String {
 pub(crate) struct SvSpelled {
     pub(crate) sources: Vec<SvSrc>,
     pub(crate) multipliers: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSpelled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.multipliers)
+    }
 }
 
 pub(crate) fn sv_spelled_sum(a: i64, x: &SvSpelled, b: i64, y: &SvSpelled) -> Option<SvSpelled> {

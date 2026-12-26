@@ -11,6 +11,12 @@ pub enum Position {
     Style,
     Comment,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Position {
+    fn heap(&self) -> usize {
+        match self { Self::Text => 0, Self::QuotedAttribute => 0, Self::Url => 0, Self::UnquotedAttribute => 0, Self::Script => 0, Self::Style => 0, Self::Comment => 0 }
+    }
+}
 
 impl Position {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -48,6 +54,12 @@ pub enum Segment {
     Text(String),
     Hole { expr: String, at: Position },
     For { binding: String, collection: String, body: Vec<Segment> },
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Segment {
+    fn heap(&self) -> usize {
+        match self { Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Hole { expr, at } => nikaia_std::__nikaia_deep_size!(*expr) + nikaia_std::__nikaia_deep_size!(*at), Self::For { binding, collection, body } => nikaia_std::__nikaia_deep_size!(*binding) + nikaia_std::__nikaia_deep_size!(*collection) + nikaia_std::__nikaia_deep_size!(*body) }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -98,6 +110,12 @@ pub(crate) struct Splitter {
     pub(crate) c: Vec<scalar>,
     pub(crate) at: i64,
     pub(crate) scan: Scan,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Splitter {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.c) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.scan)
+    }
 }
 
 impl Splitter {
@@ -198,6 +216,12 @@ pub(crate) struct Scan {
     pub(crate) tail: Vec<scalar>,
     pub(crate) attribute: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Scan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.tail) + nikaia_std::__nikaia_deep_size!(self.attribute)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum ScanState {
@@ -209,6 +233,12 @@ pub(crate) enum ScanState {
     Script,
     Style,
     Comment,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ScanState {
+    fn heap(&self) -> usize {
+        match self { Self::Text => 0, Self::Tag => 0, Self::Equals => 0, Self::Quoted(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unquoted => 0, Self::Script => 0, Self::Style => 0, Self::Comment => 0 }
+    }
 }
 
 impl Scan {

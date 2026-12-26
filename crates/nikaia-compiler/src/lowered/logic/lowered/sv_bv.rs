@@ -8,6 +8,12 @@ pub struct SvBvKept {
     pub(crate) defs: Vec<LgSexp>,
     pub(crate) assertions: Vec<LgSexp>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBvKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.bools) + nikaia_std::__nikaia_deep_size!(self.defs) + nikaia_std::__nikaia_deep_size!(self.assertions)
+    }
+}
 
 pub(crate) fn sv_bv_kept_none() -> SvBvKept { SvBvKept { widths: collections::BTreeMap::new(), bools: collections::BTreeSet::new(), defs: vec![], assertions: vec![] } }
 

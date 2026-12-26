@@ -6,6 +6,12 @@ pub struct SvArraySort {
     pub(crate) index: String,
     pub(crate) element: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvArraySort {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.element)
+    }
+}
 
 pub(crate) fn sv_arr_select() -> String { String::from("|sv!|ar:select") }
 
@@ -125,6 +131,12 @@ pub(crate) struct SvArrLemma {
     pub(crate) x: String,
     pub(crate) y: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvArrLemma {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.x) + nikaia_std::__nikaia_deep_size!(self.y)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvArrFacts {
@@ -134,6 +146,12 @@ pub(crate) struct SvArrFacts {
     pub(crate) made: i64,
     pub(crate) selects: collections::BTreeMap<Vec<String>, String>,
     pub(crate) named: collections::BTreeMap<Vec<String>, i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvArrFacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.apps) + nikaia_std::__nikaia_deep_size!(self.unames) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.selects) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 impl SvArrFacts {
@@ -229,11 +247,23 @@ pub(crate) struct SvArrAt {
     pub(crate) parent: collections::BTreeMap<i64, i64>,
     pub(crate) known: collections::BTreeMap<i64, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvArrAt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.x) + nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.known)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvArrScan {
     pub(crate) ok: bool,
     pub(crate) lemmas: Vec<SvArrLemma>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvArrScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ok) + nikaia_std::__nikaia_deep_size!(self.lemmas)
+    }
 }
 
 pub(crate) fn sv_arr_value(model: &LgModel, name: &str) -> i64 { nikaia_std::index::or(model.values.get(nikaia_std::index::as_text(&name)), || 0) }

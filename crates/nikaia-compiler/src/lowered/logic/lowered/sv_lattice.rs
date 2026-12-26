@@ -6,6 +6,12 @@ pub struct SvLattice {
     pub(crate) columns: Vec<u32>,
     pub(crate) facts: Vec<u32>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLattice {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.facts)
+    }
+}
 
 pub(crate) fn sv_lattice_none() -> SvLattice { SvLattice { columns: vec![], facts: vec![] } }
 
@@ -13,6 +19,12 @@ pub(crate) fn sv_lattice_none() -> SvLattice { SvLattice { columns: vec![], fact
 pub struct SvLll {
     pub(crate) basis: Vec<Vec<i64>>,
     pub(crate) mirror: Vec<Vec<i64>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLll {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.basis) + nikaia_std::__nikaia_deep_size!(self.mirror)
+    }
 }
 
 pub(crate) fn sv_lattice_steps() -> i64 { 200000 }
@@ -48,6 +60,12 @@ pub(crate) struct SvLllState {
     pub(crate) w: Vec<Vec<bigint::BigInt>>,
     pub(crate) d: Vec<bigint::BigInt>,
     pub(crate) lam: Vec<Vec<bigint::BigInt>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvLllState {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.w) + nikaia_std::__nikaia_deep_size!(self.d) + nikaia_std::__nikaia_deep_size!(self.lam)
+    }
 }
 
 impl SvLllState {

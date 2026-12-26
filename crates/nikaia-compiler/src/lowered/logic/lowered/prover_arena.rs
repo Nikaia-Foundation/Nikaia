@@ -8,6 +8,12 @@ pub struct TermArena {
     pub(crate) var_nodes: Vec<i64>,
     pub(crate) reads: Vec<lock::Once<Vec<i64>>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TermArena {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.var_ids) + nikaia_std::__nikaia_deep_size!(self.var_nodes) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
+}
 
 impl TermArena {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

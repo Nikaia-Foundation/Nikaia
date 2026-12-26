@@ -104,6 +104,12 @@ pub enum Piece {
     Raw(i64, i64),
     Char(scalar),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Piece {
+    fn heap(&self) -> usize {
+        match self { Self::Raw(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Char(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub trait Decode {
     fn plain(&self, raw: &str) -> bool;

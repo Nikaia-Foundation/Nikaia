@@ -43,6 +43,17 @@ use nikaia_std::process;
 use nikaia_std::text;
 
 #[allow(unsafe_code)]
+mod bounds_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/bounds_run.rs");
+}
+#[allow(unused_imports)]
+pub use bounds_run_lowered::*;
+
+#[allow(unsafe_code)]
 mod cache_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -86,6 +97,21 @@ mod parsed_lowered {
 #[allow(unused_imports)]
 pub use parsed_lowered::*;
 
+#[allow(unsafe_code)]
+mod recursion_run_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_run.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_run_lowered::*;
+
+pub mod bounds_run {
+    #[allow(unused_imports)]
+    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, bounds_found_walked, BoundsHashed, BoundsStd};
+}
 pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
@@ -101,6 +127,10 @@ pub mod ledger_columns {
 pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{Parsed, parses};
+}
+pub mod recursion_run {
+    #[allow(unused_imports)]
+    pub use super::{recursion_over, recursion_graph_of, recursion_order, recursion_measured, RecursionMeasured, RecursionReports, recursion_section, recursion_told};
 }
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
@@ -150,4 +180,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6b944fc2cb56bfebfbc6fe39986db7c9b6bddc877f11de9685b6a1f8f05ff9c3";
+pub const LOWERED_DIGEST: &str = "1990d5fb8578863969c87ba39989637be338ef6a01dd4446afa0b24544fa7f0b";

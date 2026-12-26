@@ -365,6 +365,12 @@ pub struct CheckKept {
     pub notes: Vec<String>,
     pub help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckKept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,5 +1,7 @@
 // `--terminates` (ADR-termination-v1, #1577): each shape of loop and
-// recursion on its row, and the build the same as without it (D4).
+// recursion on its row, and the build the same as without it (D4). `back` is
+// `pub`: of a private one every call is known, and `back(2)` alone would show
+// that `n` never starts below zero.
 use std::env
 use std::fs
 use std::process
@@ -83,7 +85,7 @@ fn half(xs: ref Vec[i64], x: i64) -> i64 {
 	return low
 }
 
-fn back(n: i64) -> i64 {
+pub fn back(n: i64) -> i64 {
 	if n == 0 { return 0 }
 	return 1 + back(n - 1) % 5
 }

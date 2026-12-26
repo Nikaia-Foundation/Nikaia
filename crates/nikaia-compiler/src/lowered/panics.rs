@@ -13,6 +13,12 @@ pub struct PanicFacts {
     pub proven_negations: collections::BTreeSet<i64>,
     pub placed: collections::BTreeSet<i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PanicFacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.arithmetic) + nikaia_std::__nikaia_deep_size!(self.negations) + nikaia_std::__nikaia_deep_size!(self.shifts) + nikaia_std::__nikaia_deep_size!(self.map_keys) + nikaia_std::__nikaia_deep_size!(self.proven_indices) + nikaia_std::__nikaia_deep_size!(self.proven_arithmetic) + nikaia_std::__nikaia_deep_size!(self.proven_negations) + nikaia_std::__nikaia_deep_size!(self.placed)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PanicReach {
@@ -23,11 +29,23 @@ pub struct PanicReach {
     pub reaches: collections::BTreeSet<String>,
     pub calls: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PanicReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sure) + nikaia_std::__nikaia_deep_size!(self.unknown) + nikaia_std::__nikaia_deep_size!(self.checks) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PanicsGraph {
     pub methods: collections::BTreeMap<String, MethodsCalled>,
     pub reaches: collections::BTreeMap<String, PanicReach>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PanicsGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.reaches)
+    }
 }
 
 pub fn unit_panics(program: &Program, names: &winnow_grammar::InternerContext, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, facts: &PanicFacts, own: &Ledger, library: &Ledger, graph: &mut PanicsGraph) -> Vec<String> {
@@ -293,6 +311,12 @@ pub(crate) struct PanicsComponents {
     pub(crate) stack: Vec<String>,
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PanicsComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 pub(crate) fn panics_units(graph: &PanicsGraph) -> Vec<Vec<String>> {

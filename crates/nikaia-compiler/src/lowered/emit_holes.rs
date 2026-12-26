@@ -6,6 +6,12 @@ pub enum EmitHole {
     Parsed(Expr),
     Refused(String),
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHole {
+    fn heap(&self) -> usize {
+        match self { Self::Parsed(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
 
 pub trait EmitHolesHost {
     fn hole(&self, site: u32, text: &str) -> EmitHole;
@@ -143,6 +149,12 @@ pub struct EmitHoleTables {
     pub holes: collections::BTreeMap<(i64, String), Expr>,
     pub errors: collections::BTreeMap<(i64, String), String>,
     pub kept_calls: collections::BTreeMap<(String, i64), EmitKeptCall>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitHoleTables {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.holes) + nikaia_std::__nikaia_deep_size!(self.errors) + nikaia_std::__nikaia_deep_size!(self.kept_calls)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

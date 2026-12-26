@@ -131,6 +131,12 @@ pub(crate) struct DepthEntry {
     pub(crate) again: bool,
     pub(crate) calls: collections::BTreeSet<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DepthEntry {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.recurses) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.calls)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct DepthAsking {
@@ -139,6 +145,12 @@ pub(crate) struct DepthAsking {
     pub(crate) calls: collections::BTreeSet<String>,
     pub(crate) deep: bool,
     pub(crate) again: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DepthAsking {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.deep) + nikaia_std::__nikaia_deep_size!(self.again)
+    }
 }
 
 #[inline(always)]

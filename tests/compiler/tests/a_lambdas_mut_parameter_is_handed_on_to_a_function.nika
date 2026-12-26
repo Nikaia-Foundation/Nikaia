@@ -1,0 +1,49 @@
+// Part I 6.5, ADR-views-v5 D3 (#4697): a lambda's `mut` parameter is what a
+// named function's is, so it is handed on whole to a `mut` parameter, and a
+// map behind it is drained in place. Both held only for a function's.
+use std::collections
+
+struct Slot {
+	proof: Vec[i64],
+	kept: Vec[i64],
+}
+
+fn swap(mut s: Slot) {
+	let t = s.proof
+	s.proof = s.kept
+	s.kept = t
+}
+
+fn grow(mut v: Vec[i64]) {
+	v.push(4)
+}
+
+fn on(mut s: Slot, f: fn(mut Slot)) {
+	f(s)
+}
+
+fn main() throws {
+	let mut a = Slot { proof: [1], kept: [2, 3] }
+	on(a, fn(mut s) { swap(s) })
+	println(a.proof.len())
+	let v = Locked([1])
+	v.update(fn(mut n) {
+		grow(n)
+		n.push(5)
+	})
+	println(v.access(fn(n) { n.len() }))
+	let l = Locked(Slot { proof: [1], kept: [2, 3] })
+	l.update(fn(mut s) { swap(s) })
+	println(l.access(fn(s) { s.proof.len() }))
+	let mut first: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	first.insert("z", 5)
+	first.insert("y", 3)
+	let m = Locked(first)
+	let mut sum = 0
+	m.update(fn(mut n) {
+		for (_, v) in n.drain() {
+			sum += v
+		}
+	})
+	println(f"{sum} {m.access(fn(n) { n.len() })}")
+}

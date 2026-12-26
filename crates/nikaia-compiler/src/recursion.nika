@@ -147,31 +147,31 @@ pub fn recursion_graph(
 		elsewhere: collections::BTreeSet(),
 	}
 	for file in 0..<programs.len() {
-		let names = words.get(file) ?? break
+		let known = words.get(file) ?? break
 		for item in programs[file].items {
 			match item.node {
 				Item::Fn { name, .. } => {
-					let key = key_of_function(name, "", names)
+					let key = key_of_function(name, "", known)
 					if key == "main" {
 						around.outside = false
 					}
 					around.bodies.insert(key)
 				},
 				Item::Impl { target, methods, .. } => {
-					let owner = names.resolve(target.name).clone()
+					let owner = known.resolve(target.name).clone()
 					for method in methods {
 						match method.node {
 							Item::Fn { name, .. } => {
-								around.bodies.insert(key_of_function(name, owner, names))
+								around.bodies.insert(key_of_function(name, owner, known))
 							},
 							else => {},
 						}
 					}
 				},
 				Item::Trait { name, is_public, methods: wanted, .. } => {
-					let named = names.resolve(name).clone()
+					let named = known.resolve(name).clone()
 					for method in wanted {
-						let called = names.resolve(method.node.name).clone()
+						let called = known.resolve(method.node.name).clone()
 						rec_listed(around.asked, called, named.clone())
 					}
 					if is_public {
@@ -210,9 +210,10 @@ pub fn recursion_graph(
 	let mut inner: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut starts: Vec[Vec[i64]] = []
 	for file in 0..<programs.len() {
-		let names = words.get(file) ?? break
-		let seen = facts.get(file) ?? break
-		starts.push(rec_starts(sources.get(file) ?? break))
+		let known = words.get(file) ?? break
+		let source = sources.get(file) ?? break
+		let found = facts.get(file) ?? break
+		starts.push(rec_starts(source))
 		for item in programs[file].items {
 			match item.node {
 				Item::Fn { .. } => functions.push(rec_function(
@@ -221,8 +222,8 @@ pub fn recursion_graph(
 					"",
 					file,
 					programs[file],
-					names,
-					seen,
+					known,
+					found,
 					methods,
 					stored,
 					own,
@@ -232,10 +233,10 @@ pub fn recursion_graph(
 					inner,
 				)),
 				Item::Impl { target, trait_name, methods: written, .. } => {
-					let owner = names.resolve(target.name).clone()
+					let owner = known.resolve(target.name).clone()
 					let mut answers: String = ""
 					if trait_name != null {
-						answers = names.resolve(trait_name ?? continue).clone()
+						answers = known.resolve(trait_name ?? continue).clone()
 					}
 					for method in written {
 						functions.push(rec_function(
@@ -244,8 +245,8 @@ pub fn recursion_graph(
 							answers,
 							file,
 							programs[file],
-							names,
-							seen,
+							known,
+							found,
 							methods,
 							stored,
 							own,
@@ -272,11 +273,9 @@ fn rec_listed(mut under: collections::BTreeMap[String, Vec[String]], name: Strin
 /// Where each line of a text begins.
 fn rec_starts(source: String) -> Vec[i64] {
 	let mut starts: Vec[i64] = [0]
-	let mut at = 0
-	for b in source.bytes() {
-		at = at.saturating_add(1)
+	for (at, b) in source.bytes().enumerate() {
 		if b == 10 {
-			starts.push(at)
+			starts.push(at.saturating_add(1))
 		}
 	}
 	return starts
@@ -286,10 +285,11 @@ fn rec_starts(source: String) -> Vec[i64] {
 fn rec_line(starts: ref Vec[i64], at: i64) -> i64 {
 	let mut low = 0
 	let mut high = starts.len()
-	while low >= 0 && low < high && high <= starts.len() {
-		let middle = low + (high - low) / 2
-		if starts[middle] <= at {
-			low = middle + 1
+	while low < high {
+		let middle = low.saturating_add(high.saturating_sub(low) / 2)
+		let begin = starts.get(middle) ?? break
+		if begin <= at {
+			low = middle.saturating_add(1)
 		} else {
 			high = middle
 		}
@@ -1771,10 +1771,10 @@ fn rec_joined(
 		}
 		edges.push(to.iter().collect())
 	}
-	for pair in twins {
-		let first = pair.0
-		let again = pair.1
-		continue if again < 0 || again >= edges.len()
+	for (first, again) in twins {
+		if again < 0 || again >= edges.len() {
+			continue
+		}
 		let more = edges[again].clone()
 		for from in 0..<edges.len() {
 			if edges[from].contains(first) && !edges[from].contains(again) {
@@ -1914,14 +1914,16 @@ fn rec_components(edges: ref Vec[Vec[i64]], without: i64) -> Vec[i64] {
 		if (number.get(root) ?? 0) >= 0 || root == without {
 			continue
 		}
-		// Each node being walked, with how many of its edges are done.
-		let mut walk: Vec[(i64, i64)] = [(root, 0)]
+		// Each node being walked, and beside it how many of its edges are done.
+		let mut walk: Vec[i64] = [root]
+		let mut walked: Vec[i64] = [0]
 		while !walk.is_empty() {
-			let step = walk.pop() ?? break
-			let node = step.0
-			let done = step.1
-			continue if node < 0 || node >= edges.len() || node >= number.len() || node >= low.len()
-			let to = edges[node]
+			let node = walk.pop() ?? break
+			let done = walked.pop() ?? break
+			if node < 0 || node >= number.len() || node >= low.len() {
+				continue
+			}
+			let to = edges.get(node) ?? continue
 			if done == 0 {
 				number[node] = next
 				low[node] = next
@@ -1930,23 +1932,26 @@ fn rec_components(edges: ref Vec[Vec[i64]], without: i64) -> Vec[i64] {
 			} else {
 				let child = to.get(done.saturating_sub(1)) ?? continue
 				if child != without && (component.get(child) ?? 0) < 0 {
-					low[node] = low[node].min(low.get(child) ?? low[node])
+					low[node] = low[node].min(low.get(child) ?? next)
 				}
 			}
-			if done >= 0 && done < to.len() {
-				walk.push((node, done + 1))
-				let child = to[done]
+			if done < to.len() {
+				let child = to.get(done) ?? break
+				walk.push(node)
+				walked.push(done.saturating_add(1))
 				if child != without && (number.get(child) ?? 0) < 0 {
-					walk.push((child, 0))
+					walk.push(child)
+					walked.push(0)
 				}
 				continue
 			}
 			if low[node] == number[node] {
 				while true {
 					let member = open.pop() ?? break
-					if member >= 0 && member < component.len() {
-						component[member] = found
+					if member < 0 || member >= component.len() {
+						continue
 					}
+					component[member] = found
 					if member == node {
 						break
 					}
@@ -2082,11 +2087,6 @@ fn rec_shared(name: String, own: ref Ledger) -> bool {
 	return false
 }
 
-/// The number of a node's group in the known graph, -1 for no node.
-fn rec_known(graph: ref RecGraph, k: i64) -> i64 {
-	return graph.known.get(k) ?? -1
-}
-
 /// **What the measure walk of the file `unit` is asked** (`MeasuresAsked`):
 /// of every call there inside a recursive group, the measures of both its
 /// ends. A node's number is its file's alone, so each file is asked apart.
@@ -2101,8 +2101,7 @@ pub fn recursion_asked(
 	asked.loops = loops
 	let mut several: collections::BTreeSet[i64] = collections::BTreeSet()
 	for k in 0..<graph.functions.len() {
-		let component = rec_known(graph, k)
-		if !(graph.known_cycle.get(component) ?? false) {
+		if !(graph.known_cycle.get(rec_known(graph, k)) ?? false) {
 			continue
 		}
 		let function = graph.functions[k]
@@ -2113,7 +2112,8 @@ pub fn recursion_asked(
 		}
 		asked.functions.insert(function.at, function.key.clone())
 		for site in function.sites {
-			if site.node < 0 || rec_known(graph, graph.index.get(site.callee) ?? k) != component {
+			if site.node < 0
+				|| rec_known(graph, graph.index.get(site.callee) ?? k) != rec_known(graph, k) {
 				continue
 			}
 			let before = asked.calls.get(site.node)
@@ -2128,6 +2128,11 @@ pub fn recursion_asked(
 		asked.calls.remove(node)
 	}
 	return asked
+}
+
+/// The group the node `k` is of in the graph without the unknown, `-1` none.
+fn rec_known(graph: ref RecGraph, k: i64) -> i64 {
+	return graph.known.get(k) ?? -1
 }
 
 /// One call inside a recursive group: its ends, and the site it stands for,
@@ -2162,19 +2167,22 @@ fn rec_level(
 	j: i64,
 	levels: ref Vec[collections::BTreeMap[String, i64]],
 ) -> i64 {
-	let from = graph.functions.get(step.from) ?? return MEASURE_OPEN
-	let to = graph.functions.get(step.to) ?? return MEASURE_OPEN
-	let site = from.sites.get(step.site) ?? return MEASURE_OPEN
-	if mine.kind != "inside" && theirs.kind != "inside" {
-		let known = levels.get(from.unit) ?? return MEASURE_OPEN
-		return known.get(measures_key(site.node, i, j)) ?? MEASURE_OPEN
-	}
-	if mine.kind != theirs.kind || site.inside.len() != to.params.len() {
+	if step.site < 0 {
 		return MEASURE_OPEN
 	}
+	let caller = graph.functions.get(step.from) ?? return MEASURE_OPEN
+	let callee = graph.functions.get(step.to) ?? return MEASURE_OPEN
+	let site = caller.sites.get(step.site) ?? return MEASURE_OPEN
+	if mine.kind != "inside" && theirs.kind != "inside" {
+		let known = levels.get(caller.unit) ?? return MEASURE_OPEN
+		return known.get(measures_key(site.node, i, j)) ?? MEASURE_OPEN
+	}
+	if mine.kind != theirs.kind || site.inside.len() != callee.params.len() {
+		return MEASURE_OPEN
+	}
+	let parts = site.inside.get(theirs.a) ?? return MEASURE_OPEN
 	let mut level = MEASURE_OPEN
-	let inside = site.inside.get(theirs.a) ?? return MEASURE_OPEN
-	for (of, strictly) in inside {
+	for (of, strictly) in parts {
 		if of == mine.a {
 			level = level.max(if strictly { MEASURE_SMALLER } else { MEASURE_KEPT })
 		}
@@ -2256,9 +2264,9 @@ fn rec_step_level(
 ) -> i64 {
 	let mine: ref Vec[MeasureForm] = forms.get(step.from) ?? return MEASURE_OPEN
 	let theirs: ref Vec[MeasureForm] = forms.get(step.to) ?? return MEASURE_OPEN
-	let before = mine.get(i) ?? return MEASURE_OPEN
-	let after = theirs.get(j) ?? return MEASURE_OPEN
-	return rec_level(graph, step, before, after, i, j, levels)
+	let own = mine.get(i) ?? return MEASURE_OPEN
+	let other = theirs.get(j) ?? return MEASURE_OPEN
+	return rec_level(graph, step, own, other, i, j, levels)
 }
 
 /// The calls a choice does not make `level`.
@@ -2329,8 +2337,8 @@ fn rec_tuple(
 	let left = rec_left(graph, steps, first, forms, levels, MEASURE_SMALLER)
 	let second = rec_choice(graph, members, left, forms, levels, MEASURE_SMALLER, false, false)
 		?? return ""
-	let lead = members.first() ?? return ""
-	return f"({rec_choice_shown(lead, first, forms)}, {rec_choice_shown(lead, second, forms)})"
+	let head = members.first() ?? return ""
+	return f"({rec_choice_shown(head, first, forms)}, {rec_choice_shown(head, second, forms)})"
 }
 
 /// **What the group `component` of the known graph is**, the first class that
@@ -2348,10 +2356,11 @@ fn rec_answer(
 			if k < graph.functions.len() {
 				members.push(k)
 			} else if through.is_empty() {
-				through = graph.places.get(k - graph.functions.len())?.clone() ?? ""
+				through = (graph.places.get(k - graph.functions.len()) ?? "").clone()
 			}
 		}
 	}
+	let head = members.first() ?? -1
 	let mut steps: Vec[RecStep] = []
 	let mut forms: collections::BTreeMap[i64, Vec[MeasureForm]] = collections::BTreeMap()
 	let mut tail = through.is_empty()
@@ -2378,10 +2387,9 @@ fn rec_answer(
 		out.reason = f"no measure found: the cycle runs through the function value `{through}`"
 		return out
 	}
-	let lead = members.first() ?? return out
 	let halved = rec_choice(graph, members, steps, forms, levels, MEASURE_HALVED, false, false)
 	if halved != null {
-		out.shown = rec_choice_shown(lead, halved ?? return out, forms)
+		out.shown = rec_choice_shown(head, halved ?? return out, forms)
 		out.ends = true
 		out.class = "B"
 		out.reason = f"dividing: each way round at least halves `{out.shown}`"
@@ -2389,11 +2397,11 @@ fn rec_answer(
 	}
 	let smaller = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, false)
 	if smaller != null {
-		out.shown = rec_choice_shown(lead, smaller ?? return out, forms)
+		out.shown = rec_choice_shown(head, smaller ?? return out, forms)
 		out.ends = true
 	}
-	if members.len() == 1 && through.is_empty()
-		&& (own.functions.get(graph.functions.get(lead)?.key ?? "")?.adds_up ?? false) {
+	let key = graph.functions.get(head)?.key ?? ""
+	if members.len() == 1 && (own.functions.get(key)?.adds_up ?? false) {
 		out.class = "C"
 		out.reason = "a loop: each call adds to its result or multiplies it; the recursion again where that overflows"
 		return out
@@ -2411,9 +2419,9 @@ fn rec_answer(
 	let parts = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, true, false)
 	if parts != null {
 		let chosen = parts ?? return out
-		let mine: ref Vec[MeasureForm] = forms.get(lead) ?? return out
-		let form = mine.get(chosen.get(lead) ?? 0) ?? return out
-		let first = graph.functions.get(lead) ?? return out
+		let mine: ref Vec[MeasureForm] = forms.get(head) ?? return out
+		let form = (mine.get(chosen.get(head) ?? 0) ?? return out).clone()
+		let first = graph.functions.get(head) ?? return out
 		let ty = first.types.get(form.a) ?? return out
 		out.class = "D"
 		out.reason = f"linear: each way round goes into a part of `{form.shown}`, a `{ty}`"
@@ -2451,8 +2459,8 @@ fn rec_with(graph: ref RecGraph, members: ref Vec[i64], k: i64) -> String {
 	let mut names: Vec[String] = []
 	for member in members {
 		if member != k {
-			let one = graph.functions.get(member) ?? continue
-			names.push(f"`{one.key}`")
+			let function = graph.functions.get(member) ?? continue
+			names.push(f"`{function.key}`")
 		}
 	}
 	if names.is_empty() {
@@ -2492,11 +2500,11 @@ pub fn recursion_terminates_report(
 			continue
 		}
 		let starts = graph.starts.get(unit) ?? continue
-		let known = ended.get(unit) ?? continue
+		let endings = ended.get(unit) ?? continue
 		for loop in function.loops {
 			let line = rec_line(starts, loop.at)
 			let mut said: String = ""
-			let found = known.get(loop.at)
+			let found = endings.get(loop.at)
 			if loop.kind == "while true" {
 				said = "`while true`: meant to run forever"
 				forever = forever.saturating_add(1)
@@ -2520,15 +2528,14 @@ pub fn recursion_terminates_report(
 			rows[unit].push((line, said))
 		}
 		let line = rec_line(starts, function.at)
-		let component = rec_known(graph, k)
-		let answer = answers.get(component)
+		let answer = answers.get(rec_known(graph, k))
 		if answer == null {
 			continue
 		}
-		if told.contains(component) {
+		if told.contains(rec_known(graph, k)) {
 			continue
 		}
-		told.insert(component)
+		told.insert(rec_known(graph, k))
 		let found = answer ?? continue
 		let cycle = f"recursion `{function.key}`{rec_with(graph, found.members, k)}"
 		if found.ends {
@@ -2556,6 +2563,7 @@ pub fn recursion_terminates_report(
 		ordered.sort_by_key(fn(row) {
 			row.0
 		})
+		let path = graph.paths.get(unit) ?? continue
 		let mut text: String = ""
 		for (line, said) in ordered {
 			text.push_str(f"{path}:{line}: {said}\n")

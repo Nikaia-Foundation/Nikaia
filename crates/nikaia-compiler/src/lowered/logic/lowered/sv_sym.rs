@@ -6,6 +6,12 @@ pub struct SvBreak {
     pub(crate) lits: Vec<u32>,
     pub(crate) witness: Vec<u32>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvBreak {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.witness)
+    }
+}
 
 pub(crate) const SV_SYM_P: i64 = 2147483647;
 
@@ -18,6 +24,12 @@ pub(crate) struct SvSymGraph {
     pub(crate) work: i64,
     pub(crate) budget: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.lits) + nikaia_std::__nikaia_deep_size!(self.clauses) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.work) + nikaia_std::__nikaia_deep_size!(self.budget)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvSymLevel {
@@ -26,11 +38,23 @@ pub(crate) struct SvSymLevel {
     pub(crate) target: i64,
     pub(crate) chosen: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymLevel {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.colours) + nikaia_std::__nikaia_deep_size!(self.classes) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.chosen)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct SvSymColours {
     pub(crate) colours: Vec<i64>,
     pub(crate) classes: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymColours {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.colours) + nikaia_std::__nikaia_deep_size!(self.classes)
+    }
 }
 
 pub(crate) fn sv_sym_mix(c: i64) -> i64 { (unsafe { nikaia_std::proven::mul::<i64>((c + 1) % SV_SYM_P, 48271) } % SV_SYM_P) }
@@ -293,6 +317,12 @@ pub(crate) struct SvSymClauses {
     pub(crate) there: collections::BTreeSet<Vec<u32>>,
     pub(crate) entries: Vec<SvEntry>,
     pub(crate) clauses: Vec<Vec<u32>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSymClauses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.there) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.clauses)
+    }
 }
 
 impl SvSymClauses {

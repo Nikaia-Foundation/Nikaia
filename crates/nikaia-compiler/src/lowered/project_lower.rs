@@ -12,6 +12,12 @@ pub struct ProjectLowerArtifacts {
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
     pub theirs: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectLowerArtifacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.warnings) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.theirs)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectLowerOut {
@@ -23,17 +29,35 @@ pub struct ProjectLowerOut {
     pub notes: String,
     pub warnings: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectLowerOut {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.reused) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.warnings)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckUnit {
     pub path: String,
     pub dependency: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckUnit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.dependency)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnitSaid {
     Warned(String),
     Refused(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnitSaid {
+    fn heap(&self) -> usize {
+        match self { Self::Warned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub trait ProjectLowerHost {

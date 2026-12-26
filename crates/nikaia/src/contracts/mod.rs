@@ -920,7 +920,7 @@ impl InferHost<'_> {
             return;
         }
         let (resolved, stored) = (self.resolved.borrow(), self.stored.borrow());
-        let graph = crate::recursion_report::graph(
+        let graph = crate::recursion_graph_of(
             self.units,
             &vec![""; self.units.len()],
             &[],
