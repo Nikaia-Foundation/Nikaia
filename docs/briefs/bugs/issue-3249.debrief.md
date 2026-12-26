@@ -1,0 +1,12 @@
+1. **Most turns:** tracing how an open number list (`[1, 2, 3]`, element type not yet decided) is typed through walks: `open_walks`, `open_params`, `open_walk_result`, `number_asked`, spread over check_numbers4.nika, check_core_call_on.nika and check_notes.nika. That took about 15 turns to see that the method-call arm the issue suggests would not fix the probe.
+2. **Looked up:** ADR-lambdas-v2 D5 and ADR-285 D34, and how a lambda's parameter types reach the generated Rust (`lambda_params_by_use` in emit_core_flow.nika). I also had to learn that collect into a typed `let` never decides an open list's element type; rustc infers it. The brief could have named D34 next to D5.
+3. **Checks run:** the issue probe, 7 nearby shapes and 6 `nikaia lower` runs to read the Rust. All were useful: the typed-list and untyped-`w` shapes showed the I7 cause was wrong. None wasted; I ran no build or `lower-std` cycle.
+4. **One change:** builder.md should say: "run the issue probe with the receiver typed and untyped (an open number list against `Vec[i64]`) before trusting a suspected cause about lambdas." The typed/open split is what settles it.
+5. **What the issue lacked:**
+   - `wrong I7`: it blames `check_core_stmt_handed_in` not handling method calls. The real cause is that an open number list stays untyped in the generated Rust, and rustc's `i32` fallback breaks a separately bound closure.
+   - `broke I5`: it gives no shape that varies the receiver type. A typed `let v: Vec[i64]` would have shown that `map(g)` already works.
+   - `knowledge: Lowering and lower-std | an open number list is written as Vec<T> only when Nikaia itself pins it; collect into a typed let does not pin it, rustc infers it through the chain.`
+6. Fact: Lowering and lower-std | A `let`-bound lambda is typed ahead of time with a read-only checker state (`check_core_stmt_lambda_by_use`), so nothing at the `let` can type a method receiver like `v.iter()`; only plain calls and struct literals can type it.
+   Fact: Probes | A lambda probe on an untyped number list `[1, 2, 3]` tests open number inference (ADR-285 D34), not lambda typing; run it again with `let v: Vec[i64]` to tell the two apart.
+   Fact: Lowering and lower-std | `filter_patterns` and `copied_item_params`, which give a lambda the `|&x|` pattern, are set only for a lambda written in place, so a `let`-bound lambda passed to `filter` fails in rustc even on a typed list (develop 1ca5d4921, 2026-12-06).
+7. Fact: none
