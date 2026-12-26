@@ -1,0 +1,3 @@
+t[0].max(t[1]): true
+larger(t[0], t[1]): true
+(t[0] as u64).trailing_zeros(): true
