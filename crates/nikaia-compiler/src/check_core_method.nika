@@ -1359,6 +1359,12 @@ fn check_core_method_called[H: CheckHost](
 	// D9, D12, #3720): `let a = r.name()` points into `r`, as `first(r)` does,
 	// so handing `r` to a `keep` parameter while `a` is used is NK2305.
 	let own_callee: String = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? ""
+	// **A view of a view is read at the call**, as a free call's is
+	// (ADR-views-v5 D12, #1498, #5288): `b.same(s.trim())`.
+	let views_a_view = state.facts.viewed_text_calls.remove(span.start as i64)
+	if views_a_view {
+		state.facts.copied_method_results.insert(id_of(expr) as i64)
+	}
 	if check_core_method_views_self(world.own.functions[own_callee]) {
 		state.facts.receiver_views.insert(id_of(expr) as i64)
 		state.holds_views_itself(receiver, on)
@@ -1372,7 +1378,11 @@ fn check_core_method_called[H: CheckHost](
 	let restamp = state.flow.stamped_receivers.contains(id_of(receiver) as i64)
 		&& answered.is_seen()
 	let on: Ty = on.unseen()
-	let mut value: Ty = answered.clone()
+	let mut value: Ty = if views_a_view {
+		check_core_call_a_run_read(answered)
+	} else {
+		answered.clone()
+	}
 	if restamp {
 		value = answered.unseen()
 	}

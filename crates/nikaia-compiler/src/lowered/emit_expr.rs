@@ -375,10 +375,13 @@ impl EmitState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 if !self.facts.pushed_cuts.contains(&at) {
                     if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+                    let copied = self.facts.copied_method_results.contains(&at);
+                    if copied { out.push("::core::clone::Clone::clone("); }
                     let outer_call = walk.calling;
                     walk.calling = at;
                     self.emit_expr_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
                     walk.calling = outer_call;
+                    if copied { out.push(")"); }
                     if self.facts.never_values.contains(&at) { out.push(".absurd()"); }
                     return Ok(());
                 }

@@ -2345,11 +2345,26 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A view of a variable that holds a view of text is read at the call**
 	// (ADR-views-v5 D12, #1498): the `&&str` the result is points into the
 	// call's own `&`, and its copy is the `&str` the arguments view.
-	if check_core_call_hands_back_a_variable(contract)
-		&& state.facts.viewed_text_calls.contains(span.start as i64) {
+	if state.facts.viewed_text_calls.remove(span.start as i64) {
 		state.facts.copied_results.insert(id_of(func) as i64)
+		return check_core_call_a_run_read(made)
 	}
 	return made
+}
+
+/// **What a call whose type variable holds a view hands back** (ADR-views-v5
+/// D12, #5288): a list or an array lent beside a cut went as a run, so the
+/// result is a view of a run; any other view is what it is.
+fn check_core_call_a_run_read(made: ref Ty) -> Ty {
+	return match made {
+		Ty::Named { name, args, view } => if view
+			&& ((name == "Vec" && args.len() == 1) || (name == ARRAY && args.len() == 2)) {
+			Ty::Pointed { item: args[0].clone(), slice: true, mutable: false }
+		} else {
+			made.clone()
+		},
+		else => made.clone(),
+	}
 }
 
 /// The result is a view of a type parameter: `ref T`, as a parameter handed

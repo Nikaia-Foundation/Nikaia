@@ -6537,6 +6537,8 @@ fn made_in_the_call(arg: ref Expr) -> bool {
 		Expr::LitFloat { .. } => false,
 		Expr::LitBool(_, _) => false,
 		Expr::LitNull(_) => false,
+		// `ref xs[0..<2]` views the place it names (#5288).
+		Expr::Unary { op, expr, .. } => op != UnaryOp::Ref || made_in_the_call(expr),
 		else => true,
 	}
 }

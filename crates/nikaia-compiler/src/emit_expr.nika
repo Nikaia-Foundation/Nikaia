@@ -719,6 +719,10 @@ impl EmitState {
 						&& !self.emit_stmt_a_kept_name(world, walk, node) {
 						out.push("&")
 					}
+					let copied = self.facts.copied_method_results.contains(at)
+					if copied {
+						out.push("::core::clone::Clone::clone(")
+					}
 					let outer_call = walk.calling
 					walk.calling = at
 					self.emit_expr_method(
@@ -736,6 +740,9 @@ impl EmitState {
 						scope,
 					)
 					walk.calling = outer_call
+					if copied {
+						out.push(")")
+					}
 					if self.facts.never_values.contains(at) {
 						out.push(".absurd()")
 					}

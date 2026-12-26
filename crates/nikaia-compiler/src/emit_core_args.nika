@@ -1424,6 +1424,12 @@ impl EmitState {
 			out.push(after)
 			return
 		}
+		// **A list lent as the run a type variable holds** (ADR-views-v5 D12,
+		// #5288), whichever way the `&` below is written: `&&ys[..]`.
+		let lend_run = lend && self.facts.lent_runs.contains(node)
+		if lend_run {
+			out.push("&")
+		}
 		let mut kept_here = false
 		let mut slotted = String()
 		let mut lent_whole = false
@@ -1447,7 +1453,9 @@ impl EmitState {
 							// **Only an argument made in the call is put into a keep**
 							// (ADR-tether-v1 D24): the plan keys it by statement, callee and
 							// place, which a second call of the callee there shares (#678).
-							let keep = if lend && made_in_the_call(arg) {
+							let keep = if lend
+								&& made_in_the_call(arg)
+								&& !self.facts.lent_run_views.contains(node) {
 								self.argument_keep(walk, scope.function, flow.statement, callee, i)
 									?? ""
 							} else {
@@ -1486,6 +1494,10 @@ impl EmitState {
 								if self.facts.lent_text_views.contains(node) {
 									out.push("&")
 								}
+								// A run beside a cut (#5288): `&&(k).put(t)[..]`.
+								if lend_run {
+									out.push("&")
+								}
 								out.push(f"({keep}).put(")
 								kept_here = true
 							} else if either_keep != "" {
@@ -1495,25 +1507,27 @@ impl EmitState {
 								// **Arms that are views and values made there** (#894):
 								// the one value they are put in lives through the call.
 								out.push("&*")
-							} else if lend && !self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
-								walk,
-								arg) {
-									// **A part an expression arm binds as a view** is one
-									// already (#456); the others are lent here, an operator
-									// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
-									if self.facts.unwalked_in_turn.contains(node)
-										&& how == ""
-										&& !count {
-										// **Built whole in the turn** (ADR-327 D18): the turn's
-										// region frees it at the turn's end, no drop walks it.
-										out.push("&*::core::mem::ManuallyDrop::new(")
-										unwalked = true
-									} else {
-										out.push("&")
-										lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
-											|| self.emits_as_cast(world, arg)
-									}
-								}
+							} else if lend && (lend_run
+									|| (!self.facts.views_handed_on.contains(node) && !self.emit_stmt_a_kept_name(world,
+										walk,
+										arg))) {
+											// **A part an expression arm binds as a view** is one
+											// already (#456); the others are lent here, an operator
+											// expression whole: `&(l ^ 1)`, never `&l ^ 1` (#1290).
+											if self.facts.unwalked_in_turn.contains(node)
+												&& how == ""
+												&& !count {
+												// **Built whole in the turn** (ADR-327 D18): the turn's
+												// region frees it at the turn's end, no drop walks it.
+												out.push("&*::core::mem::ManuallyDrop::new(")
+												unwalked = true
+											} else {
+												out.push("&")
+												lent_whole = emit_arg_binds_looser_than_a_borrow(arg)
+													|| (lend_run && !emit_arg_names_a_place(arg))
+													|| self.emits_as_cast(world, arg)
+											}
+										}
 						}
 		}
 		// **A boxed field is its own parentheses** (`(*code.result)`,
@@ -1629,6 +1643,10 @@ impl EmitState {
 		// literal's `&"p"`.
 		if lend && self.facts.lent_text_views.contains(node) {
 			out.push(".as_str()")
+		}
+		// **A run beside a cut** (#5288): `&&ys[..]`.
+		if lend_run {
+			out.push("[..]")
 		}
 		if keeps_bytes {
 			out.push(")")

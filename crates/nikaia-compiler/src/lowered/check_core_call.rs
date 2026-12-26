@@ -1285,8 +1285,18 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         },
         _ => { },
     }
-    if check_core_call_hands_back_a_variable(&contract) && state.facts.viewed_text_calls.contains(&(span.start as i64)) { state.facts.copied_results.insert(id_of(func) as i64); }
+    if state.facts.viewed_text_calls.remove(&(span.start as i64)) {
+        state.facts.copied_results.insert(id_of(func) as i64);
+        return check_core_call_a_run_read(&made);
+    }
     made
+}
+
+pub(crate) fn check_core_call_a_run_read(made: &Ty) -> Ty {
+    match made {
+        Ty::Named { name, args, view } => { let view = *view; if view && (name == "Vec" && args.len() == 1 || name == ARRAY && args.len() == 2) { Ty::Pointed { item: nikaia_std::block::Boxed::new((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), slice: true, mutable: false } } else { made.clone() } },
+        _ => made.clone(),
+    }
 }
 
 pub(crate) fn check_core_call_hands_back_a_variable(contract: &FnContract) -> bool {

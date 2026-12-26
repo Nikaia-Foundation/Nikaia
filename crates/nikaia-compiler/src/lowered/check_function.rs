@@ -1200,7 +1200,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
         if !arg.mutable { local.without_mut = Some(CheckImmutable { at: Span { start: arg.span.start, end: arg.span.end }, kind: CheckKind::Parameter, over: String::from("") }); }
         local.changing = arg.mutable;
         if arg.mutable {
-            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty);
+            let copied = !local.ty.is_a_view() && copies_plainly(&local.ty) && !a_run_parameter(&local.ty);
             state.facts.mut_parameters.insert(id, copied);
         }
         let copy: Option<CheckValueCopy> = match state.flow.value_copy.as_ref() {

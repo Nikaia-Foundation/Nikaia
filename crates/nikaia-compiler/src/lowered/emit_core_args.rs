@@ -726,13 +726,15 @@ impl EmitState {
             out.push(&after);
             return Ok(());
         }
+        let lend_run = lend && self.facts.lent_runs.contains(&node);
+        if lend_run { out.push("&"); }
         let mut kept_here = false;
         let mut slotted = String::new();
         let mut lent_whole = false;
         let mut unwalked = false;
         if pointer == 0 {
             if changing_code == 3 { } else if changing_code == 2 && walk.dyn_code && self.emit_arg_dyn_code_handed_on(world, &walk.keep_function, arg) { out.push("&mut &mut *"); } else if changing_code == 2 || change && self.facts.reborrowed_args.contains(&node) { out.push("&mut *"); } else if change { out.push("&mut "); } else {
-                let keep = if lend && made_in_the_call(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
+                let keep = if lend && made_in_the_call(arg) && !self.facts.lent_run_views.contains(&node) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let either_keep = if !lend && self.a_mixed_choice_of_text(arg) { nikaia_std::index::or(self.argument_keep(&walk, &scope.function, flow.statement, callee, i), || "".into()) } else { String::from("") };
                 let slot = if keep != "" { nikaia_std::index::or(self.argument_slot(&walk, &scope.function, flow.statement, callee, i, node), || "".into()) } else { String::from("") };
                 if slot != "" {
@@ -740,18 +742,19 @@ impl EmitState {
                     slotted.push_str(&slot);
                 } else if lend && keep != "" {
                     if self.facts.lent_text_views.contains(&node) { out.push("&"); }
+                    if lend_run { out.push("&"); }
                     out.push(&format!("({}).put(", keep));
                     kept_here = true;
                 } else if either_keep != "" {
                     out.push(&format!("nikaia_std::either_text::put_either({}, ", either_keep));
                     kept_here = true;
-                } else if self.facts.lent_arms.contains(&node) { out.push("&*"); } else if lend && !self.facts.views_handed_on.contains(&node) && !self.emit_stmt_a_kept_name(world, &walk, arg) {
+                } else if self.facts.lent_arms.contains(&node) { out.push("&*"); } else if lend && (lend_run || !self.facts.views_handed_on.contains(&node) && !self.emit_stmt_a_kept_name(world, &walk, arg)) {
                     if self.facts.unwalked_in_turn.contains(&node) && how == "" && !count {
                         out.push("&*::core::mem::ManuallyDrop::new(");
                         unwalked = true;
                     } else {
                         out.push("&");
-                        lent_whole = emit_arg_binds_looser_than_a_borrow(arg) || self.emits_as_cast(world, arg);
+                        lent_whole = emit_arg_binds_looser_than_a_borrow(arg) || lend_run && !emit_arg_names_a_place(arg) || self.emits_as_cast(world, arg);
                     }
                 }
             }
@@ -791,6 +794,7 @@ impl EmitState {
         if kept_here { out.push(")"); }
         if slotted != "" { out.push(&format!("; &{} }}", slotted)); }
         if lend && self.facts.lent_text_views.contains(&node) { out.push(".as_str()"); }
+        if lend_run { out.push("[..]"); }
         if keeps_bytes { out.push(")"); }
         if either { out.push(")"); }
         if copy_in { out.push(".clone()"); }

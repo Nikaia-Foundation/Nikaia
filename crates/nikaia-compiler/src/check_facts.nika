@@ -1481,9 +1481,20 @@ pub struct CheckFacts {
 	/// D12, #1498): in `second(o, "p")` of `fn second[T](x: T, y: T) -> T`,
 	/// `T` is the `&str` the literal is, so `o` goes as `&o.as_str()`.
 	pub lent_text_views: collections::BTreeSet[i64],
-	/// The calls (by their span's start) whose type variable holds a view of
-	/// text (#1498): the result, a view of that view, is read at the call.
+	/// **A list, an array or a run lent as the run a type variable holds**
+	/// (ADR-views-v5 D12, #5288): beside a cut, `first(ref xs[0..<2], ys)`
+	/// hands `ys` over as `&&ys[..]`.
+	pub lent_runs: collections::BTreeSet[i64],
+	/// Those of them that are a run already, `if c { ref xs[0..<1] } else ...`
+	/// (#5288): a view needs no keep to live in, what it views lives elsewhere.
+	pub lent_run_views: collections::BTreeSet[i64],
+	/// The calls (by their span's start) whose result's type variable holds a view of
+	/// text (#1498), a run or a nullable view (#5288): the result, a view of
+	/// that view, is read at the call. The call itself takes its entry out.
 	pub viewed_text_calls: collections::BTreeSet[i64],
+	/// The method calls whose result is read at the call as `copied_results`
+	/// of a free call are, by the call's node (#5288).
+	pub copied_method_results: collections::BTreeSet[i64],
 	/// **Brackets the arguments already say are the plain call** (NK1233,
 	/// #1498): `id[i64](3)` is lowered as `id(3)`, by the callee's node, so a
 	/// lent type variable is the view its argument is.
@@ -2268,7 +2279,10 @@ impl CheckFacts {
 			compared_views: collections::BTreeSet(),
 			copied_results: collections::BTreeSet(),
 			lent_text_views: collections::BTreeSet(),
+			lent_runs: collections::BTreeSet(),
+			lent_run_views: collections::BTreeSet(),
 			viewed_text_calls: collections::BTreeSet(),
+			copied_method_results: collections::BTreeSet(),
 			plain_bracket_calls: collections::BTreeSet(),
 			filled_beside: collections::BTreeSet(),
 			compared_numbers: collections::BTreeSet(),

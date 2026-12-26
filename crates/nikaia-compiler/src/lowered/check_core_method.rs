@@ -834,6 +834,8 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || "".into());
+    let views_a_view = state.facts.viewed_text_calls.remove(&(span.start as i64));
+    if views_a_view { state.facts.copied_method_results.insert(id_of(expr) as i64); }
     if check_core_method_views_self(*nikaia_std::index::get(&world.own.functions, &own_callee)) {
         state.facts.receiver_views.insert(id_of(expr) as i64);
         state.holds_views_itself(receiver, &on);
@@ -841,7 +843,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     if name == "get" && check_core_method_gets_a_view(&state, world, &on) { state.facts.receiver_views.insert(id_of(expr) as i64); }
     let restamp = state.flow.stamped_receivers.contains(&(id_of(receiver) as i64)) && answered.is_seen();
     let on: Ty = on.unseen();
-    let mut value: Ty = answered.clone();
+    let mut value: Ty = if views_a_view { check_core_call_a_run_read(&answered) } else { answered.clone() };
     if restamp { value = answered.unseen(); }
     if state.flow.text_slot { state.flow.text_slot_views.insert(id_of(expr) as i64); }
     if state.flow.text_walk { state.flow.text_walks.insert(id_of(expr) as i64); }

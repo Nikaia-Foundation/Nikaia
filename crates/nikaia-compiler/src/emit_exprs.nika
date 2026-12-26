@@ -298,7 +298,10 @@ impl EmitState {
 		let contract = self.own_contracts.functions.get(function) ?? return false
 		let signature = contract.signature?.clone() ?? return false
 		for param in signature.params {
-			if param.0 == name && !param.1.is_a_view() && copies_plainly(param.1) {
+			if param.0 == name
+				&& !param.1.is_a_view()
+				&& copies_plainly(param.1)
+				&& !a_run_parameter(param.1) {
 				return true
 			}
 		}

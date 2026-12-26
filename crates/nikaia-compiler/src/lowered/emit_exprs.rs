@@ -191,7 +191,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for param in signature.params.iter() { if param.0 == name && !param.1.is_a_view() && copies_plainly(&param.1) { return true; } }
+        for param in signature.params.iter() { if param.0 == name && !param.1.is_a_view() && copies_plainly(&param.1) && !a_run_parameter(&param.1) { return true; } }
         false
     }
     pub fn slices(&self, index: &Expr) -> bool {

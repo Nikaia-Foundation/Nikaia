@@ -89,6 +89,37 @@ pub(crate) fn check_arguments_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nulla
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_a_run(ty: &Ty, given: Option<&Expr>) -> bool {
+    match ty {
+        Ty::Pointed { slice, mutable, .. } => { let mutable = *mutable; let slice = *slice; slice && !mutable },
+        Ty::Named { name, args, .. } => name == ARRAY && args.len() == 1 || name == "Bytes" && check_arguments_a_cut(given),
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_viewed_bytes(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { name, view, .. } => { let view = *view; view && name == "Bytes" },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_a_cut(given: Option<&Expr>) -> bool {
+    let value = match given { Some(__nikaia_value) => __nikaia_value, None => return false };
+    match check_peeled(value) {
+        Expr::Index { index, .. } => { let index = nikaia_std::boxed::open(index); matches!(index, Expr::Range { .. }) },
+        Expr::Unary { op, expr, .. } => { let expr = nikaia_std::boxed::open(expr); *op == UnaryOp::Ref && check_arguments_a_cut(Some(expr)) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_text_literal_expr(base) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_a_plain_string_option(ty: &Ty) -> bool {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); a_plain_string(inner) },
@@ -424,6 +455,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             if literal || is_a_view_of_a_string(&argument.found) || argument.found == text_view { viewed_vars.insert(var); }
         }
     }
+    let handed_back: String = if check_core_call_hands_back_a_variable(contract) { nikaia_std::index::or(check_arguments_var_name(nikaia_std::index::or(signature.result.as_ref(), || &Ty::Unknown)), || "".into()) } else { String::from("") }; #[allow(clippy::redundant_locals)] let wanted = wanted;
+    let mut run_vars: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
+    for argument in expanded.iter() {
+        if argument.at >= wanted.len() as i64 { continue; }
+        let var = match check_arguments_var_name(&(&wanted[nikaia_std::index::at(argument.at)]).1) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if check_arguments_a_run(&argument.found, argument.given) || var == handed_back && check_arguments_viewed_bytes(&argument.found) { run_vars.insert(var); }
+    }
     let mut bound_by_others: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(clippy::redundant_locals)] let wanted = wanted;
     for argument in expanded.iter() {
         let literal = match argument.given {
@@ -555,13 +593,17 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if key == "Bytes::find" && at == 0 && check_arguments_a_byte_set(&found_here) { continue; }
         if a_lent_variable && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !found_here.is_a_view() || found_here == text_view { state.facts.lent_args.insert(id_of(value) as i64); }
-            if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
             let var = match check_arguments_var_name(&declared) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if viewed_vars.contains(nikaia_std::index::as_text(&var)) {
-                state.facts.viewed_text_calls.insert(span.start as i64);
-                if found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }
+            let nullable = check_arguments_nullable(&found_here);
+            let run = run_vars.contains(nikaia_std::index::as_text(&var));
+            if !found_here.is_a_view() || found_here == text_view || nullable || run { state.facts.lent_args.insert(id_of(value) as i64); }
+            if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
+            if run && !nullable && !nullable_vars.contains(nikaia_std::index::as_text(&var)) && !check_arguments_a_cut(Some(value)) {
+                state.facts.lent_runs.insert(id_of(value) as i64);
+                if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
+            if a_text_literal_expr(value) && !state.facts.owned_texts.contains(&(id_of(value) as i64)) { state.facts.lent_literals.insert(id_of(value) as i64); }
+            if viewed_vars.contains(nikaia_std::index::as_text(&var)) && found_here == string_ty() && !a_text_literal_expr(value) { state.facts.lent_text_views.insert(id_of(value) as i64); }
             continue;
         }
         if state.lends_where_a_function_type_reads(world, given_here, &found_here, &want) {
