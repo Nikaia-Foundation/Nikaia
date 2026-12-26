@@ -269,7 +269,7 @@ fn mp_of(
 		scope: at.scope.clone(),
 		path: at.path.clone(),
 		within: at.within,
-		layers: at.layers + 1,
+		layers: if at.layers < 64 { at.layers + 1 } else { at.layers },
 	}
 	for generic in ty.generics {
 		mp_of(g, held, structs, key, arity, unit, generic, element, out, depth + 1)
@@ -1899,8 +1899,9 @@ impl MpBody {
 				}
 				let mut all = self.join_values(each)
 				for i in 0..<all.len() {
-					if all[i].path == "" {
-						all[i].layers += 1
+					let layers = all[i].layers
+					if all[i].path == "" && layers < 64 {
+						all[i].layers = layers + 1
 					}
 				}
 				return all
@@ -1997,6 +1998,9 @@ impl MpBody {
 			}
 			let mut wanted: Vec[MpPlaced] = []
 			for at in from..<from + n {
+				if at < 0 || at >= known.layers.len() || at >= known.paths.len() {
+					return null
+				}
 				wanted.push(MpPlaced {
 					path: known.paths[at].clone(),
 					id: at,
@@ -2004,6 +2008,9 @@ impl MpBody {
 				})
 			}
 			for (at, id) in mp_paired(wanted, found) {
+				if at < 0 || at >= known.shape.groups.len() {
+					return null
+				}
 				let group = known.shape.groups[at]
 				match links[group] {
 					other => self.union(other, id),
@@ -2016,6 +2023,9 @@ impl MpBody {
 		}
 		let mut out: Vec[MpPlaced] = []
 		for at in from..<known.paths.len() {
+			if at < 0 || at >= known.shape.groups.len() || at >= known.layers.len() {
+				return null
+			}
 			let id = links[known.shape.groups[at]] ?? continue
 			out.push(MpPlaced { path: known.paths[at].clone(), id: id, layers: known.layers[at] })
 		}
@@ -2087,7 +2097,8 @@ fn mp_element(held: ref Vec[MpPlaced]) -> Vec[MpPlaced] {
 			let rest = p.path.strip_prefix("[]") ?? continue
 			out.push(MpPlaced { path: rest.clone(), id: p.id, layers: p.layers })
 		} else if p.path == "" {
-			out.push(MpPlaced { path: "", id: p.id, layers: p.layers - 1 })
+			let layers = if p.layers > 0 { p.layers - 1 } else { 0 }
+			out.push(MpPlaced { path: "", id: p.id, layers: layers })
 		} else {
 			out.push(p.clone())
 		}

@@ -130,7 +130,7 @@ pub(crate) fn mp_of(g: &mut MpGather, held: &MpHeld<'_>, structs: &collections::
         }
     }
     if ty.generics.is_empty() { return; }
-    let element = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: nikaia_std::block::Text::from(at.label.to_string()), scope: nikaia_std::block::Text::from(at.scope.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), within: at.within, layers: at.layers + 1 };
+    let element = MpAt { owner: nikaia_std::block::Text::from(at.owner.to_string()), label: nikaia_std::block::Text::from(at.label.to_string()), scope: nikaia_std::block::Text::from(at.scope.to_string()), path: nikaia_std::block::Text::from(at.path.to_string()), within: at.within, layers: if at.layers < 64 { unsafe { nikaia_std::proven::add::<i64>(at.layers, 1) } } else { at.layers } };
     for generic in ty.generics.iter() { mp_of(g, held, structs, &mut &mut *key, &mut &mut *arity, unit, generic, &element, out, unsafe { nikaia_std::proven::add::<i64>(depth, 1) }); }
 }
 
@@ -1343,7 +1343,10 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                 let mut each: Vec<&Expr> = vec![];
                 each.reserve(items.iter().size_hint().0); for item in items.iter() { each.push(item); }
                 let mut all = self.join_values(&each);
-                for i in 0..all.len() as i64 { if unsafe { nikaia_std::proven::read(&all, (i) as usize) }.path == "" { (*unsafe { nikaia_std::proven::slot(&mut all, (i) as usize) }).layers += 1; } }
+                for i in 0..all.len() as i64 {
+                    let layers = unsafe { nikaia_std::proven::read(&all, (i) as usize) }.layers;
+                    if unsafe { nikaia_std::proven::read(&all, (i) as usize) }.path == "" && layers < 64 { (*unsafe { nikaia_std::proven::slot(&mut all, (i) as usize) }).layers = unsafe { nikaia_std::proven::add::<i64>(layers, 1) }; }
+                }
                 return all;
             },
             Expr::StructLit { fields, .. } => return self.fields_held(fields),
@@ -1409,9 +1412,13 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             }
             if n < 0 || n > unsafe { nikaia_std::proven::sub::<i64>(known.paths.len() as i64, from) } { return None; }
             let mut wanted: Vec<MpPlaced> = vec![];
-            for at in from..unsafe { nikaia_std::proven::add::<i64>(from, n) } { wanted.push(MpPlaced { path: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&known.paths, (at) as usize) }).to_string()), id: at, layers: *(&known.layers[nikaia_std::index::at(at)]) }); }
+            for at in from..unsafe { nikaia_std::proven::add::<i64>(from, n) } {
+                if at < 0 || at >= known.layers.len() as i64 || at >= known.paths.len() as i64 { return None; }
+                wanted.push(MpPlaced { path: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&known.paths, (at) as usize) }).to_string()), id: at, layers: *unsafe { nikaia_std::proven::read(&known.layers, (at) as usize) } });
+            }
             for (at, id) in mp_paired(&wanted, &found) {
-                let group = *(&known.shape.groups[nikaia_std::index::at(at)]);
+                if at < 0 || at >= known.shape.groups.len() as i64 { return None; }
+                let group = *unsafe { nikaia_std::proven::read(&known.shape.groups, (at) as usize) };
                 match (*nikaia_std::index::get(&links, &group)).copied() {
                     Some(other) => { self.union(other, id); },
                     None => { links.insert(group, id); },
@@ -1421,8 +1428,9 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
         }
         let mut out: Vec<MpPlaced> = vec![];
         for at in from..known.paths.len() as i64 {
-            let id = match *nikaia_std::index::get(&links, &(*(&known.shape.groups[nikaia_std::index::at(at)]))) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
-            out.push(MpPlaced { path: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&known.paths, (at) as usize) }).to_string()), id, layers: *(&known.layers[nikaia_std::index::at(at)]) });
+            if at < 0 || at >= known.shape.groups.len() as i64 || at >= known.layers.len() as i64 { return None; }
+            let id = match *nikaia_std::index::get(&links, &(*unsafe { nikaia_std::proven::read(&known.shape.groups, (at) as usize) })) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+            out.push(MpPlaced { path: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&known.paths, (at) as usize) }).to_string()), id, layers: *unsafe { nikaia_std::proven::read(&known.layers, (at) as usize) } });
         }
         Some(out)
     }
@@ -1479,7 +1487,10 @@ pub(crate) fn mp_element(held: &[MpPlaced]) -> Vec<MpPlaced> {
         if mapped {
             let rest = match p.path.strip_prefix("[]") { Some(__nikaia_value) => __nikaia_value, None => continue };
             out.push(MpPlaced { path: nikaia_std::block::Text::from(rest.to_string()), id: p.id, layers: p.layers });
-        } else if p.path == "" { out.push(MpPlaced { path: String::from(""), id: p.id, layers: p.layers - 1 }); } else { out.push(p.clone()); }
+        } else if p.path == "" {
+            let layers = if p.layers > 0 { unsafe { nikaia_std::proven::sub::<i64>(p.layers, 1) } } else { 0 };
+            out.push(MpPlaced { path: String::from(""), id: p.id, layers });
+        } else { out.push(p.clone()); }
     }
     out
 }
