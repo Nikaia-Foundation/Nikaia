@@ -4188,7 +4188,7 @@ pub mod proofs_book {
 }
 pub mod prove_run {
     #[allow(unused_imports)]
-    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveWalked, prove_comptimes_of, prove_rounds, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
+    pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
 }
 pub mod prove_terms {
     #[allow(unused_imports)]
@@ -4387,6 +4387,11 @@ pub mod logic {
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
     include!("lowered/logic/lowered.rs");
 }
+pub mod nkpkg {
+    #[allow(unused_imports)]
+    use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
+    include!("lowered/nkpkg/lowered.rs");
+}
 
 /// **The `test` blocks of this package and of its dependencies** (#2082), by
 /// name, as `nikaia test --std` runs them.
@@ -4458,4 +4463,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "7d54c6d55765a5291b95173ee90b11079fac5de9f77ea2e866458e4af970943c";
+pub const LOWERED_DIGEST: &str = "f6b86c7bb9b11e956e58dc106d87d0c147cedea6815eda45d2efee236eb05d3b";

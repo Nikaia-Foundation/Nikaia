@@ -1,0 +1,67 @@
+// tests/compiler/tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika
+//
+// **A failing step of a `for` leaves the method as a call that fails does**
+// (ADR-loop-failure-v2 D1), so the type's rule is claimed before it (ADR-369
+// D2, #5254): at the loop, at the end of each turn and before a `continue`.
+// So it is before a `std` call that fails with `io::IoError`.
+
+use std::io
+
+struct Count {
+	n: i64,
+	assert(n >= 0; message: "never negative"),
+}
+
+impl Count {
+	fn held(mut self) throws {
+		let all = io::lines()
+		let mut k = 0
+		self.n = -1
+		for line in all {
+			self.n = 1
+			k += line.bytes.len()
+		}
+		self.n = 1
+		println(k)
+	}
+
+	fn turn(mut self) throws {
+		let mut k = 0
+		for line in io::lines() {
+			k += line.bytes.len()
+			self.n = -1
+		}
+		self.n = 1
+		println(k)
+	}
+
+	fn goes_on(mut self) throws {
+		let mut k = 0
+		for line in io::lines() {
+			self.n = -1
+			if line.is_empty() {
+				continue
+			}
+			self.n = 1
+			k += line.bytes.len()
+		}
+		self.n = 1
+		println(k)
+	}
+
+	fn reads(mut self) throws {
+		self.n = -1
+		let line = io::read_line() ?? ""
+		self.n = 1
+		println(line)
+	}
+}
+
+fn main() throws {
+	let mut c = Count { n: 1 }
+	c.held()
+	c.turn()
+	c.goes_on()
+	c.reads()
+	println(c.n)
+}
