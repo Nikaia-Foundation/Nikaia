@@ -8,6 +8,37 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1834] — 2026-12-26
+
+**The types in a call's brackets reach another package's functions; what is handed to a function value is typed by its parameter; a `null` nothing types is refused where it stands**
+- A function of another package is called with several types in brackets, `lib::twop[i64, u8](2, 3)`: they fill its type parameters in the order it declares them, which its ledger now records. It was refused with "`i64` isn't declared anywhere" (NK1117). (#5162)
+- A package's own tests call its private generics that are copied for a type, and its private methods. Calling another package's private method on a value, `n.show()`, is NK1110 and says what to make `pub`; it was an internal compiler error. (#5161)
+- Calling a grammar's rule that takes types and is no entry, `Own::one[i64]("2")`, names the rule as written and proposes `entry rule one`; it showed the name of its copy, `one__i64`. (#5188)
+- Grammars: a `members` list without a required field, and a `throw` after a cut, are reported as such, at their place, and no longer replaced by an unrelated "expected ..." from further on. (#2624)
+- A view handed to a function value that takes it `mut` is refused with NK1102. Text, lists, tuples, arrays and bytes written out at a call of a function value are typed by its parameter, as at a named call. (#5154)
+- A `String` parameter without `mut` handed to a `mut` parameter is refused with NK1138, which asks for the `mut`, instead of NK1102. (#5155)
+- A `let` of `null` that nothing gives a type is refused with NK1342 and a way out, instead of an internal compiler error; an empty list passed on by a field shorthand is no longer refused. (#5237, #4888)
+- Another package's error message can be used in your own: `why.message()` compiles in your error's `message` and in a `sync` function, and so do `==`, `<` and hashing over another package's types. An error's `message` that pauses is refused with NK1129 where it stands. (#5045)
+- A call through a callback or a bound name whose type has no `throws` adds no unnamed error to the function's error set, and a `catch` around such a call needs no `else`. (#5044)
+- A view of a `Bytes` parameter can be kept in another parameter's place, `n.push(name_of(b))`, and an argument a method keeps a view of lives as long as its subject. (#5129)
+- A text parameter a `catch` hands on, `return cut(a) catch { other }`, is taken by value and handed back instead of being refused with NK2302. (#4968)
+
+## [0.0.1833] — 2026-12-26
+
+**A choice stands wherever its value does: between lambdas, in a field that holds a view, beside a value made there**
+- An `if`, a `match` or a block whose arms are lambdas or named functions is a function value wherever a lambda alone is one: handed back, bound to a declared type, assigned, stored, or handed to a function that keeps it. It was an internal compiler error, as was a lambda as a function's last value without `return`. (#5056)
+- A field that holds a view takes an `if`, a `match` or a block as it takes a name, `Holds { p: if c { a } else { b } }`; so does `let q: ref Part = if c { a } else { b }`. It was NK1106 or an internal compiler error. A returned struct may view several values the function made. (#5055)
+- A `let` over a choice, one arm a part of a `mut` place and one a value made there, builds: the name is a view of the part, or takes it where the body keeps the name. (#5076)
+- An arm beside a `null` arm, and one over a tuple or with a guard, takes its parts out of a `mut` place. A part an arm assigns (`list = []`) reaches the caller; the value was lost silently, or it was an internal compiler error. `return match` over a `mut` parameter whose arms give it a new value is no longer NK2108. (#5075)
+- `a ?? if c { 7 } else { return 100 }` returns 100 from the function; it took 100 as the value of the `??`. The same for a `match`, a block, `break` and `continue`. An argument that makes an option of its own and reads what the call changes builds. (#4991)
+- Text made by a function can be given to a field or an `enum` part written `ref String`, also with `with`, and lives as long as the value that views it; it was NK1343 or NK1106. (#5180, #4872)
+- Text made on the spot beside a view in a `??` chain that ends in a jump works in either order and copies nothing; kept past its block it is NK1102, NK1104 or NK1105 instead of NK1343. (#5178)
+- A list, a map or a struct made in an inner block or a loop can be viewed by a value outside it, also through a function that stores the view; it was NK1343. A list of such structs that removes entries inside the loop is NK2304. (#5179)
+- A function can store a view it reads out of one struct parameter in another, `mut` one; a change of the list it points into while it is read is NK2305. (#5070) Giving a `ref` field a new view is no longer NK2305 because something else views the list it was first given. (#5202)
+- A struct of views can be lent to a method of a loop variable: NK2302 knows the type of a `for` variable, a call's result, an element, an arm's name and a lambda's parameter. A local that hides a parameter is read as itself, so a kept struct is refused there, where the check passed it before. (#5071)
+- A task, a kept function and a supervisor's child may have a variable of their own with the name of one outside; correct programs were refused with NK2101, NK2105, NK2501 or NK1229. (#4970)
+- A caret ends where the statement it points at ends, not under a comment behind it. (#5052) The syntax tree as JSON says what is written with each node: `pub`, `mut`, `throws`, `ref` and `?` of a type, an alias, further bounds. (#5054)
+
 ## [0.0.1832] — 2026-12-26
 
 **A function lists its parameters and a struct its functions while building, and HTTP/1.1 is a package**

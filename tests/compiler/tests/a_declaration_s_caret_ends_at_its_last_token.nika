@@ -1,0 +1,22 @@
+// Known defect: a declaration's place runs on to the next token (#5052)
+//
+// The caret of a finding covers its attribute, `struct`, `fn`, `enum`,
+// `comptime` or `impl` and not the comment behind it on the line. A comment
+// inside it is inside its place.
+@Bogus // an attribute
+struct A {
+	x: i64, // a field
+}
+
+struct B { y: Nope /* a field */ } // a `struct`
+struct B { y: i64 } // its twin
+
+fn g(a: Missing /* a parameter */, b: i64) -> i64 { 1 } // a `fn`
+fn g(a: i64) -> i64 { 1 } // its twin
+
+enum E { V(Nope) /* a variant */, W } // an `enum`
+comptime X = nope // a constant
+trait T { fn m(ref self) -> i64 } // a `trait`
+impl T for A { } // an `impl`
+
+fn main() {}

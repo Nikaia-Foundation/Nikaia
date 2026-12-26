@@ -1414,12 +1414,10 @@ impl EmitState {
 				let opened: String = self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
 				if opened != "" {
 					out.push("(")
-				} else if self.facts.lent_fields.contains(node_key(value)) {
-					out.push("&")
-				}
-				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-				if opened != "" {
+					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 					out.push(f"){opened}")
+				} else {
+					self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)
 				}
 				// **A call another package's ledger lists with a `mixed`
 				// result, into text of the file's own** (ADR-text-representation-v2
@@ -1536,6 +1534,32 @@ impl EmitState {
 		return f"{owner} {{ {parts.join(", ")} }}"
 	}
 
+	/// **A field's value, lent where the field holds a view** (D37): `&t`, or
+	/// text made there, put into its keep (#5180).
+	@inline(never)
+	fn emit_core_lent_value[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		value: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let mut close: String = ""
+		if self.facts.lent_fields.contains(node_key(value)) {
+			let put = self.field_put_call(walk, scope.function, flow.statement, node_key(value))
+			if put != null {
+				close = ")"
+			}
+			out.push(put ?? "&")
+		}
+		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		out.push(close)
+	}
+
 	/// **`p with { x: p.x + 1 }`** is Rust's functional update (ADR-118 D1, D3):
 	/// the named fields, then `..base`, from which every field the program did
 	/// not name comes **by move**. The type is the checker's answer, read back
@@ -1602,7 +1626,7 @@ impl EmitState {
 				if either {
 					self.emit_place_either(world, walk, out, host, value, depth, flow, scope)
 				} else {
-					self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+					self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)
 				}
 				out.push(after)
 			} else if either {

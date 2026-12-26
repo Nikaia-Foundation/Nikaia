@@ -1,0 +1,42 @@
+// A choice lent into a field that views (ADR-views-v5 D5, #5055) looks at every
+// place it may come to, so a change of one while the field is used is refused;
+// an arm that makes its value, or names what the arm itself bound, lends nothing.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+fn changed(c: bool, b: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let h = Holds { p: if c { b } else { x }, k: 1 }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn made(c: bool, a: Part) -> i64 {
+	let h = Holds { p: if c { a } else { Part { n: [3] } }, k: 1 }
+	return h.p.n.len()
+}
+
+fn bound_in_the_arm(c: bool, a: Part, b: Part) -> i64 {
+	let h = Holds {
+		p: if c {
+			let a = Part { n: [7] }
+			a
+		} else {
+			b
+		},
+		k: 1,
+	}
+	return h.p.n.len() + a.n.len()
+}
+
+fn main() throws {
+	let a = Part { n: [1] }
+	println(changed(true, a) + made(true, a) + bound_in_the_arm(true, a, a))
+}
