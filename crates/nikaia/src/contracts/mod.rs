@@ -1150,21 +1150,30 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
             let held = self.checked.borrow();
             let checked: &[crate::check::Checked] = &held;
             let (units, library) = (self.units, self.library);
+            // A worker's book holds one unit's answers, which are kept with it.
+            let told = self
+                .parallel
+                .then(|| crate::bounds_ledgers_told(ledger, library))
+                .flatten();
             let prove = |at: usize| {
                 crate::proofs::in_unit(at, || {
                     panics::proved_for_the_ledger(
                         units[at],
+                        at,
                         checked.get(at).map(|c| &c.facts),
-                        ledger,
-                        library,
+                        [ledger, library],
+                        told.as_ref(),
                     )
                 })
             };
             let order: Vec<usize> = ats.iter().map(|at| *at as usize).collect();
-            let proved: Vec<crate::prove::Proved> = match self.parallel {
+            let proved: Vec<nikaia_compiler::prove_kept::ProveLedgered> = match self.parallel {
                 true => crate::proofs::in_parallel(&order, None, prove),
                 false => order.iter().copied().map(prove).collect(),
             };
+            if let Some(told) = &told {
+                crate::bounds_passes_said(&told.passes);
+            }
             let read = std::sync::Arc::new(ledger.clone());
             let mut kept = self.summaries.borrow_mut();
             order

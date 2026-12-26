@@ -322,7 +322,7 @@ pub(super) fn infer(
         }
     }
     if let Some(hashed) = own_hashed.get() {
-        crate::bounds_passes_said(hashed);
+        crate::bounds_passes_said(&hashed.passes);
     }
     for at in 0..units.len() {
         let proven = proofs
@@ -468,24 +468,18 @@ fn asked_with(
 
 /// **The unit proved as the build proves it, from the ledger's check**
 /// (ADR-269 D5, D18, #3272): what it publishes, before any unit of the
-/// package is proved for the build.
+/// package is proved for the build. `told` as `crate::bounds_required` takes
+/// it, of the unit at `at`.
 pub(super) fn proved_for_the_ledger(
     parsed: &Parsed,
+    at: usize,
     facts: Option<&crate::check::CheckFacts>,
-    own: &Ledger,
-    library: &Ledger,
-) -> crate::prove::Proved {
+    [own, library]: [&Ledger; 2],
+    told: Option<&crate::BoundsLedgers>,
+) -> nikaia_compiler::prove_kept::ProveLedgered {
     let empty = crate::check::CheckFacts::empty();
     let (claims, comptimes) = asked_with(parsed, facts.unwrap_or(&empty));
-    crate::prove::prove(
-        parsed,
-        own,
-        library,
-        &claims,
-        &comptimes,
-        None,
-        &BTreeMap::new,
-    )
+    crate::bounds_required(parsed, at as i64, own, library, told, &claims, &comptimes)
 }
 
 /// **The unit's facts with the result summaries its check proves** (ADR-359
@@ -503,7 +497,7 @@ fn with_summaries(
     let mut summed = facts.clone();
     summed.summaries = match kept {
         Some(kept) => kept.clone(),
-        None => proved_for_the_ledger(parsed, Some(facts), own, library).summaries,
+        None => proved_for_the_ledger(parsed, 0, Some(facts), [own, library], None).summaries,
     };
     summed
 }

@@ -287,6 +287,14 @@ sync = true
 throws = []
 signature = "() -> bool"
 
+# A file's asserts proved as its ledger asks it, with the parser and the
+# solver handed in.
+[fn."prove::for_the_ledger"]
+pub = false
+sync = true
+throws = []
+signature = "(parsed: ref Parsed, own: ref compiler::Ledger, library: ref compiler::Ledger, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes) -> compiler::ProveLedgered"
+
 # The conditions of `text` over `names`, read back as terms.
 [fn."prove::condition_nodes"]
 pub = false
@@ -378,6 +386,12 @@ pub = false
 sync = true
 throws = []
 signature = "() -> collections::BTreeMap[String, String]"
+
+[fn."proofs::invariants_here"]
+pub = false
+sync = true
+throws = []
+signature = "() -> collections::BTreeMap[i64, String]"
 
 # What the book was asked that it holds an answer for, as text, and that text
 # marked asked again; `false` where the book no longer holds an answer.

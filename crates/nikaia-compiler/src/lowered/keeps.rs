@@ -1009,8 +1009,8 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             if parameter_named(value, interner, context).is_none() {
-                if part_of_a_parameter(value, interner, context).is_some() && an_arm_hands_on_what_it_binds(value, arms, interner, context, own, library, &walk.parts) { keep_part(Some(value), interner, context, own, library, walk); }
-                let part = part_of_a_parameter(value, interner, context);
+                if part_of_a_parameter(value, interner, context, own, library, &walk.parts).is_some() && an_arm_hands_on_what_it_binds(value, arms, interner, context, own, library, &walk.parts) { keep_part(Some(value), interner, context, own, library, walk); }
+                let part = part_of_a_parameter(value, interner, context, own, library, &walk.parts);
                 if part.is_some() {
                     let parameter = nikaia_std::index::or(part, || "".into());
                     if !context.lent.contains(nikaia_std::index::as_text(&parameter)) {
@@ -1667,7 +1667,7 @@ pub(crate) fn keeps_handed_as(expr: &Expr, interner: &winnow_grammar::InternerCo
         _ => { },
     }
     if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, &walk.parts) {
-        let part = part_of_a_parameter(expr, interner, context);
+        let part = part_of_a_parameter(expr, interner, context, own, library, &walk.parts);
         if part.is_some() { names.push(nikaia_std::index::or(part, || "".into())); }
     }
     match kept_cut_of_bytes(expr, interner, context) {
@@ -1787,12 +1787,13 @@ pub(crate) fn a_method_that_lends(method: &str, context: &KeepsBody<'_, '_, '_>,
     (ours.any || theirs.any) && !ours.hit && !theirs.hit
 }
 
-pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>) -> Option<String> {
+pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, parts: &collections::BTreeMap<String, Ty>) -> Option<String> {
     match expr {
         Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
             if parameter_named(base, interner, context).is_none() {
-                let deeper = match part_of_a_parameter(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let deeper = match part_of_a_parameter(base, interner, context, own, library, parts) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if keeps_a_copied_scalar(&keeps_place_type(expr, interner, context, own, library, parts)) { return None; }
                 return not_self(deeper);
             }
             let parameter = match parameter_named(base, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -1803,7 +1804,7 @@ pub(crate) fn part_of_a_parameter(expr: &Expr, interner: &winnow_grammar::Intern
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
             let read = keeps_reflected_of(receiver, interner.resolve(method), args.len() as i64, interner, context);
             if args.len() != 1 || !read { return None; }
-            return not_self(match part_of_a_parameter(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, interner, context) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            return not_self(match part_of_a_parameter(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, interner, context, own, library, parts) { Some(__nikaia_value) => __nikaia_value, None => return None });
         },
         _ => { return parameter_named(expr, interner, context); },
     }

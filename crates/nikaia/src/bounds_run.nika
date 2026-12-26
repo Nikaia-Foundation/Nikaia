@@ -681,7 +681,7 @@ fn bounds_keep_text(
 	}
 	match entry {
 		null => {},
-		entry => bounds_entry_put(entry, parsed, hashed, text),
+		entry => bounds_entry_put(entry, parsed, hashed.passes, text),
 	}
 }
 
@@ -705,6 +705,16 @@ fn bounds_entry(
 ) -> BoundsEntry? sync {
 	let seen = view ?? return null
 	let at = hashed.place_of(parsed) ?? return null
+	return bounds_entry_over(parsed, pass_name, at, seen.reads.clone())
+}
+
+/// The entry of `parsed`, the unit at `at`, for a pass that was `handed` these.
+fn bounds_entry_over(
+	parsed: ref Parsed,
+	pass_name: String,
+	at: i64,
+	handed: Vec[compiler::FactsRead],
+) -> BoundsEntry? sync {
 	let key = compiler::walker_facts_key(
 		bounds::walker(),
 		pass_name.clone(),
@@ -718,7 +728,7 @@ fn bounds_entry(
 		proofs::unit_text_here(at),
 	) ?? return null
 	let numbered = parsed.next_id.get()
-	let mut reads = seen.reads.clone()
+	let mut reads = handed
 	reads.push(compiler::FactsRead { name: "numbered", told: f"{numbered}" })
 	let held = sysroot::kept_get(bounds_facts_root(), key) ?? ""
 	return BoundsEntry {
@@ -731,12 +741,12 @@ fn bounds_entry(
 }
 
 /// The answer kept over the same reads, where it agrees with the book.
-fn bounds_entry_taken(entry: ref BoundsEntry, hashed: ref BoundsHashed) -> String? sync {
+fn bounds_entry_taken(entry: ref BoundsEntry, passes: ref BoundsPasses) -> String? sync {
 	let text = compiler::facts_taken(entry.held, entry.reads) ?? return null
 	let kept = bounds_agreed(text, true) ?? return null
 	let file = proofs::file_here()
-	hashed.passes.update(fn(mut passes) {
-		passes.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).taken.insert(file.clone())
+	passes.held.update(fn(mut held) {
+		held.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).taken.insert(file.clone())
 	})
 	return kept
 }
@@ -745,13 +755,13 @@ fn bounds_entry_taken(entry: ref BoundsEntry, hashed: ref BoundsHashed) -> Strin
 fn bounds_entry_put(
 	entry: ref BoundsEntry,
 	parsed: ref Parsed,
-	hashed: ref BoundsHashed,
+	passes: ref BoundsPasses,
 	text: String,
 ) sync {
 	let woken = compiler::facts_woken(entry.held, entry.reads)
 	let file = proofs::file_here()
-	hashed.passes.update(fn(mut passes) {
-		passes.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).proved.insert(
+	passes.held.update(fn(mut held) {
+		held.entry(entry.pass_name.clone()).or_insert(BoundsPass::none()).proved.insert(
 			file.clone(),
 			woken.clone(),
 		)
@@ -759,6 +769,64 @@ fn bounds_entry_put(
 	if compiler::walker_keeps(entry.numbered, parsed.next_id.get()) {
 		let kept = compiler::facts_with(entry.held, entry.reads.clone(), text)
 		sysroot::kept_put(bounds_facts_root(), entry.key, kept)
+	}
+}
+
+/// **What the proofs of a package's files for the ledger share**: the two
+/// ledgers they are proved against, each by its digest, and what the pass
+/// proved and took.
+pub struct BoundsLedgers {
+	own: String,
+	library: String,
+	pub passes: BoundsPasses,
+}
+
+/// The [`BoundsLedgers`] of `lower-std`, which keeps what a proof read by
+/// them; `null` in any other run.
+pub fn bounds_ledgers_told(
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> BoundsLedgers? sync {
+	if bounds::walker() == null {
+		return null
+	}
+	return BoundsLedgers {
+		own: compiler::facts_digest(f"{own:?}"),
+		library: compiler::facts_digest(f"{library:?}"),
+		passes: BoundsPasses::none(),
+	}
+}
+
+/// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
+/// D8): as an earlier run kept it where it was handed the same, else now, and
+/// kept. `told` is [`bounds_ledgers_told`], `null` where nothing is kept.
+pub fn bounds_required(
+	parsed: ref Parsed,
+	at: i64,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	told: ref BoundsLedgers?,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	comptimes: ref compiler::ProveComptimes,
+) -> compiler::ProveLedgered sync {
+	let ledgers = told ?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
+	let reads = compiler::prove_reads(
+		parsed.walk_read(parsed.interner.len() as u32),
+		f"{claims:?}{comptimes:?}",
+		f"{proofs::invariants_here():?}",
+		f"{proofs::rules_here():?}",
+		ledgers.own.clone(),
+		ledgers.library.clone(),
+	)
+	let entry = bounds_entry_over(parsed, "requires", at, reads)
+		?? return prove::for_the_ledger(parsed, own, library, claims, comptimes)
+	let kept = bounds_entry_taken(entry, ledgers.passes) ?? ""
+	return compiler::prove_ledgered_of_text(kept) ?? {
+		let found = prove::for_the_ledger(parsed, own, library, claims, comptimes)
+		let recorded = compiler::bounds_walk_recorded(proofs::recorded())
+		let text = f"{compiler::prove_ledgered_text(found)}recorded\n{recorded}"
+		bounds_entry_put(entry, parsed, ledgers.passes, text)
+		found
 	}
 }
 
@@ -774,16 +842,27 @@ impl BoundsPass {
 	}
 }
 
-/// Says with `NIKAIA_LOWER_TIMES` what each pass over the package of `hashed`
-/// proved and took (`walker_facts_line`).
-pub fn bounds_passes_said(hashed: ref BoundsHashed) sync {
+/// **What each pass over a package proved and took** ([`bounds_passes_said`]).
+pub struct BoundsPasses {
+	held: Locked[collections::BTreeMap[String, BoundsPass]],
+}
+
+impl BoundsPasses {
+	fn none() -> BoundsPasses sync {
+		return BoundsPasses { held: Locked(collections::BTreeMap()) }
+	}
+}
+
+/// Says with `NIKAIA_LOWER_TIMES` what each of `passes` proved and took
+/// (`walker_facts_line`).
+pub fn bounds_passes_said(passes: ref BoundsPasses) sync {
 	if env::var("NIKAIA_LOWER_TIMES") == null {
 		return
 	}
-	let lines: Vec[String] = hashed.passes.access(fn(passes) {
+	let lines: Vec[String] = passes.held.access(fn(all) {
 		let mut lines: Vec[String] = []
-		for (pass_name, held) in passes {
-			lines.push(compiler::walker_facts_line(pass_name.clone(), held.proved, held.taken))
+		for (pass_name, one) in all {
+			lines.push(compiler::walker_facts_line(pass_name.clone(), one.proved, one.taken))
 		}
 		lines
 	})
@@ -875,7 +954,7 @@ fn bounds_kept_text(
 		fn(name, strict) {
 			match entry {
 				null => bounds_agreed(sysroot::kept_get(bounds_walks_root(), name) ?? "", strict),
-				entry => bounds_entry_taken(entry, hashed),
+				entry => bounds_entry_taken(entry, hashed.passes),
 			}
 		},
 	)
@@ -969,7 +1048,7 @@ pub struct BoundsHashed {
 	own_words: lock::Once[compiler::WalkLedger],
 	library_words: lock::Once[compiler::WalkLedger],
 	/// What each pass proved and took ([`bounds_passes_said`]).
-	passes: Locked[collections::BTreeMap[String, BoundsPass]],
+	pub passes: BoundsPasses,
 }
 
 impl BoundsHashed {
@@ -1010,7 +1089,7 @@ impl BoundsHashed {
 			index: lock::Once(),
 			own_words: lock::Once(),
 			library_words: lock::Once(),
-			passes: Locked(collections::BTreeMap()),
+			passes: BoundsPasses::none(),
 		}
 	}
 

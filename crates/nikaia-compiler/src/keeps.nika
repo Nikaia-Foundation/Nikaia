@@ -2179,7 +2179,7 @@ fn classify(
 		// `p.node ?? ..` does: `match a.node { x => x }` moves the field out.
 		Expr::Match { value, arms, .. } => {
 			if parameter_named(value, interner, context) == null {
-				if part_of_a_parameter(value, interner, context) != null
+				if part_of_a_parameter(value, interner, context, own, library, walk.parts) != null
 					&& an_arm_hands_on_what_it_binds(
 						value,
 						arms,
@@ -2194,7 +2194,7 @@ fn classify(
 				// **What an arm binds of a part of a parameter is a part of
 				// the parameter** (#2417), as it is for the whole one below:
 				// `match n.v { V::S(s) => out.push(s) }` keeps `n`.
-				let part = part_of_a_parameter(value, interner, context)
+				let part = part_of_a_parameter(value, interner, context, own, library, walk.parts)
 				if part != null {
 					let parameter = part ?? ""
 					if !context.lent.contains(parameter) {
@@ -3509,7 +3509,7 @@ fn keeps_handed_as(
 	// **A text's view through `?.` is not a part of the text** (ADR-320 D3,
 	// #2911): `label?.bytes ?? ..` unwraps the view and leaves the text.
 	if viewed || !keeps_text_view_of_an_option(expr, interner, context, own, library, walk.parts) {
-		let part = part_of_a_parameter(expr, interner, context)
+		let part = part_of_a_parameter(expr, interner, context, own, library, walk.parts)
 		if part != null {
 			names.push(part ?? "")
 		}
@@ -3713,16 +3713,26 @@ fn a_method_that_lends(
 
 // **The parameter an expression is, or is a moving part of** (ADR-collections-v4 D42):
 // a part handed to what keeps it keeps the whole, a field that copies takes
-// nothing, a deeper part keeps, and `self` is `NK1131`'s.
+// nothing, a deeper part keeps unless it is a scalar, which copies out, and
+// `self` is `NK1131`'s.
 fn part_of_a_parameter(
 	expr: ref Expr,
 	interner: ref winnow_grammar::InternerContext,
 	context: ref KeepsBody,
+	own: ref Ledger,
+	library: ref Ledger,
+	parts: ref collections::BTreeMap[String, Ty],
 ) -> String? {
 	match expr {
 		Expr::Field { base, name, .. } | Expr::SafeField { base, name, .. } => {
 			if parameter_named(base, interner, context) == null {
-				let deeper = part_of_a_parameter(base, interner, context) ?? return null
+				let deeper = part_of_a_parameter(base, interner, context, own, library, parts)
+					?? return null
+				if keeps_a_copied_scalar(
+					keeps_place_type(expr, interner, context, own, library, parts),
+				) {
+					return null
+				}
 				return not_self(deeper)
 			}
 			let parameter = parameter_named(base, interner, context) ?? return null
@@ -3744,7 +3754,9 @@ fn part_of_a_parameter(
 			if args.len() != 1 || !read {
 				return null
 			}
-			return not_self(part_of_a_parameter(args[0], interner, context) ?? return null)
+			return not_self(
+				part_of_a_parameter(args[0], interner, context, own, library, parts) ?? return null,
+			)
 		}
 		else => {
 			return parameter_named(expr, interner, context)

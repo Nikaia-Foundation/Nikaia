@@ -285,6 +285,23 @@ pub fn prove(
     finished(walked)
 }
 
+/// [`prove`] as a file's ledger asks it (`bounds_required`).
+pub(crate) fn for_the_ledger(
+    parsed: &Parsed,
+    own: &Ledger,
+    library: &Ledger,
+    claims: &BTreeSet<(i64, i64)>,
+    comptimes: &Comptimes,
+) -> nikaia_compiler::prove_kept::ProveLedgered {
+    let related = &BTreeMap::new;
+    let proved = prove(parsed, own, library, claims, comptimes, None, related);
+    nikaia_compiler::prove_kept::ProveLedgered {
+        published: proved.published,
+        asked: proved.asked,
+        summaries: proved.summaries,
+    }
+}
+
 fn finished(walked: prove_run::ProveWalked) -> Proved {
     let prove_run::ProveWalked {
         walk,

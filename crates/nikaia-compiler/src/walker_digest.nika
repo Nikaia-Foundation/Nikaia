@@ -34,7 +34,7 @@ comptime WALKER_UNNAMED: ref String = "lower-std: every file's bounds are walked
 
 /// The functions of [`WALKER_HOST`] that walk, and the one that says what a
 /// walk is handed and has read, followed as far as names lead.
-comptime WALKER_WALKS: ref Array[ref String] = ["bounds_run", "bounds_found_seen", "bounds_viewed"]
+comptime WALKER_WALKS: ref Array[ref String] = ["bounds_run", "bounds_found_seen", "bounds_viewed", "bounds_required"]
 
 /// The compiler's lowered set: its index and the directory beside it.
 comptime WALKER_INDEX: ref String = "nikaia-compiler/src/lowered.rs"
@@ -1227,7 +1227,7 @@ fn walker_tried(body: String, beside: String, hand: String, index: String) -> Wa
 	let mut files: collections::BTreeMap[String, String] = collections::BTreeMap()
 	files.insert(
 		WALKER_HOST.clone(),
-		f"use nikaia_compiler::prove_words::walks;\n{hand}\npub fn bounds_run() -> bool {{\n    walks(1)\n}}\nfn bounds_found_seen() -> bool {{\n    bounds_run()\n}}\nfn bounds_viewed() {{}}\n",
+		f"use nikaia_compiler::prove_words::walks;\n{hand}\npub fn bounds_run() -> bool {{\n    walks(1)\n}}\nfn bounds_found_seen() -> bool {{\n    bounds_run()\n}}\nfn bounds_viewed() {{}}\npub fn bounds_required() {{}}\n",
 	)
 	files.insert(
 		WALKER_INDEX.clone(),

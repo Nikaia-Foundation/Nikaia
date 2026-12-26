@@ -2852,11 +2852,10 @@ signature = "(ref self) -> Vec[u32]"
 
 [fn."SvSimplex::split_learned"]
 sync = "inferred"
-keeps = ["at"]
 panics = true
 places = true
 views = ["at: borrowed"]
-signature = "(ref self, keep at: ref SvBranch, mut book: SvBook) -> SvChecked"
+signature = "(ref self, at: ref SvBranch, mut book: SvBook) -> SvChecked"
 
 [fn."SvSimplex::split_of"]
 sync = "inferred"
