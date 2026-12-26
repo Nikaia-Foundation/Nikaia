@@ -89,7 +89,7 @@ pub(crate) async fn project_batch_lower<H: ProjectDriveWrapperHost>(host: &H, li
         if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
         let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
         let entry = (&entries[nikaia_std::index::at(k)]);
-        host.write_if_changed(&project_batch_warned(entry), &nikaia_std::block::Text::from(warnings.to_string()))?;
+        host.write_if_changed(&project_batch_warned(entry), &warnings)?;
         programs.push(ProjectBatchProgram { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&listed, (k) as usize) }).to_string()), rust: nikaia_std::block::Text::from(rust.to_string()), sources: read.copy_owned() });
     } } } }
     Ok(programs)

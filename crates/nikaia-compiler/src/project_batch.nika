@@ -185,7 +185,7 @@ fn project_batch_lower[H: ProjectDriveWrapperHost](
 		// wrapper says none, and the test harness puts them in front of
 		// what the program writes on standard error.
 		let entry = entries[k]
-		host.write_if_changed(project_batch_warned(entry), warnings.clone())
+		host.write_if_changed(project_batch_warned(entry), warnings)
 		programs.push(ProjectBatchProgram {
 			name: listed[k].clone(),
 			rust: rust.clone(),

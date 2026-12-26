@@ -1,0 +1,34 @@
+// scripts/drive.nika --check-target DIR: a check in the worktree DIR and the
+// merge in it build in two target directories, and the check cleans first
+// where a list of sources of its build names the merge's tree `ledger-tree`
+// (#5415), else nothing.
+use std::env
+use std::fs
+use std::process
+
+fn main() throws {
+	let exe = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let root = env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	let dir = fs::scratch().path().to_text()
+	let build = f"{dir}/target/fast/build"
+	let steps = [
+		("no build", "true"),
+		(
+			"its own sources",
+			"mkdir -p \"$1/nikaia-compiler/0a/fingerprint\" && printf '\\001\\000src/lib.rs\\000' > \"$1/nikaia-compiler/0a/fingerprint/dep-lib-nikaia_compiler\"",
+		),
+		(
+			"the merge's sources",
+			"mkdir -p \"$1/stand-in/0b/fingerprint\" && for f in nikaia-compiler/0a/fingerprint/dep-lib-nikaia_compiler stand-in/0b/fingerprint/dep-lib-stand_in; do printf '\\001\\000ledger-tree/crates/src/lib.rs\\000' > \"$1/$f\"; done",
+		),
+	]
+	for (what, step) in steps {
+		process::command("sh", ["-c", step.clone(), "sh", build.clone()]).run()
+		let out = process::command(
+			exe,
+			["run", "scripts/drive.nika", "--", "--check-target", dir.clone()],
+		).dir(root).run()
+		println(f"{what}:")
+		print(out.stdout.replace(dir, "DIR"))
+	}
+}
