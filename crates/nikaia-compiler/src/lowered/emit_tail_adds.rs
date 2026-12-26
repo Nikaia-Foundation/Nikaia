@@ -49,7 +49,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_summed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, here: bool, owned: bool, only_in_tests: bool) -> Result<EmitTailSummed, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_summed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, emitted: &str, declared: &[String], signed: &[String], ret: &str, returned: &str, here: bool, owned: bool, only_in_tests: bool) -> Result<EmitTailSummed, nikaia_std::error::Thrown<EmitRefused>> {
         let mut summed = EmitTailSummed { body: None, helper: EmitOut::empty() };
         if self.kani.is_some() || self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key)) || !nikaia_std::index::or(self.own_contracts.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) { return Ok(summed); }
         let method = !signed.is_empty() && emit_tail_name(unsafe { nikaia_std::proven::read(&signed, (0) as usize) }) == "__nikaia_self";
@@ -105,7 +105,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_adding<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, signed: &[String], recv: i64, names: &[String], returned: &str, again: &str) -> Result<Option<EmitOut>, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_adding<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, body: &Block, depth: i64, throws_: bool, awaited: &[winnow_grammar::Symbol], key: &str, channel: &str, signed: &[String], recv: i64, names: &[String], returned: &str, again: &str) -> Result<Option<EmitOut>, nikaia_std::error::Thrown<EmitRefused>> {
         let found = match self.facts.tail_adds.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(None) };
         if walk.specialising.is_some() || walk.value_copy.is_some() || walk.instance || !walk.either_prelude.is_empty() || signed.is_empty() { return Ok(None); }
         let mut planned = EmitTailLoop::nothing();
@@ -216,7 +216,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_added<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_added<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let mut found: Option<TailAdd> = None;
         for add in walk.tail.adds.adds.iter() { if add.node == at { found = Some(add.clone()); } }
@@ -319,7 +319,7 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_tail_summed_up<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+    pub(crate) fn emit_tail_summed_up<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, value: &Expr, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         if flow.returns_out {
             walk.tail.adds.broken = true;
             return Ok(false);

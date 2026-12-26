@@ -2,7 +2,7 @@
 // Edit parsed_view.nika in the directory above, not this file.
 
 #[derive(Debug, Clone)]
-pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     pub words: &'a winnow_grammar::InternerContext,
     pub aliases: &'a1 collections::BTreeMap<String, String>,
     pub items: &'a2 [Spanned<Item>],
@@ -11,21 +11,22 @@ pub struct ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     pub viewed_arms: &'a4 collections::BTreeSet<i64>,
     pub given_pushes: &'a5 collections::BTreeSet<i64>,
     pub weights: &'a6 collections::BTreeMap<i64, bool>,
-    pub spreads: &'a7 collections::BTreeMap<i64, SpreadCall>,
+    pub origin: &'a7 SourceOrigin,
+    pub spreads: &'a8 collections::BTreeMap<i64, SpreadCall>,
     pub copied_from: Option<String>,
 }
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
 #[automatically_derived]
-impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> nikaia_std::block::DeepSize for ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> nikaia_std::block::DeepSize for ParsedView<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.copied_from)
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.aliases) + nikaia_std::__nikaia_deep_size!(self.items) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.spans) + nikaia_std::__nikaia_deep_size!(self.viewed_arms) + nikaia_std::__nikaia_deep_size!(self.given_pushes) + nikaia_std::__nikaia_deep_size!(self.weights) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.spreads) + nikaia_std::__nikaia_deep_size!(self.copied_from)
     }
 }
 
-impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
+impl<'a> ParsedView<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {
     pub fn text(&self, sym: winnow_grammar::Symbol) -> String { nikaia_std::block::Text::from(self.words.resolve(sym).to_string()) }
     pub fn unaliased(&self, name: &str) -> String { unaliased_in(self.aliases, name) }
 }

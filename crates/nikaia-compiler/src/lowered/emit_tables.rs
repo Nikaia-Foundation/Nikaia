@@ -193,7 +193,7 @@ pub(crate) fn emit_tables_method_into(words: &winnow_grammar::InternerContext, o
     }
 }
 
-pub(crate) fn emit_tables_phantoms(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, String)>> {
+pub(crate) fn emit_tables_phantoms(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<(String, String)>> {
     let mut out: collections::BTreeMap<String, Vec<(String, String)>> = collections::BTreeMap::new();
     for unit in units.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
     for unit in beside.iter() { emit_tables_phantoms_of(unit.words, unit.items, &mut out); }
@@ -244,7 +244,7 @@ pub(crate) fn emit_tables_type_names(words: &winnow_grammar::InternerContext, ty
     }
 }
 
-pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for other in beside.iter() {
         for item in other.items.iter() {
@@ -260,7 +260,7 @@ pub(crate) fn emit_tables_structs_beside(beside: &[ParsedView<'_, '_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         for item in unit.items.iter() {
@@ -276,13 +276,13 @@ pub(crate) fn emit_tables_prelude_taken(units: &[ParsedView<'_, '_, '_, '_, '_, 
     out
 }
 
-pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_declared_errors(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() { out.extend(declared_errors(unit.words, unit.items)); }
     out
 }
 
-pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for unit in units.iter() {
         if unit.package.is_some() { continue; }
@@ -303,7 +303,7 @@ pub(crate) fn emit_tables_crossing_candidates(units: &[ParsedView<'_, '_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, contract) in own.types.iter() { if !contract.tethered.is_empty() { out.insert(nikaia_std::block::Text::from(name.to_string())); } }
     let none: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -311,7 +311,7 @@ pub(crate) fn emit_tables_tethered(own: &Ledger, beside: &[ParsedView<'_, '_, '_
     out
 }
 
-pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
+pub(crate) fn emit_tables_keeping_traits(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, borrowing: &collections::BTreeSet<String>, tethered: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, methods) in own.traits.iter() { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |method| { emit_tables_keeps_a_view(own, &format!("{}::{}", name, method), borrowing, tethered) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { found.insert(nikaia_std::block::Text::from(name.to_string())); } }
     if found.is_empty() { return found; }
@@ -379,7 +379,7 @@ pub fn emit_tables_described_maps(described: &Ledger) -> Vec<String> {
     out
 }
 
-pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub fn emit_tables_package_borrowing(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
     let mut found: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut grew = true;
     while grew {

@@ -18,12 +18,13 @@ impl nikaia_std::block::DeepSize for KeepContext {
 pub struct DeclaredStruct {
     pub generic: bool,
     pub fields: Vec<(String, Type)>,
+    pub owned: collections::BTreeSet<String>,
     pub names: winnow_grammar::InternerContext,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for DeclaredStruct {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.generic) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.names)
+        nikaia_std::__nikaia_deep_size!(self.generic) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.names)
     }
 }
 
@@ -39,9 +40,13 @@ impl KeepContext {
                 },
                 Item::Struct { name, generics, fields, .. } => {
                     let name = *name;
-                    let mut written: Vec<(String, Type)> = vec![];
-                    written.reserve(fields.iter().size_hint().0); for field in fields.iter() { written.push((nikaia_std::block::Text::from(names.resolve(field.name).to_string()), field.ty.clone())); }
-                    structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, names: names.copy_owned() });
+                    #[allow(unused_mut)] let mut written: Vec<(String, Type)> = vec![];
+                    let mut owned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut written = written;
+                    written.reserve(fields.iter().size_hint().0); for field in fields.iter() {
+                        if owns_text(names, &field.ty) { owned.insert(nikaia_std::block::Text::from(names.resolve(field.name).to_string())); }
+                        written.push((nikaia_std::block::Text::from(names.resolve(field.name).to_string()), field.ty.clone()));
+                    }
+                    structs.insert(nikaia_std::block::Text::from(names.resolve(name).to_string()), DeclaredStruct { generic: !generics.is_empty(), fields: written, owned, names: names.copy_owned() });
                 },
                 _ => { },
             }
@@ -87,6 +92,11 @@ impl KeepContext {
         for argument in ty.generics.iter() { if self.carries(names, argument) { return true; } }
         false
     }
+}
+
+pub(crate) fn owns_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    if ty.is_view || ty.is_tuple || (*ty.code).is_some() || ty.is_nullable || ty.lasting { return false; }
+    last_segment(names.resolve(ty.name)) == "String"
 }
 
 pub(crate) fn struct_in(names: &winnow_grammar::InternerContext, ty: &Type, borrowing: &collections::BTreeSet<String>) -> Option<String> {

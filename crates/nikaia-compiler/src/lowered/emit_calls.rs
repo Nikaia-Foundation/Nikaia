@@ -2,6 +2,10 @@
 // Edit emit_calls.nika in the directory above, not this file.
 
 pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -15,9 +19,16 @@ pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &
             }
             return Some(nikaia_std::block::Text::from(parts.join("::")));
         },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); return break '__nikaia_again base; },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn call_pausing_key(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {

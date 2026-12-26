@@ -14,3 +14,49 @@ impl nikaia_std::block::DeepSize for Access {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Place {
+    pub file: text::Fixed,
+    pub line: i64,
+    pub column: i64,
+    pub function: text::Fixed,
+    pub module: text::Fixed,
+    pub package: text::Fixed,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Place {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.line) + nikaia_std::__nikaia_deep_size!(self.column) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.module) + nikaia_std::__nikaia_deep_size!(self.package)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Package {
+    pub name: text::Fixed,
+    pub version: text::Fixed,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Package {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.version)
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn text_part(text: &str) -> String {
+    let mut out: String = String::from("(s \"");
+    for c in text.chars() {
+        match c {
+            '\\' => { out.push_str("\\\\"); },
+            '"' => { out.push_str("\\\""); },
+            '\n' => { out.push_str("\\n"); },
+            '\r' => { out.push_str("\\r"); },
+            '\t' => { out.push_str("\\t"); },
+            _ => { out.push(c); },
+        }
+    }
+    out.push_str("\")");
+    out
+}
+

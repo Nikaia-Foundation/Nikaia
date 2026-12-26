@@ -527,7 +527,7 @@ pub mod line_breaks {
 }
 pub mod meta {
     #[allow(unused_imports)]
-    pub use super::{Access};
+    pub use super::{Access, Place, Package, text_part};
 }
 pub mod parse_error {
     #[allow(unused_imports)]
@@ -647,4 +647,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "fa7fc367c55c7d58c2aeecb58fa752fde894836aa82d4b1a35f0eb9c871517dd";
+pub const LOWERED_DIGEST: &str = "22a0223045246c453740ace0f397b3ad6c4d4735ef5c9211b4d87115daf8a321";

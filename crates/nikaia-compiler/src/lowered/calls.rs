@@ -65,6 +65,11 @@ pub(crate) fn callee_named(names: &winnow_grammar::InternerContext, written: Str
     Some(Callee::Opaque(Some(name)))
 }
 
+pub(crate) fn a_stop(name: Option<&str>, code: &collections::BTreeMap<String, bool>) -> bool {
+    let called = match name { Some(__nikaia_value) => __nikaia_value, None => return false };
+    called == "panic" && !code.contains_key(nikaia_std::index::as_text(&called))
+}
+
 pub(crate) fn called_name(names: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
     let mut func = func;
     loop {

@@ -592,11 +592,9 @@ impl CheckState {
 		return false
 	}
 
-	/// **The type of a function named as a value** (#502, #507): its
-	/// declaration's parameters and result. A type's name stands for its
-	/// anonymous constructor, which the ledger keys `T::new` (ADR-140 D2). Only
-	/// a declaration with a signature; anything else claims nothing.
-	fn function_as_a_value(ref self, world: ref CheckWorld, name: String) -> Ty? sync {
+	/// The key of the contract a name in value position stands for: the
+	/// function's own, or `T::new` for a type's constructor.
+	fn function_value_key(ref self, world: ref CheckWorld, name: String) -> String sync {
 		let mut key = name.clone()
 		if self.structs.contains_key(name) || world.own.types.contains_key(name) {
 			key = f"{name}::new"
@@ -614,6 +612,31 @@ impl CheckState {
 			) {
 				key = f"{name}::new"
 			}
+		return key
+	}
+
+	/// **A function with options, named as a value** (ADR-option-default-v1
+	/// D9), marked for the lowering, which hands it their defaults.
+	fn marks_an_optioned_function(
+		ref mut self,
+		world: ref CheckWorld,
+		expr: ref Expr,
+		name: String,
+	) sync {
+		let key = self.function_value_key(world, name)
+		let contract = ledger_function(world, key) ?? return
+		let signature = contract.signature ?? return
+		if !signature.config.is_empty() {
+			self.facts.optioned_functions.insert(id_of(expr) as i64, key)
+		}
+	}
+
+	/// **The type of a function named as a value** (#502, #507): its
+	/// declaration's parameters and result. A type's name stands for its
+	/// anonymous constructor, which the ledger keys `T::new` (ADR-140 D2). Only
+	/// a declaration with a signature; anything else claims nothing.
+	fn function_as_a_value(ref self, world: ref CheckWorld, name: String) -> Ty? sync {
+		let key = self.function_value_key(world, name)
 		let contract = ledger_function(world, key) ?? return null
 		let signature = contract.signature ?? return null
 		let mut params: Vec[Ty] = []
