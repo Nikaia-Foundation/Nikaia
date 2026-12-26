@@ -136,7 +136,7 @@ export function film(THREE, renderer, shared) {
       // Rays, while the sun stands before the camera.
       camera.getWorldDirection(ahead);
       const facing = ahead.dot(shared.toSun.value);
-      print.uniforms.ray.value = 0.5 * Math.max(0, Math.min(1, facing * 2.2 - 0.5)) * (1 - 0.7 * shared.stars.value);
+      print.uniforms.ray.value = 0.15 * Math.max(0, Math.min(1, facing * 2.2 - 0.5)) * (1 - 0.7 * shared.stars.value);
       if (print.uniforms.ray.value > 0) {
         spot.copy(camera.position).addScaledVector(shared.toSun.value, 100).project(camera);
         beam.uniforms.sun.value.set(spot.x * 0.5 + 0.5, spot.y * 0.5 + 0.5);

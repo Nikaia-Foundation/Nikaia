@@ -1,0 +1,17 @@
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+verdict: refuse
+- hello 0.2.0: `nikaia test --locked` fails
+exit 1
+verdict: merge
+- hello 0.2.0: signed by ada with the key FINGERPRINT(key), which signed a version before
+- hello: `nikaia build` and `nikaia test` were not run (--static)
+exit 0
+verdict: refuse
+- hello 0.2.0: the hash is sha256:nkpkg1:0000000000000000000000000000000000000000000000000000000000000000 in the entry, and the files of COMMIT give sha256:nkpkg1:HASH
+exit 1
+verdict: refuse
+- he/hello.toml: it is no plain file
+exit 1

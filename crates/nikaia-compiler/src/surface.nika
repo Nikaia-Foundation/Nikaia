@@ -606,5 +606,10 @@ fn before_generics(written: String) -> String {
 }
 
 fn last_segment(written: String) -> String {
+	// Most names asked have no path: one byte is looked for first, which
+	// sets no searcher up, as `rsplit("::")` does (#3768).
+	if !written.contains(":") {
+		return written.clone()
+	}
 	return (written.rsplit("::").next() ?? "").clone()
 }

@@ -6652,7 +6652,10 @@ pub(crate) fn prover_may_leave(leaves: &collections::BTreeSet<i64>, stmt: &Stmt,
         Stmt::Expr(value) => { own_level.push(value); },
         _ => { return true; },
     }
-    for e in own_level { if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; } }
+    for e in own_level.iter() {
+        let e = *e;
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(e).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { leaves.contains(&(id_of(part) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || leaves_within(e, &mut |_call| { false }, &mut *holes_of, &LeaveWays::NoContinue, false) { return true; }
+    }
     false
 }
 

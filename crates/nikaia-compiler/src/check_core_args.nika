@@ -225,12 +225,20 @@ fn check_core_args_what_a_lambda_changes(
 ) sync {
 	let mut at = changed_from
 	let mut changes: Vec[String] = []
+	let mut again: Vec[String] = []
 	while at < state.changed.len() {
 		let name = state.changed[at].clone()
-		if state.binding(name) != null && !changes.contains(name) {
+		let bound = state.binding(name)?.id
+		if bound != null && !changes.contains(name) {
+			if !(state.facts.mut_parameters.get(bound ?? -1) ?? true) {
+				again.push(name.clone())
+			}
 			changes.push(name)
 		}
 		at += 1
+	}
+	if !again.is_empty() {
+		state.facts.reborrowed_captures.insert(id, again)
 	}
 	if !changes.is_empty() {
 		state.facts.changing_lambdas.insert(id, changes[0].clone())

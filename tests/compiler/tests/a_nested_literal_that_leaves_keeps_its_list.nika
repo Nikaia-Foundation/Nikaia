@@ -1,0 +1,85 @@
+// ADR-views-v5 D2, D5: a literal lends a parameter moved into it, at any
+// depth, only while the value stays in the function (#3919). Handed back,
+// pushed into a `mut` parameter, or taken apart by an arm that pushes what it
+// binds, the value leaves with the list, so each function here keeps `v`.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+
+struct Outer {
+	r: R,
+}
+
+enum Kind {
+	Given(Vec[i64]),
+	Nothing,
+}
+
+fn hold(keep s: String) -> String {
+	return s
+}
+
+fn give(v: Vec[i64]) -> Outer {
+	let o = Outer { r: R { t: v, pos: 0 } }
+	return o
+}
+
+fn give_part(v: Vec[i64]) -> R {
+	let o = Outer { r: R { t: v, pos: 0 } }
+	return o.r
+}
+
+fn give_renamed(v: Vec[i64]) -> Outer {
+	let r = R { t: v, pos: 0 }
+	let o = Outer { r: r }
+	return o
+}
+
+fn stored(v: Vec[i64], mut all: Vec[Outer]) {
+	all.push(Outer { r: R { t: v, pos: 0 } })
+}
+
+fn walked(v: Vec[i64], mut all: Vec[R]) {
+	let l = [R { t: v, pos: 0 }]
+	for x in l {
+		all.push(x)
+	}
+}
+
+fn give_variant(v: Vec[i64]) -> Kind {
+	let k = Kind::Given(v)
+	return k
+}
+
+fn variant_arm(v: Vec[i64], mut all: Vec[Vec[i64]]) {
+	let k = Kind::Given(v)
+	match k {
+		Kind::Given(x) => all.push(x),
+		Kind::Nothing => {},
+	}
+}
+
+fn struct_arm(v: Vec[i64], mut all: Vec[Vec[i64]]) {
+	let r = R { t: v, pos: 0 }
+	match r {
+		R { t, .. } => all.push(t),
+	}
+}
+
+fn main() throws {
+	println(hold(String()))
+	let mut outers: Vec[Outer] = []
+	stored([1], outers)
+	let mut rs: Vec[R] = []
+	walked([1], rs)
+	let mut lists: Vec[Vec[i64]] = []
+	variant_arm([1], lists)
+	struct_arm([1], lists)
+	println(give([1]).r.pos + give_part([1]).pos + give_renamed([1]).r.pos)
+	println(match give_variant([1]) {
+		Kind::Given(x) => x.len(),
+		Kind::Nothing => 0,
+	})
+	println(outers.len() + rs.len() + lists.len())
+}

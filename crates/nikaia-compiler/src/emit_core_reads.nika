@@ -890,6 +890,15 @@ impl EmitState {
 		let inside = if self.facts.changed_elements.contains(node_key(expr)) { flow.place() } else {
 			flow
 		}
+		// **A value made in the call that the result views lives in a keep**
+		// (ADR-tether-v1 D24, #3829), as an argument made in one does.
+		let keep = self.receiver_keep(walk, scope.function, flow.statement, node_key(expr))
+		if keep != null {
+			out.push(f"({keep ?? ""}).put(")
+			self.emit_expr(world, walk, out, host, expr, depth, inside, scope)
+			out.push(")")
+			return
+		}
 		if tight {
 			self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)
 		} else {

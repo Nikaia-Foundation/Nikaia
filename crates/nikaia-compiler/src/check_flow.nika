@@ -191,9 +191,6 @@ pub struct CheckFlow {
 	/// The copy of a function with `comptime` parameters this walk is in
 	/// (ADR-333 D3); `null` in the function as written.
 	pub value_copy: CheckValueCopy?,
-	/// The `let`s bound to a text a `std` read lends past a jump, by the
-	/// name's id: the `&Text` below (#4654).
-	pub got_texts: collections::BTreeSet[i64],
 	/// **The functions the copy this walk is in was handed**, by their keys
 	/// (ADR-function-reflection-v1 D1), among the types it is made for
 	/// (`check_walk_pairs`); `null` in the function as written.
@@ -420,6 +417,9 @@ pub struct CheckFlow {
 	/// The bindings a `let mut` made a mutable view of a place, by their id:
 	/// the `&mut` already, lent on to a `mut` parameter as `&mut *x` (#975).
 	pub mut_view_bindings: collections::BTreeSet[i64],
+	/// The bindings a `let mut` made a view of a place that may not be
+	/// changed, by their id (#3883).
+	pub read_only_views: collections::BTreeMap[i64, CheckReadOnlyView],
 	/// **The bindings a `let` gave views and text of its own**, by their id
 	/// (ADR-text-representation-v2 D14, #1310): typed as the view they may be, they hold
 	/// `EitherText`, which a read-only `String` parameter is lent (`&x`).
@@ -557,10 +557,6 @@ pub struct CheckFlow {
 	/// between literals walked in place (#1485, #4163): no `let` stands where
 	/// the type is written, so every literal in it carries the type.
 	pub open_literal_lists: collections::BTreeSet[i64],
-	/// The entries of `open_numbers` that are the binding of a `for` between
-	/// two literals (#4988): no `let` stands there either, so the range's
-	/// literals carry the type its uses decided.
-	pub open_literal_loops: collections::BTreeSet[i64],
 	/// **A hull of an open number, and what it handed out** (#2690): the
 	/// bindings of `let n = SharedMut(5)` and of `let g = n.get()`. Neither
 	/// is a number, so neither is in `open_numbers`; a read of one put where
@@ -718,6 +714,9 @@ pub struct CheckFlow {
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
+	/// The bindings a `let` or a `match` arm bound to a value the body owns
+	/// whole, or to a part of one, by their ids: kept where a view is declared, each is `NK1102` (#3890).
+	pub own_names: collections::BTreeSet[i64],
 	/// The bindings a `let` bound to a `Shared`, `SharedMut` or `Locked`
 	/// made of a number nothing typed (`SharedMut(0)`), by their ids: its
 	/// content is a number whatever its uses make it (ADR-285), which a pool
@@ -978,7 +977,6 @@ impl CheckFlow {
 			method_moved: collections::BTreeMap(),
 			unrolling: null,
 			value_copy: null,
-			got_texts: collections::BTreeSet(),
 			fn_copy: null,
 			turn_bindings: collections::BTreeMap(),
 			harvesting: harvesting,
@@ -1057,6 +1055,7 @@ impl CheckFlow {
 			std_entry_views: collections::BTreeSet(),
 			changed_let: -1,
 			mut_view_bindings: collections::BTreeSet(),
+			read_only_views: collections::BTreeMap(),
 			either_bindings: collections::BTreeSet(),
 			text_slot: false,
 			text_walk: false,
@@ -1098,7 +1097,6 @@ impl CheckFlow {
 			open_fields: collections::BTreeMap(),
 			open_map_parts: collections::BTreeMap(),
 			open_literal_lists: collections::BTreeSet(),
-			open_literal_loops: collections::BTreeSet(),
 			open_hulls: collections::BTreeSet(),
 			open_receivers: collections::BTreeMap(),
 			open_sums: collections::BTreeMap(),
@@ -1146,6 +1144,7 @@ impl CheckFlow {
 			part_within: collections::BTreeMap(),
 			part_subjects: collections::BTreeMap(),
 			made_elements: collections::BTreeSet(),
+			own_names: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),

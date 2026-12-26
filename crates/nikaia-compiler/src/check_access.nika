@@ -38,6 +38,28 @@ impl CheckState {
 		))
 	}
 
+	/// The package a field of `ty` is private to, where this one cannot reach
+	/// it: another package of the program, or a module of `std`.
+	fn package_hiding(ref self, ty: String, field: ref FieldContract) -> String? sync {
+		if field.public {
+			return null
+		}
+		let shown = ty.trim_start_matches('&')
+		let at = shown.find("::") ?? return null
+		let package = shown.before(at.start).clone()
+		// A copy of the library's own grammar reaches what that does (#3583).
+		if package == self.flow.copied_from {
+			return null
+		}
+		// **A `std` module's private field** (`task::Crashed.over_budget`,
+		// #3417) is out of reach as another module's of the program is; `std`'s
+		// own files reach it (`check_access_inside_std`).
+		if !self.modules.contains(package) && !self.std_modules.contains(package) {
+			return null
+		}
+		return package
+	}
+
 	/// **Part I 9.2, for a field** (`NK1110`).
 	///
 	/// A type's fields are private to its package unless they say `pub`, and
@@ -58,23 +80,8 @@ impl CheckState {
 		field: ref FieldContract,
 		span: ref Span,
 	) sync {
-		if field.public {
-			return
-		}
-		let shown = ty.trim_start_matches('&')
-		let at = shown.find("::") ?? return
-		let package = shown.before(at.start).clone()
-		// **A `std` module's private field** (`task::Crashed.over_budget`,
-		// #3417) is out of reach as another module's of the program is; `std`'s
-		// own files reach it (`check_access_inside_std`).
-		let of_std = self.std_modules.contains(package) && !self.modules.contains(package)
-		// A copy of the library's own grammar reaches what that does (#3583).
-		if package == self.flow.copied_from {
-			return
-		}
-		if !self.modules.contains(package) && !of_std {
-			return
-		}
+		let package = self.package_hiding(ty, field) ?? return
+		let of_std = !self.modules.contains(package)
 		let name = field.name
 		if of_std {
 			self.facts.std_helpers_reached.insert(span.start as i64)

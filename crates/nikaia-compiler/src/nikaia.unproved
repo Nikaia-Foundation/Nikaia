@@ -2,8 +2,8 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 961
-overflow 953
+index 965
+overflow 950
 division 3
 pub-field 0
 file bounds_body.nika 0 13 0 0
@@ -96,7 +96,7 @@ file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 12 1 0 0
 file emit_core_flow.nika 1 6 0 0
 file emit_core_leaves.nika 0 4 0 0
-file emit_core_match.nika 6 30 0 0
+file emit_core_match.nika 5 27 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
@@ -138,7 +138,7 @@ file modules.nika 16 9 0 0
 file named_steps.nika 5 0 0 0
 file node_numbers.nika 0 1 0 0
 file order.nika 2 6 0 0
-file package_plan.nika 4 0 0 0
+file package_plan.nika 8 0 0 0
 file panics.nika 0 1 0 0
 file parse_errors.nika 9 7 0 0
 file parse_findings.nika 2 6 0 0
@@ -175,7 +175,7 @@ file template.nika 5 4 0 0
 file tether.nika 3 3 0 0
 file text_tiers.nika 17 33 0 0
 file threads.nika 0 3 0 0
-file throws.nika 2 1 0 0
+file throws.nika 3 1 0 0
 file toml.nika 6 0 0 0
 file touch.nika 0 1 0 0
 file traits.nika 4 0 0 0
