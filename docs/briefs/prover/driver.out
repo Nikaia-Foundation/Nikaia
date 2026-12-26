@@ -1,0 +1,136 @@
+warning[NK1350]: `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> scripts/drive.nika:3337:142
+      |
+ 3337 | 		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+      |                                                                                                                                              ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> scripts/drive.nika:3366:18
+      |
+ 3366 | 	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+      |                  ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe.clone()` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> scripts/drive.nika:3410:2
+      |
+ 3410 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> scripts/drive.nika:3410:45
+      |
+ 3410 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |                                             ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe` reaches the program `process::command` names, and it comes from outside the program.
+     --> scripts/drive.nika:3412:2
+      |
+ 3412 | 	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> scripts/drive.nika:3495:2
+      |
+ 3495 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> scripts/drive.nika:7257:13
+      |
+ 7257 | 		drive_log(ended.clone())
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:7940:4
+      |
+ 7940 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:7941:4
+      |
+ 7941 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> scripts/drive.nika:7942:4
+      |
+ 7942 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+      --> scripts/drive.nika:11214:38
+       |
+ 11214 | 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+       |                                      ^^^^^^^^^^^^^^^
+       |
+       = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+       = help: Delete `.clone()`.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> scripts/drive.nika:11421:3
+       |
+ 11421 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Variable does not need to be mutable.
+     --> scripts/drive.nika:6005:2
+      |
+ 6005 | 	let mut said = if whole { drive_package_check() } else { drive_merge_check(f"{sha}~1", sha.clone()) }
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: Remove this `mut`.
+warning: Value assigned to `at` is never read.
+     --> scripts/drive.nika:4034:2
+      |
+ 4034 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> scripts/drive.nika:4046:2
+      |
+ 4046 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> scripts/drive.nika:4629:1
+      |
+ 4629 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: Read it, remove it, or ignore the value with `_`.

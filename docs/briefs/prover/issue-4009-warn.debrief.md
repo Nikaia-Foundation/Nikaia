@@ -1,0 +1,10 @@
+1. **Most turns or time:** working out whether the unnamed `warn` setting was a choice I could make or one I had to stop on. That took reading `docs/issues.md` I9, ADR D3, and the `unproved-claims` and `unproved-checks` code. The run took about 10 turns, so the cost was small.
+2. **What I looked up:** the amended text of ADR-prover-found-facts-v1 D3. I also traced the item 1 commit's `proven_opened` and `opened` data path. Then I found the closest existing model for a build setting: `unproved-checks` and NK1313 in `project_settings.nika`, `project_check.nika` and `bounds_report.rs` `unproved`. The brief could have named all of these.
+3. **Checks:** the binary-against-HEAD check (fresh), the git log of #4009, the grep for NK1316 (nothing yet), and the disk figures. None were wasted. I built nothing and ran no probes, because the block showed before the first edit.
+4. **One change:** an issue that stages a refusal "behind a `warn` setting" should be refused by the driver's queueing (I9) unless it names the key or says `no decision yet`. This run would then never have started.
+5. **What the issue lacked:**
+   - `broke I9`: it names no setting (key, words, default) and doesn't say `no decision yet`.
+   - `rules-gap`: no rule asks an issue that adds a whole second walk to the build to state the cost it may add. Here that cost is `proven_opened` in every library build.
+   - `knowledge: Prover | The NK1313 path (bounds_report.rs unproved) builds BoundsReportFacts with an empty opened map, so a check at unproved-checks = "error" never names the pub field.`
+6. Fact: Prover | `proven_opened` (#4009) re-runs the whole bounds walk with the `pub` fields of `pub` types opened, apart from the book; today only `nikaia check --bounds` calls it, and only when some index stays unproved.
+7. Fact: Ledger and bounds proofs | #4009's `opened` data flows `rules_candidates` (its fourth part) → `Around.rules_open` → `bp_opened` → `BoundsAllProven.opened` → `BoundsReportFacts.opened` → `bounds_report_opened`, so a warning can reuse that map (6672434be, 2026-12-18).
