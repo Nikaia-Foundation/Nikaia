@@ -4390,10 +4390,17 @@ pub struct Suite<'a> {
     pub known: bool,
     /// `--details`: under `--known`, the whole report of each that fails.
     pub details: bool,
-    /// `--run-all`: no program's last run is taken (#5402).
+    /// `--run-all`: no test's last run is taken (#5402, #5454).
     pub run_all: bool,
-    /// The programs whose last run was taken at every setting.
+    /// The tests whose last run was taken at every setting.
     pub taken: std::cell::Cell<i64>,
+}
+
+impl Suite<'_> {
+    /// Whether every test runs, whatever it did last.
+    fn anew(&self) -> bool {
+        self.bless || self.bless_stderr || self.run_all || self.known || kani_asked()
+    }
 }
 
 /// **Run each test in a process and a directory of its own, and say how each
@@ -4420,7 +4427,9 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         suite,
         failed: RefCell::new(None),
     };
-    let failed = match block_on(project_tests::project_tests_run(
+    let kept = project_tests::project_tests_places(&Layout::user_cache_dir(), suite.root);
+    let runs = (!suite.anew()).then(|| kept.join("runs"));
+    let (failed, taken) = match block_on(project_tests::project_tests_run(
         &host,
         &blocks,
         suite.test_builds,
@@ -4428,10 +4437,11 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         suite.programs,
         suite.programs_of_their_own.len() as i64,
         suite.root,
+        runs.as_deref(),
         suite.bless,
         suite.bless_stderr,
     )) {
-        Ok(failed) => failed,
+        Ok(done) => done,
         Err(error) => {
             return Err(host
                 .failed
@@ -4447,7 +4457,7 @@ pub fn run_tests(suite: &Suite<'_>) -> Result<i32> {
         &failed,
         suite.known,
         suite.details,
-        suite.taken.get(),
+        suite.taken.get() + taken,
     ))
     .map_err(|error| anyhow!("{error}"))
 }
@@ -4618,7 +4628,7 @@ fn run_program_tests<'a>(
         let batch_places = &batch_places;
         let (shared, runs, keyed) = (&shared.0, &runs, &keyed);
         let blessing = suite.bless || suite.bless_stderr;
-        let anew = blessing || suite.run_all || suite.known || kani_asked();
+        let anew = suite.anew();
         scope.spawn(move || {
             for ((setting, place), slot) in settings.iter().zip(batch_places).zip(batches) {
                 let found = if blessing {
