@@ -1,0 +1,105 @@
+// Known defect: A kept lambda and a detached task copy a `mut` parameter that copies, not an internal compiler error (#5135)
+//
+// A kept lambda moves what it captures, a number as its own copy (Part I 5.4
+// C): what the parameter becomes afterwards is not the lambda's, and the
+// caller sees only what the function itself wrote.
+
+struct Kept { run: fn(i64) -> i64 }
+
+struct Quick { run: fn(i64) -> i64 sync }
+
+struct Failing { run: fn(i64) -> i64 throws }
+
+struct Making { make: fn(mut i64) -> Quick sync }
+
+struct Point { a: i64, b: i64 }
+
+fn returned(mut n: i64) -> Kept {
+	n += 1
+	return Kept { run: fn(x) { x + n } }
+}
+
+fn pushed(mut all: Vec[fn(i64) -> i64 sync], mut n: i64) {
+	all.push(fn(x) { x + n })
+	n += 10
+	all.push(fn(x) { x + n })
+}
+
+fn a_point(mut p: Point) -> Quick {
+	p.a += 1
+	return Quick { run: fn(x) { x * p.a + p.b } }
+}
+
+fn others(mut on: bool, mut c: scalar, mut n: i64?) -> Quick {
+	on = !on
+	c = 'b'
+	n = 4
+	return Quick { run: fn(x) { if on && c == 'b' { x + (n ?? 0) } else { x } } }
+}
+
+fn failing(mut n: i64) -> Failing {
+	n += 1
+	return Failing { run: fn(x) { x + n } }
+}
+
+fn nested(mut n: i64) -> Kept {
+	n += 1
+	return Kept { run: fn(x) {
+		let inner = Quick { run: fn(y) { y + n + x } }
+		inner.run(1) + n
+	} }
+}
+
+fn each(list: Vec[i64], f: fn(mut i64)) {
+	for mut x in list.clone() { f(x) }
+}
+
+fn in_a_task(mut n: i64, mut s: SharedMut[i64]) throws {
+	n += 1
+	let task = async(detached) fn { println(f"task {n + 1} {s.get()}") }
+	n += 1
+	task.join()
+}
+
+fn main() throws {
+	let mut l = 1
+	println(f"{returned(l).run(3)} {l}")
+
+	let mut all: Vec[fn(i64) -> i64 sync] = []
+	pushed(all, l)
+	for f in all { println(f"{f(3)} {l}") }
+
+	let mut p = Point { a: 1, b: 2 }
+	println(f"{a_point(p).run(5)} {p.a}")
+
+	let mut on = false
+	let mut c = 'a'
+	let mut n: i64? = null
+	println(f"{others(on, c, n).run(3)} {on} {c} {n ?? 0}")
+
+	println(f"{failing(l).run(3)} {l}")
+	println(f"{nested(l).run(3)} {l}")
+
+	// A `mut` parameter of a lambda, and the element of a `for mut`.
+	let mut kept: Vec[Quick] = []
+	each([1, 2], fn(mut n) {
+		n += 1
+		kept.push(Quick { run: fn(x) { x + n } })
+	})
+	let making = Making { make: fn(mut n) {
+		n += 1
+		Quick { run: fn(x) { x + n } }
+	} }
+	kept.push(making.make(l))
+	let mut numbers = [20, 30]
+	for mut n in numbers {
+		n += 1
+		kept.push(Quick { run: fn(x) { x + n } })
+	}
+	for k in kept { println(f"{k.run(1)}") }
+	println(f"{l} {numbers[0]}")
+
+	let mut s = SharedMut(7)
+	in_a_task(l, s)
+	println(f"{l} {s.get()}")
+}

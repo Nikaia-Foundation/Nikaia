@@ -1,0 +1,24 @@
+// Known defect: A kept lambda and a detached task take no borrowed `self` that does not copy, not an internal compiler error (#5135)
+//
+// It takes what it reads (Part I 5.4), and the method only borrows `self`.
+
+struct Kept { run: fn(i64) -> i64 sync }
+
+struct Named { n: i64, name: String }
+
+impl Named {
+	fn adder(ref self) -> Kept {
+		return Kept { run: fn(x) { x + self.n } }
+	}
+
+	fn shown(mut self) throws {
+		self.n += 1
+		async(detached) fn { println(self.name) }
+	}
+}
+
+fn main() throws {
+	let mut one = Named { n: 1, name: "one" }
+	println(f"{one.adder().run(1)}")
+	one.shown()
+}
