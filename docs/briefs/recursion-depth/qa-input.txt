@@ -1,0 +1,179 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/recursion-depth/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'literal_expr'
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+......................................test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+................................................. 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+...................................................................... 592/2828
+examples::no_example_is_neither_run_nor_declared --- FAILED
+....................................................................................... 680/2828
+....................................................................................... 767/2828
+..........iii.....................................................................ii... 854/2828
+....................................................................................... 941/2828
+....................................................................................... 1028/2828
+....................................................................................... 1115/2828
+....................................................................................... 1202/2828
+....................................................................................... 1289/2828
+......................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+................................................................. 1376/2828
+...............................iiiii................................................... 1463/2828
+....................................................................................... 1550/2828
+....................................................................................... 1637/2828
+....................i.................................................................. 1724/2828
+....................................................................................... 1811/2828
+....................................................................................... 1898/2828
+....................................................................................... 1985/2828
+....................................................................................... 2072/2828
+....................................................................................... 2159/2828
+....................................................................................... 2246/2828
+....test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+................................................................................... 2333/2828
+....................................................................................... 2420/2828
+....................................................................................... 2507/2828
+....................................................................................... 2594/2828
+....................................................................................... 2681/2828
+....................................................................................... 2768/2828
+............................................................
+failures:
+
+---- examples::no_example_is_neither_run_nor_declared stdout ----
+
+thread 'examples::no_example_is_neither_run_nor_declared' (8248) panicked at crates/nikaia/tests/it/examples.rs:104:13:
+examples/http/ checks nothing: give it an output test (`tests/NAME.stdout` or `tests/NAME.out/`, ADR-269 D13, ADR-247), or add the directory to DIRECTORIES_CHECKED_ELSEWHERE with the test that checks it
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    examples::no_example_is_neither_run_nor_declared
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 359.17s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+3bfc7258dd badges: regenerate for the tree under test
+f1982ab674 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into recursion-depth
+b541408430 Merge develop into queue/recursion-depth
+cab4aa1cbf The stack of a recursion takes at most half of the free memory (#4796)
+959b5d4710 badges: regenerate for the tree under test
+1658b31e13 Merge develop into queue/recursion-depth
+f4ed970506 Merge develop into queue/recursion-depth
+bd90d170eb The test of a `return` in a listed call's lambda declares that it can fail
+59f02c621a Merge develop into queue/recursion-depth
+25a7894f93 Merge develop into queue/recursion-depth
+2f4fed37d2 known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+0117701c3a known: a_scalar_read_off_a_list_of_a_turn_keeps_it_freed_with_the_turn.nika passes, moved into tests/
+fc3611d28c known: a_long_list_replaced_in_a_loop_is_freed.nika passes, moved into tests/
+5782c7584a known: a_list_started_with_null_in_a_turn_is_freed_with_the_turn.nika passes, moved into tests/
+3ea6be566a badges: regenerate for the tree under test
+2d1da10f71 Merge develop into queue/recursion-depth
+7623b17454 a trait's method that keeps a view carries its lifetime, and an impl that keeps a view its trait lends is refused
+6147f120a3 The specification baselines take in the block of a recursion with no value behind its levels
+2a5361c5d5 Describe the recursion lane in the list of lanes (Part of #5314)
+b5616bb820 Merge queue/stack into queue/recursion-depth
+64b1abac9c Decide that a long list of i64 is summed in blocks (Part of #5310)
+353784dae2 Refresh the ledgers of the merged stack classes
+d274b86396 Merge the recursion depth specification into the stack classes
+9a1f427c72 Merge queue/recursion-depth into the stack classes
+ac4500d960 Decide what a recursion with no value behind its levels does (Part of #4796)
+ee3fbe73fa Merge develop into queue/recursion-depth
+1141d02faa Merge queue/recursion-depth into the stack classes
+288ed784ec Merge develop into queue/recursion-depth
+17f6df8730 Merge develop into queue/recursion-depth
+f3655399e2 Merge the recursion-depth lane into the stack classes
+2145cd33f2 A `let` from a call on a still-open whole number is known to the bounds walk
+38654830b3 A known defect for a tuple of literals bound by `let` (#5394)
+d8d80551d3 `eq` and `compare` on a tuple and on a list handed as a parameter
+433371a5ab The lane's red mark check repaired: guards for unproved sites, two wrong edges gone
+0d10f94f8e A known defect for comparing two values of different types (#5386)
+6e6548cc9a A compare through a field of the language is no recursion
+e4944af0c8 Merge queue/recursion-depth (with develop 0.0.1823) into the stack package
+4e60b16795 Merge queue/recursion-depth into the stack package
+d9051aacd5 Merge develop 0.0.1823 into recursion-depth, lowered again
+70e94b819a Merge develop into recursion-depth, walk version 57.1
+7ccbd838da Decide the nesting limit of a grammar: none fixed, a parse error before the stack runs out (#4794)
+75385b596e Merge develop into recursion-depth, walk version 56.2
+566c5978ca Merge develop into recursion-depth, walk version 56.1
+574dbfe421 Merge develop into recursion-depth, walk version 55.1
+a6ab2ddfd7 Merge develop into recursion-depth, walk version 54.2
+196440b8c2 The loop of a recursion that adds gives no warning of its braces
+80ddc29ec1 A field given in a literal or a with is no use of a method of that name
+e0762ec43f A recursion that adds to its own result, `x + f(rest)`, runs as a loop
+db568c3c78 ADR-tail-calls-v1 D5: a recursion that adds to its own result is a loop
+b0650615c4 A boxed field of a value made where it is read leaves its box
+31e35bb93a A chain of map reads that ends in a jump is lent as it is
+f51f02f97e A choice in parentheses left of an operator keeps them
+bed68fdcd3 Merge develop 8f2b45f33e into the collector's stack package
+a897a258e6 Merge develop fd11e5dd0f into the collected package of queue/stack (Part of #1577)
+4d16988df4 Merge develop df2904d08b into the collected package of queue/stack (Part of #1577)
+eb8017422a A parameter of the recursion pass says String, as NK1261 asks
+f837037b1b ADR-recursion-depth-v1 D6: the stack goes on as far as the machine's memory
+877cdb2ecc A program that can reach a recursion gets the large stack, and no other
+64e411f834 The runtime can give a program a stack as large as the machine's memory
+c26d16d419 Two crates for a stack that grows and shrinks: stack-return, stack-limit
+22d5458e0b Merge the checked Kani package (checked/kani-gate, f8603b1f6a) into the package of queue/stack
+743fb4873f The package's two reports read as develop now answers them
+22b4b3c1d9 Pin two stack overflows of a long list built in a loop turn as known defects
+2b5ec00f20 Merge develop into the collected package of queue/stack
+9344d54322 Merge develop b535ed6158, without the check for an own value kept where a view is declared (Part of #1577)
+7b6fbaa69a Take the drop left out for a kept tree out of the package
+da135c8ccf Merge queue/stack a810f0896c into develop db97a4f627 (Part of #1577)
+ef6d9c70fc Known defect: a method that stores a view out of a struct lent to it (#5049)
+9a5cca4cef A self call inside the value a function hands back runs as a loop
+82830ec059 A call's result that can hold no view ties none of its arguments
+2939f605ba A local struct of views lent to a method that only reads it is not kept
+67502c1988 Known defect: an element handed to a text parameter of the function itself (#4878)
+91a3721e65 Merge queue/red (702aaa236e) into the recursion-depth lane, walk version 34.1
+ee6964fb4d A self call that is the last thing a function does runs as a loop
+a810f0896c Merge develop into the stack report branch
+e8a4dcd98d Read a returned name's files only where a name is asked for
+29096d4540 Merge develop into the stack report branch
+85c9d1e5c0 Refuse a written `ref` at a lambda's way out
+22ffa3fc28 Merge develop into the stack report branch
+973a9c51be Merge develop into the stack report branch
+e50f234b22 Types of std and of the compiler have DeepSize
+5a485083b8 The bounds walk's state is written without its ways around
+6125ed708c A function hands back a comptime text as String
+ea5f6e21b2 A value of its own kept where a view is declared is refused by the checker
+0bd424ce50 A match arm may return a field of its binding
+fc111da2ed A part of a lambda's own mut parameter is taken and given back
+9e386e1b95 The lowered files of --terminates and --stack are written anew on develop's compiler (#1577)
+706ec6f098 Specification: --stack beside --terminates, and the addition of 2026-12-22 to ADR-termination-v1 (#1577)
+61349a4758 --stack lists how deep each function's recursion can stand, by class A to E (#1577)
+459f88c1e8 The compiler searches why each loop and recursion ends, --terminates lists it (#1577)
+480b9891ad ADR-recursion-depth-v1: a recursion is a loop, has a proved depth, or its stack goes on in memory
+174fa1160b Merge remote-tracking branch 'origin/develop' into claude/fervent-carson-m94qvz
+d1d9fd0377 Known defect: a literal null for an optional parameter that holds a map (#4701)
+6a0b8026e8 Known defects met while moving bounds.rs (#4694, #4695, #4696, #4697, #4698)
+0b26dab27b The reports over termination and stack depth read their checks in Nikaia
+c417b5eb8c The proofs of a file are asked, kept and hashed in Nikaia
+6bc32b4fc3 The proof of a file is one Nikaia record, kept as text in Nikaia
+2ea0606d33 An option the block of access hands back is that option
+4b4854135a A tree a name holds, built whole where it ends, is given back without a walk (ADR-327 D18)
+c5c8200f8b A tree of a loop turn grown in an inner loop keeps its boxes past the inner turn (ADR-327 D18)
+4213adfe6f Specification: --stack beside --terminates, and the addition of 2026-12-22 to ADR-termination-v1 (#1577)
+0f1b78ff43 --stack lists how deep each function's recursion can stand, by class A to E (#1577)
+04bc0600e2 The compiler searches why each loop and recursion ends, --terminates lists it (#1577)
+
+Briefs and reports of this batch (docs/briefs/recursion-depth/unpushed.txt, untracked working files):
+docs/briefs/recursion-depth/qa/qa-task.md
+docs/briefs/recursion-depth/qa/qa-task.md.report.md
+/home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md
+/home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md.report.md

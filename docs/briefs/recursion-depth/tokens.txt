@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/recursion-depth/qa/qa-task.md 327579 5 323035 3054 1480
+/home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md 9777477 144 9152746 525180 99355
+/home/user/Nikaia/docs/briefs/recursion-depth/qa/qa-task.md 348864 10 313513 31147 4186
