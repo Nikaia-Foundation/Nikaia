@@ -1,0 +1,23 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/nikaia.proofs tests/compiler/tests/an_untyped_lambda_no_use_types_names_its_argument.nika tests/compiler/tests/an_untyped_lambda_no_use_types_names_its_argument.stderr
+Commit: check: a let-bound lambda no use types is refused with NK1245 naming its argument (Part I 5.3, ADR-lambdas-v2 D5)
+Body: Probe `fn main() throws {\n    let h = fn(a) { a + 1 }\n}` gave NK1343 "Rustc output: type annotations needed" on HEAD b5ba79da0 ($NIKAIA_OLD); Part I 5.3 and ADR-lambdas-v2 D5 say "where none says a type, NK1245 names the argument"; now it gives NK1245 "The compiler can't tell what type `a` is." at the `let`. Traced cause: check_core_block (check_core_stmt.nika) asked check_core_stmt_lambda_by_use for a typing use and, finding none, said nothing, so check_core_ops_closure left the argument Ty::Unknown for rustc. New check_core_stmt_lambda_untyped refuses where the rest of the block never hands the name on (only calls it, or never names it); a name handed on in any other way (a method argument, a field, a nested lambda, a `spawn`) keeps today's path. Also changed: `fn(a) { a }`, `fn(a) { a.len() }`, `fn(a, b) { a + b }` (all NK1343 before) and call-only shapes (`g(2)`, NK1245 at the call before; now also at the argument). nikaia.proofs: the ledger entries lower-std writes for the new functions.
+Fixes: #2949
+Tests: new tests/compiler/tests/an_untyped_lambda_no_use_types_names_its_argument (--both-settings green; failed on $NIKAIA_OLD with NK1343); touched tests green --both-settings: a_lambda_handed_round_a_cycle_runs a_lambda_no_use_typed_has_no_methods a_let_lambda_handed_where_a_function_is_kept a_recursive_function_hands_a_new_lambda_to_itself a_shadowing_lambda_is_lent an_untyped_let_lambda_in_a_fn_field an_untyped_let_lambda_run_by_a_pausing_parameter let_lambda_string_param; lower-std fixpoint (lowered older than the rebuilt binary), cargo clippy --all-targets -D warnings clean, pre-push green
+Gate: green
+Deviation: none
+Found: the ADR-lambdas-v2 D5 example itself is refused: `struct H { f: fn(i64) -> i64 }\nfn main() throws {\n    let g = fn(x) { 5 }\n    let h = H { f: g }\n    println(h.f(1))\n}` gives NK1245 "The compiler can't tell what type `…` is." at the `let g` on HEAD b5ba79da0 and after this fix; D5 says it prints 5 (`x + 1` in place of `5` runs, tests/compiler/tests/an_untyped_let_lambda_in_a_fn_field); suspected: check_core_stmt_handed_in (check_core_stmt.nika) looks only at `Expr::Call` arguments, never at a struct literal's field, so the lambda is not typed by the field and the open `5` result stays untold; check: add an `Expr::StructLit` arm there and run the probe
+Found: a let-bound untyped lambda handed to a std method fails in rustc: `fn main() throws {\n    let v = [1, 2, 3]\n    let g = fn(x) { x + 1 }\n    let w: Vec[i64] = v.iter().map(g).collect()\n    println(w.len())\n}` gives NK1343 "Rustc output: type mismatch resolving `<i32 as Add>::Output == i64`" on HEAD b5ba79da0 and after this fix; the same lambda written in place (`v.iter().map(fn(x) { x + 1 })`) prints 3, and ADR-lambdas-v2 D5 types a let-bound lambda by the first parameter it is handed to; suspected: check_core_stmt_handed_in (check_core_stmt.nika) asks only `Expr::Call` with a named callee, not `Expr::MethodCall`, so the use is not found; check: a MethodCall arm reading the method's contract parameter
+Found: Part I 5.3 lists a written argument type, `fn(x: i64) { … }`, but `fn main() throws {\n    let h = fn(a: i64) { a + 1 }\n    println(h(2))\n}` is refused by the parser with "Expected `)` here, but found `:`." (2:17) on HEAD b5ba79da0; cause unknown (the lambda parameter list in the parser's grammar suspected); no decision yet whether Part I or the parser is the one to change
+Needs: none
+Changelog: A lambda bound by `let` whose arguments no use types, and that is never handed on, is refused with NK1245 naming the argument instead of failing in Rust (NK1343).
+Issue: complete
+Owner: none
+Comment: none
+Friction: my helper's first name `check_core_stmt_hands_on` clashed with an existing function of the same file (NK1148), one lower-std round
+Disk freed: none (cache 2.2G kept, 5.8G free on /, no new entry over 100 MB)
+Reviewed: 50b6b2489f771a2a962c668c95330d35a17606dfd979ca89a2d6647fac4fbdd5
+Pushed: local 15c8b0076ab6421393277157d277ad7c0483e197
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
