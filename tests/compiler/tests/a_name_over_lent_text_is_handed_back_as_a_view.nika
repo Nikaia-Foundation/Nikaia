@@ -1,0 +1,111 @@
+// A name bound to text the function only borrows, by `let` or by assignment,
+// hands the view back as the place itself does (ADR-views-v5 D5, #5468): an
+// element, a field, a name over a name, a choice beside static text. A `let
+// mut` over such a place takes static text and another view after it.
+
+struct Person { name: String }
+
+struct Group { names: Vec[String] }
+
+fn of_an_element(words: ref Vec[String]) -> String {
+	let first = words[0]
+	return first
+}
+
+fn of_a_field(p: ref Person) -> String {
+	let name = p.name
+	return name
+}
+
+fn of_a_field_walked(people: ref Vec[Person]) -> String {
+	let mut last = ""
+	for p in people {
+		last = p.name
+	}
+	return last
+}
+
+fn of_a_list_field(g: ref Group) -> String {
+	for name in g.names {
+		let one = name
+		return one
+	}
+	return ""
+}
+
+fn without_ref(words: Vec[String]) -> String {
+	let mut last = ""
+	for word in words {
+		last = word
+	}
+	return last
+}
+
+fn over_a_name(words: ref Vec[String]) -> String {
+	for word in words {
+		let one = word
+		let two = one
+		return two
+	}
+	return ""
+}
+
+fn may_be_absent(words: ref Vec[String]) -> String? {
+	for word in words {
+		let last = word
+		return last
+	}
+	return null
+}
+
+fn as_the_last_value(words: ref Vec[String]) -> String {
+	let mut last = ""
+	for word in words {
+		last = word
+	}
+	last
+}
+
+fn beside_static_text(words: ref Vec[String], hidden: String) -> String {
+	for word in words {
+		let shown = if word == hidden { "hidden" } else { word }
+		return shown
+	}
+	return ""
+}
+
+fn replaced_by_static_text(words: ref Vec[String], hidden: String) -> String {
+	let mut last = words[0]
+	if last == hidden {
+		last = "hidden"
+	}
+	return last
+}
+
+fn replaced_by_a_view(words: ref Vec[String], other: ref String) -> i64 {
+	let mut last = words[0]
+	let mut length = last.bytes.len()
+	last = other
+	length += last.bytes.len()
+	last = words[1].trim()
+	return length + last.bytes.len()
+}
+
+fn main() throws {
+	let words = ["c", " dd "]
+	let people = [Person { name: "ann" }, Person { name: "bob" }]
+	println(of_an_element(words))
+	println(of_a_field(people[0]))
+	println(of_a_field_walked(people))
+	println(of_a_list_field(Group { names: ["g", "h"] }))
+	println(without_ref(words))
+	println(over_a_name(words))
+	println(may_be_absent(words) ?? "none")
+	println(as_the_last_value(words))
+	println(beside_static_text(words, "c"))
+	println(beside_static_text(words, "d"))
+	println(replaced_by_static_text(words, "c"))
+	println(replaced_by_static_text(words, "d"))
+	println(replaced_by_a_view(words, "other"))
+	println(words.len())
+}
