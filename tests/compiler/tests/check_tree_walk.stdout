@@ -1,21 +1,21 @@
 == a.nika: exit 0 and 0
-every numbered step is a node: true
+every numbered step is a node: true, in a test block: true
 {"name": "area"}, {"name": "main"}
 the same functions: true
 == g.nika: exit 0 and 0
-every numbered step is a node: true
+every numbered step is a node: true, in a test block: false
 {"name": "Marks::WS", "rule": "WS"}, {"name": "Marks::all", "rule": "all"}, {"name": "Marks::One", "rule": "One"}, {"name": "Marks::read__i64", "rule": "read__i64"}, {"name": "Marks::Value__i64", "rule": "Value__i64"}, {"name": "main"}
 the same functions: true
 == m.nika: exit 0 and 0
-every numbered step is a node: true
+every numbered step is a node: true, in a test block: false
 {"name": "Point::name"}, {"name": "Point::moved"}, {"name": "main"}, {"name": "unused"}
 the same functions: true
 == s.nika: exit 0 and 0
-every numbered step is a node: true
+every numbered step is a node: true, in a test block: false
 {"name": "add"}, {"name": "pair"}, {"name": "main"}
 the same functions: true
 == two/src/main.nika: exit 0 and 0
-every numbered step is a node: true
+every numbered step is a node: true, in a test block: false
 {"name": "main"}
 {"name": "twice"}
 the same functions: true

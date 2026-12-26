@@ -1,7 +1,8 @@
 // ADR-check-tree-v1 D5 (#5035): `nikaia check --tree` and `nikaia check
 // --walk` name a place by the same `file` and `node`. Every numbered step of
 // the walk stands in the tree with the same kind, place, line and function,
-// and both documents list the same functions.
+// the prover's in a `test` block apart, and both documents list the same
+// functions.
 use std::collections
 use std::env
 use std::fs
@@ -23,25 +24,56 @@ fn between(line: String, before: String, after: String) -> String? {
 	return rest.before(stop.start).clone()
 }
 
-/// The numbered places of a document: file and node, and what is said there.
-fn places(document: String) -> Vec[(String, String)] {
-	let mut found: Vec[(String, String)] = []
+/// A numbered place of a document.
+struct Place {
+	/// File and node.
+	node: String,
+	/// Kind, line and function.
+	said: String,
+	/// Where it starts and ends.
+	stands: String,
+	/// Where the step it was entered from does, for a step entered from one.
+	above: String,
+	/// What the walk it is in was made for; empty in the tree.
+	made_for: String,
+}
+
+/// The numbered places of a document.
+fn places(document: String) -> Vec[Place] {
+	let mut found: Vec[Place] = []
 	let mut file: String = ""
+	let mut made_for: String = ""
+	// Where each step of the walk being read stands.
+	let mut stood: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for line in document.lines() {
 		let named = between(line, "{\"file\": \"", "\"")
 		if named != null {
 			file = named ?? ""
 		}
-		let node = between(line, "\"node\": ", ",") ?? continue
-		if node == "null" { continue }
-		let mut said = between(line, "\"kind\": \"", "\"") ?? ""
-		for field in ["start", "line", "fn"] {
-			said.push_str(f" {field} {between(line, f"\"{field}\": ", ",") ?? "none"}")
+		let made = between(line, "{\"for\": \"", "\"")
+		if made != null {
+			made_for = made ?? ""
+			stood.clear()
 		}
+		let node = between(line, "\"node\": ", ",") ?? continue
+		let start = between(line, "\"start\": ", ",") ?? "none"
 		// The last field of a node, and not of a step.
 		let end = between(f"{line},", "\"end\": ", ",") ?? "none"
-		said.push_str(f" end {end.trim_end_matches("}")}")
-		found.push((f"{file} {node}", said))
+		let stands = f"start {start} end {end.trim_end_matches("}")}"
+		stood.insert(between(line, "\"step\": ", ",") ?? "none", stands.clone())
+		if node == "null" { continue }
+		let mut said = between(line, "\"kind\": \"", "\"") ?? ""
+		for field in ["line", "fn"] {
+			said.push_str(f" {field} {between(line, f"\"{field}\": ", ",") ?? "none"}")
+		}
+		let up = between(line, "\"up\": ", ",") ?? "none"
+		found.push(Place {
+			node: f"{file} {node}",
+			said: said,
+			stands: stands,
+			above: stood.get(up)?.clone() ?? "none",
+			made_for: made_for.clone(),
+		})
 	}
 	return found
 }
@@ -60,24 +92,35 @@ fn meet(tmp: String, nikaia: String, entry: String) throws {
 	let walk = process::command(nikaia, ["check", "--walk", entry.clone()]).dir(tmp).run()
 	println(f"== {entry}: exit {tree.code} and {walk.code}")
 	print(tree.stderr)
-	let mut nodes: collections::BTreeMap[String, String] = collections::BTreeMap()
-	for (node, said) in places(tree.stdout) {
-		if nodes.contains_key(node) {
-			println(f"twice in the tree: {node}")
+	let mut nodes: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
+	for place in places(tree.stdout) {
+		if nodes.contains_key(place.node) {
+			println(f"twice in the tree: {place.node}")
 		}
-		nodes.insert(node, said)
+		nodes.insert(place.node.clone(), (place.said.clone(), place.stands.clone()))
 	}
 	let steps = places(walk.stdout)
 	let mut met = 0
-	for (node, said) in steps {
-		let there = nodes.get(node) ?? "not in the tree"
-		if there == said {
+	let mut tested = 0
+	for step in steps {
+		let there = nodes.get(step.node)
+		let proves = step.made_for == "gather" || step.made_for == "prove"
+		if there == null && proves && step.said.ends_with(" fn null") {
+			// The prover walks a `test` block, which the tree leaves out (D4).
+			tested += 1
+			continue
+		}
+		let (said, stands) = there?.clone() ?? ("not in the tree", "")
+		// A step always stands somewhere: a node without a place of its own
+		// (D4) stands where the step it was entered from does.
+		let own = if stands == "start null end null" { step.above.clone() } else { stands.clone() }
+		if said == step.said && own == step.stands {
 			met += 1
 		} else {
-			println(f"{node}: {said}, in the tree {there}")
+			println(f"{step.node}: {step.said} {step.stands}, in the tree {said} {stands}")
 		}
 	}
-	println(f"every numbered step is a node: {met > 0 && met == steps.len()}")
+	println(f"every numbered step is a node: {met > 0 && met + tested == steps.len()}, in a test block: {tested > 0}")
 	let listed = functions(tree.stdout)
 	for one in listed {
 		println(one)

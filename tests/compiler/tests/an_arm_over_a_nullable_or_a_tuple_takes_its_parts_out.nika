@@ -1,0 +1,226 @@
+/// **An arm beside a `null` arm takes the value out of the `T?`** (ADR-352 D1,
+/// ADR-views-v5 D33, #5075): the whole of it, a struct's or a variant's part,
+/// of a parameter, a field, `mut self` or the element of a `for mut`. So does
+/// an arm over a tuple. Each prints what came out, then what is left.
+struct Big { items: Vec[i64], n: i64 }
+struct Held { kind: Vec[i64]? }
+enum Kind { Text(Vec[i64]), None }
+enum Two { A(Vec[i64]), B(Vec[i64]), C }
+enum Tree { Leaf, Node(Tree, i64) }
+enum Outer { One(Kind), None }
+
+fn count(k: Vec[i64]?) -> i64 {
+	return match k {
+		null => -1,
+		list => list.len(),
+	}
+}
+
+fn another(mut k: Vec[i64]?) -> Vec[i64] {
+	match k {
+		null => return [],
+		list => {
+			let mine = list
+			k = [1]
+			return mine
+		},
+	}
+}
+
+fn read_late(mut k: Vec[i64]?) -> i64 {
+	match k {
+		null => return 0,
+		list => {
+			k = null
+			return list.len()
+		},
+	}
+}
+
+fn a_match_returned(mut k: Vec[i64]?) -> Vec[i64] {
+	return match k {
+		null => [],
+		list => {
+			k = null
+			list
+		},
+	}
+}
+
+fn given_back(mut k: Vec[i64]?) {
+	match k {
+		null => return,
+		list => {
+			let mine = list
+			list = [mine.len(), 1, 1]
+		},
+	}
+}
+
+fn text(mut k: String?) -> String {
+	match k {
+		null => return "",
+		own => {
+			k = null
+			return own
+		},
+	}
+}
+
+fn whole(mut k: Big?) -> Big? {
+	match k {
+		null => return null,
+		big => {
+			k = null
+			return big
+		},
+	}
+}
+
+fn a_field(mut k: Big?) -> Vec[i64] {
+	match k {
+		null => return [],
+		Big { items, n } => {
+			k = if n > 1 { Big { items: [], n: n - 1 } } else { null }
+			return items
+		},
+	}
+}
+
+fn of_a_field(mut h: Held) -> Vec[i64] {
+	match h.kind {
+		null => return [],
+		list => {
+			h.kind = null
+			return list
+		},
+	}
+}
+
+impl Held {
+	fn take(mut self) -> Vec[i64] {
+		match self.kind {
+			null => return [],
+			list => {
+				self.kind = null
+				return list
+			},
+		}
+	}
+}
+
+fn variant(mut k: Kind?) -> i64 {
+	match k {
+		null => return -1,
+		Kind::Text(list) => {
+			k = Kind::None
+			return list.len()
+		},
+		Kind::None => {
+			k = null
+			return 0
+		},
+	}
+}
+
+fn either(mut k: Two?) -> Vec[i64] {
+	return match k {
+		null => [],
+		Two::A(list) | Two::B(list) => {
+			k = Two::C
+			list
+		},
+		else => [0, 0, 0],
+	}
+}
+
+fn boxed(mut t: Tree?) -> i64 {
+	match t {
+		null => return -1,
+		Tree::Node(Tree::Node(inner, m), n) => {
+			t = inner
+			return n + m
+		},
+		Tree::Node(left, n) => {
+			t = left
+			return n
+		},
+		Tree::Leaf => {
+			t = null
+			return 0
+		},
+	}
+}
+
+fn tuple(mut k: (Vec[i64], Kind, i64)) -> Vec[i64] {
+	match k {
+		(list, kind, n) => {
+			k = ([], kind, n + 1)
+			return list
+		},
+	}
+}
+
+fn in_an_arm(mut o: Outer) -> i64 {
+	match o {
+		Outer::One(kind) => {
+			match kind {
+				Kind::None => {
+					o = Outer::None
+					return 0
+				},
+				Kind::Text(list) => {
+					o = Outer::None
+					return list.len()
+				},
+			}
+		},
+		Outer::None => return -1,
+	}
+}
+
+fn main() throws {
+	let mut k: Vec[i64]? = [7, 8]
+	println(f"{another(k).len()} {count(k)}")
+	k = [7, 8]
+	println(f"{read_late(k)} {count(k)}")
+	k = [7, 8]
+	println(f"{a_match_returned(k).len()} {count(k)}")
+	k = [7, 8]
+	given_back(k)
+	println(count(k))
+	let mut s: String? = f"w{1}"
+	println(f"[{text(s)}] [{text(s)}]")
+	let mut b: Big? = Big { items: [7, 8], n: 4 }
+	println(f"{whole(b)?.n ?? 0} {whole(b)?.n ?? 0}")
+	b = Big { items: [7, 8], n: 2 }
+	println(f"{a_field(b).len()} {a_field(b).len()} {b == null}")
+	let mut h = Held { kind: [7, 8] }
+	println(f"{of_a_field(h).len()} {h.take().len()}")
+	h.kind = [7]
+	println(f"{h.take().len()} {h.take().len()}")
+	let mut v: Kind? = Kind::Text([3])
+	println(f"{variant(v)} {variant(v)} {variant(v)}")
+	let mut t: Two? = Two::B([3])
+	println(f"{either(t).len()} {either(t).len()}")
+	t = Two::A([3, 4])
+	println(either(t).len())
+	let mut tree: Tree? = Tree::Node(Tree::Node(Tree::Node(Tree::Leaf, 1), 2), 3)
+	println(f"{boxed(tree)} {boxed(tree)} {boxed(tree)} {boxed(tree)}")
+	let mut u = ([7, 8], Kind::Text([1]), 1)
+	println(f"{tuple(u).len()} {tuple(u).len()} {u.2}")
+	let mut o = Outer::One(Kind::Text([3, 4]))
+	println(f"{in_an_arm(o)} {in_an_arm(o)}")
+	let mut ks: Vec[Vec[i64]?] = [[7, 8], null]
+	let mut out: Vec[Vec[i64]] = []
+	for mut each in ks {
+		match each {
+			null => out.push([]),
+			list => {
+				each = null
+				out.push(list)
+			},
+		}
+	}
+	println(f"{out[0].len()} {out[1].len()} {ks[0] == null}")
+}

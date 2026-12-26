@@ -287,7 +287,7 @@ fn check_simd_wanted(world: ref CheckWorld, value: ref Expr, want: ref Ty?) -> T
 		return ty
 	}
 	// **A list of code is kept as its place declares it** (#4236).
-	if list {
+	if is_a_list_literal(value) {
 		return a_list_of_code_wanted(value, ty)
 	}
 	if !check_simd_a_call(world, value) || check_simd_kind(ty).is_empty() {

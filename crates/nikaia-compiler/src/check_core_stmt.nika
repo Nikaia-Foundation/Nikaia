@@ -2078,12 +2078,25 @@ fn check_core_stmt_let[H: CheckHost](
 	if !ignored_place {
 		check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound")
 	}
+	// **An arm whose part goes to a name the body keeps takes it out of its
+	// place** (ADR-views-v5 D23, #5076), as `return` of the choice does.
+	if is_a_choice(value) && names.len() == 1 && shape.len() == 0 {
+		let name: String = f"{world.words.resolve(names[0])}"
+		if state.flow.kept_names.contains(name) {
+			state.leaves_given_out(world, value, f"bound to `{name}` by a `let`")
+		}
+	}
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
 	state.flow.reaching = check_core_stmt_reaching(world, ty)
 	if ty != null && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
 		let t: ref Type = ty ?? return check_core_stmt_unit()
 		state.flow.lambda_expected = written_ty(world.words, world.here.aliases, t)
+	}
+	if ty != null && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+		let t: ref Type = ty ?? return check_core_stmt_unit()
+		let declared = written_ty(world.words, world.here.aliases, t)
+		check_core_kept_choice(state, world, declared, value, span)
 	}
 	// **A lambda bound without a type takes the one of its first use** (#997).
 	if typed_by_use {
@@ -2315,6 +2328,10 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		if element_view == 0 && state.lend_choice_beside_null(world, value, want) {
 			// The arms are lent one by one; the `let` itself is not.
+			element_view = 3
+		}
+		// **A choice of places is lent arm by arm** (#5055), as under a field.
+		if element_view == 0 && state.lent_choice_viewed(world, value, found, want) != null {
 			element_view = 3
 		}
 	}
@@ -2637,7 +2654,17 @@ fn check_core_stmt_let[H: CheckHost](
 				}
 				if found.is_open() {
 					let met = state.views_meet_owned_text(world, value)
+					let no_text = met == null
 					bound = met ?? found.clone()
+					// **An arm typed the view leaves the choice untyped beside a
+					// value** (#5076): the name is that view, as below.
+					if no_text
+						&& !mutable
+						&& !moved_out
+						&& names.len() == 1
+						&& shape.len() == 0 {
+						bound = state.a_view_beside_made_arms(world, value) ?? found.clone()
+					}
 				} else if found == a_string_type() {
 					// **Taken out, the text is the name's own** (ADR-views-v5 D23,
 					// #1994): no view of the place it came from.
@@ -2663,8 +2690,8 @@ fn check_core_stmt_let[H: CheckHost](
 				} else {
 					bound = found.clone()
 					// **A `let` over arms that are views and values made there
-					// is the view** (#4427, ADR-277 D17): the made ones are lent
-					// where they stand.
+					// is the view** (#4427, ADR-views-v5 D5, D23): the made ones
+					// are lent where they stand.
 					if !mutable
 						&& !moved_out
 						&& names.len() == 1
@@ -2753,6 +2780,14 @@ fn check_core_stmt_let[H: CheckHost](
 		)
 		state.open_number_given(world, span.start as i64, value, span)
 		open = span.start as i64
+	} else if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_ops_nullable(bound)
+		&& number_option_inside(bound).is_open() {
+			// **A name of a `T?` that holds an open number holds that number**
+			// (#4986): `let c = s.checked_add(4)`.
+			open = state.open_numbers_in(world, value).first()?.clone()
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
@@ -2983,6 +3018,14 @@ fn check_core_stmt_let[H: CheckHost](
 						)
 						state.open_number_given(world, at, part, span)
 						any = true
+					} else {
+						// **A part that is a `T?` of an open number is that
+						// number** (#4986): `(s.checked_add(4), 1)`.
+						let number = state.open_numbers_in(world, part).first()
+						if number != null && check_core_stmt_an_open_option(bound, i) {
+							at = number ?? -1
+							any = true
+						}
 					}
 					part_opens.push(at)
 					i += 1
@@ -2991,7 +3034,19 @@ fn check_core_stmt_let[H: CheckHost](
 					part_opens = []
 				}
 			},
-			else => {},
+			// **And so has a tuple read out of another name** (#4950).
+			else => part_opens = state.open_tuple_of(world, value),
+		}
+	}
+	// **A list of tuples written in numbers has one for each part of its
+	// tuples** (ADR-285 D34, #4950), as a list of numbers has for its items.
+	let mut tuple_opens: Vec[i64] = []
+	if ty == null && names.len() == 1 && shape.len() == 0 {
+		match value {
+			Expr::ListLit { items, .. } => {
+				tuple_opens = state.open_tuples_written(world, items, name, span)
+			},
+			else => tuple_opens = state.open_tuples_of(world, value),
 		}
 	}
 	// **An empty list has no element type, and D2 says where one comes
@@ -3148,6 +3203,9 @@ fn check_core_stmt_let[H: CheckHost](
 	}
 	if part_opens.len() > 0 {
 		state.flow.open_parts.insert(id, part_opens)
+	}
+	if tuple_opens.len() > 0 {
+		state.flow.open_tuple_lists.insert(id, tuple_opens)
 	}
 	if field_opens.len() > 0 {
 		state.flow.open_fields.insert(id, field_opens)
@@ -4065,6 +4123,15 @@ fn check_core_stmt_empty_in(
 	return (next, named, -1)
 }
 
+/// Whether part `i` of the tuple `ty` is a `T?` of a number no use typed.
+fn check_core_stmt_an_open_option(ty: ref Ty, i: i64) -> bool sync {
+	let part: Ty = match ty {
+		Ty::Tuple(parts) => parts.get(i)?.clone() ?? return false,
+		else => return false,
+	}
+	return check_core_ops_nullable(part) && number_option_inside(part).is_open_integer()
+}
+
 /// **The open number an assignment's target is**, its root.
 fn check_core_stmt_open_target(
 	state: ref CheckState,
@@ -4082,9 +4149,32 @@ fn check_core_stmt_open_target(
 			let at: i64 = state.open_element_of(world, target) ?? return null
 			return state.open_root(at)
 		},
+		Expr::Field { .. } => {
+			let at: i64 = state.open_part_of(world, target) ?? return null
+			return state.open_root(at)
+		},
 		else => {},
 	}
 	return null
+}
+
+/// **A list or a tuple of open numbers is given what is assigned to it**
+/// (ADR-285 D3, #4950): `ps[0] = (x, 4)` asks each part for `x`'s type or
+/// gives it a literal, and `xs = [x]` asks the items of `xs`.
+fn check_core_stmt_open_tuple_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+	value: ref Expr,
+	found: ref Ty,
+	span: ref Span,
+) sync {
+	let parts = state.open_tuple_of(world, target)
+	if parts.len() > 0 {
+		state.open_tuple_given(world, parts, value, found, span)
+	} else {
+		state.number_asked(world, target, found, span, true)
+	}
 }
 
 /// Whether the target is a name that holds shared mutable state.
@@ -4213,6 +4303,19 @@ fn check_core_stmt_assign[H: CheckHost](
 			into = unviewed_type(into)
 		}
 	}
+	// **So is the whole of `mut self`** (ADR-views-v5 D3, D33, #5078): below
+	// it is the `&mut Self`, and what it is assigned is the caller's value.
+	if state.changing_self && check_references_is_self(world, target) {
+		state.facts.view_derefs.insert(node_key(target))
+		into = unviewed_type(into)
+	}
+	// **So is a part an arm bound where it is** (Part I 6.5, #5075): below it
+	// is the `&mut` of the part.
+	let part = state.a_part_bound_in_place(target)
+	if part >= 0 {
+		state.facts.view_derefs.insert(node_key(target))
+		state.flow.parts_assigned.push((node_key(target), part))
+	}
 	check_narrow_written_through(state, target)
 	// **A map's slot holds its `V`**, though its index reads a `V?` (D1);
 	// an element of a `Vec[T?]` holds the `T?` it reads (#1296).
@@ -4233,6 +4336,9 @@ fn check_core_stmt_assign[H: CheckHost](
 	// against `fn()`.
 	if op == null && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(into) {
 		state.flow.lambda_expected = into.clone()
+	}
+	if op == null {
+		check_core_kept_choice(state, world, into, value, span)
 	}
 	// **A vector assigned is made of the place's type** (ADR-377 D3).
 	if op == null && check_simd_wanted(world, value, into) != null {
@@ -4297,11 +4403,14 @@ fn check_core_stmt_assign[H: CheckHost](
 	if !check_core_stmt_a_shift(op) {
 		let open = check_core_stmt_open_target(state, world, target)
 		if open != null {
-			if integer_named(value_of_a_copy(found.unseen())) != null {
+			if integer_named(value_of_a_copy(number_option_inside(found.unseen()))) != null {
 				state.number_asked(world, target, found, span, true)
-			} else if state.number_shaped(world, value) {
+			} else if state.number_shaped(world, value)
+				|| state.open_numbers_in(world, value).len() > 0 {
 				state.open_number_given(world, open ?? 0, value, span)
 			}
+		} else if op == null {
+			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}
 		// **`span *= 4000000000` asks its literal for the ledger's `u32`**
 		// (#3644), as `span * 4000000000` does.
@@ -4790,7 +4899,7 @@ fn check_core_stmt_lent_walk_parts(
 		return check_core_stmt_lent_nested_parts(state, world, iter, shape)
 	}
 	if names == 1 {
-		return [check_core_stmt_a_lending_walk(state, iter)]
+		return [check_core_stmt_a_lending_walk(state, world, iter)]
 	}
 	if names != 2 {
 		return []
@@ -4799,11 +4908,11 @@ fn check_core_stmt_lent_walk_parts(
 		Expr::MethodCall { receiver, method, args, .. } => {
 			let called = f"{world.words.resolve(method)}"
 			if called == "enumerate" && args.len() == 0 {
-				[false, check_core_stmt_a_lending_walk(state, receiver)]
+				[false, check_core_stmt_a_lending_walk(state, world, receiver)]
 			} else if called == "zip" && args.len() == 1 {
 				[
-					check_core_stmt_a_lending_walk(state, receiver),
-					check_core_stmt_a_lending_walk(state, args[0]),
+					check_core_stmt_a_lending_walk(state, world, receiver),
+					check_core_stmt_a_lending_walk(state, world, args[0]),
 				]
 			} else {
 				[]
@@ -4822,7 +4931,7 @@ fn check_core_stmt_lent_nested_parts(
 	shape: ref Vec[i64],
 ) -> Vec[bool] sync {
 	let mut out: Vec[bool] = []
-	let whole = check_core_stmt_a_lending_walk(state, iter)
+	let whole = check_core_stmt_a_lending_walk(state, world, iter)
 	let tops = check_core_stmt_lent_walk_parts(state, world, iter, shape.get(0) ?? 0, [])
 	let mut top = 0
 	// The names and tuples still open in the outermost part being read.
@@ -4842,9 +4951,14 @@ fn check_core_stmt_lent_nested_parts(
 
 /// Whether an expression is a walk that lends its items (`lent_walks`). One
 /// that copies each value out (`copied_walks`) hands the values.
-fn check_core_stmt_a_lending_walk(state: ref CheckState, walk: ref Expr) -> bool sync {
-	let node = id_of(walk) as i64
-	return !is_a_place(walk)
+fn check_core_stmt_a_lending_walk(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	walk: ref Expr,
+) -> bool sync {
+	// A name bound to a walk of open numbers lends as the walk does (#4237).
+	let node = state.walk_node(world, walk)
+	return (!is_a_place(walk) || node != id_of(walk) as i64)
 		&& state.flow.lent_walks.contains(node)
 		&& !state.facts.copied_walks.contains(node)
 }
@@ -5687,7 +5801,7 @@ fn check_core_stmt_for[H: CheckHost](
 	let parts_of_a_lent_item = bindings.len() > 1
 		&& shape.len() == 0
 		&& lent_parts.len() == 0
-		&& check_core_stmt_a_lending_walk(state, iter)
+		&& check_core_stmt_a_lending_walk(state, world, iter)
 	// So is each name a nested head takes out of a lent part.
 	let nested_lent = if shape.len() > 0 { lent_parts.clone() } else { [] }
 	let mut frame: Vec[CheckLocal] = []
@@ -5837,7 +5951,7 @@ fn check_core_stmt_for[H: CheckHost](
 			&& (lent_by_a_call
 					|| parts_of_a_lent_item
 					|| walk_lent
-					|| check_core_stmt_a_lending_walk(state, iter))
+					|| check_core_stmt_a_lending_walk(state, world, iter))
 		let mut local = CheckLocal::free(name, bound, id)
 		local.written_mut = name_mut
 		if mut_view {
@@ -5920,6 +6034,14 @@ fn check_core_stmt_for[H: CheckHost](
 			}
 		}
 	}
+	// **A walk of an open number binds that number** (ADR-285 D34, D1): `for y
+	// in xs.iter().map(fn(x) { x + 1 }) { t += y }` types it by `t`.
+	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() && walked == null {
+		let stepped = state.flow.open_walks[state.walk_node(world, iter)]
+		if stepped != null {
+			frame[0].open_number = state.open_root(stepped ?? 0)
+		}
+	}
 	if bindings.len() == 1 && frame.len() > 0 && frame[0].ty.is_open() {
 		match iter {
 			Expr::ListLit { items, .. } => {
@@ -5943,6 +6065,36 @@ fn check_core_stmt_for[H: CheckHost](
 				}
 			},
 			else => {},
+		}
+	}
+	// **A walk over tuples written in numbers binds each part's open number**
+	// (ADR-285 D34, #4950), or, under one name, the tuple of them.
+	if shape.len() == 0 {
+		let mut tuples = state.open_pairs_of(world, iter)
+		match iter {
+			Expr::ListLit { items, .. } => {
+				tuples = state.open_tuples_written(world, items, "[…]", span)
+			},
+			else => {},
+		}
+		if bindings.len() == 1 && frame.len() == 1 && tuples.len() > 0 {
+			if a_tuple(frame[0].ty.unseen()) {
+				state.flow.open_parts.insert(frame[0].id, tuples)
+			}
+		} else if tuples.len() == frame.len() {
+			for part in 0..<tuples.len() {
+				let number: i64 = tuples.get(part) ?? continue
+				let mut local = frame.get(part) ?? continue
+				if !an_open_part(number) || !local.ty.is_open() {
+					continue
+				}
+				local.open_number = number
+				if (lent || parts_of_a_lent_item) && !mut_view && local.name != "_" {
+					state.facts.copied_loop_bindings
+						.insert((id_of(iter) as i64, local.name.clone()))
+					local.lent = false
+				}
+			}
 		}
 	}
 	// **A walk over a map written in numbers binds its open key and value**
@@ -6199,7 +6351,7 @@ fn check_core_stmt_return[H: CheckHost](
 		state.place_clones_handed_back(world, returned)
 		state.a_held_cleanup_returned(world, returned)
 	}
-	state.a_way_out("return", "", span)
+	state.a_return_out(world, value, span)
 	return Ty::Unknown
 }
 
@@ -7412,6 +7564,10 @@ fn check_core_block[H: CheckHost](
 ///   value that holds a list of text (`check_core_holds_a_list_of_text`),
 ///   whose text the lowering may make views.
 ///
+/// Where a statement before the last use, or the last use itself, holds blocks
+/// that read what the list views, the list ends on the paths through them
+/// (`view_list_ends_on_paths`, #5077).
+///
 /// Asked before the block's names go, while the bindings' types are still in
 /// scope; a name bound twice in the block is left alone. An assignment over a
 /// text that collects views of it in its own value is
@@ -7434,6 +7590,7 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 						let mut last = at
 						let mut sources: collections::BTreeSet[String] = collections::BTreeSet()
 						names_in(value, world.words, sources)
+						check_core_viewed_through(state, world, block, at, sources)
 						let mut read_into_another = false
 						let mut later = at + 1
 						while later < count {
@@ -7472,10 +7629,21 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 							}
 							later += 1
 						}
-						if (views
-								|| lent
-								&& !read_into_another
-								&& check_core_stmt_a_plain_one(block.stmts[last].node))
+						let ended = views && view_list_ends_on_paths(
+							state,
+							world,
+							block,
+							name,
+							sources,
+							at,
+							last,
+							needed,
+						)
+						if !ended
+							&& (views
+									|| lent
+									&& !read_into_another
+									&& check_core_stmt_a_plain_one(block.stmts[last].node))
 							&& needed
 							&& !check_core_stmt_is_a_jump(block.stmts[last].node)
 							&& !check_core_stmt_hands_on(
@@ -7527,6 +7695,38 @@ fn check_core_view_lists_end(mut state: CheckState, world: ref CheckWorld, block
 			else => {},
 		}
 		at += 1
+	}
+}
+
+/// **What a list made of another list of views views too** (#5077): in `let mut
+/// q = parts` the list `q` views the text `parts` was split from, which the
+/// `let` of `parts` reads. Adds to `sources` what the `let`s before `at` read
+/// for each list of views in it.
+fn check_core_viewed_through(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	block: ref Block,
+	at: i64,
+	mut sources: collections::BTreeSet[String],
+) sync {
+	let count = block.stmts.len() as i64
+	if at < 0 || at > count {
+		return
+	}
+	let mut i = at - 1
+	while i >= 0 && i < count {
+		match block.stmts[i].node {
+			Stmt::Let { names, value, .. } => {
+				if names.len() == 1 {
+					let name = f"{world.words.resolve(names[0])}"
+					if sources.contains(name) && check_core_a_list_of_views(state, name) {
+						names_in(value, world.words, sources)
+					}
+				}
+			},
+			else => {},
+		}
+		i -= 1
 	}
 }
 

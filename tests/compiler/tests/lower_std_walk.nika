@@ -34,7 +34,7 @@ fn ran(nikaia: String, dir: String, tmp: String, args: Vec[String]) -> process::
 	).run()
 }
 
-/// What each walk over each file was for, and its steps.
+/// What each walk of the checker over each file was for, and its steps.
 fn shown(text: String) throws {
 	let mut steps = 0
 	let mut inside = false
@@ -44,7 +44,7 @@ fn shown(text: String) throws {
 			println(file)
 		}
 		let made_for = between(line, "{\"for\": \"", "\"")
-		if made_for != null {
+		if made_for != null && made_for != "gather" && made_for != "prove" {
 			print(f"\t{made_for}")
 			steps = 0
 			inside = true
@@ -59,12 +59,38 @@ fn shown(text: String) throws {
 	}
 }
 
+/// The files with a walk of the prover that proves (D9), and whether a step of
+/// one says what it asked.
+fn proved(text: String) throws {
+	let mut file: String = ""
+	let mut proving = false
+	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut counted = false
+	for line in text.lines() {
+		if line.starts_with("{\"file\": ") {
+			file = file_name(between(line, "{\"file\": \"", "\"") ?? "")
+		}
+		if line.contains("{\"for\": \"") {
+			proving = line.contains("{\"for\": \"prove\"")
+		}
+		if proving && line.starts_with("{\"step\": ") {
+			named.insert(file.clone())
+			counted = counted || line.contains("\"asked\": 1,")
+		}
+	}
+	for name in named {
+		println(f"proved: {name}")
+	}
+	println(f"with the questions asked: {counted}")
+}
+
 /// The last part of `path`.
 fn file_name(path: String) -> String {
 	return (path.split("/").last() ?? "").clone()
 }
 
-/// The place of each numbered node by the file's name and the number.
+/// The place of each numbered node the checker entered, by the file's name and
+/// the number; a step of the prover (D9) has no type.
 fn places(text: String) -> collections::BTreeMap[String, String] {
 	let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let mut name: String = ""
@@ -73,7 +99,7 @@ fn places(text: String) -> collections::BTreeMap[String, String] {
 			name = file_name(between(line, "{\"file\": \"", "\"") ?? "")
 		}
 		let node = between(line, "\"node\": ", ",") ?? continue
-		if node != "null" {
+		if node != "null" && !line.contains("\"type\": null") {
 			let start = between(line, "\"start\": ", ",") ?? ""
 			let end = between(line, "\"end\": ", ",") ?? ""
 			let kind = between(line, "\"kind\": \"", "\"") ?? ""
@@ -114,10 +140,16 @@ fn main() throws {
 	)
 
 	let before = files(tmp)
-	let walked = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	let walked = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["lower-std", "--walk", "--sysroot", f"{tmp}/crates"],
+	)
 	println(f"== the package: exit {walked.code}")
 	print(walked.stderr)
 	shown(walked.stdout)
+	proved(walked.stdout)
 	println(f"holds code: {walked.stdout.contains("\"code\"")}")
 	println(f"nothing written: {before == files(tmp)}")
 
@@ -166,11 +198,17 @@ fn main() throws {
 
 	// A refused package: its walks, then what `lower-std` says of it.
 	fs::write("more.nika", dir, "pub fn most(n: i64) -> String sync {\n\treturn one(n)\n}\n")
-	let refused = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--walk", "--sysroot", f"{tmp}/crates"])
+	let refused = ran(
+		nikaia,
+		tmp.clone(),
+		tmp,
+		["lower-std", "--walk", "--sysroot", f"{tmp}/crates"],
+	)
 	println(f"== refused: exit {refused.code}")
 	shown(refused.stdout)
 	let plain = ran(nikaia, tmp.clone(), tmp, ["lower-std", "--sysroot", f"{tmp}/crates"])
 	// Without the switch a line on the walks it keeps stands before them.
-	let same_findings = plain.stderr.ends_with(refused.stderr) && refused.stderr.starts_with("Error: ")
+	let same_findings = plain.stderr.ends_with(refused.stderr)
+		&& refused.stderr.starts_with("Error: ")
 	println(f"as without the switch: {refused.code == plain.code && same_findings}")
 }

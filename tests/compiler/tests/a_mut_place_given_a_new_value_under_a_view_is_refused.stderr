@@ -1,0 +1,36 @@
+error[NK2305]: `p` is changed here, but `title` may point into its data and is used later.
+   --> tests/a_mut_place_given_a_new_value_under_a_view_is_refused.nika:16:2
+    |
+ 15 | 	let title = p.title
+    |      ----- `title` is a view into `p`
+ 16 | 	p = page(2)
+    |  ^ `p` changes here
+ 17 | 	println(title)
+    |          ----- `title` is used here, after the change
+    |
+    = help: Use `title` before this change, or take a copy of it with `title.clone()` before the change.
+error[NK2305]: `p` is changed here, but `lines` may point into its data and is used later.
+   --> tests/a_mut_place_given_a_new_value_under_a_view_is_refused.nika:23:3
+    |
+ 21 | 	let lines = p.lines
+    |      ----- `lines` is a view into `p`
+    ...
+ 23 | 		p = page(3)
+    |   ^ `p` changes here
+    ...
+ 25 | 	println(lines.len())
+    |          ----- `lines` is used here, after the change
+    |
+    = help: Use `lines` before this change, or take a copy of it with `lines.clone()` before the change.
+error[NK2305]: `self` is changed here, but `title` may point into its data and is used later.
+   --> tests/a_mut_place_given_a_new_value_under_a_view_is_refused.nika:31:3
+    |
+ 30 | 		let title = self.title
+    |       ----- `title` is a view into `self`
+ 31 | 		self = page(4)
+    |   ^^^^ `self` changes here
+ 32 | 		println(title)
+    |           ----- `title` is used here, after the change
+    |
+    = help: Use `title` before this change, or take a copy of it with `title.clone()` before the change.
+3 changes to data a view still to be used may point into

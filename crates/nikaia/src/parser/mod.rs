@@ -4173,7 +4173,7 @@ grammar! {
         rule or_expr_bare -> Expr @=
             head:and_expr tail:or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:and_expr -> { let at = _state.user().cut(_span); (BinaryOp::Or, e, at, at.end) }
+        rule or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:and_expr -> { (BinaryOp::Or, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule and_expr -> Expr @=
             e:and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4181,7 +4181,7 @@ grammar! {
         rule and_expr_bare -> Expr @=
             head:cmp_expr tail:and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:cmp_expr -> { let at = _state.user().cut(_span); (BinaryOp::And, e, at, at.end) }
+        rule and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:cmp_expr -> { (BinaryOp::And, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule cmp_expr -> Expr @=
             e:cmp_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4191,7 +4191,7 @@ grammar! {
                 fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:bit_or_expr -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule cmp_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:bit_or_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // **The bit operators, below the comparisons and above the sums**
         // ([ADR-285](../../../../docs/specification/adr/adr-285.md) D10): Rust's
@@ -4206,7 +4206,7 @@ grammar! {
             head:bit_xor_expr tail:bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
-            "|" not("|") not("=") e:bit_xor_expr -> { let at = _state.user().cut(_span); (BinaryOp::BitOr, e, at, at.end) }
+            "|" not("|") not("=") e:bit_xor_expr -> { (BinaryOp::BitOr, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_xor_expr -> Expr @=
             e:bit_xor_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4215,7 +4215,7 @@ grammar! {
             head:bit_and_expr tail:bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
-            "^" not("=") e:bit_and_expr -> { let at = _state.user().cut(_span); (BinaryOp::BitXor, e, at, at.end) }
+            "^" not("=") e:bit_and_expr -> { (BinaryOp::BitXor, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule bit_and_expr -> Expr @=
             e:bit_and_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4224,7 +4224,7 @@ grammar! {
             head:shift_expr tail:bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
-            "&" not("&") not("=") e:shift_expr -> { let at = _state.user().cut(_span); (BinaryOp::BitAnd, e, at, at.end) }
+            "&" not("&") not("=") e:shift_expr -> { (BinaryOp::BitAnd, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_expr -> Expr @=
             e:shift_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4232,7 +4232,7 @@ grammar! {
         rule shift_expr_bare -> Expr @=
             head:add_expr tail:shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:add_expr -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:add_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule shift_op -> BinaryOp =
             "<<" not("=") -> { BinaryOp::Shl }
@@ -4254,7 +4254,7 @@ grammar! {
         rule add_expr_bare -> Expr @=
             head:mul_expr tail:add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:mul_expr -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:mul_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule add_op -> BinaryOp =
             "+" -> { BinaryOp::Add }
@@ -4270,7 +4270,7 @@ grammar! {
         rule mul_expr_bare -> Expr @=
             head:cast_expr tail:mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:cast_expr -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:cast_expr -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule cast_expr -> Expr @=
             e:cast_expr_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4830,7 +4830,7 @@ grammar! {
         rule head_or_bare -> Expr @=
             head:head_and tail:head_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:head_and -> { let at = _state.user().cut(_span); (BinaryOp::Or, e, at, at.end) }
+        rule head_or_tail -> (BinaryOp, Expr, Span, u32) @= "||" e:head_and -> { (BinaryOp::Or, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_and -> Expr @=
             e:head_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4838,7 +4838,7 @@ grammar! {
         rule head_and_bare -> Expr @=
             head:head_cmp tail:head_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:head_cmp -> { let at = _state.user().cut(_span); (BinaryOp::And, e, at, at.end) }
+        rule head_and_tail -> (BinaryOp, Expr, Span, u32) @= "&&" e:head_cmp -> { (BinaryOp::And, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_cmp -> Expr @=
             e:head_cmp_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4848,7 +4848,7 @@ grammar! {
                 fold_binary(head, _state.user().cut(_span).start, tail.into_iter().collect::<Vec<_>>())
             }
 
-        rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:head_bit_or -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule cmp_head_tail -> (BinaryOp, Expr, Span, u32) @= op:cmp_op e:head_bit_or -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // The head's copy of the bit and shift levels, `bit_or_expr` down to
         // `shift_expr`, with the same operators and guards (#939): without
@@ -4861,7 +4861,7 @@ grammar! {
             head:head_bit_xor tail:head_bit_or_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_or_tail -> (BinaryOp, Expr, Span, u32) @=
-            "|" not("|") not("=") e:head_bit_xor -> { let at = _state.user().cut(_span); (BinaryOp::BitOr, e, at, at.end) }
+            "|" not("|") not("=") e:head_bit_xor -> { (BinaryOp::BitOr, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_xor -> Expr @=
             e:head_bit_xor_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4870,7 +4870,7 @@ grammar! {
             head:head_bit_and tail:head_bit_xor_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_xor_tail -> (BinaryOp, Expr, Span, u32) @=
-            "^" not("=") e:head_bit_and -> { let at = _state.user().cut(_span); (BinaryOp::BitXor, e, at, at.end) }
+            "^" not("=") e:head_bit_and -> { (BinaryOp::BitXor, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_bit_and -> Expr @=
             e:head_bit_and_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4879,7 +4879,7 @@ grammar! {
             head:head_shift tail:head_bit_and_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
         rule head_bit_and_tail -> (BinaryOp, Expr, Span, u32) @=
-            "&" not("&") not("=") e:head_shift -> { let at = _state.user().cut(_span); (BinaryOp::BitAnd, e, at, at.end) }
+            "&" not("&") not("=") e:head_shift -> { (BinaryOp::BitAnd, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_shift -> Expr @=
             e:head_shift_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4887,7 +4887,7 @@ grammar! {
         rule head_shift_bare -> Expr @=
             head:head_add tail:head_shift_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:head_add -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule head_shift_tail -> (BinaryOp, Expr, Span, u32) @= op:shift_op e:head_add -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_add -> Expr @=
             e:head_add_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4895,7 +4895,7 @@ grammar! {
         rule head_add_bare -> Expr @=
             head:head_mul tail:head_add_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:head_mul -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule head_add_tail -> (BinaryOp, Expr, Span, u32) @= op:add_op e:head_mul -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         rule head_mul -> Expr @=
             e:head_mul_bare -> { ast::spanned(e, _state.user().cut(_span)) }
@@ -4903,7 +4903,7 @@ grammar! {
         rule head_mul_bare -> Expr @=
             head:head_cast tail:head_mul_tail* -> { fold_binary(head, _state.user().cut(_span).start, tail) }
 
-        rule head_mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:head_cast -> { let at = _state.user().cut(_span); (op, e, at, at.end) }
+        rule head_mul_tail -> (BinaryOp, Expr, Span, u32) @= op:mul_op e:head_cast -> { (op, e, _state.user().cut(_span.clone()), _state.user().cut(_span).end) }
 
         // `as` names a type ([ADR-285](../../../../docs/specification/adr/adr-285.md)),
         // and a type is not brace-led either - `i64`, `&str`, `Vec[T]`, `T?`.

@@ -681,6 +681,16 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_arm_body_led<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, pattern: &MatchPattern, nest_count: i64, body: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope, lead: &str) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let mut taken_apart = nikaia_std::block::Text::from(lead.to_string());
+        let mut ends_lists = false;
+        match body {
+            Expr::Block(_, _) => {
+                let mut ended = EmitOut::empty();
+                self.emit_view_lists_ended_at(&mut ended, node_key(body));
+                ends_lists = !ended.buf.is_empty();
+                taken_apart.push_str(&ended.buf);
+            },
+            _ => { },
+        }
         let read_by_body = self.emit_holes_names_read(world, host, body);
         let mut allow = ""; #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
         #[allow(unused_mut)] let mut guard_only: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let read_by_body = read_by_body;
@@ -721,7 +731,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push_in(escaped_name(&one.1), nikaia_std::block::place::Block); } }
         let statements = flow.arms_are_statements;
         let inside = EmitFlow { arms_are_statements: false, subject_copies: false, ..flow };
-        let plain = opened.is_empty() && copied.is_empty() && cloned.is_empty() && nest_count == 0 && lead.is_empty();
+        let plain = opened.is_empty() && copied.is_empty() && cloned.is_empty() && nest_count == 0 && lead.is_empty() && !ends_lists;
         if statements && plain {
             match body {
                 Expr::Block(block, _) => {
@@ -1112,7 +1122,10 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, body: arm.body.clone() };
+                let some = nullish && !shapes_is_null(&arm.pattern) && !shapes_is_otherwise(&arm.pattern);
+                if some { out.push("Some("); }
                 let nests = self.emit_core_arm_pattern_written(world, walk, out, host, &chosen, asked.is_empty(), key, boxed, inner, flow, scope)?;
+                if some { out.push(")"); }
                 self.emit_match_guard(world, walk, out, host, arm, nests, depth, flow, scope)?;
                 out.push(" => ");
                 let mut place_text = self.emit_match_reference(world, value);
@@ -1134,7 +1147,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 self.emit_core_arm_pattern_written(world, walk, &mut bound, host, &opened, false, -1, boxed, depth + 1, flow, scope)?;
                 let mut taken = nikaia_std::block::Text::from(bound.buf.to_string());
                 if emit_match_alternatives(&arm.pattern) { taken = format!("({})", taken); }
-                let lead = format!("let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", taken, place_text, stand_in);
+                let mut allow = "#[allow(irrefutable_let_patterns)] ";
+                if some {
+                    taken = format!("Some({})", taken);
+                    allow = "";
+                }
+                let lead = format!("{}let {} = std::mem::replace({}, {}) else {{ unreachable!(\"the pattern matched it\") }}; ", allow, taken, place_text, stand_in);
                 self.emit_core_arm_body_led(world, walk, out, host, &arm.pattern, nests, &arm.body, depth + 1, flow, scope, &lead)?;
                 out.push(",\n");
                 continue;

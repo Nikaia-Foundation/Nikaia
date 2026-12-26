@@ -741,21 +741,21 @@ impl EmitState {
 			&& !named.1
 			&& emit_held_arms_fit(value)
 			&& self.emit_held_arms_plain(world, walk, host, value, parts, depth, flow, scope) {
-				self.emit_held_arm(
-					world,
-					walk,
-					out,
-					host,
-					value,
-					keeps,
-					named.0,
-					parts,
-					depth,
-					flow,
-					scope,
-				)
-				return
-			}
+			self.emit_held_arm(
+				world,
+				walk,
+				out,
+				host,
+				value,
+				keeps,
+				named.0,
+				parts,
+				depth,
+				flow,
+				scope,
+			)
+			return
+		}
 		let kept = self.keep_clone(walk, function, (place ?? (-1, false)).0)
 		let (before, after) = emit_held_around(keeps, place, kept)
 		out.push(before)
@@ -923,8 +923,8 @@ impl EmitState {
 					if world.words.resolve(own) == name
 						&& generics.len() == 0
 						&& self.borrowing.contains(name) {
-							declared = fields.clone()
-						}
+						declared = fields.clone()
+					}
 				},
 				else => {},
 			}
@@ -1018,8 +1018,8 @@ impl EmitState {
 					if world.words.resolve(own) == name
 						&& generics.len() == 0
 						&& self.borrowing.contains(name) {
-							declared = fields.clone()
-						}
+						declared = fields.clone()
+					}
 				},
 				else => {},
 			}

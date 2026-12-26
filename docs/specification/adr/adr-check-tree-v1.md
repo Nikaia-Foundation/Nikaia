@@ -169,8 +169,10 @@ add them later.
 
 `node` is the number the parser gave the expression (ADR-383), the same in
 every run on the same source. `check --walk` names its places by the same
-`file` and `node`, and every number it prints is in this tree. An expression
-the compiler built itself has `null`. `at` belongs to this document alone.
+`file` and `node`, and every number it prints is in this tree, those of the
+prover's steps in a `test` or `bench` block apart (D4). A step always has a
+place: where `start` and `end` are `null` here, it has those of the step it was
+entered from. An expression the compiler built itself has `null`. `at` belongs to this document alone.
 
 ### D6: The form may grow
 
