@@ -1,0 +1,6 @@
+verdict: merge
+- hello 0.2.0: signed by Ada with the key FINGERPRINT(key), which signed a version before
+exit 0
+written:
+verdict: merge
+- hello 0.2.0: signed by Ada with the key FINGERPRINT(key), which signed a version before

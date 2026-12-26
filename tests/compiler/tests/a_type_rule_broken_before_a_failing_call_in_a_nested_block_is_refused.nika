@@ -1,0 +1,99 @@
+// Known defect: A type's rule broken before a failing call goes unnoticed when the call stands in an `if` inside an argument, an assignment or a `return` (#5345)
+struct Bad { at: i64 }
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return "bad"
+	}
+}
+
+struct C {
+	n: i64,
+
+	assert(n >= 0; message: "never negative"),
+}
+
+fn fail(x: i64) -> i64 throws {
+	if x > 1 {
+		throw Bad { at: x }
+	}
+	return x
+}
+
+fn id(x: i64) -> i64 {
+	return x
+}
+
+impl C {
+	fn argument(mut self, c: bool) -> i64 throws {
+		let y = id(if c {
+			self.n = -1
+			let z = fail(2)
+			self.n = 1
+			z
+		} else {
+			0
+		})
+		return y
+	}
+
+	fn assigned(mut self, c: bool) -> i64 throws {
+		let mut y = 0
+		y = if c {
+			self.n = -1
+			let z = fail(2)
+			self.n = 1
+			z
+		} else {
+			0
+		}
+		return y
+	}
+
+	fn returned(mut self, c: bool) -> i64 throws {
+		return if c {
+			self.n = -1
+			let z = fail(2)
+			self.n = 1
+			z
+		} else {
+			0
+		}
+	}
+
+	fn operand(mut self, k: i64) -> i64 throws {
+		let y = 1 + match k {
+			1 => {
+				self.n = -1
+				let z = fail(2)
+				self.n = 1
+				z
+			},
+			else => 0,
+		}
+		return y
+	}
+
+	fn left_early(mut self, c: bool) -> i64 throws {
+		let y = id(if c {
+			self.n = -1
+			return 3
+		} else {
+			0
+		})
+		return y
+	}
+}
+
+fn main() throws {
+	let mut c = C { n: 1 }
+	let y = c.argument(true) catch {
+		else => 7
+	}
+	println(y)
+	println(c.n)
+	println(c.assigned(false))
+	println(c.returned(false))
+	println(c.operand(0))
+	println(c.left_early(false))
+}

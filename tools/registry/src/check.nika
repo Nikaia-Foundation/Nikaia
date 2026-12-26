@@ -1,0 +1,440 @@
+// tools/registry/src/check.nika
+//
+// **The verdict for a pull request on the index** (ADR-registry-1 D3, D5, D14,
+// #4610): whether the entry it adds is the one its commit gives, whether the
+// package builds and passes its tests, and whether its owner signed it.
+//
+// The checkout of the index is the pull request's: its commit is what is
+// asked for, and `--base` the commit it starts from. What GitHub knows, who
+// opened it, that person's keys and since when it is open, is handed in: this
+// tool reaches no network but Git's.
+//
+// The package's own code runs last, and only where nothing else is wrong.
+
+use nkpkg
+use std::env
+use std::fs
+use std::path
+use std::process
+use std::text
+use std::time
+
+/// The hours a version waits where its key has signed none before (D5, #4610).
+fn key_wait() -> i64 {
+	return 72
+}
+
+/// What is asked for, from the command line.
+struct Asked {
+	/// The checkout of the index, at the pull request's commit.
+	index: String,
+	/// The commit of the index the pull request starts from.
+	base: String,
+	/// The package's name.
+	package: String,
+	/// The GitHub account that opened the pull request.
+	author: String,
+	/// The file with that account's public SSH keys, one in each line.
+	keys: String,
+	/// The second the pull request was opened, since the Unix epoch; null
+	/// where it is new.
+	since: String?,
+}
+
+/// What becomes of the pull request, `merge`, `wait`, `review` or `refuse`,
+/// and why.
+struct Verdict {
+	word: String,
+	reasons: Vec[String],
+}
+
+/// **The verdict**: whatever cannot be shown to be right is refused.
+fn check(asked: ref Asked) -> Verdict {
+	return judged(asked) catch {
+		Verdict { word: "refuse", reasons: [f"{error}"] }
+	}
+}
+
+/// The verdict as it is printed: its word on the first line, then one line for
+/// each reason, whatever a package's text holds.
+fn verdict_text(verdict: ref Verdict) -> String {
+	let mut out = f"verdict: {verdict.word}\n"
+	for reason in verdict.reasons {
+		let line = reason.lines().next() ?? ""
+		out.push_str(f"- {line}\n")
+	}
+	return out
+}
+
+fn judged(asked: ref Asked) -> Verdict throws {
+	let name = asked.package
+	if !is_identifier(name) {
+		throw Refused {
+			why: f"{name}: the name of a registry's package is a lowercase identifier (ADR-registry-1 D14)"
+		}
+	}
+	if !is_commit(asked.base) {
+		throw Refused { why: f"--base {asked.base} is not a whole commit, 40 hexadecimal digits" }
+	}
+	// It stands in the file of the keys, where `*` and `,` have a meaning.
+	if !asked.author.split("-").all(fn(part) { part.scalars.all(fn(c) { c.is_alphanumeric() }) }) {
+		throw Refused { why: f"--author {asked.author} is no GitHub account" }
+	}
+	let path = index_path(name)
+	one_file(asked, path)
+	let text = file_at(asked.index, "HEAD", path) ?? throw Refused {
+		why: f"{name}: the change removes {path}: a version is yanked or removed by its `state`, never its file",
+	}
+	let after = read_at(path, text)
+	if after.package.name != name {
+		throw Refused { why: f"{path}: the file is of the package {after.package.name}" }
+	}
+	if index_write(after) != text {
+		throw Refused {
+			why: f"{path}: the file is not in the index's spelling, which `nikaia run --project tools/registry -- format` writes",
+		}
+	}
+	let old = file_at(asked.index, asked.base, path) ?? return first_version(asked, after)
+	let before = read_at(path, old)
+	let mut added: Vec[Version] = []
+	for each in after.version {
+		if !before.version.iter().any(fn(b) { b.version == each.version }) {
+			added.push(each.clone())
+		}
+	}
+	if added.is_empty() {
+		return changed_head(before, after)
+	}
+	// Whatever else the change does shows against the index's own rule.
+	let entry = added[0].clone()
+	let number = entry.version.clone()
+	let one = IndexFile { package: after.package.clone(), version: added }
+	if index_write(index_add(before, one)) != text {
+		throw Refused {
+			why: f"{name}: the change adds version {number} and changes another version as well, one is done at a time",
+		}
+	}
+	let key = verified(asked, entry, before.package.owners, false)
+	if before.version.iter().any(fn(b) { b.key == key }) {
+		return Verdict {
+			word: "merge",
+			reasons: [f"{name} {number}: signed by {asked.author} with the key {key}, which signed a version before"],
+		}
+	}
+	return waiting(asked, f"{name} {number}", key)
+}
+
+/// A key that signed no version before waits, so that who is robbed of an
+/// account can object (D5).
+fn waiting(asked: ref Asked, what: String, key: String) -> Verdict throws {
+	let since = match asked.since {
+		null => time::since_epoch(),
+		said => (text::parse_i64(said) ?? throw Refused {
+			why: f"--since {said} is no count of seconds"
+		}).seconds(),
+	}
+	let until = since + key_wait().hours()
+	if time::since_epoch() >= until {
+		return Verdict {
+			word: "merge",
+			reasons: [f"{what}: the key {key} is new for the package and has waited {key_wait()} hours"],
+		}
+	}
+	return Verdict {
+		word: "wait",
+		reasons: [f"{what}: the key {key} is new for the package: it waits {key_wait()} hours, until {time::utc_text(until)}"],
+	}
+}
+
+/// **A new package is a human's to accept** (D14), once all that a version
+/// has to be is shown.
+fn first_version(asked: ref Asked, after: ref IndexFile) -> Verdict throws {
+	let name = asked.package
+	if after.version.len() != 1 {
+		throw Refused {
+			why: f"{name}: a new package comes with one version, not {after.version.len()}"
+		}
+	}
+	let entry = after.version[0]
+	verified(asked, entry, after.package.owners, true)
+	let mut reasons = [f"{name} {entry.version}: a new package, whose name a human accepts"]
+	let listed = git(
+		asked.index,
+		["ls-tree", "-r", "--name-only", asked.base.clone()],
+		"listing the packages of the index",
+	)
+	for path in listed.lines() {
+		let (_, file) = path.split_once("/") ?? continue
+		let known = file.strip_suffix(".toml") ?? continue
+		if one_typo_apart(name, known) {
+			reasons.push(f"{name}: the name is one typo away from the package {known}")
+		}
+	}
+	return Verdict { word: "review", reasons: reasons }
+}
+
+/// A change without a new version: the owners (D5) and what is no longer
+/// offered (D15) are a human's to accept, and nothing else of a file changes.
+fn changed_head(before: ref IndexFile, after: ref IndexFile) -> Verdict throws {
+	let name = before.package.name
+	let mut reasons: Vec[String] = []
+	if before.package.owners != after.package.owners {
+		reasons.push(f"{name}: the owners change from [{before.package.owners.join(", ")}] to [{after.package.owners.join(", ")}]")
+	}
+	if before.version.len() != after.version.len() {
+		throw Refused { why: f"{name}: the change takes out a version, which stays in the file" }
+	}
+	for (was, is) in before.version.iter().zip(after.version.iter()) {
+		if was == is {
+			continue
+		}
+		let mut same = is.clone()
+		same.state = was.state?.clone()
+		if same != was {
+			throw Refused {
+				why: f"{name}: the change rewrites version {was.version}, whose entry stays as it was published",
+			}
+		}
+		reasons.push(f"{name}: the state of version {was.version} changes")
+	}
+	if reasons.is_empty() {
+		throw Refused { why: f"{name}: the change adds no version" }
+	}
+	return Verdict { word: "review", reasons: reasons }
+}
+
+/// **The version shown to be what its entry says**, and the fingerprint of the
+/// key that signed it. The commit is fetched into a directory of its own. The
+/// owners of a `first` version are the ones its manifest names.
+fn verified(
+	asked: ref Asked,
+	entry: ref Version,
+	owners: ref Vec[String],
+	first: bool,
+) -> String throws {
+	let name = asked.package
+	let what = f"{name} {entry.version}"
+	if entry.state != null {
+		throw Refused { why: f"{what}: a new version has no `state`" }
+	}
+	let author = asked.author.to_lowercase()
+	if !owners.iter().any(fn(owner) { owner.to_lowercase() == author }) {
+		throw Refused {
+			why: f"{what}: {asked.author} is no owner of the package, which are [{owners.join(", ")}]"
+		}
+	}
+	let commit = entry.commit
+	if !is_commit(commit) {
+		throw Refused {
+			why: f"{what}: commit {commit} is not a whole commit, 40 hexadecimal digits"
+		}
+	}
+	if !process::is_operand(entry.repository) {
+		throw Refused { why: f"{what}: {entry.repository} is no URL of a repository" }
+	}
+	let subdir = entry.subdir ?? ""
+	if entry.subdir != null && !is_directory_below(subdir) {
+		throw Refused { why: f"{what}: subdir {subdir} is no directory inside the repository" }
+	}
+	new_enough(what, entry.nikaia)
+	let scratch = fs::scratch()
+	let checkout = scratch.path().join("package")
+	nkpkg::fetch(checkout, entry.repository, commit)
+	let hash = nkpkg::content_hash(checkout, commit, subdir)
+	if hash != entry.hash {
+		throw Refused {
+			why: f"{what}: the hash is {entry.hash} in the entry, and the files of {commit} give {hash}"
+		}
+	}
+	let top = checkout.display()
+	let dir = if subdir.is_empty() { top.clone() } else { f"{top}/{subdir}" }
+	let holds = git_ran(
+		top,
+		["cat-file", "-e", f"HEAD:{if subdir.is_empty() { "" } else { f"{subdir}/" }}nikaia.toml"],
+	)
+	if !holds.ok {
+		throw Refused {
+			why: f"{what}: the commit {commit} holds no nikaia.toml in {if subdir.is_empty() { "its root" } else { subdir }}"
+		}
+	}
+	let manifest = manifest_of(dir)
+	let place = Place { dir: dir.clone(), subdir: entry.subdir?.clone(), commit: commit.clone() }
+	as_described(what, entry, version_of(manifest, place, hash))
+	let named = manifest.package.name
+	if named != name {
+		throw Refused { why: f"{what}: the manifest names the package {named}" }
+	}
+	if first && (manifest.package.owners?.clone() ?? []) != owners.clone() {
+		throw Refused {
+			why: f"{what}: the owners are [{owners.join(", ")}] in the entry and others in the manifest"
+		}
+	}
+	let key = signed_by_author(asked, entry, top, scratch)
+	for command in ["build", "test"] {
+		if !runs(dir, command) {
+			throw Refused { why: f"{what}: `nikaia {command} --locked` fails" }
+		}
+	}
+	return key
+}
+
+/// The entry's fields against the ones `publish` writes for that commit. The
+/// repository is where the commit was just fetched from, whatever address of
+/// it the manifest gives.
+fn as_described(what: String, entry: ref Version, made: ref Version) throws {
+	same(what, "version", entry.version, made.version)
+	same(what, "nikaia", entry.nikaia, made.nikaia)
+	same(what, "licence", entry.licence, made.licence)
+	same(what, "description", entry.description, made.description)
+	if entry.dependencies != made.dependencies {
+		throw Refused { why: f"{what}: the dependencies are not the ones of the manifest" }
+	}
+}
+
+fn same(what: String, field: String, said: String, is: String) throws {
+	if said != is {
+		throw Refused {
+			why: f"{what}: {field} is `{said}` in the entry and `{is}` in the manifest"
+		}
+	}
+}
+
+/// Whether the running toolchain is the one the entry names, or a newer one.
+fn new_enough(what: String, needed: ref String) throws {
+	let least = ordered(f"{what}: nikaia", needed)
+	let said = process::command(running(), ["--version"]).run().stdout
+	let number = said.trim().split(" ").last() ?? ""
+	if ordered("nikaia", number) < least {
+		throw Refused {
+			why: f"{what}: it needs nikaia {needed}, and this check runs with {number}"
+		}
+	}
+}
+
+/// **The key that signed the version's tag** (D5), where it is one of the
+/// author's and the one the entry names. The tag is fetched beside its commit.
+fn signed_by_author(
+	asked: ref Asked,
+	entry: ref Version,
+	checkout: String,
+	scratch: ref fs::Root,
+) -> String throws {
+	let tag = f"v{entry.version}"
+	let what = f"{asked.package} {entry.version}"
+	git(
+		checkout,
+		[
+			"fetch",
+			"--quiet",
+			"--depth=1",
+			"--no-tags",
+			entry.repository.clone(),
+			f"refs/tags/{tag}:refs/tags/{tag}",
+		],
+		f"{what}: fetching the tag {tag}",
+	)
+	let on = git(checkout, ["rev-parse", f"{tag}^0"], f"{what}: reading the tag {tag}")
+	if on != entry.commit {
+		throw Refused { why: f"{what}: the tag {tag} is on the commit {on}, not {entry.commit}" }
+	}
+	let key = signer(checkout, tag) ?? throw Refused {
+		why: f"{what}: the tag {tag} carries no SSH signature that fits it"
+	}
+	// The name inside the signature: a signed tag under another name is not it.
+	let named = git(
+		checkout,
+		["for-each-ref", "--format=%(tag)", f"refs/tags/{tag}"],
+		f"{what}: reading the tag {tag}",
+	)
+	if named != tag {
+		throw Refused { why: f"{what}: the tag {tag} is signed under the name {named}" }
+	}
+	fs::write("allowed_signers", scratch, allowed_signers(asked))
+	let signers = scratch.path().join("allowed_signers").display()
+	let known = git_ran(
+		checkout,
+		["-c", f"gpg.ssh.allowedSignersFile={signers}", "verify-tag", f"refs/tags/{tag}"],
+	)
+	if !known.ok {
+		throw Refused {
+			why: f"{what}: the tag {tag} is signed with the key {key}, which is none of {asked.author}'s"
+		}
+	}
+	if entry.key != key {
+		throw Refused {
+			why: f"{what}: the key is {entry.key} in the entry, and the tag {tag} is signed with {key}"
+		}
+	}
+	return key
+}
+
+/// The author's keys as `ssh-keygen` reads who may sign what: of each line the
+/// type and the key, never an option or a name a line brings along.
+fn allowed_signers(asked: ref Asked) -> String throws {
+	let text = fs::read_to_string(asked.keys, fs::Root::Anywhere) catch {
+		throw Refused { why: f"--keys {asked.keys}: {error}" }
+	}
+	let mut out: String = ""
+	for line in text.lines() {
+		let (type, rest) = line.trim().split_once(" ") ?? continue
+		if type.starts_with("#") {
+			continue
+		}
+		let key = rest.trim().split(" ").next() ?? continue
+		out.push_str(f"{asked.author.to_lowercase()} namespaces=\"git\" {type} {key}\n")
+	}
+	return out
+}
+
+/// **The pull request changes the package's file and nothing else.**
+fn one_file(asked: ref Asked, path: String) throws {
+	let changed = git(
+		asked.index,
+		["diff", "--name-only", "--no-renames", asked.base.clone(), "HEAD"],
+		"reading what the change touches",
+	)
+	if changed.is_empty() {
+		throw Refused { why: f"{asked.package}: the change touches no file" }
+	}
+	for file in changed.lines() {
+		if file != path {
+			throw Refused {
+				why: f"{asked.package}: the change touches {file}, and only {path} is the package's"
+			}
+		}
+	}
+}
+
+/// Whether `text` is a whole commit as Git writes it.
+fn is_commit(text: String) -> bool {
+	return text.bytes.len() == 40
+		&& text.scalars.all(fn(c) { (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') })
+}
+
+/// Whether `text` is a directory inside a repository, spelled as Git does.
+fn is_directory_below(text: String) -> bool {
+	return path::is_below(text)
+		&& !text.contains("\\")
+		&& !text.contains(":")
+		&& text.split("/").all(fn(part) { !part.is_empty() && part != "." && part != ".." })
+}
+
+/// **Whether one typo makes `a` of `b`** (D14): a character put in, left out
+/// or another, or two neighbours swapped.
+fn one_typo_apart(a: String, b: String) -> bool {
+	let x: Vec[scalar] = a.scalars.collect()
+	let y: Vec[scalar] = b.scalars.collect()
+	let front = x.iter().zip(y.iter()).take_while(fn((p, q)) { p == q }).count()
+	let x_rest: Vec[scalar] = x.iter().skip(front).collect()
+	let y_rest: Vec[scalar] = y.iter().skip(front).collect()
+	let back = x_rest.iter().rev().zip(y_rest.iter().rev()).take_while(fn((p, q)) {
+		p == q
+	}).count()
+	return match (x_rest.len() - back, y_rest.len() - back) {
+		(1, 1) => true,
+		(0, 1) => true,
+		(1, 0) => true,
+		(2, 2) => x_rest[0] == y_rest[1] && x_rest[1] == y_rest[0],
+		else => false,
+	}
+}

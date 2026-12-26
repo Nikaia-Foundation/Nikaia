@@ -21,6 +21,71 @@ panics = false
 touches = []
 signature = "(ref self, other: Semver) -> Ordering"
 
+[fn."allowed_signers"]
+throws = ["Refused"]
+panics = false
+provenance = "untrusted"
+views = ["asked: borrowed"]
+signature = "(asked: ref Asked) -> String"
+
+[fn."as_described"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["what: borrowed", "entry: borrowed", "made: borrowed"]
+signature = "(what: String, entry: ref Version, made: ref Version)"
+
+[fn."builds"]
+throws = ["?", "Refused", "io::IoError"]
+locks = true
+panics = false
+views = ["dir: borrowed", "command: borrowed"]
+signature = "(dir: String, command: String)"
+
+[fn."changed_head"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["before: borrowed", "after: borrowed"]
+signature = "(before: ref IndexFile, after: ref IndexFile) -> Verdict"
+
+[fn."check"]
+locks = true
+panics = true
+places = true
+views = ["asked: borrowed"]
+signature = "(asked: ref Asked) -> Verdict"
+
+[fn."check_words"]
+sync = "inferred"
+throws = ["io::IoError", "process::Exit"]
+locks = true
+panics = false
+views = ["args: borrowed"]
+signature = "(args: ref Vec[String]) -> (Asked, String)"
+
+[fn."clean_and_pushed"]
+throws = ["Refused", "io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "package: borrowed", "<result>: tethered"]
+signature = "(dir: String, package: ref Described) -> Place"
+
+[fn."commit_entry"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["tree: borrowed", "path: borrowed", "text: borrowed", "message: borrowed"]
+signature = "(tree: String, path: String, text: String, message: String, push: bool)"
+
+[fn."committed"]
+throws = ["Refused", "io::IoError"]
+panics = true
+provenance = "untrusted"
+views = ["index: borrowed", "entry: borrowed", "text: borrowed"]
+signature = "(index: String, entry: ref IndexFile, text: String, push: bool) -> String"
+
 [fn."compare_identifier"]
 sync = true
 panics = false
@@ -34,12 +99,59 @@ panics = false
 touches = []
 signature = "(a: Vec[String], b: Vec[String]) -> Ordering"
 
+[fn."dependencies_of"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["manifest: borrowed"]
+signature = "(manifest: ref Manifest) -> Vec[Dependency]"
+
 [fn."digits"]
 sync = true
 panics = false
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> bool"
+
+[fn."entry_of"]
+throws = ["Refused", "io::IoError", "nkpkg::Refused"]
+keeps = ["place"]
+panics = true
+places = true
+provenance = "untrusted"
+views = ["manifest: borrowed", "place: borrowed", "index: borrowed"]
+signature = "(manifest: ref Manifest, keep place: ref Place, index: String) -> IndexFile"
+
+[fn."file_at"]
+throws = ["Refused", "io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["index: borrowed", "rev: borrowed", "path: borrowed"]
+signature = "(index: String, rev: String, path: String) -> String?"
+
+[fn."first_version"]
+throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
+locks = true
+panics = true
+views = ["asked: borrowed", "after: borrowed"]
+signature = "(asked: ref Asked, after: ref IndexFile) -> Verdict"
+
+[fn."git"]
+throws = ["Refused", "io::IoError"]
+keeps = ["args"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "doing: borrowed", "<result>: tethered"]
+signature = "(dir: String, keep args: Vec[String], doing: String) -> ref String"
+
+[fn."git_ran"]
+throws = ["io::IoError"]
+keeps = ["args"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed"]
+signature = "(dir: String, keep args: Vec[String]) -> process::Output"
 
 [fn."identifier"]
 sync = true
@@ -70,6 +182,13 @@ panics = true
 touches = []
 signature = "(file: IndexFile)"
 
+[fn."index_path"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> String"
+
 [fn."index_read"]
 sync = "inferred"
 throws = ["ParseError", "Refused"]
@@ -85,6 +204,57 @@ places = true
 touches = []
 signature = "(file: IndexFile) -> String"
 
+[fn."indexed"]
+throws = ["Refused", "io::IoError"]
+panics = true
+provenance = "untrusted"
+views = ["index: borrowed", "name: borrowed"]
+signature = "(index: String, name: String) -> IndexFile?"
+
+[fn."is_commit"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."is_directory_below"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["text: borrowed"]
+signature = "(text: String) -> bool"
+
+[fn."is_identifier"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> bool"
+
+[fn."is_pushed"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["dir: borrowed", "repository: borrowed", "heads: borrowed", "commit: borrowed"]
+signature = "(dir: String, repository: String, heads: ref String, commit: ref String) -> bool"
+
+[fn."judged"]
+throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
+locks = true
+panics = true
+places = true
+views = ["asked: borrowed"]
+signature = "(asked: ref Asked) -> Verdict"
+
+[fn."key_wait"]
+sync = "inferred"
+panics = false
+touches = []
+ensures = ["result == 72"]
+inferred = ["result == 72"]
+from = ["return"]
+signature = "() -> i64"
+
 [fn."main"]
 throws = ["io::IoError", "process::Exit"]
 locks = true
@@ -92,12 +262,105 @@ panics = true
 places = true
 signature = "()"
 
+[fn."manifest_of"]
+throws = ["Refused"]
+panics = true
+touches = ["file('nikaia.toml') read"]
+provenance = "untrusted"
+views = ["dir: borrowed"]
+signature = "(dir: String) -> Manifest"
+
+[fn."missing"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["name: borrowed", "key: borrowed", "example: borrowed"]
+signature = "(name: String, key: String, example: String) -> Refused"
+
+[fn."new_enough"]
+throws = ["?", "Refused", "io::IoError"]
+keeps = ["needed"]
+panics = true
+views = ["what: borrowed", "needed: borrowed"]
+signature = "(what: String, keep needed: ref String)"
+
+[fn."nkpkg::Refused::message"]
+sync = "inferred"
+panics = false
+touches = []
+provenance = "untrusted"
+signature = "(ref self) -> String"
+
+[fn."nkpkg::content_hash"]
+pub = true
+throws = ["nkpkg::Refused"]
+panics = true
+provenance = "untrusted"
+views = ["checkout: borrowed", "rev: borrowed", "subdir: borrowed"]
+signature = "(checkout: ref fs::Path, rev: String, subdir: String) -> String"
+
+[fn."nkpkg::fetch"]
+pub = true
+throws = ["nkpkg::Refused"]
+panics = false
+views = ["into: borrowed", "url: borrowed", "rev: borrowed"]
+signature = "(into: ref fs::Path, url: String, rev: String)"
+
+[fn."nkpkg::git_quiet"]
+throws = ["nkpkg::Refused"]
+keeps = ["args"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "url: borrowed"]
+signature = "(dir: ref fs::Path, url: String, keep args: Vec[String]) -> String"
+
+[fn."nkpkg::objects_of"]
+throws = ["nkpkg::Refused"]
+panics = false
+provenance = "untrusted"
+views = ["checkout: borrowed", "objects: borrowed"]
+signature = "(checkout: ref fs::Path, objects: ref collections::BTreeMap[String, String]) -> Vec[u8]"
+
+[fn."nkpkg::put_field"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["bytes: borrowed"]
+signature = "(mut out: Vec[u8], bytes: ref Vec[u8])"
+
+[fn."nkpkg::put_u64"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "(mut out: Vec[u8], n: u64)"
+
+[fn."nkpkg::tree_of"]
+throws = ["nkpkg::Refused"]
+keeps = ["args"]
+panics = false
+provenance = "untrusted"
+views = ["checkout: borrowed"]
+signature = "(checkout: ref fs::Path, keep args: Vec[String]) -> String"
+
 [fn."numeral"]
 sync = true
 panics = false
 touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> bool"
+
+[fn."one_file"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["asked: borrowed", "path: borrowed"]
+signature = "(asked: ref Asked, path: String)"
+
+[fn."one_typo_apart"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["a: borrowed", "b: borrowed"]
+signature = "(a: String, b: ref String) -> bool"
 
 [fn."ordered"]
 sync = "inferred"
@@ -108,6 +371,30 @@ touches = []
 views = ["name: borrowed", "version: borrowed"]
 signature = "(name: String, keep version: ref String) -> Semver"
 
+[fn."publish"]
+throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
+locks = true
+panics = true
+places = true
+views = ["dir: borrowed", "index: borrowed"]
+signature = "(dir: String, index: String, dry: bool)"
+
+[fn."publish_words"]
+sync = "inferred"
+throws = ["io::IoError", "process::Exit"]
+locks = true
+panics = false
+views = ["args: borrowed"]
+signature = "(args: ref Vec[String]) -> (String, String, bool)"
+
+[fn."read_at"]
+sync = "inferred"
+throws = ["Refused"]
+panics = true
+touches = []
+views = ["place: borrowed", "text: borrowed"]
+signature = "(place: String, text: String) -> IndexFile"
+
 [fn."refuse"]
 sync = "inferred"
 throws = ["io::IoError", "process::Exit"]
@@ -116,6 +403,43 @@ panics = false
 views = ["why: borrowed"]
 signature = "(why: String) -> never"
 
+[fn."remote_of"]
+throws = ["Refused", "io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "repository: borrowed"]
+signature = "(dir: String, repository: String) -> String"
+
+[fn."request"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["url: borrowed", "branch: borrowed"]
+signature = "(url: ref String, branch: String) -> String"
+
+[fn."running"]
+sync = "inferred"
+throws = ["?"]
+panics = false
+touches = ["env read"]
+signature = "() -> String"
+
+[fn."runs"]
+throws = ["?", "io::IoError"]
+locks = true
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "command: borrowed"]
+signature = "(dir: String, command: String) -> bool"
+
+[fn."same"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["what: borrowed", "field: borrowed", "said: borrowed", "is: borrowed"]
+signature = "(what: String, field: String, said: String, is: String)"
+
 [fn."semver"]
 sync = true
 keeps = ["text"]
@@ -123,6 +447,38 @@ panics = true
 touches = []
 views = ["text: borrowed"]
 signature = "(keep text: ref String) -> Semver?"
+
+[fn."signed_by_author"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["asked: borrowed", "entry: borrowed", "checkout: borrowed", "scratch: borrowed"]
+signature = "(asked: ref Asked, entry: ref Version, checkout: String, scratch: ref fs::Root) -> String"
+
+[fn."signed_with"]
+throws = ["Refused", "io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "tag: borrowed", "message: borrowed"]
+signature = "(dir: String, tag: String, message: String, there: bool) -> String"
+
+[fn."signer"]
+throws = ["io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["dir: borrowed", "tag: borrowed"]
+signature = "(dir: String, tag: String) -> String?"
+
+[fn."signing_key"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["dir: borrowed"]
+signature = "(dir: String)"
+
+[fn."tag_there"]
+throws = ["Refused", "io::IoError"]
+panics = false
+views = ["place: borrowed", "tag: borrowed"]
+signature = "(place: ref Place, tag: String) -> bool"
 
 [fn."toml::KeyTwice::message"]
 sync = "inferred"
@@ -276,6 +632,12 @@ throws = ["ParseError"]
 touches = []
 signature = "(input: ?) -> IndexFile"
 
+[fn."toml__Toml::read__Manifest"]
+sync = true
+throws = ["ParseError"]
+touches = []
+signature = "(input: ?) -> Manifest"
+
 [fn."toml__entries"]
 sync = true
 panics = false
@@ -296,6 +658,13 @@ throws = ["ParseError"]
 touches = []
 views = ["text: borrowed"]
 signature = "(text: ref String) -> IndexFile"
+
+[fn."toml__read__Manifest"]
+sync = true
+throws = ["ParseError"]
+touches = []
+views = ["text: borrowed"]
+signature = "(text: ref String) -> Manifest"
 
 [fn."toml__write"]
 sync = true
@@ -333,6 +702,52 @@ panics = false
 touches = []
 signature = "[K](: K, key: K) -> String"
 
+[fn."usage"]
+sync = "inferred"
+throws = ["io::IoError", "process::Exit"]
+locks = true
+panics = false
+signature = "() -> never"
+
+[fn."verdict_text"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["verdict: borrowed"]
+signature = "(verdict: ref Verdict) -> String"
+
+[fn."verified"]
+throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
+keeps = ["entry"]
+locks = true
+panics = true
+views = ["asked: borrowed", "entry: borrowed", "owners: borrowed"]
+signature = "(asked: ref Asked, keep entry: ref Version, owners: ref Vec[String], first: bool) -> String"
+
+[fn."version_of"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+provenance = "untrusted"
+views = ["manifest: borrowed", "place: borrowed", "hash: borrowed"]
+signature = "(manifest: ref Manifest, place: ref Place, hash: String) -> Version"
+
+[fn."waiting"]
+sync = "inferred"
+throws = ["Refused"]
+panics = true
+touches = ["clock read"]
+views = ["asked: borrowed", "what: borrowed", "key: borrowed"]
+signature = "(asked: ref Asked, what: String, key: String) -> Verdict"
+
+[fn."with_entry"]
+throws = ["Refused", "io::IoError"]
+panics = true
+places = true
+views = ["index: borrowed", "entry: borrowed"]
+signature = "(index: String, entry: ref IndexFile) -> String"
+
 [impl."Error for KeyTwice"]
 
 [impl."Error for NotTables"]
@@ -345,6 +760,8 @@ signature = "[K](: K, key: K) -> String"
 
 [impl."Error for UnknownEscape"]
 
+[impl."Error for nkpkg::Refused"]
+
 [impl."Error for toml::KeyTwice"]
 
 [impl."Error for toml::NotTables"]
@@ -356,6 +773,10 @@ signature = "[K](: K, key: K) -> String"
 [impl."Error for toml::UnknownEscape"]
 
 [impl."Ord for Semver"]
+
+[impl."nkpkg::Error for Refused"]
+
+[impl."nkpkg::Error for nkpkg::Refused"]
 
 [impl."toml::Error for KeyTwice"]
 
@@ -377,8 +798,26 @@ signature = "[K](: K, key: K) -> String"
 
 [impl."toml::Error for toml::UnknownEscape"]
 
+[type."Asked"]
+fields = ["index: String", "base: String", "package: String", "author: String", "keys: String", "since: String?"]
+compares = true
+equates = true
+hashes = true
+
+[type."Declared"]
+fields = ["type: String?", "version: String?", "features: Vec[String]?", "path: String?", "git: String?", "rev: String?", "subdir: String?"]
+compares = true
+equates = true
+hashes = true
+
 [type."Dependency"]
 fields = ["name: String", "range: String", "public: bool"]
+compares = true
+equates = true
+hashes = true
+
+[type."Described"]
+fields = ["name: String", "version: String", "description: String?", "license: String?", "repository: String?", "nikaia: String?", "owners: Vec[String]?", "authors: Vec[String]?", "homepage: String?", "documentation: String?", "keywords: Vec[String]?", "categories: Vec[String]?"]
 compares = true
 equates = true
 hashes = true
@@ -394,6 +833,19 @@ fields = ["package: Head", "version: Vec[Version]"]
 compares = true
 equates = true
 hashes = true
+
+[type."Manifest"]
+fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?", "build: collections::BTreeMap[String, String]?"]
+compares = true
+equates = true
+hashes = true
+
+[type."Place"]
+fields = ["dir: String", "subdir: String?", "commit: ref String"]
+compares = true
+equates = true
+hashes = true
+tethered = ["commit"]
 
 [type."Refused"]
 fields = ["why: String"]
@@ -413,8 +865,21 @@ compares = true
 equates = true
 hashes = true
 
+[type."Verdict"]
+fields = ["word: ref String", "reasons: Vec[String]"]
+compares = true
+equates = true
+hashes = true
+
 [type."Version"]
 fields = ["version: String", "repository: String", "subdir: String?", "commit: String", "hash: String", "nikaia: String", "licence: String", "description: String", "dependencies: Vec[Dependency]", "key: String", "state: State?"]
+compares = true
+equates = true
+hashes = true
+
+[type."nkpkg::Refused"]
+pub = true
+fields = ["pub why: String"]
 compares = true
 equates = true
 hashes = true

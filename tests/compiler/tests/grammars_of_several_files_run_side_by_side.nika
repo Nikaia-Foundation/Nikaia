@@ -1,0 +1,36 @@
+// ADR-321: the units of a program are proved on every core, so two of them
+// run a grammar at build time at once. One is not inside the other: only a
+// run started within a run is refused (`NK1178`).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/app/src"]).run()
+	fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"app/src/main.nika",
+		tmp,
+		"fn main() throws {\n\tprintln(f\"{one()} {two()} {three()} {four()}\")\n}\n",
+	)
+	let names = ["one", "two", "three", "four"]
+	for i in 0..<names.len() {
+		let name = names[i]
+		let rules = f"grammar G{name} {{\n\tentry rule a -> i64 = d:dec[i64](digit+) -> {{ d + {i} }}\n}}\n"
+		fs::write(f"app/src/g{name}.nika", tmp, rules)
+		let calls = f"fn {name}() -> i64 throws {{\n\treturn dsl G{name} {{ 1 }} eod\n}}\n"
+		fs::write(f"app/src/{name}.nika", tmp, calls)
+	}
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/app").run()
+	print(out.stdout)
+	if out.code != 0 { print(out.stderr.replace(at, "TMP")) }
+	println(f"exit {out.code}")
+}
