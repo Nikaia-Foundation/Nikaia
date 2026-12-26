@@ -20,7 +20,7 @@ pub(crate) fn project_test_runs_path_outside(path: &[String], packages: &collect
     let mut at: i64 = 0;
     while ((at) as usize) < path.len() && (*unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "crate" || *unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "self" || *unsafe { nikaia_std::proven::read(&path, (at) as usize) } == "super" || project_batch_is_module(unsafe { nikaia_std::proven::read(&path, (at) as usize) })) { at = unsafe { nikaia_std::proven::add::<i64>(at, 1) }; }
     if ((at) as usize) >= path.len() { return false; }
-    let first = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (at) as usize) }).to_string());
+    let first = unsafe { nikaia_std::proven::read(&path, (at) as usize) };
     let second = if ((unsafe { nikaia_std::proven::add::<i64>(at, 1) }) as usize) < path.len() { nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&path, (nikaia_std::proven::add::<i64>(at, 1)) as usize) }).to_string()) } else { String::from("") };
     match packages.get(nikaia_std::index::as_text(&first)).copied() {
         None => { },
