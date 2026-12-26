@@ -1220,7 +1220,7 @@ pub(crate) fn check_core_call_on_member(state: &mut CheckState, world: &CheckWor
     if list && (entry == "push" || entry == "contains") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "T", span); } else if list && entry == "insert" { check_core_call_on_member_one(state, world, key, bound, args, found, 1, "T", span); } else if set && (entry == "insert" || entry == "contains" || entry == "remove") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "T", span); } else if map && entry == "insert" {
         check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span);
         check_core_call_on_member_one(state, world, key, bound, args, found, 1, "V", span);
-    } else if map && (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span); }
+    } else if map && (entry == "get" || entry == "contains_key" || entry == "remove" || entry == "entry") { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "K", span); } else if key == "Entry::or_insert" { check_core_call_on_member_one(state, world, key, bound, args, found, 0, "V", span); }
 }
 
 pub(crate) fn check_core_call_on_joined_set(state: &CheckState, on: &Ty, key: &str) -> Option<collections::BTreeSet<String>> {
