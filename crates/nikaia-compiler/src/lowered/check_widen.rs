@@ -47,9 +47,9 @@ pub(crate) fn an_integer_named(ty: &Ty) -> Option<String> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn a_plain_name(ty: &Ty) -> Option<String> {
+pub(crate) fn a_plain_name(ty: &Ty) -> Option<&str> {
     match ty {
-        Ty::Named { name, args, .. } => if args.is_empty() { Some(nikaia_std::block::Text::from(name.to_string())) } else { None },
+        Ty::Named { name, args, .. } => if args.is_empty() { Some(name) } else { None },
         _ => None,
     }
 }
@@ -77,8 +77,8 @@ pub(crate) fn an_integer_that_does_not_widen(found: &Ty, want: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn unsigned_from_signed(found: &Ty, want: &Ty) -> Option<String> {
-    let from = nikaia_std::index::or(a_plain_name(found), || "".into());
-    let into = nikaia_std::index::or(a_plain_name(want), || "".into());
+    let from = nikaia_std::index::or(a_plain_name(found), || "");
+    let into = nikaia_std::index::or(a_plain_name(want), || "");
     let held = match found {
         Ty::Named { view, .. } => { let view = *view; !view },
         _ => false,
@@ -135,8 +135,8 @@ pub(crate) fn number_where_no_number_is(want: &Ty, value: &Expr) -> Option<Ty> {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn names_a_path(left: &Ty, right: &Ty) -> bool {
-    let l = nikaia_std::index::or(a_plain_name(left), || "".into());
-    let r = nikaia_std::index::or(a_plain_name(right), || "".into());
+    let l = nikaia_std::index::or(a_plain_name(left), || "");
+    let r = nikaia_std::index::or(a_plain_name(right), || "");
     let l_either = l == "fs::Path" || l == "String" || l == "str";
     let r_either = r == "fs::Path" || r == "String" || r == "str";
     l == "fs::Path" && r_either || r == "fs::Path" && l_either
@@ -150,7 +150,7 @@ pub(crate) fn text_as_a_path(found: &Ty, want: &Ty) -> i64 {
         _ => -1,
     };
     if asked < 0 { return -1; }
-    let given = nikaia_std::index::or(a_plain_name(found), || "".into());
+    let given = nikaia_std::index::or(a_plain_name(found), || "");
     if given == "String" || given == "str" { return asked; }
     -1
 }

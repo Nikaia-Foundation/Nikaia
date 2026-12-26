@@ -1362,8 +1362,9 @@ impl CheckState {
     #[inline(never)]
     pub(crate) fn copies_handed_back_found(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         let plain = hb_plain_enums(world.here.items, world.words);
+        let private = hb_private_structs(world.here.items, world.words);
         for item in hand_back_items(world.here.items, world.words) {
-            let (own, at, _, _) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let (own, at, _, _) = match copied_hand_back(&item.node, &plain, &private, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             self.flow.hand_backs.candidates.insert(own, at);
         }
     }
@@ -1373,7 +1374,8 @@ impl CheckState {
         self.flow.hand_backs.inside = String::from("");
         if self.flow.hand_backs.candidates.is_empty() { return; }
         let plain = hb_plain_enums(world.here.items, world.words);
-        let (own, _, parameter, _) = match copied_hand_back(item, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let private = hb_private_structs(world.here.items, world.words);
+        let (own, _, parameter, _) = match copied_hand_back(item, &plain, &private, world.words) { Some(__nikaia_value) => __nikaia_value, None => return };
         if !self.flow.hand_backs.candidates.contains_key(nikaia_std::index::as_text(&own)) { return; }
         self.flow.hand_backs.inside = own;
         self.flow.hand_backs.parameter = parameter;
@@ -1440,7 +1442,10 @@ impl CheckState {
         let call = match value {
             Expr::Coalesce { value: tried, fallback, .. } => { let tried = nikaia_std::boxed::open(tried); let fallback = nikaia_std::boxed::open(fallback); match fallback {
                 Expr::Return(_, _) | Expr::Throw(_, _) | Expr::Break(_) | Expr::Continue(_) => tried,
-                _ => return,
+                _ => {
+                    if !a_fallback_of_a_literal(fallback) { return; }
+                    tried
+                },
             } },
             _ => value,
         };
@@ -1582,8 +1587,9 @@ impl CheckState {
             }
         } ::core::mem::drop(bodies);
         let plain = hb_plain_enums(world.here.items, world.words);
+        let private = hb_private_structs(world.here.items, world.words);
         for item in hand_back_items(world.here.items, world.words) {
-            let (own, _, parameter, typed) = match copied_hand_back(&item.node, &plain, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let (own, _, parameter, typed) = match copied_hand_back(&item.node, &plain, &private, world.words) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let said = nikaia_std::block::Text::from(own.trim_start_matches('.').to_string());
             if !names.contains(nikaia_std::index::as_text(&own)) || beside.contains(nikaia_std::index::as_text(&said)) { continue; }
             match &item.node {
@@ -1920,14 +1926,19 @@ pub(crate) fn handed_copy_argument<'r>(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn a_fallback_of_a_literal(fallback: &Expr) -> bool { matches!(fallback, Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _)) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn handed_copy_read(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr, candidates: &collections::BTreeMap<String, i64>) -> Option<i64> {
     match read {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates) },
         Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); handed_copy_read(world, base, candidates) },
-        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); match fallback {
-            Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _) => handed_copy_read(world, value, candidates),
-            _ => None,
-        } },
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            if !a_fallback_of_a_literal(fallback) { return None; }
+            handed_copy_read(world, value, candidates)
+        },
         Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
             let id = *id;
             if handed_copy_argument(world, read, candidates).is_none() { return None; }

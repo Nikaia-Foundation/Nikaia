@@ -4312,7 +4312,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills, hb_private_structs, hb_plain_enums, hand_back_items, copied_hand_back, copies_handed_back, own_calls_handed_back};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4466,4 +4466,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b891e47981887a89b9f1ae50a4bb1712dbfe5a7db358d7d63ff9262e4f3c7f03";
+pub const LOWERED_DIGEST: &str = "4c74e770854fce8ec68889eeae1b417b92069b48f28061144cac8cf3e00373ba";

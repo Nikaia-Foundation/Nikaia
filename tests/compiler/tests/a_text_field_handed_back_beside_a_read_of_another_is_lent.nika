@@ -1,0 +1,31 @@
+// A struct whose text field is handed back stays lent where the function also
+// reads another of its fields through a method, `entry.items.is_empty()`: the
+// caller uses its own again (ADR-views-v5 D12, #4980).
+struct ShelfEntry {
+	label: String,
+	items: Vec[String],
+	done: bool,
+}
+
+fn shelf_label(entry: ShelfEntry) -> String {
+	if entry.items.is_empty() {
+		return entry.label
+	}
+	return entry.label
+}
+
+fn shelf_label_if_open(entry: ShelfEntry) -> String? {
+	if !entry.done && entry.items.len() < 5 {
+		return entry.label
+	}
+	return null
+}
+
+fn main() throws {
+	let entry = ShelfEntry { label: f"n{1}", items: [], done: false }
+	println(shelf_label(entry))
+	println(shelf_label(entry))
+	println(shelf_label_if_open(entry) ?? "none")
+	println(shelf_label_if_open(entry) ?? "none")
+	println(entry.label)
+}

@@ -1,0 +1,36 @@
+// `nikaia fix` deletes the copy of a struct's text field handed back only
+// where the struct stays lent without it: beside `entry.items.is_empty()` it
+// goes, beside `let items = entry.items` it stays, and the program still runs
+// (NK1350, ADR-views-v5 D12, #4980).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Entry {\n    label: String,\n    items: Vec[String],\n}\n\nfn label_beside_a_read(entry: Entry) -> String? {\n    if !entry.items.is_empty() {\n        return null\n    }\n    return entry.label.clone()\n}\n\nfn label_beside_a_move(entry: Entry) -> String {\n    let items = entry.items\n    if items.len() > 9 {\n        return \"many\"\n    }\n    return entry.label.clone()\n}\n\nfn main() throws {\n    let entry = Entry { label: f\"n{1}\", items: [] }\n    println(label_beside_a_read(entry) ?? \"none\")\n    println(label_beside_a_read(entry) ?? \"none\")\n    println(label_beside_a_move(entry))\n    println(label_beside_a_move(entry))\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

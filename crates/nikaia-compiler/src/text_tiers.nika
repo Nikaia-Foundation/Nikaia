@@ -14497,48 +14497,9 @@ fn hb_text_field_roots(
 	reads.extend(stored.clone())
 	reads.extend(copied)
 	handed.extend(stored)
-	// A list parameter whose element is handed back may also be measured
-	// (`v.len()`, `v.is_empty()`, `v.contains(x)`): each reads it in place.
-	let mut measured: collections::BTreeSet[i64] = collections::BTreeSet()
 	let visited = visited_in_block(body)
-	for expr in visited {
-		match expr {
-			Expr::Call { func, args: given, .. } => match func {
-				Expr::Variable(_, _) => reads.extend(given),
-				else => {},
-			},
-			Expr::Binary { lhs, rhs, .. } => {
-				reads.push(lhs)
-				reads.push(rhs)
-			},
-			Expr::LitInterpolated { parts, .. } => {
-				for part in parts {
-					match part {
-						FPart::Hole { expr: hole, .. } => reads.push(hole),
-						else => {},
-					}
-				}
-			},
-			Expr::MethodCall { receiver, method, .. } => match receiver {
-				Expr::Variable(_, _) => {
-					let word = words.resolve(method)
-					if word == "len" || word == "is_empty" || word == "contains" {
-						measured.insert(id_of(receiver) as i64)
-					}
-				},
-				else => {},
-			},
-			// A value matched against literals alone is compared, not taken
-			// (#3784): `match n.raw { "z" => .., else => .. }`.
-			Expr::Match { value, arms, .. } => {
-				if arms.iter().all(fn(arm) { hb_a_compared_pattern(arm.pattern) }) {
-					reads.push(value)
-				}
-			},
-			else => {},
-		}
-	}
-	let nothing: collections::BTreeSet[i64] = collections::BTreeSet()
+	let (in_place, measured) = hb_reads_in_place(visited, words)
+	reads.extend(in_place)
 	let free = key != null
 	let function = key ?? ""
 	for value in handed {
@@ -14585,31 +14546,59 @@ fn hb_text_field_roots(
 				&& (private.contains(words.resolve(arg.ty.name)) || list)
 				&& hb_type_may_be_a_view(arg.ty, words, none)
 		})
-		let mut only_read = if list {
-			hb_only_field_reads(root, visited, reads, measured, words)
-		} else {
-			hb_only_field_reads(root, visited, reads, nothing, words)
-		}
-		// The list a `for` walks is read there, and its binding only where
-		// it is handed back or stored, or read in place.
-		if binding != null {
-			let mut walked = measured.clone()
-			for id in iters {
-				walked.insert(id)
-			}
-			only_read = hb_only_field_reads(root, visited, reads, walked, words)
-			// Every loop over the same parameter must only read its element: one
-			// that gives it away needs the list itself.
-			for (name, from) in walks {
-				only_read = only_read
-					&& (from != root || hb_binding_only_read(name, visited, reads, iters, words))
-			}
-		}
+		let only_read = hb_root_only_read(
+			root,
+			binding != null,
+			list,
+			visited,
+			reads,
+			measured,
+			walks,
+			iters,
+			words,
+		)
 		if lendable && !rebinds(body, root, words) && only_read {
 			out.insert(root)
 		}
 	}
 	return out
+}
+
+/// **Every use of the parameter `root` leaves it where it stands**, a list
+/// measured whole among them; `bound` where it is read through the binding of
+/// a `for` that walks it.
+fn hb_root_only_read(
+	root: String,
+	bound: bool,
+	list: bool,
+	visited: ref Vec[ref Expr],
+	reads: ref Vec[ref Expr],
+	measured: ref collections::BTreeSet[i64],
+	walks: ref collections::BTreeMap[String, String],
+	iters: ref collections::BTreeSet[i64],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	if !bound {
+		let nothing: collections::BTreeSet[i64] = collections::BTreeSet()
+		return if list {
+			hb_only_field_reads(root, visited, reads, measured, words)
+		} else {
+			hb_only_field_reads(root, visited, reads, nothing, words)
+		}
+	}
+	// The list a `for` walks is read there, and its binding only where
+	// it is handed back or stored, or read in place.
+	let mut walked = measured.clone()
+	for id in iters {
+		walked.insert(id)
+	}
+	if !hb_only_field_reads(root, visited, reads, walked, words) { return false }
+	// Every loop over the same parameter must only read its element: one
+	// that gives it away needs the list itself.
+	for (name, from) in walks {
+		if from == root && !hb_binding_only_read(name, visited, reads, iters, words) { return false }
+	}
+	return true
 }
 
 /// A pattern that binds nothing of what it is matched with.
@@ -15035,6 +15024,71 @@ fn hb_copied_scalar(t: ref Type, words: ref winnow_grammar::InternerContext) -> 
 		&& !t.is_slice
 		&& t.code == null
 		&& scalars.iter().any(fn(s) { s == word })
+}
+
+/// **The reads of a body that leave a field where it stands**: what is handed
+/// to a free function, put in a hole, under an operator or in a condition,
+/// matched against literals alone, or asked by a method that only reads. With
+/// them the names of the lists measured whole (`v.len()`, `v.is_empty()`,
+/// `v.contains(x)`), each read in place too.
+fn hb_reads_in_place(
+	visited: ref Vec[ref Expr],
+	words: ref winnow_grammar::InternerContext,
+) -> (Vec[ref Expr], collections::BTreeSet[i64]) {
+	let mut reads: Vec[ref Expr] = []
+	let mut measured: collections::BTreeSet[i64] = collections::BTreeSet()
+	for expr in visited {
+		match expr {
+			Expr::Call { func, args: given, .. } => match func {
+				Expr::Variable(_, _) => reads.extend(given),
+				else => {},
+			},
+			Expr::Binary { lhs, rhs, .. } => {
+				reads.push(lhs)
+				reads.push(rhs)
+			},
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr: hole, .. } => reads.push(hole),
+						else => {},
+					}
+				}
+			},
+			Expr::MethodCall { receiver, method, .. } => match receiver {
+				Expr::Variable(_, _) => {
+					let word = words.resolve(method)
+					if word == "len" || word == "is_empty" || word == "contains" {
+						measured.insert(id_of(receiver) as i64)
+					}
+				},
+				// A field asked by one of these is read where it stands (#5497).
+				Expr::Field { .. } => if hb_a_reading_method(words.resolve(method)) {
+					reads.push(receiver)
+				},
+				else => {},
+			},
+			Expr::If { cond, .. } => reads.push(cond),
+			Expr::Unary { expr: inner, .. } => reads.push(inner),
+			// A value matched against literals alone is compared, not taken
+			// (#3784): `match n.raw { "z" => .., else => .. }`.
+			Expr::Match { value, arms, .. } => {
+				if arms.iter().all(fn(arm) { hb_a_compared_pattern(arm.pattern) }) {
+					reads.push(value)
+				}
+			},
+			else => {},
+		}
+	}
+	return (reads, measured)
+}
+
+/// The methods of text, lists and maps that only read what they are asked of.
+fn hb_a_reading_method(word: String) -> bool {
+	return match word {
+		"len" | "is_empty" | "contains" | "starts_with" | "ends_with" | "clone" => true,
+		else => false,
+	}
 }
 
 /// **Every use of `root` is a field read among `reads`** (#1341): a
@@ -16414,7 +16468,7 @@ fn hb_maybe(expr: ref Expr?) -> Vec[ref Expr] {
 /// The structs of the program that are not published: a struct declared
 /// beside, or published, has fields whose text is its own, so a field of it
 /// handed back is moved out of it, not lent (#1341).
-fn hb_private_structs(
+pub fn hb_private_structs(
 	items: ref Vec[Spanned[Item]],
 	words: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeSet[String] {
@@ -16526,6 +16580,7 @@ fn hb_text_result(ty: ref Type?, words: ref winnow_grammar::InternerContext) -> 
 pub fn copied_hand_back(
 	item: ref Item,
 	plain: ref collections::BTreeSet[String],
+	private: ref collections::BTreeSet[String],
 	words: ref winnow_grammar::InternerContext,
 ) -> (String, i64, String, bool)? {
 	let named = hb_fn_name(item, words) ?? return null
@@ -16574,13 +16629,56 @@ pub fn copied_hand_back(
 				// A run's `.clone()` makes the list the result says (ADR-views-v5 D11).
 				if words.resolve(arg.ty.name) == "Array" { return null }
 				// A text handed back is a view with no `ref` written (#1486).
-				let typed = arg.ty.is_view && !hb_text_result(ret_type, words)
+				let text = hb_text_result(ret_type, words)
+				if text && !arg.ty.is_view && !hb_lent_without_the_copy(arg, args, body, private, words) {
+					return null
+				}
+				let typed = arg.ty.is_view && !text
 				return (own, at as i64, words.resolve(arg.name).clone(), typed)
 			}
 			null
 		},
 		else => null,
 	}
+}
+
+/// **Whether a parameter written without `ref` is lent once the text handed
+/// back of it is no copy**: a text is (`lendable_parameter`), and a struct or a
+/// list where `hb_text_field_roots` finds nothing but reads of it. Any other
+/// would be kept, and a caller could not use its own afterwards.
+fn hb_lent_without_the_copy(
+	arg: ref FnArg,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	private: ref collections::BTreeSet[String],
+	words: ref winnow_grammar::InternerContext,
+) -> bool {
+	let named = words.resolve(arg.ty.name)
+	if named == "String" { return true }
+	let list = hb_a_list_type(arg.ty, words)
+	if !list && !private.contains(named) { return false }
+	let root = words.resolve(arg.name)
+	let visited = visited_in_block(body)
+	let (mut reads, measured) = hb_reads_in_place(visited, words)
+	// A part found in a loop over the parameter is a part of it (#4980).
+	let mut walks: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut iters: collections::BTreeSet[i64] = collections::BTreeSet()
+	hb_walked_lists(body, args, words, walks, iters)
+	let mut handed = false
+	let mut bound = false
+	for way in hb_ways_out(body) {
+		for arm in hb_text_arms(way) {
+			let value = hb_uncloned(arm, words)
+			let from = hb_field_chain_root(value, words) ?? hb_walked_binding(value, walks, words) ?? ""
+			let through = (walks[from]?.clone() ?? "") == root
+			bound = bound || through
+			handed = handed || through || from == root
+			reads.push(value)
+		}
+	}
+	return handed
+		&& !rebinds(body, root, words)
+		&& hb_root_only_read(root, bound, true, visited, reads, measured, walks, iters, words)
 }
 
 /// The `.clone()`s among the ways out of `body`.

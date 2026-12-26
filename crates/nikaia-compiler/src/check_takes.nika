@@ -2811,8 +2811,9 @@ impl CheckState {
 	@inline(never)
 	fn copies_handed_back_found(ref mut self, world: ref CheckWorld) sync {
 		let plain = hb_plain_enums(world.here.items, world.words)
+		let private = hb_private_structs(world.here.items, world.words)
 		for item in hand_back_items(world.here.items, world.words) {
-			let (own, at, _, _) = copied_hand_back(item.node, plain, world.words) ?? continue
+			let (own, at, _, _) = copied_hand_back(item.node, plain, private, world.words) ?? continue
 			self.flow.hand_backs.candidates.insert(own, at)
 		}
 	}
@@ -2823,7 +2824,8 @@ impl CheckState {
 		self.flow.hand_backs.inside = ""
 		if self.flow.hand_backs.candidates.is_empty() { return }
 		let plain = hb_plain_enums(world.here.items, world.words)
-		let (own, _, parameter, _) = copied_hand_back(item, plain, world.words) ?? return
+		let private = hb_private_structs(world.here.items, world.words)
+		let (own, _, parameter, _) = copied_hand_back(item, plain, private, world.words) ?? return
 		if !self.flow.hand_backs.candidates.contains_key(own) { return }
 		self.flow.hand_backs.inside = own
 		self.flow.hand_backs.parameter = parameter
@@ -2927,7 +2929,10 @@ impl CheckState {
 		let call = match value {
 			Expr::Coalesce { value: tried, fallback, .. } => match fallback {
 				Expr::Return(_, _) | Expr::Throw(_, _) | Expr::Break(_) | Expr::Continue(_) => tried,
-				else => return,
+				else => {
+					if !a_fallback_of_a_literal(fallback) { return }
+					tried
+				},
 			},
 			else => value,
 		}
@@ -3115,8 +3120,9 @@ impl CheckState {
 			}
 		}
 		let plain = hb_plain_enums(world.here.items, world.words)
+		let private = hb_private_structs(world.here.items, world.words)
 		for item in hand_back_items(world.here.items, world.words) {
-			let (own, _, parameter, typed) = copied_hand_back(item.node, plain, world.words)
+			let (own, _, parameter, typed) = copied_hand_back(item.node, plain, private, world.words)
 				?? continue
 			let said = own.trim_start_matches(".").clone()
 			if !names.contains(own) || beside.contains(said) { continue }
@@ -3695,6 +3701,15 @@ fn handed_copy_argument(
 	}
 }
 
+// Whether a `??` falls back to a literal, which stands beside a view as well
+// as beside a copy: `f(p) ?? "none"`.
+fn a_fallback_of_a_literal(fallback: ref Expr) -> bool sync {
+	return match fallback {
+		Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _) => true,
+		else => false,
+	}
+}
+
 // The call of a candidate `read` starts from, through the fields read of its
 // result: `f(p)?.name ?? "none"`.
 fn handed_copy_read(
@@ -3705,13 +3720,9 @@ fn handed_copy_read(
 	return match read {
 		Expr::Field { base, .. } => handed_copy_read(world, base, candidates),
 		Expr::SafeField { base, .. } => handed_copy_read(world, base, candidates),
-		Expr::Coalesce { value, fallback, .. } => match fallback {
-			Expr::LitStr { .. } | Expr::LitInt { .. } | Expr::LitBool(_, _) => handed_copy_read(
-				world,
-				value,
-				candidates,
-			),
-			else => null,
+		Expr::Coalesce { value, fallback, .. } => {
+			if !a_fallback_of_a_literal(fallback) { return null }
+			handed_copy_read(world, value, candidates)
 		},
 		Expr::Call { id, .. } | Expr::MethodCall { id, .. } => {
 			if handed_copy_argument(world, read, candidates) == null { return null }

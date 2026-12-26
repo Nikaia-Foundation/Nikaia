@@ -1,0 +1,36 @@
+// Where a call's handed-back copy is bound beside a literal,
+// `let x = f(text) ?? "none"`, and `x` is only read, `nikaia fix` deletes the
+// copy in the function and writes none at the call; a name that is kept still
+// gets its `?.clone()` (ADR-views-v5 D12, #5497).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let at = tmp.path().to_text()
+	let file = f"{at}/main.nika"
+	fs::write(
+		"main.nika",
+		tmp,
+		"struct Entry {\n    label: String,\n}\n\nfn label_unless_empty(entry: Entry) -> String? {\n    if entry.label.is_empty() {\n        return null\n    }\n    return entry.label.clone()\n}\n\nfn main() throws {\n    let entry = Entry { label: f\"n{1}\" }\n    let empty = Entry { label: f\"\" }\n    let read = label_unless_empty(entry) ?? \"none\"\n    println(read)\n    let missing = label_unless_empty(empty) ?? \"none\"\n    println(missing)\n    println(label_unless_empty(empty) ?? \"at once\")\n    let mut labels: Vec[String] = []\n    let kept = label_unless_empty(entry) ?? \"none\"\n    labels.push(kept)\n    println(labels.len())\n}\n",
+	)
+	let before = process::command(nikaia, ["run", file.clone()]).run()
+	let fixed = process::command(nikaia, ["fix", file.clone()]).run()
+	print(f"fix: {fixed.stdout}{fixed.stderr}".replace(at, "TMP"))
+	print(fs::read_to_string("main.nika", tmp))
+	let checked = process::command(nikaia, ["check", file.clone()]).run()
+	print(f"check: {checked.stdout}{checked.stderr}".replace(at, "TMP"))
+	let after = process::command(nikaia, ["run", file]).run()
+	println(f"same output: {after.stdout == before.stdout}")
+	print(after.stdout)
+}

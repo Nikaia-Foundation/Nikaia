@@ -1,0 +1,32 @@
+fix: TMP/main.nika:9: NK1350: deleted `.clone()`
+TMP/main.nika:21: NK1350: inserted `?.clone()`
+struct Entry {
+    label: String,
+}
+
+fn label_unless_empty(entry: Entry) -> String? {
+    if entry.label.is_empty() {
+        return null
+    }
+    return entry.label
+}
+
+fn main() throws {
+    let entry = Entry { label: f"n{1}" }
+    let empty = Entry { label: f"" }
+    let read = label_unless_empty(entry) ?? "none"
+    println(read)
+    let missing = label_unless_empty(empty) ?? "none"
+    println(missing)
+    println(label_unless_empty(empty) ?? "at once")
+    let mut labels: Vec[String] = []
+    let kept = label_unless_empty(entry)?.clone() ?? "none"
+    labels.push(kept)
+    println(labels.len())
+}
+check: Checked TMP/main.nika
+same output: true
+n1
+none
+at once
+1

@@ -78,7 +78,7 @@ fn an_integer_named(ty: ref Ty) -> String? sync {
 /// A type that is a plain name with no arguments, a view or not.
 fn a_plain_name(ty: ref Ty) -> String? sync {
 	return match ty {
-		Ty::Named { name, args, .. } => if args.len() == 0 { name.clone() } else { null },
+		Ty::Named { name, args, .. } => if args.len() == 0 { name } else { null },
 		else => null,
 	}
 }
