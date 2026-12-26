@@ -431,7 +431,9 @@ fn declared_function(
 	// **The bounds, where the declaration writes them** (ADR-295 D18), and
 	// below a parameter without one that only the brackets say.
 	let mut bounds: Vec[(String, Vec[String])] = []
+	let mut type_params: Vec[String] = []
 	for generic in generics {
+		type_params.push(names.resolve(generic.name).clone())
 		if generic.bounds.len() == 0 {
 			continue
 		}
@@ -495,6 +497,7 @@ fn declared_function(
 		else => [],
 	}
 	let signature = Signature {
+		type_params: type_params,
 		bounds: bounds,
 		params: params,
 		mutable: mutable,
@@ -639,6 +642,7 @@ fn declared_trait_method(
 		Block { stmts: [] },
 	)
 	contract.signature = Signature {
+		type_params: [],
 		bounds: [],
 		params: params,
 		mutable: mutable,

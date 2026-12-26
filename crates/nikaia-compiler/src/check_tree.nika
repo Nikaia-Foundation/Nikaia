@@ -1466,6 +1466,7 @@ test "an action of a rule is a function of its own" {
 		name: words.intern_string("Dates"),
 		rules: [rule],
 		public: false,
+		closed: [],
 	})
 	let program = Program {
 		items: [Spanned::documented(book, Span { start: 0, end: 66 }, null)],
