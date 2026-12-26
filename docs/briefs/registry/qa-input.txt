@@ -1,0 +1,97 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/registry/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo clippy --all-targets
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+error: could not compile `nikaia-compiler` (lib)
+
+Caused by:
+  process didn't exit successfully: `/root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/clippy-driver /root/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc --crate-name nikaia_compiler --edition=2024 crates/nikaia-compiler/src/lib.rs --error-format=json --json=diagnostic-rendered-ansi,artifacts,future-incompat,unused-externs-silent --crate-type lib --emit=dep-info,metadata -C opt-level=1 -C embed-bitcode=no -C debug-assertions=on --check-cfg 'cfg(docsrs,test)' --check-cfg 'cfg(feature, values("trace"))' -C metadata=e2901da01b240e16 -C extra-filename=-c2f6099665b2422c --out-dir /home/user/Nikaia/target/debug/build/nikaia-compiler/c2f6099665b2422c/out -C incremental=/home/user/Nikaia/target/debug/incremental -C strip=debuginfo -L dependency=/home/user/Nikaia/target/debug/build/ahash/fd778e8ecde2c7ec/out -L dependency=/home/user/Nikaia/target/debug/build/aho-corasick/b59a3df0424affe7/out -L dependency=/home/user/Nikaia/target/debug/build/allocator-api2/9817e38ed38928ca/out -L dependency=/home/user/Nikaia/target/debug/build/base85n/d838b1af2a1772b3/out -L dependency=/home/user/Nikaia/target/debug/build/bitflags/9893023dc8b28432/out -L dependency=/home/user/Nikaia/target/debug/build/byte-blocks/0da818dd9732dff5/out -L dependency=/home/user/Nikaia/target/debug/build/byte-window/9e6ce59e76e2029b/out -L dependency=/home/user/Nikaia/target/debug/build/c-boundary/e86154098ffed1c7/out -L dependency=/home/user/Nikaia/target/debug/build/c-text/01fba47709f25ff8/out -L dependency=/home/user/Nikaia/target/debug/build/cfg-if/372ec5bd3f9b7467/out -L dependency=/home/user/Nikaia/target/debug/build/checked-text/2dd8f54c1dd658b2/out -L dependency=/home/user/Nikaia/target/debug/build/child-usage/46c9f65d8f7f3c5f/out -L dependency=/home/user/Nikaia/target/debug/build/crc32c/5e918bef4e67c7ca/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-deque/971857d2df613298/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-epoch/46511464a470e273/out -L dependency=/home/user/Nikaia/target/debug/build/crossbeam-utils/11247b1b4458682f/out -L dependency=/home/user/Nikaia/target/debug/build/dashmap/d1e8a7eadd2ea8c2/out -L dependency=/home/user/Nikaia/target/debug/build/either/00c0f82bd1b17090/out -L dependency=/home/user/Nikaia/target/debug/build/file-ring/38f71ca8f8e621eb/out -L dependency=/home/user/Nikaia/target/debug/build/float-lanes/054fb52c2aeb4db2/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/09b46af19bc4cf35/out -L dependency=/home/user/Nikaia/target/debug/build/getrandom/ec58784aa153aa35/out -L dependency=/home/user/Nikaia/target/debug/build/hashbrown/138f3a58c54a01d0/out -L dependency=/home/user/Nikaia/target/debug/build/io-uring/dbe6773a79c22adb/out -L dependency=/home/user/Nikaia/target/debug/build/joined-borrow/8df026c6ae72ac55/out -L dependency=/home/user/Nikaia/target/debug/build/lasso/989273c2a9a24920/out -L dependency=/home/user/Nikaia/target/debug/build/libc/40f9a9463598b3ed/out -L dependency=/home/user/Nikaia/target/debug/build/linux-raw-sys/653e66516b02d66b/out -L dependency=/home/user/Nikaia/target/debug/build/lock_api/a56f8dbef8e176df/out -L dependency=/home/user/Nikaia/target/debug/build/low-bits/41ecc3cab3df7a40/out -L dependency=/home/user/Nikaia/target/debug/build/memchr/44e8e206a84a7ddc/out -L dependency=/home/user/Nikaia/target/debug/build/memmap2/c419548fca47191b/out -L dependency=/home/user/Nikaia/target/debug/build/moved-task/7a1db83224aae1a5/out -L dependency=/home/user/Nikaia/target/debug/build/once_cell/642fd60ec15a50a0/out -L dependency=/home/user/Nikaia/target/debug/build/openssl-probe/5b9fdf6d46ebbc50/out -L dependency=/home/user/Nikaia/target/debug/build/parking_lot_core/65881a6ad271a152/out -L dependency=/home/user/Nikaia/target/debug/build/paste/ac2abd7ab221e0bb/out -L dependency=/home/user/Nikaia/target/debug/build/polled/b51577d0064e92d1/out -L dependency=/home/user/Nikaia/target/debug/build/polling/253b0b2477256147/out -L dependency=/home/user/Nikaia/target/debug/build/privileged-start/24eb41aac4440953/out -L dependency=/home/user/Nikaia/target/debug/build/proc-macro2/7f4f20caeca4e366/out -L dependency=/home/user/Nikaia/target/debug/build/proven-index/a88ac642ff0d66fd/out -L dependency=/home/user/Nikaia/target/debug/build/quote/1db9d559a80bafa3/out -L dependency=/home/user/Nikaia/target/debug/build/rayon-core/4d452b1c9da2c44b/out -L dependency=/home/user/Nikaia/target/debug/build/rayon/eaf9b9a5d78ceee7/out -L dependency=/home/user/Nikaia/target/debug/build/ref-or-box/4d1da8599ae71916/out -L dependency=/home/user/Nikaia/target/debug/build/regex-automata/50a4ac5d4a961e2c/out -L dependency=/home/user/Nikaia/target/debug/build/regex-syntax/999c07875c0d30eb/out -L dependency=/home/user/Nikaia/target/debug/build/register-hint/5abbd061b86648c4/out -L dependency=/home/user/Nikaia/target/debug/build/ring/7ad27ae62b22bc0a/out -L dependency=/home/user/Nikaia/target/debug/build/rustix/713df2f8035015e8/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-native-certs/7500a8766ba28a3c/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-pki-types/d48cf2cb1d6cd47c/out -L dependency=/home/user/Nikaia/target/debug/build/rustls-webpki/7bf75bf0a9e6efcf/out -L dependency=/home/user/Nikaia/target/debug/build/rustls/b87e720669f12a56/out -L dependency=/home/user/Nikaia/target/debug/build/scopeguard/4705f856562f6cd2/out -L dependency=/home/user/Nikaia/target/debug/build/sha256-ni/083d719b195610e8/out -L dependency=/home/user/Nikaia/target/debug/build/shared-bytes/f136368cfa89f8d2/out -L dependency=/home/user/Nikaia/target/debug/build/simdutf8/8aeadf48009cf2ae/out -L dependency=/home/user/Nikaia/target/debug/build/single-lock/eb6242ec2c09ef20/out -L dependency=/home/user/Nikaia/target/debug/build/smallvec/09af4fb829d75732/out -L dependency=/home/user/Nikaia/target/debug/build/sockets/fcd6fca5270dcace/out -L dependency=/home/user/Nikaia/target/debug/build/stand-in/9e13c05130f27921/out -L dependency=/home/user/Nikaia/target/debug/build/subtle/0bff2448a7e07f44/out -L dependency=/home/user/Nikaia/target/debug/build/task-block/f3c7a559b40e1428/out -L dependency=/home/user/Nikaia/target/debug/build/tether/60bee703506fa61b/out -L dependency=/home/user/Nikaia/target/debug/build/text-key/b654858b768f125d/out -L dependency=/home/user/Nikaia/target/debug/build/tinyvec/c2c656fc17a23ac2/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-ident/7d7ae3d6ca425b11/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-normalization/945f10371447d32a/out -L dependency=/home/user/Nikaia/target/debug/build/unicode-segmentation/10576a926788b3ba/out -L dependency=/home/user/Nikaia/target/debug/build/untrusted/c20b10e6e41e8b1d/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-macros/096b294976f255c7/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar-rt/ac6536c725841a0c/out -L dependency=/home/user/Nikaia/target/debug/build/winnow-grammar/75f71628491e276f/out -L dependency=/home/user/Nikaia/target/debug/build/winnow/a02159d380024dab/out -L dependency=/home/user/Nikaia/target/debug/build/zerocopy/5ccd1fe6dbad18ba/out -L dependency=/home/user/Nikaia/target/debug/build/zeroize/14e8a8e0e7b26958/out --extern nikaia_std=/home/user/Nikaia/target/debug/build/nikaia-std/2b68cf06f7fa37dc/out/libnikaia_std-2b68cf06f7fa37dc.rmeta --extern winnow=/home/user/Nikaia/target/debug/build/winnow/a02159d380024dab/out/libwinnow-a02159d380024dab.rmeta --extern winnow_grammar=/home/user/Nikaia/target/debug/build/winnow-grammar/75f71628491e276f/out/libwinnow_grammar-75f71628491e276f.rmeta --force-warn=unused_crate_dependencies -L native=/home/user/Nikaia/target/debug/build/ring/63748aac44746896/out` (signal: 9, SIGKILL: kill)
+warning: unused dependency `hashbrown`
+  --> benches/fallible/Cargo.toml:15:1
+   |
+15 | hashbrown = { version = "0.17", default-features = false, features = ["allocator-api2", "inline-more"] }
+   | ^^^^^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `hashbrown`
+warning: unused dependency `crc32c`
+   --> crates/nikaia-std/Cargo.toml:120:1
+    |
+120 | crc32c = { path = "../unsafe/crc32c" }
+    | ^^^^^^
+    |
+    = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `crc32c`
+warning: unused dependency `float-lanes`
+   --> crates/nikaia-std/Cargo.toml:114:1
+    |
+114 | float-lanes = { path = "../unsafe/float-lanes" }
+    | ^^^^^^^^^^^
+    |
+help: consider removing the dependency on `float-lanes`
+warning: unused dependency `low-bits`
+   --> crates/nikaia-std/Cargo.toml:111:1
+    |
+111 | low-bits = { path = "../unsafe/low-bits" }
+    | ^^^^^^^^
+    |
+help: consider removing the dependency on `low-bits`
+warning: unused dependency `sha256-ni`
+   --> crates/nikaia-std/Cargo.toml:122:1
+    |
+122 | sha256-ni = { path = "../unsafe/sha256-ni" }
+    | ^^^^^^^^^
+    |
+help: consider removing the dependency on `sha256-ni`
+warning: unused dependency `single-lock`
+  --> crates/nikaia-std/Cargo.toml:98:1
+   |
+98 | single-lock = { path = "../unsafe/single-lock" }
+   | ^^^^^^^^^^^
+   |
+help: consider removing the dependency on `single-lock`
+warning: unused dependency `which`
+  --> crates/orchestrator/Cargo.toml:16:1
+   |
+16 | which = "6.0"
+   | ^^^^^
+   |
+   = note: `cargo::unused_dependencies` is set to `warn` by default
+help: consider removing the dependency on `which`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+600c5396f5 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+048f18ff58 Merge develop into the registry lane
+684e835bf1 The refusal test of a choice viewing a temporary writes its exclusive range as `..<`
+4c95c8c9c3 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+133c2d014a Beside a real view only the view of a temporary is refused
+f42d0ca7cf known: a real view is refused beside a view of a temporary
+3e0235baac A grammar run inside another is refused whatever build-time directory it names
+6b430e2b31 Merge develop into the registry lane
+62e2cb6280 A view of a temporary handed on through a choice is refused, not left to rustc
+5e3cb11bd6 known: a view of a temporary returned through `??` stops as NK1343
+3ee3c6404e ADR-registry-1 D5: a new key waits 72 hours (#4610)
+d9268a55fa known: an_if_arm_moving_what_the_other_lends.nika passes, moved into tests/
+9985c2f9c3 tools/registry: lend the index file and the entry to `index_add`, not a copy
+d855ac33ad Two units running a grammar at once are not refused as one inside the other
+60b161fb92 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ddf2940179 `registry check`: the verdict for a new version in the index
+db765adbb1 The fetch of a package's commit is nkpkg's, for the build and the registry
+dc1601852d tools/registry: `publish` signs a version's tag and pushes its entry to the author's fork of the index
+3f3af75cab nkpkg: the content hash of a package in a package of its own, which the compiler and the registry's tools both read
+
+Briefs and reports of this batch (docs/briefs/registry/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/registry/issue-5409.md
+/home/user/Nikaia/docs/briefs/registry/issue-5409.md.report.md
+/home/user/Nikaia/docs/briefs/registry/issue-5467.md
+/home/user/Nikaia/docs/briefs/registry/issue-5467.md.report.md
+docs/briefs/registry/qa/qa-task.md
+docs/briefs/registry/qa/qa-task.md.report.md
