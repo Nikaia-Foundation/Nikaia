@@ -8,6 +8,11 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1841] — 2026-12-26
+
+**lower-std and check ask what each function keeps and tethers on every core**
+- Two passes of the ledger, what a function keeps of its parameters and which values are tethered, ask each file's functions on every core. Their answers are the same; a check of the compiler after one edit is shorter by several seconds.
+
 ## [0.0.1840] — 2026-12-26
 
 **lower-std and check prove a function's requirements again only where what the proof read has changed**

@@ -298,7 +298,7 @@ test "a file's proof for the ledger reads back as it was written" {
 	})
 	found.summaries.insert("g", pk_nothing())
 	let text = prove_ledgered_text(found)
-	let back = prove_ledgered_of_text(text.clone())
+	let back = prove_ledgered_of_text(text)
 	assert(back != null)
 	match back {
 		null => {}
