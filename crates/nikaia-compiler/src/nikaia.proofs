@@ -388,6 +388,7 @@ trace %dMd.IL3l1:bLM{^A8k@b~w51Rcfe^i%V.+@Iat_
 %g6N+1`M=^l6bgUj:~J9BP+hteR[J}gti2o~M$0- proved S1[R(h17,h26,c1:1:0:1)|R(h16,h27,c0:1:1:1)]
 %gxw3j-9rd-}~yH!Q?4!bK8=H67Sc[1N9P0?injg proved R(h3,h15,c0:1:1:1)
 %h4vjcIX1Re9z5yI:}7)c*pMTxP9r*]_i:^_1PU/ proved R(h21)
+%hELvnvXDZnr:.Nf}YFc(GU$E7Nd3Zy$z+SOkwn# unknown fourier-motzkin-3+sv-1
 %he=$j8n!EGIbH/X[O5RNKg?YIo3`hF$XxysgCpS proved R(h0,h8,h10,c1:1:2:1,c0:1:3:1)
 %i!X.*S~Vz5S~cRlR2$}3.(Rr~iO/(YY.RzC77{W proved R(h11,h19,c1:1:0:1)
 %i9p%lU`K-c?MhfSJt?8@v2ptl}sWO?E{6fSUv?H proved R(h7,h23,c1:1:0:1)
@@ -1022,7 +1023,6 @@ trace )pHM(L?1M+G7n}?l8zZQ5hiPshOMY9O4tTMzMJoc
 )pd]XCiWy?9FKHqU80#VU47R@Y$!]%ug1)$ViotX proved R(h10,h22,c0:1:1:1)
 )plw^+c970oM8Qa=j.vrZhM.+7H^BIdaj?l9f%Az refuted b2.0
 )q!p}XROvo*q5axN-@`CK5=?Us?3F2aI[@eN/r)] proved R(h0,h19,c1:1:0:1)
-)qVf.6WM0jo5FpP+WJI@Q~.]`!3t2_FN8x3m30s7 unknown fourier-motzkin-3+sv-1
 )r#n9:WW!sd7_0Y6o6nY}(MSm6k}^#Zx!F[=!ewl proved R(h0,h15,h50,c2:1:0:1,c3:1:1:1)
 )rE(PC#p9.DC]+Pz}4.4+`_q{AYbXIS9dNifR36E proved R(h2,h8,h14,c2:1:0:1,c1:1:3:1)
 )rLzF*m}mw7eW^eN]CbuMp#d-pmQ]UvEL9AinIno proved R(h0,h26,c1:1:0:1)
@@ -5688,7 +5688,6 @@ trace 8y4T*4/%co0x}t4IO4}jAPuQkvNLtC!ku70PJp0Z
 9!pOt~iW93mOl^*}#vPj+6/9KmpQPu!7*p@Nij%s refuted d1,1,0,1,1,1,1,-1
 9#)csN]Rcdhts74aR[G@WLQ*uPT2]/VKHa^X2Orp refuted b5.e1
 9$!8B^t:_7OL*XBTm*Kp+.XB/Opa=ErR6CrZ-7Tz proved R(h0,h25,c0:1:1:1)
-9$7loD@1fhtn#_ypJ)khg71@q8LD`W=iI#Nq{k~t unknown fourier-motzkin-3+sv-1
 9$AwVyhYJ/Tw%!QXA^Px.WEzMDqdl~Q~W@HeSw#h proved R(h2,h5,h17,c0:1:1:1,c2:1:3:1)
 9$DbM3TftkbEx7N59==Mu0:!-8Pl_{QE5V+JIqFt unknown fourier-motzkin-3+sv-1
 9%#C}8/Fu=YH(O(4`MR$^7/Yy{hr^[v7m0:v`-g- proved R(h1,h9,h29,c0:1:1:1,c2:1:3:1)
@@ -12591,6 +12590,7 @@ trace P@dySBek1EK[+pNz9!]L`i:wRi0~6vS@N0v=#?]d
 P@pX(%8vJ:A_kiHG/8q`8BEmG-GVtLW]kkLNaOBT proved R(h4,h23,c0:1:1:1)
 PAME7:]33+t9hGS3+%Ztz5eo=y2]6n)d(z71MkbD refuted b10.580
 PAYBi976uX:5#(M[1AlWH=KG31O!o5dxfGeJ(5Xi proved R(h6,h7,c1:1:0:1)
+PB^0cGVhN_O#:}kp-J.m6Y1`FnBJAEj+Zf1H4L{u unknown fourier-motzkin-3+sv-1
 trace PCD1^-tmD:k+PmNg_{-8_2jg~iaBtli)E=Yo%S6#
 PCTBZ@]^^VqeodQe2as`_u9DeB9{J}e/DfhwrUh) proved R(h12,h14,c0:1:1:1)
 PC^f.kd]M-juHEUK.+u@8UC(}LEIqIndm`8=pJg4 proved R(h0,h3,h5,c0:1:2:1,c1:1:3:1)
