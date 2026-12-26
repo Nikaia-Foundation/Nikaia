@@ -26,7 +26,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // would be. Each reading is tried and the furthest one is what the block is
 // recorded as, so a fragment is reported as a fragment rather than as a failure.
 
-use crate::contracts::LedgerOps;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -226,9 +225,7 @@ fn reach_spread(
     }
     crate::text_tiers::refine(&mut parsed);
     let place = reads.build_time_dir().place();
-    let own = crate::comptime_run::defaults_compiled_in(place, || {
-        crate::contracts::Ledger::infer(&parsed)
-    });
+    let own = crate::comptime_run::defaults_compiled_in(place, || crate::contracts::infer(&parsed));
     let library = crate::contracts::std_ledger();
     let found = crate::check::check_against(
         &parsed,

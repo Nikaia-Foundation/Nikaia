@@ -1,0 +1,138 @@
+// #4183: a `match` over the option a `lock::Once` keeps, a call's `??` between
+// two views, a list of views out of two parameters, and a `match` over what
+// an arm's `get` handed back.
+use std::collections
+use std::lock
+
+struct Held {
+	n: i64,
+	name: String,
+}
+
+struct Pair {
+	all: ref Vec[ref Held],
+	one: ref Held,
+}
+
+struct Kept {
+	names: lock::Once[collections::BTreeSet[String]?],
+	one: lock::Once[Held?],
+	number: lock::Once[i64?],
+	word: lock::Once[String?],
+}
+
+enum Shape {
+	Named(Vec[Shape]),
+	Maybe(Held),
+	Plain,
+}
+
+fn kept() -> Kept {
+	return Kept {
+		names: lock::Once(),
+		one: lock::Once(),
+		number: lock::Once(),
+		word: lock::Once(),
+	}
+}
+
+fn named(all: ref Vec[(ref Held)?], at: i64) -> (ref Held)? {
+	return all.get(at) ?? return null
+}
+
+fn listed(all: ref Vec[ref Held], other: ref Vec[(ref Held)?]) -> i64 {
+	let mut out: Vec[ref Held] = []
+	for (at, unit) in all.iter().enumerate() {
+		out.push(named(other, at) ?? unit)
+	}
+	return out.iter().map(fn(h) { h.n }).sum()
+}
+
+fn summed(all: ref Vec[ref Held], other: ref Vec[(ref Held)?]) -> i64 {
+	let mut sum = 0
+	for (at, unit) in all.iter().enumerate() {
+		let held = named(other, at) ?? unit
+		sum += held.n
+	}
+	return sum
+}
+
+fn beside(pair: ref Pair, own: ref Held) -> Vec[ref Held] from pair | own {
+	return [own, pair.one]
+}
+
+fn found(at: i64) -> collections::BTreeSet[String]? {
+	if at == 0 {
+		return null
+	}
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	out.insert(f"a{at}")
+	return out
+}
+
+fn asks(kept: ref Kept, at: i64, name: String) -> bool {
+	match kept.names.get(fn() { found(at) }) {
+		null => return false,
+		names => if names.contains(name) {
+			return true
+		},
+	}
+	return false
+}
+
+fn held(at: i64) -> Held? {
+	if at == 0 {
+		return null
+	}
+	return Held { n: at, name: f"n{at}" }
+}
+
+fn first(kept: ref Kept, at: i64) -> i64 {
+	return match kept.one.get(fn() { held(at) }) {
+		null => -1,
+		one => one.n + one.name.bytes.len(),
+	}
+}
+
+fn number(kept: ref Kept, at: i64) -> i64 {
+	return match kept.number.get(fn() { if at == 0 { null } else { at } }) {
+		null => -1,
+		one => one + 1,
+	}
+}
+
+fn word(kept: ref Kept, at: i64) -> i64 {
+	return match kept.word.get(fn() { if at == 0 { null } else { f"w{at}" } }) {
+		null => -1,
+		one => one.bytes.len(),
+	}
+}
+
+fn inside(on: ref Shape) -> i64 {
+	let held = match on {
+		Shape::Named(args) => args.get(0) ?? return 0,
+		else => return 0,
+	}
+	return match held {
+		Shape::Maybe(inner) => inner.name.bytes.len(),
+		else => 0,
+	}
+}
+
+fn main() throws {
+	let all: Vec[Held] = [Held { n: 1, name: "a" }, Held { n: 2, name: "b" }]
+	let views: Vec[ref Held] = all.iter().collect()
+	let others: Vec[(ref Held)?] = all.iter().map(fn(h) {
+		if h.n == 1 { null } else { h }
+	}).collect()
+	println(f"{listed(views, others)} {summed(views, others)}")
+	let pair = Pair { all: views, one: views[0] }
+	println(f"{beside(pair, views[1]).iter().map(fn(h) { h.name.clone() }).join(" ")}")
+	let none = kept()
+	let some = kept()
+	println(f"{asks(none, 0, "a1")} {asks(some, 1, "a1")} {asks(some, 1, "b")}")
+	println(f"{first(none, 0)} {first(some, 2)}")
+	println(f"{number(none, 0)} {number(some, 2)}")
+	println(f"{word(none, 0)} {word(some, 2)}")
+	println(f"{inside(Shape::Named([Shape::Maybe(Held { n: 3, name: "abc" })]))} {inside(Shape::Plain)}")
+}

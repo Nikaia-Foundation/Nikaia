@@ -8,7 +8,6 @@
 //! everything"*. Safe, and useless: the walk stopped at the first call out of
 //! `std`.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -16,7 +15,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// What the ledger says one function reaches, after the inference.
 fn touches(source: &str, name: &str) -> (bool, Vec<String>) {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let ledger = Ledger::infer(&parsed);
+    let ledger = nikaia::contracts::infer(&parsed);
     let contract = &ledger.functions[name];
     (
         contract.touches_known,

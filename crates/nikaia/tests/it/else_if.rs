@@ -12,7 +12,6 @@
 //!
 //! What a chain answers when it runs is `tests/language/src/else_if.nika`.
 
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
@@ -123,9 +122,9 @@ fn else_and_if_are_two_words() {
     let source =
         "fn f(n: i64) -> i64 { if n > 0 { return 1 }\nelseif\nn < 0\n{ return 2 }\nreturn 3 }";
     let parsed = parse_to_ast(source).expect("it parses - `elseif` is a name");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std's ledger");
     let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(
         found

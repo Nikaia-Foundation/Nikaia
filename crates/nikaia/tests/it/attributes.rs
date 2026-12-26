@@ -3,7 +3,7 @@
 //! where its mark says it may stand, with arguments checked as a call's.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
@@ -11,7 +11,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 fn codes(source: &str) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     common::checked(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -250,7 +250,7 @@ fn the_ledger_carries_marks_and_attributes() {
          }",
     );
     let parsed = parse_to_ast(&source).expect("the source parses");
-    let written = common::infer(&parsed).render();
+    let written = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(
         written.contains("attribute = \"field, struct; repeatable\""),
         "{written}"
@@ -261,8 +261,8 @@ fn the_ledger_carries_marks_and_attributes() {
         ),
         "{written}"
     );
-    let read = Ledger::parse(&written).expect("the ledger reads back");
-    assert_eq!(read.render(), written);
+    let read = nikaia_compiler::ledger::read(&written).expect("the ledger reads back");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), written);
 }
 
 /// **Across packages** (D8, #496 step 5): an attribute a dependency declares
@@ -369,7 +369,7 @@ fn a_types_and_a_variants_attributes_are_read() {
          }\n";
     assert_eq!(run_file("attributes-types", source), "users\nplus\nSub\n");
     let parsed = parse_to_ast(source).expect("the source parses");
-    let written = common::infer(&parsed).render();
+    let written = nikaia_compiler::ledger_text::ledger_text(&common::infer(&parsed));
     assert!(
         written.contains("attributes = [\"Tag { text: \\\"users\\\" }\"]"),
         "{written}"
@@ -378,8 +378,8 @@ fn a_types_and_a_variants_attributes_are_read() {
         written.contains("variant_attributes = [\"Add: Tag { text: \\\"plus\\\" }\"]"),
         "{written}"
     );
-    let read = Ledger::parse(&written).expect("the ledger reads back");
-    assert_eq!(read.render(), written);
+    let read = nikaia_compiler::ledger::read(&written).expect("the ledger reads back");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), written);
 }
 
 /// **D1: an argument is any build-time value**, computed once where it is

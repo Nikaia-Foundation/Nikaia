@@ -8,6 +8,15 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1842] — 2026-12-26
+
+**The compiler's panic and trust analyses are Nikaia, and check asks its second round only of files with a catch**
+- `nikaia check` and `lower-std` ask the second round of the return check only of files that hold a `catch`.
+- A name put into a field or variant declared `ref T` is lent, not moved, and a generic type of another package keeps the order of its parameters (`params` in `nikaia.contracts`).
+- A struct of views lent to a function of a dependency that keeps nothing of it compiles instead of drawing NK2302.
+- A `match` over the option a `lock::Once` keeps, a `??` between two views and a list of views from two parameters compile instead of drawing NK1343.
+- A list's or map's read behind `?? null` handed to a `String?` parameter, and a `String?` parameter or view proved not null and compared with text (`x != null && x == "a"`), compile instead of drawing NK1343.
+
 ## [0.0.1841] — 2026-12-26
 
 **lower-std and check ask what each function keeps and tethers on every core**
