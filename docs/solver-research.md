@@ -1651,6 +1651,28 @@ Peak memory in MiB, each run stopped after 30,000 conflicts:
   and in another order. The propagations to 30,000 conflicts are now 8.49 M,
   11.86 M and 5.12 M.
 
+**One loop over the trail** (2026-12-26). The propagation borrows the watch
+lists, the clauses, the values and the trail once for the whole trail, no
+longer once per literal. Ir per propagation in the loop:
+
+| state | bitvector | hardware-verification | termination-analysis |
+| :--- | ---: | ---: | ---: |
+| binary clauses apart, borrowed per literal | 324 | 259 | 430 |
+| borrowed once for the trail | 283 | 239 | 389 |
+| the same, with a stored search position in the clause | 322 | 239 | 422 |
+| kissat, propagation in the search | 314 | 188 | 500 |
+
+The search is the same in the first two rows, so their whole runs compare:
+11,121 M became 10,766 M, 15,058 M became 14,812 M and 5,490 M became 5,273 M.
+The stored position (kissat keeps one) is not used, for it gains on no file.
+
+* **hardware-verification is still 27 % above kissat.** Of its 239 Ir, the
+  checks of an index against its list's length are about 33, the visits of
+  binary clauses 45, the visits of long clauses decided by their blocker 30,
+  the search for a new literal to watch 45. The checks stay because the prover
+  does not carry what is known of a list's elements to a field of an element,
+  nor to a function the list is lent to.
+
 ## 8. What the AI-written solvers of 2026 do better, and what we take from it
 
 Computed on 2026-12-23 from `downloads/scores.csv` of `satcompetition/2026`
@@ -1740,7 +1762,11 @@ often than the default order.
 kissat and the entries built on it, Satsuma and Tactix are MIT (Satsuma's
 optional part `cliquer` is GPL, so the winner's package is GPLv3).
 LymphoSAT's archive holds no licence of its own: its ideas may be described,
-its code not taken. We take ideas, and no code, from any of them.
+its code not taken. From kissat and Tactix we may take code
+as well as ideas: a file that closely follows one of them names it, the commit
+and its copyright line in its head comment, and the full licence text stands
+in `packages/logic/NOTICE`. From the others we take ideas only. Nothing has
+been copied so far.
 
 ### 8.4 What we take
 

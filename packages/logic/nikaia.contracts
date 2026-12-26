@@ -1969,12 +1969,6 @@ panics = true
 touches = []
 signature = "(ref mut self)"
 
-[fn."SvSat::scan_lists"]
-sync = "inferred"
-panics = true
-touches = []
-signature = "(ref mut self, f: u32, level: u32) -> i64"
-
 [fn."SvSat::search"]
 sync = "inferred"
 locks = "?"
@@ -9200,6 +9194,13 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(mut a: Vec[Vec[i64]], i: i64, j: i64)"
+
+[fn."sv_propagate"]
+sync = "inferred"
+panics = true
+touches = []
+views = ["two_spans: borrowed", "two: borrowed"]
+signature = "(at: i64, level: u32, two_spans: ref Array[SvSpan], two: ref Array[SvWatch], mut watches: SvLists[SvWatch], mut arena: Array[u32], mut value: Array[u8], mut vars: Array[SvVar], mut trail: Vec[u32], mut moved: Vec[SvMoved]) -> SvScan"
 
 [fn."sv_pushed_both"]
 sync = "inferred"

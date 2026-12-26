@@ -492,6 +492,7 @@ fn sv_scan_imply(
 /// The binary clauses of the false literal `f`: the conflicting one as the
 /// reason it would be, or `-1`. The other literal of each is in its watch, so
 /// the arena is never read.
+@inline(always)
 fn sv_scan_binaries(
 	f: u32,
 	level: u32,
@@ -517,6 +518,7 @@ fn sv_scan_binaries(
 /// The clauses `list` watching `f`, which is false now: each keeps its watch,
 /// moves it to another literal not false (into `moved`), or implies its other
 /// watched literal. A visit that moves nothing writes no clause.
+@inline(always)
 fn sv_scan(
 	f: u32,
 	level: u32,
@@ -590,6 +592,76 @@ fn sv_scan(
 		j = list.len()
 	}
 	return SvScan { kept: j, conflict: conflict }
+}
+
+/// Visits the clauses watching each literal the trail makes false from place
+/// `at` on, until one conflicts or the trail ends; at level zero one literal
+/// alone. `kept` is the place it came to, `conflict` the conflicting clause (a
+/// binary one as the reason it would be), or `-1`. Every list the scans read
+/// is lent to them once for all the literals.
+@inline(never)
+fn sv_propagate(
+	at: i64,
+	level: u32,
+	two_spans: ref Array[SvSpan],
+	two: ref Array[SvWatch],
+	mut watches: SvLists[SvWatch],
+	mut arena: Array[u32],
+	mut value: Array[u8],
+	mut vars: Array[SvVar],
+	mut trail: Vec[u32],
+	mut moved: Vec[SvMoved],
+) -> SvScan {
+	let mut next = at
+	let mut conflict: i64 = -1
+	while next < trail.len() {
+		let f = trail[next] ^ 1
+		next += 1
+		let short = two_spans[f as i64]
+		if short.size > 0 {
+			let from = short.from as i64
+			conflict = sv_scan_binaries(
+				f,
+				level,
+				two[from..<from + short.size as i64],
+				value,
+				vars,
+				trail,
+			)
+			if conflict >= 0 {
+				break
+			}
+		}
+		let long = watches.spans[f as i64]
+		if long.size > 0 {
+			let from = long.from as i64
+			let done = sv_scan(
+				f,
+				level,
+				watches.items[from..<from + long.size as i64],
+				arena,
+				value,
+				vars,
+				trail,
+				moved,
+			)
+			if moved.len() > 0 {
+				watches.spans[f as i64].size = done.kept as u32
+				for m in moved {
+					watches.push(m.to as i64, SvWatch { clause: m.clause, blocker: m.blocker })
+				}
+				moved.truncate(0)
+			}
+			conflict = done.conflict
+			if conflict >= 0 {
+				break
+			}
+		}
+		if level == 0 {
+			break
+		}
+	}
+	return SvScan { kept: next, conflict: conflict }
 }
 
 /// Resolves on a clause of `lits`, whose literal `p` is the one resolved
@@ -984,17 +1056,29 @@ impl SvSat {
 	}
 
 	/// Propagates the trail through the clauses, each literal's binary
-	/// clauses first; the conflicting clause, or `-1`.
+	/// clauses first; the conflicting clause, or `-1`. At level zero each
+	/// unit is learned as soon as its literal's scan ends.
 	fn propagate_clauses(ref mut self) -> i64 {
 		let level = self.limits.len() as u32
 		let from = self.head
 		let mut at = from
 		let mut conflict: i64 = -1
 		while at < self.trail.len() && conflict < 0 {
-			let f = self.trail[at] ^ 1
-			at += 1
 			let before = self.trail.len()
-			conflict = self.scan_lists(f, level)
+			let done = sv_propagate(
+				at,
+				level,
+				self.binaries.spans[0..<self.binaries.spans.len()],
+				self.binaries.items[0..<self.binaries.items.len()],
+				self.watches,
+				self.arena[0..<self.arena.len()],
+				self.value[0..<self.value.len()],
+				self.vars[0..<self.vars.len()],
+				self.trail,
+				self.moved,
+			)
+			at = done.kept
+			conflict = done.conflict
 			if level == 0 {
 				for i in before..<self.trail.len() {
 					let l = self.trail[i]
@@ -1003,53 +1087,12 @@ impl SvSat {
 			}
 			// Only now: `learn_unit` spells its reason in the same place.
 			if conflict >= sv_two_base() {
-				conflict = self.spell_two(f, conflict)
+				conflict = self.spell_two(self.trail[at - 1] ^ 1, conflict)
 			}
 		}
 		self.stats.propagations += at - from
 		self.head = if conflict >= 0 { self.trail.len() } else { at }
 		return conflict
-	}
-
-	/// Visits the clauses watching `f`, now false: the conflicting one (a
-	/// binary one as the reason it would be to `f`), or `-1`. Every list the scans read is lent to them once.
-	fn scan_lists(ref mut self, f: u32, level: u32) -> i64 {
-		let two = self.binaries.spans[f as i64]
-		if two.size > 0 {
-			let from = two.from as i64
-			let conflict = sv_scan_binaries(
-				f,
-				level,
-				self.binaries.items[from..<from + two.size as i64],
-				self.value[0..<self.value.len()],
-				self.vars[0..<self.vars.len()],
-				self.trail,
-			)
-			if conflict >= 0 {
-				return conflict
-			}
-		}
-		let long = self.watches.spans[f as i64]
-		if long.size == 0 {
-			return -1
-		}
-		let from = long.from as i64
-		let done = sv_scan(
-			f,
-			level,
-			self.watches.items[from..<from + long.size as i64],
-			self.arena[0..<self.arena.len()],
-			self.value[0..<self.value.len()],
-			self.vars[0..<self.vars.len()],
-			self.trail,
-			self.moved,
-		)
-		self.watches.spans[f as i64].size = done.kept as u32
-		for m in self.moved {
-			self.watches.push(m.to as i64, SvWatch { clause: m.clause, blocker: m.blocker })
-		}
-		self.moved.truncate(0)
-		return done.conflict
 	}
 
 	/// First-UIP analysis of the conflicting clause `conflict`.
