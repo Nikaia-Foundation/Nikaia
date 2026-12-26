@@ -4,7 +4,7 @@
 //! name; a written one wins over the hint the compiler adds itself (D2).
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -19,7 +19,7 @@ fn codes(source: &str) -> Vec<String> {
 fn codes_trusting(source: &str, trust: &[String]) -> Vec<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = common::infer(&parsed);
-    let mut library = Ledger::parse(STD).expect("std ships a ledger");
+    let mut library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia_compiler::trust::trust_sources(&mut library, trust);
     common::checked(&parsed, &own, &library)
         .findings

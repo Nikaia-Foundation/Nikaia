@@ -97,7 +97,7 @@ everything it decides is a call into Nikaia.
 | `sysroot.rs` | `Sysroot::resolve`, `COMPILER_IDENTITY`, `rlib_cache` (`env!`), `rustc_cpus` (a `rustc` process), `in_parallel` (scoped threads with a 256 MB stack), `sha256_hex` until #922 step 1, `Phases` | 250 | `env!`, `std::thread` |
 | `comptime_run.rs`, `grammar_run.rs`, `build_time.rs`, `run_fast.rs` | compiling and running a generated program (`rustc`/`cargo` processes with environment and working directory), the `AHEAD` `thread_local` | 350 together | processes until #920; `thread_local` |
 | `project.rs` | the test binaries' spawns with stdin, working directory and exit status (until #920 step 2), `Sandbox`, `current_exe` | 250 | processes, temporary directories |
-| `contracts/mod.rs` | the trait impls `LedgerOps`, `SignatureOps`, `VariantOps`, `SyncOps` (one-line adapters), `std_ledger` (`OnceLock`), `toolchain` (`env!`) | 150 | Rust traits over `nikaia_std` types, `env!` |
+| `contracts/mod.rs` | `std_ledger` (`OnceLock`), `toolchain` (`env!`) | 150 | `env!` |
 | `emit/mod.rs` | `Build` with `host_target`/`default_target`; the `rayon` fan-out in `with_contracts` | 150 | `impl Default` of a `nikaia_std` type (E12-4), `env!`, `rayon` |
 | `diagnostics/mod.rs` | the terminal and colour decision, the `serde_json` writer | 80 | `serde_json`, the terminal |
 | `describe.rs`, `cexport.rs`, `libraries.rs`, `assets.rs` | the `cargo`/`node-gyp`/`rustc` invocations, `sha2` digests | 150 together | processes, `sha2` |

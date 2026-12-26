@@ -6,16 +6,20 @@
 //! again to the same bytes - and `std`'s hand-written ledger, which moved to
 //! this spelling at 0.0.254, is read by the same reader.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, Sync};
+use nikaia::testing::contracts::{Ledger, Sync};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn written(source: &str) -> (Ledger, String) {
-    let ledger = Ledger::infer(&parse_to_ast(source).expect("the source parses"));
-    let text = ledger.render();
-    let read = Ledger::parse(&text).expect("its own output parses");
-    assert_eq!(read.render(), text, "written again, the same bytes");
+    let ledger = nikaia::contracts::infer(&parse_to_ast(source).expect("the source parses"));
+    let text = nikaia_compiler::ledger_text::ledger_text(&ledger);
+    let read = nikaia_compiler::ledger::read(&text).expect("its own output parses");
+    assert_eq!(
+        nikaia_compiler::ledger_text::ledger_text(&read),
+        text,
+        "written again, the same bytes"
+    );
     assert_eq!(
         read.functions, ledger.functions,
         "read back, the same contract"
@@ -120,7 +124,8 @@ fn a_type_variable_is_declared_in_brackets() {
 /// `sync(f)` - the word ADR-288 D31 gives the source.
 #[test]
 fn stds_ledger_is_written_in_nikaias_spelling() {
-    let std = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
+    let std = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
+        .expect("std's ledger parses");
     let map = std
         .functions
         .iter()
@@ -151,11 +156,15 @@ fn a_list_entry_holding_a_comma_reads_back_whole() {
                   \x20   Pair(i64, i64),\n\
                   \x20   Named { a: i64, b: String }\n\
                   }";
-    let ledger = Ledger::infer(&parse_to_ast(source).expect("the source parses"));
-    let text = ledger.render();
+    let ledger = nikaia::contracts::infer(&parse_to_ast(source).expect("the source parses"));
+    let text = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(text.contains("\"Pair(i64, i64)\""), "{text}");
-    let read = Ledger::parse(&text).expect("its own output parses");
-    assert_eq!(read.render(), text, "written again, the same bytes");
+    let read = nikaia_compiler::ledger::read(&text).expect("its own output parses");
+    assert_eq!(
+        nikaia_compiler::ledger_text::ledger_text(&read),
+        text,
+        "written again, the same bytes"
+    );
     assert_eq!(read.types, ledger.types, "read back, the same contract");
 }
 

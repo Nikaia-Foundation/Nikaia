@@ -26,7 +26,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // package (ADR-286 D10), and depending on one is not built (ADR-286), so a
 // `use` that is not `std`'s is refused with what to do instead.
 
-use crate::contracts::LedgerOps;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -292,11 +291,11 @@ impl ModulesHost for Parsing {
 
 impl ModulesLedgerHost for Parsing {
     fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
-        crate::contracts::Ledger::read_beside(path)
+        crate::contracts::read_beside(path)
     }
 
     fn this_compiler(&self) -> crate::contracts::Ledger {
-        crate::contracts::Ledger::empty()
+        crate::ledger_columns::ledger_empty()
     }
 }
 
@@ -712,7 +711,7 @@ pub struct Program {
     /// [`Program::units`].
     pub pauses: BTreeMap<String, nikaia_compiler::modules::ModulesPause>,
     /// **The ledger pass over the program's own files, against `std` alone**
-    /// (`Ledger::infer_package_checked`), kept where that is what it ran
+    /// (`crate::contracts::infer_package_checked`), kept where that is what it ran
     /// against - no described crate, no dependency - so the trust join of
     /// [`Program::emit_reading`] reads it rather than inferring the ledger a
     /// second time (#727). `None` where the library held more.
@@ -978,7 +977,12 @@ impl Program {
             let (name, root) = (&dependency.name, &dependency.root);
             let ledger = crate::sysroot::lowered_elsewhere_ledger_at(name, root, lowered)
                 .with_context(|| format!("the ledger of `{name}` ({})", root.display()))?;
-            library.absorb(Some(name), ledger.clone());
+            nikaia_compiler::ledger_ops::absorb_into(
+                &mut library,
+                Some(name),
+                &Default::default(),
+                &ledger,
+            );
             elsewhere.push((name.clone(), ledger));
         }
         let over_std = !foreign.over_std.functions.is_empty() || !foreign.over_std.types.is_empty();
@@ -1070,7 +1074,12 @@ impl Program {
             .and_then(|_| host.checked.into_inner());
         let mut contracts = parts.contracts;
         for (name, ledger) in &elsewhere {
-            contracts.absorb(Some(name), ledger.clone());
+            nikaia_compiler::ledger_ops::absorb_into(
+                &mut contracts,
+                Some(name),
+                &Default::default(),
+                &ledger,
+            );
         }
         Ok(Program {
             units,
@@ -1253,17 +1262,17 @@ struct ProgramHost<'a> {
 
 impl ModulesLedgerHost for ProgramHost<'_> {
     fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
-        crate::contracts::Ledger::read_beside(path)
+        crate::contracts::read_beside(path)
     }
 
     fn this_compiler(&self) -> crate::contracts::Ledger {
-        crate::contracts::Ledger::empty()
+        crate::ledger_columns::ledger_empty()
     }
 }
 
 impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
     fn empty_ledger(&self) -> crate::contracts::Ledger {
-        crate::contracts::Ledger::empty()
+        crate::ledger_columns::ledger_empty()
     }
 
     fn library(&self) -> &crate::contracts::Ledger {
@@ -1551,14 +1560,14 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     fn trust_checked(&self) -> crate::contracts::Provenance {
         let checked = self.program.own_checked.as_ref().expect("checked units");
         crate::proofs::with_units(self.own_files(), || {
-            crate::contracts::trust::analyse_package_checked(&self.own(), std_ledger(), checked)
+            crate::trust::trust_analyse_package_checked(&self.own(), std_ledger(), checked)
         })
         .provenance
     }
 
     fn trust_unchecked(&self) -> crate::contracts::Provenance {
         crate::proofs::with_units(self.own_files(), || {
-            crate::contracts::trust::analyse_package(&self.own(), std_ledger())
+            crate::trust::trust_analyse_package(&self.own(), std_ledger())
         })
         .provenance
     }

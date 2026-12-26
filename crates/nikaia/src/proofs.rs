@@ -214,6 +214,16 @@ pub(crate) fn walk_unit(parsed: &crate::parser::Parsed) -> i64 {
     std::ptr::from_ref(parsed) as usize as i64
 }
 
+/// The names a file's table holds, in its order (a platform call,
+/// ADR-platform-layer-v1 D5: the table is the `winnow-grammar` crate's).
+pub(crate) fn interned(parsed: &crate::parser::Parsed) -> Vec<String> {
+    let names = &parsed.interner;
+    let one = |at| names.resolve(winnow_grammar::Symbol::from_index(at));
+    (0..names.len() as u32)
+        .map(|at| one(at).to_text())
+        .collect()
+}
+
 /// This thread is worker `number` of the pass it was started for; the thread
 /// that starts the workers, and one that runs alone in its place, is 0.
 pub(crate) fn as_worker(number: i64) {
@@ -275,9 +285,9 @@ pub fn unit_text_here(at: usize) -> Option<String> {
 
 /// `run` in the file [`with_units`] names at place `at`, or as it is where
 /// it names none.
-pub fn in_unit<R>(at: usize, run: impl FnOnce() -> R) -> R {
+pub fn in_unit<R>(at: i64, run: impl FnOnce() -> R) -> R {
     let units = UNITS.with(|held| held.borrow().clone());
-    match units.get(at) {
+    match units.get(at as usize) {
         Some(unit) => in_file(&unit.path, &unit.source, run),
         None => run(),
     }
@@ -384,12 +394,9 @@ pub fn apart<R>(run: impl FnOnce() -> R) -> R {
 /// ([`crate::comptime_run::Carried`]), so a project's build proves on every
 /// core as `lower-std` does; and what a worker counted
 /// ([`crate::prove::claim_runs`]) is added to this thread's counts after.
-pub fn in_parallel<T: Send>(
-    order: &[usize],
-    threads: Option<usize>,
-    work: impl Fn(usize) -> T + Sync,
-) -> Vec<T> {
-    in_parallel_deep(order, threads, false, work)
+pub fn in_parallel<T: Send>(order: &[i64], work: impl Fn(i64) -> T + Sync) -> Vec<T> {
+    let order: Vec<usize> = order.iter().map(|at| *at as usize).collect();
+    in_parallel_deep(&order, None, false, |at| work(at as i64))
 }
 
 /// [`in_parallel`], where one worker of a lowering runs on a thread of the

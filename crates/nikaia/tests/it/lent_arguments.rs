@@ -25,7 +25,6 @@
 //! declaration and the call agree is shown by the language below accepting
 //! both at once. Here stay where the `&` is written and what is refused.
 
-use nikaia::testing::contracts::LedgerOps;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -42,9 +41,9 @@ fn lowered(source: &str) -> String {
 /// Every finding the checker has about a source.
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -301,7 +300,7 @@ fn a_parameter_a_method_changes_in_place_is_not_lent() {
 /// out of a file this compiler did not write.
 #[test]
 fn the_mutates_column_renders_and_parses_back() {
-    let ledger = nikaia::testing::contracts::Ledger::infer(
+    let ledger = nikaia::contracts::infer(
         &parse_to_ast(
             "struct Stats { min: i64 }\n\
              impl Stats {\n\
@@ -319,21 +318,21 @@ fn the_mutates_column_renders_and_parses_back() {
 
     // **Written the way the source writes it** (ADR-251 D4): the receiver
     // says `ref mut self`, and no key beside the signature repeats it.
-    let rendered = ledger.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&ledger);
     assert!(
         rendered.contains("signature = \"(ref mut self, temp: i64)\""),
         "{rendered}"
     );
     assert!(!rendered.contains("mutates = true"), "{rendered}");
-    let read = nikaia::testing::contracts::Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     assert!(read.functions["Stats::add"].mutates);
-    assert_eq!(read.render(), rendered);
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), rendered);
 
     // `std` says which of its own change their subject, and it is seven of
     // ninety-four - the same ratio `keeps` has and for the same reason: a file
     // that claimed every method might would leave the language where it was.
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     assert!(library.functions["Vec::push"].mutates);
     assert!(!library.functions["Vec::len"].mutates);
 }

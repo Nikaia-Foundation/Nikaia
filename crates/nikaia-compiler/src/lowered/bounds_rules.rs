@@ -3672,7 +3672,7 @@ pub(crate) fn rules_pair_block(block: &Block, a: &str, b: &str, words: &winnow_g
         last = now;
         for e in check_visit_stmt(&stmt.node) { for inner in check_visit_expr_blocks(e) { if rules_pair_block(inner, a, b, words) { return true; } } }
         let inner = match &stmt.node {
-            Stmt::For { body, handler, .. } => rules_pair_block(body, a, b, words) || handler.is_some() && rules_pair_block(nikaia_std::index::or(handler, || body.into()), a, b, words),
+            Stmt::For { body, handler, .. } => rules_pair_block(body, a, b, words) || handler.is_some() && rules_pair_block(nikaia_std::index::or(handler, || body), a, b, words),
             Stmt::While { body, .. } => rules_pair_block(body, a, b, words),
             _ => false,
         };
@@ -3753,7 +3753,7 @@ pub(crate) fn rules_pair_untouched(block: &Block, a: &str, b: &str, words: &winn
             for inner in check_visit_expr_blocks(e) { if !rules_pair_untouched(inner, a, b, words) { return false; } }
         }
         let inner = match &stmt.node {
-            Stmt::For { body, handler, .. } => rules_pair_untouched(body, a, b, words) && (handler.is_none() || rules_pair_untouched(nikaia_std::index::or(handler, || body.into()), a, b, words)),
+            Stmt::For { body, handler, .. } => rules_pair_untouched(body, a, b, words) && (handler.is_none() || rules_pair_untouched(nikaia_std::index::or(handler, || body), a, b, words)),
             Stmt::While { body, .. } => rules_pair_untouched(body, a, b, words),
             _ => true,
         };
