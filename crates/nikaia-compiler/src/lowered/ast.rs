@@ -417,6 +417,7 @@ pub struct GrammarDef {
     pub name: winnow_grammar::Symbol,
     pub rules: Vec<GrammarRule>,
     pub public: bool,
+    pub closed: Vec<winnow_grammar::Symbol>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
