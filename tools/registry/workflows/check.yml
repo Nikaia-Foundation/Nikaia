@@ -1,0 +1,105 @@
+# **A proposed version, built and tested** (ADR-registry-1 D3).
+#
+# Written in the Nikaia repository, `tools/registry/workflows/`, and copied
+# here; `registry -- workflows` there says where the two differ.
+#
+# Foreign code runs here: the package's tests. So this run has no secrets and
+# may write nothing, and its one result is whether it succeeded. Nothing it
+# prints or leaves is trusted: `merge.yml` computes the verdict again, without
+# running the package. A pull request can change this very file for its own
+# run; `merge.yml` then refuses it, since it touches more than its package.
+name: check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+env:
+  # The commit of the Nikaia repository the toolchain is built from, the same
+  # as in `merge.yml`.
+  TOOLCHAIN: 71fb14508822a401424af3fc2e5b4d20cd77979e
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      # The toolchain, built once for each commit: `merge.yml` saves it, and here
+      # it is only read, since what stands here at the end foreign code may have
+      # changed.
+      - name: The toolchain from the cache
+        id: cached
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            toolchain
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/nikaia
+          key: toolchain-${{ runner.os }}-${{ env.TOOLCHAIN }}
+      - name: The toolchain's sources
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Nikaia-Foundation/Nikaia
+          ref: ${{ env.TOOLCHAIN }}
+          path: toolchain
+          persist-credentials: false
+      - name: The toolchain built
+        if: steps.cached.outputs.cache-hit != 'true'
+        working-directory: toolchain
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p nikaia
+          target/release/nikaia build --project tools/registry
+
+      # The pull request as it would be merged: its first parent is `main`.
+      - name: The pull request
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: index
+          fetch-depth: 2
+          persist-credentials: false
+
+      # The keys GitHub lists for the author: those that log in, and those that
+      # sign (D5).
+      - name: The author's public keys
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LOGIN: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          if ! [[ $LOGIN =~ ^[A-Za-z0-9-]+$ ]]; then
+            echo "::error::a version comes from a person's account"
+            exit 1
+          fi
+          curl -fsSL --proto '=https' "https://github.com/$LOGIN.keys" >keys
+          echo >>keys
+          gh api --paginate "users/$LOGIN/ssh_signing_keys" --jq '.[].key' >>keys
+
+      # Last, since the package's code runs here. A key that is new for the
+      # package counts from now; `merge.yml` counts from this run's start.
+      - name: The version checked, built and tested
+        env:
+          LOGIN: ${{ github.event.pull_request.user.login }}
+          GIT_ALLOW_PROTOCOL: https
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          base=$(git -C index rev-parse 'HEAD^1')
+          package=$(git -C index diff --name-only --no-renames "$base" HEAD |
+            sed -n 's#^[^/]*/\([a-z0-9_]*\)\.toml$#\1#p' | sed -n 1p)
+          if [ -z "$package" ]; then
+            echo "::error::the pull request changes no package's file"
+            exit 1
+          fi
+          toolchain/target/release/nikaia run --project toolchain/tools/registry -- check \
+            --index "$PWD/index" --base "$base" --package "$package" \
+            --author "$LOGIN" --keys "$PWD/keys"

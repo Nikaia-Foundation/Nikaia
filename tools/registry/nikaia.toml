@@ -6,6 +6,7 @@
 #     nikaia run --project tools/registry -- publish [DIR] --index CHECKOUT [--dry-run]
 #     nikaia run --project tools/registry -- check --index CHECKOUT --base COMMIT
 #         --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE] [--static]
+#     nikaia run --project tools/registry -- workflows --index CHECKOUT
 [package]
 name = "registry"
 version = "0.1.0"

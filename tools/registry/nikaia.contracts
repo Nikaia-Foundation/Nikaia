@@ -130,6 +130,14 @@ provenance = "untrusted"
 views = ["index: borrowed", "rev: borrowed", "path: borrowed"]
 signature = "(index: String, rev: String, path: String) -> String?"
 
+[fn."files_in"]
+throws = ["io::IoError"]
+panics = false
+touches = ["file('.') read"]
+provenance = "untrusted"
+views = ["root: borrowed"]
+signature = "(root: ref fs::Root) -> Vec[String]"
+
 [fn."first_version"]
 throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
 locks = true
@@ -747,6 +755,13 @@ panics = true
 places = true
 views = ["index: borrowed", "entry: borrowed"]
 signature = "(index: String, entry: ref IndexFile) -> String"
+
+[fn."workflows_differ"]
+throws = ["io::IoError"]
+panics = false
+provenance = "untrusted"
+views = ["index: borrowed"]
+signature = "(index: String) -> Vec[String]"
 
 [impl."Error for KeyTwice"]
 

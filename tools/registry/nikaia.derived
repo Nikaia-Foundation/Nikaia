@@ -9,5 +9,6 @@ inference = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenan
 [sources]
 "check.nika" = "2641e9e54317ba204cfd3afb2c324fb3636a02b0ce6d86fbbd173038c1c3121e"
 "index.nika" = "680400dc141558b3a42dcb3225082fe19bf15819b8bc3b6d80006c45790208ee"
-"main.nika" = "02f62a2dabf9d9894efcba55a7443bf5efa3112c96afde0975a103fbf5456989"
+"main.nika" = "3e9bcbb17c3f72420081de4940d92365b6de6f83f25ad0155db4319e8eb4029c"
 "publish.nika" = "100b8998f762ddf47d79adf8dc01632b01f8ae7204a0cdda7a4abb1662fa71d4"
+"workflows.nika" = "43f8383fcf5f3e262656c24d8c1d122b09ce767773b15f62d0edb2d375ef3b33"

@@ -1,0 +1,24 @@
+no workflows:
+check.yml: missing in the index
+merge.yml: missing in the index
+exit 1
+the same:
+exit 0
+one changed:
+check.yml: differs from the one written here
+exit 1
+one changed, one missing:
+check.yml: differs from the one written here
+merge.yml: missing in the index
+exit 1
+one too many:
+more.yaml: in the index, and not written here
+exit 1
+check.yml here:
+  pull_request_target: false
+  has actions: true
+merge.yml here:
+  pull_request_target: false
+  secret in the job merge: REGISTRY_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
+  has actions: true
+the same toolchain: true

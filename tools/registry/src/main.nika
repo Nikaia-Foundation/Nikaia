@@ -17,7 +17,10 @@
 //   `wait`, `review` or `refuse` and the reasons, and writes the same to the
 //   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
 //   pull request was opened. `--static` leaves out the build and the tests of
-//   the package, so that none of its code runs.
+//   the package, so that none of its code runs;
+// * `workflows --index CHECKOUT` compares the workflows of the index with the
+//   ones in `tools/registry/workflows/` (`workflows.nika`) and names each file
+//   that differs, is missing, or is there without one here, exit status 1.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -74,6 +77,16 @@ fn main() throws {
 			fs::write(out, fs::Root::Anywhere, text)
 		}
 		if verdict.word == "refuse" {
+			process::exit(1)
+		}
+		return
+	}
+	if command == "workflows" && args.len() == 4 && args[2] == "--index" {
+		let lines = workflows_differ(args[3]) catch { refuse(f"{error}") }
+		for line in lines {
+			println(line)
+		}
+		if !lines.is_empty() {
 			process::exit(1)
 		}
 		return
@@ -155,6 +168,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE] [--static]")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE] [--static] | workflows --index CHECKOUT")
 	process::exit(2)
 }

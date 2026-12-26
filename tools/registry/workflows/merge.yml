@@ -1,0 +1,318 @@
+# **What may be merged is merged, and the merge is signed** (ADR-registry-1 D3,
+# D5).
+#
+# Written in the Nikaia repository, `tools/registry/workflows/`, and copied
+# here; `registry -- workflows` there says where the two differ.
+#
+# This file always runs as `main` has it. `check.yml` ran foreign code, so
+# it is asked for one thing only: whether it succeeded for exactly the commit
+# in question. All else is computed here again, by `registry check --static`,
+# which runs nothing of the package.
+#
+# * *decide* looks at the open pull requests, the one whose check just ended
+#   first, up to the first that may be merged. It has no secrets.
+# * *merge* alone has the registry's key and may write to `main`. It runs no
+#   `nikaia` and nothing of a package.
+# * *tell* writes to the authors.
+#
+# **Every run looks at all open pull requests**, not only at the one that
+# started it: of several runs that wait for their turn GitHub keeps the newest,
+# so one check's end may start none. After a merge, or where `main` moved
+# meanwhile, *tell* starts the next run. The daily run is for a key's waiting
+# period, whose end no event marks.
+name: merge
+
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+  schedule:
+    - cron: "23 5 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: merge
+  cancel-in-progress: false
+
+env:
+  # The commit of the Nikaia repository the toolchain is built from, the same
+  # as in `check.yml`.
+  TOOLCHAIN: 71fb14508822a401424af3fc2e5b4d20cd77979e
+
+jobs:
+  decide:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read # whether the check of a commit succeeded
+    outputs:
+      number: ${{ steps.verdicts.outputs.number }}
+      package: ${{ steps.verdicts.outputs.package }}
+      head: ${{ steps.verdicts.outputs.head }}
+      base: ${{ steps.verdicts.outputs.base }}
+      tree: ${{ steps.verdicts.outputs.tree }}
+      tells: ${{ steps.verdicts.outputs.tells }}
+    steps:
+      - name: The toolchain from the cache
+        id: cached
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            toolchain
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/nikaia
+          key: toolchain-${{ runner.os }}-${{ env.TOOLCHAIN }}
+      - name: The toolchain's sources
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: Nikaia-Foundation/Nikaia
+          ref: ${{ env.TOOLCHAIN }}
+          path: toolchain
+          persist-credentials: false
+      - name: The toolchain built
+        if: steps.cached.outputs.cache-hit != 'true'
+        working-directory: toolchain
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p nikaia
+          target/release/nikaia build --project tools/registry
+
+      # Saved now, before anything of a pull request is here.
+      - name: The toolchain into the cache
+        if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            toolchain
+            ~/.cargo/registry
+            ~/.cargo/git
+            ~/.cache/nikaia
+          key: toolchain-${{ runner.os }}-${{ env.TOOLCHAIN }}
+
+      - name: The index
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          path: index
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: The verdicts
+        id: verdicts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          FIRST: ${{ github.event.workflow_run.head_sha }}
+          GIT_ALLOW_PROTOCOL: https
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_AUTHOR_NAME: registry
+          GIT_AUTHOR_EMAIL: registry@localhost
+          GIT_COMMITTER_NAME: registry
+          GIT_COMMITTER_EMAIL: registry@localhost
+        run: |
+          set -euo pipefail
+          base=$(git -C index rev-parse HEAD)
+          echo '[]' >tells
+          gh api --paginate "repos/$REPO/pulls?state=open&base=main&sort=created&direction=asc&per_page=100" \
+            --jq '.[] | select(.draft | not) | [.number, .head.sha, .user.login] | @tsv' >open
+          {
+            awk -F '\t' -v first="$FIRST" '$2 == first' open
+            awk -F '\t' -v first="$FIRST" '$2 != first' open
+          } >order
+
+          while IFS=$'\t' read -r number head login <&3; do
+            if [ "$SECONDS" -gt 1800 ]; then
+              echo "::warning::half an hour is over: #$number and those after it are for the next run"
+              break
+            fi
+            if ! [[ $login =~ ^[A-Za-z0-9-]+$ ]]; then
+              echo "#$number: opened by no person's account"
+              continue
+            fi
+
+            # The newest check of exactly this commit. Its start is also the
+            # moment a new key's waiting period counts from: when a request
+            # was opened says nothing of a commit pushed to it later.
+            checked=$(gh api "repos/$REPO/actions/workflows/check.yml/runs?event=pull_request&head_sha=$head&per_page=1" \
+              --jq '.workflow_runs[0] | select(.conclusion == "success") | .created_at')
+            if [ -z "$checked" ]; then
+              echo "#$number: no check of $head succeeded"
+              continue
+            fi
+
+            # The commit as data: it is merged in Git's store, into no file.
+            git -C index fetch --quiet --no-tags origin "refs/pull/$number/head"
+            if [ "$(git -C index rev-parse FETCH_HEAD)" != "$head" ]; then
+              echo "#$number: went on from $head meanwhile"
+              continue
+            fi
+            if ! tree=$(git -C index merge-tree --write-tree "$base" "$head"); then
+              echo "#$number: conflicts with main, which GitHub shows its author"
+              continue
+            fi
+            merged=$(git -C index commit-tree "$tree" -p "$base" -p "$head" -m merged)
+            git -C index update-ref --no-deref HEAD "$merged"
+            package=$(git -C index diff --name-only --no-renames "$base" "$merged" |
+              sed -n 's#^[^/]*/\([a-z0-9_]*\)\.toml$#\1#p' | sed -n 1p)
+            if [ -z "$package" ]; then
+              echo "#$number: changes no package's file"
+              continue
+            fi
+
+            if ! curl -fsSL --proto '=https' "https://github.com/$login.keys" >keys ||
+              ! echo >>keys ||
+              ! gh api --paginate "users/$login/ssh_signing_keys" --jq '.[].key' >>keys; then
+              echo "::warning::#$number: GitHub does not give the keys of $login"
+              continue
+            fi
+
+            rm -f verdict
+            env -u GH_TOKEN timeout 600 \
+              toolchain/target/release/nikaia run --project toolchain/tools/registry -- check --static \
+              --index "$PWD/index" --base "$base" --package "$package" \
+              --author "$login" --keys "$PWD/keys" --since "$(date -u -d "$checked" +%s)" \
+              --out "$PWD/verdict" || true
+            if ! [ -s verdict ]; then
+              echo "::warning::#$number: the check gave no verdict"
+              continue
+            fi
+            word=$(sed -n '1s/^verdict: //p' verdict)
+            if [ "$word" = merge ]; then
+              {
+                echo "number=$number"
+                echo "package=$package"
+                echo "head=$head"
+                echo "base=$base"
+                echo "tree=$tree"
+              } >>"$GITHUB_OUTPUT"
+              break
+            fi
+            # The reasons may quote the package: kept short, and no control
+            # character but the line's end.
+            text=$(sed '1d;21q' verdict | LC_ALL=C cut -b 1-1000 | LC_ALL=C tr -d '\000-\011\013-\037' |
+              iconv -c -f utf-8 -t utf-8)
+            jq -c --arg number "$number" --arg head "$head" --arg word "$word" --arg text "$text" \
+              '. + [{number: $number, head: $head, word: $word, text: $text}]' tells >more
+            mv more tells
+          done 3<order
+          echo "tells=$(jq -c . tells)" >>"$GITHUB_OUTPUT"
+
+  merge:
+    needs: decide
+    if: needs.decide.outputs.number != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      again: ${{ steps.merge.outputs.again }}
+    steps:
+      - name: The index
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      # Exactly the commit that was checked onto exactly the base it was
+      # checked with, and the result is the tree that was checked. The push is
+      # refused where `main` is no longer that base.
+      - name: Merged, signed and pushed
+        id: merge
+        env:
+          REGISTRY_SIGNING_KEY: ${{ secrets.REGISTRY_SIGNING_KEY }}
+          NUMBER: ${{ needs.decide.outputs.number }}
+          PACKAGE: ${{ needs.decide.outputs.package }}
+          HEAD: ${{ needs.decide.outputs.head }}
+          BASE: ${{ needs.decide.outputs.base }}
+          TREE: ${{ needs.decide.outputs.tree }}
+          GIT_AUTHOR_NAME: Nikaia registry
+          GIT_AUTHOR_EMAIL: registry@packages.nikaia-lang.org
+          GIT_COMMITTER_NAME: Nikaia registry
+          GIT_COMMITTER_EMAIL: registry@packages.nikaia-lang.org
+        run: |
+          set -euo pipefail
+          git fetch --quiet --no-tags origin "$HEAD"
+          git checkout --quiet --detach "$BASE"
+          key=$RUNNER_TEMP/registry-key
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$REGISTRY_SIGNING_KEY" >"$key")
+          unset REGISTRY_SIGNING_KEY
+          git -c gpg.format=ssh -c user.signingkey="$key" \
+            merge --quiet --no-ff --gpg-sign --message="Merge #$NUMBER: $PACKAGE" "$HEAD"
+          rm -f "$key"
+          if [ "$(git rev-parse 'HEAD^{tree}')" != "$TREE" ] || [ "$(git rev-parse 'HEAD^1')" != "$BASE" ]; then
+            echo "::error::the merge is not the one that was checked"
+            exit 1
+          fi
+          if git push --quiet origin HEAD:refs/heads/main; then
+            echo "again=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          now=$(git ls-remote origin refs/heads/main | cut -f 1)
+          if [ -n "$now" ] && [ "$now" != "$BASE" ]; then
+            echo "main moved from $BASE to $now: decided again"
+            echo "again=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "::error::main is still at $BASE and the push was refused"
+          exit 1
+
+  tell:
+    needs: [decide, merge]
+    if: ${{ !cancelled() && needs.decide.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pull-requests: write
+      actions: write # starts the next run of this workflow
+    steps:
+      # Each time `main` has moved, so this comes to an end.
+      - name: The next run
+        if: needs.merge.outputs.again == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run merge.yml --repo "$REPO" --ref main
+
+      # Once for a commit and a verdict: the mark in the comment says which.
+      - name: The verdicts told
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TELLS: ${{ needs.decide.outputs.tells }}
+        run: |
+          set -euo pipefail
+          jq -c '.[]' <<<"$TELLS" >tells
+          while IFS= read -r tell <&3; do
+            number=$(jq -r .number <<<"$tell")
+            word=$(jq -r .word <<<"$tell")
+            case $word in
+              review)
+                gh api "repos/$REPO/issues/$number/labels" -f 'labels[]=review' >/dev/null
+                continue
+                ;;
+              wait) says="Every check is green. The key is new for this package, so the version waits; it is then merged without anyone doing more. If this is not your key, close the pull request." ;;
+              refuse) says="This cannot be merged as it is:" ;;
+              *) continue ;;
+            esac
+            mark="<!-- registry: $word $(jq -r .head <<<"$tell") -->"
+            gh api --paginate "repos/$REPO/issues/$number/comments?per_page=100" \
+              --jq '.[] | select(.user.login == "github-actions[bot]") | .body' >said
+            if grep -qF -- "$mark" said; then
+              continue
+            fi
+            # Indented, the reasons are text to GitHub: no link, no mention.
+            reasons=$(jq -r .text <<<"$tell" | sed 's/^/    /')
+            gh api "repos/$REPO/issues/$number/comments" \
+              -f body="$mark"$'\n'"$says"$'\n\n'"$reasons" >/dev/null
+          done 3<tells
