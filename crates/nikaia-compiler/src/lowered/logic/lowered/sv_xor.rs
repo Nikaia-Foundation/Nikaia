@@ -264,14 +264,16 @@ pub(crate) fn sv_sat_xor_stream(inputs: &SvInputs, atoms: i64, max_rows: i64, ga
     let mut s = sv_sat(vars, log);
     let mut clause_entry: Vec<u32> = vec![];
     s.loading = true;
-    s.arena.reserve(nikaia_std::count::of(inputs.clauses.words.len() as i64 + 3 * inputs.clauses.len() as i64));
+    let n = inputs.clauses.len() as i64;
+    let words = inputs.clauses.words.len() as i64;
+    s.arena.reserve((unsafe { nikaia_std::proven::mul::<i64>((nikaia_std::proven::add::<i64>(words, nikaia_std::proven::mul::<i64>(3, n))) / 2, 3) }) as usize);
+    s.book.log.stream.make_room(unsafe { nikaia_std::proven::mul::<i64>((nikaia_std::proven::add::<i64>(words, n)) / 2, 3) }, unsafe { nikaia_std::proven::add::<i64>(n, n / 4) });
     for c in 0..inputs.clauses.len() as i64 {
         if s.book.log.stream_due() { s.book.log.stream_take(inputs); }
         let id = s.book.log.input(u32::try_from(c).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
         clause_entry.push(id);
         s.add_input(&inputs.clauses.clause(c), id);
     }
-    s.loading = false;
     s.rewatch();
     s.gauss.max_rows = max_rows;
     let mut xors: Vec<SvXor> = vec![];
@@ -298,8 +300,10 @@ pub(crate) fn sv_xor_gather(clauses: &SvClauses, max_len: i64) -> Vec<SvGathered
     let mut size: i64 = 1;
     while size < unsafe { nikaia_std::proven::mul::<i64>(2, n) } { size = unsafe { nikaia_std::proven::mul::<i64>(2, size) }; }
     let mut count: Vec<u8> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for _ in 0..size { count.push_in(0, nikaia_std::block::place::Block); }
-    let mut hash_of: Vec<u64> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    count.reserve_in((size) as usize, nikaia_std::block::place::Block);
+    for _ in 0..size { { let __nikaia_pushed = 0; unsafe { nikaia_std::proven::push(&mut count, __nikaia_pushed) } }; }
+    let mut hash_of: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    hash_of.reserve_in((n) as usize, nikaia_std::block::place::Block);
     let mut c: i64 = 0;
     while c < n {
         let k = clauses.size(c);
@@ -322,13 +326,14 @@ pub(crate) fn sv_xor_gather(clauses: &SvClauses, max_len: i64) -> Vec<SvGathered
                 h = h.wrapping_add(v ^ v >> 29);
                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
             }
+            h = h >> 32;
             if !ok { h = 0u64; } else if h == 0u64 { h = 1u64; }
             if h != 0u64 {
-                let at = (h % count.len() as i64 as u64) as i64;
-                if *(&count[nikaia_std::index::at(at)]) < 255 { { let __nikaia_stored = 1; let __nikaia_at = (at) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::add::<u8>(*nikaia_std::proven::read(&count, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut count, __nikaia_at, __nikaia_stored) }; } }
+                let at = i64::try_from(h % count.len() as i64 as u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`"));
+                if *unsafe { nikaia_std::proven::read(&count, (at) as usize) } < 255 { { let __nikaia_stored = 1; let __nikaia_at = (at) as usize; let __nikaia_stored = unsafe { nikaia_std::proven::add::<u8>(*nikaia_std::proven::read(&count, __nikaia_at), __nikaia_stored) }; unsafe { nikaia_std::proven::write(&mut count, __nikaia_at, __nikaia_stored) }; } }
             }
         }
-        hash_of.push_in(h, nikaia_std::block::place::Block);
+        { let __nikaia_pushed = h as u32; unsafe { nikaia_std::proven::push(&mut hash_of, __nikaia_pushed) } };
         c = unsafe { nikaia_std::proven::add::<i64>(c, 1) };
     }
     let mut group_of: collections::HashMap<u64, u32> = collections::HashMap::<_, _>::default();
@@ -336,11 +341,11 @@ pub(crate) fn sv_xor_gather(clauses: &SvClauses, max_len: i64) -> Vec<SvGathered
     let mut groups: Vec<Vec<u32>> = nikaia_std::block::list(nikaia_std::block::place::Block);
     c = 0;
     while c < n {
-        let h = *(&hash_of[(c) as usize]);
+        let h = *(&hash_of[(c) as usize]) as u64;
         if h != 0u64 {
             let k = clauses.size(c);
             let need: i64 = if k == 3 { 2 } else { 1 << k - 2 };
-            if (*unsafe { nikaia_std::proven::read(&count, ((h % count.len() as i64 as u64) as i64) as usize) } as i64) >= need {
+            if (*(&count[nikaia_std::index::at(i64::try_from(h % count.len() as i64 as u64).unwrap_or_else(|_| panic!("the value does not fit in an `i64`")))]) as i64) >= need {
                 let head: u32 = nikaia_std::index::or(group_of.get(&h), || missing);
                 let mut g = head;
                 while g != missing {
@@ -1442,7 +1447,7 @@ impl SvSat {
         -1
     }
     pub(crate) fn xor_reason(&mut self, v: i64) -> i64 {
-        let r = -2 - *unsafe { nikaia_std::proven::read(&self.reason, (v) as usize) };
+        let r = -2 - unsafe { nikaia_std::proven::read(&self.vars, (v) as usize) }.reason;
         let l = if self.var_value(v) > 0 { u32::try_from(v << 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) } else { u32::try_from(v << 1 | 1).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) };
         let mut lits: Vec<u32> = vec![l];
         for q in self.xor_false_lits(r, v) { lits.push(q); }
@@ -1451,7 +1456,7 @@ impl SvSat {
         self.stats.learned += 1;
         let name = self.attach(&lits, id, 0, false);
         self.gauss.reasons.push(name);
-        { let __nikaia_stored = name as i64; (self.reason)[(v) as usize] = __nikaia_stored; }
+        self.vars[nikaia_std::index::at(v)].reason = name as i64;
         name as i64
     }
     pub(crate) fn xor_row_size(&self, r: i64) -> i64 {
@@ -1495,7 +1500,7 @@ impl SvSat {
             let v = *v;
             if (v as i64) == skip { continue; }
             let l = if self.var_value(v as i64) > 0 { v << 1 | 1u32 } else { v << 1 };
-            keys.push_in((1073741824 - *(&self.level[nikaia_std::index::at(v as i64)])) * 4294967296i64 + l as i64, nikaia_std::block::place::Block);
+            keys.push_in((unsafe { nikaia_std::proven::sub::<i64>(1073741824, (&self.vars[nikaia_std::index::at(v as i64)]).level as i64) }) * 4294967296i64 + l as i64, nikaia_std::block::place::Block);
         }
         keys.sort();
         let mut out: Vec<u32> = vec![];

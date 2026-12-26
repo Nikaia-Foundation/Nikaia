@@ -1,0 +1,234 @@
+// Which failures a `recover(…)` has to tell apart (Nikaia #1216):
+// `winnow-grammar-model/src/recover.rs`.
+//
+// A cut `=>` inside `recover(body, sync)` commits within the body: its
+// failure is recovered from. An action that returns `ErrMode::Cut` itself
+// refuses what was matched, and ends the parse. Both arrive as the same
+// `ErrMode::Cut`, so where both can come, the cut of a `=>` has to say that
+// it is one (`rt::cut`) - and every element behind a cut pays for that note,
+// though it is made on the failing path alone.
+//
+// So it is made only where it is read. An action leaves its rule early by
+// `return` or `?`, which its tokens show, or by a macro, which may hide
+// either. Where nothing the body reaches can, every cut failure is a `=>`'s,
+// the elements are winnow's `cut_err` as in any other grammar, and `recover`
+// catches them all. A parser the grammar does not define is no source of a
+// cut: whatever it fails with arrives as a backtrack. A byte that is not
+// UTF-8 is one, and says so where it is found (`rt::bytes::invalid_utf8`).
+
+use std::collections
+
+// `noted_rules`: the rules whose cuts must say that they are one, those a
+// `recover(…)` reaches that `tells_apart`, and the rule that writes it.
+//
+// A rule with parameters is generated into the rules that call it, with what
+// they hand it in place: what a `recover(…)` there reaches is not to be read
+// off the rule, so every cut is noted, if anything may leave early at all.
+pub fn noted_rules(g: ref GrammarDefinition) -> collections::HashSet[String] {
+	let mut noted: collections::HashSet[String] = collections::HashSet()
+	let mut in_template = false
+	let mut leaves = false
+	for rule in g.rules {
+		if rule.params.len() > 0 && recovers_in(rule).len() > 0 {
+			in_template = true
+		}
+		if rule_may_leave(rule) {
+			leaves = true
+		}
+	}
+	if in_template && leaves {
+		return defined_rules(g)
+	}
+	for rule in g.rules {
+		for body in recovers_in(rule) {
+			if recover_cuts(g, body) && tells_apart(g, body) {
+				noted.insert(rule.name.clone())
+				for name in recover_reached(g, body) {
+					noted.insert(name.clone())
+				}
+			}
+		}
+	}
+	return noted
+}
+
+// The body of every `recover(…)` the rule writes, at any depth.
+fn recovers_in(rule: ref Rule) -> Vec[ModelPattern] {
+	let mut out: Vec[ModelPattern] = []
+	for v in rule.variants {
+		for p in v.pattern {
+			collect_recovers(p, out)
+		}
+	}
+	return out
+}
+
+fn collect_recovers(p: ref ModelPattern, mut out: Vec[ModelPattern]) {
+	match p {
+		ModelPattern::Recover(_, body, _) => out.push(body.clone())
+		else => {}
+	}
+	for c in children(p) {
+		collect_recovers(c, out)
+	}
+}
+
+// Whether an action or another Rust expression that `body`, the body of a
+// `recover(…)`, reaches may end the parse with a cut of its own.
+pub fn tells_apart(g: ref GrammarDefinition, body: ref ModelPattern) -> bool {
+	if holds(body, fn(p) { leaves_early(p) }) {
+		return true
+	}
+	let reached = recover_reached(g, body)
+	for r in g.rules {
+		if reached.contains(r.name) && rule_may_leave(r) {
+			return true
+		}
+	}
+	return false
+}
+
+fn rule_may_leave(rule: ref Rule) -> bool {
+	for v in rule.variants {
+		if may_leave(v.action) {
+			return true
+		}
+	}
+	return rule_writes(rule, fn(p) { leaves_early(p) })
+}
+
+fn defined_rules(g: ref GrammarDefinition) -> collections::HashSet[String] {
+	let mut out: collections::HashSet[String] = collections::HashSet()
+	for r in g.rules {
+		out.insert(r.name.clone())
+	}
+	return out
+}
+
+// `cuts`: whether there is a cut `=>` in what `body`, the body of a
+// `recover(…)`, reaches.
+pub fn recover_cuts(g: ref GrammarDefinition, body: ref ModelPattern) -> bool {
+	if holds(body, fn(p) { is_cut(p) }) {
+		return true
+	}
+	let reached = recover_reached(g, body)
+	for r in g.rules {
+		if reached.contains(r.name) && rule_writes(r, fn(p) { is_cut(p) }) {
+			return true
+		}
+	}
+	return false
+}
+
+// `reached`: the rules `body` reaches, the grammar's own `WS` among them.
+fn recover_reached(
+	g: ref GrammarDefinition,
+	body: ref ModelPattern,
+) -> collections::HashSet[String] {
+	let defined = defined_rules(g)
+	let mut calls: Vec[String] = []
+	collect_calls_in(body, defined, calls)
+	if defined.contains("WS") {
+		calls.push("WS")
+	}
+	return reached_rules(g, calls)
+}
+
+// Does `p` itself hold an expression that may leave the rule early?
+fn leaves_early(p: ref ModelPattern) -> bool {
+	return match p {
+		ModelPattern::RuleCall(_, _, _, args) => {
+			for a in args {
+				let leaves = match a {
+					Argument::Value(_, e) => may_leave(e)
+					else => false
+				}
+				if leaves {
+					return true
+				}
+			}
+			false
+		}
+		ModelPattern::Group(_, alts) => {
+			for a in alts {
+				if may_leave_opt(a.action) {
+					return true
+				}
+			}
+			false
+		}
+		ModelPattern::Bounded(_, _, _, dynamic) => match dynamic {
+			d => may_leave(d.min) || match d.max {
+				DynMax::To(e) => may_leave(e)
+				else => false
+			}
+			null => false
+		}
+		ModelPattern::Until(_, _, limit) => match limit {
+			l => may_leave(l.value)
+			null => false
+		}
+		ModelPattern::Fold(f) => {
+			if may_leave(f.init) || may_leave(f.step) || may_leave_opt(f.merge) {
+				return true
+			}
+			match f.computed {
+				c => may_leave_opt(c.min) || may_leave_opt(c.max)
+				null => false
+			}
+		}
+		ModelPattern::Guard(cond, _) => may_leave(cond)
+		else => false
+	}
+}
+
+fn may_leave_opt(code: ref Vec[Tok]?) -> bool {
+	return match code {
+		ts => may_leave(ts)
+		null => false
+	}
+}
+
+// `PLAIN_MACROS`: the macros of the standard library an action commonly
+// writes. None leaves the function it stands in, and what they are given is
+// looked at like the rest.
+fn is_plain_macro(name: String) -> bool {
+	for m in ["assert", "assert_eq", "assert_ne", "debug_assert", "debug_assert_eq", "debug_assert_ne", "eprintln", "format", "matches", "panic", "println", "unreachable", "vec"] {
+		if m == name {
+			return true
+		}
+	}
+	return false
+}
+
+// May this Rust leave the function it stands in - by `return`, by `?`, or by
+// a macro that is not known to do neither?
+fn may_leave(code: ref Vec[Tok]) -> bool {
+	let mut i = 0
+	while i < code.len() {
+		let leaves = match code[i] {
+			Tok::Ident(word) => word == "return" || (calls_macro(code, i) && !is_plain_macro(word))
+			Tok::Punct(mark, _) => mark == "?"
+			Tok::Group(_, inner) => may_leave(inner)
+			Tok::Lit(_) => false
+			// Generated Rust; an action is read from the grammar.
+			Tok::Text(_) => false
+		}
+		if leaves {
+			return true
+		}
+		i += 1
+	}
+	return false
+}
+
+// Whether the identifier at `i` is followed by `!` and a group.
+fn calls_macro(code: ref Vec[Tok], i: i64) -> bool {
+	if i + 2 >= code.len() || !is_punct_tok(code[i + 1], "!") {
+		return false
+	}
+	return match code[i + 2] {
+		Tok::Group(_, _) => true
+		else => false
+	}
+}

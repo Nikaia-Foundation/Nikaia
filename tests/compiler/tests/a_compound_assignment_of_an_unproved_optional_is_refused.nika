@@ -1,0 +1,22 @@
+// A `T?` has no `+=`, as it has no `+` (Part I 2.3): each side is a `T` only
+// where a test proves it (ADR-382 D1). Found beside #5420.
+struct P { n: i64? }
+
+fn count(mut b: i64?) { b += 1 }
+
+fn main() throws {
+	let mut b: i64? = 4
+	b += 1
+	count(b)
+	let mut p = P { n: 1 }
+	p.n -= 1
+	let mut sum = 1
+	sum += b
+	let mut s: String? = "a"
+	s += "b"
+	if b != null {
+		b += 1
+		b += 1
+	}
+	println(sum)
+}

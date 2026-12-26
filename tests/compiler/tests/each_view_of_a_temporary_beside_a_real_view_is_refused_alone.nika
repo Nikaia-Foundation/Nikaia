@@ -1,0 +1,52 @@
+// #5467: where one way out hands back a view of a parameter and another a view
+// of a temporary, only the temporary's is refused (ADR-text-representation-v2
+// D14), a choice whole: in a tail, an arm, a name, a nullable result, a field.
+struct Made { name: String }
+
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn tail(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	text(n).trim()
+}
+
+fn arm(s: String, n: i64) -> String {
+	if n > 5 {
+		s.trim()
+	} else {
+		text(n).trim()
+	}
+}
+
+fn matched(s: String, n: i64) -> String {
+	return match n {
+		2 => text(n).trim(),
+		else => s.trim(),
+	}
+}
+
+fn named(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	let word = text(n).trim()
+	return word
+}
+
+fn nullable(s: String, n: i64) -> String? {
+	if n > 5 { return s.trim() }
+	if n > 4 { return null }
+	return text(n).trim()
+}
+
+fn field(s: String, n: i64) -> Made {
+	if n > 5 { return Made { name: s.trim() } }
+	return Made { name: text(n).trim() }
+}
+
+fn main() throws {
+	println(tail(" x ", 2))
+	println(arm(" x ", 2))
+	println(matched(" x ", 2))
+	println(named(" x ", 2))
+	println(nullable(" x ", 2) ?? "none")
+	println(field(" x ", 2).name)
+}
