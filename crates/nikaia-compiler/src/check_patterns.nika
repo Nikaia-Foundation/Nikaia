@@ -127,7 +127,7 @@ impl CheckState {
 			}
 			MatchPattern::Named { path, fields, .. } => {
 				let key = self.named_pattern_key(world, path, on)
-				let declared = self.structs[key]?.clone() ?? []
+				let declared = self.pattern_fields(world, key)
 				for each in fields {
 					let name = world.words.resolve(each.name).clone()
 					for field in declared {
@@ -195,6 +195,13 @@ impl CheckState {
 				return owner
 			}
 		return key
+	}
+
+	/// **The fields a pattern with named fields takes apart**: a struct or a
+	/// variant of this file, or a struct another file, a package or `std`
+	/// declares (`db::NotIdentifier { part }`), read as `value.part` is.
+	fn pattern_fields(ref self, world: ref CheckWorld, key: String) -> Vec[FieldContract] sync {
+		return self.structs[key]?.clone() ?? self.fields_of(world, key) ?? []
 	}
 
 	/// The ledger's key of the variant a pattern names: `Owner::One` for one
@@ -395,7 +402,7 @@ impl CheckState {
 				if written.len() == 1 && written[0] == owner {
 					key = owner.clone()
 				}
-				let declared = self.structs[key]?.clone() ?? []
+				let declared = self.pattern_fields(world, key)
 				let mut named: Vec[String] = []
 				for each in fields {
 					let name = world.words.resolve(each.name).clone()

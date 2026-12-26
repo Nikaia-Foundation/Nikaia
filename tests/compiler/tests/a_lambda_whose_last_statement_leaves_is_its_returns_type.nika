@@ -1,0 +1,41 @@
+// **A lambda whose last statement leaves on every path is of its `return`s'
+// type** (Part I 5.3, ADR-276 D20, ADR-never-v1 D4): an `if` or `match`
+// whose branches all `return`, or a `panic` after one. The lambda was typed
+// `never`: NK1104, NK1245 or an internal error.
+struct P { x: i64, name: String }
+
+fn main() throws {
+	let number = fn(n: i64) {
+		if n > 3 { return 1 } else { return 2 }
+	}
+	println(f"{number(4) + 1}")
+	let arrow = fn(n: i64) {
+		match n {
+			4 => return 1,
+			else => return 2,
+		}
+	}
+	println(f"{arrow(5)}")
+	let text = fn(n: i64) {
+		match n {
+			4 => { return f"four {n}" },
+			else => { return f"other {n}" },
+		}
+	}
+	println(text(4))
+	let panics = fn(n: i64) {
+		if n > 3 { return "big" }
+		panic("small")
+	}
+	println(panics(4))
+	let made = fn(n: i64) {
+		if n > 3 { return P { x: n, name: "a" } } else { return P { x: 0, name: "b" } }
+	}
+	let p = made(4)
+	println(f"{p.name} {p.x}")
+	let texts: Vec[String] = ["a", "b"]
+	let kept: Vec[String] = texts.iter().filter_map(fn(x) {
+		if x == "a" { return f"{x}!" } else { return null }
+	}).collect()
+	println(f"{kept.len()} {kept[0]}")
+}
