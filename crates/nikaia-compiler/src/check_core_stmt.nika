@@ -1543,6 +1543,8 @@ fn check_core_stmt_open_number(name: String, element: bool, span: ref Span) -> C
 		met: [],
 		typed: false,
 		sites: [],
+		lets: [],
+		arms: [],
 	}
 }
 
@@ -1612,6 +1614,33 @@ fn check_core_stmt_has_no_arithmetic(world: ref CheckWorld, ty: ref Ty) -> bool 
 	return is_a_collection_type(ty)
 		|| declared_with_no_arithmetic(world.here, ty) != null
 		|| is_a_text_position(ty)
+}
+
+/// A name, a field or an element: what a `let` views where it is.
+fn check_core_stmt_a_name_field_or_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Variable(_, _) => true,
+		Expr::Field { .. } => true,
+		Expr::Index { .. } => true,
+		else => false,
+	}
+}
+
+/// **A `let mut` over a text place, assigned again** (ADR-views-v5 D5, #5468):
+/// `let mut last = words[0]`, then `last = "none"`. Its `let` is the text view
+/// each value it is given is (`facts.lent_text_rebound`).
+fn check_core_stmt_a_lent_text_assigned(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	target: ref Expr,
+) sync {
+	let name: String = match target {
+		Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
+		else => return,
+	}
+	let id: i64 = state.binding_id(name) ?? return
+	let start: i64 = state.flow.lent_text_lets.get(id) ?? return
+	state.facts.lent_text_rebound.insert(start)
 }
 
 /// The view of a type a `let` over a place binds (ADR-views-v5 D5): text is
@@ -2426,6 +2455,9 @@ fn check_core_stmt_let[H: CheckHost](
 		(-1, (String(), Span { start: 0, end: 0 }))
 	}
 	let found = check_core_expr(state, world, host, value, span)
+	if names.len() == 1 {
+		state.a_field_of_views_taken(value, found)
+	}
 	if same_null.0 >= 0 {
 		state.flow.empty_lists.insert(same_null.0, same_null.1.clone())
 	}
@@ -3071,6 +3103,17 @@ fn check_core_stmt_let[H: CheckHost](
 			// **A name of a `T?` that holds an open number holds that number**
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
+		}
+	// **A name a call or a choice of an open number binds** is a whole number
+	// of the prover, as a typed number's is (#781, #1571), once the uses
+	// decide the type (#5396).
+	if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& bound.is_open()
+		&& open != null
+		&& (check_core_stmt_a_call(value) || check_core_stmt_a_choice(value)) {
+		state.open_number_let(open ?? 0, id_of(value) as i64, span.start as i64)
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
@@ -3761,6 +3804,16 @@ fn check_core_stmt_let[H: CheckHost](
 		else => {},
 	}
 	state.declared_binding(id, span, name)
+	if mutable
+		&& ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& bound.is_a_view()
+		&& is_text_type(bound.unseen())
+		&& check_core_stmt_a_name_field_or_element(value)
+		&& !state.facts.mut_view_reads.contains_key(id_of(value) as i64) {
+		state.flow.lent_text_lets.insert(id, span.start as i64)
+	}
 	// **An item received on a channel made without its item type is typed
 	// by a later `send`** (ADR-135 D2's rule, #3051): the name is filed
 	// under its pair, and asked about once the body is walked.
@@ -4877,6 +4930,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		state.flow.lambda_expected = into.clone()
 	}
 	let mut found = check_core_expr(state, world, host, value, span)
+	if op == null && check_core_stmt_a_name(target) && !is_text_type(found) {
+		state.holds_views_itself(value, found)
+	}
 	state.flow.lambda_expected = null
 	// **A map's read assigned to a name bound as a view of a map is a view
 	// as well**, as the `let` typed it: `found = m.get(k)` after
@@ -4936,6 +4992,9 @@ fn check_core_stmt_assign[H: CheckHost](
 			found = built ?? found.clone()
 		}
 	}
+	if op == null {
+		check_core_stmt_a_lent_text_assigned(state, world, target)
+	}
 	// **An assignment is a use of both sides** (ADR-285 D24, D25).
 	if !check_core_stmt_a_shift(op) {
 		let open = check_core_stmt_open_target(state, world, target)
@@ -4944,8 +5003,8 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.number_asked(world, target, found, span, true)
 			} else if state.number_shaped(world, value)
 				|| state.open_numbers_in(world, value).len() > 0 {
-				state.open_number_given(world, open ?? 0, value, span)
-			}
+					state.open_number_given(world, open ?? 0, value, span)
+				}
 		} else if op == null {
 			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}

@@ -32,7 +32,7 @@ pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_, '_, '_,
 #[inline(always)]
 pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut out = String::new();
-    let mut rest = written;
+    let mut rest: &str = written;
     loop {
         let found = match nikaia_std::text::find_first(&rest, &"text::Match") { Some(__nikaia_value) => __nikaia_value, None => break };
         out.push_str({ let __nikaia_at = (found.end).byte(); unsafe { nikaia_std::proven::text_cut(&rest, 0, __nikaia_at) } });

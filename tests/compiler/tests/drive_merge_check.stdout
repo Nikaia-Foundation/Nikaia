@@ -120,6 +120,7 @@ cargo build --profile fast -p nikaia
 build is red
 
 exit 1, steps run: 1
+clippy compiles at once: 1
 == clippy and a check of unproved killed once
 CHECK green
 LOCAL GREEN cargo clippy --all-targets

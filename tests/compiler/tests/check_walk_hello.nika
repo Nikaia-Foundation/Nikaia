@@ -1,0 +1,62 @@
+// ADR-check-walk-v1 D10 (#5524): the smallest program there is, as its binary
+// files and as the document `tools/check_json.nika` makes of them. The website
+// checks its own reader of the files against this one.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+/// The folder of the repository, for the tool this runs.
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The bytes of a file, sixteen on a line: a printable one as its character,
+/// any other as its number.
+fn shown(bytes: Bytes) throws {
+	let mut line = ""
+	for (at, byte) in bytes.iter().enumerate() {
+		let number = byte as i64
+		if at > 0 && at % 16 == 0 {
+			println(line)
+			line = ""
+		}
+		let entry = if number > 57 && number < 127 { f"{byte as char}" } else { f"{number}" }
+		line.push_str(if line.is_empty() { entry } else { f" {entry}" })
+	}
+	println(line)
+}
+
+fn main() throws {
+	let scratch = fs::scratch()
+	let tmp = scratch.path().to_text()
+	fs::write(
+		"hello.nika",
+		scratch,
+		"fn main() throws {\n\tprintln(\"Hello, Nikaia!\")\n}\n",
+	)
+	let checked = process::command(
+		toolchain(),
+		["check", "--walk", "walk", "hello.nika"],
+	).dir(tmp).run()
+	print(checked.stdout)
+	print(checked.stderr)
+	for name in ["walk.index", "0.walk", "0.facts"] {
+		let bytes = fs::read(f"walk/{name}", scratch)
+		println(f"{name}: {bytes.len()} bytes")
+		shown(bytes)
+	}
+	let document = process::command(
+		toolchain(),
+		["run", f"{root()}/tools/check_json.nika", "--", "walk", "--source", "."],
+	).dir(tmp).run()
+	print(document.stderr)
+	print(document.stdout)
+}
