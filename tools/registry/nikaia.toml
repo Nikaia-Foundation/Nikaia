@@ -3,13 +3,19 @@
 #
 #     nikaia run --project tools/registry -- format FILE
 #     nikaia run --project tools/registry -- add FILE ENTRY
+#     nikaia run --project tools/registry -- publish [DIR] --index CHECKOUT [--dry-run]
+#     nikaia run --project tools/registry -- check --index CHECKOUT --base COMMIT
+#         --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE]
 [package]
 name = "registry"
 version = "0.1.0"
 
 [dependencies]
+nkpkg = { path = "../../packages/nkpkg" }
 toml = { path = "../../packages/toml" }
 
-# The index files are the ones named on its command line.
+# The index files, the keys and the verdict's file are named on its command
+# line.
 [allow]
 untrusted-paths-read = ["args"]
+untrusted-paths-write = ["args"]

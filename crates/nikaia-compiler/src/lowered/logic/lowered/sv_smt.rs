@@ -602,7 +602,7 @@ pub(crate) fn sv_smt_search_live(arena: &TermArena, facts: &[i64], goal: i64, bu
     sat.pb.through = p.pb == "through";
     let mut xors: Vec<SvXor> = vec![];
     let mut entries: Vec<u32> = vec![];
-    for g in sv_xor_gather(&cnf.query.clauses, 5) {
+    for g in sv_xor_gather(&sv_clauses_of(&cnf.query.clauses), 5) {
         let mut gathered: Vec<u32> = vec![];
         gathered.reserve(g.clauses.iter().size_hint().0); for at in g.clauses.iter() {
             let at = *at;
