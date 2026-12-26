@@ -14623,7 +14623,9 @@ fn hb_root_only_read(
 	// Every loop over the same parameter must only read its element: one
 	// that gives it away needs the list itself.
 	for (name, from) in walks {
-		if from == root && !hb_binding_only_read(name, visited, reads, iters, words) { return false }
+		if from == root && !hb_binding_only_read(name, visited, reads, iters, words) {
+			return false
+		}
 	}
 	return true
 }
@@ -16623,6 +16625,9 @@ pub fn copied_hand_back(
 				return null
 			}
 			if copies_handed_back(body, words).is_empty() { return null }
+			if hb_text_result(ret_type, words) && hb_binds_a_dependency_variant(body) {
+				return null
+			}
 			let mut views: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
 			// A `ref` parameter is a view already, and what is copied of it
 			// is a part of the same argument.
@@ -16657,7 +16662,9 @@ pub fn copied_hand_back(
 				if words.resolve(arg.ty.name) == "Array" { return null }
 				// A text handed back is a view with no `ref` written (#1486).
 				let text = hb_text_result(ret_type, words)
-				if text && !arg.ty.is_view && !hb_lent_without_the_copy(arg, args, body, private, words) {
+				if text
+					&& !arg.ty.is_view
+					&& !hb_lent_without_the_copy(arg, args, body, private, words) {
 					return null
 				}
 				let typed = arg.ty.is_view && !text
@@ -16667,6 +16674,29 @@ pub fn copied_hand_back(
 		},
 		else => null,
 	}
+}
+
+/// **Whether an arm names a variant of a dependency's enum**,
+/// `package::Enum::Variant`: this walk reads the declarations of this package
+/// alone, so a text such an arm binds is no view it can hand back, and the
+/// copy stays (`NK1350`).
+fn hb_binds_a_dependency_variant(body: ref Block) -> bool {
+	for inner in visited_in_block(body) {
+		match inner {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					let segments = match arm.pattern {
+						MatchPattern::Tuple { path, .. } => path.len(),
+						MatchPattern::Named { path, .. } => path.len(),
+						else => 0,
+					}
+					if segments > 2 { return true }
+				}
+			},
+			else => {},
+		}
+	}
+	return false
 }
 
 /// **Whether a parameter written without `ref` is lent once the text handed
@@ -16696,7 +16726,9 @@ fn hb_lent_without_the_copy(
 	for way in hb_ways_out(body) {
 		for arm in hb_text_arms(way) {
 			let value = hb_uncloned(arm, words)
-			let from = hb_field_chain_root(value, words) ?? hb_walked_binding(value, walks, words) ?? ""
+			let from = hb_field_chain_root(value, words)
+				?? hb_walked_binding(value, walks, words)
+				?? ""
 			let through = (walks[from]?.clone() ?? "") == root
 			bound = bound || through
 			handed = handed || through || from == root
