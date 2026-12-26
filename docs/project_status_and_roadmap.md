@@ -2,7 +2,7 @@
 
 One page for the question from outside: where does the language stand, how
 risky is it to rely on it, and which parts of the specification are built and
-tested and which are still to be built or proved. *As of 0.0.1801, December 23,
+tested and which are still to be built or proved. *As of 0.0.1827, December 25,
 2026.*
 
 **How this page stays current.** It holds no list of work and no percentage
@@ -24,9 +24,9 @@ and syntax and diagnostics still change between versions with no migration.
 
 | Figure | Today | Recounted by |
 | :--- | :--- | :--- |
-| Toolchain written in Nikaia (self-hosting, [ADR-294](specification/adr/adr-294.md)) | 92.3 % | `python3 scripts/self_hosting.py --share` |
-| Issues closed / open | 3495 / 1039 | [the tracker](https://github.com/Nikaia-Foundation/Nikaia/issues) |
-| Change packages, one per [CHANGELOG](../CHANGELOG.md) heading | 1794 | `grep -c '^## \[' CHANGELOG.md` |
+| Toolchain written in Nikaia (self-hosting, [ADR-294](specification/adr/adr-294.md)) | 92.7 % | `python3 scripts/self_hosting.py --share` |
+| Issues closed / open | 3757 / 1448 | [the tracker](https://github.com/Nikaia-Foundation/Nikaia/issues) |
+| Change packages, one per [CHANGELOG](../CHANGELOG.md) heading | 1820 | `grep -c '^## \[' CHANGELOG.md` |
 
 The version `0.0.N` counts change packages and says nothing about readiness.
 

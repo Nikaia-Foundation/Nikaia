@@ -1080,7 +1080,7 @@ fn sv_smt_search_live(
 	// matrix of a large component is built at once.
 	let mut xors: Vec[SvXor] = []
 	let mut entries: Vec[u32] = []
-	for g in sv_xor_gather(cnf.query.clauses, 5) {
+	for g in sv_xor_gather(sv_clauses_of(cnf.query.clauses), 5) {
 		let mut gathered: Vec[u32] = []
 		for at in g.clauses {
 			gathered.push(ids[at as i64])
@@ -1147,31 +1147,31 @@ fn sv_smt_search_live(
 		sx.lattice = lattice.columns.clone()
 		if apps {
 			sv_smt_run(sv_uf(sx, cnf.query, cnf.names), sat,
-			theory_atom,
-			hints,
-			hint_at,
-			hinted,
-			known,
-			cnf,
-			arena,
-			facts,
-			goal,
-			budget,
-		)
-	} else if live.on {
-		let mut both = sv_both(cnf.names.clone())
-		both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
-		both.simplex.lattice = lattice.columns.clone()
-		both.simplex.pausing = true
-		let mut s = sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, known, budget)
-			?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
-		let end = sv_smt_search(s)
-		let ended = sv_smt_ended(s, end, cnf, arena, facts, goal)
-		if sv_live_goes_on(end) {
-			live.smt.push(s)
-		}
-		ended
-	} else {
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		} else if live.on {
+			let mut both = sv_both(cnf.names.clone())
+			both.simplex = sv_strategy_simplex(cnf.names.clone(), p)
+			both.simplex.lattice = lattice.columns.clone()
+			both.simplex.pausing = true
+			let mut s = sv_smt_start(both, sat, theory_atom, hints, hint_at, hinted, known, budget)
+				?? return sv_engine_unknown(LgUnknown::OutsideTheTheory, 0)
+			let end = sv_smt_search(s)
+			let ended = sv_smt_ended(s, end, cnf, arena, facts, goal)
+			if sv_live_goes_on(end) {
+				live.smt.push(s)
+			}
+			ended
+		} else {
 			sv_smt_run(sx, sat,
 				theory_atom,
 				hints,
@@ -1203,19 +1203,19 @@ fn sv_smt_search_live(
 				budget,
 			)
 		} else {
-		sv_smt_run(both, sat,
-			theory_atom,
-			hints,
-			hint_at,
-			hinted,
-			known,
-			cnf,
-			arena,
-			facts,
-			goal,
-			budget,
-		)
-	}
+			sv_smt_run(both, sat,
+				theory_atom,
+				hints,
+				hint_at,
+				hinted,
+				known,
+				cnf,
+				arena,
+				facts,
+				goal,
+				budget,
+			)
+		}
 	}
 	memo.eliminations += run.stats.eliminations
 	run.path = sv_strategy_path(shown, sv_encoded_shown(encoded))
