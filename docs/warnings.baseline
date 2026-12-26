@@ -27,7 +27,7 @@ crates/nikaia-compiler/src/bounds_proven.nika NK1308 1
 crates/nikaia-compiler/src/check_handed.nika NK1261 2
 crates/nikaia-compiler/src/check_simd.nika NK1261 1
 crates/nikaia-compiler/src/cli_commands.nika NK1308 5
-crates/nikaia-compiler/src/comptime_bundle.nika NK1308 57
+crates/nikaia-compiler/src/comptime_bundle.nika NK1308 52
 crates/nikaia-compiler/src/comptime_driver.nika NK1308 10
 crates/nikaia-compiler/src/comptime_tree.nika NK1308 1
 crates/nikaia-compiler/src/describe.nika NK1308 12
@@ -42,13 +42,12 @@ crates/nikaia-compiler/src/libraries.nika NK1308 1
 crates/nikaia-compiler/src/lsp.nika NK1308 7
 crates/nikaia-compiler/src/manifest.nika NK1308 1
 crates/nikaia-compiler/src/modules.nika NK1308 12
-crates/nikaia-compiler/src/project_batch.nika NK1308 1
 crates/nikaia-compiler/src/project_drive.nika NK1308 74
 crates/nikaia-compiler/src/project_git.nika NK1308 5
 crates/nikaia-compiler/src/project_members.nika NK1308 38
 crates/nikaia-compiler/src/project_settings.nika NK1261 1
 crates/nikaia-compiler/src/project_settings.nika NK1308 8
-crates/nikaia-compiler/src/project_tests.nika NK1308 95
+crates/nikaia-compiler/src/project_tests.nika NK1308 85
 crates/nikaia-compiler/src/project_write.nika NK1308 1
 crates/nikaia-compiler/src/proofs_answers.nika NK1261 1
 crates/nikaia-compiler/src/proofs_answers.nika NK1308 18
