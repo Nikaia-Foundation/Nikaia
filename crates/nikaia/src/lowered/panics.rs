@@ -271,7 +271,7 @@ pub(crate) fn panics_ledger_proof(unit: &Parsed, facts: &compiler::CheckFacts, o
 
 pub fn panics_preconditions(ats: &[i64], ledger: &compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, checked: &[check::Checked], parallel: bool, kept: &mut KeptSummaries) -> Vec<compiler::UnitPreconditions> {
     let empty = compiler::CheckFacts::empty();
-    let told: Vec<String> = if parallel { nikaia_std::block::List::from((bounds::ledgers_told(ledger, library)).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) } else { vec![] };
+    let told = bounds::ledgers_told(ledger, library, parallel);
     #[allow(unused_mut)] let mut one_proved = |at: i64| {
         let facts = panics_checked(checked, at, &empty);
         proofs::in_unit(at, || { bounds::required(*(&units[nikaia_std::index::at(at)]), at, ledger, library, &told, &panics_claims(facts), &panics_comptimes(*(&units[nikaia_std::index::at(at)]), facts)) })
