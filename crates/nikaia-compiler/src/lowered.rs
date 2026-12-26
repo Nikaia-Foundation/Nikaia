@@ -3768,7 +3768,7 @@ pub mod check_task_pauses {}
 pub mod check_texts {}
 pub mod check_tree {
     #[allow(unused_imports)]
-    pub use super::{check_tree_file, check_tree_document};
+    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions, check_tree_document};
 }
 pub mod check_types {
     #[allow(unused_imports)]
@@ -4157,7 +4157,7 @@ pub mod parser_compare {
 }
 pub mod parser_grammar {
     #[allow(unused_imports)]
-    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head};
+    pub use super::{PgToken, PgKind, ParserGrammar, ParserComments, pg_render, pg_count, pg_head, pg_read_at};
 }
 pub mod parser_leaves {
     #[allow(unused_imports)]
@@ -4318,7 +4318,7 @@ pub mod spelling {
 }
 pub mod spread {
     #[allow(unused_imports)]
-    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written};
+    pub use super::{SpreadWidth, SpreadPlan, SpreadCall, spread_plan, spread_value, spread_place, spread_names, spread_known, SpreadWritten, spread_written, spread_written_word};
 }
 pub mod surface {
     #[allow(unused_imports)]
