@@ -1,0 +1,41 @@
+// A task that hands a `mut` parameter or a `mut self` of the function around
+// it on as `mut` changes a name bound outside it, as one that assigns it does
+// (ADR-async-v7 D7).
+
+use std::time
+
+struct Counter { n: i64 }
+
+fn grow(mut s: Vec[i64]) {
+	time::sleep(0.millis())
+	s.push(1)
+}
+
+fn reset(mut c: Counter) {
+	time::sleep(0.millis())
+	c.n = 0
+}
+
+fn f(mut s: Vec[i64]) {
+	async {
+		async grow(s)
+		time::sleep(0.millis())
+	}
+}
+
+impl Counter {
+	fn clear(mut self) {
+		async {
+			async reset(self)
+			time::sleep(0.millis())
+		}
+	}
+}
+
+fn main() throws {
+	let mut l = [5]
+	f(l)
+	let mut c = Counter { n: 3 }
+	c.clear()
+	println(f"{l.len()} {c.n}")
+}
