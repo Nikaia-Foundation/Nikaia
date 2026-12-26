@@ -134,16 +134,16 @@ impl EmitState {
 		if emit_read_a_length(world, rhs)
 			&& !emit_read_a_length(world, lhs)
 			&& walk.never_negative(world, scope.function, lhs) {
-				counter_first = true
-			} else if emit_read_a_length(world,
-				lhs) && !emit_read_a_length(world,
-					rhs) && walk.never_negative(world,
-						scope.function,
-						rhs) {
-							counter_first = false
-						} else {
-							return false
-						}
+			counter_first = true
+		} else if emit_read_a_length(world,
+			lhs) && !emit_read_a_length(world,
+				rhs) && walk.never_negative(world,
+					scope.function,
+					rhs) {
+						counter_first = false
+					} else {
+						return false
+					}
 		let counter = if counter_first { lhs } else { rhs }
 		let length = if counter_first { rhs } else { lhs }
 		// **Only a length `std` counts is a `usize` below** (#1952): a
@@ -591,8 +591,8 @@ impl EmitState {
 			if in_an_option
 				&& emit_arg_names_a_place(arg)
 				&& !self.facts.kept_functions.contains_key(key) {
-					out.push(".clone()")
-				}
+				out.push(".clone()")
+			}
 			if in_an_option {
 				out.push(after)
 				walk.held_options.insert(key)
@@ -698,9 +698,9 @@ impl EmitState {
 					&& node_key(at) != whole
 					&& (name == "to_text" || name == "display")
 					&& self.facts.path_methods.contains_key(node_key(receiver)) {
-						self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
-						return
-					}
+					self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
+					return
+				}
 				// **A method that makes text of its own makes it for the
 				// statement** (ADR-278 D21): `s.replace("# ", "").split("\t")`
 				// kept in a `let` holds `s.replace("# ", "")` as it holds `f()`.
@@ -763,21 +763,21 @@ impl EmitState {
 			Expr::Field { base, .. } | Expr::SafeField { base, .. } => if viewed
 				&& node_key(base) != whole
 				&& self.emit_core_a_made_struct(world, base) {
-					self.emit_core_hold_base(world, walk, out, host, base, depth, flow, scope)
-				} else {
-					self.emit_core_hold_chain_base(
-						world,
-						walk,
-						out,
-						host,
-						base,
-						whole,
-						viewed,
-						depth,
-						flow,
-						scope,
-					)
-				},
+				self.emit_core_hold_base(world, walk, out, host, base, depth, flow, scope)
+			} else {
+				self.emit_core_hold_chain_base(
+					world,
+					walk,
+					out,
+					host,
+					base,
+					whole,
+					viewed,
+					depth,
+					flow,
+					scope,
+				)
+			},
 			Expr::Index { base, .. } => self.emit_core_hold_chain_base(
 				world,
 				walk,
@@ -794,8 +794,8 @@ impl EmitState {
 				if !viewed
 					|| node_key(at) == whole
 					|| !(emit_read_a_call(at) || self.emit_core_a_concatenation(at)) {
-						return
-					}
+					return
+				}
 				self.emit_core_hold_base(world, walk, out, host, at, depth, flow, scope)
 			},
 		}
@@ -889,6 +889,15 @@ impl EmitState {
 		// (`check::Checked::changed_elements`).
 		let inside = if self.facts.changed_elements.contains(node_key(expr)) { flow.place() } else {
 			flow
+		}
+		// **A value made in the call that the result views lives in a keep**
+		// (ADR-tether-v1 D24, #3829), as an argument made in one does.
+		let keep = self.receiver_keep(walk, scope.function, flow.statement, node_key(expr))
+		if keep != null {
+			out.push(f"({keep ?? ""}).put(")
+			self.emit_expr(world, walk, out, host, expr, depth, inside, scope)
+			out.push(")")
+			return
 		}
 		if tight {
 			self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)
@@ -1163,20 +1172,20 @@ impl EmitState {
 			|| self.map_key(index, false) != null
 			|| self.facts.kept_fn_reads.contains(node_key(base))
 			|| !self.emit_lends_mut(world, index, root) {
-				self.emit_core_index_read_in(
-					world,
-					walk,
-					out,
-					host,
-					base,
-					index,
-					deref,
-					depth,
-					flow,
-					scope,
-				)
-				return
-			}
+			self.emit_core_index_read_in(
+				world,
+				walk,
+				out,
+				host,
+				base,
+				index,
+				deref,
+				depth,
+				flow,
+				scope,
+			)
+			return
+		}
 		if deref {
 			out.push(self.emit_read_star(world, walk, scope.function, base))
 		}
@@ -1202,7 +1211,12 @@ impl EmitState {
 		list: ref Expr,
 	) -> bool {
 		return match list {
-			Expr::Variable(name, _) => self.emit_stmt_held_type_of(walk, function, emit_text(world, name)) != null
+			Expr::Variable(name, _) => self.emit_stmt_held_type_of(
+				walk,
+				function,
+				emit_text(world, name),
+			)
+				!= null
 				&& !self.reads_through_handle(world, walk, function, list),
 			else => false,
 		}
@@ -1278,44 +1292,44 @@ impl EmitState {
 		if !slicing
 			&& self.proven_indices.contains(node_key(base))
 			&& self.map_key(index, false) == null {
-				out.open_unsafe(walk.in_program_unsafe)
-				out.push("nikaia_std::proven::read(")
-				if nested {
-					self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
+			out.open_unsafe(walk.in_program_unsafe)
+			out.push("nikaia_std::proven::read(")
+			if nested {
+				self.emit_read_inner(world, walk, out, host, base, depth, flow, scope)
+			} else {
+				if self.a_lent_fixed_array(world, scope.function, base)
+					|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
+					out.push("&*")
 				} else {
-					if self.a_lent_fixed_array(world, scope.function, base)
-						|| self.facts.lent_fixed_arrays.contains(node_key(base)) {
-						out.push("&*")
-					} else {
-						out.push("&")
-					}
-					self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
+					out.push("&")
 				}
-				out.push(", (")
-				if only_literals(index) {
-					self.emit_core_index_expr(
-						world,
-						walk,
-						out,
-						host,
-						index,
-						depth,
-						flow.inferred(),
-						scope,
-					)
-				} else {
-					self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
-				}
-				out.push(") as usize)")
-				out.close_unsafe(walk.in_program_unsafe)
-				if self.reads_through_handle(world, walk, scope.function, base) {
-					out.push(".get()")
-				}
-				if shares {
-					out.push(".clone()")
-				}
-				return
+				self.emit_core_postfix_base(world, walk, out, host, base, depth, flow, scope)
 			}
+			out.push(", (")
+			if only_literals(index) {
+				self.emit_core_index_expr(
+					world,
+					walk,
+					out,
+					host,
+					index,
+					depth,
+					flow.inferred(),
+					scope,
+				)
+			} else {
+				self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)
+			}
+			out.push(") as usize)")
+			out.close_unsafe(walk.in_program_unsafe)
+			if self.reads_through_handle(world, walk, scope.function, base) {
+				out.push(".get()")
+			}
+			if shares {
+				out.push(".clone()")
+			}
+			return
+		}
 		// **A cut proved inside is cut without its check** (ADR-prover-checks-v2 D4), as a
 		// read is: `proven::cut` takes the ends the proof was about.
 		if slicing
@@ -1323,61 +1337,61 @@ impl EmitState {
 			&& self.map_key(index, false) == null
 			&& !nested
 			&& !self.reads_through_handle(world, walk, scope.function, base) {
-				match index {
-					Expr::Range { start, end, inclusive, .. } => {
-						out.open_unsafe(walk.in_program_unsafe)
-						out.push("nikaia_std::proven::cut(&")
-						self.emit_core_postfix_base(
+			match index {
+				Expr::Range { start, end, inclusive, .. } => {
+					out.open_unsafe(walk.in_program_unsafe)
+					out.push("nikaia_std::proven::cut(&")
+					self.emit_core_postfix_base(
+						world,
+						walk,
+						out,
+						host,
+						base,
+						depth,
+						flow,
+						scope,
+					)
+					out.push(", (")
+					if only_literals(start) {
+						self.emit_expr(
 							world,
 							walk,
 							out,
 							host,
-							base,
+							start,
 							depth,
-							flow,
+							flow.inferred(),
 							scope,
 						)
-						out.push(", (")
-						if only_literals(start) {
-							self.emit_expr(
-								world,
-								walk,
-								out,
-								host,
-								start,
-								depth,
-								flow.inferred(),
-								scope,
-							)
-						} else {
-							self.emit_expr(world, walk, out, host, start, depth, flow, scope)
-						}
-						out.push(") as usize, (")
-						if only_literals(end) {
-							self.emit_expr(
-								world,
-								walk,
-								out,
-								host,
-								end,
-								depth,
-								flow.inferred(),
-								scope,
-							)
-						} else {
-							self.emit_expr(world, walk, out, host, end, depth, flow, scope)
-						}
-						if inclusive {
-							out.push(") as usize + 1)")
-						} else {
-							out.push(") as usize)")
-						}
-						out.close_unsafe(walk.in_program_unsafe)
-						return
-					},
-					else => {},
-				}
+					} else {
+						self.emit_expr(world, walk, out, host, start, depth, flow, scope)
+					}
+					out.push(") as usize, (")
+					if only_literals(end) {
+						self.emit_expr(
+							world,
+							walk,
+							out,
+							host,
+							end,
+							depth,
+							flow.inferred(),
+							scope,
+						)
+					} else {
+						self.emit_expr(world, walk, out, host, end, depth, flow, scope)
+					}
+					if inclusive {
+						out.push(") as usize + 1)")
+					} else {
+						out.push(") as usize)")
+					}
+					out.close_unsafe(walk.in_program_unsafe)
+					return
+				},
+				else => {},
 			}
+		}
 		// **A read of a read is handed the reference it already is** (0.0.238):
 		// `d[i][j]` over a list of lists was `get(&(*get(&d, i)), j)`, a borrow of
 		// a deref. The inner read answers a `&T` before its `*`, which is what the
@@ -1882,11 +1896,11 @@ impl EmitState {
 		if policy != null
 			&& !self.facts.race_first_ok.contains(id)
 			&& !emit_race_first_ends(world, policy) {
-				throw EmitRefused {
-					message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
-					at: flow.refused_at(),
-				}
+			throw EmitRefused {
+				message: "`race:` is lowered only where it is written as `task::Race::FirstOk` or `task::Race::FirstEnds`.",
+				at: flow.refused_at(),
 			}
+		}
 		let gives = self.facts.race_values.contains(id)
 		let first_ok = self.facts.race_first_ok.contains(id)
 		let mut any_fails = false

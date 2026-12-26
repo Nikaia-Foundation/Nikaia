@@ -39,11 +39,11 @@ fn show(n: ref yaml::Node) -> String {
 fn merged(title: String, text: String) throws {
 	println(f"-- {title}")
 	let input = Bytes(text.bytes().collect())
-	let mut docs = yaml::load(input) catch {
+	let docs = yaml::load(input) catch {
 		println(f"load error {error.line}:{error.column}: {error.message}")
 		return
 	}
-	for d in docs.drain() {
+	for d in docs {
 		let m = yaml::merge(d, input) catch {
 			println(f"error {error.line}:{error.column}: {error.message}")
 			return
@@ -60,8 +60,14 @@ fn merged(title: String, text: String) throws {
 }
 
 fn main() throws {
-	merged("own key overrides base", "base: &base\n  a: 1\n  b: 2\nx:\n  <<: *base\n  b: 3\n  c: 4\n")
-	merged("first merged mapping wins", "a: &a {k: 1, p: 2}\nb: &b {k: 9, q: 3}\nm:\n  <<: [*a, *b]\n")
+	merged(
+		"own key overrides base",
+		"base: &base\n  a: 1\n  b: 2\nx:\n  <<: *base\n  b: 3\n  c: 4\n",
+	)
+	merged(
+		"first merged mapping wins",
+		"a: &a {k: 1, p: 2}\nb: &b {k: 9, q: 3}\nm:\n  <<: [*a, *b]\n",
+	)
 	merged("nested merge", "base: &b {x: 1}\nmid: &m {<<: *b, y: 2}\ntop: {<<: *m, z: 3}\n")
 	merged("inside a sequence item", "- &a {k: 1}\n- {<<: *a, j: 2}\n")
 	merged("quoted key is ordinary", "\"<<\": {k: 1}\na: 2\n")

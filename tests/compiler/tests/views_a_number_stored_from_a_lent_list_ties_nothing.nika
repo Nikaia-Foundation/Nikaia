@@ -1,0 +1,87 @@
+// A number read out of a lent parameter and stored beside a view ties nothing
+// (ADR-views-v5 D32): a map or a list of numbers holds no view, and a number in
+// a struct literal is copied, so the caller changes `links`, `ids`, `ks` and `b`
+// while what they were stored in is still read (#3798).
+
+use std::collections
+
+struct Item {
+	raw: String,
+}
+
+struct Body {
+	first: String,
+	inner_of: collections::BTreeMap[i64, i64],
+	ids: Vec[i64],
+}
+
+impl Body {
+	fn link(ref mut self, links: Vec[(i64, i64)], ids: Vec[i64]) {
+		for (a, b) in links {
+			self.inner_of.insert(a, b)
+		}
+		for id in ids {
+			self.ids.push(id)
+		}
+	}
+}
+
+fn numbers(links: Vec[(i64, i64)], mut body: Body) {
+	for (a, b) in links {
+		body.inner_of.insert(a, b)
+	}
+}
+
+fn made(item: Item) -> Body {
+	return Body { first: item.raw, inner_of: collections::BTreeMap(), ids: [] }
+}
+
+struct Node {
+	raw: String,
+	k: i64,
+}
+
+struct Event {
+	value: String,
+	k: i64,
+}
+
+fn both(a: Node, b: Node, mut out: Vec[Event]) {
+	out.push(Event { value: a.raw, k: b.k })
+}
+
+fn numbered(a: Node, ks: Vec[i64], pairs: Vec[(i64, i64)], mut out: Vec[Event]) {
+	for k in ks {
+		out.push(Event { value: a.raw, k: k })
+	}
+	for (k, _) in pairs {
+		let sum = k + 1
+		out.push(Event { value: a.raw, k: sum })
+	}
+}
+
+fn main() throws {
+	let item = Item { raw: f"hi{1}" }
+	let mut body = made(item)
+	let mut links = [(1, 2), (3, 4)]
+	let mut ids = [1, 2]
+	body.link(links, ids)
+	numbers(links, body)
+	links.push((5, 6))
+	ids.push(3)
+	println(f"{body.first} {body.inner_of.len()} {body.ids.len()} {links.len()} {ids.len()}")
+	let a = Node { raw: f"a{1}", k: 1 }
+	let mut b = Node { raw: f"b{1}", k: 2 }
+	let mut ks = [3]
+	let mut pairs = [(4, 4)]
+	let mut out: Vec[Event] = []
+	both(a, b, out)
+	numbered(a, ks, pairs, out)
+	b.k = 9
+	ks.push(9)
+	pairs.push((9, 9))
+	for e in out {
+		println(f"{e.value} {e.k}")
+	}
+	println(f"{b.k} {ks.len()} {pairs.len()}")
+}

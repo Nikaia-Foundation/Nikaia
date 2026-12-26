@@ -1,0 +1,20 @@
+// Known defect: A lent parameter's field pushed onto a `mut` parameter's list of views is refused by rustc (NK1343) (#3891)
+// A `mut` parameter's list of views takes a view of another lent parameter
+// (ADR-views-v5 D32): the parameter stays the caller's.
+
+struct Arm {
+	name: String,
+}
+
+fn fill(mut out: Vec[ref String], a: Arm) {
+	out.push(a.name)
+}
+
+fn main() throws {
+	let mut out: Vec[ref String] = []
+	let mut s = String()
+	s.push_str("x")
+	let a = Arm { name: s }
+	fill(out, a)
+	println(out.len())
+}

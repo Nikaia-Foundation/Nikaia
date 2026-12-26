@@ -1,0 +1,3 @@
+last use: exit 0
+read later: exit 1
+Error: error[NK1102]: `enrol` expects `one` to be a `Part` of its own, but you're passing a view of a `Part`.

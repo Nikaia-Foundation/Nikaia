@@ -260,6 +260,7 @@ impl CheckState {
             MatchPattern::Named { path, fields, .. } => {
                 self.a_path_in_a_pattern(world, path, span);
                 if !fields.is_empty() { self.a_pattern_of_the_other_shape(world, path, false, span); }
+                for field in fields.iter() { self.a_pattern_naming_a_member_a_type_does_not_have(world, &field.pat, span); }
             },
             MatchPattern::Tuple { path, parts } => {
                 self.a_path_in_a_pattern(world, path, span);

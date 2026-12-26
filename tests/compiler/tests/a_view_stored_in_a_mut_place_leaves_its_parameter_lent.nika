@@ -1,0 +1,117 @@
+// A view of a lent parameter put into a `mut` parameter's list, map or set, or
+// into a field of one, leaves the parameter the caller's (ADR-views-v5 D32,
+// #3891): a field, a field of a field, the parameter whole, a name a `let`
+// bound to a field, and a struct literal's `ref` field. The caller reads its
+// argument again, and one bound in a loop or made in the call lives as long as
+// what it was stored in.
+use std::collections
+
+struct Arm {
+	name: String,
+}
+
+struct Deep {
+	arm: Arm,
+}
+
+struct Event {
+	of: ref Arm,
+}
+
+struct Bag {
+	names: Vec[ref String],
+}
+
+fn arm(t: String) -> Arm {
+	return Arm { name: t + "!" }
+}
+
+fn field(mut out: Vec[ref String], a: Arm) {
+	out.push(a.name)
+	out.insert(0, a.name)
+}
+
+fn deep(mut out: Vec[ref String], d: Deep) {
+	out.push(d.arm.name)
+}
+
+fn whole(mut out: Vec[ref Arm], a: Arm) {
+	out.push(a)
+}
+
+fn text(mut out: Vec[ref String], t: String) {
+	out.push(t)
+}
+
+fn bound(mut out: Vec[ref String], a: Arm) {
+	let n = a.name
+	out.push(n)
+}
+
+fn event(mut out: Vec[Event], a: Arm) {
+	out.push(Event { of: a })
+}
+
+fn keyed(mut by: collections::HashMap[ref String, i64], a: Arm) {
+	by.insert(a.name, 7)
+}
+
+fn valued(mut by: collections::BTreeMap[i64, ref String], a: Arm) {
+	by.insert(1, a.name)
+}
+
+fn in_set(mut seen: collections::BTreeSet[ref String], a: Arm) {
+	seen.insert(a.name)
+}
+
+fn in_a_field(mut b: Bag, a: Arm) {
+	b.names.push(a.name)
+}
+
+// Its own text, stored through a call, lives in the caller's keep.
+fn made_here(mut out: Vec[ref String]) {
+	let a = arm("inner")
+	field(out, a)
+}
+
+fn main() throws {
+	let mut out: Vec[ref String] = []
+	let a = arm("a")
+	field(out, a)
+	bound(out, a)
+	text(out, a.name)
+	let d = Deep { arm: arm("d") }
+	deep(out, d)
+	made_here(out)
+	for i in 0..<2 {
+		let turn = arm(f"t{i}")
+		field(out, turn)
+	}
+	field(out, arm("made"))
+	println(out.join(" "))
+	println(f"{a.name} {d.arm.name}")
+
+	let mut arms: Vec[ref Arm] = []
+	whole(arms, a)
+	println(arms[0].name)
+
+	let mut events: Vec[Event] = []
+	event(events, a)
+	println(events[0].of.name)
+
+	let mut by_name: collections::HashMap[ref String, i64] = collections::HashMap()
+	keyed(by_name, a)
+	println(by_name["a!"] ?? 0)
+
+	let mut by_number: collections::BTreeMap[i64, ref String] = collections::BTreeMap()
+	valued(by_number, a)
+	println(by_number[1] ?? "-")
+
+	let mut seen: collections::BTreeSet[ref String] = collections::BTreeSet()
+	in_set(seen, a)
+	println(seen.contains("a!"))
+
+	let mut bag = Bag { names: [] }
+	in_a_field(bag, a)
+	println(f"{bag.names[0]} {a.name}")
+}

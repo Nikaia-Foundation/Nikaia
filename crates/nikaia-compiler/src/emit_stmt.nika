@@ -962,7 +962,9 @@ impl EmitState {
 		walk: ref EmitWalk,
 		node: ref Stmt,
 	) -> collections::BTreeSet[i64] {
-		let mut out: collections::BTreeSet[i64] = collections::BTreeSet()
+		// What the statement around it opened stays open: the ends of the
+		// `if` or the `match` it writes (#3815).
+		let mut out = walk.open_fills.clone()
 		// **A seeded call written as an argument its callee joins with a
 		// parameter's maps** (#4929): filled from those.
 		if walk.unpinned && !walk.returned_names.is_empty() {
@@ -1046,7 +1048,11 @@ impl EmitState {
 					self.emit_stmt_open_calls(world, v, out)
 				}
 			},
-			else => {},
+			else => {
+				for end in emit_seeds_ends(value) {
+					self.emit_stmt_open_calls(world, end, out)
+				}
+			},
 		}
 	}
 
@@ -1844,6 +1850,14 @@ impl EmitState {
 			count,
 			kept.put != null || kept.packed,
 		)
+		// **A view through which the place is changed is a `&mut`**, whatever
+		// type its `let` writes (ADR-views-v5 D5, D18, #3883).
+		if ty != null && self.facts.mut_view_reads.contains_key(node_key(value)) {
+			let lent = annotation.strip_prefix(": &")
+			if lent != null && !annotation.starts_with(": &mut ") {
+				annotation = f": &mut {lent ?? ""}"
+			}
+		}
 		walk.holding = null
 		// **An item received on a stream's channel is the `Held` it was
 		// sent as** (ADR-stream-buffers-v1 D2, ADR-views-v5 D5, #3050),

@@ -1,0 +1,67 @@
+// A text made after a list and handed to a method that stores a view of it in
+// that list (#3797, ADR-views-v5 D32) lives as long as the list, as for a free
+// function: through a type's own method, a trait's, a bound and a method that
+// hands both on.
+
+struct Event {
+	value: String,
+}
+
+struct W {
+	k: i64,
+}
+
+impl W {
+	fn word(self, s: String, mut out: Vec[Event]) {
+		out.push(Event { value: s })
+	}
+
+	fn hand_on(self, s: String, mut out: Vec[Event]) {
+		self.word(s, out)
+	}
+}
+
+trait Sink {
+	fn take(self, s: String, mut out: Vec[Event] from s)
+}
+
+impl Sink for W {
+	fn take(self, s: String, mut out: Vec[Event] from s) {
+		out.push(Event { value: s })
+	}
+}
+
+fn free(s: String, mut out: Vec[Event]) {
+	out.push(Event { value: s })
+}
+
+fn bound[T: Sink](sink: T) throws {
+	let mut out: Vec[Event] = []
+	let mut text = String()
+	text.push_str("bound")
+	sink.take(text, out)
+	println(out[0].value)
+}
+
+fn main() throws {
+	let mut out: Vec[Event] = []
+	let w = W { k: 1 }
+	let mut called = String()
+	called.push_str("free")
+	free(called, out)
+	let mut text = String()
+	text.push_str("own")
+	w.word(text, out)
+	let mut other = String()
+	other.push_str("trait")
+	w.take(other, out)
+	for i in 0..<2 {
+		let mut turn = String()
+		turn.push_str(f"turn {i}")
+		w.hand_on(turn, out)
+	}
+	for e in out {
+		println(e.value)
+	}
+	bound(w)
+}

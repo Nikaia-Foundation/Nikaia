@@ -1,0 +1,117 @@
+// Known defect: a struct pattern may name a field its type does not have (#3943)
+// A pattern's fields are the type's own (NK1107), each named once (NK1172), in
+// reach (NK1110), and all of them unless it ends with `..` (NK1234). Each was
+// Rust's refusal (NK1343), or none at all.
+use std::process
+use std::task
+
+grammar G {
+	entry rule Top -> i64 = d:dec[i64](digit+) -> { d }
+}
+
+struct P { near: i64, far: i64 }
+
+struct Pair[T] { first: T, second: T }
+
+struct Empty {}
+
+enum E {
+	A { n: i64 },
+	B,
+}
+
+fn a_parse_error(s: String) throws {
+	let n = G::Top(s) catch {
+		ParseError { line } => line,
+		else => 0,
+	}
+	println(f"{n}")
+}
+
+fn a_struct(p: P) -> i64 {
+	return match p {
+		P { nea, .. } => nea,
+	}
+}
+
+fn a_variant(e: E) -> i64 {
+	return match e {
+		E::A { m } => m,
+		E::B { k } => k,
+	}
+}
+
+fn a_struct_without_fields(e: Empty) -> i64 {
+	return match e {
+		Empty { x } => x,
+	}
+}
+
+fn one_alternative(p: P) -> i64 {
+	return match p {
+		P { near: 1, .. } | P { z: 2, .. } => 1,
+		else => 2,
+	}
+}
+
+fn a_nullable(p: P?) -> i64 {
+	return match p {
+		P { z, .. } => z,
+		null => 0,
+	}
+}
+
+fn in_a_list(all: Vec[P]) -> i64 {
+	return match all {
+		[P { z, .. }] => z,
+		[_, P { near }] => near,
+		else => 0,
+	}
+}
+
+fn after_the_rest(t: (i64, i64, P)) -> i64 {
+	return match t {
+		(.., P { z, .. }) => z,
+	}
+}
+
+fn in_a_type_argument(pair: Pair[P]) -> i64 {
+	return match pair {
+		Pair { first: P { z: 1, .. }, .. } => 1,
+		else => 0,
+	}
+}
+
+fn twice(p: P) -> i64 {
+	return match p {
+		P { near: a, near: b, .. } => a + b,
+	}
+}
+
+fn of_std(r: process::Output) -> i64 {
+	return match r {
+		process::Output { cod, .. } => cod,
+	}
+}
+
+fn of_std_left_out(r: process::ProcessError) -> i64 {
+	return match r {
+		process::ProcessError { code } => code,
+	}
+}
+
+fn private_to_std(c: task::Crashed) -> bool {
+	return match c {
+		task::Crashed { over_budget, .. } => over_budget,
+	}
+}
+
+fn private_and_left_out(c: task::Crashed) -> String {
+	return match c {
+		task::Crashed { message, site } => f"{message} {site}",
+	}
+}
+
+fn main() throws {
+	a_parse_error("x")
+}

@@ -789,7 +789,7 @@ pub(crate) fn check_function_held_param(world: &CheckWorld<'_, '_, '_, '_, '_, '
     for (name, ty) in signature.params.iter() {
         if name == "self" { continue; }
         if seen == at {
-            if nikaia_std::list::contains(&contract.keeps, &name) || nikaia_std::list::contains(&contract.borrows, &name) || nikaia_std::list::contains(&written_from_of(world, key), &name) { return Some(ty.clone()); }
+            if nikaia_std::list::contains(&contract.keeps, &name) || nikaia_std::list::contains(&contract.borrows, &name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.stores.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |entry| { ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(entry)), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(":")).is_some() }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || nikaia_std::list::contains(&written_from_of(world, key), &name) { return Some(ty.clone()); }
             return None;
         }
         seen = unsafe { nikaia_std::proven::add::<i64>(seen, 1) };
@@ -1247,6 +1247,7 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
                 None => None,
             };
         }
+        if !nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_mut), || false) { subject.without_mut = Some(CheckImmutable { at: Span { start: 0u32, end: 0u32 }, kind: CheckKind::Receiver, over: if nikaia_std::index::or(receiver.as_ref().map(|__nikaia_it| __nikaia_it.is_keep), || false) { String::from("keep") } else { String::from("") } }); }
         frame.push(subject);
     }
     let mut at: i64 = 0;
@@ -1312,10 +1313,11 @@ pub(crate) fn check_function_frame<H: CheckHost>(state: &mut CheckState, world: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: Option<&Ty>, tail: &Ty) -> (bool, bool) {
+pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, body: &Block, expected: Option<&Ty>, tail: &Ty) -> (bool, bool, bool) {
     let mut tail_lent = false;
     let mut tail_view = false;
-    if expected.is_none() || body.stmts.is_empty() { return (false, false); }
+    let mut refused = false;
+    if expected.is_none() || body.stmts.is_empty() { return (false, false, false); }
     let want = nikaia_std::index::or(match expected {
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
@@ -1325,6 +1327,7 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
     match &last.node {
         Stmt::Expr(value) => {
             if !a_body_never_ends(body) {
+                let before = state.findings.len() as i64;
                 let mut plain = false;
                 match tail {
                     Ty::Named { name, args, view } => {
@@ -1340,12 +1343,13 @@ pub(crate) fn check_function_handed_back<H: CheckHost>(state: &mut CheckState, w
                 }
                 tail_view = state.lent_arms_handed_back(world, value, check_function_is_nullable(&want)) || state.a_get_off_a_lent_parameter(world, value);
                 if !tail_lent && !tail_view { check_core_lent_places_in_arms_handed_back(state, world, host, value, &at); }
+                if !tail_lent && !tail_view && (state.findings.len() as i64) == before { refused = check_core_a_kept_element_handed_back(state, world, value, tail, &want, &at); }
             }
             state.number_asked(world, value, &want, &at, true);
         },
         _ => { },
     }
-    (tail_lent, tail_view)
+    (tail_lent, tail_view, refused)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -1631,7 +1635,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.homes = outer_homes;
     state.flow.home_types = outer_home_types;
     state.flow.mixed_text = outer_mixed;
-    let (tail_lent, tail_view) = check_function_handed_back(state, world, host, body, (expected).as_ref(), &tail);
+    let (tail_lent, tail_view, tail_refused) = check_function_handed_back(state, world, host, body, (expected).as_ref(), &tail);
     state.numbers_typed_by_their_uses();
     state.flow.open_numbers = outer_numbers;
     state.flow.open_chars = outer_chars;
@@ -1664,7 +1668,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
         Some(ref want) => {
             check_function_hands_nothing(state, body, want, at, is_extern, ends);
             match tail_span {
-                Some(span) => { if ends { check_function_tail_checks(state, world, host, body, want, tail, tail_lent, tail_view, &span); } },
+                Some(span) => { if ends && !tail_refused { check_function_tail_checks(state, world, host, body, want, tail, tail_lent, tail_view, &span); } },
                 None => { },
             }
         },

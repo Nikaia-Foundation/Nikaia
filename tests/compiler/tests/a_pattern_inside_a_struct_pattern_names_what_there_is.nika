@@ -1,0 +1,23 @@
+// A field's own pattern is asked what the arm's is: a variant that is not
+// there, one with other parts or of the other shape (each was NK1343).
+struct Held { e: E, n: i64 }
+
+enum E {
+	A { n: i64 },
+	B,
+	C(i64),
+}
+
+fn f(h: Held) -> i64 {
+	return match h {
+		Held { e: E::Nope, .. } => 1,
+		Held { e: E::C(a, b), .. } => a + b,
+		Held { e: E::C { k }, .. } => k,
+		Held { e: E::A(n), .. } => n,
+		else => 2,
+	}
+}
+
+fn main() throws {
+	println(f"{f(Held { e: E::B, n: 1 })}")
+}

@@ -47,6 +47,7 @@ fn main() throws {
 	).dir(fake).env("PERFGATE_METHOD", "callgrind").env("PERFGATE_MACHINE", "x86_64").run()
 	println(out.stdout.trim().replace(fake, "REPO"))
 	println(f"exit {out.code}")
+	if !out.ok { println(out.stderr) }
 	for name in ["brc", "plain", "both"] {
 		println(f"== {name}")
 		println(sh(f"cat {fake}/w/{name}/nikaia.toml").replace(fake, "REPO"))

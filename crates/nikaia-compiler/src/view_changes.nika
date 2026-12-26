@@ -49,6 +49,9 @@ pub struct VcAnswer {
 /// the id of the `??` or of its fallback (`vc_coalesced`).
 pub struct VcAsk {
 	pub names: ref winnow_grammar::InternerContext,
+	/// The names a `use` gave the packages, by alias: the ledgers are keyed
+	/// by the package's own (`vc_key`).
+	pub aliases: ref collections::BTreeMap[String, String],
 	pub items: ref Vec[Spanned[Item]],
 	pub own: ref Ledger,
 	pub library: ref Ledger,
@@ -86,6 +89,9 @@ pub struct VcAsk {
 	/// The values lent into a `ref` field of a struct literal, by their
 	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
+	/// The method each call goes to, by its receiver's node (`method_callees`,
+	/// #3798), as the ledger keys it; empty where no check ran.
+	pub callees: ref collections::BTreeMap[i64, String],
 	/// The arguments the lowering writes a `&` for, by their nodes
 	/// (`lent_args`, ADR-views-v5 D1), and the places lent at the end of a
 	/// branch (`lent_reads`, `vc_lent_args`): what such a place names is read
@@ -759,16 +765,7 @@ fn vc_call_at(
 				names.push(vc_variable(arg, ask))
 			}
 			let taken = vc_taken_as(args, ask)
-			// A path is named where the checker said how it takes its
-			// arguments: the ledger may know it by another one (#5153).
-			let callee: String? = match func {
-				Expr::Path(segments, _) => if taken.len() > 0 {
-					path_text(segments, ask.names)
-				} else {
-					null
-				},
-				else => vc_variable(func, ask),
-			}
+			let callee = vc_callee(func, ask)
 			let lent = vc_lent_by(callee, false, args, taken, ask, holes_of)
 			let mut handed: Vec[VcHanded] = []
 			if lent.at.len() > 0 {
@@ -1043,6 +1040,19 @@ fn vc_variable(expr: ref Expr, ask: ref VcAsk) -> String? {
 		Expr::Variable(name, _) => ask.names.resolve(name).clone(),
 		else => null,
 	}
+}
+
+/// The function a call names, as the program wrote it: `plain`, a path into
+/// a package or a type (`xlib::plain`, `Bag::of`, #3794), or `first` of
+/// `first[i64](v)`.
+fn vc_callee(func: ref Expr, ask: ref VcAsk) -> String? {
+	return called_name(ask.names, func)
+}
+
+/// The ledgers' key of the function a call names, its package's alias
+/// spelled out.
+fn vc_key(callee: String, ask: ref VcAsk) -> String {
+	return unaliased_in(ask.aliases, callee)
 }
 
 /// Whether an expression names the variable `name`.
@@ -1393,7 +1403,8 @@ fn vc_changes(
 /// that parameter `mut`, or the ledgers do not know the callee.
 fn vc_changes_argument(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return true
-	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return true
+	let key = vc_key(name, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return true
 	let signature = contract.signature ?? return true
 	if index >= signature.params.len() {
 		return true
@@ -1565,10 +1576,16 @@ fn vc_block_reads_path(
 }
 
 /// Whether a callee the ledgers know declares its parameter `index` `mut`:
-/// the argument is lent `&mut` for the whole call.
+/// the argument is lent `&mut` for the whole call. Making a raw pointer into a
+/// place changes nothing yet: the write through it does, and is watched there
+/// (ADR-pointers-v1 D5, `vc_pointer_of`).
 fn vc_lent_mut(callee: String?, index: i64, ask: ref VcAsk) -> bool {
 	let name = callee ?? return false
-	let contract = ask.own.functions[name] ?? ask.library.functions[name] ?? return false
+	let key = vc_key(name, ask)
+	if key == "raw::address_mut" {
+		return false
+	}
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return false
 	let signature = contract.signature ?? return false
 	if index >= signature.params.len() {
 		return false
@@ -2008,11 +2025,12 @@ fn vc_receiver_view(
 /// Whether a function the ledgers know lends its parameter `index` by
 /// reference.
 fn vc_fn_lends(callee: String, index: i64, ask: ref VcAsk) -> bool {
-	match ask.own.functions[callee] {
+	let key = vc_key(callee, ask)
+	match ask.own.functions[key] {
 		null => {}
 		contract => return lends_in_own(contract, index, [ask.library]),
 	}
-	let contract = ask.library.functions[callee] ?? return false
+	let contract = ask.library.functions[key] ?? return false
 	return lends_in(contract, index, [ask.library])
 }
 
@@ -2178,7 +2196,8 @@ fn vc_changes_in(
 			}
 			continue
 		}
-		let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? continue
+		let key = vc_key(callee, ask)
+		let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? continue
 		for index in 0..<call.names.len() {
 			let name = call.names[index] ?? continue
 			if vc_owns(contract, index) {
@@ -2282,8 +2301,9 @@ fn vc_view_of(
 			return vc_place_view(at, name, left, outer, ask)
 		}
 		Expr::Call { func, args, .. } => {
-			let callee = vc_variable(func, ask) ?? return null
-			let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return null
+			let callee = vc_callee(func, ask) ?? return null
+			let key = vc_key(callee, ask)
+			let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return null
 			let signature = contract.signature ?? return null
 			let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
 			let mut parts: collections::BTreeSet[String] = collections::BTreeSet()
@@ -2689,8 +2709,83 @@ fn vc_kept_in_places(
 	views: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> Vec[VcView] {
-	let callee = vc_variable(func, ask) ?? return []
-	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return []
+	let callee = vc_callee(func, ask) ?? return []
+	let key = vc_key(callee, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return []
+	return vc_kept_by(at, callee, contract, 0, args, views, ask)
+}
+
+/// What a method call keeps in the places its arguments hold (ADR-views-v5 D9,
+/// D32, #3798): `w.walk(n, out)` gives `out` views of `n`. Where the check did
+/// not say which method the call goes to, only where every method of that
+/// name keeps the same.
+fn vc_kept_by_method(
+	at: ref Span,
+	receiver: ref Expr,
+	method: String,
+	args: ref Vec[Expr],
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> Vec[VcView] {
+	if args.len() < 2 {
+		return []
+	}
+	let callee = ask.callees.get(id_of(receiver) as i64)
+	if callee != null {
+		let contract = ask.own.functions[callee ?? ""] ?? return []
+		return vc_kept_by(at, method, contract, 1, args, views, ask)
+	}
+	if !vc_methods_in(ask.library, ask.library_methods, method).is_empty() {
+		return []
+	}
+	let mut said: ref FnContract? = null
+	for contract in vc_methods_in(ask.own, ask.own_methods, method) {
+		if !vc_subject_first(contract) || contract.stores.is_empty() {
+			return []
+		}
+		match said {
+			null => {
+				said = contract
+			},
+			before => {
+				if vc_stored_at(before) != vc_stored_at(contract) {
+					return []
+				}
+				// One that keeps the value itself keeps the more (`v:*s`, #5070).
+				if before.stores.iter().any(fn(entry) { entry.contains(":*") }) {
+					said = contract
+				}
+			},
+		}
+	}
+	let contract = said ?? return []
+	return vc_kept_by(at, method, contract, 1, args, views, ask)
+}
+
+/// The positions of a contract's `stores`, `2:1` for `out:n` of `fn
+/// walk(self, n, mut out)`: a trait and its impls may name them apart.
+fn vc_stored_at(contract: ref FnContract) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	let signature = contract.signature ?? return out
+	for entry in contract.stores {
+		let (place, source) = entry.split_once(":") ?? continue
+		let (from, _) = store_source(source)
+		out.insert(f"{vc_param_index(signature, place)}:{vc_param_index(signature, from)}")
+	}
+	return out
+}
+
+/// The views `contract`'s `stores` keep, for a call whose arguments start at
+/// its parameter `first`: 1 for a method, whose subject stands before them.
+fn vc_kept_by(
+	at: ref Span,
+	callee: String,
+	contract: ref FnContract,
+	first: i64,
+	args: ref Vec[Expr],
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> Vec[VcView] {
 	let signature = contract.signature ?? return []
 	let mut out: Vec[VcView] = []
 	for entry in contract.stores {
@@ -2703,12 +2798,15 @@ fn vc_kept_in_places(
 			continue
 		}
 		let (source, through) = store_source(written)
-		let held_at = vc_param_index(signature, place)
-		let source_at = vc_param_index(signature, source)
+		let held = vc_param_index(signature, place)
+		let given = vc_param_index(signature, source)
+		if first < 0 || held < first || given < first {
+			continue
+		}
+		let held_at = held - first
+		let source_at = given - first
 		// A value storing its own views (`v:v`) holds no view of another.
-		if held_at < 0
-			|| source_at < 0
-			|| held_at == source_at
+		if held_at == source_at
 			|| held_at >= args.len()
 			|| source_at >= args.len() {
 			continue
@@ -2723,7 +2821,7 @@ fn vc_kept_in_places(
 		let root = if through { (roots.first() ?? continue).clone() } else {
 			(root_of(ask.names, args[source_at]) ?? continue).clone()
 		}
-		if !through && vc_stores_its_elements(signature, held_at, source_at) {
+		if !through && vc_stores_its_elements(signature, held, given) {
 			for view in views {
 				if view.name == root {
 					for inner in view.roots {
@@ -3216,6 +3314,12 @@ fn vc_block_from(
 				match expr {
 					Expr::Call { func, args, .. } => {
 						for view in vc_kept_in_places(at, func, args, views, ask) {
+							views.push(view)
+						}
+					}
+					Expr::MethodCall { receiver, method, args, .. } => {
+						let name = ask.names.resolve(method)
+						for view in vc_kept_by_method(at, receiver, name, args, views, ask) {
 							views.push(view)
 						}
 					}
@@ -3759,7 +3863,7 @@ fn vc_literal_moves(value: ref Expr, ask: ref VcAsk) -> Vec[(String, i64, String
 			}
 		}
 		Expr::Call { func, args, .. } => {
-			let callee = vc_variable(func, ask) ?? root_of(ask.names, func) ?? ""
+			let callee = vc_callee(func, ask) ?? root_of(ask.names, func) ?? ""
 			for arg in args {
 				let moved = vc_variable(arg, ask) ?? continue
 				out.push((moved, node_key(arg), f"{callee}("))
@@ -4624,14 +4728,7 @@ fn vc_pointer_escapes(
 					}
 				}
 			Expr::Call { func, args, .. } => {
-				let callee = match func {
-					Expr::Path(segments, _) => path_text(segments, ask.names),
-					Expr::Variable(name, _) => ask.names.resolve(name).clone(),
-					else => "",
-				}
-				if callee == "" {
-					continue
-				}
+				let callee = vc_callee(func, ask) ?? continue
 				let to_c = walk.externs.contains(callee)
 				for i in 0..<args.len() {
 					let keeps = vc_callee_keeps(callee, i, ask)
@@ -4662,7 +4759,8 @@ fn vc_pointer_escapes(
 /// Whether `callee`'s contract keeps its `i`th argument (ADR-pointers-v1
 /// D6): a pointer handed there outlives the call.
 fn vc_callee_keeps(callee: String, i: i64, ask: ref VcAsk) -> bool {
-	let contract = ask.own.functions[callee] ?? ask.library.functions[callee] ?? return false
+	let key = vc_key(callee, ask)
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return false
 	let signature = contract.signature ?? return false
 	return i < signature.params.len() && contract.keeps.contains(signature.params[i].0)
 }

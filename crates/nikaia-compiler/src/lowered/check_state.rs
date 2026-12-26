@@ -8,6 +8,7 @@ pub enum CheckKind {
     Loop,
     Immutable,
     Comptime,
+    Receiver,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -15,6 +16,16 @@ pub struct CheckImmutable {
     pub at: Span,
     pub kind: CheckKind,
     pub over: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckReadOnlyView {
+    pub root: String,
+    pub fixed: CheckImmutable,
+    pub name: String,
+    pub place: String,
+    pub copy: String,
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -550,7 +561,7 @@ pub struct CheckState {
     pub code_args: Vec<CheckCodeArg>,
     pub code_at_once: collections::BTreeSet<String>,
     pub drained: collections::BTreeSet<i64>,
-    pub said_mut: collections::BTreeSet<i64>,
+    pub said_mut: collections::BTreeSet<(bool, i64)>,
     pub facts: CheckFacts,
     pub handed_follow: Option<collections::BTreeMap<String, String>>,
     pub rule_results: collections::BTreeMap<String, Ty>,

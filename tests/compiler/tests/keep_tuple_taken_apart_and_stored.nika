@@ -1,7 +1,7 @@
-// The name a `let` takes out of a tuple, stored past the call, keeps the
-// `ref` parameter it stands for, whatever the way (#4497): each is `NK2302`. So does the
-// tuple itself, handed back.
-struct Names { last: Vec[ref String] }
+// The name a `let` takes out of a tuple, stored past the call in a list that owns
+// its text, keeps the `ref` parameter it stands for, whatever the way (#4497): `NK2302`.
+// So does the tuple handed back. A list of views would lend `name` (ADR-views-v5 D32).
+struct Names { last: Vec[String] }
 
 fn hold(mut all: Vec[String], keep s: String) {
 	all.push(s)
