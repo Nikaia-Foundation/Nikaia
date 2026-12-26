@@ -620,7 +620,7 @@ impl EmitState {
                     if !as_texts.is_empty() || positions && !as_spans.is_empty() { if grammar_rule_emits(rule) { prelude = format!("{}let _state = &mut ::winnow_grammar::Act(&mut input.state); ", prelude); } else { prelude = format!("{}let _state = ::winnow_grammar::Ctx::cx_mut(&mut input.state); ", prelude); } }
                     let either = nikaia_std::index::or(rule.ret_type.as_ref().map(|__nikaia_it| __nikaia_it.either), || false);
                     let tail = if rule.ret_type.is_none() { EmitTail::Statement } else { EmitTail::Return };
-                    if self.emit_action_can_fail(world, action) {
+                    if self.emit_block_can_fail(world, 0, action) {
                         if prelude != "" { out.push(&format!("{{ {}", prelude)); }
                         self.emit_failing_action(world, walk, out, host, action, emit_passes_a_cut(&alt.pattern.node), either, &tail)?;
                         if prelude != "" { out.push(" }"); }
@@ -1045,45 +1045,6 @@ pub(crate) fn emit_action_ends_in_null(action: &Block) -> bool {
 }
 
 impl EmitState {
-    pub(crate) fn emit_action_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, action: &Block) -> bool {
-        for stmt in action.stmts.iter() {
-            let at = stmt.span.start as i64;
-            let fails = match &stmt.node {
-                Stmt::Expr(value) => self.emit_action_value_can_fail(world, at, value),
-                Stmt::Let { value, .. } => self.emit_action_value_can_fail(world, at, value),
-                Stmt::Emit(value) => self.emit_action_value_can_fail(world, at, value),
-                Stmt::Assign { value, .. } => self.emit_action_value_can_fail(world, at, value),
-                Stmt::For { iter, body, .. } => self.emit_action_value_can_fail(world, at, iter) || self.emit_action_can_fail(world, body),
-                Stmt::While { cond, body } => self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, body),
-                Stmt::Return(value) => match value {
-                    Some(given) => self.emit_action_value_can_fail(world, at, given),
-                    None => false,
-                },
-                _ => false,
-            };
-            if fails { return true; }
-        }
-        false
-    }
-    pub(crate) fn emit_action_value_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, at: i64, value: &Expr) -> bool {
-        match value {
-            Expr::If { cond, then_branch, else_branch, .. } => {
-                let cond = nikaia_std::boxed::open(cond);
-                if self.emit_action_value_can_fail(world, at, cond) || self.emit_action_can_fail(world, then_branch) { return true; }
-                return match else_branch {
-                    Some(other) => self.emit_action_can_fail(world, other),
-                    None => false,
-                };
-            },
-            Expr::Match { value, arms, .. } => {
-                let value = nikaia_std::boxed::open(value);
-                if self.emit_action_value_can_fail(world, at, value) { return true; }
-                return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { self.emit_action_value_can_fail(world, at, &arm.body) }) { __nikaia_found = true; break; } } __nikaia_found } } });
-            },
-            Expr::Block(block, _) => return self.emit_action_can_fail(world, block),
-            _ => return self.branch_can_fail(world, at, value),
-        }
-    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn member_into<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, ty: &Type, value: &str, from_either: bool) -> Result<String, std::boxed::Box<dyn std::error::Error>> {

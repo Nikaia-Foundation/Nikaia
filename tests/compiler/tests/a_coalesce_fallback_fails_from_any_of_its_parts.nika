@@ -1,4 +1,4 @@
-// Known defect: `??` with a fallback that can fail inside an `if`, a `match` or another form is an internal error (#5418)
+// A `??` whose fallback can fail in any part of it - an arm, a condition, a hole, a field - fails through the function (#5418).
 struct Bad {
 	at: i64,
 }

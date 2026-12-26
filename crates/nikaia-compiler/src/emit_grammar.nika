@@ -1267,7 +1267,10 @@ impl EmitState {
 					} else {
 						EmitTail::Return
 					}
-					if self.emit_action_can_fail(world, action) {
+					// A `throw` inside a `for`, an `if` or a `match` of the
+					// action is the parse's failure as one at the top is
+					// (ADR-grammar-actions-v1 D3, #2602).
+					if self.emit_block_can_fail(world, 0, action) {
 						if prelude != "" {
 							out.push(f"{{ {prelude}")
 						}
@@ -2125,67 +2128,6 @@ fn emit_action_ends_in_null(action: ref Block) -> bool {
 }
 
 impl EmitState {
-	/// Whether one of an action's statements can fail, those inside a `for`,
-	/// a `while`, an `if` or a `match` of the action included: a `throw`
-	/// there is the parse's failure as one at the top is (ADR-grammar-actions-v1
-	/// D3, #2602).
-	fn emit_action_can_fail(ref self, world: ref EmitWorld, action: ref Block) -> bool {
-		for stmt in action.stmts {
-			let at = stmt.span.start as i64
-			let fails = match stmt.node {
-				Stmt::Expr(value) => self.emit_action_value_can_fail(world, at, value),
-				Stmt::Let { value, .. } => self.emit_action_value_can_fail(world, at, value),
-				Stmt::Emit(value) => self.emit_action_value_can_fail(world, at, value),
-				Stmt::Assign { value, .. } => self.emit_action_value_can_fail(world, at, value),
-				Stmt::For { iter, body, .. } => self.emit_action_value_can_fail(world, at, iter)
-					|| self.emit_action_can_fail(world, body),
-				Stmt::While { cond, body } => self.emit_action_value_can_fail(world, at, cond)
-					|| self.emit_action_can_fail(world, body),
-				Stmt::Return(value) => match value {
-					given => self.emit_action_value_can_fail(world, at, given),
-					null => false,
-				},
-				else => false,
-			}
-			if fails {
-				return true
-			}
-		}
-		return false
-	}
-
-	/// Whether a value an action computes can fail, through the branches of
-	/// an `if` or a `match` too.
-	fn emit_action_value_can_fail(
-		ref self,
-		world: ref EmitWorld,
-		at: i64,
-		value: ref Expr,
-	) -> bool {
-		match value {
-			Expr::If { cond, then_branch, else_branch, .. } => {
-				if self.emit_action_value_can_fail(world, at, cond)
-					|| self.emit_action_can_fail(world, then_branch) {
-					return true
-				}
-				return match else_branch {
-					other => self.emit_action_can_fail(world, other),
-					null => false,
-				}
-			},
-			Expr::Match { value, arms, .. } => {
-				if self.emit_action_value_can_fail(world, at, value) {
-					return true
-				}
-				return arms.iter().any(fn(arm) {
-					self.emit_action_value_can_fail(world, at, arm.body)
-				})
-			},
-			Expr::Block(block, _) => return self.emit_action_can_fail(world, block),
-			else => return self.branch_can_fail(world, at, value),
-		}
-	}
-
 	/// **A member's value into its field** (ADR-grammar-typed-read-v2 D3,
 	/// #2602): a value rule hands text back as a view of the input, and the
 	/// field owns it. Text goes in by `IntoMember`, a list of text item by

@@ -436,7 +436,6 @@ impl EmitState {
             _ => false,
         }
     }
-    #[inline(always)]
     pub(crate) fn emit_any_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, all: &[Expr]) -> bool {
         for each in all.iter() { if self.branch_can_fail(world, statement, each) { return true; } }
         false
@@ -447,7 +446,7 @@ impl EmitState {
         false
     }
     pub(crate) fn emit_method_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg]) -> bool { self.enters_a_grammar(world, receiver, method) || self.method_can_fail(node_key(receiver)) || self.branch_can_fail(world, statement, receiver) || self.emit_any_can_fail(world, statement, args) || self.emit_config_can_fail(world, statement, config) }
-    pub(crate) fn emit_block_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, block: &Block) -> bool {
+    pub fn emit_block_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, block: &Block) -> bool {
         for stmt in block.stmts.iter() {
             let at = stmt.span.start as i64;
             if nikaia_std::index::or(self.facts.settle_lets.get(&at), || false) { return true; }
@@ -455,19 +454,30 @@ impl EmitState {
                 Stmt::Expr(value) => { if self.branch_can_fail(world, statement, value) { return true; } },
                 Stmt::Let { value, .. } => { if self.branch_can_fail(world, statement, value) { return true; } },
                 Stmt::Assign { target, value, .. } => { if self.branch_can_fail(world, statement, value) || self.branch_can_fail(world, statement, target) { return true; } },
+                Stmt::For { iter, body, handler, .. } => {
+                    if handler.is_none() && self.facts.fallible_loops.contains(&at) { return true; }
+                    if self.branch_can_fail(world, statement, iter) || self.emit_block_can_fail(world, statement, body) { return true; }
+                    match handler {
+                        Some(taken) => { if self.emit_block_can_fail(world, statement, taken) { return true; } },
+                        None => { },
+                    }
+                },
+                Stmt::While { cond, body } => { if self.branch_can_fail(world, statement, cond) || self.emit_block_can_fail(world, statement, body) { return true; } },
+                Stmt::Return(value) => { if self.emit_maybe_can_fail(world, statement, (value).as_ref()) { return true; } },
+                Stmt::Emit(value) => { if self.branch_can_fail(world, statement, value) { return true; } },
                 _ => { },
             }
         }
         false
     }
-    #[inline(always)]
-    pub(crate) fn emit_handler_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, handler: &Block) -> bool {
-        for stmt in handler.stmts.iter() {
-            match &stmt.node {
-                Stmt::Expr(value) => { if self.branch_can_fail(world, statement, value) { return true; } },
-                _ => { },
-            }
+    pub(crate) fn emit_maybe_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, value: Option<&Expr>) -> bool {
+        match value {
+            Some(given) => self.branch_can_fail(world, statement, given),
+            None => false,
         }
+    }
+    pub(crate) fn emit_fields_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, fields: &[FieldInit]) -> bool {
+        for field in fields.iter() { if self.emit_maybe_can_fail(world, statement, (field.value).as_ref()) { return true; } }
         false
     }
     pub fn branch_can_fail(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, statement: i64, value: &Expr) -> bool {
@@ -484,7 +494,7 @@ impl EmitState {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 return self.emit_method_can_fail(world, statement, receiver, method, args, config);
             },
-            Expr::TryCatch { handler, .. } => { return self.emit_handler_can_fail(world, statement, handler); },
+            Expr::TryCatch { handler, .. } => { return self.emit_block_can_fail(world, statement, handler); },
             Expr::Throw(_, _) => { return true; },
             Expr::Block(block, _) => { return self.emit_block_can_fail(world, statement, block); },
             Expr::AsyncGroup(block, _, _, _, _) => { return self.emit_block_can_fail(world, statement, block); },
@@ -504,6 +514,46 @@ impl EmitState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 return self.branch_can_fail(world, statement, base) || self.branch_can_fail(world, statement, index);
+            },
+            Expr::If { cond, then_branch, else_branch, .. } => {
+                let cond = nikaia_std::boxed::open(cond);
+                if self.branch_can_fail(world, statement, cond) || self.emit_block_can_fail(world, statement, then_branch) { return true; }
+                return match else_branch {
+                    Some(other) => self.emit_block_can_fail(world, statement, other),
+                    None => false,
+                };
+            },
+            Expr::Match { value, arms, .. } => {
+                let value = nikaia_std::boxed::open(value);
+                if self.branch_can_fail(world, statement, value) { return true; }
+                for arm in arms.iter() { if self.emit_maybe_can_fail(world, statement, (arm.guard).as_ref()) || self.branch_can_fail(world, statement, &arm.body) { return true; } }
+            },
+            Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { if self.branch_can_fail(world, statement, &arm.value) || self.emit_block_can_fail(world, statement, &arm.body) { return true; } } },
+            Expr::Unsafe(block, _) => { return self.emit_block_can_fail(world, statement, block); },
+            Expr::Return(given, _) => { let given = nikaia_std::boxed::open(given); return self.emit_maybe_can_fail(world, statement, (given).as_ref()); },
+            Expr::Cast { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return self.branch_can_fail(world, statement, expr); },
+            Expr::Range { start, end, .. } => {
+                let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
+                return self.branch_can_fail(world, statement, start) || self.branch_can_fail(world, statement, end);
+            },
+            Expr::Tuple(parts, _) => { return self.emit_any_can_fail(world, statement, parts); },
+            Expr::ListLit { items, .. } => { return self.emit_any_can_fail(world, statement, items); },
+            Expr::ListRepeat { value, count, .. } => {
+                let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
+                return self.branch_can_fail(world, statement, value) || self.branch_can_fail(world, statement, count);
+            },
+            Expr::StructLit { fields, .. } => { return self.emit_fields_can_fail(world, statement, fields); },
+            Expr::With { base, fields, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                return self.branch_can_fail(world, statement, base) || self.emit_fields_can_fail(world, statement, fields);
+            },
+            Expr::LitInterpolated { parts, .. } => {
+                for part in parts.iter() {
+                    match part {
+                        FPart::Hole { expr, .. } => { if self.branch_can_fail(world, statement, expr) { return true; } },
+                        _ => { },
+                    }
+                }
             },
             _ => { },
         }
