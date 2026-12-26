@@ -92,8 +92,7 @@ pub(crate) fn check_core_args_is_lambda(arg: &Expr, expected: &[Ty], at: i64) ->
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_args_code_wanted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty, bound: &collections::BTreeMap<String, Ty>) {
-    let choice = matches!(arg, Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _));
-    if !choice { return; }
+    if !check_core_code_a_choice(arg) { return; }
     match want {
         Ty::Fn { params, result, is_sync, can_throw, spelled } => {
             let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
@@ -366,7 +365,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
-    if at < expected.len() as i64 && (!runs || callee.is_none()) { check_core_kept_choice(state, world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
+    if at < expected.len() as i64 && (!runs || callee.is_none()) && check_core_code_a_choice(arg) && !state.flow.code_wanted.contains_key(&(id_of(arg) as i64)) { check_core_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut found = check_core_expr(state, world, host, arg, span);
     if wants_fn {
         let choice = state.flow.code_wanted.remove(&(id_of(arg) as i64));
@@ -925,7 +924,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             };
         } else {
             state.flow.lambda_expected = check_simd_wanted(world, item, (nikaia_std::index::or_maybe(check_simd_element((declared).as_ref()), || nikaia_std::index::or_maybe(check_core_args_code_element((declared).as_ref()), || check_core_args_array_element((declared).as_ref())))).as_ref());
-            if element.is_some() { check_core_kept_choice(state, world, nikaia_std::index::or(element.as_ref(), || &Ty::Unknown), item, span); }
+            if check_core_code_a_choice(item) {
+                let held = nikaia_std::index::or(check_core_args_code_element((declared).as_ref()), || Ty::Unknown);
+                check_core_code_wanted(state, world, item, &held);
+            }
         }
         let found = check_core_expr(state, world, host, item, span);
         state.flow.lambda_expected = None;
@@ -1009,6 +1011,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     for item in items.iter() {
         let first = match founds.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let mut found: Ty = if met_at_null { first.clone() } else { check_core_args_declared_nulls(item, &first, (declared).as_ref()) };
+        found = check_core_code_as_kept(&state, world, item, found);
         if check_core_args_code_made_as(&state, world, item, &found, (code).as_ref()) {
             found = nikaia_std::index::or(match code.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),

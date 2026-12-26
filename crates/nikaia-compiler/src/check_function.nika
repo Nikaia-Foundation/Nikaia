@@ -2535,19 +2535,8 @@ fn check_function_fn[H: CheckHost](
 		if last != null {
 			let value: ref Expr = last ?? return
 			state.leaves_given_out(world, value, "handed back to the caller")
-			// **Code it hands back is kept**, as a `return`'s is (#5056).
-			check_core_kept_values(
-				state,
-				world,
-				expected ?? Ty::Unknown,
-				value,
-				check_function_last_span(body) ?? at.clone(),
-			)
 		}
 	}
-	// **A choice of function values at the end is of the declared result**
-	// (#4910), as after a `return`.
-	check_core_code_wanted_last(state, world, body, expected)
 	let outer_value = state.flow.tail_value
 	state.flow.tail_value = check_function_tail_value(body)
 	let tail = check_core_block(state, world, host, body)

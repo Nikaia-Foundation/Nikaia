@@ -1355,11 +1355,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         state.flow.lambda_expected = Some(written_ty(world.words, world.here.aliases, t));
     }
-    if ty.is_none() { if names.len() == 1 { check_core_code_wanted(state, world, value, &Ty::Unknown); } } else {
+    if ty.is_none() { check_core_code_wanted(state, world, value, &Ty::Unknown); } else {
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         let declared = written_ty(world.words, world.here.aliases, t);
         check_core_code_wanted(state, world, value, &declared);
-        check_core_kept_choice(state, world, &declared, value, span);
     }
     if typed_by_use {
         let want: Ty = nikaia_std::index::or(by_use, || Ty::Unknown);
@@ -1405,7 +1404,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     state.flow.lambda_expected = None;
     state.flow.views_wanted = outer_views;
     let a_lambda = matches!(value, Expr::Closure { .. });
-    if ty.is_none() && names.len() == 1 && !a_lambda { found = check_core_code_kept(state, world, host, value, &found, &Ty::Unknown, span); }
+    if ty.is_none() && !a_lambda { found = check_core_code_kept(state, world, host, value, &found, &Ty::Unknown, span); }
     if ty.is_none() && names.len() == 1 && check_core_args_named(&state, world, value) && !state.facts.code_choices.contains_key(&(id_of(value) as i64)) {
         match found {
             Ty::Fn { .. } => { state.facts.named_fn_values.insert(id_of(value) as i64, vec![]); },
@@ -2523,7 +2522,6 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     state.flow.writing_index = false;
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
-    if op.is_none() { check_core_kept_choice(state, world, &into, value, span); }
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     if op.is_none() { check_core_code_wanted(state, world, value, &into); }
     let mut found = check_core_expr(state, world, host, value, span);
@@ -3682,15 +3680,17 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Break => check_core_stmt_jump(state, "break", span),
         Stmt::Continue => check_core_stmt_jump(state, "continue", span),
         Stmt::Expr(expr) => {
-            if state.flow.tail_value == id_of(expr) as i64 { state.flow.lambda_expected = check_simd_wanted(world, expr, (state.expected).as_ref()); }
-            let found = check_core_expr(state, world, host, expr, span);
-            if state.flow.code_tails.remove(&(id_of(expr) as i64)) {
-                let want = nikaia_std::index::or(match state.expected.as_ref() {
-                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            let mut code: Option<Ty> = None;
+            if state.flow.tail_value == id_of(expr) as i64 {
+                state.flow.lambda_expected = check_simd_wanted(world, expr, (state.expected).as_ref());
+                code = match state.expected {
+                    Some(ref want) => if holds_kept_code(want) { Some(want.clone()) } else { None },
                     None => None,
-                }, || Ty::Unknown);
-                check_core_a_kept_lambda(state, world, host, &want, expr, span);
+                };
+                check_core_code_wanted(state, world, expr, nikaia_std::index::or(code.as_ref(), || &Ty::Never));
             }
+            let found = check_core_expr(state, world, host, expr, span);
+            if code.is_some() { check_core_a_kept_lambda(state, world, host, nikaia_std::index::or(code.as_ref(), || &Ty::Never), expr, span); }
             found
         },
         Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),

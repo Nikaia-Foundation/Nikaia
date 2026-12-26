@@ -2395,12 +2395,8 @@ fn check_core_ops_closure[H: CheckHost](
 	id: i64,
 	span: ref Span,
 ) -> Ty sync {
-	let mut declared: Ty? = state.flow.lambda_expected?.clone()
+	let declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
-	// **One in an arm of a choice is of the type the choice goes to** (#4910).
-	if declared == null {
-		declared = state.flow.leaf_lambdas.remove(id)
-	}
 	let given: Vec[Ty] = check_core_ops_given(declared, params.len() as i64)
 	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
 	// A lambda of no parameters says its type where it is asked for it.

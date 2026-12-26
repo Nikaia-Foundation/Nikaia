@@ -71,13 +71,13 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     let around = state.flow.expression;
     let failures = state.flow.failures;
     state.flow.expression = id_of(expr) as i64;
-    let kept: Option<(Ty, Span)> = if state.flow.kept_leaves.is_empty() { None } else { state.flow.kept_leaves.remove(&(id_of(expr) as i64)) };
-    if kept.is_some() && check_core_stmt_expects_a_lambda(expr) {
-        let (place, _) = match match kept.as_ref() {
+    let leaf: Option<(Ty, i64)> = if state.flow.code_leaves.is_empty() { None } else { state.flow.code_leaves.remove(&(id_of(expr) as i64)) };
+    if leaf.is_some() && state.flow.lambda_expected.is_none() {
+        let (place, _) = match match leaf.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
-        state.flow.lambda_expected = Some(place);
+        if !place.is_unknown() && check_core_stmt_expects_a_lambda(expr) { state.flow.lambda_expected = Some(place); }
     }
     let walked = match expr {
         Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
@@ -89,10 +89,10 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
         _ => { },
     }
     state.flow.expression = around;
-    if kept.is_some() {
-        let (place, whole) = match kept { Some(__nikaia_value) => __nikaia_value, None => return walked };
+    if leaf.is_some() {
+        let (_, depth) = match leaf { Some(__nikaia_value) => __nikaia_value, None => return walked };
         state.flow.lambda_expected = None;
-        check_core_a_kept_lambda(state, world, host, &place, expr, &whole);
+        check_core_code_names_noted(state, expr, depth, &walked);
     }
     let said_inside = state.flow.unknown_said > said_before;
     let opened = check_core_expr_open_receiver(state, expr, walked);
@@ -1018,8 +1018,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_59589 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_59589);
+        let __keep_59551 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_59551);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

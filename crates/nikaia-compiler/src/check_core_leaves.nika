@@ -607,8 +607,37 @@ fn check_core_a_lent_place_given_away[H: CheckHost](
 /// **A lambda where a function value is kept** is one shared closure below,
 /// and one that may pause hands back a boxed future. An element of a list is
 /// kept by the list (Part I 5.3), and a function of this program, named, is
-/// the closure that calls it: the call is typed here.
+/// the closure that calls it: the call is typed here. **Each value a choice
+/// comes to is kept as the choice is** (#4910, #5056), with the names its arm
+/// bound.
 fn check_core_a_kept_lambda[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if check_core_code_a_choice(value) {
+		if holds_kept_code(want) {
+			for tail in check_core_code_arms(value) {
+				check_core_a_kept_lambda(state, world, host, want, tail, span)
+			}
+		}
+		return
+	}
+	let names = state.flow.code_names.get(id_of(value) as i64)?.clone()
+	if names == null {
+		check_core_a_kept_value(state, world, host, want, value, span)
+		return
+	}
+	state.scope.push(names ?? [])
+	check_core_a_kept_value(state, world, host, want, value, span)
+	state.scope.pop()
+}
+
+/// One value kept: a lambda, a function named, or a list or a tuple of them.
+fn check_core_a_kept_value[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
@@ -726,23 +755,6 @@ fn check_core_a_kept_lambda[H: CheckHost](
 						)
 					}
 				}
-				// **Each arm of a choice is kept as the choice is** (#4910).
-				Expr::If { then_branch, else_branch, .. } => {
-					let otherwise = else_branch ?? return
-					for block in [then_branch, otherwise] {
-						let tail = tail_value_of(block) ?? continue
-						check_core_a_kept_lambda(state, world, host, want, tail, span)
-					}
-				}
-				Expr::Match { arms, .. } => {
-					for arm in arms {
-						check_core_a_kept_lambda(state, world, host, want, arm.body, span)
-					}
-				}
-				Expr::Block(block, _) => {
-					let tail = tail_value_of(block) ?? return
-					check_core_a_kept_lambda(state, world, host, want, tail, span)
-				}
 				else => {}
 			}
 		}
@@ -750,9 +762,39 @@ fn check_core_a_kept_lambda[H: CheckHost](
 	}
 }
 
-/// **A choice of function values goes to a place of `want`** (Part I 5.3,
-/// #4910): each lambda in its arms is typed by it, and the arms meet in it.
-/// `?` where only the arms say the type. Anything but a choice is left alone.
+/// Whether `value` hands on the value of an arm or of its last line.
+fn check_core_code_a_choice(value: ref Expr) -> bool sync {
+	return is_a_choice(value) || check_arm_leaves_a_block(value)
+}
+
+/// What the arms of a choice, or the block it is, end in; nothing for an `if`
+/// without an `else`, which has no value.
+fn check_core_code_arms(value: ref Expr) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return out
+			for block in [then_branch, otherwise] {
+				out.push(tail_value_of(block) ?? continue)
+			}
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				out.push(arm.body)
+			}
+		},
+		Expr::Block(block, _) => out.push(tail_value_of(block) ?? return out),
+		Expr::AsyncGroup(block, _, _, _, _) => out.push(tail_value_of(block) ?? return out),
+		else => {},
+	}
+	return out
+}
+
+/// **Function values go to a place of `want`** (Part I 5.3, #4910, #5056): a
+/// function type, or a list, a tuple or an option of one. Each value a choice
+/// comes to is typed by the place as if it stood there alone, and the arms
+/// meet in it. `?` where only the arms say the type. Asked before the walk;
+/// `check_core_a_kept_lambda` keeps the values after it.
 fn check_core_code_wanted(
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -763,52 +805,91 @@ fn check_core_code_wanted(
 		Ty::Nullable(held) => held.clone(),
 		else => want.clone(),
 	}
-	match code {
-		Ty::Fn { .. } | Ty::Unknown => {},
-		else => return,
+	let open = code.is_unknown()
+	if !open && !holds_kept_code(code) {
+		return
 	}
+	if check_core_code_a_choice(value) {
+		if open || a_function_type(code) {
+			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
+		}
+		for tail in check_core_code_arms(value) {
+			check_core_code_goes_to(state, world, tail, code)
+		}
+		return
+	}
+	if !open {
+		check_core_code_goes_to(state, world, value, code)
+	}
+}
+
+/// One value of a choice, or of a tuple: another choice, or the value whose
+/// type `code` is, with how deep the names stand that its place knows.
+fn check_core_code_goes_to(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	code: ref Ty,
+) sync {
+	if check_core_code_a_choice(value) {
+		check_core_code_wanted(state, world, value, code)
+		return
+	}
+	state.flow.code_leaves.insert(id_of(value) as i64, (code.clone(), state.scope.len() as i64))
 	match value {
-		Expr::Closure { .. } => {
-			if !code.is_unknown() {
-				state.flow.leaf_lambdas.insert(id_of(value) as i64, code)
-			}
-		},
-		Expr::If { then_branch, else_branch, .. } => {
-			let otherwise = else_branch ?? return
-			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
-			for block in [then_branch, otherwise] {
-				let tail = tail_value_of(block) ?? continue
-				check_core_code_wanted(state, world, tail, code)
-			}
-		},
-		Expr::Match { arms, .. } => {
-			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
-			for arm in arms {
-				check_core_code_wanted(state, world, arm.body, code)
-			}
-		},
-		Expr::Block(block, _) => {
-			let tail = tail_value_of(block) ?? return
-			state.flow.code_wanted.insert(id_of(value) as i64, code.clone())
-			check_core_code_wanted(state, world, tail, code)
+		Expr::Tuple(parts, _) => match code {
+			Ty::Tuple(wants) => {
+				for (part, want) in parts.iter().zip(wants.iter()) {
+					if !want.is_unknown() {
+						check_core_code_wanted(state, world, part, want)
+					}
+				}
+			},
+			else => {},
 		},
 		else => {},
 	}
 }
 
-/// The same for the choice a function's body ends in, whose place is the
-/// declared result.
-fn check_core_code_wanted_last(
+/// **The names the arm of a value bound**, noted while they stand: the value
+/// is kept once the whole choice is checked.
+fn check_core_code_names_noted(
 	mut state: CheckState,
-	world: ref CheckWorld,
-	body: ref Block,
-	want: ref Ty?,
+	expr: ref Expr,
+	depth: i64,
+	found: ref Ty,
 ) sync {
-	let last = tail_value_of(body) ?? return
-	if is_a_choice(last) {
-		check_core_code_wanted(state, world, last, want ?? return)
-		state.flow.code_tails.insert(id_of(last) as i64)
+	if state.scope.len() as i64 <= depth || !holds_kept_code(found) {
+		return
 	}
+	let mut names: Vec[CheckLocal] = []
+	let mut at = 0
+	for frame in state.scope {
+		if at >= depth {
+			for local in frame {
+				names.push(local.clone())
+			}
+		}
+		at += 1
+	}
+	state.flow.code_names.insert(id_of(expr) as i64, names)
+}
+
+/// What `named` is bound to where the value `value` stands: a name its arm
+/// bound, else one around the choice.
+fn check_core_code_local(
+	state: ref CheckState,
+	value: ref Expr,
+	named: String,
+) -> CheckLocal? sync {
+	let names = state.flow.code_names.get(id_of(value) as i64) ?? return state.binding(named)
+	let mut own: CheckLocal? = null
+	for local in names {
+		if local.name == named {
+			own = local.clone()
+		}
+	}
+	return own ?? state.binding(named)
 }
 
 /// **The function type the arms of a choice meet in** (#4910): the one its
@@ -925,7 +1006,7 @@ fn check_core_code_named(
 	let key: String = match value {
 		Expr::Variable(name, _) => {
 			let named = world.words.resolve(name).clone()
-			if state.lookup(named) != null {
+			if check_core_code_local(state, value, named) != null {
 				return null
 			}
 			named
@@ -952,28 +1033,16 @@ fn check_core_code_keepable(
 	value: ref Expr,
 	want: ref Ty,
 ) -> bool sync {
-	return match value {
-		Expr::If { then_branch, else_branch, .. } => {
-			let otherwise = else_branch ?? return false
-			for block in [then_branch, otherwise] {
-				let tail = tail_value_of(block) ?? continue
-				if !check_core_code_keepable(state, world, tail, want) {
-					return false
-				}
-			}
-			true
-		},
-		Expr::Match { arms, .. } => arms.iter().all fn(arm) {
-			check_core_code_keepable(state, world, arm.body, want)
-		},
-		Expr::Block(block, _) => {
-			let tail = tail_value_of(block) ?? return true
+	if check_core_code_a_choice(value) {
+		return check_core_code_arms(value).iter().all fn(tail) {
 			check_core_code_keepable(state, world, tail, want)
-		},
+		}
+	}
+	return match value {
 		Expr::Path(_, _) => check_core_code_named(state, world, value) != null,
 		Expr::Variable(name, _) => {
 			let named = world.words.resolve(name).clone()
-			let local = state.binding(named)
+			let local = check_core_code_local(state, value, named)
 				?? return check_core_code_named(state, world, value) != null
 			if state.facts.let_lambdas.contains_key(local.id) {
 				return true
@@ -1031,10 +1100,19 @@ fn check_core_code_kept[H: CheckHost](
 ) -> Ty sync {
 	match found {
 		Ty::Fn { .. } => {},
+		// **A tuple an arm makes says the type of the code in it** (#4236):
+		// nothing around the choice names it.
+		Ty::Tuple(_) => {
+			if check_core_code_a_choice(value) && holds_kept_code(found) {
+				check_core_a_kept_lambda(state, world, host, found, value, span)
+				state.code_is_kept_as(found, value)
+			}
+			return found.clone()
+		},
 		else => return found.clone(),
 	}
-	let made = match value {
-		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) | Expr::Closure { .. } => true,
+	let made = check_core_code_a_choice(value) || match value {
+		Expr::Closure { .. } => true,
 		else => check_core_code_named(state, world, value) != null,
 	}
 	let into = if want.is_unknown() {
@@ -1060,6 +1138,12 @@ impl CheckState {
 	/// and each function named in `value` is written as the function type
 	/// `want` has for it. A lambda a `let` bound says it at the `let`.
 	fn code_is_kept_as(ref mut self, want: ref Ty, value: ref Expr) sync {
+		if check_core_code_a_choice(value) {
+			for tail in check_core_code_arms(value) {
+				self.code_is_kept_as(want, tail)
+			}
+			return
+		}
 		match want {
 			Ty::Nullable(held) => self.code_is_kept_as(held, value),
 			Ty::Named { args, .. } => {
@@ -1129,45 +1213,6 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 	let mut variables: Vec[String] = []
 	check_core_call_variables_in(want, variables)
 	return if variables.is_empty() { want.clone() } else { null }
-}
-
-/// **A choice is kept as the value it comes to** (#5056): where code goes into
-/// a place of type `want`, each value an `if`, a `match` or a block comes to
-/// is a lambda, a named function or a list of them as if it stood there alone.
-/// Asked before the choice is walked; `check_core_expr` keeps each value where
-/// it meets it. A value that is no choice is the caller's.
-fn check_core_kept_choice(
-	mut state: CheckState,
-	world: ref CheckWorld,
-	want: ref Ty,
-	value: ref Expr,
-	span: ref Span,
-) sync {
-	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
-		return
-	}
-	check_core_kept_values(state, world, want, value, span)
-}
-
-/// The values `value` comes to, noted as kept in a place of type `want`:
-/// `value` itself where it is no choice.
-fn check_core_kept_values(
-	mut state: CheckState,
-	world: ref CheckWorld,
-	want: ref Ty,
-	value: ref Expr,
-	span: ref Span,
-) sync {
-	let place: Ty = match want {
-		Ty::Nullable(held) => held.clone(),
-		else => want.clone(),
-	}
-	if !check_core_stmt_holds_code(place) {
-		return
-	}
-	for leaf in state.value_leaves(world, value) {
-		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
-	}
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
@@ -2038,10 +2083,6 @@ fn check_core_returns[H: CheckHost](
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {
 		let given = value ?? return
-		if state.flow.lambda_returns.len() == 0 {
-			let place: Ty = state.expected?.clone() ?? Ty::Unknown
-			check_core_kept_choice(state, world, place, given, span)
-		}
 		found = check_core_expr(state, world, host, given, span)
 		if gives_out && !lending && !refused {
 			state.parts_handed_back(world, given, found, span)

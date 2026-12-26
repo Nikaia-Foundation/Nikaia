@@ -1229,12 +1229,11 @@ pub(crate) fn check_core_ops_lent_code(state: &mut CheckState, world: &CheckWorl
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, params: &[winnow_grammar::Symbol], types: &[Option<Type>], mutable: &[winnow_grammar::Symbol], body: &Block, id: i64, span: &Span) -> Ty {
-    let mut declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
+    let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
     state.flow.lambda_expected = None;
-    if declared.is_none() { declared = state.flow.leaf_lambdas.remove(&id); }
     let given: Vec<Ty> = check_core_ops_given((declared).as_ref(), params.len() as i64);
     let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
     let asked = state.flow.lambda_asked && params.is_empty();

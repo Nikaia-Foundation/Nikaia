@@ -124,16 +124,18 @@ fn check_core_expr[H: CheckHost](
 	let around = state.flow.expression
 	let failures = state.flow.failures
 	state.flow.expression = id_of(expr) as i64
-	// **A value a choice comes to where code is kept** (#5056) is typed by the
-	// place, as a lambda alone there is.
-	let kept: (Ty, Span)? = if state.flow.kept_leaves.is_empty() {
+	// **A value a choice comes to where code is kept** (#4910, #5056) is typed
+	// by the place, as a lambda alone there is.
+	let leaf: (Ty, i64)? = if state.flow.code_leaves.is_empty() {
 		null
 	} else {
-		state.flow.kept_leaves.remove(id_of(expr) as i64)
+		state.flow.code_leaves.remove(id_of(expr) as i64)
 	}
-	if kept != null && check_core_stmt_expects_a_lambda(expr) {
-		let (place, _) = kept?.clone() ?? return Ty::Unknown
-		state.flow.lambda_expected = place
+	if leaf != null && state.flow.lambda_expected == null {
+		let (place, _) = leaf?.clone() ?? return Ty::Unknown
+		if !place.is_unknown() && check_core_stmt_expects_a_lambda(expr) {
+			state.flow.lambda_expected = place
+		}
 	}
 	let walked = match expr {
 		Expr::Async(_, _, _, _, _) => check_core_task_walked(state, world, host, expr, span),
@@ -149,12 +151,10 @@ fn check_core_expr[H: CheckHost](
 		else => {},
 	}
 	state.flow.expression = around
-	// **It is kept here, while the names of its own block still stand**: a
-	// lambda takes those too.
-	if kept != null {
-		let (place, whole) = kept ?? return walked
+	if leaf != null {
+		let (_, depth) = leaf ?? return walked
 		state.flow.lambda_expected = null
-		check_core_a_kept_lambda(state, world, host, place, expr, whole)
+		check_core_code_names_noted(state, expr, depth, walked)
 	}
 	let said_inside = state.flow.unknown_said > said_before
 	let opened = check_core_expr_open_receiver(state, expr, walked)

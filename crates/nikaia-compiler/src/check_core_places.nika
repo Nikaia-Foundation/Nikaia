@@ -1129,10 +1129,6 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let made: ref Expr = init.value ?? return true
 		check_core_code_wanted(state, world, made, field_ty)
 	}
-	if init.value != null {
-		let v: ref Expr = init.value ?? return true
-		check_core_kept_choice(state, world, field_ty, v, span)
-	}
 	let mut given = check_core_places_given(state, world, host, init.value, field, span)
 	state.flow.lambda_expected = null
 	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
@@ -1393,7 +1389,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		let v: ref Expr = init.value ?? return
 		for held in declared {
 			if held.name == field {
-				check_core_kept_choice(state, world, held.ty, v, span)
+				check_core_code_wanted(state, world, v, held.ty)
 			}
 		}
 	}

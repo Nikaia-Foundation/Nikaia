@@ -3116,7 +3116,9 @@ fn check_core_tuple[H: CheckHost](
 ) -> Ty sync {
 	let mut found: Vec[Ty] = []
 	for part in parts {
-		found.push(check_core_expr(state, world, host, part, span))
+		let ty = check_core_expr(state, world, host, part, span)
+		// A function named lends its text, as one bound by a `let` does (#4910).
+		found.push(check_core_code_as_kept(state, world, part, ty))
 	}
 	let mut i = 0
 	for part in parts {

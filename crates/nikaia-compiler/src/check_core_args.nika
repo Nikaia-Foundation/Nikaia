@@ -153,11 +153,7 @@ fn check_core_args_code_wanted(
 	want: ref Ty,
 	bound: ref collections::BTreeMap[String, Ty],
 ) sync {
-	let choice = match arg {
-		Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => true,
-		else => false,
-	}
-	if !choice {
+	if !check_core_code_a_choice(arg) {
 		return
 	}
 	match want {
@@ -663,11 +659,13 @@ fn check_core_args_other[H: CheckHost](
 		state.discarded.insert(id_of(arg) as i64)
 		state.discarded.insert(id_of(check_peeled(arg)) as i64)
 	}
-	// **A choice between lambdas the callee keeps is kept** (#5056), as in a
-	// variant's part, which no contract describes; one that only runs its code
-	// takes a closure alone.
-	if at < expected.len() as i64 && (!runs || callee == null) {
-		check_core_kept_choice(state, world, expected[at], arg, span)
+	// **A choice between lambdas the callee keeps is of its type** (#5056), as
+	// in a variant's part, which no contract describes.
+	if at < expected.len() as i64
+		&& (!runs || callee == null)
+		&& check_core_code_a_choice(arg)
+		&& !state.flow.code_wanted.contains_key(id_of(arg) as i64) {
+		check_core_code_wanted(state, world, arg, expected[at])
 	}
 	let mut found = check_core_expr(state, world, host, arg, span)
 	// **A choice of function values is kept as one, and lent or kept by the
@@ -751,34 +749,34 @@ fn check_core_args_other[H: CheckHost](
 		&& runs
 		&& !check_core_args_a_run_parameter(state, world, arg)
 		&& !named {
-			state.facts.kept_args.insert(id_of(arg) as i64)
-			// **One run by a parameter that may pause** (#832): the
-			// value is a `dyn Fn` returning a boxed future and the parameter an
-			// `AsyncFn`, so an `async` closure awaits it.
-			// So does one whose own call says less than the parameter's allows
-			// (ADR-277 D7, #4910): it never pauses, it cannot fail, or it
-			// takes by value what a type variable lends.
-			let mut copies: Vec[bool] = []
-			for i in 0..<arity {
-				copies.push(i < lent_variables.len()
+		state.facts.kept_args.insert(id_of(arg) as i64)
+		// **One run by a parameter that may pause** (#832): the
+		// value is a `dyn Fn` returning a boxed future and the parameter an
+		// `AsyncFn`, so an `async` closure awaits it.
+		// So does one whose own call says less than the parameter's allows
+		// (ADR-277 D7, #4910): it never pauses, it cannot fail, or it
+		// takes by value what a type variable lends.
+		let mut copies: Vec[bool] = []
+		for i in 0..<arity {
+			copies.push(i < lent_variables.len()
 					&& lent_variables[i]
 					&& i < taken_whole.len()
 					&& taken_whole[i])
-			}
-			let wraps = wants_throwing_fn && !found_throws
-			if wants_pausing_fn || wraps || any_generic {
-				state.facts.kept_runs.insert(
-					id_of(arg) as i64,
-					FactKeptRun {
-						arity: arity,
-						pauses: wants_pausing_fn,
-						awaits: !found_sync,
-						wraps: wraps,
-						copies: copies,
-					},
-				)
-			}
 		}
+		let wraps = wants_throwing_fn && !found_throws
+		if wants_pausing_fn || wraps || any_generic {
+			state.facts.kept_runs.insert(
+				id_of(arg) as i64,
+				FactKeptRun {
+					arity: arity,
+					pauses: wants_pausing_fn,
+					awaits: !found_sync,
+					wraps: wraps,
+					copies: copies,
+				},
+			)
+		}
+	}
 	// **A kept value a library function only runs** (`xs.iter().map(f)` over
 	// `let f = twice`, #4910) is handed over as a closure that owns a clone of
 	// it: a kept value is no closure below, and the walk may outlive the name.
@@ -790,12 +788,12 @@ fn check_core_args_other[H: CheckHost](
 		&& !found_throws
 		&& !named
 		&& check_core_args_a_kept_place(state, world, arg) {
-			state.facts.kept_args.insert(id_of(arg) as i64)
-			state.facts.kept_runs.insert(
-				id_of(arg) as i64,
-				FactKeptRun { arity: arity, pauses: false, awaits: false, wraps: false, copies: [] },
-			)
-		}
+		state.facts.kept_args.insert(id_of(arg) as i64)
+		state.facts.kept_runs.insert(
+			id_of(arg) as i64,
+			FactKeptRun { arity: arity, pauses: false, awaits: false, wraps: false, copies: [] },
+		)
+	}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
 	// #601); a lambda an untyped `let` bound is kept as that `let`'s (#1043).
@@ -940,7 +938,13 @@ fn check_core_arguments_to_code[H: CheckHost](
 			))
 		} else {
 			if at < expected.len() {
-				check_core_args_code_wanted(state, world, arg, expected[at], collections::BTreeMap())
+				check_core_args_code_wanted(
+					state,
+					world,
+					arg,
+					expected[at],
+					collections::BTreeMap(),
+				)
 			}
 			let mut found = check_core_args_other(
 				state,
@@ -1798,8 +1802,11 @@ fn check_core_list_literal[H: CheckHost](
 					?? check_core_args_code_element(declared)
 					?? check_core_args_array_element(declared),
 			)
-			if element != null {
-				check_core_kept_choice(state, world, element ?? Ty::Unknown, item, span)
+			// **A choice in a list is of the type the list holds** (#4910), else
+			// of the one its arms come to.
+			if check_core_code_a_choice(item) {
+				let held = check_core_args_code_element(declared) ?? Ty::Unknown
+				check_core_code_wanted(state, world, item, held)
 			}
 		}
 		let found = check_core_expr(state, world, host, item, span)
@@ -1908,6 +1915,9 @@ fn check_core_list_literal[H: CheckHost](
 		} else {
 			check_core_args_declared_nulls(item, first, declared)
 		}
+		// **A function named is of the type a value of it has** (#4910), so it
+		// stands beside a choice between two of them.
+		found = check_core_code_as_kept(state, world, item, found)
 		// **Code made here is of the type the place declares** (#4236): a
 		// lambda a `let` bound is kept as that, beside one written here.
 		if check_core_args_code_made_as(state, world, item, found, code) {

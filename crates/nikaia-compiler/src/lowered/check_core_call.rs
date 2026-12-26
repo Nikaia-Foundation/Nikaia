@@ -1730,7 +1730,10 @@ pub(crate) fn check_core_call<H: CheckHost>(state: &mut CheckState, world: &Chec
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, parts: &[Expr], span: &Span) -> Ty {
     let mut found: Vec<Ty> = vec![];
-    found.reserve(parts.iter().size_hint().0); for part in parts.iter() { found.push(check_core_expr(state, world, host, part, span)); }
+    found.reserve(parts.iter().size_hint().0); for part in parts.iter() {
+        let ty = check_core_expr(state, world, host, part, span);
+        found.push(check_core_code_as_kept(&state, world, part, ty));
+    }
     let mut i: i64 = 0;
     for part in parts.iter() {
         state.hands_over(world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, "put into a tuple", span);

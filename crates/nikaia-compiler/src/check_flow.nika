@@ -656,17 +656,14 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
-	/// **The function type a choice's place asks for** (#4910), by each
-	/// lambda in its arms, and by the choice itself; `?` where the arms alone
-	/// say it.
-	pub leaf_lambdas: collections::BTreeMap[i64, Ty],
+	/// **The function type a choice's place asks for** (#4910), by the choice;
+	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
-	/// The choice of function values a body ends in (#4910), whose arms its
-	/// caller keeps.
-	pub code_tails: collections::BTreeSet[i64],
-	/// **The values a choice comes to where code is kept** (#5056), by their
-	/// nodes: the type of the place, and the statement the choice stands in.
-	pub kept_leaves: collections::BTreeMap[i64, (Ty, Span)],
+	/// **The values that go to a place of code** (#4910, #5056), until each is
+	/// walked: the type of the place, and how many frames of names it knows.
+	pub code_leaves: collections::BTreeMap[i64, (Ty, i64)],
+	/// The names the arm of such a value bound, for when it is kept.
+	pub code_names: collections::BTreeMap[i64, Vec[CheckLocal]],
 	/// **The text a position the function hands back belongs to** (ADR-text-positions-v3
 	/// D5, #743): its one text parameter, where it hands back a `text::Pos`
 	/// or a `text::Match`; every `return` and the tail are held to it.
@@ -1120,10 +1117,9 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
-			leaf_lambdas: collections::BTreeMap(),
 			code_wanted: collections::BTreeMap(),
-			code_tails: collections::BTreeSet(),
-			kept_leaves: collections::BTreeMap(),
+			code_leaves: collections::BTreeMap(),
+			code_names: collections::BTreeMap(),
 			pos_result: null,
 			pos_result_tail: -1,
 			tail_value: -1,
