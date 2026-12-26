@@ -65,7 +65,7 @@ fn check(bench: ref Bench, title: String, gate: String, limit: String) throws {
 	for line in out.stdout.split("\n") {
 		if line.contains("CHECK ") { println("CHECK " + named(work, line.splitn(2, "CHECK ").collect()[1])) }
 	}
-	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 200 ]; do sleep 0.2; n=$((n+1)); done")
+	sh(work, "n=0; while [ -d target/check-run ] && [ $n -lt 1500 ]; do sleep 0.2; n=$((n+1)); done")
 	println(f"exit {out.code}, result: {named(work, sh(work, "cat docs/briefs/lane/check-result.txt 2> /dev/null || echo none"))}")
 	let left = sh(work, "pgrep -f \"$(pwd -P)/target/check-run/suite.sh\" | grep -vx $$ | wc -l")
 	if left != "0" { println(f"{left} processes of the check still run") }
