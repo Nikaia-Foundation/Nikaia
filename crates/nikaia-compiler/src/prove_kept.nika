@@ -1,0 +1,312 @@
+// crates/nikaia-compiler/src/prove_kept.nika
+//
+// **What `lower-std` keeps of a file's proof for the ledger** (ADR-100 D8,
+// #1308): the preconditions, `ensures` and result summaries `requires` asks
+// for, as text in the user cache's `facts/`, and what the proof was handed.
+// The host (`bounds.rs`) reads and writes the cache.
+
+use std::collections
+use std::text
+use logic
+
+/// **A file's proof as the ledger asks it**: what it publishes, the keys it
+/// read a contract of, and each function's result summary.
+pub struct ProveLedgered {
+	pub published: collections::BTreeMap[String, Published],
+	pub asked: collections::BTreeSet[String],
+	pub summaries: collections::BTreeMap[String, Ensured],
+}
+
+/// **What the proof of a file is handed**, each read by a digest: the file's
+/// tree, what the checker says of it, the invariants the book holds for it,
+/// the rules, and the two ledgers whole.
+pub fn prove_reads(
+	tree: String,
+	checked: String,
+	invariants: String,
+	rules: String,
+	own: String,
+	library: String,
+) -> Vec[FactsRead] {
+	return [
+		FactsRead { name: "tree", told: tree },
+		FactsRead { name: "checked", told: facts_digest(checked) },
+		FactsRead { name: "invariants", told: facts_digest(invariants) },
+		FactsRead { name: "rules", told: facts_digest(rules) },
+		FactsRead { name: "ledger", told: own },
+		FactsRead { name: "library", told: library },
+	]
+}
+
+/// The answer written: a line per word of it, each word escaped (`bf_word`).
+pub fn prove_ledgered_text(found: ref ProveLedgered) -> String {
+	let mut out = "requires 1\n"
+	for (name, p) in found.published {
+		bf_list(out, "publish", [name.clone()])
+		bf_list(out, "requires", p.requires)
+		bf_list(out, "ensures", p.ensures)
+		bf_list(out, "inferred", p.inferred)
+		bf_list(out, "from", p.from)
+	}
+	bf_set(out, "asked", found.asked)
+	for (name, s) in found.summaries {
+		bf_list(out, "summary", [name.clone()])
+		bf_list(out, "params", s.params)
+		out.push_str("chars")
+		for c in s.chars {
+			out.push_str(f" {c}")
+		}
+		out.push_str("\n")
+		for (option, default) in s.options {
+			bf_list(out, "option", [option.clone(), default.clone()])
+		}
+		for condition in s.conditions {
+			out.push_str("condition\n")
+			for term in condition {
+				out.push_str(f"{pk_term(term)}\n")
+			}
+		}
+	}
+	return out
+}
+
+/// What [`prove_ledgered_text`] wrote, read back; `null` where `text` is not
+/// one.
+pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
+	let mut out = ProveLedgered {
+		published: collections::BTreeMap(),
+		asked: collections::BTreeSet(),
+		summaries: collections::BTreeMap(),
+	}
+	let mut published: String = ""
+	let mut p = Published::nothing()
+	let mut summary: String = ""
+	let mut s = pk_nothing()
+	let mut condition: Vec[logic::SolverTerm] = []
+	let mut in_condition = false
+	let mut asked = false
+	let mut first = true
+	for line in text.lines() {
+		if first {
+			if line != "requires 1" {
+				return null
+			}
+			first = false
+			continue
+		}
+		let mut words: Vec[String] = []
+		for word in line.split(" ") {
+			words.push(bf_unword(word))
+		}
+		if words.is_empty() {
+			return null
+		}
+		let tag = words[0].clone()
+		if in_condition && (tag == "condition" || tag == "summary") {
+			s.conditions.push(condition.clone())
+			condition = []
+			in_condition = false
+		}
+		if tag == "publish" && words.len() == 2 {
+			if published != "" {
+				out.published.insert(published.clone(), p.clone())
+			}
+			published = words[1].clone()
+			p = Published::nothing()
+		} else if tag == "requires" {
+			p.requires = bf_rest(words)
+		} else if tag == "ensures" {
+			p.ensures = bf_rest(words)
+		} else if tag == "inferred" {
+			p.inferred = bf_rest(words)
+		} else if tag == "from" {
+			p.from = bf_rest(words)
+		} else if tag == "asked" {
+			for word in bf_rest(words) {
+				out.asked.insert(word)
+			}
+			asked = true
+		} else if tag == "summary" && words.len() == 2 {
+			if summary != "" {
+				out.summaries.insert(summary.clone(), s.clone())
+			}
+			summary = words[1].clone()
+			s = pk_nothing()
+		} else if tag == "params" {
+			s.params = bf_rest(words)
+		} else if tag == "chars" {
+			for word in bf_rest(words) {
+				s.chars.push(word == "true")
+			}
+		} else if tag == "option" && words.len() == 3 {
+			s.options.push((words[1].clone(), words[2].clone()))
+		} else if tag == "condition" && words.len() == 1 {
+			in_condition = true
+		} else if in_condition {
+			condition.push(pk_term_of(words) ?? return null)
+		} else {
+			return null
+		}
+	}
+	if first || !asked {
+		return null
+	}
+	if in_condition {
+		s.conditions.push(condition)
+	}
+	if published != "" {
+		out.published.insert(published, p)
+	}
+	if summary != "" {
+		out.summaries.insert(summary, s)
+	}
+	return out
+}
+
+/// A summary that says nothing.
+fn pk_nothing() -> Ensured {
+	return Ensured { params: [], chars: [], options: [], conditions: [] }
+}
+
+/// A term as a line: its kind and what it is over.
+fn pk_term(term: ref logic::SolverTerm) -> String {
+	return match term {
+		logic::SolverTerm::Bool(b) => f"bool {b}",
+		logic::SolverTerm::Int(n) => f"int {n}",
+		logic::SolverTerm::Var(name) => f"var {bf_word(name)}",
+		logic::SolverTerm::Add(a, b) => f"add {a} {b}",
+		logic::SolverTerm::Sub(a, b) => f"sub {a} {b}",
+		logic::SolverTerm::Neg(a) => f"neg {a}",
+		logic::SolverTerm::Mul(a, b) => f"mul {a} {b}",
+		logic::SolverTerm::Quot(a, b) => f"quot {a} {b}",
+		logic::SolverTerm::Read(a, b) => f"read {a} {b}",
+		logic::SolverTerm::Le(a, b) => f"le {a} {b}",
+		logic::SolverTerm::Lt(a, b) => f"lt {a} {b}",
+		logic::SolverTerm::Ge(a, b) => f"ge {a} {b}",
+		logic::SolverTerm::Gt(a, b) => f"gt {a} {b}",
+		logic::SolverTerm::Eq(a, b) => f"eq {a} {b}",
+		logic::SolverTerm::Ne(a, b) => f"ne {a} {b}",
+		logic::SolverTerm::And(parts) => pk_parts("and", parts),
+		logic::SolverTerm::Or(parts) => pk_parts("or", parts),
+		logic::SolverTerm::Not(a) => f"not {a}",
+		logic::SolverTerm::Other => "other",
+	}
+}
+
+fn pk_parts(tag: String, parts: ref Vec[i64]) -> String {
+	let mut out = tag
+	for part in parts {
+		out.push_str(f" {part}")
+	}
+	return out
+}
+
+/// The term [`pk_term`] wrote as `words`; `null` where they are none.
+fn pk_term_of(words: ref Vec[String]) -> logic::SolverTerm? {
+	if words.is_empty() {
+		return null
+	}
+	let tag = words[0].clone()
+	if tag == "other" {
+		return logic::SolverTerm::Other
+	}
+	if tag == "bool" && words.len() == 2 {
+		return logic::SolverTerm::Bool(words[1] == "true")
+	}
+	if tag == "var" && words.len() == 2 {
+		return logic::SolverTerm::Var(words[1].clone())
+	}
+	let mut numbers: Vec[i64] = []
+	for word in bf_rest(words) {
+		numbers.push(text::parse_i64(word) ?? return null)
+	}
+	if tag == "and" {
+		return logic::SolverTerm::And(numbers)
+	}
+	if tag == "or" {
+		return logic::SolverTerm::Or(numbers)
+	}
+	if numbers.len() == 1 {
+		let a = numbers[0]
+		return match tag {
+			"int" => logic::SolverTerm::Int(a),
+			"neg" => logic::SolverTerm::Neg(a),
+			"not" => logic::SolverTerm::Not(a),
+			else => null,
+		}
+	}
+	if numbers.len() != 2 {
+		return null
+	}
+	let a = numbers[0]
+	let b = numbers[1]
+	return match tag {
+		"add" => logic::SolverTerm::Add(a, b),
+		"sub" => logic::SolverTerm::Sub(a, b),
+		"mul" => logic::SolverTerm::Mul(a, b),
+		"quot" => logic::SolverTerm::Quot(a, b),
+		"read" => logic::SolverTerm::Read(a, b),
+		"le" => logic::SolverTerm::Le(a, b),
+		"lt" => logic::SolverTerm::Lt(a, b),
+		"ge" => logic::SolverTerm::Ge(a, b),
+		"gt" => logic::SolverTerm::Gt(a, b),
+		"eq" => logic::SolverTerm::Eq(a, b),
+		"ne" => logic::SolverTerm::Ne(a, b),
+		else => null,
+	}
+}
+
+test "a file's proof for the ledger reads back as it was written" {
+	let mut found = ProveLedgered {
+		published: collections::BTreeMap(),
+		asked: collections::BTreeSet(),
+		summaries: collections::BTreeMap(),
+	}
+	let mut stated = Published::nothing()
+	stated.requires.push("i < xs.len()")
+	stated.ensures.push("")
+	stated.from.push("a \\ b\nc")
+	found.published.insert("Type::take", stated)
+	found.published.insert("plain", Published::nothing())
+	found.asked.insert("other::f")
+	let all: Vec[logic::SolverTerm] = [
+		logic::SolverTerm::Bool(true),
+		logic::SolverTerm::Int(-7),
+		logic::SolverTerm::Var("xs.len() - 1"),
+		logic::SolverTerm::Add(0, 1),
+		logic::SolverTerm::Sub(1, 2),
+		logic::SolverTerm::Neg(3),
+		logic::SolverTerm::Mul(1, 0),
+		logic::SolverTerm::Quot(2, 1),
+		logic::SolverTerm::Read(4, 5),
+		logic::SolverTerm::Le(0, 1),
+		logic::SolverTerm::Lt(0, 2),
+		logic::SolverTerm::Ge(0, 3),
+		logic::SolverTerm::Gt(0, 4),
+		logic::SolverTerm::Eq(0, 5),
+		logic::SolverTerm::Ne(0, 6),
+		logic::SolverTerm::And([1, 2, 3]),
+		logic::SolverTerm::Or([]),
+		logic::SolverTerm::Not(8),
+		logic::SolverTerm::Other,
+	]
+	found.summaries.insert("f", Ensured {
+		params: ["a", "result"],
+		chars: [false, true],
+		options: [("limit", "\"a b\"")],
+		conditions: [all, [], [logic::SolverTerm::Int(1)]],
+	})
+	found.summaries.insert("g", pk_nothing())
+	let text = prove_ledgered_text(found)
+	let back = prove_ledgered_of_text(text.clone())
+	assert(back != null)
+	match back {
+		null => {}
+		read => {
+			assert(read == found)
+			assert(prove_ledgered_text(read) == text)
+		}
+	}
+	assert(prove_ledgered_of_text("found 1\n") == null)
+	assert(prove_ledgered_of_text("requires 1\n") == null)
+}
