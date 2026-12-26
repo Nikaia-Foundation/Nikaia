@@ -354,10 +354,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.facts.kept_args.insert(id_of(arg) as i64);
         if wants_pausing_fn && !found_sync { state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity); }
     }
-    if declared_here && runs && wants_fn && !named {
+    if declared_here && runs && wants_fn && !named && at < expected.len() as i64 {
         let shape = check_core_lambda_shape_of(&state, world, arg);
         let kept = !check_core_args_a_run_parameter(&state, world, arg);
-        let fit = check_core_code_fit(&found, (&expected[(at) as usize]), shape, kept);
+        let fit = check_core_code_fit(&found, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, shape, kept);
         if fit.is_some() { state.facts.fitted_run_code.insert(id_of(arg) as i64, fit.unwrap()); }
     }
     if wants_fn && found_fn && !runs { check_core_a_kept_lambda(state, world, host, (&expected[(at) as usize]), arg, span); }

@@ -654,7 +654,7 @@ fn check_core_args_other[H: CheckHost](
 		}
 	// **Code that does less than the parameter's type allows, run by it**
 	// (ADR-277 D7, #5427): a kept value, or a parameter handed on.
-	if declared_here && runs && wants_fn && !named {
+	if declared_here && runs && wants_fn && !named && at < expected.len() as i64 {
 		let shape = check_core_lambda_shape_of(state, world, arg)
 		let kept = !check_core_args_a_run_parameter(state, world, arg)
 		let fit = check_core_code_fit(found, expected[at], shape, kept)
