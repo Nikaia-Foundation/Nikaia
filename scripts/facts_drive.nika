@@ -1,0 +1,156 @@
+// Checks what `lower-std` keeps of a pass from one run to the next, a file's
+// proofs with what each of them read of its package (ADR-100 D8, #1913). On a
+// scratch copy of `crates/` whose compiler package is the five files of
+// `scripts/facts_drive/`, it changes one file at a time and lowers twice after
+// each change: with what the runs before kept, and with a fresh salt, which
+// has nothing kept. Both must write the same bytes, and the first must prove
+// the files the change wakes and take every other.
+//
+//     nikaia run scripts/facts_drive.nika [-- NIKAIA]
+//
+// NIKAIA is the compiler to drive (`target/fast/nikaia`), built from this
+// checkout: one whose sources differ keeps nothing.
+
+use std::cli
+use std::collections
+use std::fs
+use std::process
+
+// One change of the sample: what it is, the file and the text it changes, the
+// text that comes in its place, and the files each pass then proves again.
+struct Step {
+	title: String,
+	file: String,
+	old: String,
+	now: String,
+	proved: String,
+}
+
+fn steps() -> Vec[Step] {
+	return [
+		Step {
+			title: "nothing changed but a comment",
+			file: "alone.nika",
+			old: "an empty text",
+			now: "the empty text",
+			proved: "alone",
+		},
+		Step {
+			title: "a body",
+			file: "high.nika",
+			old: "let mut sum = 0",
+			now: "let mut sum = 1",
+			proved: "high",
+		},
+		Step {
+			title: "a precondition the caller in another file reads",
+			file: "low.nika",
+			old: "assert(at >= 0 && at < items.len() as i64)",
+			now: "assert(at >= 0 && at < items.len() as i64 && at + 1 <= items.len() as i64)",
+			proved: "high low",
+		},
+		Step {
+			title: "a signature",
+			file: "low.nika",
+			old: "pub fn low_row(n: i64)",
+			now: "pub fn low_row(n: i64, more: i64)",
+			proved: "low",
+		},
+		Step {
+			title: "inside a recursive group over two files",
+			file: "odd.nika",
+			old: "\treturn even_of(n - 1)",
+			now: "\tassert(n < 1000)\n\treturn even_of(n - 1)",
+			proved: "even odd",
+		},
+	]
+}
+
+// What `sh` says to `line`, which must end well.
+fn ran(line: String) -> process::Output throws {
+	let out = process::command("sh", ["-c", line.clone()]).run()
+	if out.code != 0 {
+		eprintln(f"exit {out.code}: {line}\n{out.stdout}{out.stderr}")
+		process::exit(1)
+	}
+	return out
+}
+
+// Lowers the sample below `at` from the Rust the checkout holds, with `salt`,
+// what the package then holds kept as `at`/`kept`; returns what was said.
+fn lowered(nikaia: String, at: String, salt: String, kept: String) -> String throws {
+	let sources = f"{at}/crates/nikaia-compiler/src"
+	ran(f"rm -rf '{sources}' '{at}/{kept}' && cp -r '{at}/pristine' '{sources}' && cp '{at}/sample/'*.nika '{sources}/'")
+	let said = ran(f"cd '{at}' && env -u CI -u NIKAIA_SYSROOT -u NIKAIA_FRESH_WALKS NIKAIA_LOWER_TIMES=1 NIKAIA_LOWER_CACHE_SALT='{salt}' NIKAIA_CACHE_DIR='{at}/cache' '{nikaia}' lower-std --sysroot '{at}/crates'")
+	ran(f"cp -r '{sources}' '{at}/{kept}'")
+	return said.stderr.clone()
+}
+
+// The sample's files the counter's lines of `said` name as proved, each once: a
+// line is `facts~ PASS: N files proved, M taken: FILE (READS), ...`.
+fn proved_in(said: String) -> String {
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	for line in said.lines() {
+		if !line.starts_with("facts~ ") {
+			continue
+		}
+		for word in line.split(" ") {
+			let name = word.split("/").last()?.replace(".nika", "") ?? ""
+			if word.ends_with(".nika") && ["low", "high", "even", "odd", "alone"].contains(name) {
+				names.insert(name)
+			}
+		}
+	}
+	let mut out: Vec[String] = []
+	for name in names {
+		out.push(name.clone())
+	}
+	return out.join(" ")
+}
+
+test "the counter's lines name the files proved" {
+	let said = "facts~ panics found: 1 files proved, 4 taken: a/low.nika (beside)\nfacts~ panics proof: 2 files proved, 3 taken: a/low.nika (tree), a/high.nika (ledger 1), b/bytes.nika (new)\nlower~ x.nika"
+	assert(proved_in(said) == "high low")
+}
+
+fn main() throws {
+	let nikaia = cli::args().nth(1) ?? "target/fast/nikaia"
+	let compiler = ran(f"realpath '{nikaia}'").stdout.trim().clone()
+	let at = fs::scratch().path().to_text()
+	ran(f"mkdir '{at}/sample' && tar -c --exclude=target crates | tar -x -C '{at}' && ln -s \"$PWD/packages\" '{at}/packages' && cp scripts/facts_drive/*.nika '{at}/sample/'")
+	// The compiler's own package makes room for the sample; its Rust stays,
+	// which names the walker. `crates/nikaia`'s package reads the compiler's.
+	ran(f"cd '{at}/crates/nikaia-compiler' && rm -f src/*.nika src/nikaia.proofs src/nikaia.unproved ../nikaia/src/nikaia.toml && cp -r src '{at}/pristine'")
+	let first = proved_in(lowered(compiler, at, "", "kept"))
+	let mut wrong = 0
+	if first != "alone even high low odd" {
+		println(f"WRONG first run: proved `{first}`")
+		wrong += 1
+	}
+	let mut n = 0
+	for step in steps() {
+		n += 1
+		let root = fs::Root::Dir(at.clone())
+		let text = fs::read_to_string(f"sample/{step.file}", root)
+		if !text.contains(step.old) {
+			eprintln(f"{step.file} holds no `{step.old}`")
+			process::exit(1)
+		}
+		fs::write(f"sample/{step.file}", root, text.replace(step.old, step.now))
+		let proved = proved_in(lowered(compiler, at, "", "kept"))
+		lowered(compiler, at, f"fresh {n}", "fresh")
+		let differs = process::command("diff", ["-r", f"{at}/kept", f"{at}/fresh"]).run()
+		let mut verdict = "ok"
+		if proved != step.proved || differs.code != 0 {
+			verdict = "WRONG"
+			wrong += 1
+		}
+		println(f"{verdict} {step.title}: proved `{proved}`, expected `{step.proved}`")
+		if differs.code != 0 {
+			println(differs.stdout)
+		}
+	}
+	if wrong > 0 {
+		process::exit(1)
+	}
+}
