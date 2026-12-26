@@ -216,6 +216,12 @@ impl EmitState {
             None => None,
         }
     }
+    pub(crate) fn field_put_call(&self, walk: &EmitWalk, function: &str, statement: i64, node: i64) -> Option<String> {
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let keep = match plan.calls.get(&(statement, format!("field@{}", node))) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        Some(emit_stmt_put_call(&keep, false))
+    }
     pub(crate) fn keep_handed(&self, walk: &EmitWalk, function: &str, statement: i64, callee: &str) -> Option<String> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };

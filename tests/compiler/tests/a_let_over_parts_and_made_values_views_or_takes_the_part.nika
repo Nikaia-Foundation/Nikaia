@@ -1,0 +1,182 @@
+// **A `let` over a choice, one arm a part of a place and one a value made
+// there** (ADR-views-v5 D5, D23, #5076): while the name is read it is a view of
+// the part, and the made value is lent where it stands; where the body keeps the
+// name, the arm takes the part out of the `mut` place, which has a new value
+// before the function is left.
+
+enum Kind { Text(Vec[i64]), Two(Vec[i64], Vec[i64]), None }
+
+struct Inner { n: i64, name: String }
+
+enum Outer { Has(Inner), No }
+
+struct Held { kind: Kind }
+
+fn size(k: Kind) -> i64 {
+	return match k {
+		Kind::Text(list) => list.len(),
+		Kind::Two(a, b) => 10 * a.len() + b.len(),
+		Kind::None => -1,
+	}
+}
+
+fn made() -> Vec[i64] {
+	return [1, 2, 3]
+}
+
+fn made_first(mut k: Kind) -> i64 {
+	let got = match k {
+		Kind::None => made(),
+		Kind::Two(_, b) => b,
+		Kind::Text(list) => list,
+	}
+	let n = got.len()
+	k = Kind::Text([0])
+	return n
+}
+
+fn changed_in_the_arm(mut k: Kind) -> i64 {
+	let got = match k {
+		Kind::Text(list) => {
+			list.push(9)
+			list
+		},
+		else => [1],
+	}
+	return got.len()
+}
+
+fn a_struct(mut o: Outer) -> i64 {
+	let got = match o {
+		Outer::Has(inner) => inner,
+		Outer::No => Inner { n: 4, name: "none" },
+	}
+	return got.n + got.name.bytes.len()
+}
+
+fn nested(mut k: Kind, f: bool) -> i64 {
+	let got = if f { [1, 2, 3, 4] } else {
+		match k {
+			Kind::Text(list) => if list.len() > 1 { list } else { [] },
+			else => [5],
+		}
+	}
+	return got.len()
+}
+
+fn nested_lent(k: Kind, f: bool) -> i64 {
+	let got = if f { [1, 2, 3, 4] } else {
+		match k {
+			Kind::Text(list) => list,
+			else => [5],
+		}
+	}
+	return got.len()
+}
+
+fn a_field(mut h: Held) -> i64 {
+	let got = match h.kind {
+		Kind::Text(list) => list,
+		else => [],
+	}
+	return got.len()
+}
+
+impl Held {
+	fn own(mut self) -> i64 {
+		let got = match self.kind {
+			Kind::Text(list) => list,
+			else => [],
+		}
+		return got.len()
+	}
+}
+
+fn each(mut ks: Vec[Kind]) -> i64 {
+	let mut n = 0
+	for mut k in ks {
+		let got = match k {
+			Kind::Text(list) => list,
+			else => [1],
+		}
+		n += got.len()
+	}
+	return n
+}
+
+fn an_element(ks: Vec[Kind], at: i64) -> i64 {
+	let got = match ks[at] {
+		Kind::Text(list) => list,
+		else => [1],
+	}
+	return got.len()
+}
+
+fn a_nullable(mut list: Vec[i64]?) -> i64 {
+	let got = match list {
+		null => [],
+		some => some,
+	}
+	return got.len()
+}
+
+fn a_lent_nullable(list: Vec[i64]?) -> i64 {
+	let got = match list {
+		null => [],
+		some => some,
+	}
+	let again = if list != null { list } else { [1] }
+	return 10 * got.len() + again.len()
+}
+
+fn returned(mut k: Kind) -> Vec[i64] {
+	let got = match k {
+		Kind::Text(list) => list,
+		Kind::Two(_, b) => b,
+		Kind::None => [5],
+	}
+	k = Kind::Text([1, 2, 3, 4])
+	return got
+}
+
+fn grown_and_returned(mut k: Kind) -> Vec[i64] {
+	let mut got = match k {
+		Kind::Text(list) => list,
+		else => [],
+	}
+	got.push(3)
+	k = Kind::None
+	return got
+}
+
+fn put_away(mut k: Kind, mut all: Vec[Vec[i64]]) {
+	let got = match k {
+		Kind::Text(list) => list,
+		else => [],
+	}
+	k = Kind::None
+	all.push(got)
+}
+
+fn main() throws {
+	let mut k = Kind::Two([1], [2, 3])
+	println(f"{made_first(k)} {made_first(k)}")
+	println(f"{changed_in_the_arm(k)} {changed_in_the_arm(k)} {size(k)}")
+	println(f"{nested(k, false)} {nested(k, true)} {nested_lent(k, false)}")
+	let mut o = Outer::Has(Inner { n: 9, name: "y" })
+	println(f"{a_struct(o)}")
+	o = Outer::No
+	println(f"{a_struct(o)}")
+	let mut h = Held { kind: Kind::Text([7, 8]) }
+	println(f"{a_field(h)} {h.own()} {size(h.kind)}")
+	let mut ks = [Kind::Text([7, 8]), Kind::None]
+	println(f"{each(ks)} {an_element(ks, 0)} {an_element(ks, 1)}")
+	let mut list: Vec[i64]? = [7, 8]
+	println(f"{a_nullable(list)} {a_lent_nullable(list)} {a_lent_nullable(null)} {(list ?? []).len()}")
+	println(f"{returned(k).len()} {size(k)}")
+	println(f"{grown_and_returned(k).len()} {size(k)}")
+	k = Kind::Text([1, 2])
+	let mut all: Vec[Vec[i64]] = []
+	put_away(k, all)
+	println(f"{all.len()} {all[0].len()} {size(k)}")
+}

@@ -1,0 +1,191 @@
+// Known defect: a detached task's own local of an outer variable's name is taken for the outer one (#4970)
+
+// A name a task or a kept function binds itself hides the outer variable of
+// that name (Part I 2.1), so the outer one is not taken: by a `let`, a loop, a
+// pattern, a lambda's parameter and a handler's `error`. A method's name is no
+// variable either.
+
+use std::raw
+use std::supervisor
+
+struct Kept { v: Vec[i64] }
+struct Job { run: fn(i64) -> i64 }
+struct Held { s: Shared[Vec[i64]] }
+
+enum Doom { Over(i64) }
+impl Error for Doom {
+	fn message(ref self) -> String { return "doom" }
+}
+impl Fatal for Doom {}
+
+fn size(n: ref Vec[i64]) -> i64 { n.len() }
+
+fn a_let() throws {
+	let n = [1, 2]
+	let h = async(detached) fn() {
+		let n = [3]
+		n.len()
+	}
+	println(f"let {n.len()} {h.join()}")
+}
+
+fn a_loop() throws {
+	let n = [1, 2]
+	let h = async(detached) fn() {
+		let mut sum = 0
+		for n in [[3], [4]] {
+			sum += n.len()
+		}
+		sum
+	}
+	println(f"for {n.len()} {h.join()}")
+}
+
+fn a_pattern() throws {
+	let n = [1, 2]
+	let h = async(detached) fn() {
+		let o: Vec[i64]? = [7]
+		match o {
+			null => 0
+			n => n.len()
+		}
+	}
+	println(f"match {n.len()} {h.join()}")
+}
+
+fn a_lambdas_parameter() throws {
+	let n = [1, 2]
+	let h = async(detached) fn() {
+		let all = [[3], [4]]
+		all.iter().map(fn(n) { n.len() }).sum()
+	}
+	println(f"parameter {n.len()} {h.join()}")
+}
+
+fn a_handlers_error() throws {
+	let error = [1, 2]
+	let h = async(detached) fn() {
+		println("task") catch { eprintln(error.message()) catch {} }
+	}
+	h.join()
+	println(f"handler {error.len()}")
+}
+
+fn a_methods_name() throws {
+	let len = [1, 2]
+	let h = async(detached) fn() {
+		let k = [3]
+		k.len()
+	}
+	println(f"method {len.len()} {h.join()}")
+}
+
+fn a_field_by_its_name() throws {
+	let v = [1, 2]
+	let h = async(detached) fn() {
+		let v = [9]
+		let k = Kept { v }
+		k.v.len()
+	}
+	println(f"field {v.len()} {h.join()}")
+}
+
+fn in_a_loop() throws {
+	let n = [1, 2]
+	let mut i = 0
+	while i < 2 {
+		let h = async(detached) fn() {
+			let n = [3]
+			n.len()
+		}
+		println(f"turn {h.join()}")
+		i += 1
+	}
+	println(f"loop {n.len()}")
+}
+
+fn in_a_group() throws {
+	async {
+		if true {
+			let n = [1, 2]
+			let k = async fn() {
+				let n = [3]
+				size(n)
+			}
+			println("group")
+			println(f"group {n.len()} {k}")
+		}
+	}
+}
+
+fn a_kept_function() throws {
+	let n = [1, 2]
+	let j = Job { run: fn(x) {
+		let n = [3]
+		n.len() + x
+	} }
+	println(f"kept {n.len()} {j.run(1)}")
+}
+
+// A field written by its name alone reads the variable, a handle as well.
+fn a_kept_functions_handle() throws {
+	let s = Shared([1, 2])
+	let j = Job { run: fn(x) {
+		let k = Held { s }
+		k.s.len() + x
+	} }
+	println(f"handle {s.len()} {j.run(1)}")
+}
+
+// What cannot cross into a task may lend its name to something that can.
+fn a_pointer(p: raw::Pointer[i64]) throws {
+	let h = async(detached) fn {
+		let p = [3]
+		p.len()
+	}
+	let read = unsafe { p.read() }
+	println(f"pointer {read} {h.join()}")
+}
+
+// The fatal error ends the supervisor, which else restarts the child.
+fn work(n: i64) throws {
+	println(f"child {n}")
+	throw Doom::Over(n)
+}
+
+fn watch() throws {
+	let mut count = 0
+	count = count + 1
+	println(f"child {count}")
+	supervisor::run([supervisor::child(fn {
+		let count = 5
+		work(count)
+	})])
+}
+
+fn a_child() throws {
+	watch() catch {
+		match error {
+			Doom::Over(n) => println(f"child ended {n}"),
+			else => throw error,
+		}
+	}
+}
+
+fn main() throws {
+	a_let()
+	a_loop()
+	a_pattern()
+	a_lambdas_parameter()
+	a_handlers_error()
+	a_methods_name()
+	a_field_by_its_name()
+	in_a_loop()
+	in_a_group()
+	a_kept_function()
+	a_kept_functions_handle()
+	let p = unsafe { raw::alloc[i64](1) } ?? return
+	unsafe { p.write(1) }
+	a_pointer(p.reading())
+	a_child()
+}
