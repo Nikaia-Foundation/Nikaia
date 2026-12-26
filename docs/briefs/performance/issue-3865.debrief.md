@@ -1,0 +1,15 @@
+1. **Most time:** waiting on the lower-std cycles. The first old-binary `lower-std` took 6.6 min and stopped on one `.to_string()` NK1301; the full cycle took 11.7 min, and the fixpoint run took about 6 min more. perfgate took 5 min. Tracing the emitter to find where box sites and plain calls are written (`emit_core_called`, `emit_core_args`, the struct-literal path in `emit_core_places`) took about 15 turns.
+2. **Looked up that the brief could have handed me:** where `Boxed::turned` is written (`emit_core_args.nika` `boxed_built`, `emit_core_places.nika`); that `__keep` sets the pattern for a hidden trailing parameter; how game.nika counts binary-trees (args 16, 14,985,902 nodes); and that `perf.baseline` has a binary-trees row.
+3. **Checks run:** a hand-written cargo prototype before the emitter work (well spent: it fixed the expected figure, 30.9, early), the cycle, the fixpoint md5 compare, the new test plus five filters, Miri, clippy, fmt and pre-push. Wasted: the first Miri run (no cargo-miri), the perfgate `--baseline` run (path refused), and the first lower-std, which was lost to NK1301. Not run: the binary-trees perf row on the unfixed tree. My claim that the lowered row fails there is an estimate (about +3 %), not a measurement.
+4. **One change:** the brief should say that `nikaia fmt` must first run on HEAD's copy of every compiler `.nika` you will touch. A whole-file reformat mid-run forced a split commit and a file swap.
+5. **What the issue lacked or got wrong:**
+   - `wrong I5`: the check's 29.5 Ir target assumed 4 Ir a cut. The read cost 3.5 Ir a node, and passing the block costs about 1, so 29.5 is out of reach.
+   - `knowledge: Measuring | a function's Ir a node is callgrind_annotate --inclusive of the function over game.nika's units, at args 16 on x86-64-v3, built with RUSTFLAGS='-C overflow-checks=off' nikaia build --cpu=x86-64-v3.`
+   - `knowledge: Lowering and lower-std | a hidden parameter that every call writes last is the pattern __keep set (emit_function params, emit_core_called).`
+6. **Traps for the next builder:**
+   - Fact: Core | scripts/check-unsafe-crates.sh needs `rustup component add --toolchain nightly-x86_64-unknown-linux-gnu miri` first, and it rewrites crates/unsafe/task-block/Cargo.lock, which must be put back from HEAD.
+   - Fact: Measuring | perfgate's `--baseline` takes only a path below the checkout, and `--only X --bless` also re-records the matching `.rust` row, so a lowered Nikaia row is edited by hand.
+7. **For the next builder in this area:**
+   - Fact: Measuring | binary-trees `game 16` (x86-64-v3, callgrind): whole program 48.06 → 45.09 Ir a node, bottom_up inclusive 33.9 → 30.9, at 2845a29e2 → 73efd75c (2026-12-15).
+   - Fact: Measuring | perfgate binary-trees.nikaia counted 348,471,662 at 73efd75c (2026-12-15); binary-trees.rust is 284,133,304, 3.17 % over its baseline of 275,393,182.
+   - Fact: Measuring | the remaining hot cost per box cut is the vectorized turn_bytes/turn_cuts update (3 Ir) and the TALLY write on the page path (crates/unsafe/task-block/src/lib.rs bump_quick, take_quick).
