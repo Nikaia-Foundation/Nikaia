@@ -98,6 +98,54 @@ fn blocked_index(
 	return found
 }
 
+/// **Why a call does not prove a claim on the argument `value`**
+/// (ADR-prover-found-facts-v1 D14, #5216), as [`blocked_index`] says it of
+/// an index; empty where nothing about `value` says it, as of a number.
+/// `length`: the claim is on the length of the list `value`; `field`: it is
+/// on a field of `value`.
+fn blocked_argument(
+	value: ref Expr,
+	length: bool,
+	field: bool,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	sites: ref SiteIndex,
+	words: ref winnow_grammar::InternerContext,
+	source: String,
+	gate: String,
+) -> String {
+	if is_int_literal(value) {
+		return ""
+	}
+	if !length {
+		let shape = site_shape(value, value)
+		if shape != unbounded() {
+			return shape
+		}
+	}
+	if is_element(value, words) {
+		return reason_element_from(value, body, words)
+	}
+	let found = reason_of(
+		names_read(value, words),
+		args,
+		body,
+		sites,
+		id_of(value),
+		words,
+		source,
+		gate,
+		0,
+	)
+	if found != "" || length {
+		return found
+	}
+	if from_the_end(value, words) {
+		return reason_from_the_end()
+	}
+	return if field || reads_a_field(value, words) { reason_field_index() } else { "" }
+}
+
 /// **A loop guarded by the site's own bound**: a `while` around the site (in
 /// its body or later in its condition) whose condition holds `index <
 /// list.len()`, both written as at the site (#3313).
@@ -352,18 +400,19 @@ fn binding_named(
 			source,
 		)
 		if found != "" {
-			if callers
-				&& found.starts_with(counter_words())
-				&& counter_to_parameter(body, body, name, args, words) {
-					return not_proved_by_callers()
+			if callers && found.starts_with(counter_words()) {
+				let bound = counter_to_parameter(body, body, name, args, words)
+				if bound != "" {
+					return not_proved_by_callers(bound)
 				}
+			}
 			return found
 		}
 		if !index.bound.contains(name) {
 			for arg in args {
 				if words.resolve(arg.name) == name {
 					if callers {
-						return not_proved_by_callers()
+						return not_proved_by_callers(name)
 					}
 					return f"a parameter no precondition bounds, of {gate}: an `assert` at the top of the function makes it one (ADR-269 D5)"
 				}
@@ -715,19 +764,22 @@ fn counter_words() -> String {
 	return "a counter the loop"
 }
 
-fn not_proved_by_callers() -> String {
-	return "a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)"
+/// **A parameter whose callers bound it**: the reason and, after a tab,
+/// which parameter, for `bounds_callers_why` to name the claim, the call and
+/// what that call lacks (#5216).
+fn not_proved_by_callers(param: String) -> String {
+	return f"a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)\t{param}"
 }
 
-/// Whether a `while` in `block` compares `name` with a parameter `top` does
-/// not bind again.
+/// The parameter `top` does not bind again that a `while` in `block`
+/// compares `name` with; empty where none.
 fn counter_to_parameter(
 	block: ref Block,
 	top: ref Block,
 	name: String,
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
-) -> bool {
+) -> String {
 	for stmt in block.stmts {
 		match stmt.node {
 			Stmt::While { cond, .. } => {
@@ -736,7 +788,7 @@ fn counter_to_parameter(
 					for arg in args {
 						let param = words.resolve(arg.name)
 						if read.contains(param) && !bound_in(top, param, words) {
-							return true
+							return param.clone()
 						}
 					}
 				}
@@ -744,12 +796,13 @@ fn counter_to_parameter(
 			else => {},
 		}
 		for inner in check_visit_stmt_blocks(stmt.node) {
-			if counter_to_parameter(inner, top, name, args, words) {
-				return true
+			let found = counter_to_parameter(inner, top, name, args, words)
+			if found != "" {
+				return found
 			}
 		}
 	}
-	return false
+	return ""
 }
 
 /// What the binding of `name` in `block`, or a change to it, says; empty
@@ -1367,10 +1420,10 @@ fn reason_bound_to_call(
 			Stmt::Let { names, value, .. } => names.len() == 1
 				&& words.resolve(names[0]) == name
 				&& match value {
-					Expr::Call { .. } => true,
-					Expr::MethodCall { method, .. } => words.resolve(method) != "clone",
-					else => false,
-				},
+				Expr::Call { .. } => true,
+				Expr::MethodCall { method, .. } => words.resolve(method) != "clone",
+				else => false,
+			},
 			else => false,
 		}
 		if here {

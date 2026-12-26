@@ -2,10 +2,10 @@ bounds in tests/a_remainder_by_a_known_divisor_bounds_what_it_multiplies.nika: 0
      8  s * 1103515245 + 12345  proved
      8  s * 1103515245          proved
     13  s * 4611676795073       proved
-    18  s * 4611676795074       checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    18  s * 4611676795074       checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): they prove `0 <= state`, and no claim on `state` that would do here is proposed for them
     22  state % m               proved
-    24  s * 1103515245 + 12345  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
-    24  s * 1103515245          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    24  s * 1103515245 + 12345  checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): no claim on `state` is proposed for them
+    24  s * 1103515245          checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): no claim on `state` is proposed for them
   derived  next: 0 <= state, proved at the calls on lines 28
   derived  one_past: 0 <= state, proved at the calls on lines 30
   derived  unknown: m != 0, 0 <= m, proved at the calls on lines 31

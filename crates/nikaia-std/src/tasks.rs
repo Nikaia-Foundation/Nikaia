@@ -190,24 +190,26 @@ impl<F, T, Q: crate::cleanup::Queue> Drop for Cancellable<F, T, Q> {
         if self.body.is_some() {
             self.queues.swap();
             let _block = crate::block::enter(&self.block);
-            self.drop_body();
+            drop_body(&mut self.body);
             self.queues.swap();
         }
         self.queues.orphan();
     }
 }
 
-impl<F, T, Q: crate::cleanup::Queue> Cancellable<F, T, Q> {
-    /// **Drop the body against the task, its box against nobody** (ADR-327
-    /// D9): what the body holds was counted against this task and is freed
-    /// against it, but the box was built outside every block (`start`), so
-    /// its free is given back, or the task would end with less on its
-    /// account than its value holds and its joiner take too little.
-    fn drop_body(&mut self) {
-        let size = self.body.as_deref().map_or(0, std::mem::size_of_val);
-        if self.body.take().is_some() {
-            crate::block::count(isize::try_from(size).unwrap_or(isize::MAX));
-        }
+/// **Drop the body against the task, its box against nobody** (ADR-327
+/// D9): what the body holds was counted against this task and is freed
+/// against it, but the box was built outside every block (`start`), so
+/// its free is given back, or the task would end with less on its
+/// account than its value holds and its joiner take too little.
+///
+/// It is given the body alone, not the task: the task's block is in place,
+/// read through a pointer, and a `&mut` to the whole task would end that
+/// pointer's right to it (Miri, both aliasing models).
+fn drop_body<F>(body: &mut Option<std::pin::Pin<Box<F>>>) {
+    let size = body.as_deref().map_or(0, std::mem::size_of_val);
+    if body.take().is_some() {
+        crate::block::count(isize::try_from(size).unwrap_or(isize::MAX));
     }
 }
 
@@ -222,7 +224,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
             // `cancel` because this is the task's own thread and its pause
             // point. What it printed, its cleanups too, goes out before it
             // ends (ADR-output-buffering-v1 D3.6).
-            self.drop_body();
+            drop_body(&mut self.body);
             crate::io::out_point();
             return std::task::Poll::Ready(());
         }
@@ -241,7 +243,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         let polled = match polled {
             Ok(polled) => polled,
             Err(payload) => {
-                self.drop_body();
+                drop_body(&mut self.body);
                 crate::io::out_point();
                 self.slot.fail(Crashed::of(payload));
                 return std::task::Poll::Ready(());
@@ -249,7 +251,7 @@ impl<F: std::future::Future<Output = T>, T, Q: crate::cleanup::Queue> Cancellabl
         };
         match polled {
             std::task::Poll::Ready(value) => {
-                self.drop_body();
+                drop_body(&mut self.body);
                 // **What the task still holds outside its block is its
                 // value's** (ADR-327 D9): it leaves the task's account here,
                 // with the block in place, and the joiner takes it.

@@ -325,6 +325,7 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
         beside,
         others,
         ledger: std::cell::OnceCell::new(),
+        packages: std::cell::OnceCell::new(),
     };
     nikaia_compiler::grammar_run::grammar_run_driver(
         &host,
@@ -350,9 +351,36 @@ struct Driver<'a> {
     /// grammar's own package is the program here, and the program's own
     /// files are not visible from a dependency's grammar.
     others: Vec<&'a Parsed>,
-    /// The package's ledger over the grammar's file and those beside it,
-    /// inferred the first time a file beside it is lowered.
+    /// The package's ledger over the grammar's file and those beside it, and
+    /// the dependencies' under their names, inferred when first asked for.
     ledger: std::cell::OnceCell<std::sync::Arc<nikaia_compiler::ty::Ledger>>,
+    /// Each dependency's ledger, by its name, derived when first asked for.
+    packages: std::cell::OnceCell<std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger>>,
+}
+
+impl Driver<'_> {
+    /// The grammar's file and those beside it.
+    fn package(&self) -> Vec<&Parsed> {
+        std::iter::once(&self.items)
+            .chain(self.beside.iter())
+            .collect()
+    }
+
+    fn packages(&self) -> &std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger> {
+        self.packages
+            .get_or_init(|| crate::comptime_run::by_package(&self.others))
+    }
+
+    fn ledger(&self) -> &std::sync::Arc<nikaia_compiler::ty::Ledger> {
+        self.ledger.get_or_init(|| {
+            let library = crate::comptime_run::with_packages(
+                crate::build_state::std_ledger(),
+                self.packages(),
+            );
+            let own = crate::contracts::infer_package(&self.package(), &library);
+            std::sync::Arc::new(crate::comptime_run::with_packages(&own, self.packages()))
+        })
+    }
 }
 
 impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
@@ -362,7 +390,14 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             counts_heap: false,
             ..Default::default()
         };
-        crate::emit::emit_program(&self.items, build)
+        // **What an action calls stands in another file too** (#5013): a file
+        // alone is lowered against its own ledger, any other against all.
+        let lowered = if self.beside.is_empty() && self.others.is_empty() {
+            crate::emit::emit_program(&self.items, build)
+        } else {
+            crate::emit::emit_program_beside(&self.items, &self.package(), build, self.ledger())
+        };
+        lowered
             .map(|emitted| emitted.rust)
             .map_err(|error| format!("{error:#}").into())
     }
@@ -373,14 +408,8 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
 
     fn lowered_beside(&self, index: i64) -> Result<String, Box<dyn std::error::Error>> {
         let index = usize::try_from(index)?;
-        let mut all: Vec<&Parsed> = vec![&self.items];
-        all.extend(self.beside.iter());
-        let ledger = self.ledger.get_or_init(|| {
-            std::sync::Arc::new(crate::contracts::infer_package(
-                &all,
-                crate::build_state::std_ledger(),
-            ))
-        });
+        let all = self.package();
+        let ledger = self.ledger();
         let provenance =
             crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         let unit = &crate::comptime_run::without_foreign(&self.beside[index], ledger);
@@ -403,12 +432,11 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
     }
 
     fn dependency_modules(&self) -> Option<String> {
-        let packages = crate::comptime_run::by_package(&self.others);
         let provenance =
             crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
             &self.others,
-            &packages,
+            self.packages(),
             crate::emit::Build::default(),
             provenance,
         )

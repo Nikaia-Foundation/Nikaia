@@ -1167,6 +1167,18 @@ fn check_core_method_gets_a_view(
 	}
 }
 
+/// The view each entry of a map of views holds, `ref String` for an `entry`
+/// of a `HashMap[K, ref String]`; `null` for another map's.
+fn check_core_method_entry_of_views(on: ref Ty) -> Ty? sync {
+	return match on {
+		Ty::Named { name, args, .. } => {
+			let held = args.first() ?? return null
+			if name == "Entry" && held.is_a_view() { held.clone() } else { null }
+		},
+		else => null,
+	}
+}
+
 fn check_core_method_called[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1457,7 +1469,10 @@ fn check_core_method_called[H: CheckHost](
 	// integer type (Part I 7.1), and the emitter makes it the `u32` below.
 	let counted = args.len() == 1
 		&& ["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"].contains(name)
-	if std_type == "" && (wide || picked || counted) {
+	// **And so does every other method of it** (#5396): what the ledger
+	// ensures of `low.checked_add(w)` is what it ensures of the type's.
+	let numeric = on.is_open()
+	if std_type == "" && (wide || picked || counted || numeric) {
 		let numbers = state.open_numbers_in(world, receiver)
 		if numbers.len() > 0 {
 			state.flow.open_wides.insert(id_of(expr) as i64, numbers[0])
@@ -1780,16 +1795,25 @@ fn check_core_method_called[H: CheckHost](
 	if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
 		// **One of a value that copies is the value** (#1207), as a `get`'s
 		// is, but where a `let mut` binds the view of the entry.
-		let held = unviewed_type(value)
+		// A view the map holds copies too.
+		let viewed: Ty? = check_core_method_entry_of_views(on)
+		let held = viewed?.clone() ?? unviewed_type(value)
 		if state.flow.changed_let != id_of(expr) as i64
-			&& (a_copy_by_value(held)
+			&& (viewed != null
+					|| a_copy_by_value(held)
 					|| state.a_word_by_its_kind(world, held)
 					|| state.a_tuple_of_copies(world, held)) {
 						state.facts.entry_copies.insert(id_of(expr) as i64)
 						walked = held
 					} else {
 						state.flow.std_entry_views.insert(id_of(expr) as i64)
+						state.facts.entry_views.insert(id_of(expr) as i64)
 					}
+	}
+	if key == "Entry::and_modify"
+		|| key == "collections::HashMap::entry"
+		|| key == "collections::BTreeMap::entry" {
+		state.facts.entry_views.insert(id_of(expr) as i64)
 	}
 	if key == "Entry::or_default" {
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)
