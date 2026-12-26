@@ -36,6 +36,8 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 		"src/publish.nika",
 		"src/check.nika",
 		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
 	] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
