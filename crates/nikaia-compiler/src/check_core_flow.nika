@@ -1809,6 +1809,16 @@ fn check_core_flow_takes_apart(pattern: ref MatchPattern) -> bool sync {
 	}
 }
 
+/// Whether `pattern` is `null`, `else` or one name, which say nothing of the
+/// type of what is matched (#5237).
+fn check_core_flow_types_nothing(pattern: ref MatchPattern) -> bool sync {
+	return match pattern {
+		MatchPattern::Otherwise => true,
+		MatchPattern::Path(segments) => segments.len() == 1,
+		else => check_core_flow_a_null_pattern(pattern),
+	}
+}
+
 /// Whether `pattern` names the whole payload of a nullable `typed`.
 fn check_core_flow_binds_the_payload(pattern: ref MatchPattern, typed: ref Ty) -> bool {
 	// Beside a `null` arm the arms are typed as what is inside, which is the
@@ -1858,7 +1868,9 @@ fn check_core_flow_frame(
 	let mut bound: Vec[CheckLocal] = []
 	for name in names {
 		let id = state.a_new_binding()
-		bound.push(CheckLocal::free(name.clone(), Ty::Unknown, id))
+		let mut local = CheckLocal::free(name.clone(), Ty::Unknown, id)
+		local.empty_list = state.flow.matched_null
+		bound.push(local)
 	}
 	let mut frame: Vec[CheckLocal] = []
 	for local in bound {
@@ -1873,6 +1885,7 @@ fn check_core_flow_frame(
 		state.arm_bound.insert(id, at)
 		let mut kept = CheckLocal::free(local.name.clone(), ty.clone(), id)
 		kept.lent = lent_parts && (!state.copied(world, ty) || text)
+		kept.empty_list = state.flow.matched_null
 		frame.push(kept)
 	}
 	return frame
@@ -2481,7 +2494,17 @@ fn check_core_flow_match[H: CheckHost](
 	// of the element read by value (rustc's E0308).
 	let outer_read = state.flow.read_a_map
 	state.flow.read_a_map = false
+	// **Arms that only ask for `null` or name what is there say nothing of
+	// its type** (#5237): the question passes to the names they bind.
+	let untyped_null = if arms.iter().all(fn(arm) { check_core_flow_types_nothing(arm.pattern) }) {
+		check_core_stmt_an_untyped_null(state, world, value)
+	} else {
+		(-1, (String(), Span { start: 0, end: 0 }))
+	}
 	let on = check_core_expr(state, world, host, value, span)
+	if untyped_null.0 >= 0 {
+		state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone())
+	}
 	state.flow.read_a_map = outer_read || state.flow.read_a_map
 	// **A name an enclosing arm bound** (`match_on_a_lent_name.rs`): where that arm
 	// lends it, the lowering matches what it points to.
@@ -2672,6 +2695,8 @@ fn check_core_flow_match[H: CheckHost](
 			check_core_flow_arm_discarded(state, arm.body)
 		}
 	}
+	let outer_null = state.flow.matched_null
+	state.flow.matched_null = if untyped_null.0 >= 0 { untyped_null.0 } else { null }
 	for arm in arms {
 		// **An error, one of several, is taken apart by member** (ADR-280 D30).
 		let mut arm_typed = typed.clone()
@@ -2719,6 +2744,7 @@ fn check_core_flow_match[H: CheckHost](
 			}
 		}
 	}
+	state.flow.matched_null = outer_null
 	state.stamped_condition = outer_condition
 	check_core_flow_lent_options_beside_null(state, world, arms, answered)
 	let over = check_core_flow_caught(state, world, on, value)

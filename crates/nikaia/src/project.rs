@@ -3208,12 +3208,7 @@ pub fn write_ledger(path: &Path, ledger: &str, locked: bool) -> Result<()> {
     block_on(project_write::project_write_ledger(
         path, ledger, locked, &mut whole,
     ))
-    .map_err(
-        |error| match nikaia_std::error::holds::<ProjectWriteRefusal>(&*error) {
-            true => written(nikaia_std::error::opened(error)),
-            false => anyhow!("{error}"),
-        },
-    )
+    .map_err(write_refusal)
 }
 
 /// The lines the build produced that the committed ledger does not have, each

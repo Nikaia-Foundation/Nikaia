@@ -176,6 +176,7 @@ pub(crate) fn check_core_call_kept<H: CheckHost>(state: &mut CheckState, world: 
         }, || "".into());
         let key = format!("{}::{}", current, name);
         let a_param = check_core_call_a_param_of(world, &current, name);
+        if !fails { check_core_args_a_sure_call(state, &current, &key); }
         if fails && world.own.code_throws.contains_key(nikaia_std::index::as_text(&key)) {
             let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return gives.clone() };
             let mut contract = FnContract::empty();
@@ -516,7 +517,11 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || "".into());
-        settled = world.own.code_throws.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", here, name))));
+        let sure = match nikaia_std::index::or(state.lookup(name), || Ty::Unknown) {
+            Ty::Fn { can_throw, .. } => !can_throw,
+            _ => false,
+        };
+        settled = sure || world.own.code_throws.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", here, name))));
     }
     if check_core_call_the_prelude_claim(&state, world, func, "panic") { settled = true; }
     if state.flow.guarded.is_some() && !settled {
@@ -547,6 +552,7 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                 }, || "".into());
                 let key = format!("{}::{}", current, name);
                 if can_throw && state.current.is_some() { check_core_args_a_field_called(state, &current, &key); }
+                if !can_throw && state.current.is_some() { check_core_args_a_sure_call(state, &current, &key); }
                 if can_throw {
                     state.facts.run_code_fails.insert(id_of(func) as i64);
                     state.a_failure_leaves();
