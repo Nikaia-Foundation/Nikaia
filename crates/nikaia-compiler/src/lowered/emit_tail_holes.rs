@@ -437,7 +437,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_tail_left<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, given: Option<&Expr>, at: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let adding = walk.tail.adds.on && !walk.tail.adds.first;
-        if !(walk.tail.holes.filling || adding) || flow.in_lambda { return Ok(false); }
+        if !(walk.tail.holes.filling || adding) || flow.in_lambda || flow.value_to >= 0 { return Ok(false); }
         let value = match given { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         if adding { return Ok(self.emit_tail_summed_up(world, walk, out, host, value, at, depth, flow, scope)?); }
         if flow.returns_out {

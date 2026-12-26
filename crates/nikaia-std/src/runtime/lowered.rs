@@ -231,17 +231,6 @@ mod hash_lowered {
 pub use hash_lowered::*;
 
 #[allow(unsafe_code)]
-mod http1_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/http1.rs");
-}
-#[allow(unused_imports)]
-pub use http1_lowered::*;
-
-#[allow(unsafe_code)]
 mod ip_address_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -513,10 +502,6 @@ pub mod grammar_span {
     #[allow(unused_imports)]
     pub use super::{line_column, span_text, span_line_columns, span_caret, caret};
 }
-pub mod http1 {
-    #[allow(unused_imports)]
-    pub use super::{Field, Line, Written, Header, Read, Http1, read_head, written};
-}
 pub mod ip_address {
     #[allow(unused_imports)]
     pub use super::{IpAddr, IpText};
@@ -647,4 +632,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "27ed6d4c26a19502a0924193c86db95852a114974d8237d62110d45a5cfecfd1";
+pub const LOWERED_DIGEST: &str = "2e8a31984eb0f70281c5ea5b2374e58ee124c4fbac922e4deaf0d1f3642f1744";

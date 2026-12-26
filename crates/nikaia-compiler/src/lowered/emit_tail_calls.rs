@@ -156,7 +156,7 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_tail_again<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
-        if flow.in_lambda || flow.caught || flow.returns_out || flow.breaks_to >= 0 { return Ok(false); }
+        if flow.in_lambda || flow.caught || flow.returns_out || flow.breaks_to >= 0 || flow.value_to >= 0 { return Ok(false); }
         if walk.tail.adds.on { return Ok(self.emit_tail_added(world, walk, out, host, node, depth, flow, scope)?); }
         let at = node_key(node);
         let mut hole: Option<TailHole> = None;

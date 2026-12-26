@@ -303,7 +303,11 @@ impl EmitState {
 	) -> bool sync throws {
 		// A lambda, a `catch` or a closure of the lowering's own is between
 		// the call and the loop.
-		if flow.in_lambda || flow.caught || flow.returns_out || flow.breaks_to >= 0 {
+		if flow.in_lambda
+			|| flow.caught
+			|| flow.returns_out
+			|| flow.breaks_to >= 0
+			|| flow.value_to >= 0 {
 			return false
 		}
 		if walk.tail.adds.on {

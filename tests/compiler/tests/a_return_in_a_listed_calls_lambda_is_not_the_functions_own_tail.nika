@@ -1,0 +1,55 @@
+// **A `return` in the lambda of a listed call leaves the lambda, not the
+// function** (ADR-function-reflection-v1 D3, ADR-tail-calls-v1 D1, D2): the
+// lambda is written where it stands, so a call of the function to itself
+// there gives an argument and is no turn of the function's own loop, nor
+// does the argument go into its hole.
+
+pub struct Steps {
+	pub by: i64,
+}
+
+impl Steps {
+	pub fn add(ref self, n: i64) -> i64 {
+		return n + self.by
+	}
+}
+
+// Its last act is a call of itself: a loop.
+fn down[S: Struct](service: ref S, n: i64, seen: i64) -> i64 {
+	if n <= 0 {
+		return seen
+	}
+	let mut got = 0
+	for f in S::functions {
+		got = f.call(service) fn(p) {
+			if n % 2 == 0 {
+				return down(service, 0, n)
+			}
+			return n
+		}
+	}
+	return down(service, n - 1, seen + got)
+}
+
+// It adds to what the call of itself gives: a sum.
+fn total[S: Struct](service: ref S, n: i64) -> i64 {
+	if n <= 0 {
+		return 0
+	}
+	let mut got = 0
+	for f in S::functions {
+		got = f.call(service) fn(p) {
+			if n % 2 == 0 {
+				return total(service, 0)
+			}
+			return n
+		}
+	}
+	return got + total(service, n - 1)
+}
+
+fn main() {
+	let steps = Steps { by: 1 }
+	println(down(ref steps, 4, 0))
+	println(total(ref steps, 4))
+}

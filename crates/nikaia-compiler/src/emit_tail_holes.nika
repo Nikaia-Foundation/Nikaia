@@ -708,7 +708,8 @@ impl EmitState {
 
 	/// **A `return` in a turn**: the value goes into the hole and the function
 	/// ends. `at` is the statement's, `-1` for one inside an expression. False
-	/// where the function is not going on from a hole.
+	/// where the function is not going on from a hole, and in a lambda written
+	/// where it stands: its `return` leaves the lambda (`EmitFlow.value_to`).
 	fn emit_tail_left[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -722,7 +723,7 @@ impl EmitState {
 		scope: ref EmitScope,
 	) -> bool sync throws {
 		let adding = walk.tail.adds.on && !walk.tail.adds.first
-		if !(walk.tail.holes.filling || adding) || flow.in_lambda {
+		if !(walk.tail.holes.filling || adding) || flow.in_lambda || flow.value_to >= 0 {
 			return false
 		}
 		let value = given ?? return false

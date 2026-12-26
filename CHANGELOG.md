@@ -8,6 +8,19 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1832] — 2026-12-26
+
+**A function lists its parameters and a struct its functions while building, and HTTP/1.1 is a package**
+- `[F: Fn]` takes a function, and `F::params` lists its parameters while the program is built: `p.default` is the default or `null`, `p.attribute(X)` and `p.attributes(X)` read its attributes. `F::result` is the type it returns, and `T::kind` of a function type is `Fn(F)`. A function with defaulted parameters can be handed on by its name. (#4654)
+- `S::functions` lists the public functions of a struct; `f.call(service) fn(p) { .. }` calls one with an argument per parameter, and `f.changes` says whether it writes. One that takes `mut self` or `keep self`, or has type parameters of its own, is listed and its call is NK1180. (#4657)
+- A function walks the shape of every type parameter it bounds by `Struct`, `Enum` or `Fn`, several in one function, in free functions and in methods; a method was refused with NK1171 before. (#4711)
+- A function that walks a type works when another package calls it with a type of its own, also where its copy reaches a package that only its own package names. (#5012, #5085)
+- A method handed over by its path, `call(Counter::add)`, is adapted as a free function is, with its receiver as first parameter, instead of an internal compiler error. (#4653)
+- The HTTP server is the package `packages/http` and the HTTP/1.1 parser the package `packages/http1`; `std::http1` is gone. A field read through a loan, and one after `?? return`, is handed back as a view. A package that depends on another can hand on the views its methods return. (#4656)
+- The HTTP/1.1 parser answers 400 to a head two servers could read differently, and `Expect: 100-continue` is answered. (#4626) An answer keeps its status, a file body that ends early closes the connection, and a line break in `content_type` is a logged 500. (#4625)
+- `tools/registry` reads and writes a package's index file: `format FILE` prints it in its one spelling, `add FILE ENTRY` prints it with a version added; both refuse what ADR-registry-1 D1 does not allow. (#4609)
+- A document value of the wrong type is refused naming only what could stand there, not the compiler's own guards (`i == 1`). (#5379)
+
 ## [0.0.1831] — 2026-12-26
 
 **A list holds lambdas without a written type, an untyped number takes its type from its uses, and a pattern reads a name through a module's alias**
