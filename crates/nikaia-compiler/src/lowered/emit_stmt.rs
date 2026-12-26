@@ -562,7 +562,6 @@ impl EmitState {
         out
     }
     pub(crate) fn emit_stmt_open_calls(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, out: &mut collections::BTreeSet<i64>) {
-        for branch in emit_seeds_branches(value) { self.emit_stmt_open_calls(world, branch, out); }
         match value {
             Expr::Call { func, args, .. } => {
                 let func = nikaia_std::boxed::open(func);
