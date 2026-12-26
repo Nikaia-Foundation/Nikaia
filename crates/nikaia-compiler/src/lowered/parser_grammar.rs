@@ -2077,6 +2077,13 @@ grammar! {
             -> { e }
 
         rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus)
             -> {
                 match tail {
@@ -2679,6 +2686,13 @@ grammar! {
             -> { e }
 
         rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:head_coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail?
             -> {
                 match tail {
@@ -5642,6 +5656,13 @@ grammar! {
             -> { e }
 
         rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus)
             -> {
                 match tail {
@@ -6244,6 +6265,13 @@ grammar! {
             -> { e }
 
         rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+            (e:head_coalesce_fallback_bare) @ range
+            -> {
+                let __nikaia_range_cut = range; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_at(e, range)
+            }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail?
             -> {
                 match tail {

@@ -4058,7 +4058,10 @@ grammar! {
         // **A `-` after the fallback is refused too**: it is the one binary
         // operator that can also begin a statement, so `a ?? 0 - 1` used to be
         // `a ?? 0` and then a statement `-1` that does nothing.
-        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" @=
+            e:coalesce_fallback_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus) -> {
                 match tail {
                     Some(fallback) => Expr::Coalesce {
@@ -4794,7 +4797,10 @@ grammar! {
                  `a ?? panic(\"...\")` if the value must be there."
             ) e:head_coalesce_fallback -> { e }
 
-        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" @=
+            e:head_coalesce_fallback_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail? -> {
                 match tail {
                     Some(fallback) => Expr::Coalesce {

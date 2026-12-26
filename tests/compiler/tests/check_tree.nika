@@ -83,6 +83,14 @@ fn main() throws {
 	)
 	tree(tmp, nikaia, "text.nika")
 
+	// The inner `??` of a chain has its own place, on the line it begins on.
+	fs::write(
+		"chain.nika",
+		scratch,
+		"fn f(a: i64?, b: i64?, c: i64) -> i64 {\n\treturn a\n\t\t?? b\n\t\t?? c\n}\n\nfn g(a: bool?, b: bool?, c: bool) -> i64 {\n\tif a ?? b ?? c { return 1 }\n\treturn 2\n}\n\nfn main() throws {\n\tprintln(f(null, null, 3) + g(null, true, false))\n}\n",
+	)
+	tree(tmp, nikaia, "chain.nika")
+
 	// Two files, each with its own node numbers.
 	fs::create_dir("two", scratch)
 	fs::create_dir("two/src", scratch)
