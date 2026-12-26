@@ -109,7 +109,7 @@ fn judged(asked: ref Asked) -> Verdict throws {
 	let entry = added[0].clone()
 	let number = entry.version.clone()
 	let one = IndexFile { package: after.package.clone(), version: added }
-	if index_write(index_add(before.clone(), one)) != text {
+	if index_write(index_add(before, one)) != text {
 		throw Refused {
 			why: f"{name}: the change adds version {number} and changes another version as well, one is done at a time",
 		}

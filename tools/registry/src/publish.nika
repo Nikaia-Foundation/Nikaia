@@ -328,7 +328,7 @@ fn read_at(place: String, text: String) -> IndexFile throws {
 fn with_entry(index: String, entry: ref IndexFile) -> String throws {
 	return match indexed(index, entry.package.name) {
 		null => index_write(entry),
-		known => index_write(index_add(known, entry.clone())),
+		known => index_write(index_add(known, entry)),
 	}
 }
 

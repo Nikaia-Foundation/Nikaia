@@ -46,11 +46,10 @@ signature = "(dir: String, command: String)"
 [fn."changed_head"]
 sync = "inferred"
 throws = ["Refused"]
-keeps = ["after", "before"]
 panics = false
 touches = []
 views = ["before: borrowed", "after: borrowed"]
-signature = "(keep before: ref IndexFile, keep after: ref IndexFile) -> Verdict"
+signature = "(before: ref IndexFile, after: ref IndexFile) -> Verdict"
 
 [fn."check"]
 locks = true
@@ -164,10 +163,9 @@ signature = "(text: String) -> bool"
 [fn."index_add"]
 sync = "inferred"
 throws = ["Refused"]
-keeps = ["entry", "file"]
 panics = true
 touches = []
-signature = "(keep file: IndexFile, keep entry: IndexFile) -> IndexFile"
+signature = "(file: IndexFile, entry: IndexFile) -> IndexFile"
 
 [fn."index_at"]
 throws = ["io::IoError", "process::Exit"]
