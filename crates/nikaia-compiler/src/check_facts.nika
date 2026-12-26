@@ -114,6 +114,9 @@ pub struct FactClaim {
 	pub written: String,
 	pub left: String?,
 	pub right: String?,
+	/// Whether each side of its comparison is a value that copies (#4324).
+	pub left_word: bool,
+	pub right_word: bool,
 	/// **An `assume`** (ADR-376): a fact from where it stands, never a goal.
 	pub assumed: bool,
 	/// **A type's rule claimed before a call that may fail** (ADR-369 D2,
@@ -913,7 +916,9 @@ pub struct CheckFacts {
 	pub comptime_names: collections::BTreeSet[String],
 	/// **The `comptime`s an open number's use was written out for** (ADR-287
 	/// D21, #700): a use takes the literal with the type it asked for, so
-	/// the constant itself may be read nowhere below.
+	/// the constant itself may be read nowhere below. And every name a
+	/// build-time value reads, an argument of a `comptime` parameter included
+	/// (#4066): the functions it calls run while building.
 	pub folded_comptimes: collections::BTreeSet[String],
 	/// The reads of a name that a binding shadowing a `comptime` holds, by
 	/// node: each is written under the binding's own name.
@@ -1043,12 +1048,17 @@ pub struct CheckFacts {
 	/// keeps a function value, as a typed `let`'s is.
 	pub let_lambdas: collections::BTreeMap[i64, Expr],
 	/// **Such a lambda, made kept by a use**, by the lambda (#1043): the
-	/// `let` names no type, so its closure is cast to the `dyn Fn` below.
+	/// `let` names no type, so its closure is written as a `dyn Fn` below.
 	pub let_kept_lambdas: collections::BTreeSet[i64],
 	/// **The parameters a kept lambda is lent `mut`** (Part I 5.4 C), by the
 	/// lambda: `true` at each one its function type writes `mut`, which is an
 	/// address below and no value of the lambda's own. None where none is.
 	pub lent_lambda_params: collections::BTreeMap[i64, Vec[bool]],
+	/// **The function type of code kept where nothing below names one**, by
+	/// the lambda or the function named: such a `let`'s lambda, and what a
+	/// list literal without a declared type holds (#4236). Each lambda is a
+	/// type of its own below, and the list holds one.
+	pub kept_code_types: collections::BTreeMap[i64, Ty],
 	/// **Which text a position or a match a `let` holds belongs to**
 	/// (ADR-text-positions-v3 D5), by the binding.
 	pub pos_texts: collections::BTreeMap[i64, CheckPosText],
@@ -1688,6 +1698,10 @@ pub struct CheckFacts {
 	/// **A `String?` handed back into a `ref String?` result** (#1666): the
 	/// option of a view of a map's text, written as the option of a text view.
 	pub text_option_results: collections::BTreeSet[i64],
+	/// **A list's or an array's `T?` handed back into a `ref Array[T]?`
+	/// result** (#4201): the option of a view of the holder, written as the
+	/// option of a view of the run.
+	pub run_option_results: collections::BTreeSet[i64],
 	pub view_fallbacks: collections::BTreeSet[i64],
 	/// **A map read that jumps where it finds nothing** (`m[k] ?? return`),
 	/// by the `??`: of a value that moves, the answer is a view of the map
@@ -2107,6 +2121,7 @@ impl CheckFacts {
 			let_lambdas: collections::BTreeMap(),
 			let_kept_lambdas: collections::BTreeSet(),
 			lent_lambda_params: collections::BTreeMap(),
+			kept_code_types: collections::BTreeMap(),
 			pos_texts: collections::BTreeMap(),
 			pos_moves: collections::BTreeMap(),
 			pos_cursor_moves: collections::BTreeSet(),
@@ -2316,6 +2331,7 @@ impl CheckFacts {
 			lent_reads: collections::BTreeSet(),
 			lent_option_results: collections::BTreeSet(),
 			text_option_results: collections::BTreeSet(),
+			run_option_results: collections::BTreeSet(),
 			view_fallbacks: collections::BTreeSet(),
 			map_read_views: collections::BTreeSet(),
 			keep_plans: null,
