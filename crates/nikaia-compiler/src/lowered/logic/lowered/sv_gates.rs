@@ -95,16 +95,31 @@ impl SvSat {
             if size > 2 && size < 5 { long += 1; }
         }
         if long < 4 { return false; }
+        while (self.inproc.number.len() as i64) < self.vars.len() as i64 { self.inproc.number.push(0u32); }
+        let mut named: Vec<u32> = nikaia_std::block::List::from_array_in([p >> 1], nikaia_std::block::place::Block);
         let mut clauses = sv_clauses();
         let mut from: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for i in 0..self.inproc.rest.len() as i64 {
             let size = self.inproc.rest.size(i);
             if size > 0 && size < 5 {
-                for k in 0..size { clauses.words.push(self.inproc.rest.lit(i, k)); }
-                clauses.words.push(if i < split { p } else { p + 1u32 });
+                for k in 0..size {
+                    let l = self.inproc.rest.lit(i, k);
+                    let mut name = *(&self.inproc.number[nikaia_std::index::at((l >> 1) as i64)]);
+                    if name == 0u32 {
+                        name = u32::try_from(named.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+                        { let __nikaia_stored = name; unsafe { nikaia_std::proven::write(&mut self.inproc.number, ((l >> 1) as i64) as usize, __nikaia_stored) }; }
+                        named.push_in(l >> 1, nikaia_std::block::place::Block);
+                    }
+                    clauses.words.push(name * 2u32 + (l & 1u32));
+                }
+                clauses.words.push(if i < split { 0 } else { 1 });
                 clauses.end();
                 from.push_in(i, nikaia_std::block::place::Block);
             }
+        }
+        for v in named.iter() {
+            let v = *v;
+            { let __nikaia_stored = 0u32; (self.inproc.number)[nikaia_std::index::at(v as i64)] = __nikaia_stored; }
         }
         self.inproc.ticks += clauses.len() as i64;
         for x in sv_xor_gather(&clauses, 5) {
@@ -171,6 +186,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         clauses.push(vec![1, 12, 16]);
         let mut s = match sv_sat_of(&sv_sat_test_query(9u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(9);
+        s.unfold_binaries();
         s.inproc_connect();
         let found = s.gate_find(0);
         if !(found) { nikaia_std::abort::assertion_failed("assert(found)", None, &[]) };
@@ -186,6 +202,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     for clauses in [vec![vec![1, 2], vec![1, 4], vec![0, 6, 8]], vec![vec![1, 2], vec![0, 3, 5]], vec![vec![1, 3, 4], vec![0, 3, 5], vec![1, 3, 6], vec![0, 3, 7]]] {
         let mut s = match sv_sat_of(&sv_sat_test_query(5u32, clauses)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         s.inproc_reserve(5);
+        s.unfold_binaries();
         s.inproc_connect();
         let found = s.gate_find(0);
         if !(!found) { nikaia_std::abort::assertion_failed("assert(!found)", None, &[]) };

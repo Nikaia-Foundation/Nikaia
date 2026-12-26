@@ -1,0 +1,140 @@
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:22:2
+    |
+ 20 | fn pushed(plain: Vec[Vec[i64]]) -> i64 {
+    |           ----- declared here without `mut`
+    ...
+ 22 | 	v.push(3)
+    |  ^ changed here, by `push`
+    |
+    = note: `v` is a view of `plain[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0].clone()`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:28:2
+    |
+ 26 | fn typed(plain: Vec[Vec[i64]]) -> i64 {
+    |          ----- declared here without `mut`
+    ...
+ 28 | 	v[0] = 3
+    |  ^ one of its parts is changed here
+    |
+    = note: `v` is a view of `plain[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0].clone()`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:34:2
+    |
+ 32 | fn assigned(plain: Vec[Vec[i64]]) -> i64 {
+    |             ----- declared here without `mut`
+    ...
+ 34 | 	v = [5]
+    |  ^ changed here
+    |
+    = note: `v` is a view of `plain[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0].clone()`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:40:7
+    |
+ 38 | fn handed(plain: Vec[Vec[i64]]) -> i64 {
+    |           ----- declared here without `mut`
+    ...
+ 40 | 	fill(v)
+    |       ^ handed to a `mut` parameter here
+    |
+    = note: `v` is a view of `plain[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0].clone()`.
+error[NK1138]: You're changing `rows` through `row`, but `rows` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:46:2
+    |
+ 44 | fn field_of(rows: Vec[Row]) -> i64 {
+    |             ---- declared here without `mut`
+    ...
+ 46 | 	row.n = 3
+    |  ^^^ one of its parts is changed here
+    |
+    = note: `row` is a view of `rows[0]`, so a change through it would reach `rows` (ADR-views-v5 D18).
+    = note: A parameter declared `mut rows` is changed in place, so the caller sees the change too.
+    = help: Write `mut rows` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut row = rows[0].clone()`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:53:2
+    |
+ 50 | fn twice(plain: Vec[Vec[Vec[i64]]]) -> i64 {
+    |          ----- declared here without `mut`
+    ...
+ 53 | 	v.push(3)
+    |  ^ changed here, by `push`
+    |
+    = note: `v` is a view of `outer[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = outer[0].clone()`.
+error[NK1138]: You're changing the parameter `plain`, but it wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:58:14
+    |
+ 57 | fn last_of(plain: Vec[Vec[i64]]) -> i64 {
+    |            ----- declared here without `mut`
+ 58 | 	let mut v = plain.last() ?? return 0
+    |              ^^^^^ a mutable view of the entry is taken here
+    |
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut plain_own = plain`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:65:2
+    |
+ 63 | fn cut(plain: Vec[i64]) -> i64 {
+    |        ----- declared here without `mut`
+    ...
+ 65 | 	v[0] = 3
+    |  ^ one of its parts is changed here
+    |
+    = note: `v` is a view of `plain[0..<1]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0..<1].clone()`.
+error[NK1138]: You're changing `plain` through `v`, but `plain` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:71:15
+    |
+ 69 | fn walked(plain: Vec[Vec[i64]]) -> i64 {
+    |           ----- declared here without `mut`
+    ...
+ 71 | 	for mut x in v {
+    |               ^ its elements are changed by this `for mut`
+    |
+    = note: `v` is a view of `plain[0]`, so a change through it would reach `plain` (ADR-views-v5 D18).
+    = note: A parameter declared `mut plain` is changed in place, so the caller sees the change too.
+    = help: Write `mut plain` in the parameter list. If the caller's value should stay as it was, change a copy instead: `let mut v = plain[0].clone()`.
+error[NK1138]: You're changing `self` through `row`, but `self` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:80:3
+    |
+ 80 | 		row.n = 4
+    |   ^^^ one of its parts is changed here
+    |
+    = note: `row` is a view of `self.rows[0]`, so a change through it would reach `self` (ADR-views-v5 D18).
+    = note: A method declared with `mut self` changes its subject in place, so the caller sees the change too.
+    = help: Write `mut self` in the parameter list. If `self` should stay as it was, change a copy instead: `let mut row = self.rows[0].clone()`.
+error[NK1139]: You're changing `grid` through `own`, but `grid` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:88:2
+    |
+ 86 | 	let grid = [[1, 2]]
+    |      ---- declared here without `mut`
+    ...
+ 88 | 	own.push(3)
+    |  ^^^ changed here, by `push`
+    |
+    = note: `own` is a view of `grid[0]`, so a change through it would reach `grid` (ADR-views-v5 D18).
+    = help: Add `mut` where it's declared: `let mut grid`. If `grid` should stay as it was, change a copy instead: `let mut own = grid[0].clone()`.
+error[NK1139]: You're changing `row` through `mine`, but `row` wasn't declared as mutable.
+   --> tests/a_change_through_a_let_mut_of_a_place_that_is_not_mut_is_refused.nika:91:3
+    |
+ 89 | 	for row in grid {
+    |      --- bound here by the `for`, without `mut`
+    ...
+ 91 | 		mine.push(4)
+    |   ^^^^ changed here, by `push`
+    |
+    = note: `mine` is a view of `row`, so a change through it would reach `row` (ADR-views-v5 D18).
+    = note: A `for` binding is the element of this turn, and it changes only if the head says `mut`.
+    = note: `for mut row in grid` makes `row` the element of `grid` itself, and a change to it reaches `grid`.
+    = help: To change `grid`, write `for mut row in grid`. For a change meant for this turn only, change a copy instead: `let mut mine = row.clone()`.
+12 type errors

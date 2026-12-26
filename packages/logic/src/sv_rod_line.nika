@@ -133,11 +133,21 @@ pub fn sv_smtcomp_answer(source: String) -> String sync {
 	return "unknown"
 }
 
+/// `sv_line_stats` of a file's text, which is empty afterwards where the
+/// SAT core ran: 6 MB of the search's 60 on a hardware model were its text.
+pub fn sv_file_line(mut source: String, engine: String, stats: bool) -> String sync {
+	if sv_engine_name(engine) == "xor" {
+		return sv_xor_line(source, sv_engine_settings(engine), stats)
+	}
+	return sv_line_stats(source, engine, stats)
+}
+
 /// `sv_line`, where `stats` says so with the new engine's counters on a
 /// second line (`stats: ...`, #1312 item 2).
 pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync {
 	if sv_engine_name(engine) == "xor" {
-		return sv_xor_line(source, sv_engine_settings(engine), stats)
+		let mut text = source.clone()
+		return sv_xor_line(text, sv_engine_settings(engine), stats)
 	}
 	// The query's class, which keys the strategy table (#4021).
 	if engine == "class" {
@@ -280,7 +290,7 @@ pub fn sv_line_stats(source: String, engine: String, stats: bool) -> String sync
 /// `keep=N` checks and drops the proof log each time it holds `N` numbers,
 /// `0` keeps it whole (#4453); a `c EXPECT: sat` or `unsat` line is held
 /// against the answer.
-fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
+fn sv_xor_line(mut source: String, settings: String, stats: bool) -> String {
 	let mut rows: i64 = 300
 	let mut budget: i64 = 10000000
 	let mut gather: i64 = 5
@@ -332,8 +342,13 @@ fn sv_xor_line(source: String, settings: String, stats: bool) -> String {
 			expect = (line.strip_prefix("c EXPECT: ") ?? "").trim().clone()
 		}
 	}
-	let out = sv_dimacs_line_set(
-		source,
+	let cnf = match sv_dimacs_parse(source) {
+		SvDimacsParsed::File(c) => c,
+		SvDimacsParsed::Failed(why) => return f"malformed ({why})",
+	}
+	source = ""
+	let out = sv_dimacs_file_line(
+		cnf,
 		budget,
 		rows,
 		gather,

@@ -139,9 +139,18 @@ pub struct EmitSeedsDeclared {
 pub fn emit_seeds_read(analysed: &mut impl ::core::ops::FnMut(&EmitSeedsTables) -> Vec<(String, bool, i64, i64)>, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], described: &[String]) -> EmitSeedsTables {
     let mut tables = emit_seeds_tables();
     tables.barriers.extend(described.iter().cloned());
-    tables.reached = emit_seeds_reached(units);
-    let declared = emit_seeds_structs(units, &tables.reached);
+    tables.reached = emit_seeds_reached(units, &collections::BTreeSet::new());
+    let mut declared = emit_seeds_structs(units, &tables.reached);
     tables.count_types(&declared);
+    for _ in 0..4 {
+        let named = emit_seeds_mentioning(&tables, units);
+        if named.is_empty() { break; }
+        let before = tables.reached.copy_owned();
+        tables.reached = emit_seeds_reached(units, &named);
+        tables.reached.extend(before);
+        declared = emit_seeds_structs(units, &tables.reached);
+        tables.count_types(&declared);
+    }
     emit_seeds_read_barriers(&mut tables, units);
     let impls = emit_seeds_impls_of(units);
     for _ in 0..4 {
@@ -276,12 +285,30 @@ pub(crate) fn emit_seeds_mentions(tables: &EmitSeedsTables, words: &winnow_gramm
     tables.mentions_a_struct(words, ret)
 }
 
+pub(crate) fn emit_seeds_mentioning(tables: &EmitSeedsTables, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+    let mut out: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for unit in units.iter() {
+        for item in unit.items.iter() {
+            match &item.node {
+                Item::Fn { name, args, ret_type, is_public, receiver, .. } => {
+                    let is_public = *is_public; let name = *name;
+                    if is_public || receiver.is_some() { continue; }
+                    let called = unit.text(match name { Some(__nikaia_value) => __nikaia_value, None => continue });
+                    if !tables.reached.contains(nikaia_std::index::as_text(&called)) && emit_seeds_mentions(tables, unit.words, args, (ret_type).as_ref()) { out.insert(called); }
+                },
+                _ => { },
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn emit_seeds_private(tables: &EmitSeedsTables, words: &winnow_grammar::InternerContext, name: &str, args: &[FnArg], ret_type: Option<&Type>) -> bool {
     if tables.reached.contains(nikaia_std::index::as_text(&name)) { return emit_seeds_holds(tables, words, args, ret_type); }
     emit_seeds_mentions(tables, words, args, ret_type)
 }
 
-pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeSet<String> {
+pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], named: &collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut items: Vec<(String, bool, Vec<String>)> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for unit in units.iter() {
         for item in unit.items.iter() {
@@ -328,12 +355,12 @@ pub(crate) fn emit_seeds_reached(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_,
     for at in 0..items.len() as i64 {
         let open = match unsafe { nikaia_std::proven::read(&items, (at) as usize) }.0.strip_prefix("impl ") {
             Some(target) => publics.contains(nikaia_std::index::as_text(&target)),
-            None => unsafe { nikaia_std::proven::read(&items, (at) as usize) }.1,
+            None => unsafe { nikaia_std::proven::read(&items, (at) as usize) }.1 || named.contains(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&items, (at) as usize) }.0)),
         };
         if open { todo.push_in(at as i64, nikaia_std::block::place::Block); }
     }
     let mut opened: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    let mut reached: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
+    let mut reached = named.copy_owned(); #[allow(unused_mut, clippy::redundant_locals)] let mut items = items;
     while !todo.is_empty() {
         let at = match todo.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         if opened.contains(&at) { continue; }
@@ -789,19 +816,115 @@ pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::B
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            let callee: String = match func {
-                Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
-                Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()) },
-                _ => String::from(""),
-            };
-            let into = match *nikaia_std::index::get(&flows, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
+            let into = match *nikaia_std::index::get(&flows, &(emit_seeds_called(words, func))) { Some(__nikaia_value) => __nikaia_value, None => return };
             for i in into.iter() {
                 let i = *i;
                 if i >= 0 && i < args.len() as i64 { emit_seeds_handed(tables, flows, words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, out); }
             }
         },
+        _ => { for end in emit_seeds_ends(value) { emit_seeds_handed(tables, flows, words, end, out); } },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn emit_seeds_ends(value: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            emit_seeds_block_end(then_branch, &mut out);
+            match else_branch {
+                None => { },
+                Some(other) => { emit_seeds_block_end(other, &mut out); },
+            }
+        },
+        Expr::Block(block, _) => { emit_seeds_block_end(block, &mut out); },
+        Expr::Match { arms, .. } => { out.reserve(arms.iter().size_hint().0); for each in arms.iter() { out.push(&each.body); } },
+        Expr::Coalesce { value: left, fallback, .. } => {
+            let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+            out.push(left);
+            out.push(fallback);
+        },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            out.push(expr);
+            emit_seeds_block_end(handler, &mut out);
+        },
         _ => { },
     }
+    out
+}
+
+pub(crate) fn emit_seeds_block_end<'a>(block: &'a Block, out: &mut Vec<&'a Expr>) {
+    if block.stmts.is_empty() { return; }
+    match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
+        Stmt::Expr(value) => { out.push(value); },
+        _ => { },
+    }
+}
+
+pub fn emit_seeds_tail_calls(flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, body: &Block, out: &mut collections::BTreeSet<i64>) {
+    let mut ends: Vec<&Expr> = vec![];
+    emit_seeds_block_end(body, &mut ends);
+    for end in ends.iter() {
+        let end = *end;
+        emit_seeds_handed_calls(flows, words, end, out);
+    }
+}
+
+pub(crate) fn emit_seeds_handed_calls(flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeSet<i64>) {
+    match value {
+        Expr::Call { func, args, .. } => {
+            let func = nikaia_std::boxed::open(func);
+            out.insert(node_key(func));
+            let into = match *nikaia_std::index::get(&flows, &(emit_seeds_called(words, func))) { Some(__nikaia_value) => __nikaia_value, None => return };
+            for i in into.iter() {
+                let i = *i;
+                if i >= 0 && i < args.len() as i64 { emit_seeds_handed_calls(flows, words, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, out); }
+            }
+        },
+        Expr::StructLit { fields, .. } => {
+            for f in fields.iter() {
+                let v = match f.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                emit_seeds_handed_calls(flows, words, v, out);
+            }
+        },
+        _ => { for end in emit_seeds_ends(value) { emit_seeds_handed_calls(flows, words, end, out); } },
+    }
+}
+
+pub(crate) fn emit_seeds_called(words: &winnow_grammar::InternerContext, func: &Expr) -> String {
+    match func {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
+        Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()) },
+        _ => String::from(""),
+    }
+}
+
+pub fn emit_seeds_branches(value: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match value {
+        Expr::If { then_branch, else_branch, .. } => {
+            out.extend(block_tail(then_branch));
+            match else_branch {
+                Some(otherwise) => { out.extend(block_tail(otherwise)); },
+                None => { },
+            }
+        },
+        Expr::Match { arms, .. } => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(&arm.body); } },
+        Expr::Block(block, _) => { out.extend(block_tail(block)); },
+        Expr::Coalesce { value: first, fallback, .. } => {
+            let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
+            out.push(first);
+            out.push(fallback);
+        },
+        Expr::TryCatch { expr, handler, .. } => {
+            let expr = nikaia_std::boxed::open(expr);
+            out.push(expr);
+            out.extend(block_tail(handler));
+        },
+        _ => { },
+    }
+    out
 }
 
 pub fn emit_seeds_flowing(tables: &EmitSeedsTables, flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, body: &Block, returned: &mut collections::BTreeSet<String>) {
@@ -874,10 +997,32 @@ pub fn emit_seeds_joined<'r>(tables: &EmitSeedsTables, words: &winnow_grammar::I
                     None => { if emit_seeds_puts(&name) && !args.is_empty() && fixed.contains(nikaia_std::index::as_text(&own)) { out.push(unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) }); } },
                 }
             },
+            Expr::If { .. } | Expr::Match { .. } | Expr::Coalesce { .. } | Expr::TryCatch { .. } => {
+                let branches = emit_seeds_branches(e);
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match branches.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |b| { emit_seeds_lends_fixed(words, b, fixed) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { for b in branches { if emit_seeds_is_filled(tables, words, b) { out.push(b); } } }
+            },
             _ => { },
         }
     }
     out
+}
+
+pub(crate) fn emit_seeds_lends_fixed(words: &winnow_grammar::InternerContext, value: &Expr, fixed: &collections::BTreeSet<String>) -> bool {
+    match value {
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; words.resolve(method) == "clone" && emit_seeds_lends_fixed(words, receiver, fixed) },
+        _ => fixed.contains(nikaia_std::index::as_text(&(emit_seeds_first_name(words, value)))),
+    }
+}
+
+pub(crate) fn emit_seeds_is_filled(tables: &EmitSeedsTables, words: &winnow_grammar::InternerContext, value: &Expr) -> bool {
+    match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match func {
+            Expr::Variable(n, _) => { let n = *n; tables.calls.contains_key(nikaia_std::index::as_text(&(words.resolve(n)))) },
+            Expr::Path(segments, _) => !segments.is_empty() && tables.calls.contains_key(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) })))),
+            _ => false,
+        } },
+        _ => false,
+    }
 }
 
 pub(crate) fn emit_seeds_puts(name: &str) -> bool { matches!(name, "push" | "insert" | "extend" | "append" | "push_back" | "push_front") }
@@ -941,11 +1086,7 @@ pub(crate) fn emit_seeds_makes_a_map(words: &winnow_grammar::InternerContext, va
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             if !args.is_empty() { return false; }
-            let name = match func {
-                Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(words.resolve(n).to_string()) },
-                Expr::Path(segments, _) => if segments.is_empty() { String::from("") } else { nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()) },
-                _ => String::from(""),
-            };
+            let name = emit_seeds_called(words, func);
             name == "HashMap" || name == "HashSet"
         },
         _ => false,
