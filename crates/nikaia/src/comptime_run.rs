@@ -962,7 +962,7 @@ pub(crate) struct Carried {
     defaults: Option<std::sync::Arc<crate::grammar_run::BuildTimeDir>>,
     known: Option<crate::contracts::Ledger>,
     ahead: BTreeSet<String>,
-    running: Vec<(usize, String)>,
+    running: Vec<String>,
 }
 
 /// This thread's [`Carried`].

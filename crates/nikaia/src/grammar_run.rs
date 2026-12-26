@@ -155,11 +155,10 @@ impl BuildTimeDir {
         // **A grammar run inside a grammar run is refused**, because the inner
         // one would compile a compiler. The sub-project carries no item-level
         // `comptime`, so what reaches here is one inside a body.
-        let place = std::ptr::from_ref(self) as usize;
-        if let Some(outer) = running()
-            .into_iter()
-            .find_map(|(of, grammar)| (of == place).then_some(grammar))
-        {
+        // **Whatever build-time directory it names**: lowering a file beside
+        // the grammar checks it with a directory of its own, and two files
+        // whose `dsl` blocks run each other's grammars would nest for ever.
+        if let Some(outer) = running().into_iter().next() {
             return Err(Wall::InsideAnother { outer });
         }
         let host = Host {
@@ -169,7 +168,7 @@ impl BuildTimeDir {
             building: RefCell::new(None),
         };
         let mut inside = running();
-        inside.push((place, ask.grammar.to_text()));
+        inside.push(ask.grammar.to_text());
         let outcome = running_within(inside, || {
             block_on(grammar_run_compile_and_run(&host, at, ask.input))
         });
@@ -183,23 +182,23 @@ impl BuildTimeDir {
 }
 
 thread_local! {
-    /// **The grammar runs this thread is inside of**, outermost first, each
-    /// with the build-time directory it runs in. **One per thread** (#5432):
+    /// **The grammar runs this thread is inside of**, outermost first.
+    /// **One per thread** (#5432):
     /// the files of a program are checked side by side, and a run of another
     /// file's grammar is beside this one, not around it. A run's own workers
     /// take it along ([`crate::comptime_run::Carried`]).
-    static RUNNING: RefCell<Vec<(usize, String)>> = const { RefCell::new(Vec::new()) };
+    static RUNNING: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
 }
 
 /// The grammar runs this thread is inside of.
-pub(crate) fn running() -> Vec<(usize, String)> {
+pub(crate) fn running() -> Vec<String> {
     RUNNING.with(|held| held.borrow().clone())
 }
 
 /// `run` inside the grammar runs `inside`, and what was set before put back
 /// after, where `run` panics too.
-pub(crate) fn running_within<R>(inside: Vec<(usize, String)>, run: impl FnOnce() -> R) -> R {
-    struct Before(Vec<(usize, String)>);
+pub(crate) fn running_within<R>(inside: Vec<String>, run: impl FnOnce() -> R) -> R {
+    struct Before(Vec<String>);
     impl Drop for Before {
         fn drop(&mut self) {
             RUNNING.with(|held| held.replace(std::mem::take(&mut self.0)));
