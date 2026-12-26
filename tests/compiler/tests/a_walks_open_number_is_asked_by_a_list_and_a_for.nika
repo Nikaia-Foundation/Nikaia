@@ -1,0 +1,31 @@
+// The number a walk hands on is asked for a type where the walk is collected
+// into a list of a written type and where a `for` binds its items, and a
+// written-out list asks the numbers put in it (ADR-285 D2, D34).
+fn main() throws {
+	let xs = [3000000000]
+	let kept: Vec[u64] = xs.iter().map(fn(x) { x }).collect()
+	println(f"{kept[0]}")
+	let ones = [1, 2, 3]
+	let wide: Vec[u64] = ones.iter().map(fn(_) { 3000000000 }).collect()
+	println(f"{wide[2]}")
+	let ys = [3000000000]
+	let mut total: u64 = 0
+	for y in ys.iter().map(fn(y) { y + 1 }) {
+		total += y
+	}
+	println(f"{total}")
+	let zs = [3000000000]
+	let mut pushed: Vec[u64] = []
+	let walk = zs.iter().map(fn(z) { z + 2 })
+	for z in walk {
+		pushed.push(z)
+	}
+	println(f"{pushed[0]}")
+	// Its item takes a number's methods.
+	for n in ones.iter().map(fn(x) { x * -2 }) {
+		println(f"{n.abs()}")
+	}
+	let n = 3000000000
+	let listed: Vec[u64] = [n]
+	println(f"{listed[0]}")
+}

@@ -439,15 +439,26 @@ fn computed_literal(
     expr: &Expr,
     ty: &Ty,
     library: &Ledger,
+    known: &Ledger,
 ) -> Option<String> {
-    let reads = crate::assets::Reads::none();
+    let build_time_dir = crate::comptime_run::defaults_build_time_dir();
+    // **A grammar run builds only where a default may be compiled** (#5013):
+    // the parser's own sub-program holds the same default, and running it
+    // there again would never end.
+    let reads = match build_time_dir.as_ref().and_then(|dir| dir.place()) {
+        Some(at) => crate::assets::Reads::none().building_in(at),
+        None => crate::assets::Reads::none().building_nowhere(),
+    };
     let nothing = |_: &str| -> Option<nikaia_compiler::build_values::BuildValue> { None };
     // **Literals alone are folded** (D1's last paragraph), with or without a
     // build-time directory; the folder runs no call, so anything else is compiled.
-    if let Ok(folded) = crate::build_eval_host::evaluate(expr, parsed, units, &reads, &nothing) {
+    let outer = Some((known, library));
+    if let Ok(folded) =
+        crate::build_eval_host::evaluate(expr, parsed, units, &reads, &nothing, outer)
+    {
         return literal_of(&folded);
     }
-    let build_time_dir = crate::comptime_run::defaults_build_time_dir()?;
+    let build_time_dir = build_time_dir?;
     let here = units.iter().position(|unit| std::ptr::eq(*unit, parsed))?;
     let ty = crate::comptime_run::as_built(ty.clone());
     // **The dependencies' files too** (#2255): a default that calls into
@@ -465,7 +476,7 @@ fn computed_literal(
         library,
         &build_time_dir,
         build_time_dir.bounds(),
-        None,
+        known,
         &crate::comptime_run::ProgramKeys::default(),
     ) {
         crate::comptime_run::Computed::Value(value) => literal_of(&value),
@@ -909,15 +920,23 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         });
     }
 
-    fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String> {
+    fn known_default(&self, unit: i64, key: &str, at: i64, field: bool) -> Option<String> {
         crate::comptime_run::known_default(
             self.units[unit as usize].package.as_deref(),
             key,
             at as usize,
+            field,
         )
     }
 
-    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String> {
+    fn computed_literal(
+        &self,
+        unit: i64,
+        name: &str,
+        expr: &Expr,
+        ty: &Ty,
+        known: &Ledger,
+    ) -> Option<String> {
         computed_literal(
             self.units,
             self.beside,
@@ -926,6 +945,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
             expr,
             ty,
             self.library,
+            known,
         )
     }
 }

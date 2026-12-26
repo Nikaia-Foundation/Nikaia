@@ -247,6 +247,21 @@ fn a_lent_parameter(local: ref CheckLocal) -> bool sync {
 	return kind == CheckKind::Parameter && local.ty.is_a_view()
 }
 
+/// **Whether a name is a place changed for its owner** (#5135): a `mut`
+/// parameter of a function or a lambda, or the element of a `for mut`, each a
+/// `&mut` below. `self` is not asked: it cannot be bound again there.
+fn a_place_changed_for_another(local: ref CheckLocal) -> bool sync {
+	if local.name == "self" {
+		return false
+	}
+	// `view_of` holds a list's path for a `for mut`, a read for a `let`.
+	let element = local.written_mut
+		&& local.view_of != ""
+		&& local.view_of.find("(") == null
+		&& local.view_of.find("[") == null
+	return local.changing || element
+}
+
 /// Whether a type is a hull: `Shared`, `SharedMut` or `Locked`.
 fn a_hull_type(ty: ref Ty) -> bool sync {
 	return match ty {
@@ -481,6 +496,7 @@ impl CheckState {
 	) sync {
 		let named = lambda_names(world, params, body)
 		let mut owned: Vec[String] = []
+		let mut copies: Vec[String] = []
 		for name in named {
 			let found = self.binding(name)
 			if found != null {
@@ -489,8 +505,21 @@ impl CheckState {
 				// `s: String` arrives as a view, which a kept lambda cannot
 				// hold past the call, so it is judged as the `String` a local
 				// would be, and its use afterwards is `NK2101`, not rustc's.
-				let ty = if a_lent_parameter(local) { local.ty.owned() } else { local.ty.clone() }
+				let lent_self = self.a_borrowed_self(name)
+				let ty = if a_lent_parameter(local) || lent_self {
+					local.ty.owned()
+				} else {
+					local.ty.clone()
+				}
+				let changed = a_place_changed_for_another(local)
 				if is_a_handle(ty) || !self.takes_away(world, ty) {
+					if changed && !self.a_name_of_a_hull(name) {
+						copies.push(name.clone())
+					}
+					continue
+				}
+				if changed || lent_self {
+					self.a_lent_place_kept(local, who, check_span_at(world, value, span))
 					continue
 				}
 				owned.push(name.clone())
@@ -507,6 +536,42 @@ impl CheckState {
 		if pauses && owned.len() > 0 {
 			self.facts.kept_owned.insert(id_of(value) as i64, owned)
 		}
+		if copies.len() > 0 {
+			self.facts.kept_copies.insert(id_of(value) as i64, copies)
+		}
+	}
+
+	/// Whether `name` is a `self` the method only borrows (`mut self` too).
+	fn a_borrowed_self(ref self, name: String) -> bool sync {
+		return name == "self" && (self.borrowing_self || self.changing_self)
+	}
+
+	/// **`NK1131`: a kept lambda or a detached task reads a place that is
+	/// changed for its owner**, or a borrowed `self`, that does not copy
+	/// (#5135): it takes what it reads (Part I 5.4 C), and the place is only
+	/// borrowed here.
+	fn a_lent_place_kept(ref mut self, local: ref CheckLocal, who: String, span: ref Span) sync {
+		let name = local.name
+		let shown = local.ty.owned().shown()
+		let mut what = "a `mut` parameter"
+		let mut whose = f"`mut {name}` is passed as `ref mut`, so the caller's `{shown}` is changed in place and stays the caller's."
+		let mut help = f"Make a copy before and use the copy inside: `let copy = {name}.clone()`. Or, if the function is meant to use up its value, take `keep {name}` and change a local of its own: `let mut own = {name}`."
+		if name == "self" {
+			what = "it"
+			whose = f"`self` and `mut self` borrow the value, a `{shown}` that stays the caller's."
+			help = "Make a copy before and use the copy inside: `let copy = self.clone()`. Or take `keep self` if the method is meant to use up its value."
+		} else if local.view_of != "" {
+			what = f"an element of `{local.view_of}`"
+			whose = f"`{name}` is the element of `{local.view_of}` itself, a `{shown}` that is changed in place and stays in `{local.view_of}`."
+			help = f"Make a copy before and use the copy inside: `let copy = {name}.clone()`."
+		}
+		self.findings.push(check_refusal(
+			"NK1131",
+			span,
+			f"You can't give `{name}` to {who} here: {what} is only borrowed.",
+			[f"{whose} A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4)."],
+			help,
+		))
 	}
 
 	/// **What a task of `async e` takes** (async-3 D2, ADR-async-v7 D8, #986):
@@ -570,15 +635,29 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		let named = task_body_names(world, body)
+		let mut copies: Vec[String] = []
 		for name in named {
 			let found = self.binding(name)
 			if found != null {
 				let local = found ?? return
+				let changed = a_place_changed_for_another(local)
 				if is_a_handle(local.ty) {
 					self.facts.task_handles.insert((task, name.clone()))
-					self.a_handle_a_task_takes(name, local.ty, task, span)
+					// One that is the owner's is never moved in (#5135).
+					if !changed {
+						self.a_handle_a_task_takes(name, local.ty, task, span)
+					}
 				}
-				if !self.takes_away(world, local.ty) {
+				let lent_self = self.a_borrowed_self(name)
+				let ty = if lent_self { local.ty.owned() } else { local.ty.clone() }
+				if !self.takes_away(world, ty) {
+					if changed && !self.a_name_of_a_hull(name) {
+						copies.push(name.clone())
+					}
+					continue
+				}
+				if changed || lent_self {
+					self.a_lent_place_kept(local, who, span)
 					continue
 				}
 				self.taken_by_a_task_in_a_loop(name, local.ty, who, span)
@@ -590,6 +669,9 @@ impl CheckState {
 					local.id,
 				))
 			}
+		}
+		if copies.len() > 0 {
+			self.facts.kept_copies.insert(task, copies)
 		}
 	}
 }
