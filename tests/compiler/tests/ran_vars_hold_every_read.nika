@@ -1,0 +1,115 @@
+// #5454: every `NIKAIA_` name the compiler's, `std`'s and the tools' sources
+// write as a text is either in `PROJECT_DRIVE_RAN_VARS`, which is part of the
+// key a built program is found again by, or below with the reason it is not.
+// A new variable in neither is named here, with the file that writes it; so is
+// one listed that no source writes any more. The last lines hand the check a
+// source with a planted name, to show that it does name one.
+use std::collections
+use std::env
+use std::fs
+use std::text
+
+// Names no build depends on, each with its reason.
+fn elsewhere() -> Vec[(String, String)] {
+	return [
+		("NIKAIA_COMPTIME_ARCH", "the compiler sets it for a build-time program, never reads it"),
+		("NIKAIA_COUNT_MOVED_RUNS", "the running program reads it"),
+		("NIKAIA_COUNT_TASK_RUNS", "the running program reads it"),
+		("NIKAIA_HERE", "a rule of the grammar template, no variable"),
+		("NIKAIA_RUSTC", "read while the compiler itself is compiled"),
+		("NIKAIA_SHOWN", "the running program reads it"),
+		("NIKAIA_SOURCES", "read while the compiler itself is compiled"),
+		("NIKAIA_TEST_DIR", "the running program reads it"),
+	]
+}
+
+// The names a source writes as a whole text, `"NIKAIA_..."`, comments aside.
+fn named(source: String) -> Vec[String] {
+	let mut found: Vec[String] = []
+	for line in source.lines() {
+		if line.trim().starts_with("//") {
+			continue
+		}
+		for (at, part) in line.split("\"").enumerate() {
+			let is_name = part.bytes.len() > 7
+				&& part.starts_with("NIKAIA_")
+				&& part.scalars.all(fn(c) {
+					c == '_' || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+				})
+			if at > 0 && is_name {
+				found.push(part.clone())
+			}
+		}
+	}
+	return found
+}
+
+// The names a source writes that no list holds.
+fn unlisted(source: String, listed: ref Vec[String]) -> Vec[String] {
+	return named(source).iter().filter(fn(name) { !listed.contains(name) }).map(fn(name) {
+		name.clone()
+	}).collect()
+}
+
+fn main() throws {
+	let repo = env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+	let root = fs::Root::Dir(repo)
+	let drive = fs::read_to_string("crates/nikaia-compiler/src/project_drive.nika", root)
+	let (_, after) = drive.split_once("comptime PROJECT_DRIVE_RAN_VARS") ?? ("", "")
+	let (inside, _) = after.split_once("\n]") ?? ("", "")
+	let mut listed = named(inside)
+	println(f"the list holds names: {listed.len() > 40}")
+	for (name, _) in elsewhere() {
+		if listed.contains(name) {
+			println(f"{name} is in both lists")
+		}
+		listed.push(name.clone())
+	}
+	let mut waiting: Vec[fs::Path] = []
+	for dir in [
+		"crates/nikaia/src",
+		"crates/nikaia-compiler/src",
+		"crates/nikaia-std/src",
+		"crates/orchestrator/src",
+		"crates/unsafe",
+		"packages",
+	] {
+		let path: fs::Path = dir
+		waiting.push(path)
+	}
+	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
+	while !waiting.is_empty() {
+		let dir = waiting.pop() ?? break
+		for name in fs::read_dir(dir, root) {
+			let shown = name.display()
+			let path = dir.join(name)
+			if fs::metadata(path, root).is_dir() {
+				if shown != "target" && shown != "lowered" {
+					waiting.push(path)
+				}
+				continue
+			}
+			if !shown.ends_with(".rs") && !shown.ends_with(".nika") {
+				continue
+			}
+			let source = fs::read_to_string(path, root)
+			for name in unlisted(source, listed) {
+				println(f"{name} is in no list: {path.display()}")
+			}
+			// The list itself writes each name it holds.
+			let read = if shown == "project_drive.nika" { source.replace(inside, "") } else {
+				source
+			}
+			for name in named(read) {
+				written.insert(name)
+			}
+		}
+	}
+	for name in listed {
+		if !written.contains(name) {
+			println(f"{name} is listed and no source writes it")
+		}
+	}
+	let planted = "// \"NIKAIA_IN_A_COMMENT\"\nlet x = env::var(\"NIKAIA_\" + \"NOT_WHOLE\")\nlet y = env::var(\"NIKAIA_PLANTED\")\n"
+	println(f"planted: {unlisted(planted, listed).join(", ")}")
+}

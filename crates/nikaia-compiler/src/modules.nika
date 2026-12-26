@@ -1842,6 +1842,32 @@ pub trait ModulesProgramHost[P: EmitHolesHost] {
 	/// A finding of unit `at` as the build prints it
 	/// (`diagnostics::render_finding`).
 	fn render_finding(ref self, at: i64, finding: ref CheckFinding) -> String sync
+	/// Where this program is one of a batch (#1582) and unit `at` is read
+	/// from its file and the width of its spreads alone: those widths, as a
+	/// text. `null` for a copy and outside a batch.
+	fn unit_in_a_batch(ref self, at: i64) -> String? sync
+	/// The ledger the batch remembers of a dependency, by `key`, and with it
+	/// the spreads its inference found, which the units from `from` take.
+	fn batch_ledger(ref self, key: String, from: i64) -> Ledger? sync
+	/// Remembers for the batch the ledger of a dependency, the units
+	/// `from..<to`, by `key`.
+	fn batch_remember_ledger(ref self, key: String, from: i64, to: i64, ledger: ref Ledger) sync
+}
+
+/// **What a dependency's ledger is inferred from**, as the batch's key
+/// (#5435): its name and each file's path and digest. A dependency is
+/// inferred against `std` alone (ADR-286 D21), which a batch's programs share.
+fn modules_batch_key(
+	package: String,
+	paths: ref Vec[fs::Path],
+	texts: ref Vec[String],
+) -> String sync {
+	let mut key = f"{package}\n"
+	for (path, text) in paths.iter().zip(texts.iter()) {
+		let bytes: Vec[u8] = text.bytes().collect()
+		key = f"{key}{path.text_of()}\n{hash::sha256_hex(bytes)}\n"
+	}
+	return key
 }
 
 /// **One package's contracts, units `from..<to`**: the ledger it ships where
@@ -1872,6 +1898,31 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 			own_paths.push(host.unit_path(at))
 			texts.push(host.unit_source(at).clone())
 		}
+	}
+	// **In a batch, a dependency's ledger is inferred once** (#5435) for all
+	// the batch's programs, as its files are checked once (#1582).
+	let mut shared: String? = null
+	match package {
+		name => {
+			let mut alone = true
+			let mut spreads = String()
+			for at in from..<to {
+				match host.unit_in_a_batch(at) {
+					widths => { spreads = f"{spreads}{widths}\n" },
+					null => { alone = false },
+				}
+			}
+			if alone {
+				let files = modules_batch_key(name, own_paths, texts)
+				let key = f"{files}{spreads}"
+				match host.batch_ledger(key, from) {
+					ledger => { return (ledger, modules_noted_none()) },
+					null => {},
+				}
+				shared = key
+			}
+		},
+		null => {},
 	}
 	let sources = modules_sources_of(own_paths, texts, host)
 
@@ -1928,6 +1979,10 @@ pub fn modules_package_ledger[P: EmitHolesHost, H: ModulesProgramHost[P] + Modul
 		)
 		let file = path.file_name()?.text_of() ?? path.text_of()
 		mark_trusted(inferred.ledger, calls, file, host.unit_source(at), trust)
+	}
+	match shared {
+		key => { host.batch_remember_ledger(key, from, to, inferred.ledger) },
+		null => {},
 	}
 	return (inferred.ledger, inferred.noted)
 }
