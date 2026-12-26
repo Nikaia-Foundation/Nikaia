@@ -546,6 +546,13 @@ fn rules_candidates(
 	}
 	// Every field the package writes by itself, for `part`.
 	let mut written = lost.clone()
+	// `lost` holds what the files beside write only where there is no shared
+	// table (#5048).
+	for (name, _) in shared.rules_lost {
+		if shared_beside(shared.rules_lost, name, at) {
+			written.insert(name.clone())
+		}
+	}
 	for name in bounds_fields_changed(program, context.around, words) {
 		written.insert(rules_changed_name(name, returns, types))
 	}
