@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_crossings.nika crates/nikaia-std/src/compiler/check_core_expr.nika crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/check_function.nika crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/check_core_expr.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_crossings.rs crates/nikaia-std/src/compiler/lowered/check_function.rs tests/compiler/tests/a_pausing_cleanup_of_an_unused_value_in_a_sync_function_is_nk2202.nika tests/compiler/tests/a_pausing_cleanup_of_an_unused_value_in_a_sync_function_is_nk2202.stderr
+Commit: An unused value whose cleanup may pause, made in a `sync` function, is refused (NK2202)
+Body: check_crossings_a_value_with_a_cleanup_made refuses (NK2202, and under a lock as a `let`'s) a made value with a pausable cleanup that sits in state.discarded; check_core_stmt_tail_unused marks the made values at the tail of a body that hands back nothing (through blocks, `if` and `match` arms; the `if`/`match` itself stays unmarked so NK1245 still fires). Before, `fn make() sync throws { Res {..} }` passed and panicked at run time. Separate commit: `??` over a pattern-bound view with a view fallback lowers (index.rs Or<&T>).
+Fixes: #2588
+Tests: a_pausing_cleanup_of_an_unused_value_in_a_sync_function_is_nk2202 new (tail, tail call, statement, arm refused; returned value passes), failed on the unfixed tree (old binary, HEAD sysroot), green --both-settings; lower-std fixpoint stable; nikaia-std index:: unit tests, clippy, fmt, pre-push green
+Gate: green
+Found: an unused temporary read through a field, made in a `sync` function, still panics "a call the compiler proved cannot pause paused" instead of NK2202 (ADR-297 D3); probe `use std::fs` / `struct Res { name: String }` / `impl Cleanup for Res { fn cleanup(ref mut self) throws { fs::write(f"nk1323-{self.name}", fs::scratch(), "x") } }` / `fn make() sync throws { let n = Res { name: "a" }.name.len() }` / `fn main() throws { make() }`; traced: check_crossings_a_value_with_a_cleanup_made (check_crossings.nika) refuses only ids in state.discarded, and a field or `ref self` receiver is never marked though it dies in the maker
+Found: a temporary passed to a parameter that does not keep it, made in a `sync` function, still panics "a call the compiler proved cannot pause paused" instead of NK2202 (ADR-297 D3); probe `use std::fs` / `struct Res { name: String }` / `impl Cleanup for Res { fn cleanup(ref mut self) throws { fs::write(f"nk1323-{self.name}", fs::scratch(), "x") } }` / `fn eat(r: Res) sync throws { }` / `fn make() sync throws { eat(Res { name: "a" }) }` / `fn main() throws { make() }`; traced: check_crossings_a_value_with_a_cleanup_made refuses only ids in state.discarded, and an argument to a parameter outside contract.keeps (check_core_call.nika) is never marked though it dies at the call
+Changelog: An unused value whose cleanup may pause, made in a `sync` function: NK2202 at compile time instead of a run-time panic (ADR-297 D3).
+Issue: complete; cause correctly suspected; it named one shape, the matrix (statement, arm, receiver, argument) was the builder's
+Friction: a failing-before check needs NIKAIA_SYSROOT on a git-archive copy of HEAD, since the binary reads std from the edited checkout
+Reviewed: 16c1d6650309ff69b8f2b0489832bec1499887efb4576a0cf70e15b787f62aec
+Pushed: local 8d79430a21dc157f56d45f0208c82dfb21a703c1
+Disk freed: scratch HEAD copy removed; target/nikaia-project-tests 3.0G, / 6.0G free, no new entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
+Supervisor: 2026-11-28: accepted; both Found lines are filed as #2866 and #2867 (queued in the bug lane); the separate index.rs Or<&T> commit is a defect fix in existing Rust, listed for #557 / #125.
