@@ -1,0 +1,87 @@
+// Known defect: A set nothing types reaches rustc (#4614)
+use std::collections
+
+// A set only counted, walked to be printed or asked for a float is
+// `NK1153`, as `[]` and an untyped map are (ADR-285 D43): in a `let`, in a
+// hull and in a tuple.
+fn counted() throws {
+	let s = collections::HashSet()
+	println(s.len())
+}
+
+fn sorted() throws {
+	let mut s = collections::BTreeSet()
+	s.clear()
+	println(s.is_empty())
+}
+
+fn in_a_hull() throws {
+	let s = Shared(collections::HashSet())
+	println(s.len())
+}
+
+fn in_a_tuple() throws {
+	let p = (collections::BTreeSet(), 1)
+	println(p.0.len() + p.1)
+}
+
+fn taken_out() throws {
+	let (a, b) = (collections::HashSet(), 1)
+	println(a.len() + b)
+}
+
+fn walked() throws {
+	let s = collections::HashSet()
+	for x in s {
+		println(f"{x}")
+	}
+}
+
+fn printed() throws {
+	let s = collections::BTreeSet()
+	for x in s {
+		println(x)
+	}
+}
+
+fn a_list_printed() throws {
+	let list = []
+	for x in list {
+		println(x)
+	}
+}
+
+fn asked_a_float() throws {
+	let s = collections::HashSet()
+	println(s.contains(1.5))
+}
+
+// Two uses that say two types (NK1102, NK1200).
+fn two_kinds() throws {
+	let s = collections::HashSet()
+	println(s.contains("a"))
+	println(s.contains(3))
+}
+
+fn two_widths() throws {
+	let a: i64 = 1
+	let b: u8 = 2
+	let s = collections::HashSet()
+	println(s.contains(3))
+	println(s.contains(a))
+	println(s.contains(b))
+}
+
+fn main() throws {
+	counted()
+	sorted()
+	in_a_hull()
+	in_a_tuple()
+	taken_out()
+	walked()
+	printed()
+	a_list_printed()
+	asked_a_float()
+	two_kinds()
+	two_widths()
+}
