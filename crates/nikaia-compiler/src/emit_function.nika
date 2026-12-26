@@ -1118,7 +1118,7 @@ impl EmitState {
 										&& (arg.ty.is_view || self.emit_fn_lends(
 											world,
 											key,
-											(places.get(at) ?? at) + recv,
+											(places.get(at) ?? at).checked_add(recv) ?? at,
 										))
 								}
 							},

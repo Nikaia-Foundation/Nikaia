@@ -1,0 +1,6 @@
+verdict: review
+- hello 0.1.0: a new package, whose name a human accepts
+exit 0
+verdict: refuse
+- hello 0.1.0: `nikaia test --locked` fails
+exit 1

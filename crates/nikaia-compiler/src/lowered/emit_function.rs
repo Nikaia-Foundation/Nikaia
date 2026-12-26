@@ -536,7 +536,7 @@ impl EmitState {
                         let mut lent_views = false;
                         match args.get::<usize>(nikaia_std::count::of(at)) {
                             None => { },
-                            Some(arg) => { if at >= 0 && arg.ty.generics.is_empty() { lent_views = !self.emit_fn_changes(&key, &emit_text(world, arg.name)) && (arg.ty.is_view || self.emit_fn_lends(world, &key, nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at) + recv)); } },
+                            Some(arg) => { if at >= 0 && arg.ty.generics.is_empty() { lent_views = !self.emit_fn_changes(&key, &emit_text(world, arg.name)) && (arg.ty.is_view || self.emit_fn_lends(world, &key, nikaia_std::index::or(nikaia_std::index::or(places.get::<usize>(nikaia_std::count::of(at)).copied(), || at).checked_add(recv), || at))); } },
                         }
                         if at >= 0 && self.emit_fn_lowered_as_a_view(world, &key, recv, at, (&args[nikaia_std::index::at(at)])) && (!self.borrows(world, (&args[nikaia_std::index::at(at)]).ty.name) || owned_views || lent_views) {
                             let mut inside = false;

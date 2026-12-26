@@ -1,0 +1,5 @@
+hello: the working tree has changes that are not committed: commit them, or ignore what is built, then publish again (`git status` lists them)
+exit 1
+hello: the working tree has changes that are not committed: commit them, or ignore what is built, then publish again (`git status` lists them)
+exit 1
+tags: 

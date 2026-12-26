@@ -1,0 +1,48 @@
+// The content hash is SHA-256 over the `nkpkg` archive of the files a commit
+// holds under the package's directory (ADR-registry-1 D4): neither what stands
+// beside the directory nor what the working tree changed since counts. The
+// expected value was computed apart from this package, from the record's text.
+// A symbolic link is refused.
+use nkpkg
+use std::fs
+use std::process
+
+fn git(dir: ref fs::Path, args: Vec[String]) -> String throws {
+	let mut all: Vec[String] = [
+		"-c",
+		"user.name=t",
+		"-c",
+		"user.email=t@t",
+		"-c",
+		"commit.gpgsign=false",
+	]
+	all.extend(args)
+	let out = process::command("git", all).dir(dir.display()).run()
+	if !out.ok {
+		eprintln(f"git: {out.stderr}")
+		process::exit(2)
+	}
+	return out.stdout.trim()
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let dir = tmp.path()
+	fs::create_dir("nikaia/src", tmp; recursive: true)
+	fs::write("README", tmp, "beside the package\n")
+	fs::write("nikaia/run.sh", tmp, "exit 0\n")
+	fs::write("nikaia/src/main.nika", tmp, "hello\n")
+	git(dir, ["init", "-q"])
+	git(dir, ["add", "-A"])
+	git(dir, ["update-index", "--chmod=+x", "nikaia/run.sh"])
+	git(dir, ["commit", "-q", "-m", "one"])
+	let one = git(dir, ["rev-parse", "HEAD"])
+	fs::write("nikaia/src/main.nika", tmp, "changed since\n")
+	println(nkpkg::content_hash(dir, one, "nikaia"))
+
+	process::command("ln", ["-s", "run.sh", "nikaia/link"]).dir(dir.display()).run()
+	git(dir, ["add", "nikaia/link"])
+	git(dir, ["commit", "-q", "-m", "two"])
+	let said = nkpkg::content_hash(dir, "HEAD", "nikaia") catch { f"{error}" }
+	println(said.replace(dir.display(), "TMP"))
+}

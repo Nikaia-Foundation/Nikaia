@@ -8,10 +8,10 @@ error[NK1207]: `self.n >= 0` is false every time it is reached.
     = note: The claim says: the rule of `Count`: never negative.
     = help: If the claim is right, the code before it is wrong; if the code is right, the claim is.
 error[NK1207]: `self.n >= 0` is false every time it is reached.
-   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:32:15
+   --> tests/a_type_rule_holds_before_each_step_of_a_for_and_each_io_call_that_can_fail.nika:33:3
     |
- 32 | 			self.n = -1
-    |               ^
+ 33 | 		}
+    |   ^
     |
     = note: What is known before it rules the claim out: `self.n` is -1.
     = note: The claim says: the rule of `Count`: never negative.
