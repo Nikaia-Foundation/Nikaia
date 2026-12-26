@@ -1,0 +1,211 @@
+warning: unused workspace dependency `clap`
+  --> Cargo.toml:40:1
+   |
+40 | clap = { version = "4.5", features = ["derive"] }
+   | ^^^^
+   |
+   = note: `cargo::unused_workspace_dependencies` is set to `warn` by default
+help: consider removing the workspace dependency `clap`
+warning: unused workspace dependency `serde`
+  --> Cargo.toml:38:1
+   |
+38 | serde = { version = "1.0", features = ["derive"] }
+   | ^^^^^
+   |
+help: consider removing the workspace dependency `serde`
+warning: unused workspace dependency `serde_json`
+  --> Cargo.toml:39:1
+   |
+39 | serde_json = "1.0"
+   | ^^^^^^^^^^
+   |
+help: consider removing the workspace dependency `serde_json`
+warning: unused workspace dependency `thiserror`
+  --> Cargo.toml:41:1
+   |
+41 | thiserror = "1.0"
+   | ^^^^^^^^^
+   |
+help: consider removing the workspace dependency `thiserror`
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning: Unused rule: 'fn_arg_defs'
+warning: Unused rule: 'fn_arg_list'
+warning: Unused rule: 'ident_list'
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+warning[NK1350]: `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3338:142
+      |
+ 3338 | 		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+      |                                                                                                                                              ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1350]: `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3367:18
+      |
+ 3367 | 	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+      |                  ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe.clone()` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3411:2
+      |
+ 3411 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe.clone()` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3411:45
+      |
+ 3411 | 	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+      |                                             ^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `exe` reaches the program `process::command` names, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3413:2
+      |
+ 3413 | 	let ran = process::command(exe, ["test", "--filter", "solver_", "--filter", "prover_"]).dir("tests/compiler").env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `exe` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1308]: `drive_abs(fresh)` reaches the program `process::command` names, through `drive_package_tests`, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:3496:2
+      |
+ 3496 | 	let (failed, passed) = drive_package_tests(drive_abs(fresh), package)
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `drive_abs(fresh)` comes from `fs::read_to_string`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: No check makes a stranger's choice of program safe: a name is looked up on `PATH`, a path runs that file.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Name the program with a literal, or choose it with a `match` whose arms are literals: `let editor = match env::var("EDITOR") ?? "" { "vim" => "vim", "nano" => "nano", else => "vi", }`. If the program means to run a program from outside, `untrusted-program = true` under `[allow]` in the manifest builds it.
+warning[NK1350]: `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+     --> /home/user/Nikaia/target/check-run/drive.nika:7257:13
+      |
+ 7257 | 		drive_log(ended.clone())
+      |             ^^^^^^^^^^^^^
+      |
+      = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+      = help: Delete `.clone()`.
+warning[NK1308]: `p.clone()` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:7940:4
+      |
+ 7940 | 			if !(fs::exists(p.clone(), fs::Root::Anywhere) catch { false }) { continue }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::size` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:7941:4
+      |
+ 7941 | 			bytes += fs::size(p.clone(), fs::Root::Anywhere) catch { 0 }
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from `file`, `untrusted-paths-read = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1308]: `p.clone()` reaches the path `fs::remove` opens under `fs::Root::Anywhere`, which may name any file, and it comes from outside the program.
+     --> /home/user/Nikaia/target/check-run/drive.nika:7942:4
+      |
+ 7942 | 			fs::remove(p.clone(), fs::Root::Anywhere; recursive: true) catch {}
+      |    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: `p.clone()` comes from `fs::read_dir`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+      = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+      = note: `raw-sinks = "warn"` lets this build through.
+      = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(p.clone()) if !path::is_component(p.clone())` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to remove paths from `file`, `untrusted-paths-remove = ["file"]` under `[allow]` in the manifest builds it.
+warning[NK1350]: `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+      --> /home/user/Nikaia/target/check-run/drive.nika:11214:38
+       |
+ 11214 | 		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+       |                                      ^^^^^^^^^^^^^^^
+       |
+       = note: A parameter the callee does not keep is lent, and the compiler writes the `&` at the call (ADR-views-v5 D1, ADR-views-v5 D2).
+       = help: Delete `.clone()`.
+warning[NK1308]: `dirs` reaches the path `fs::exists` opens under `fs::Root::Anywhere`, which may name any file, through `drive_old_deps`, and it comes from outside the program.
+      --> /home/user/Nikaia/target/check-run/drive.nika:11421:3
+       |
+ 11421 | 		println(f"{drive_old_deps(dirs)} old deps variants")
+       |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+       |
+       = note: `dirs` comes from `k`: whoever sends it chooses the value, so nothing the compiler can see says what it holds.
+       = note: A path from outside may name any file the program can reach: `../`, or one that starts at `/`.
+       = note: `raw-sinks = "warn"` lets this build through.
+       = help: Open it under a root the program chose, where it cannot leave the directory: `fs::Root::Dir(".")`, `fs::scratch()` or `root.join(...)` of one. Or check it where it arrives, `throw BadInput(dirs) if !path::is_component(dirs)` (or `path::is_below`), and open it under such a root or joined to a part that is not outside. If the program means to read paths from outside, `untrusted-paths-read = true` under `[allow]` in the manifest builds it.
+warning: Variable does not need to be mutable.
+     --> /home/user/Nikaia/target/check-run/drive.nika:6006:2
+      |
+ 6006 | 	let mut said = if whole { drive_package_check() } else { drive_merge_check(f"{sha}~1", sha.clone()) }
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = note: Remove this `mut`.
+warning: Value assigned to `at` is never read.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4035:2
+      |
+ 4035 | 	let mut at = drive_now()
+      |  ^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Value assigned to `wt` is never read.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4047:2
+      |
+ 4047 | 	let mut wt: String = ""
+      |  ^^^^^^^^^^^^^^^^^^^^^^^
+      |
+warning: Unused variable: `dir`.
+     --> /home/user/Nikaia/target/check-run/drive.nika:4630:1
+      |
+ 4630 | fn drive_landable(dir: String, state: String) -> bool throws {
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+      |
+      = help: Read it, remove it, or ignore the value with `_`.
+MERGE cc2a46cf short checks
+LOCAL nikaia run scripts/check-adr-refs.nika
+LOCAL GREEN nikaia run scripts/check-adr-refs.nika (39 s)
+LOCAL cargo fmt --all --check
+LOCAL GREEN cargo fmt --all --check (2 s)
+LOCAL nikaia interpret tests/samples/*.nika
+LOCAL GREEN nikaia interpret tests/samples/*.nika (0 s)
+LOCAL perfgate --digests
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --digests (6 s)
+LOCAL tests std_contracts_hand_ lowered_digest_names_its_set a_binding_that_shadows_an_arms_part_draws_no_warning a_block_ends_in_the_lambda_a_function_runs a_bound_function_is_handed_to_a_step a_call_through_self_is_a_call_through_the_impls_type a_catch_an_if_or_a_match_starts_a_returned_sum a_catch_around_a_walk_written_in_place a_chain_that_pauses_draws_no_warning a_choice_of_functions_is_an_argument a_choice_of_functions_is_bound_by_let a_cut_lent_to_a_bare_type_variable a_cut_view_field_is_moved_on a_fallback_calls_a_function_parameter a_fatal_error_thrown_here_and_by_a_child_reaches_its_arm a_field_is_read_off_an_element_of_a_value_just_made a_fields_default_is_an_optional_from_a_call a_function_of_a_string_fills_a_type_variable_slot a_function_over_text_fills_a_generic_function_slot a_function_over_text_runs_on_a_literal_in_a_type_variables_slot a_handler_inside_an_expression_adds_to_what_its_function_throws a_handler_that_pauses_gives_its_text a_kept_choice_of_functions_reaches_every_place a_kept_function_is_chosen_between_two a_kept_function_that_may_pause_is_mapped a_kept_function_that_may_throw_is_mapped a_kept_function_that_pauses_and_throws_is_run a_lambda_bound_by_a_let_is_handed_to_a_run_parameter a_lambda_is_chosen_for_a_parameter_that_may_pause a_lambda_is_the_fallback_of_an_optional_function a_lambda_over_text_is_chosen_as_an_argument a_lambda_that_only_throws_draws_no_warning a_list_of_structs_is_made_after_the_list_of_its_texts a_list_of_views_is_gathered_from_two_parameters a_looked_up_view_is_given_to_an_optional_ref_field a_method_another_file_or_package_declares_is_a_function_value a_method_named_by_its_path_is_called_as_it_is_declared a_method_named_by_self_is_a_function_value a_method_reads_a_slice_bounded_by_a_bare_number a_method_that_stores_a_view_out_of_a_local_struct_borrows_only_the_view a_method_with_a_text_parameter_is_a_function_value_by_its_path a_name_bound_again_travels_with_each_returned_view a_name_that_shadows_a_lowercase_comptime_draws_no_warning a_number_is_read_by_index_after_a_null_check a_parameter_bound_in_a_block_leaves a_parameter_moved_into_a_local_struct_is_lent_by_its_caller a_payload_bound_by_an_arm_gets_a_new_value a_popped_struct_of_an_inner_block_is_lent_out a_program_names_its_own_type_full a_received_text_is_printed_as_its_bytes a_ref_method_by_its_path_is_a_function_value a_renamed_text_of_an_inner_block_is_lent_out a_returned_list_of_structs_views_a_local_list a_run_of_elements_binds_a_type_variable a_run_parameter_bound_by_a_let_is_still_run a_second_name_of_a_lambda_names_the_same_code a_second_name_of_a_run_parameter_names_the_same_code a_struct_keeps_a_view_from_an_inner_block a_struct_of_views_from_a_call_goes_into_a_list a_text_built_in_a_field_travels_with_the_returned_value a_text_decoded_in_a_function_with_an_optional_list a_text_payload_beside_an_empty_variant_is_given_back a_throwing_function_bound_by_let_fails_its_caller a_tree_grown_inside_a_walk_draws_no_warning a_type_argument_comes_from_a_walk_by_index a_view_from_std_is_handed_to_a_by_value_parameter a_walk_of_fields_around_one_if_draws_no_warning a_walk_of_fields_has_a_second_type_parameter a_walk_of_fields_is_called_with_its_type_in_brackets a_walk_that_builds_ends_inside_another_steps_lambda a_walk_that_can_fail_ends_inside_another_steps_lambda an_arm_returns_the_part_it_took_out_of_a_mut_parameter an_element_of_an_inner_blocks_list_is_lent_out an_enum_parameter_is_one_arm_and_is_read_again an_if_chooses_the_lambda_a_function_runs an_optional_view_field_takes_an_owned_optional_text an_untyped_lambda_over_text_is_put_into_a_field and_modify_with_an_unchanged_number_draws_no_warning code_that_may_pause_runs_inside_par_iter one_of_two_structs_over_the_same_value_is_changed parts_of_a_split_are_kept_past_a_loop several_calls_of_a_throwing_parameter_pause_in_one_statement two_calls_of_a_throwing_parameter_given_a_kept_value two_points_in_time_are_compared
+LOCAL GREEN nikaia test of the changed tests, scripts and areas (189 s)
+LOCAL tests of it (all but 7 heavy)
+LOCAL GREEN cargo test --test it (1288 s)
+LOCAL nikaia test --std
+LOCAL GREEN nikaia test --std (28 s)
+LOCAL page examples
+LOCAL GREEN nikaia test --project tests/page-examples (158 s)
+LOCAL unproved checks
+LOCAL packages/logic-sound
+LOCAL perfgate brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia
+LOCAL tests of the other workspace crates
+LOCAL clippy
+LOCAL std for wasm32
+LOCAL ledgers --check (the work gate's log)
+LOCAL GREEN cargo check -p nikaia-std --target wasm32-unknown-unknown (57 s)
+LOCAL GREEN cargo test --workspace --exclude nikaia (111 s)
+LOCAL GREEN nikaia test --project packages/logic-sound (319 s)
+LOCAL GREEN nikaia run scripts/unproved.nika -- --check (525 s)
+LOCAL GREEN cargo clippy --all-targets (680 s)
+CLEANUP after the perf gate freed 0 MB, 7225 MB free: target/release/incremental 0 MB, 1 stale sandboxes
+LOCAL GREEN nikaia run scripts/perfgate.nika -- --only brc.nikaia,check.gate,check.chain,check.project,fannkuch-redux-v3.nikaia,reverse-complement-v3.nikaia (784 s)
+LOCAL GREEN nikaia run scripts/ledgers.nika -- --check (1005 s)
+LOCAL workgate
+LOCAL GREEN nikaia run scripts/workgate.nika (1 s)
+LOCAL warnings (122 .nika files)
+CHECK green
