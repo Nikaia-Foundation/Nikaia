@@ -2351,14 +2351,14 @@ brackets as a `struct` does; inside its signatures a parameter is a type:
 
 ```nika
 trait Store[T] {
-    fn put(mut self, item: T) sync
+    fn put(mut self, keep item: T) sync
     fn count(self) -> i64 sync
 }
 
 struct Shelf[T] { items: Vec[T] }
 
 impl Store[T] for Shelf[T] {
-    fn put(mut self, item: T) sync { self.items.push(item) }
+    fn put(mut self, keep item: T) sync { self.items.push(item) }
     fn count(self) -> i64 sync { return self.items.len() }
 }
 
