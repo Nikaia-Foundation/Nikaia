@@ -399,6 +399,7 @@ pub struct CheckFacts {
     pub run_lambda_calls: collections::BTreeSet<i64>,
     pub changing_lambdas: collections::BTreeMap<i64, String>,
     pub changed_captures: collections::BTreeMap<i64, Vec<String>>,
+    pub reborrowed_captures: collections::BTreeMap<i64, Vec<String>>,
     pub lambda_runs: collections::BTreeMap<i64, Vec<String>>,
     pub code_at_once: collections::BTreeSet<String>,
     pub code_hands: collections::BTreeSet<(String, String)>,

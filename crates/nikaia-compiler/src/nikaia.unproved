@@ -96,7 +96,7 @@ file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 12 1 0 0
 file emit_core_flow.nika 1 6 0 0
 file emit_core_leaves.nika 0 4 0 0
-file emit_core_match.nika 6 30 0 0
+file emit_core_match.nika 5 27 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
@@ -175,7 +175,7 @@ file template.nika 5 4 0 0
 file tether.nika 3 3 0 0
 file text_tiers.nika 17 33 0 0
 file threads.nika 0 3 0 0
-file throws.nika 2 1 0 0
+file throws.nika 3 1 0 0
 file toml.nika 6 0 0 0
 file touch.nika 0 1 0 0
 file traits.nika 4 0 0 0
