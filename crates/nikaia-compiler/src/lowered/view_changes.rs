@@ -32,10 +32,10 @@ pub struct VcAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a
     pub cut_gives: &'a13 collections::BTreeSet<i64>,
     pub positions: &'a14 collections::BTreeMap<i64, Vec<(String, Expr)>>,
     pub lent_fields: &'a15 collections::BTreeSet<i64>,
-    pub copied: &'a16 collections::BTreeSet<i64>,
-    pub lent_args: &'a17 collections::BTreeSet<i64>,
-    pub read_ahead: &'a18 collections::BTreeSet<i64>,
-    pub handed_as: &'a19 collections::BTreeMap<i64, HandedAs>,
+    pub lent_args: &'a16 collections::BTreeSet<i64>,
+    pub read_ahead: &'a17 collections::BTreeSet<i64>,
+    pub handed_as: &'a18 collections::BTreeMap<i64, HandedAs>,
+    pub copied: &'a19 collections::BTreeSet<i64>,
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, 'a16, 'a17, 'a18, 'a19> VcAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9, 'a10, 'a11, 'a12, 'a13, 'a14, 'a15, 'a16, 'a17, 'a18, 'a19> {
     #[allow(dead_code)]

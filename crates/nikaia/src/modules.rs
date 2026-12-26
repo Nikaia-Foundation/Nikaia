@@ -213,10 +213,15 @@ fn package_of(root: &Path) -> Package {
 
 /// The same file parsed again stands where it stood, with the names of its
 /// own interner.
-fn placed_again(again: &mut Parsed, was: &SourceOrigin) {
+fn placed_again(again: &mut Parsed, was: &Parsed) {
+    placed_at(again, &was.origin);
+}
+
+/// The file stands at `origin`, with the names of its own interner.
+fn placed_at(again: &mut Parsed, origin: &SourceOrigin) {
     again.origin = SourceOrigin {
         functions: source_functions(&again.program.items),
-        ..was.clone()
+        ..origin.clone()
     };
 }
 
@@ -319,17 +324,16 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
-        complete(&mut units)?;
         let mut origins = Origins::default();
-        for unit in &mut units {
+        complete(&mut units, |at, unit| {
             origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
-        }
-        // **The copy a build lowers stands where its file does** (#510): a
-        // test program and a loose file are built in a project of their own.
-        if let (Some(entry), Some(shown)) = (units.first_mut(), crate::project::shown_as()) {
-            let shown = PathBuf::from(shown.as_str());
-            origins.place(&mut entry.parsed, &shown, &entry.source, false);
-        }
+            // **The copy a build lowers stands where its file does** (#510): a
+            // test program and a loose file are built in a project of their own.
+            if let (0, Some(shown)) = (at, crate::project::shown_as()) {
+                let shown = PathBuf::from(shown.as_str());
+                origins.place(&mut unit.parsed, &shown, &unit.source, false);
+            }
+        })?;
         Ok(units)
     }
 }
@@ -338,7 +342,8 @@ impl Parsing {
 /// says of the others' grammars, the copies of a library's grammar a package
 /// calls with its types, and each package's text tiers
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-fn complete(units: &mut Vec<Unit>) -> Result<()> {
+/// `placed` writes into each file what it was read as, the copies too.
+fn complete(units: &mut Vec<Unit>, mut placed: impl FnMut(usize, &mut Unit)) -> Result<()> {
     // **What a file says of the others' grammars** (#3583), once all the
     // files of its package are parsed.
     let ranges = groups(units);
@@ -387,6 +392,9 @@ fn complete(units: &mut Vec<Unit>) -> Result<()> {
         unit.parsed.package_root = of.parsed.package_root.clone();
         units.insert(ranges[copy.package].end, unit);
     }
+    for (at, unit) in units.iter_mut().enumerate() {
+        placed(at, unit);
+    }
     refine_groups(units);
     Ok(())
 }
@@ -413,8 +421,8 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
     for (unit, found) in units.iter().zip(found) {
         by_file.entry(unit.path.clone()).or_default().extend(found);
     }
-    // A file stands where it stood, and so does a copy of it.
-    let stood: BTreeMap<PathBuf, SourceOrigin> = units
+    // Each file stands where it stood; the entry comes first, so it wins.
+    let origins: BTreeMap<PathBuf, SourceOrigin> = units
         .iter()
         .rev()
         .map(|unit| (unit.path.clone(), unit.parsed.origin.clone()))
@@ -431,12 +439,11 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
         unit.parsed = again;
         unit.proved = None;
     }
-    complete(&mut units)?;
-    for unit in &mut units {
-        if let Some(origin) = stood.get(&unit.path) {
-            placed_again(&mut unit.parsed, origin);
+    complete(&mut units, |_, unit| {
+        if let Some(origin) = origins.get(&unit.path) {
+            placed_at(&mut unit.parsed, origin);
         }
-    }
+    })?;
     Ok(match tested {
         true => with_tests_as_functions(units)?.0,
         false => units,
@@ -1581,7 +1588,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         parser::complete_again(&mut again, &units[at].parsed)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
-        placed_again(&mut again, &units[at].parsed.origin);
+        placed_again(&mut again, &units[at].parsed);
         crate::text_tiers::refine_with(&mut again, &beside_all);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
@@ -1603,7 +1610,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
-    placed_again(&mut parsed, &entry.parsed.origin);
+    placed_again(&mut parsed, &entry.parsed);
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).
     {

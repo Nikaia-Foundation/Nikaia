@@ -321,9 +321,9 @@ fn check_program_instantiations_beside[H: CheckHost](
 			}
 			pending.push(key.clone())
 			if mine.contains(key.0) {
-				// **The type's kind and parts too** (ADR-type-kinds-v1 D2, #4619),
-				// which the call's own file knows: the copy's `match T::kind` is
-				// decided here.
+				// **The type's kind and parts too** (ADR-type-kinds-v1 D2,
+				// #4619), which the call's own file knows: the copy's
+				// `match T::kind` is decided here.
 				check_program_record(state, world, key.1)
 				state.facts.unrolled.entry(key).or_insert(fields)
 			}

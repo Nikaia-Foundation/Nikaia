@@ -86,9 +86,6 @@ pub struct VcAsk {
 	/// The values lent into a `ref` field of a struct literal, by their
 	/// nodes (`lent_fields`, ADR-views-v5 D5, #3019).
 	pub lent_fields: ref collections::BTreeSet[i64],
-	/// The names and calls read as a copy that holds no view, by their
-	/// nodes (`copied_apart`, ADR-387 D1, #4817): no view of their source.
-	pub copied: ref collections::BTreeSet[i64],
 	/// The arguments the lowering writes a `&` for, by their nodes
 	/// (`lent_args`, ADR-views-v5 D1), and the places lent at the end of a
 	/// branch (`lent_reads`, `vc_lent_args`): what such a place names is read
@@ -101,6 +98,9 @@ pub struct VcAsk {
 	/// (`handed_as`, #5153), by the argument's node; the ledger's entry of the
 	/// callee's name is asked where a call has none.
 	pub handed_as: ref collections::BTreeMap[i64, HandedAs],
+	/// The names and calls read as a copy that holds no view, by their
+	/// nodes (`copied_apart`, ADR-387 D1, #4817): no view of their source.
+	pub copied: ref collections::BTreeSet[i64],
 }
 
 struct VcView {
