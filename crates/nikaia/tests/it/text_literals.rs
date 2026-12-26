@@ -19,7 +19,6 @@
 //! print what they read.
 
 use crate::common;
-use nikaia::testing::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::process::Command;
@@ -69,9 +68,9 @@ fn ran(purpose: &str, source: &str) -> String {
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,

@@ -12,7 +12,7 @@
 
 use nikaia::testing::contracts::contracts_arguments;
 use nikaia::testing::contracts::ty::parse as parse_ty;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -20,8 +20,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,
@@ -90,7 +90,7 @@ fn the_capacity_is_not_lent() {
 /// not known is one that moves.
 #[test]
 fn a_signature_that_hands_back_a_tuple_parses() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     let bounded = library
         .functions
         .get("channel::bounded")
@@ -134,7 +134,7 @@ fn a_sync_body_may_not_send() {
 /// memory, and `channel::unbounded` is a name nothing declares.
 #[test]
 fn there_is_no_unbounded_channel() {
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     assert!(
         !library.functions.contains_key("channel::unbounded"),
         "a capacity is a promise about memory (ADR-149 D5)"
@@ -150,7 +150,7 @@ fn there_is_no_unbounded_channel() {
 fn a_channel_is_answered_by_what_it_carries() {
     use nikaia::testing::contracts::send::{Crossing, Destination, crossing};
     let own = Ledger::blank();
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     assert_eq!(
         crossing(
             &parse_ty("Sender[String]"),

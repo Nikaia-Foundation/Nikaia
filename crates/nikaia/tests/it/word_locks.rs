@@ -6,8 +6,8 @@
 //! both settings of `user-pool` is `tests/language/src/word_locks.nika`,
 //! run by `nikaia test`; here stay the rows and what `--sharing` says.
 
+use nikaia::testing::contracts::STD;
 use nikaia::testing::contracts::sharing::{self, Count};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -20,8 +20,8 @@ fn lowered(source: &str, how: Build) -> String {
 
 fn decisions(source: &str) -> Vec<sharing::Decision> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     sharing::analyse_program(&parsed, &own, &library, true, None).decisions
 }
 
@@ -102,8 +102,8 @@ fn the_explanation_names_the_row() {
     );
     let report = {
         let parsed = parse_to_ast(PROGRAM).expect("the source parses");
-        let own = Ledger::infer(&parsed);
-        let library = Ledger::parse(STD).expect("std ships a ledger");
+        let own = nikaia::contracts::infer(&parsed);
+        let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
         sharing::report(&parsed, &own, &library, true, None)
     };
     assert!(report.contains("word    `hits`"), "{report}");

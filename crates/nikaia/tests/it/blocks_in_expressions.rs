@@ -3,22 +3,22 @@
 //! what it calls reaches `sync`, `touches` and the build-time rule.
 
 use crate::common;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::{Ledger, STD};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn ledger(source: &str) -> Ledger {
     let parsed = parse_to_ast(source).expect("the source parses");
-    Ledger::infer(&parsed)
+    nikaia::contracts::infer(&parsed)
 }
 
 /// The check a build runs, with a place to compile build-time code: the rule
 /// is asked of a `comptime` that calls (ADR-321 D2, D19).
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     common::checked(&parsed, &own, &library).findings
 }
 
