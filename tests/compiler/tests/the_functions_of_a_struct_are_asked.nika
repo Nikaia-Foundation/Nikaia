@@ -1,0 +1,137 @@
+// **The public functions of a struct are listed while the program is built**
+// (ADR-function-reflection-v1 D2, #4657): `S::functions` holds the `pub`
+// functions with `self` of the struct's own `impl` blocks, as declared, and
+// each says its name, its documentation, its parameters after `self`, its
+// result and what its attributes say.
+
+@meta::Attribute(fn)
+struct Route {
+	path: String,
+}
+
+@meta::Attribute(fn; repeatable: true)
+struct Tag {
+	name: String,
+}
+
+@meta::Attribute(parameter)
+struct Header {
+	name: String,
+}
+
+struct Product {
+	id: i64,
+	title: String,
+}
+
+trait Named {
+	fn label(ref self) -> String
+}
+
+pub struct Shop {
+	pub stock: Vec[Product],
+	pub visits: i64,
+}
+
+impl Shop {
+	/// The products whose title holds `text`.
+	@Route("/search")
+	@Tag("public")
+	@Tag("slow")
+	pub fn search(
+		ref self,
+		text: String,
+		@Header("X-Limit")
+		limit: i64?;
+		page: i64 = 1,
+	) -> i64 {
+		return self.visits + text.bytes.len() + (limit ?? 0) + page
+	}
+
+	// Not `pub`: no function a caller may ask for.
+	fn helper(ref self) -> i64 {
+		return self.visits
+	}
+
+	// No `self`: it belongs to the type, not to a value.
+	pub fn open() -> Shop {
+		return Shop { stock: [], visits: 0 }
+	}
+
+	/// Adds one product.
+	pub fn add(mut self, product: Product, near: (i64, i64)) {
+		self.visits += product.id + near.0 + near.1
+	}
+}
+
+impl Shop {
+	pub fn all(ref self) -> Vec[Product] throws {
+		return []
+	}
+}
+
+// A trait's function is the trait's, `pub` or not.
+impl Named for Shop {
+	fn label(ref self) -> String {
+		return "shop"
+	}
+}
+
+struct Empty {
+	id: i64,
+}
+
+fn kind_word[T](T) -> String {
+	return match T::kind {
+		I64 => "a number",
+		Text => "a text",
+		List(it) => f"a list of {it::name}",
+		Struct(s) => f"the struct {s::name}",
+		Maybe(it) => f"perhaps {kind_word(it)}",
+		else => f"another, {T::name}",
+	}
+}
+
+fn describe[S: Struct](_service: ref S) throws {
+	println(f"{S::name}:")
+	for f in S::functions {
+		println(f"- {f.name} -> {f.result::name}, {kind_word(f.result)} [{f.doc}]")
+		let route = f.attribute(Route)
+		if route != null {
+			println(f"  at {route?.path ?? ""}")
+		}
+		for tag in f.attributes(Tag) {
+			println(f"  tag {tag.name}")
+		}
+		match f.result::kind {
+			List(it) => println(f"  many of {it::name}"),
+			else => println("  one"),
+		}
+		for p in f.params {
+			let header = p.attribute(Header)?.name ?? "none"
+			println(f"  {p.name}: {p.ty::name}, {kind_word(p.ty)}, header {header}")
+			if p.default != null {
+				println("    has a default")
+			}
+			match p.ty::kind {
+				Struct(s) => {
+					for field in s::fields {
+						println(f"    {field.name}: {field.ty::name}")
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	// The struct's fields are walked beside its functions.
+	for field in S::fields {
+		println(f"  field {field.name}: {field.ty::name}")
+	}
+}
+
+fn main() throws {
+	let shop = Shop { stock: [], visits: 2 }
+	describe(shop)
+	describe(Empty { id: 1 })
+	println(f"{shop.search("tea", null)} {shop.helper()} {shop.label()} {Shop::open().visits}")
+}

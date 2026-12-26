@@ -1,0 +1,42 @@
+// **`f[T](…)` that can fail, or pause, is written as the plain call is**
+// (ADR-type-kinds-v1 D9, #4657): its failure is passed on once.
+
+use std::time
+
+struct Unmade {
+}
+
+impl Error for Unmade {
+	fn message(self) -> String {
+		return "nothing of this type"
+	}
+}
+
+fn make[T](n: i64) -> T throws {
+	return match T::kind {
+		I64 => n,
+		else => throw Unmade { },
+	}
+}
+
+fn later[T](n: i64) -> T throws {
+	time::sleep(1.millis())
+	return match T::kind {
+		I64 => n,
+		else => throw Unmade { },
+	}
+}
+
+fn main() throws {
+	let one = make[i64](3)
+	let two = later[i64](4)
+	println(one + two + make[i64](5))
+	let three = make[i64](6) catch {
+		0
+	}
+	println(three)
+	let none = later[String](7) catch {
+		error.message()
+	}
+	println(none)
+}
