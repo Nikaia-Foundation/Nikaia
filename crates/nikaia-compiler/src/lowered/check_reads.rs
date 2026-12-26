@@ -609,7 +609,7 @@ impl CheckState {
 
 pub(crate) fn check_reads_list_of_runs(on: &Ty) -> bool {
     let item: Ty = match on {
-        Ty::Named { name, args, .. } => { if (name == "Vec" || name == ARRAY) && args.len() == 1 { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
+        Ty::Named { name, args, .. } => { if name == "Vec" && args.len() == 1 || name == ARRAY && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
             if slice { item.clone() } else { return check_reads_list_of_runs(item); }

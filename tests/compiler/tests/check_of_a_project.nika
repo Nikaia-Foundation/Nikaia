@@ -1,0 +1,81 @@
+// #5435: `nikaia check` without a file checks the project it is run in, its
+// package and every test program that is meant to compile, each a program of
+// its own. A refused program is named with its findings, as its own call says
+// them, and does not stop the others; a refused package does.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn check(nikaia: String, dir: String, said: String) throws {
+	println(f"-- check {said}")
+	let mut args = ["check"]
+	for word in said.split(" ") {
+		if !word.is_empty() {
+			args.push(word.clone())
+		}
+	}
+	let out = process::command(nikaia, args).dir(dir).run()
+	print(out.stdout.replace(dir, "TMP"))
+	print(out.stderr.replace(dir, "TMP"))
+	println(f"ok {out.ok}")
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let dir = tmp.path().to_text()
+	check(nikaia, dir, "")
+	process::command("mkdir", ["-p", f"{dir}/src", f"{dir}/tests"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"doubling\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"src/main.nika",
+		tmp,
+		"pub fn double(x: i64) -> i64 {\n    return more(x)\n}\n\nfn main() throws {\n    println(double(1))\n}\n",
+	)
+	fs::write("src/more.nika", tmp, "pub fn more(x: i64) -> i64 {\n    return x * 2\n}\n")
+	// Two programs of one name, and two that use the same module.
+	fs::write(
+		"tests/a_word.nika",
+		tmp,
+		"use doubling\n\nstruct Word {\n    n: i64,\n}\n\nfn main() throws {\n    println(doubling::double(Word { n: 1 }.n))\n}\n",
+	)
+	fs::write(
+		"tests/b_word.nika",
+		tmp,
+		"use doubling\n\nstruct Word {\n    s: String,\n}\n\nfn main() throws {\n    println(f\"{Word { s: \"b\" }.s}{doubling::more(2)}\")\n}\n",
+	)
+	check(nikaia, dir, "")
+	fs::write(
+		"tests/c_wrong.nika",
+		tmp,
+		"use doubling\n\nfn main() throws {\n    let x: String = doubling::double(2)\n    println(x)\n}\n",
+	)
+	fs::write(
+		"tests/d_borrows_a_name.nika",
+		tmp,
+		"fn main() throws {\n    println(Word { n: 1 }.n)\n}\n",
+	)
+	fs::write("tests/e_last.nika", tmp, "fn main() throws {\n    println(1)\n}\n")
+	fs::write(
+		"tests/f_refused_on_purpose.nika",
+		tmp,
+		"fn main() throws {\n    let x: i64 = \"text\"\n    println(x)\n}\n",
+	)
+	fs::write("tests/f_refused_on_purpose.stderr", tmp, "")
+	check(nikaia, dir, "")
+	check(nikaia, dir, "tests/a_word.nika")
+	check(nikaia, dir, "tests/c_wrong.nika")
+	check(nikaia, dir, "tests/d_borrows_a_name.nika")
+	check(nikaia, dir, "--walk")
+	check(nikaia, dir, "--rustc")
+	fs::write("src/more.nika", tmp, "pub fn more(x: i64) -> i64 {\n    return \"two\"\n}\n")
+	check(nikaia, dir, "")
+}
