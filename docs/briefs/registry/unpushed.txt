@@ -1,0 +1,2 @@
+docs/briefs/registry/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/registry/issue-4612.md
