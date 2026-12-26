@@ -1,0 +1,8 @@
+// Known defect: A map read while a name holds what `or_insert` handed back is an internal compiler error (#4928)
+use std::collections
+fn main() throws {
+	let mut t: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let id = t.entry(7).or_insert(f"a{t.len()}")
+	let n = t.len()
+	println(f"{id} {n}")
+}

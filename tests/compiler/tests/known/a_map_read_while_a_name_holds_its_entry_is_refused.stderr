@@ -1,0 +1,13 @@
+error[NK2305]: `t` is read here, but `id` holds one of its entries and is used later.
+  --> tests/a_map_read_while_a_name_holds_its_entry_is_refused.nika:6:10
+   |
+ 5 | 	let id = t.entry(7).or_insert(f"a{t.len()}")
+   |      -- `id` holds an entry of `t`
+ 6 | 	let n = t.len()
+   |          ^ `t` is read here
+ 7 | 	println(f"{id} {n}")
+   |             -- `id` is used here, after the read
+   |
+   = note: What `or_insert` hands back points into the entry, and the entry holds `t` for a change.
+   = help: Use what the entry holds first, or read it afterwards with `t[7]`. Where it has to live on, take a copy with `.clone()`.
+1 change to data a view still to be used may point into
