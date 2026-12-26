@@ -11,9 +11,7 @@
 //! string would pass for a copy that read the wrong field, and one that asked
 //! the checker would pass for a loop that was never unrolled at all. Part II
 //! 10.3's own example runs in `tests/language/src/reflection.nika`, by `nikaia
-//! test`; the walk over variants runs here, because its lowering still draws
-//! a warning from the language below (unnecessary braces around the unrolled
-//! turns), which `nikaia test` would print.
+//! test`; the walk over variants runs here.
 
 use crate::common;
 use nikaia::testing::check;

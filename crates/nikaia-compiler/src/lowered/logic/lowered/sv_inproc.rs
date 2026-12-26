@@ -34,7 +34,7 @@ pub struct SvInproc {
     pub resolvents: i64,
 }
 
-pub(crate) fn sv_inproc() -> SvInproc { SvInproc { on: true, first: 500, step: 500, effort: 10000000, next: 0, propagated: 0, rounds: 0, satisfied: 0, elim: 2, bound: 0, bound_limit: 16, occ_limit: 2000, size_limit: 100, ticks: 0, gone: vec![], tried: vec![], occurs: SvLists { items: vec![], spans: vec![] }, marked: vec![], made: vec![], made_of: vec![], side: vec![], gate: vec![], rest: sv_clauses(), stack: vec![], stack_at: vec![], eliminated: 0, gates: 0, removed: 0, resolvents: 0 } }
+pub(crate) fn sv_inproc() -> SvInproc { SvInproc { on: true, first: 500, step: 500, effort: 10000000, next: 0, propagated: 0, rounds: 0, satisfied: 0, elim: 2, bound: 0, bound_limit: 2, occ_limit: 2000, size_limit: 100, ticks: 0, gone: vec![], tried: vec![], occurs: SvLists { items: vec![], spans: vec![] }, marked: vec![], made: vec![], made_of: vec![], side: vec![], gate: vec![], rest: sv_clauses(), stack: vec![], stack_at: vec![], eliminated: 0, gates: 0, removed: 0, resolvents: 0 } }
 
 pub(crate) fn sv_inproc_log10(x: i64) -> i64 {
     let mut bits: i64 = 0;
@@ -436,6 +436,19 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let q = sv_sat_test_random3(60u32, 225u32, 1);
+    let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+    s.inproc.effort = 1000000000;
+    let mut bounds: Vec<i64> = vec![];
+    for _ in 0..6 {
+        s.inprocess();
+        bounds.push(s.inproc.bound);
+    }
+    if !(bounds == vec![1, 2, 2, 2, 2, 2]) { nikaia_std::abort::assertion_failed("assert(bounds == [1, 2, 2, 2, 2, 2])", None, &[("bounds", (&&nikaia_std::abort::Operand(&(bounds))).shown()), ("[1, 2, 2, 2, 2, 2]", (&&nikaia_std::abort::Operand(&(vec![1, 2, 2, 2, 2, 2]))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let q = sv_sat_test_query(4u32, vec![vec![sv_sat_test_neg(0u32), sv_sat_test_pos(1u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_pos(2u32)], vec![sv_sat_test_pos(0u32), sv_sat_test_neg(1u32), sv_sat_test_neg(2u32)], vec![sv_sat_test_pos(0u32), sv_sat_test_pos(3u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_neg(3u32), sv_sat_test_pos(1u32)]]);
     let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
     s.inprocess();
@@ -446,7 +459,7 @@ pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut q = sv_sat_test_query(3u32, vec![vec![sv_sat_test_pos(0u32), sv_sat_test_pos(1u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_neg(1u32)], vec![sv_sat_test_pos(1u32), sv_sat_test_pos(2u32)]]);
     q.xors.push(SvXor { vars: vec![0u32, 1u32, 2u32], odd: false });
     let mut s = match sv_sat_xor_with(&q, 300, 5) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
@@ -458,7 +471,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
-pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+pub(crate) fn __nikaia_test_5() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut sat = 0;
     let mut unsat = 0;
     let mut eliminated: i64 = 0;
@@ -501,8 +514,9 @@ pub(crate) fn sv_inproc_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), 
     vec![
         ("sv_inproc::the_interval_between_rounds_grows_like_n_log10_n_9_2", __nikaia_test_0),
         ("sv_inproc::a_round_propagates_the_units_and_drops_what_they_satisfy", __nikaia_test_1),
-        ("sv_inproc::an_eliminated_definition_is_set_again_so_that_its_clauses_hold", __nikaia_test_2),
-        ("sv_inproc::a_variable_of_a_native_xor_is_not_eliminated", __nikaia_test_3),
-        ("sv_inproc::random_queries_keep_their_answers_through_many_rounds", __nikaia_test_4),
+        ("sv_inproc::the_bound_on_added_clauses_stops_at_two", __nikaia_test_2),
+        ("sv_inproc::an_eliminated_definition_is_set_again_so_that_its_clauses_hold", __nikaia_test_3),
+        ("sv_inproc::a_variable_of_a_native_xor_is_not_eliminated", __nikaia_test_4),
+        ("sv_inproc::random_queries_keep_their_answers_through_many_rounds", __nikaia_test_5),
     ]
 }
