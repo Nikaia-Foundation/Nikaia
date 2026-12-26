@@ -1,0 +1,12 @@
+// Known defect: a real view is refused beside a view of a temporary, one NK1104 too many (#5467)
+// `s.trim()` views the parameter, which outlives the call: beside a text of
+// its own the result takes it as it is (ADR-text-representation-v2 D14). Only
+// the view of what `text(n)` made, dropped when `f` returns, cannot leave.
+fn text(n: i64) -> String { return f"a b{n}" }
+
+fn f(s: String, n: i64) -> String {
+	if n > 5 { return s.trim() }
+	return text(n).trim()
+}
+
+fn main() throws { println(f(" x ", 2)) }
