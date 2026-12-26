@@ -2907,6 +2907,17 @@ mod proofs_book_lowered {
 pub use proofs_book_lowered::*;
 
 #[allow(unsafe_code)]
+mod prove_kept_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/prove_kept.rs");
+}
+#[allow(unused_imports)]
+pub use prove_kept_lowered::*;
+
+#[allow(unsafe_code)]
 mod prove_run_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4242,6 +4253,10 @@ pub mod proofs_book {
     #[allow(unused_imports)]
     pub use super::{PbLine, PB_FORMAT, PbRendered};
 }
+pub mod prove_kept {
+    #[allow(unused_imports)]
+    pub use super::{ProveLedgered, prove_reads, prove_ledgered_text, prove_ledgered_of_text};
+}
 pub mod prove_run {
     #[allow(unused_imports)]
     pub use super::{PROVE_RUN_ROUNDS, ProveClaimRun, ProveComptimes, ProveFailures, prove_failures, ProveWalked, prove_comptimes_of, prove_rounds, prove_answer, prove_model, prove_implies, prove_with_published, published_only, prove_outside};
@@ -4471,6 +4486,7 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(panics_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(paths_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(project_pins_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
+    all.extend(prove_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(signature_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sync_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(sysroot_cache_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4525,4 +4541,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "1b0685f5133b2085758fa3dee31b3887f5ec24c905a5c3bcda1e5f8fc72b088b";
+pub const LOWERED_DIGEST: &str = "066989a7cb9826bed44444de2fad3a82b162d18fe63b70a4544d57d2c4c8c9b8";
