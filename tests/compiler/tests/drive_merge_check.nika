@@ -28,7 +28,7 @@ fn main() throws {
 	let tmp = fs::scratch()
 	let work = tmp.path().to_text()
 	let drive = f"{root()}/scripts/drive.nika"
-	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
+	let stub = "#!/bin/sh\necho \"$(basename \"$0\") $*\" >> WORK/ran\n[ -z \"$NIKAIA_WORK_LOG\" ] || echo WORK > \"$NIKAIA_WORK_LOG\"\ncase \"$*\" in clippy*) echo \"$CARGO_BUILD_JOBS\" > WORK/bin/jobs ;; esac\nfor w in $(cat WORK/red); do case \"$*\" in *$w*) echo \"$w is red\"; exit 1 ;; esac; done\n"
 	sh(work, "mkdir -p bin target/fast crates/nikaia/src/check tests/compiler/tests packages/logic packages/logic-sound; touch red")
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
@@ -45,7 +45,7 @@ fn main() throws {
 		let out = process::command(
 			toolchain(),
 			["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
-		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+		).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).env("NIKAIA_DRIVE_CHECK_FIT", "1").run()
 		// A step's verdict is said when it ends, and steps run beside each
 		// other: sorted here, without the seconds.
 		let mut verdicts: Vec[String] = []
@@ -64,6 +64,8 @@ fn main() throws {
 		println(verdicts.join("\n"))
 		println(report.join("\n"))
 		println(f"exit {out.code}, steps run: {sh(work, "wc -l < ran")}")
+		// Clippy's compiles are held to what the memory fits.
+		println(f"clippy jobs: {sh(work, "cat bin/jobs 2>/dev/null || echo none; rm -f bin/jobs")}")
 	}
 	// A step runs only where the batch changes what it reads.
 	fs::write("red", tmp, "")
