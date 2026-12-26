@@ -67,7 +67,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         }
     }
     pub(crate) fn all_copy(&self, parts: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
-        for part in parts.iter() { if !self.copying(part, bounds, seen) { return false; } }
+        for part in parts.iter() { if !part.is_a_view() && !self.copying(part, bounds, seen) { return false; } }
         true
     }
     #[inline(always)]
@@ -100,7 +100,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             }
             for field in fields.iter() {
                 let given = substitute(&field.ty, &bound);
-                if !self.copying(&given, bounds, seen) { return false; }
+                if !given.is_a_view() && !self.copying(&given, bounds, seen) { return false; }
             }
             return true;
         }

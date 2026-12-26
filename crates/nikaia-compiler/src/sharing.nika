@@ -15,6 +15,7 @@
 // override help?" for.
 
 use std::collections
+use std::text
 
 /// Every reason the analysis answers `atomic` **because nothing decided
 /// it**. A row added here is a row ADR-037 D8 has to answer.
@@ -94,6 +95,9 @@ pub struct Decision {
 	pub copied_out: Vec[String],
 	/// Why a word-sized value that crosses kept its lock (ADR-281 D18).
 	pub kept_its_lock: String?,
+	/// A struct's field no written handle stands for, listed because a keep
+	/// decided its count (#5447): its handles are not followed one by one.
+	pub is_field: bool,
 }
 
 impl Decision {
@@ -121,6 +125,10 @@ pub struct Sharing {
 	/// the notification, so a lock nobody waits on pays nothing for it. A
 	/// slot that is not in here is watched, the safe answer.
 	pub quiet: collections::BTreeSet[String],
+	/// **The slots whose class goes into a keep** (ADR-tether-v1, #5447): a
+	/// keep holds its values as ones any thread may drop, so they stay atomic
+	/// where every other count is plain.
+	pub kept: collections::BTreeSet[String],
 }
 
 /// **One instance per representation** (ADR-threads-v3 D4): a function a
@@ -165,9 +173,13 @@ impl Sharing {
 }
 
 /// Every count plain, because nothing can cross (ADR-312 D10). Applied to the
-/// finished answer, so the duplication sites are kept as they were found.
+/// finished answer, so the duplication sites are kept as they were found. What
+/// goes into a keep stays atomic: `Keep::put` asks for it in every build.
 fn every_count_plain(mut sharing: Sharing) {
 	for mut decision in sharing.decisions {
+		if decision.is_field || sharing.kept.contains(slot(decision.function, decision.value)) {
+			continue
+		}
 		decision.count = Count::Plain
 		decision.why = null
 		decision.fallback = null
@@ -177,7 +189,9 @@ fn every_count_plain(mut sharing: Sharing) {
 		keys.push(key.clone())
 	}
 	for key in keys {
-		sharing.counts.insert(key.clone(), Count::Plain)
+		if !sharing.kept.contains(key) {
+			sharing.counts.insert(key.clone(), Count::Plain)
+		}
 	}
 	let mut functions: Vec[String] = []
 	for key in sharing.summaries.keys() {
@@ -187,7 +201,11 @@ fn every_count_plain(mut sharing: Sharing) {
 		let classes = sharing.summaries[function]?.clone() ?? []
 		let mut plain: Vec[Class] = []
 		for class in classes {
-			plain.push(Class { members: class.members.clone(), count: Count::Plain })
+			let kept = class.members.iter().any(fn(member) {
+				return sharing.kept.contains(slot(function, member))
+			})
+			let count = if kept { class.count } else { Count::Plain }
+			plain.push(Class { members: class.members.clone(), count: count })
 		}
 		sharing.summaries.insert(function.clone(), plain)
 	}
@@ -223,7 +241,7 @@ pub fn sharing_report(sharing: ref Sharing) -> String {
 		}
 		// ADR-312 D5: where a handle is duplicated, which the source does not
 		// say, is named beside the count.
-		if decision.duplications.len() == 0 {
+		if decision.duplications.len() == 0 && !decision.is_field {
 			out.push_str("             one handle, so the count is never stepped\n")
 		}
 		for site in decision.duplications {
@@ -454,18 +472,73 @@ fn any_holds_shared(types: ref Vec[Ty]) -> bool {
 	return false
 }
 
-/// The `<struct>.<field>` slots a type reaches that hold a `Shared`, through
-/// the ledger's `fields` (ADR-024).
-fn shared_fields(ty: String, asked: ref Asked) -> Vec[String] {
-	let name = without_a_view(ty)
-	let contract = ledger_type(name, asked.own, asked.library) ?? return []
-	let mut out: Vec[String] = []
-	for field in contract.fields {
-		if holds_shared(field.ty) {
-			out.push(f"{name}.{field.name}")
-		}
+/// **The `<struct>.<field>` slots a type reaches that hold a `Shared`**, each
+/// with its declared type, at any depth (#5447): through a field that is a
+/// struct of its own, a variant's payload, a list's element, an optional's or
+/// a `Shared`'s content, read off the ledger's `fields` (ADR-024). Each type
+/// is answered once, and nothing is walked where no type has such a field.
+fn shared_fields(ty: ref Ty, asked: ref Asked, mut walk: SharingWalk) -> Vec[(String, Ty)] {
+	if !walk.fields_asked {
+		walk.fields_asked = true
+		walk.fields_hold = a_field_holds_shared(asked.own) || a_field_holds_shared(asked.library)
 	}
+	if !walk.fields_hold {
+		return []
+	}
+	let key = without_a_view(ty.text())
+	let known = walk.fields_of[key]?.clone()
+	if known != null {
+		return known ?? []
+	}
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut out: Vec[(String, Ty)] = []
+	shared_fields_reached(ty, asked, seen, out)
+	walk.fields_of.insert(key, out.clone())
 	return out
+}
+
+fn a_field_holds_shared(ledger: ref Ledger) -> bool {
+	return ledger.types.values().any(fn(contract) {
+		return contract.fields.iter().any(fn(field) { return holds_shared(field.ty) })
+	})
+}
+
+fn shared_fields_reached(
+	ty: ref Ty,
+	asked: ref Asked,
+	mut seen: collections::BTreeSet[String],
+	mut out: Vec[(String, Ty)],
+) {
+	match ty {
+		Ty::Named { name, args, .. } => {
+			for arg in args {
+				shared_fields_reached(arg, asked, seen, out)
+			}
+			if seen.contains(name) {
+				return
+			}
+			seen.insert(name.clone())
+			let contract = ledger_type(name, asked.own, asked.library) ?? return
+			for field in contract.fields {
+				if holds_shared(field.ty) {
+					out.push((f"{name}.{field.name}", field.ty.clone()))
+				}
+				shared_fields_reached(field.ty, asked, seen, out)
+			}
+			for variant in contract.variants {
+				for field in variant.holds {
+					shared_fields_reached(field.ty, asked, seen, out)
+				}
+			}
+		}
+		Ty::Tuple(parts) => {
+			for part in parts {
+				shared_fields_reached(part, asked, seen, out)
+			}
+		}
+		Ty::Nullable(inner) => shared_fields_reached(inner, asked, seen, out),
+		else => {},
+	}
 }
 
 /// One field's declared type, through the same lookup.
@@ -575,6 +648,8 @@ pub struct Slots {
 	/// A `wait_until` whose receiver is no named handle: then every class
 	/// may be the one it waits on.
 	pub unresolved_wait: bool,
+	/// The slots whose value goes into a keep, each with why (#5447).
+	pub kept: Vec[(String, String)],
 }
 
 impl Slots {
@@ -593,6 +668,7 @@ impl Slots {
 			edges: [],
 			waited: [],
 			unresolved_wait: false,
+			kept: [],
 		}
 	}
 
@@ -900,6 +976,32 @@ impl Slots {
 		self.forced.push(Forced { key: key, why: why, fallback: fallback })
 	}
 
+	/// **This slot's value goes into a keep** (ADR-037 D6, D7, #5447), which
+	/// holds it as a value any thread may drop: a crossing found, in every
+	/// build.
+	pub fn keeps(ref mut self, function: String, value: String, why: ref String) {
+		self.kept.push((slot(function, value), why.clone()))
+		self.force(function, value, why.clone(), null)
+	}
+
+	/// Only what goes into a keep forces a count: nothing else crosses.
+	fn only_keeps_force(ref mut self) {
+		let kept = self.kept.clone()
+		self.forced = kept.iter().map(fn((key, why)) {
+			return Forced { key: key.clone(), why: why.clone(), fallback: null }
+		}).collect()
+	}
+
+	/// The classes that go into a keep.
+	fn kept_roots(ref mut self) -> collections::BTreeSet[i64] {
+		let mut roots: collections::BTreeSet[i64] = collections::BTreeSet()
+		let kept = self.kept.clone()
+		for (key, _) in kept {
+			roots.insert(self.class_of(key))
+		}
+		return roots
+	}
+
 	/// A second handle on this slot's allocation is made here (ADR-312 D1),
 	/// where the handle is handed on by value.
 	pub fn duplicates(ref mut self, function: String, value: String, site: String) {
@@ -999,6 +1101,23 @@ pub fn decided(mut slots: Slots) -> Sharing {
 	let duplicated = sites_by_slot(slots.duplicated)
 	let moved_at = sites_by_slot(slots.moved)
 	let copied_out = sites_by_slot(slots.copies)
+	// **A field a keep made atomic is listed** where no written handle of its
+	// class says so (#5447).
+	let kept_roots = slots.kept_roots()
+	let mut kept: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut said: collections::BTreeSet[i64] = collections::BTreeSet()
+	if kept_roots.len() > 0 {
+		for key in keys {
+			let root = slots.class_of(key)
+			if !kept_roots.contains(root) {
+				continue
+			}
+			kept.insert(key.clone())
+			if !(slots.handles[key]?.internal ?? true) {
+				said.insert(root)
+			}
+		}
+	}
 
 	let mut decisions: Vec[Decision] = []
 	let mut counts: collections::BTreeMap[String, Count] = collections::BTreeMap()
@@ -1022,9 +1141,15 @@ pub fn decided(mut slots: Slots) -> Sharing {
 			put_in_class(classes, handle.function, root, handle.value, count)
 		}
 		counts.insert(key.clone(), count)
-		if !handle.internal {
+		let is_field = handle.function == FIELDS && kept.contains(key) && !said.contains(root)
+		if !handle.internal || is_field {
+			let owner = if is_field {
+				before_last(handle.value, ".")
+			} else {
+				handle.function.clone()
+			}
 			decisions.push(Decision {
-				function: handle.function.clone(),
+				function: owner,
 				value: handle.value.clone(),
 				ty: handle.ty.text(),
 				count: count,
@@ -1034,6 +1159,7 @@ pub fn decided(mut slots: Slots) -> Sharing {
 				moved: moved_at[key]?.clone() ?? [],
 				copied_out: copied_out[key]?.clone() ?? [],
 				kept_its_lock: lock_kept(count, a_word, held.contains(root)),
+				is_field: is_field,
 			})
 		}
 	}
@@ -1053,6 +1179,7 @@ pub fn decided(mut slots: Slots) -> Sharing {
 		counts: counts,
 		instancing: instancing,
 		quiet: quiet,
+		kept: kept,
 	}
 }
 
@@ -1518,6 +1645,11 @@ pub struct SharingWalk {
 	/// D28): a crossing that reaches one makes the keep's count atomic, as it
 	/// makes a `Shared`'s. Empty where the walk decides `Shared`s alone.
 	pub keep_holders: collections::BTreeSet[String],
+	/// Whether a type of the ledgers has a field that holds a `Shared`, once
+	/// asked, and the fields each type reaches (`shared_fields`).
+	pub fields_asked: bool,
+	pub fields_hold: bool,
+	pub fields_of: collections::BTreeMap[String, Vec[(String, Ty)]],
 }
 
 /// **Which handovers of a handle duplicate it** (ADR-312 D2, D5, #1502), as
@@ -1539,6 +1671,16 @@ pub struct SharingMoves {
 	/// **The child tasks that may run on the pool** (ADR-async-v7 D20,
 	/// #3042), by their `async` node: what one uses crosses a thread.
 	pub pooled: collections::BTreeSet[i64],
+	/// **What goes into a keep** (ADR-tether-v1, #5447), as the buffer plans
+	/// say: the statements that bind or assign it, by their start; the
+	/// arguments made in a call, as `<callee>#<position>`; and the values a
+	/// chain starts at, by node.
+	pub put_statements: collections::BTreeSet[i64],
+	pub put_arguments: collections::BTreeSet[String],
+	pub put_values: collections::BTreeSet[i64],
+	/// The checked type of each `let` without a written one, by its value;
+	/// empty where nothing goes into a keep.
+	pub let_types: collections::BTreeMap[i64, Ty],
 }
 
 /// No check ran: every handover by value counts as a duplication site.
@@ -1550,11 +1692,33 @@ pub fn sharing_moves_unknown() -> SharingMoves {
 		stored_fields: collections::BTreeSet(),
 		task_handles: collections::BTreeSet(),
 		pooled: collections::BTreeSet(),
+		put_statements: collections::BTreeSet(),
+		put_arguments: collections::BTreeSet(),
+		put_values: collections::BTreeSet(),
+		let_types: collections::BTreeMap(),
 	}
 }
 
 /// What the check of a unit decided about its handles.
 pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
+	let mut statements: collections::BTreeSet[i64] = collections::BTreeSet()
+	let mut arguments: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut values: collections::BTreeSet[i64] = collections::BTreeSet()
+	if facts.keep_plans != null {
+		for plan in facts.keep_plans {
+			statements.extend(plan.puts.keys())
+			statements.extend(plan.reputs.keys())
+			for ((_, source), _) in plan.calls {
+				let base = source.strip_prefix("held@")
+				if base != null {
+					values.insert(text::parse_i64(base) ?? continue)
+				} else if source.contains("#") {
+					arguments.insert(source.clone())
+				}
+			}
+		}
+	}
+	let lets = if statements.len() > 0 { facts.let_types.clone() } else { collections::BTreeMap() }
 	return SharingMoves {
 		known: true,
 		moved: facts.moved_handles.clone(),
@@ -1562,6 +1726,10 @@ pub fn sharing_moves_of(facts: ref CheckFacts) -> SharingMoves {
 		stored_fields: facts.stored_handle_fields.clone(),
 		task_handles: facts.task_handles.clone(),
 		pooled: facts.async_pooled.iter().chain(facts.async_pooled_lent.iter()).collect(),
+		put_statements: statements,
+		put_arguments: arguments,
+		put_values: values,
+		let_types: lets,
 	}
 }
 
@@ -1587,6 +1755,9 @@ pub fn sharing_of(
 		moves: moves,
 		variants: variants_here(asked.names, program.items),
 		keep_holders: collections::BTreeSet(),
+		fields_asked: false,
+		fields_hold: false,
+		fields_of: collections::BTreeMap(),
 	}
 	// Where something can cross, this file's own free functions that no
 	// signature publishes may be written once per representation
@@ -1622,6 +1793,9 @@ pub fn sharing_of(
 			}
 			else => {},
 		}
+	}
+	if !crossings_are_possible {
+		walk.slots.only_keeps_force()
 	}
 	let mut sharing = decided(walk.slots)
 	if !crossings_are_possible {
@@ -1665,6 +1839,9 @@ pub fn keeps_count_of(
 		moves: sharing_moves_unknown(),
 		variants: variants_here(asked.names, items),
 		keep_holders: holders,
+		fields_asked: false,
+		fields_hold: false,
+		fields_of: collections::BTreeMap(),
 	}
 	walk.slots.note(key, KEEP, Ty::Unknown, false, false)
 	sharing_function(item, owner, asked, holes_of, ty_of, walk)
@@ -1792,8 +1969,9 @@ fn position(
 				Fallback::PublicSignature,
 			)
 		}
-	} else if is_public {
-		for field in shared_fields(ty.text(), asked) {
+	}
+	if is_public {
+		for (field, _) in shared_fields(ty, asked, walk) {
 			walk.slots.force(
 				FIELDS,
 				field,
@@ -1813,6 +1991,142 @@ fn sharing_block(
 ) {
 	for stmt in block.stmts {
 		sharing_statement(stmt.node, asked, holes_of, ty_of, walk)
+		if walk.moves.put_statements.contains(stmt.span.start as i64) {
+			a_statement_puts(stmt.node, asked, ty_of, walk)
+		}
+	}
+}
+
+// **A `let` or an assignment whose value goes into a keep** (#5447): every
+// `Shared` it holds, at any depth, is one a keep may drop on any thread.
+fn a_statement_puts(
+	stmt: ref Stmt,
+	asked: ref Asked,
+	ty_of: fn(ref Type) -> Ty sync,
+	mut walk: SharingWalk,
+) {
+	match stmt {
+		Stmt::Let { names, ty, value, .. } => {
+			let named = names.iter().map(fn(name) {
+				return asked.names.resolve(name).clone()
+			}).collect()
+			let why = kept_reason(f"`{named.join("`, `")}`")
+			let written = match ty {
+				null => walk.moves.let_types[node_key(value)]?.clone(),
+				given => ty_of(given),
+			}
+			if written != null {
+				let known = written ?? return
+				if holds_shared(known) {
+					for name in named {
+						walk.slots.keeps(walk.function, name, why)
+					}
+				}
+				a_keep_reaches(known, why, asked, walk)
+			}
+			a_value_is_kept(value, why, asked, walk)
+		}
+		Stmt::Assign { target, value, .. } => match target {
+			Expr::Variable(name, _) => {
+				let named = asked.names.resolve(name).clone()
+				let why = kept_reason(f"`{named}`")
+				let known = walk.scope[named]?.clone()
+				if known != null {
+					let ty = known ?? return
+					if holds_shared(ty) {
+						walk.slots.keeps(walk.function, named, why)
+					}
+					a_keep_reaches(ty, why, asked, walk)
+				}
+				a_value_is_kept(value, why, asked, walk)
+			}
+			else => a_value_is_kept(value, kept_reason("what is assigned here"), asked, walk),
+		},
+		else => {},
+	}
+}
+
+/// The sentence a count a keep decided gets.
+fn kept_reason(what: String) -> String {
+	return f"{what} goes into a keep, because a view of it is read after its block ends, and a keep may be dropped on any thread"
+}
+
+// The value itself, by what it is made by: a struct literal, a list of them,
+// or a call of this package's, whose result's allocation is the callee's.
+fn a_value_is_kept(value: ref Expr, why: ref String, asked: ref Asked, mut walk: SharingWalk) {
+	match value {
+		Expr::StructLit { name, .. } => a_keep_reaches(
+			plain_type(asked.names.resolve(name)),
+			why,
+			asked,
+			walk,
+		),
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				a_value_is_kept(item, why, asked, walk)
+			}
+		}
+		Expr::Call { func, .. } => {
+			let (key, result) = own_call_result(func, asked, walk) ?? return
+			if holds_shared(result) {
+				walk.slots.keeps(key, RESULT, why)
+			}
+			a_keep_reaches(result, why, asked, walk)
+		}
+		Expr::Variable(name, _) => {
+			let named = asked.names.resolve(name).clone()
+			let ty = walk.scope[named]?.clone() ?? return
+			if holds_shared(ty) {
+				walk.slots.keeps(walk.function, named, why)
+			}
+			a_keep_reaches(ty, why, asked, walk)
+		}
+		else => {},
+	}
+}
+
+// Every field a type reaches that holds a `Shared`, noted as well, so that
+// `--sharing` lists it.
+fn a_keep_reaches(ty: ref Ty, why: ref String, asked: ref Asked, mut walk: SharingWalk) {
+	for (field, held) in shared_fields(ty, asked, walk) {
+		walk.slots.note(FIELDS, field, held, true, false)
+		walk.slots.keeps(FIELDS, field, why)
+	}
+}
+
+// What a call of this package's own function hands back, with its key.
+fn own_call_result(func: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> (String, Ty)? {
+	let callee = call_path(func, asked.names) ?? return null
+	if !walk.own_keys.contains_key(callee) {
+		walk.own_keys.insert(callee.clone(), described_key(callee, asked.own) ?? "")
+	}
+	let key = walk.own_keys[callee]?.clone() ?? return null
+	let contract = asked.own.functions[key] ?? return null
+	let result = contract.signature?.result?.clone() ?? return null
+	return (key, result)
+}
+
+// **A value a call of this package's hands back is of the type it says**
+// (#5447), so that a task it goes to reaches the `Shared` its fields hold:
+// asked only of a type the package declares.
+fn called_type(value: ref Expr, asked: ref Asked, mut walk: SharingWalk) -> Ty? {
+	let (_, result) = match value {
+		Expr::Call { func, .. } => own_call_result(func, asked, walk) ?? return null,
+		else => return null,
+	}
+	if holds_shared(result) || !names_an_own_type(result, asked) {
+		return null
+	}
+	return result
+}
+
+fn names_an_own_type(ty: ref Ty, asked: ref Asked) -> bool {
+	return match ty {
+		Ty::Named { name, args, .. } => asked.own.types.contains_key(name)
+			|| args.iter().any(fn(arg) { return names_an_own_type(arg, asked) }),
+		Ty::Nullable(inner) => names_an_own_type(inner, asked),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { return names_an_own_type(part, asked) }),
+		else => false,
 	}
 }
 
@@ -1893,7 +2207,9 @@ fn let_binding(
 		walk.parallel.insert(named.clone())
 	}
 	let aliased = named_handle(value, asked.names, walk.scope)
-	let ty = binding_type(written, aliased, value, asked, ty_of, walk.scope) ?? return
+	let ty = binding_type(written, aliased, value, asked, ty_of, walk.scope)
+		?? called_type(value, asked, walk)
+		?? return
 	if holds_shared(ty) {
 		let function = walk.function.clone()
 		walk.slots.note(function, named, ty.clone(), false, false)
@@ -2026,9 +2342,8 @@ fn a_crossing_reaches(
 	let ty = walk.scope[named]?.clone() ?? return
 	if holds_shared(ty) {
 		walk.slots.force(walk.function, named, why.clone(), fallback)
-		return
 	}
-	for field in shared_fields(ty.text(), asked) {
+	for (field, _) in shared_fields(ty, asked, walk) {
 		walk.slots.force(FIELDS, field, why.clone(), fallback)
 	}
 }
@@ -2107,7 +2422,8 @@ fn sharing_admission(
 	match strategy {
 		Expr::Variable(name, _) => a_crossing_reaches(asked.names.resolve(name), why, null, asked, walk),
 		else => {
-			for field in shared_fields(held_type(strategy, asked) ?? return, asked) {
+			let held = plain_type(held_type(strategy, asked) ?? return)
+			for (field, _) in shared_fields(held, asked, walk) {
 				walk.slots.force(FIELDS, field, why.clone(), null)
 			}
 		},
@@ -2121,6 +2437,10 @@ fn sharing_expression(
 	ty_of: fn(ref Type) -> Ty sync,
 	mut walk: SharingWalk,
 ) {
+	// The start of a chain whose view is read after the block (#5447).
+	if walk.moves.put_values.len() > 0 && walk.moves.put_values.contains(node_key(expr)) {
+		a_value_is_kept(expr, kept_reason("what is made here"), asked, walk)
+	}
 	match expr {
 		// Part II 11.2: a task runs on a thread of its own, and a task that
 		// uses a handle takes one of its own (ADR-312 D1), where the name is
@@ -2584,8 +2904,15 @@ fn sharing_arguments(
 	mut walk: SharingWalk,
 ) {
 	let described = parameters_of(called.callee, asked, walk.own_keys, walk.library_keys)
+	let putting = walk.moves.put_arguments.len() > 0
 	for at in 0..<args.len() {
 		let arg = args[at]
+		if putting {
+			let callee = called.callee?.clone() ?? ""
+			if walk.moves.put_arguments.contains(f"{callee}#{at}") {
+				a_value_is_kept(arg, kept_reason(f"what `{callee}` is given here"), asked, walk)
+			}
+		}
 		let handle = named_handle(arg, asked.names, walk.scope)
 		if handle == null {
 			an_argument_that_is_not_a_handle(called, described, at, arg, asked, walk)
