@@ -1614,7 +1614,11 @@ fn check_core_flow_parts(
 			|| check_core_flow_a_copied_option(state, world, ty) {
 			out.insert(name.clone(), ty.clone())
 		} else {
-			out.insert(name.clone(), view_of_type(ty))
+			// Code has no view: a part that holds it is called as it is (#5522).
+			let viewed = if holds_kept_code(ty) { a_view_of_type(ty) ?? ty.clone() } else {
+				view_of_type(ty)
+			}
+			out.insert(name.clone(), viewed)
 		}
 	}
 	return out

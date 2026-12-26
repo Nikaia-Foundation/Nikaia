@@ -1000,7 +1000,12 @@ pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'
     check_core_flow_viewed_names(world, pattern, typed, &mut viewed);
     if viewed.is_empty() { return parts; }
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut viewed = viewed;
-    for (name, ty) in parts.iter() { if !nikaia_std::list::contains(&viewed, &name) || state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
+    for (name, ty) in parts.iter() {
+        if !nikaia_std::list::contains(&viewed, &name) || state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else {
+            let viewed = if holds_kept_code(ty) { nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()) } else { view_of_type(ty) };
+            out.insert(nikaia_std::block::Text::from(name.to_string()), viewed);
+        }
+    }
     out
 }
 

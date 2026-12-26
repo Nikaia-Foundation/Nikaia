@@ -2479,6 +2479,53 @@ fn check_core_ops_a_fn(declared: ref Ty?) -> bool sync {
 	}
 }
 
+/// **A place that leaves a type open takes the lambda's own** (#4704): where
+/// a generic `fn(i64) -> T` is asked for and the body comes to a `Proved`, the
+/// code is `fn(i64) -> Proved`, so a later use of the same name knows what a
+/// call of it hands back. Open as before where the lambda is too.
+fn check_core_ops_use_closed(declared: ref Ty, taken: ref Vec[Ty], tail: ref Ty) -> Ty sync {
+	return match declared {
+		Ty::Fn { params, result, is_sync, can_throw, spelled } => {
+			let mut own: Vec[Ty] = []
+			let mut at = 0
+			for p in params {
+				let mine = taken.get(at)?.clone() ?? Ty::Unknown
+				own.push(if check_core_ops_open(p) && wholly_known(mine) { mine } else { p.clone() })
+				at += 1
+			}
+			Ty::Fn {
+				params: own,
+				result: check_core_ops_result_closed(result, tail),
+				is_sync: is_sync,
+				can_throw: can_throw,
+				spelled: spelled.clone(),
+			}
+		},
+		else => declared.clone(),
+	}
+}
+
+/// The result of a place, by the lambda's tail where the place leaves it
+/// open; a plain tail under an open `T?` is that type, nullable.
+fn check_core_ops_result_closed(result: ref Ty?, tail: ref Ty) -> Ty? sync {
+	let back: Ty = result?.clone() ?? return null
+	if !check_core_ops_open(back) || !wholly_known(tail) {
+		return back
+	}
+	return match back {
+		Ty::Nullable(_) => match tail {
+			Ty::Nullable(_) => tail.clone(),
+			else => Ty::Nullable(tail.clone()),
+		},
+		else => tail.clone(),
+	}
+}
+
+/// Whether a type is not fully said: a part unknown, or a type parameter.
+fn check_core_ops_open(ty: ref Ty) -> bool sync {
+	return !wholly_known(ty) || check_arguments_names_a_var(ty)
+}
+
 /// A declared function type with no `-> R`: its lambda hands nothing back.
 fn check_core_ops_hands_back_nothing(declared: ref Ty?) -> bool sync {
 	let ty: ref Ty = declared ?? return false
@@ -2661,12 +2708,8 @@ fn check_core_ops_closure[H: CheckHost](
 	id: i64,
 	span: ref Span,
 ) -> Ty sync {
-	let mut declared: Ty? = state.flow.lambda_expected?.clone()
+	let declared: Ty? = state.flow.lambda_expected?.clone()
 	state.flow.lambda_expected = null
-	// **One in an arm of a choice is of the type the choice goes to** (#4910).
-	if declared == null {
-		declared = state.flow.leaf_lambdas.remove(id)
-	}
 	let given: Vec[Ty] = check_core_ops_given(declared, params.len() as i64)
 	let written: Vec[Ty?] = check_core_ops_written(world, types, params.len() as i64)
 	// A lambda of no parameters says its type where it is asked for it.
@@ -2678,6 +2721,7 @@ fn check_core_ops_closure[H: CheckHost](
 	check_core_ops_lent_code(state, world, declared, params, id)
 	let mut frame: Vec[CheckLocal] = []
 	let mut names: Vec[String] = []
+	let mut taken: Vec[Ty] = []
 	let mut at = 0
 	for p in params {
 		let mut ty: Ty = Ty::Unknown
@@ -2706,6 +2750,7 @@ fn check_core_ops_closure[H: CheckHost](
 			state.flow.unknown_bound.insert(local.id)
 		}
 		names.push(local.name.clone())
+		taken.push(local.ty.clone())
 		frame.push(local)
 		at += 1
 	}
@@ -2797,7 +2842,7 @@ fn check_core_ops_closure[H: CheckHost](
 	state.repeats.pop()
 	// And it is of the type the place declares.
 	if check_core_ops_a_fn(declared) && (given.len() > 0 || params.len() == 0) {
-		return declared ?? Ty::Unknown
+		return check_core_ops_use_closed(declared ?? Ty::Unknown, taken, tail)
 	}
 	// **Or of the one its words say** (Part I 5.3, #2950): every parameter
 	// written with its type, and the body's value its result.
