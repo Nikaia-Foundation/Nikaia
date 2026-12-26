@@ -313,6 +313,7 @@ impl EmitState {
 		pauses: bool,
 		fails: bool,
 		from_a_let: bool,
+		types: ref Vec[String],
 	) -> String? {
 		let code = self.facts.kept_code_types.get(key) ?? return null
 		let given: Vec[Ty] = match code {
@@ -325,8 +326,11 @@ impl EmitState {
 		}
 		let mut params: Vec[String] = []
 		let mut lent = false
-		for one in given {
-			let spelled = kept_code_part(one)
+		for (at, one) in given.iter().enumerate() {
+			// What the `fn` type a bound lambda is handed to says of its
+			// parameter (#5119) is written alike here and on the closure.
+			let said = types.get(at) ?? "_"
+			let spelled = if said == "_" { kept_code_part(one) } else { said.clone() }
 			if (spelled == "_" || spelled == "&mut _") && !from_a_let {
 				return null
 			}
@@ -357,6 +361,13 @@ impl EmitState {
 	}
 
 	/// The scope inside a lambda: nothing around it but the `mut` names.
+	/// The places changed for their owner a kept lambda or a task copies
+	/// (#5135), each as it is written below.
+	fn emit_flow_copies(ref self, key: i64) -> Vec[String] {
+		let found = self.facts.kept_copies.get(key) ?? return []
+		return found.iter().map(fn(name) { escaped_name(name) }).collect()
+	}
+
 	fn emit_flow_inside_scope(
 		ref self,
 		changed: Vec[winnow_grammar::Symbol],
@@ -621,7 +632,10 @@ impl EmitState {
 		// (#95 step 6): moved behind an `Arc` here, and each call's future holds a
 		// count of it rather than a copy.
 		let owned = self.emit_flow_owned(node_key(node))
-		let block = hulls.len() > 0 || owned.len() > 0
+		// **A place changed for its owner is copied before the closure**
+		// (#5135), and a view of the copy stands in for its `&mut` inside.
+		let copies = self.emit_flow_copies(node_key(node))
+		let block = hulls.len() > 0 || owned.len() > 0 || copies.len() > 0
 		// **An integer result is said where the future is made** (#1029): a
 		// typed `let`, since a cast does not carry the type into the `async`
 		// block and a bare literal there would be `i32`.
@@ -635,6 +649,9 @@ impl EmitState {
 			for taken in owned {
 				let name = escaped_name(taken)
 				out.push(f"let {name} = std::sync::Arc::new({name}); ")
+			}
+			for name in copies {
+				out.push(f"let {name} = *{name}; ")
 			}
 		}
 		// **A `mut` parameter is the lambda's own value**: a kept function is
@@ -672,7 +689,7 @@ impl EmitState {
 				bound.push(name)
 			}
 		}
-		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let)
+		let named = self.emit_kept_code_type(host, node_key(node), pauses, fails, from_a_let, types)
 		out.push("nikaia_std::func::Kept(")
 		if named != null {
 			out.push(f"{{ let __nikaia_code: {named ?? ""} = ")
@@ -730,8 +747,10 @@ impl EmitState {
 		if pauses {
 			walk.in_a_pausing_kept_lambda += 1
 		}
+		let views = copies.iter().map(fn(name) { f"let {name} = &{name};" }).collect().join(" ")
 		if fails {
-			out.push(if leaves { "{ " } else { "{ let __nikaia_done = " })
+			out.push(f"{{ {views}")
+			out.push(if leaves { " " } else { " let __nikaia_done = " })
 			self.emit_core_block(
 				world,
 				walk,
@@ -745,17 +764,43 @@ impl EmitState {
 			)
 			out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
 		} else {
-			self.emit_core_block(
-				world,
-				walk,
-				out,
-				host,
-				body,
-				depth,
-				inside,
-				inside_scope,
-				if valueless { EmitTail::Statement } else { EmitTail::Return },
-			)
+			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
+			// The views open the body's own block, so a body of one
+			// expression is not a block in a block (rustc's
+			// `unused_braces`); a group keeps its own around it.
+			let group = self.emit_async_body_group(body) != 0
+			if copies.len() > 0 && !group {
+				self.emit_stmt_block_opening_with(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					depth,
+					inside,
+					inside_scope,
+					tail,
+					views,
+				)
+			} else {
+				if copies.len() > 0 {
+					out.push(f"{{ {views} ")
+				}
+				self.emit_core_block(
+					world,
+					walk,
+					out,
+					host,
+					body,
+					depth,
+					inside,
+					inside_scope,
+					tail,
+				)
+				if copies.len() > 0 {
+					out.push(" }")
+				}
+			}
 		}
 		if pauses {
 			walk.in_a_pausing_kept_lambda -= 1
@@ -770,7 +815,20 @@ impl EmitState {
 				out.push(" }")
 			}
 		}
-		out.push(if named != null { "); __nikaia_code })" } else { "))" })
+		if named != null {
+			out.push("); __nikaia_code })")
+		} else if from_a_let {
+			// What nothing recorded a type for is cast to the `dyn Fn` of the
+			// parameters it is known to take (#5119).
+			let crossing = if host.overlaps_user_code() {
+				" + std::marker::Send + std::marker::Sync"
+			} else {
+				""
+			}
+			out.push(f") as std::sync::Arc<dyn ::core::ops::Fn({types.join(", ")}) -> _{crossing}>)")
+		} else {
+			out.push("))")
+		}
 		if block {
 			out.push(" }")
 		}
@@ -2877,6 +2935,12 @@ impl EmitState {
 		if admission != "" {
 			first = "nikaia_std::task::admission_first(__nikaia_admission).await; "
 		}
+		// **A place changed for its owner is copied outside the future**
+		// (#5135), as for a kept lambda.
+		let copies = self.emit_flow_copies(task)
+		for name in copies {
+			first += f"let {name} = &{name}; "
+		}
 		let mut fallback_inside = false
 		if deadline != "" && body.stmts.len() == 1 {
 			match body.stmts[0].node {
@@ -2903,11 +2967,17 @@ impl EmitState {
 				else => {},
 			}
 		}
-		let opened = handles.len() > 0 || deadline != "" || admission != ""
+		let opened = handles.len() > 0
+			|| copies.len() > 0
+			|| deadline != ""
+			|| admission != ""
 		if opened {
 			out.push("{ ")
 			for name in handles {
 				out.push(f"let {name} = {name}.clone(); ")
+			}
+			for name in copies {
+				out.push(f"let {name} = *{name}; ")
 			}
 			if deadline != "" {
 				out.push(f"let __nikaia_deadline = {deadline}; ")
@@ -2945,6 +3015,7 @@ impl EmitState {
 				origin: scope.origin.clone(),
 				function: scope.function.clone(),
 				channel: channel.clone(),
+				changed: scope.changed.clone(),
 				fails_with: if channel == scope.channel { scope.fails_with.clone() } else { [] },
 			}
 			if fallback_inside {
@@ -3050,16 +3121,17 @@ impl EmitState {
 			}
 		} else {
 			let inside = EmitFlow::plain() with { statement: flow.statement }
-			let inside_scope = EmitScope::plain()
+			let inside_scope = EmitScope::plain() with { changed: scope.changed.clone() }
 			if fallback_inside {
 				walk.async_bound = "__nikaia_deadline"
 			}
-			// The strategy's wait opens the body's own block, so a body of
+			// The strategy's wait and the views of the copies open the
+			// body's own block, so a body of
 			// one expression is not a block in a block (rustc's
 			// `unused_braces`, #1554).
 			let mut opening: String? = null
 			if first != "" {
-				opening = "nikaia_std::task::admission_first(__nikaia_admission).await;"
+				opening = first
 			}
 			if fell_inside {
 				walk.async_fell = "paused"

@@ -261,7 +261,9 @@ fn check_narrow_proofs_for(
 			inner = Ty::Unknown
 		}
 		let unknown = match inner {
-			Ty::Unknown | Ty::OpenInteger => true,
+			Ty::Unknown => true,
+			// A name that holds an open number is proved that number (#4986).
+			Ty::OpenInteger => local.open_number == null,
 			else => false,
 		}
 		let mut twice = false
@@ -473,6 +475,7 @@ fn check_narrow_copied(inner: ref Ty) -> bool {
 			|| name == "bool"
 			|| name == "char"
 			|| name == "scalar",
+		Ty::OpenInteger => true,
 		else => false,
 	}
 }
