@@ -13,7 +13,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(line == "a line\n") { nikaia_std::abort::assertion_failed("assert(line == \"a line\\n\")", None, &[("line", (&&nikaia_std::abort::Operand(&(line))).shown()), ]) };
     let empty = nikaia_std::index::or(file_line_text(""), || "".into());
     if !(empty == "\n") { nikaia_std::abort::assertion_failed("assert(empty == \"\\n\")", None, &[("empty", (&&nikaia_std::abort::Operand(&(empty))).shown()), ]) };
-    if !(file_line_text("two\nlines").is_none()) { nikaia_std::abort::assertion_failed("assert(file_line_text(\"two\\nlines\") == null)", None, &[("file_line_text(\"two\\nlines\")", (&&nikaia_std::abort::Operand(&(file_line_text("two\nlines")))).shown()), ]) };
+    match (&(file_line_text("two\nlines")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(file_line_text(\"two\\nlines\") == null)", None, &[("file_line_text(\"two\\nlines\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

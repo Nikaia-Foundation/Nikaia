@@ -303,6 +303,13 @@ impl EmitState {
             out.push(").map(|v| ::core::convert::AsRef::<str>::as_ref(v))");
             return Ok(());
         }
+        if self.facts.run_option_results.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
         Ok(())
     }
@@ -813,7 +820,10 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        out.push(&format!("nikaia_std::func::Kept(std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false);
+        out.push("nikaia_std::func::Kept(");
+        if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
+        out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));
         let named_at = match world.spans.get(&(u32::try_from(at).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")))) {
             None => flow.statement,
             Some(place) => place.start as i64,
@@ -827,7 +837,7 @@ impl EmitState {
         walk.in_a_kept_call = outer;
         if fails { out.push(") }"); } else { out.push(" }"); }
         if pauses { out.push(&format!(") as {}<'_, _>", emit_boxed_future_in(host.overlaps_user_code()))); }
-        out.push("))");
+        out.push(&if named.is_some() { String::from("); __nikaia_code })") } else { String::from("))") });
         Ok(true)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -846,7 +856,8 @@ impl EmitState {
                 _ => String::from(""),
             };
             if folded != "" {
-                let wide = if flow.widen { "i64" } else { "" };
+                let own = self.facts.unsigned_literals.get(&node_key(operand));
+                let wide = nikaia_std::index::or(own, || if flow.widen { "i64" } else { "" });
                 out.push(&format!("-{}{}", folded, wide));
                 return Ok(());
             }

@@ -51,6 +51,10 @@ pub(crate) fn check_core_ops_lit_str(value: &Expr) -> bool { matches!(value, Exp
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_a_choice(value: &Expr) -> bool { matches!(value, Expr::If { .. } | Expr::Match { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_a_coalesce(value: &Expr) -> bool { matches!(value, Expr::Coalesce { .. }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -384,6 +388,8 @@ pub(crate) fn check_core_ops_outcome<H: CheckHost>(state: &mut CheckState, world
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, op: &BinaryOp, lhs: &Expr, rhs: &Expr, at: &Span, span: &Span) -> Ty {
+    let claimed = state.flow.claimed_at == at.start as i64;
+    if claimed { state.flow.claimed_at = -1; }
     let arithmetic = check_core_ops_arithmetic(&op);
     let reached: Option<String> = match state.flow.reached.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -418,6 +424,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
     if value_of_a_copy(&walked_right.unseen()) == byte && state.text_literal(world, &byte, lhs, false).is_some() { left = byte.clone(); }
     let mut right: Ty = walked_right;
     if value_of_a_copy(&left.unseen()) == byte && state.text_literal(world, &byte, rhs, false).is_some() { right = byte; }
+    if claimed { state.flow.claimed_words = (state.a_word_by_its_kind(world, &left.unseen()), state.a_word_by_its_kind(world, &right.unseen())); }
     if !check_simd_kind(&value_of_a_copy(&left.unseen())).is_empty() || !check_simd_kind(&value_of_a_copy(&right.unseen())).is_empty() {
         let lanes = state.a_lane_operation(&op, &value_of_a_copy(&left.unseen()), rhs, &value_of_a_copy(&right.unseen()), at);
         if lanes.is_some() {
@@ -918,6 +925,16 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             state.facts.lent_list_reads.insert(id_of(expr) as i64);
             return check_core_ops_view("str");
         }
+    }
+    if nullable && check_core_ops_a_choice(fallback) && ends_in_text(fallback) {
+        let of_a_list = !from_a_map && check_core_ops_index(value);
+        let of_its_owner = inner == check_core_ops_named("String") && (from_a_map || of_a_list || state.flow.list_ends.contains(&(id_of(value) as i64)));
+        if of_its_owner {
+            state.facts.view_coalesces.insert(id_of(expr) as i64);
+            if of_a_list { state.facts.lent_list_reads.insert(id_of(expr) as i64); }
+            return check_core_ops_view("str");
+        }
+        if inner == check_core_ops_view("str") && !check_core_ops_a_kept_stream_answer(&state, world, value) { state.facts.view_coalesces.insert(id_of(expr) as i64); }
     }
     if nullable && !from_a_map && check_core_ops_view_of_a_list(&inner) && check_core_ops_empty_list(fallback) {
         state.facts.view_fallbacks.insert(id_of(fallback) as i64);

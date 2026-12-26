@@ -366,11 +366,7 @@ fn pointed(item: ref Ty, slice: bool, mutable: bool) -> String {
 		out.push_str(ref text(item))
 		return out
 	}
-	let written = match item {
-		Ty::Nullable(inner) => f"{ARRAY}[{text(inner)}]?",
-		else => f"{ARRAY}[{text(item)}]",
-	}
-	out.push_str(ref written)
+	out.push_str(ref f"{ARRAY}[{text(item)}]")
 	return out
 }
 
@@ -1056,7 +1052,7 @@ pub fn parse(written: String) -> Ty {
 	let is_a_view = viewed != null
 	let marked: String = viewed ?? ""
 	// **The two boundary shapes are read before the `?`** (ADR-c-boundary-v2 D14): on a
-	// `ref mut T` or a `ref Array[T]` the trailing `?` is the pointee's.
+	// `ref mut T` the trailing `?` is the pointee's, on a `ref Array[T]` the view's.
 	if is_a_view {
 		let pointer = pointed_at(marked)
 		if pointer != null {
@@ -1227,7 +1223,8 @@ fn word_off(tail: String, word: String) -> String? {
 /// **What the C boundary lends, read out of its text** (ADR-c-boundary-v2 D5):
 /// `ref mut T`, `ref Array[T]` and the two together. A plain `ref T` is not
 /// one: it is the view every other declaration writes. The `?` at the end is
-/// the pointee's (ADR-c-boundary-v2 D14).
+/// the pointee's (ADR-c-boundary-v2 D14), and a run's is the view's (Part I
+/// 2.3): a run of `T?` is `ref Array[T?]`.
 fn pointed_at(viewed: String) -> Ty? {
 	let mut rest: String = viewed.clone()
 	let mut mutable = false
@@ -1264,6 +1261,9 @@ fn pointed_at(viewed: String) -> Ty? {
 		inner = rest
 	}
 	let item = parse(inner)
+	if absent && slice {
+		return Ty::Nullable(Ty::Pointed { item: item, slice: slice, mutable: mutable })
+	}
 	if absent {
 		return Ty::Pointed { item: Ty::Nullable(item), slice: slice, mutable: mutable }
 	}
@@ -2122,6 +2122,14 @@ pub struct FnContract {
 	/// time, takes a lambda that changes what it captures; one of these
 	/// refuses it (`NK2104`), whichever file or package calls.
 	pub at_once: Vec[String],
+	/// **A function of `std` written in Nikaia** (`in_nikaia = true`, Part
+	/// III 13.5, #3837): what it is handed is lent as in a call of another
+	/// package's function, a method's plain parameter too (ADR-views-v5 D1),
+	/// and code goes `&mut` and may fail (D17), where `std`'s Rust takes a
+	/// lambda as it stands. Written by hand in `std.contracts` on an entry
+	/// where that differs. `false` for every other function: a package's own
+	/// ledger holds nothing else.
+	pub in_nikaia: bool,
 	/// **How each `par_iter` call of its body runs** (ADR-async-v7 D25, D32;
 	/// Part III 13.5 `par_iter`): `"pieces"` on the cores, or `"tasks"`, one
 	/// task per element, in the order the calls stand. The build reads the
@@ -2267,6 +2275,7 @@ impl FnContract {
 			lands: [],
 			held_whole: [],
 			at_once: [],
+			in_nikaia: false,
 			par_iter: [],
 			os_text: [],
 			mixed: [],

@@ -240,6 +240,11 @@ pub struct CheckFlow {
 	/// the guard, and is no certain `NK1118`. A branch of an `if` whose
 	/// condition folds the other way counts too (#1588).
 	pub short_circuited: i64,
+	/// **The comparison an `assert` claims**, by its operator's start (`-1`
+	/// for none), until its sides are walked: `claimed_words` then says
+	/// which of them is a value that copies (#4324).
+	pub claimed_at: i64,
+	pub claimed_words: (bool, bool),
 	/// The nearest boundary a jump may not cross (a lambda or a task).
 	pub barrier: String?,
 	/// **The innermost `async { }` around the expression in this function**
@@ -523,9 +528,9 @@ pub struct CheckFlow {
 	/// entry: `true` for the keys, and the other part's type as written, for
 	/// the message.
 	pub open_map_parts: collections::BTreeMap[i64, (bool, String)],
-	/// The entries of `open_numbers` that are a list literal walked in place
-	/// (#1485): no `let` stands where the type is written, so every literal
-	/// in it carries the type.
+	/// The entries of `open_numbers` that are a list literal or a range
+	/// between literals walked in place (#1485, #4163): no `let` stands where
+	/// the type is written, so every literal in it carries the type.
 	pub open_literal_lists: collections::BTreeSet[i64],
 	/// **A hull of an open number, and what it handed out** (#2690): the
 	/// bindings of `let n = SharedMut(5)` and of `let g = n.get()`. Neither
@@ -557,6 +562,14 @@ pub struct CheckFlow {
 	/// (ADR-285 D34): `xs.windows(n)` of `xs = [1, 2, 3]`, by the call, and
 	/// the entry of `open_numbers` the slices' elements are one of.
 	pub open_slice_walks: collections::BTreeMap[i64, i64],
+	/// **A name bound to such a walk** (#4237): `let p = xs.iter()`, by the
+	/// binding, and the call that makes the walk, which is the key of
+	/// `open_walks`, `open_slice_walks` and `open_pair_walks`.
+	pub walk_lets: collections::BTreeMap[i64, i64],
+	/// **What a block comes to, where that is an open number** (#4237), by
+	/// the block's last expression: read while the names the block binds
+	/// stand, for the walk a lambda's value makes.
+	pub open_tails: collections::BTreeMap[i64, i64],
 	/// The parameters of a lambda such a walk hands its slices to, by name:
 	/// each is bound as a list of that open number.
 	pub open_list_params: collections::BTreeMap[String, i64],
@@ -909,6 +922,8 @@ impl CheckFlow {
 			ending_arms: collections::BTreeSet(),
 			resuming_names: "",
 			short_circuited: 0,
+			claimed_at: -1,
+			claimed_words: (false, false),
 			barrier: null,
 			async_group: null,
 			async_group_block: null,
@@ -1010,6 +1025,8 @@ impl CheckFlow {
 			open_items: collections::BTreeMap(),
 			open_params: collections::BTreeMap(),
 			open_slice_walks: collections::BTreeMap(),
+			walk_lets: collections::BTreeMap(),
+			open_tails: collections::BTreeMap(),
 			open_list_params: collections::BTreeMap(),
 			open_pair_walks: collections::BTreeMap(),
 			open_pair_params: collections::BTreeMap(),
