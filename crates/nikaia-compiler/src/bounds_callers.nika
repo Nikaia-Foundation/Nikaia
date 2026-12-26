@@ -122,7 +122,7 @@ fn bounds_callers_why(
 		let call = step.call?.clone() ?? {
 			steps.push(unproved)
 			end = if step.unwalked {
-				"it stands where the walk does not go, in a lambda or a task"
+				"it stands where the walk does not go, in a task"
 			} else {
 				"it stands outside a function's body"
 			}

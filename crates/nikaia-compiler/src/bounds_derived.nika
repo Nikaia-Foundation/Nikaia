@@ -20,9 +20,9 @@
 // calls are asked by their file's walk (`derived_across`), each claim
 // assumed until a caller's file refutes it (`derived_standing`), and what
 // stands is handed in as `taken`. And only where every call site
-// was answered by a finished walk: a call inside a lambda or a task, which
-// the walk does not enter, leaves a site unanswered and the function
-// derives nothing. A call in a recursive group is walked with the group's
+// was answered by a finished walk: a call inside a task, which the walk
+// does not enter, leaves a site unanswered and the function derives
+// nothing. A call in a recursive group is walked with the group's
 // claims assumed (#3454): what it proves there it proves from an entry that
 // held at the activation before, and a claim it does not prove is removed.
 
@@ -563,7 +563,7 @@ pub fn bounds_offered(
 /// **What this file's calls proved of the other files' candidates**
 /// (#1402): of each it calls, the claims every call proved, as
 /// `derived_written` writes them; none where a call was not answered (in a
-/// lambda or a task).
+/// task).
 fn derived_across(around: ref Around) -> collections::BTreeMap[String, Vec[String]] {
 	let mut out: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for (name, function) in around.derived.foreign {
@@ -3362,7 +3362,7 @@ fn derived_renote(mut around: Around, walked: ref BoundsProven, fresh: bool) {
 /// **The derived preconditions settled** (ADR-prover-graph-v1
 /// D4, ADR-prover-found-facts-v1 D11): of each function's entry, the claims
 /// every call site proved in its last walk; a site no walk answered (in a
-/// lambda or a task) proves none. Hands back the `derived_key` and the place
+/// task) proves none. Hands back the `derived_key` and the place
 /// of each function whose entry changed: its body is walked again with
 /// what stands.
 ///
@@ -3869,8 +3869,8 @@ fn derived_expr(
 		Expr::Block(block, _) => derived_block(block, words, scan),
 		Expr::AsyncGroup(block, _, _, _, _) => derived_block(block, words, scan),
 		Expr::Unsafe(block, _) => derived_block(block, words, scan),
-		// A lambda's calls count as calls the walk never answers: the
-		// function they call derives nothing.
+		// A lambda's calls are call sites like any other (#5218): the walk
+		// enters it where it is made (`bounding_lambda`).
 		Expr::Closure { params, body, .. } => derived_bound_block(body, params, words, scan),
 		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {

@@ -525,7 +525,9 @@ pub struct CheckFacts {
 	pub whole_parts: collections::BTreeMap[i64, collections::BTreeSet[i64]],
 	/// **The names a `match` arm binds to a whole number**, by the node of
 	/// the arm's body, with their types (#3309): the bounds walk reads each
-	/// as a number of the arm, as it reads a `let`'s.
+	/// as a number of the arm, as it reads a `let`'s. **And a lambda's
+	/// parameters that are one** (#5218), by `lambda_wholes_key`; an empty
+	/// type for one that is none, or that two readings gave two.
 	pub whole_arms: collections::BTreeMap[i64, collections::BTreeMap[String, String]],
 	/// **The calls whose result may be `null`**, by node: what the bounds
 	/// walk is told of such a result holds only where it is a value.

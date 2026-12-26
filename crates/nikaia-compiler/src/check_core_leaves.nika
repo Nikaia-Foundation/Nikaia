@@ -1376,14 +1376,49 @@ fn check_core_holes[H: CheckHost](
 	}
 }
 
+/// **The parameters of the lambda `id` that are whole numbers of the bounds
+/// walk** (#5218), as an arm's names are (#3309): an open number once its
+/// type is decided. A name that is none, or has two types in two readings of
+/// the lambda, has the empty type.
+fn check_core_lambda_wholes(mut state: CheckState, id: i64, frame: ref Vec[CheckLocal]) sync {
+	let key = lambda_wholes_key(id)
+	let mut wholes = state.facts.whole_arms.get(key)?.clone() ?? collections::BTreeMap()
+	for local in frame {
+		let number = local.open_number
+		if number != null && local.ty.is_open() {
+			state.open_number_arm(number ?? 0, key, local.name.clone())
+			continue
+		}
+		let of = match local.ty {
+			Ty::Named { name, args, .. } => if args.is_empty() && is_whole_number(name) {
+				name.clone()
+			} else {
+				""
+			},
+			Ty::Unknown => continue,
+			else => "",
+		}
+		let was = wholes.get(local.name)?.clone()
+		if was != null && (was ?? "") != of {
+			wholes.insert(local.name.clone(), "")
+		} else if was == null {
+			wholes.insert(local.name.clone(), of)
+		}
+	}
+	if !wholes.is_empty() {
+		state.facts.whole_arms.insert(key, wholes)
+	}
+}
+
 /// **A lambda whose parameters have types, because the callee said so**: the
 /// names are bound in order to what the signature hands the lambda. What it
 /// comes to is what its body comes to (ADR-collections-v4 D16), beside whether it paused
-/// (ADR-233 D1).
+/// (ADR-233 D1). `id` is the lambda's node.
 fn check_core_lambda[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	id: i64,
 	params: ref Vec[winnow_grammar::Symbol],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -1408,6 +1443,7 @@ fn check_core_lambda[H: CheckHost](
 		frame.push(local)
 		at += 1
 	}
+	check_core_lambda_wholes(state, id, frame)
 	// A lambda in its body is asked again where it is handed (#3335).
 	state.flow.at_a_std_lambda = false
 	let first = if frame.len() > 0 { frame[0].id } else { -1 }

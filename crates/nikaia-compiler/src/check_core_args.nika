@@ -339,6 +339,7 @@ fn check_core_args_lambda[H: CheckHost](
 						state,
 						world,
 						host,
+						id,
 						params,
 						mutable,
 						body,
@@ -1190,13 +1191,15 @@ fn check_core_args_no_door(
 }
 
 /// The door's block, once the locks are typed: walked as a lambda handed what
-/// the locks hold, with the lock held open (ADR-281 D17, D6).
+/// the locks hold, with the lock held open (ADR-281 D17, D6). `id` is the
+/// block's node.
 fn check_core_args_door_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	writing: bool,
 	args: ref Vec[Expr],
+	id: i64,
 	params: ref Vec[winnow_grammar::Symbol],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -1294,6 +1297,7 @@ fn check_core_args_door_block[H: CheckHost](
 		state,
 		world,
 		host,
+		id,
 		params,
 		mutable,
 		body,
@@ -1441,6 +1445,7 @@ fn check_core_locks[H: CheckHost](
 				host,
 				writing,
 				args,
+				id_of(last) as i64,
 				params,
 				mutable,
 				body,

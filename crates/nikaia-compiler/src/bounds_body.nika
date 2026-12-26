@@ -29,6 +29,8 @@ enum Ask {
 	Changes(String),
 	/// The names a deferred body changes or hands on.
 	Pinned,
+	/// Of `Pinned`, those a task or a `select` arm does: a lambda is none.
+	Tasked,
 	/// **Every name assigned anywhere** (ADR-prover-loops-v1 D1): what a loop's turn may
 	/// change, deferred or not.
 	Assigned,
@@ -88,6 +90,18 @@ fn pinned_in(
 ) -> collections::BTreeSet[String] {
 	let mut found = tally()
 	tally_block(body, Ask::Pinned, collections::BTreeSet(), false, words, found)
+	return found.names
+}
+
+/// **The names a task or a `select` arm in `body` changes or hands on**
+/// (`pinned_in`), a lambda's own aside: what a lambda changes is read off
+/// its calls' frames (`BoundsChanged.lambdas`, #5218).
+fn tasked_in(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut found = tally()
+	tally_block(body, Ask::Tasked, collections::BTreeSet(), false, words, found)
 	return found.names
 }
 
@@ -499,15 +513,12 @@ fn tally_statement(
 		},
 		Ask::Pinned => {
 			if deferred {
-				match stmt {
-					Stmt::Assign { target, .. } => {
-						let root = assigned_root(target, words)
-						if root != null {
-							tally.names.insert(root ?? "")
-						}
-					},
-					else => {},
-				}
+				tally_pinned_statement(stmt, words, tally)
+			}
+		},
+		Ask::Tasked => {
+			if deferred {
+				tally_pinned_statement(stmt, words, tally)
 			}
 		},
 		Ask::Changes(_) => {},
@@ -784,20 +795,47 @@ fn tally_here(
 		// under** (ADR-prover-walk-v1 D3): `t.slots.push(x)` in a lambda pins `t`.
 		Ask::Pinned => {
 			if deferred {
-				match expr {
-					Expr::MethodCall { receiver, args, .. } => {
-						add_root(receiver, words, tally.names)
-						add_roots(args, words, tally.names)
-					},
-					Expr::SafeMethod { receiver, args, .. } => {
-						add_root(receiver, words, tally.names)
-						add_roots(args, words, tally.names)
-					},
-					Expr::Call { args, .. } => add_roots(args, words, tally.names),
-					else => {},
-				}
+				tally_pinned(expr, words, tally)
 			}
 		},
+		Ask::Tasked => {
+			if deferred {
+				tally_pinned(expr, words, tally)
+			}
+		},
+	}
+}
+
+/// The names a deferred statement assigns.
+fn tally_pinned_statement(
+	stmt: ref Stmt,
+	words: ref winnow_grammar::InternerContext,
+	mut tally: Tally,
+) {
+	match stmt {
+		Stmt::Assign { target, .. } => {
+			let root = assigned_root(target, words)
+			if root != null {
+				tally.names.insert(root ?? "")
+			}
+		},
+		else => {},
+	}
+}
+
+/// The names a deferred expression may change or hands on.
+fn tally_pinned(expr: ref Expr, words: ref winnow_grammar::InternerContext, mut tally: Tally) {
+	match expr {
+		Expr::MethodCall { receiver, args, .. } => {
+			add_root(receiver, words, tally.names)
+			add_roots(args, words, tally.names)
+		},
+		Expr::SafeMethod { receiver, args, .. } => {
+			add_root(receiver, words, tally.names)
+			add_roots(args, words, tally.names)
+		},
+		Expr::Call { args, .. } => add_roots(args, words, tally.names),
+		else => {},
 	}
 }
 
@@ -935,7 +973,13 @@ fn tally_expr(
 		Expr::Block(b, _) => tally_block(b, ask, readers, deferred, words, tally),
 		Expr::AsyncGroup(b, _, _, _, _) => tally_block(b, ask, readers, deferred, words, tally),
 		Expr::Unsafe(b, _) => tally_block(b, ask, readers, deferred, words, tally),
-		Expr::Closure { body, .. } => tally_block(body, ask, readers, true, words, tally),
+		Expr::Closure { body, .. } => {
+			let later = match ask {
+				Ask::Tasked => deferred,
+				else => true,
+			}
+			tally_block(body, ask, readers, later, words, tally)
+		},
 		else => {},
 	}
 }
