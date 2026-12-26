@@ -17,8 +17,7 @@ exit 0, steps run: 25, on origin: nothing
   fmt --all: 1
   digests: 1
   --filter 'kept': 1
-  check tests/kept.nika: 1
-  check tests/refused.nika: 0
+  check-of-the-project: 1
   --test it -- --exact: 1
   --test it -- accepted_sweep:: --ignored: 1
   test --std: 1
