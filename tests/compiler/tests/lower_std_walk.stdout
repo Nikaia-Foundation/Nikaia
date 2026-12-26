@@ -8,6 +8,10 @@ crates/nikaia-compiler/src/more.nika
 crates/nikaia-compiler/src/named.nika
 	ledger: 8
 	check: 8
+proved: base.nika
+proved: more.nika
+proved: named.nika
+with the questions asked: true
 holds code: false
 nothing written: true
 == check: exit 0

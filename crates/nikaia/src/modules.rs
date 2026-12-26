@@ -395,9 +395,19 @@ fn complete(
                 .collect()
         })
         .collect();
+    let tests: Vec<Vec<bool>> = ranges
+        .iter()
+        .map(|of| {
+            ranges
+                .iter()
+                .map(|range| tests_of(&units[of.start], &units[range.start]))
+                .collect()
+        })
+        .collect();
     let mut packages = Vec::new();
     let mut left = &mut units[..];
-    for (range, (called, unnamed)) in ranges.iter().zip(called.into_iter().zip(unnamed)) {
+    let named = called.into_iter().zip(unnamed).zip(tests);
+    for (range, ((called, unnamed), tests)) in ranges.iter().zip(named) {
         let (these, rest) = left.split_at_mut(range.len());
         left = rest;
         let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
@@ -405,6 +415,7 @@ fn complete(
             files,
             called,
             unnamed,
+            tests,
         });
     }
     let completed = parser::complete_packages(&mut packages);
@@ -525,6 +536,15 @@ fn called_by(unit: &Unit, package: &String) -> Option<String> {
         None if unit.renames.contains_key(package) => None,
         None => Some(package.clone()),
     }
+}
+
+/// Whether `unit` is the program's and that program is one of the test programs
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
+    unit.package.is_none()
+        && theirs.parsed.package_root.as_ref().is_some_and(|root| {
+            nikaia_compiler::project_tests::project_tests_tests_of(root, &unit.path)
+        })
 }
 
 /// **Whether the package at `root` offers what is copied where it is called**:

@@ -290,7 +290,7 @@ pub(crate) fn project_settings_checked(target: String, reentrancy_check: String,
     Ok(ProjectWords { target, reentrancy_check, task_view, optimization, proven_checks, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link: String::from("static"), allow: vec![], trust: vec![], races: vec![], artifact, symbol_prefix, tests, bind: None, bind_features: None, cpu, kani: false, release: false })
 }
 
-pub fn project_settings_resolve(manifest: &mut impl ::core::ops::FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, std::boxed::Box<dyn std::error::Error>> {
+pub fn project_settings_resolve(manifest: &mut impl ::core::ops::FnMut(&str, &str) -> String, package: Option<&str>, target: Option<&str>, default_target: &str) -> Result<ProjectWords, nikaia_std::error::Thrown<ProjectSettingsRefusal>> {
     let target = nikaia_std::index::or(match target {
         Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
         None => None,

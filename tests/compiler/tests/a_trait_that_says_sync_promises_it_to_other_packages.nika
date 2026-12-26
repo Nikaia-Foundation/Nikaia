@@ -1,0 +1,204 @@
+// Known defect: a `sync` trait's method in another package does not promise it (#5045)
+// ADR-288 D25, D28: a method that implements a trait's `sync` method never
+// pauses, which its declaration writes, so a caller in another package relies
+// on it without a `sync` at the method: `Error`'s `message` through a package
+// between, `Ord`'s `compare`, `Eq`'s `eq`, `Hash`'s `hash`, and a trait the
+// package declares. A function that promises nothing still draws NK2202 in a
+// `sync` function and NK1129 in a `message`, as does a method whose trait has
+// no `sync`.
+use std::env
+use std::fs
+use std::process
+
+// The running `nikaia` (`env::current_exe`, ADR-program-path-1 D3).
+fn toolchain() -> String throws {
+	return env::current_exe()?.display() ?? "target/fast/nikaia"
+}
+
+fn said(root: ref fs::Root, label: String, app: String) throws {
+	let tmp = f"{root.path().display()}"
+	fs::write("app/src/main.nika", root, app)
+	let out = process::command(toolchain(), ["run"]).dir(f"{tmp}/app").env(
+		"RUST_BACKTRACE",
+		"0",
+	).run()
+	println(f"-- {label}: exit {out.code}")
+	for line in f"{out.stdout}{out.stderr}".lines() {
+		if line.starts_with("error") || line.starts_with("> ") {
+			println(line.replace(tmp, "TMP"))
+		}
+	}
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	fs::create_dir("lib", root)
+	fs::create_dir("lib/src", root)
+	fs::create_dir("mid", root)
+	fs::create_dir("mid/src", root)
+	fs::create_dir("app", root)
+	fs::create_dir("app/src", root)
+	fs::write("lib/nikaia.toml", root, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"mid/nikaia.toml",
+		root,
+		"[package]\nname = \"mid\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"app/nikaia.toml",
+		root,
+		"[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\nmid = { path = \"../mid\" }\n",
+	)
+	fs::write("lib/src/main.nika", root, "pub trait Shape {
+	fn area(ref self) -> i64 sync
+	fn name(ref self) -> String
+}
+
+pub struct Key {
+	pub n: i64,
+}
+
+impl Shape for Key {
+	fn area(ref self) -> i64 {
+		return self.n
+	}
+	fn name(ref self) -> String {
+		return f\"key {self.n}\"
+	}
+}
+
+impl Ord for Key {
+	fn compare(ref self, other: ref Key) -> Ordering {
+		return other.n.compare(self.n)
+	}
+}
+
+impl Eq for Key {
+	fn eq(ref self, other: ref Key) -> bool {
+		return self.n == other.n
+	}
+}
+
+impl Hash for Key {
+	fn hash(ref self, mut into: Hasher) {
+		into.add(self.n)
+	}
+}
+
+pub struct Fault {
+	pub n: i64,
+}
+
+impl Error for Fault {
+	fn message(ref self) -> String {
+		return f\"fault {self.n}\"
+	}
+}
+
+pub fn key(n: i64) -> Key {
+	return Key { n: n }
+}
+
+pub fn fails(n: i64) throws {
+	throw Fault { n: n }
+}
+
+pub fn shown(n: i64) -> String {
+	return f\"<{n}>\"
+}
+")
+	fs::write("mid/src/main.nika", root, "use lib
+
+pub enum Broken {
+	Lib(lib::Fault),
+}
+
+impl Error for Broken {
+	fn message(ref self) -> String {
+		return match self {
+			Broken::Lib(why) => why.message(),
+		}
+	}
+}
+
+pub fn read(n: i64) throws {
+	lib::fails(n) catch {
+		throw Broken::Lib(error)
+	}
+}
+")
+	said(root, "promised by a trait", "use lib
+use mid
+use std::collections
+
+struct Row {
+	k: lib::Key,
+}
+
+impl Ord for Row {
+	fn compare(ref self, other: ref Row) -> Ordering {
+		return self.k.compare(other.k)
+	}
+}
+
+impl Eq for Row {
+	fn eq(ref self, other: ref Row) -> bool {
+		return self.k.eq(other.k)
+	}
+}
+
+impl Hash for Row {
+	fn hash(ref self, mut into: Hasher) {
+		self.k.hash(into)
+	}
+}
+
+enum Outer {
+	Mid(mid::Broken),
+}
+
+impl Error for Outer {
+	fn message(ref self) -> String {
+		return match self {
+			Outer::Mid(why) => f\"outer {why.message()}\",
+		}
+	}
+}
+
+fn area_of(k: ref lib::Key) -> i64 sync {
+	return k.area()
+}
+
+fn main() throws {
+	let a = Row { k: lib::key(1) }
+	let b = Row { k: lib::key(2) }
+	println(f\"> {a < b} {a == b} {area_of(b.k)}\")
+	let mut seen: collections::HashMap[Row, i64] = collections::HashMap()
+	seen.insert(a, 7)
+	println(f\"> {seen[Row { k: lib::key(1) }] ?? 0}\")
+	mid::read(3) catch {
+		println(f\"> {Outer::Mid(error)}\")
+	}
+}
+")
+	said(root, "a function that promises nothing", "use lib
+
+struct Broken {
+	n: i64,
+}
+
+impl Error for Broken {
+	fn message(ref self) -> String {
+		return lib::shown(self.n)
+	}
+}
+
+fn named(k: ref lib::Key) -> String sync {
+	return k.name()
+}
+
+fn main() throws {
+	println(f\"> {Broken { n: 1 }} {named(lib::key(1))}\")
+}
+")
+}

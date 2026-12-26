@@ -1013,6 +1013,8 @@ impl CheckState {
 			boxed,
 			handed_from,
 			gives_from,
+			view,
+			around,
 		) {
 			return
 		}
@@ -1108,6 +1110,8 @@ impl CheckState {
 		boxed: ref Vec[String],
 		handed_from: i64,
 		gives_from: i64,
+		view: ref String,
+		around: i64,
 	) -> bool sync {
 		let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
 		for (name, id) in found {
@@ -1163,8 +1167,8 @@ impl CheckState {
 				handed: handed,
 				given_out: if handed < 0 { taken.clone() } else { null },
 				until: null,
-				view: "",
-				frame: -1,
+				view: view.clone(),
+				frame: around,
 				ends: -1,
 				from: -1,
 				choices: [],
