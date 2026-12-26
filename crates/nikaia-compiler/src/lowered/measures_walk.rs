@@ -68,7 +68,14 @@ pub(crate) fn measures_at_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
         let high = bounding_length_named(walk, &form.second, true);
         return Some(walk.arena.sub(high, low));
     }
+    if form.kind == "up" || form.kind == "down" { return Some(({ let __nikaia_arg2 = walk.arena.var(&form.first); measures_to_limit(walk, form, __nikaia_arg2) })); }
     None
+}
+
+pub(crate) fn measures_to_limit<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, form: &MeasureForm, number: i64) -> i64 {
+    let limit = walk.arena.int(form.b);
+    if form.kind == "up" { return walk.arena.sub(limit, number); }
+    walk.arena.sub(number, limit)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -108,6 +115,10 @@ pub(crate) fn measures_handed_length<__S0: nikaia_std::hash::Seed, __S1: nikaia_
 pub(crate) fn measures_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, form: &MeasureForm, shift: i64, args: &[Expr], facts: &BoundsFacts, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext) -> Option<i64> {
     if form.kind == "value" { return measures_handed(walk, form.a, shift, args, facts, context, program, words); }
     if form.kind == "length" { return measures_handed_length(walk, form.a, shift, args, facts, context, program, words); }
+    if form.kind == "up" || form.kind == "down" {
+        let number = match measures_handed(walk, form.a, shift, args, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        return Some(measures_to_limit(walk, form, number));
+    }
     if form.kind != "gap" && form.kind != "rest" { return None; }
     let low = match measures_handed(walk, form.a, shift, args, facts, context, program, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if form.kind == "gap" {

@@ -45,8 +45,10 @@ impl MeasuresAsked {
 
 /// **A measure of a call**, over the parameters by their place: `value` the
 /// whole number `a`, `length` `a.len()`, `gap` `b - a`, `rest` `b.len() - a`,
-/// `inside` the size of the value `a` (no question of the walk: the shape of
-/// the calls answers it). `shown` is how a report writes it.
+/// `up` `b - a` and `down` `a - b` with the constant `b`; `inside` the size of
+/// the value `a`, `height` its height and `type` the type handed as `a` (no
+/// question of the walk: `recursion_parts.nika` answers them). `shown` is how a
+/// report writes it.
 pub struct MeasureForm {
 	pub kind: String,
 	pub a: i64,
@@ -94,7 +96,19 @@ fn measures_at_entry(mut walk: BoundsWalk, form: ref MeasureForm) -> i64? {
 		let high = bounding_length_named(walk, form.second, true)
 		return walk.arena.sub(high, low)
 	}
+	if form.kind == "up" || form.kind == "down" {
+		return measures_to_limit(walk, form, walk.arena.var(form.first))
+	}
 	return null
+}
+
+/// The distance of `number` to the constant of `form`.
+fn measures_to_limit(mut walk: BoundsWalk, form: ref MeasureForm, number: i64) -> i64 {
+	let limit = walk.arena.int(form.b)
+	if form.kind == "up" {
+		return walk.arena.sub(limit, number)
+	}
+	return walk.arena.sub(number, limit)
 }
 
 /// The whole number handed for parameter `k`, `shift` the parameters the
@@ -171,6 +185,11 @@ fn measures_at_call(
 	}
 	if form.kind == "length" {
 		return measures_handed_length(walk, form.a, shift, args, facts, context, program, words)
+	}
+	if form.kind == "up" || form.kind == "down" {
+		let number = measures_handed(walk, form.a, shift, args, facts, context, program, words)
+			?? return null
+		return measures_to_limit(walk, form, number)
 	}
 	if form.kind != "gap" && form.kind != "rest" {
 		return null

@@ -8,21 +8,19 @@
 // checker's `stored_code`). **An edge is never left out**: a call nobody can
 // resolve goes to `?`, which stands for every function code outside may
 // reach, so a function is said to be on no cycle only where the graph shows
-// it. `measures_walk.nika` asks the whole-number measures; the size of a
-// value taken apart is read here from the shape of the calls.
+// it. `measures_walk.nika` asks the whole-number measures; what a call hands
+// on of a value taken apart is `recursion_parts.nika`'s.
 
 use std::collections
 
 /// One call of a body, or one an expression may bring about: `callee` a
 /// function's key or a place's, `node` the call (`-1` where the walk has no
-/// call to ask), `inside` what each argument is of the caller's parameters
-/// (its place, and whether it lies strictly inside).
+/// call to ask).
 pub struct RecSite {
 	pub callee: String,
 	pub node: i64,
 	pub at: i64,
 	pub tail: bool,
-	pub inside: Vec[Vec[(i64, bool)]],
 }
 
 /// A call whose targets are not known: how it is written, why, and where.
@@ -80,6 +78,11 @@ pub struct RecGraph {
 	pub paths: Vec[String],
 	/// Of each place whose code is not all seen, why.
 	pub open: collections::BTreeMap[String, String],
+	/// Of each function, by its calls' nodes, what they hand on, and the
+	/// constants it compares a name with; empty but for a report
+	/// (`recursion_parts`).
+	pub handed: Vec[collections::BTreeMap[i64, Vec[RecHanded]]],
+	pub limits: Vec[Vec[i64]],
 }
 
 /// What the walk of one body carries.
@@ -356,15 +359,11 @@ fn rec_function(
 			let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 			rec_names(body, words, bound, walk.moved)
 			walk.locals.extend(bound.clone())
-			let mut env: collections::BTreeMap[String, Vec[(i64, bool)]] = collections::BTreeMap()
 			if receiver != null {
 				let on = receiver ?? return out
 				out.params.push("self")
 				out.types.push(owner.clone())
 				out.fixed.push(!on.is_mut)
-				if !on.is_mut {
-					env.insert("self", [(0, false)])
-				}
 				if on.is_keep {
 					out.drops = "`self` is dropped after it"
 				}
@@ -373,9 +372,6 @@ fn rec_function(
 				let named = words.resolve(arg.name).clone()
 				let ty = words.resolve(arg.ty.name).clone()
 				let steady = !arg.mutable && !walk.moved.contains(named)
-				if steady {
-					env.insert(named.clone(), [(out.params.len() as i64, false)])
-				}
 				out.fixed.push(steady && !bound.contains(named))
 				walk.locals.insert(named.clone())
 				out.params.push(named)
@@ -387,7 +383,6 @@ fn rec_function(
 			rec_block(
 				walk,
 				body,
-				env,
 				true,
 				program,
 				words,
@@ -477,7 +472,7 @@ fn rec_function(
 /// An edge the walk has no call to ask about.
 fn rec_edge(mut walk: RecWalk, callee: String) {
 	let at = walk.at
-	walk.sites.push(RecSite { callee: callee, node: -1, at: at, tail: false, inside: [] })
+	walk.sites.push(RecSite { callee: callee, node: -1, at: at, tail: false })
 }
 
 /// **Whether a value of type `name` can hold another**: through its fields
@@ -619,55 +614,6 @@ fn rec_root(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> Strin
 	}
 }
 
-/// **What a value is of the parameters**: each it lies in, and whether
-/// strictly inside. Values are trees (Part I 4: a type holds its parts), so
-/// what is strictly inside is smaller. A part is named by a field, an index,
-/// a binding of a pattern or of a `for`, or a method of `std` that hands
-/// parts out; anything else is of none.
-fn rec_inside(
-	expr: ref Expr,
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
-	words: ref winnow_grammar::InternerContext,
-) -> Vec[(i64, bool)] {
-	return match expr {
-		Expr::Variable(name, _) => env.get(words.resolve(name))?.clone() ?? [],
-		Expr::Field { base, .. } => rec_strictly(rec_inside(base, env, words)),
-		Expr::SafeField { base, .. } => rec_strictly(rec_inside(base, env, words)),
-		Expr::Index { base, index, .. } => match index {
-			Expr::Range { .. } => rec_inside(base, env, words),
-			else => rec_strictly(rec_inside(base, env, words)),
-		},
-		Expr::Coalesce { value, fallback, .. } => {
-			if rec_leaves(fallback) { rec_inside(value, env, words) } else { [] }
-		},
-		Expr::MethodCall { receiver, method, .. } => {
-			rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
-		},
-		Expr::SafeMethod { receiver, method, .. } => {
-			rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
-		},
-		else => [],
-	}
-}
-
-/// What a method of `std` hands out of a value: a copy of it, or its parts.
-fn rec_inside_method(method: String, on: Vec[(i64, bool)]) -> Vec[(i64, bool)] {
-	return match method {
-		"clone" => on,
-		"iter" => on,
-		"rev" => on,
-		"skip" => on,
-		"take" => on,
-		"enumerate" => on,
-		"values" => rec_strictly(on),
-		"keys" => rec_strictly(on),
-		"first" => rec_strictly(on),
-		"last" => rec_strictly(on),
-		"get" => rec_strictly(on),
-		else => [],
-	}
-}
-
 /// Whether a method of `std` hands the parts of its receiver to its lambda. A
 /// `SharedMut`'s does not: what it holds may hold it again.
 fn rec_hands_parts(method: String) -> bool {
@@ -692,29 +638,9 @@ fn rec_owner(key: String) -> String {
 	return key.before(at.start).clone()
 }
 
-fn rec_strictly(on: Vec[(i64, bool)]) -> Vec[(i64, bool)] {
-	let mut out: Vec[(i64, bool)] = []
-	for (k, _) in on {
-		out.push((k, true))
-	}
-	return out
-}
-
-/// Whether an expression gives no value: it leaves the function or the turn.
-fn rec_leaves(expr: ref Expr) -> bool {
-	return match expr {
-		Expr::Return(_, _) => true,
-		Expr::Throw(_, _) => true,
-		Expr::Break(_) => true,
-		Expr::Continue(_) => true,
-		else => false,
-	}
-}
-
 fn rec_block(
 	mut walk: RecWalk,
 	block: ref Block,
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	tail: bool,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -726,7 +652,6 @@ fn rec_block(
 	around: ref RecAround,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
-	let mut here = env.clone()
 	let mut left = block.stmts.len()
 	for stmt in block.stmts {
 		left -= 1
@@ -734,11 +659,10 @@ fn rec_block(
 		walk.at = stmt.span.start as i64
 		let start = walk.at
 		match stmt.node {
-			Stmt::Let { names, value, .. } => {
+			Stmt::Let { value, .. } => {
 				rec_expr(
 					walk,
 					value,
-					here,
 					false,
 					program,
 					words,
@@ -750,20 +674,12 @@ fn rec_block(
 					around,
 					holes_of,
 				)
-				let given = rec_inside(value, here, words)
-				let given = if names.len() == 1 { given } else { rec_strictly(given) }
-				for name in names {
-					rec_bind(walk, here, words.resolve(name).clone(), given)
-				}
 			},
-			Stmt::Comptime { name, .. } => {
-				here.remove(words.resolve(name))
-			},
+			Stmt::Comptime { .. } => {},
 			Stmt::Assign { target, value, .. } => {
 				rec_expr(
 					walk,
 					target,
-					here,
 					false,
 					program,
 					words,
@@ -778,7 +694,6 @@ fn rec_block(
 				rec_expr(
 					walk,
 					value,
-					here,
 					false,
 					program,
 					words,
@@ -791,12 +706,11 @@ fn rec_block(
 					holes_of,
 				)
 			},
-			Stmt::For { bindings, iter, body, handler, .. } => {
+			Stmt::For { iter, body, handler, .. } => {
 				walk.loops.push(rec_for(iter, body, start, facts, library, words))
 				rec_expr(
 					walk,
 					iter,
-					here,
 					false,
 					program,
 					words,
@@ -808,16 +722,10 @@ fn rec_block(
 					around,
 					holes_of,
 				)
-				let given = rec_strictly(rec_inside(iter, here, words))
-				let mut inside = here.clone()
-				for name in bindings {
-					rec_bind(walk, inside, words.resolve(name).clone(), given)
-				}
 				walk.pending = walk.pending.saturating_add(1)
 				rec_block(
 					walk,
 					body,
-					inside,
 					false,
 					program,
 					words,
@@ -834,7 +742,6 @@ fn rec_block(
 					rec_block(
 						walk,
 						caught,
-						here,
 						false,
 						program,
 						words,
@@ -864,7 +771,6 @@ fn rec_block(
 				rec_expr(
 					walk,
 					cond,
-					here,
 					false,
 					program,
 					words,
@@ -879,7 +785,6 @@ fn rec_block(
 				rec_block(
 					walk,
 					body,
-					here,
 					false,
 					program,
 					words,
@@ -899,7 +804,6 @@ fn rec_block(
 					rec_expr(
 						walk,
 						given,
-						here,
 						ends,
 						program,
 						words,
@@ -918,7 +822,6 @@ fn rec_block(
 			Stmt::Expr(expr) => rec_expr(
 				walk,
 				expr,
-				here,
 				last,
 				program,
 				words,
@@ -933,7 +836,6 @@ fn rec_block(
 			Stmt::Emit(expr) => rec_expr(
 				walk,
 				expr,
-				here,
 				false,
 				program,
 				words,
@@ -946,20 +848,6 @@ fn rec_block(
 				holes_of,
 			),
 		}
-	}
-}
-
-/// A name bound to a value that is `given` of the parameters.
-fn rec_bind(
-	walk: ref RecWalk,
-	mut env: collections::BTreeMap[String, Vec[(i64, bool)]],
-	name: String,
-	given: ref Vec[(i64, bool)],
-) {
-	if given.is_empty() || walk.moved.contains(name) {
-		env.remove(name)
-	} else {
-		env.insert(name, given.clone())
 	}
 }
 
@@ -1102,19 +990,15 @@ fn rec_site(
 	callee: String,
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	tail: bool,
 	words: ref winnow_grammar::InternerContext,
 ) {
-	let mut inside: Vec[Vec[(i64, bool)]] = []
 	let mut last = tail && walk.lambdas == 0
 	if receiver != null {
 		let on: ref Expr = receiver ?? return
-		inside.push(rec_inside(on, env, words))
 		last = last && rec_plain_argument(on)
 	}
 	for arg in args {
-		inside.push(rec_inside(arg, env, words))
 		last = last && rec_plain_argument(arg)
 	}
 	if walk.lambdas > 0 {
@@ -1125,7 +1009,6 @@ fn rec_site(
 		node: node_key(expr),
 		at: walk.at,
 		tail: last,
-		inside: inside,
 	})
 }
 
@@ -1172,7 +1055,6 @@ fn rec_dispatched(
 	key: String,
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	around: ref RecAround,
@@ -1183,7 +1065,7 @@ fn rec_dispatched(
 	for target in own.implementations.get(named)?.clone() ?? collections::BTreeSet() {
 		let answer = f"{target}::{method}"
 		if around.bodies.contains(answer) {
-			rec_site(walk, expr, answer, receiver, args, env, false, words)
+			rec_site(walk, expr, answer, receiver, args, false, words)
 		}
 	}
 	if around.outside && around.public_traits.contains(named) {
@@ -1201,7 +1083,6 @@ fn rec_call(
 	expr: ref Expr,
 	func: ref Expr,
 	args: ref Vec[Expr],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	tail: bool,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -1218,7 +1099,7 @@ fn rec_call(
 				// **A call through a function value**: the place it was
 				// kept in (ADR-351 D1, D4).
 				let place = f"{walk.key}::{named}"
-				rec_site(walk, expr, place, none, args, env, false, words)
+				rec_site(walk, expr, place, none, args, false, words)
 				rec_handed(walk, args, words, stored, around)
 				return
 			}
@@ -1234,9 +1115,9 @@ fn rec_call(
 		Callee::Own(name) => {
 			let owner = rec_owner(name)
 			if own.traits.contains_key(owner) {
-				rec_dispatched(walk, expr, name, none, args, env, words, own, around)
+				rec_dispatched(walk, expr, name, none, args, words, own, around)
 			} else if around.bodies.contains(name) {
-				rec_site(walk, expr, name.clone(), none, args, env, tail, words)
+				rec_site(walk, expr, name.clone(), none, args, tail, words)
 				// The code a free function is handed is followed into it.
 				if name.contains("::") {
 					rec_handed(walk, args, words, stored, around)
@@ -1266,7 +1147,6 @@ fn rec_method(
 	receiver: ref Expr,
 	method: String,
 	args: ref Vec[Expr],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	tail: bool,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -1280,9 +1160,9 @@ fn rec_method(
 	if !key.is_empty() {
 		let owner = rec_owner(key)
 		if own.traits.contains_key(owner) {
-			rec_dispatched(walk, expr, key, on, args, env, words, own, around)
+			rec_dispatched(walk, expr, key, on, args, words, own, around)
 		} else if around.bodies.contains(key) {
-			rec_site(walk, expr, key, on, args, env, tail, words)
+			rec_site(walk, expr, key, on, args, tail, words)
 		}
 		rec_handed(walk, args, words, stored, around)
 		return
@@ -1300,12 +1180,12 @@ fn rec_method(
 		for field in calls?.fields_called?.clone() ?? collections::BTreeSet() {
 			if field.ends_with(f".{method}") {
 				fields += 1
-				rec_site(walk, expr, field.clone(), on, args, env, false, words)
+				rec_site(walk, expr, field.clone(), on, args, false, words)
 			}
 		}
 	}
 	if fields == 0 {
-		rec_by_name(walk, expr, method, on, args, env, words, own, around)
+		rec_by_name(walk, expr, method, on, args, words, own, around)
 	}
 	rec_handed(walk, args, words, stored, around)
 }
@@ -1321,7 +1201,6 @@ fn rec_by_name(
 	method: String,
 	receiver: ref Expr?,
 	args: ref Vec[Expr],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	words: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	around: ref RecAround,
@@ -1330,15 +1209,15 @@ fn rec_by_name(
 	let mut met = around.elsewhere.contains(method) || method == "clone"
 	for key in around.named.get(method)?.clone() ?? [] {
 		met = true
-		rec_site(walk, expr, key, receiver, args, env, false, words)
+		rec_site(walk, expr, key, receiver, args, false, words)
 	}
 	for place in around.fields.get(method)?.clone() ?? [] {
 		met = true
-		rec_site(walk, expr, place, receiver, args, env, false, words)
+		rec_site(walk, expr, place, receiver, args, false, words)
 	}
 	for named in around.asked.get(method)?.clone() ?? [] {
 		met = true
-		rec_dispatched(walk, expr, f"{named}::{method}", receiver, args, env, words, own, around)
+		rec_dispatched(walk, expr, f"{named}::{method}", receiver, args, words, own, around)
 	}
 	if !met {
 		walk.opaque.push(RecOpaque {
@@ -1352,7 +1231,6 @@ fn rec_by_name(
 fn rec_expr(
 	mut walk: RecWalk,
 	expr: ref Expr,
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	tail: bool,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -1364,8 +1242,6 @@ fn rec_expr(
 	around: ref RecAround,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
-	// What a lambda handed here is called with: parts of the receiver.
-	let mut parts: Vec[(i64, bool)] = []
 	match expr {
 		Expr::Call { func, args, .. } => {
 			rec_call(
@@ -1373,7 +1249,6 @@ fn rec_expr(
 				expr,
 				func,
 				args,
-				env,
 				tail,
 				program,
 				words,
@@ -1390,7 +1265,6 @@ fn rec_expr(
 				receiver,
 				words.resolve(method),
 				args,
-				env,
 				tail,
 				words,
 				facts,
@@ -1399,9 +1273,6 @@ fn rec_expr(
 				own,
 				around,
 			)
-			if rec_hands_parts(words.resolve(method)) {
-				parts = rec_strictly(rec_inside(receiver, env, words))
-			}
 		},
 		Expr::SafeMethod { receiver, method, args, .. } => {
 			rec_method(
@@ -1410,7 +1281,6 @@ fn rec_expr(
 				receiver,
 				words.resolve(method),
 				args,
-				env,
 				false,
 				words,
 				facts,
@@ -1424,7 +1294,6 @@ fn rec_expr(
 			rec_expr(
 				walk,
 				cond,
-				env,
 				false,
 				program,
 				words,
@@ -1439,7 +1308,6 @@ fn rec_expr(
 			rec_block(
 				walk,
 				then_branch,
-				env,
 				tail,
 				program,
 				words,
@@ -1456,7 +1324,6 @@ fn rec_expr(
 				rec_block(
 					walk,
 					other,
-					env,
 					tail,
 					program,
 					words,
@@ -1475,7 +1342,6 @@ fn rec_expr(
 			rec_expr(
 				walk,
 				value,
-				env,
 				false,
 				program,
 				words,
@@ -1487,26 +1353,12 @@ fn rec_expr(
 				around,
 				holes_of,
 			)
-			let matched = rec_inside(value, env, words)
 			for arm in arms {
-				let mut inside = env.clone()
-				let mut names: Vec[String] = []
-				frame_pattern_names(arm.pattern, words, names)
-				// A bare name is the value itself; a name in a pattern a part.
-				let whole = match arm.pattern {
-					MatchPattern::Path(segments) => segments.len() == 1,
-					else => false,
-				}
-				let given = if whole { matched.clone() } else { rec_strictly(matched) }
-				for name in names {
-					rec_bind(walk, inside, name.clone(), given)
-				}
 				if arm.guard != null {
 					let guard: ref Expr = arm.guard ?? return
 					rec_expr(
 						walk,
 						guard,
-						inside,
 						false,
 						program,
 						words,
@@ -1522,7 +1374,6 @@ fn rec_expr(
 				rec_expr(
 					walk,
 					arm.body,
-					inside,
 					tail && rec_plain_argument(value),
 					program,
 					words,
@@ -1541,7 +1392,6 @@ fn rec_expr(
 			rec_block(
 				walk,
 				block,
-				env,
 				tail,
 				program,
 				words,
@@ -1562,7 +1412,6 @@ fn rec_expr(
 				rec_expr(
 					walk,
 					given,
-					env,
 					ends,
 					program,
 					words,
@@ -1577,13 +1426,10 @@ fn rec_expr(
 			}
 			return
 		},
-		Expr::Closure { params, body, .. } => {
+		Expr::Closure { body, .. } => {
 			rec_lambda(
 				walk,
-				params,
 				body,
-				[],
-				env,
 				program,
 				words,
 				facts,
@@ -1608,7 +1454,6 @@ fn rec_expr(
 			rec_expr(
 				walk,
 				hole,
-				env,
 				false,
 				program,
 				words,
@@ -1623,47 +1468,25 @@ fn rec_expr(
 		}
 	}
 	for child in check_visit_children(expr) {
-		match child {
-			Expr::Closure { params, body, .. } => {
-				rec_lambda(
-					walk,
-					params,
-					body,
-					parts,
-					env,
-					program,
-					words,
-					facts,
-					methods,
-					stored,
-					own,
-					library,
-					around,
-					holes_of,
-				)
-			},
-			else => rec_expr(
-				walk,
-				child,
-				env,
-				false,
-				program,
-				words,
-				facts,
-				methods,
-				stored,
-				own,
-				library,
-				around,
-				holes_of,
-			),
-		}
+		rec_expr(
+			walk,
+			child,
+			false,
+			program,
+			words,
+			facts,
+			methods,
+			stored,
+			own,
+			library,
+			around,
+			holes_of,
+		)
 	}
 	for block in panics_blocks(expr) {
 		rec_block(
 			walk,
 			block,
-			env,
 			false,
 			program,
 			words,
@@ -1679,13 +1502,10 @@ fn rec_expr(
 }
 
 /// A lambda's body, walked where it stands: what runs it, this function
-/// handed it to. Its parameters are `given` of this function's.
+/// handed it to.
 fn rec_lambda(
 	mut walk: RecWalk,
-	params: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
-	given: Vec[(i64, bool)],
-	env: ref collections::BTreeMap[String, Vec[(i64, bool)]],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	facts: ref CheckFacts,
@@ -1696,15 +1516,10 @@ fn rec_lambda(
 	around: ref RecAround,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) {
-	let mut inside = env.clone()
-	for name in params {
-		rec_bind(walk, inside, words.resolve(name).clone(), given)
-	}
 	walk.lambdas = walk.lambdas.saturating_add(1)
 	rec_block(
 		walk,
 		body,
-		inside,
 		false,
 		program,
 		words,
@@ -1823,6 +1638,8 @@ fn rec_joined(
 		starts: starts,
 		paths: paths.clone(),
 		open: open,
+		handed: [],
+		limits: [],
 	}
 }
 
@@ -1984,10 +1801,30 @@ fn rec_cycles(edges: ref Vec[Vec[i64]], component: ref Vec[i64]) -> Vec[bool] {
 /// How many measures the walk is asked of one function at most.
 comptime REC_FORMS_MOST: i64 = 12
 
+/// How many constants of a group are offered at most, on each side.
+comptime REC_LIMITS_MOST: i64 = 4
+
+/// The constants the functions of the group of `k` compare a name with, the
+/// largest first.
+fn rec_limits(graph: ref RecGraph, k: i64) -> Vec[i64] {
+	let mut all: collections::BTreeSet[i64] = collections::BTreeSet()
+	for other in 0..<graph.limits.len() {
+		if rec_known(graph, other) == rec_known(graph, k) {
+			all.extend(graph.limits[other].clone())
+		}
+	}
+	return all.iter().rev().collect()
+}
+
 /// **The measures offered of a function**: of its parameters the body does
-/// not change, the whole numbers, the lengths, their distances, and the size
-/// of a value it may take apart.
-fn rec_forms(function: ref RecFunction, own: ref Ledger) -> Vec[MeasureForm] {
+/// not change, the whole numbers, the lengths, their distances, the two sizes
+/// of a value it may take apart, the type it is handed, and the distance of a
+/// whole number to the constants of `limits`.
+fn rec_forms(
+	function: ref RecFunction,
+	own: ref Ledger,
+	limits: ref Vec[i64],
+) -> Vec[MeasureForm] {
 	let mut numbers: Vec[i64] = []
 	let mut lists: Vec[i64] = []
 	let mut out: Vec[MeasureForm] = []
@@ -1997,6 +1834,11 @@ fn rec_forms(function: ref RecFunction, own: ref Ledger) -> Vec[MeasureForm] {
 		}
 		let ty = function.types.get(k) ?? continue
 		let name = function.params[k].clone()
+		// A type handed alone has no name (ADR-type-kinds-v1 D1).
+		if name.is_empty() {
+			out.push(rec_form("type", k, k, name.clone(), name, ty.clone()))
+			continue
+		}
 		if is_whole_number(ty) {
 			numbers.push(k)
 			out.push(rec_form("value", k, k, name.clone(), name.clone(), name))
@@ -2006,7 +1848,8 @@ fn rec_forms(function: ref RecFunction, own: ref Ledger) -> Vec[MeasureForm] {
 				out.push(rec_form("length", k, k, name.clone(), name.clone(), f"{name}.len()"))
 			}
 			if !rec_shared(ty, own) {
-				out.push(rec_form("inside", k, k, name.clone(), name.clone(), name))
+				out.push(rec_form("inside", k, k, name.clone(), name.clone(), name.clone()))
+				out.push(rec_form("height", k, k, name.clone(), name.clone(), name))
 			}
 		}
 	}
@@ -2036,6 +1879,34 @@ fn rec_forms(function: ref RecFunction, own: ref Ledger) -> Vec[MeasureForm] {
 					first.clone(),
 					second.clone(),
 					f"{second}.len() - {first}",
+				))
+			}
+		}
+	}
+	for low in numbers {
+		let name = function.params[low].clone()
+		for limit in limits.iter().take(REC_LIMITS_MOST) {
+			if out.len() < REC_FORMS_MOST {
+				out.push(rec_form(
+					"up",
+					low,
+					limit,
+					name.clone(),
+					name.clone(),
+					f"{limit} - {name}",
+				))
+			}
+		}
+		// Down to zero and above it the number itself is the measure.
+		for limit in limits.iter().rev().take(REC_LIMITS_MOST) {
+			if limit < 0 && out.len() < REC_FORMS_MOST {
+				out.push(rec_form(
+					"down",
+					low,
+					limit,
+					name.clone(),
+					name.clone(),
+					f"{name} - ({limit})",
 				))
 			}
 		}
@@ -2105,7 +1976,7 @@ pub fn recursion_asked(
 			continue
 		}
 		let function = graph.functions[k]
-		asked.forms.insert(function.key.clone(), rec_forms(function, own))
+		asked.forms.insert(function.key.clone(), rec_forms(function, own, rec_limits(graph, k)))
 		asked.counts.insert(function.key.clone(), function.params.len())
 		if function.unit != unit {
 			continue
@@ -2173,21 +2044,35 @@ fn rec_level(
 	let caller = graph.functions.get(step.from) ?? return MEASURE_OPEN
 	let callee = graph.functions.get(step.to) ?? return MEASURE_OPEN
 	let site = caller.sites.get(step.site) ?? return MEASURE_OPEN
-	if mine.kind != "inside" && theirs.kind != "inside" {
+	if rec_offers("limit", mine.kind) && rec_offers("limit", theirs.kind) {
 		let known = levels.get(caller.unit) ?? return MEASURE_OPEN
 		return known.get(measures_key(site.node, i, j)) ?? MEASURE_OPEN
 	}
-	if mine.kind != theirs.kind || site.inside.len() != callee.params.len() {
+	let calls = graph.handed.get(step.from) ?? return MEASURE_OPEN
+	let handed: ref Vec[RecHanded] = calls.get(site.node) ?? return MEASURE_OPEN
+	if mine.kind != theirs.kind || handed.len() != callee.params.len() {
 		return MEASURE_OPEN
 	}
-	let parts = site.inside.get(theirs.a) ?? return MEASURE_OPEN
-	let mut level = MEASURE_OPEN
-	for (of, strictly) in parts {
-		if of == mine.a {
-			level = level.max(if strictly { MEASURE_SMALLER } else { MEASURE_KEPT })
-		}
+	let part = parts_of(handed.get(theirs.a)?.parts?.clone() ?? [], mine.a)
+	let found = if mine.kind == "inside" { part.size } else { part.height }
+	return match found {
+		PART_SMALLER => MEASURE_SMALLER,
+		PART_KEPT => MEASURE_KEPT,
+		else => MEASURE_OPEN,
 	}
-	return level
+}
+
+/// Whether a search for `wanted` tries a measure of `kind`: `number` the whole
+/// numbers over the parameters, `limit` those and the distances to a
+/// constant, else the one kind named.
+fn rec_offers(wanted: String, kind: String) -> bool {
+	if kind == "value" || kind == "length" || kind == "gap" || kind == "rest" {
+		return wanted == "number" || wanted == "limit"
+	}
+	if kind == "up" || kind == "down" {
+		return wanted == "limit"
+	}
+	return wanted == kind
 }
 
 /// **A choice of one measure for each member of a group** that no call makes
@@ -2201,7 +2086,7 @@ fn rec_choice(
 	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
 	levels: ref Vec[collections::BTreeMap[String, i64]],
 	level: i64,
-	inside: bool,
+	wanted: String,
 	partly: bool,
 ) -> collections::BTreeMap[i64, i64]? {
 	let mut chosen: collections::BTreeMap[i64, i64] = collections::BTreeMap()
@@ -2219,7 +2104,7 @@ fn rec_choice(
 			continue
 		}
 		tried.push(k + 1)
-		if (mine[k].kind == "inside") != inside {
+		if !rec_offers(wanted, mine[k].kind) {
 			continue
 		}
 		chosen.insert(member, k)
@@ -2323,22 +2208,74 @@ fn rec_choice_shown(
 	return form.shown.clone()
 }
 
-/// **A measure of two parts** (D2's tuple): what every call keeps or makes
-/// smaller, and among the calls that keep it a second one. Whole numbers.
+/// **A measure of two parts** (D2's tuple): a `head` every call keeps or makes
+/// smaller, and among the calls that keep it a `rest`; how each is written.
 fn rec_tuple(
 	graph: ref RecGraph,
 	members: ref Vec[i64],
 	steps: ref Vec[RecStep],
 	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
 	levels: ref Vec[collections::BTreeMap[String, i64]],
-) -> String {
-	let first = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, true)
-		?? return ""
-	let left = rec_left(graph, steps, first, forms, levels, MEASURE_SMALLER)
-	let second = rec_choice(graph, members, left, forms, levels, MEASURE_SMALLER, false, false)
-		?? return ""
-	let head = members.first() ?? return ""
-	return f"({rec_choice_shown(head, first, forms)}, {rec_choice_shown(head, second, forms)})"
+	head: String,
+	rest: String,
+) -> (String, String)? {
+	let one = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, head, true)
+		?? return null
+	let left = rec_left(graph, steps, one, forms, levels, MEASURE_SMALLER)
+	let two = rec_choice(graph, members, left, forms, levels, MEASURE_SMALLER, rest, false)
+		?? return null
+	let first = members.first() ?? return null
+	return (rec_choice_shown(first, one, forms), rec_choice_shown(first, two, forms))
+}
+
+/// **How many calls of a group stand on the stack at most**, by the distance
+/// to a constant `chosen` for each member: known where every call from
+/// outside the group hands the number it starts at. A call that makes the
+/// distance smaller is made only while it is not below zero, so it takes the
+/// values from its start down to zero and one below; between two of them each
+/// member stands once at most.
+fn rec_most(
+	graph: ref RecGraph,
+	members: ref Vec[i64],
+	chosen: ref collections::BTreeMap[i64, i64],
+	forms: ref collections::BTreeMap[i64, Vec[MeasureForm]],
+) -> i64? {
+	let mut far: i64? = null
+	for from in 0..<graph.edges.len() {
+		if members.contains(from) {
+			continue
+		}
+		for member in members {
+			if !graph.edges[from].contains(member) {
+				continue
+			}
+			// A place or `?` hands what nobody knows.
+			let caller = graph.functions.get(from) ?? return null
+			let calls = graph.handed.get(from) ?? return null
+			let mine: ref Vec[MeasureForm] = forms.get(member) ?? return null
+			let form = mine.get(chosen.get(member) ?? return null) ?? return null
+			let mut met = false
+			for site in caller.sites {
+				if (graph.index.get(site.callee) ?? -1) != member {
+					continue
+				}
+				let handed: ref Vec[RecHanded] = calls.get(site.node) ?? return null
+				let start = handed.get(form.a)?.whole ?? return null
+				let distance = if form.kind == "up" {
+					form.b.saturating_sub(start)
+				} else if form.kind == "down" {
+					start.saturating_sub(form.b)
+				} else { return null }
+				far = (far ?? distance).max(distance)
+				met = true
+			}
+			if !met {
+				return null
+			}
+		}
+	}
+	let most = (far ?? return null).max(-1).saturating_add(2)
+	return most.saturating_mul(members.len())
 }
 
 /// **What the group `component` of the known graph is**, the first class that
@@ -2361,12 +2298,13 @@ fn rec_answer(
 		}
 	}
 	let head = members.first() ?? -1
+	let limits = rec_limits(graph, head)
 	let mut steps: Vec[RecStep] = []
 	let mut forms: collections::BTreeMap[i64, Vec[MeasureForm]] = collections::BTreeMap()
 	let mut tail = through.is_empty()
 	for member in members {
 		let function = graph.functions.get(member) ?? continue
-		forms.insert(member, rec_forms(function, own))
+		forms.insert(member, rec_forms(function, own, limits))
 		tail = tail && function.drops.is_empty()
 		for s in 0..<function.sites.len() {
 			let to = graph.index.get(function.sites[s].callee) ?? continue
@@ -2387,7 +2325,7 @@ fn rec_answer(
 		out.reason = f"no measure found: the cycle runs through the function value `{through}`"
 		return out
 	}
-	let halved = rec_choice(graph, members, steps, forms, levels, MEASURE_HALVED, false, false)
+	let halved = rec_choice(graph, members, steps, forms, levels, MEASURE_HALVED, "number", false)
 	if halved != null {
 		out.shown = rec_choice_shown(head, halved ?? return out, forms)
 		out.ends = true
@@ -2395,10 +2333,14 @@ fn rec_answer(
 		out.reason = f"dividing: each way round at least halves `{out.shown}`"
 		return out
 	}
-	let smaller = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, false)
+	let mut most: i64? = null
+	let smaller = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, "number", false)
+		?? rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, "limit", false)
 	if smaller != null {
-		out.shown = rec_choice_shown(head, smaller ?? return out, forms)
+		let chosen = smaller ?? return out
+		out.shown = rec_choice_shown(head, chosen, forms)
 		out.ends = true
+		most = rec_most(graph, members, chosen, forms)
 	}
 	let key = graph.functions.get(head)?.key ?? ""
 	if members.len() == 1 && (own.functions.get(key)?.adds_up ?? false) {
@@ -2414,22 +2356,43 @@ fn rec_answer(
 	if out.ends {
 		out.class = "D"
 		out.reason = f"linear: each way round makes `{out.shown}` smaller"
+		if most != null {
+			out.reason = f"{out.reason}, at most {most ?? 0} calls deep"
+		}
 		return out
 	}
-	let parts = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, true, false)
-	if parts != null {
-		let chosen = parts ?? return out
-		let mine: ref Vec[MeasureForm] = forms.get(head) ?? return out
-		let form = (mine.get(chosen.get(head) ?? 0) ?? return out).clone()
-		let first = graph.functions.get(head) ?? return out
-		let ty = first.types.get(form.a) ?? return out
-		out.class = "D"
-		out.reason = f"linear: each way round goes into a part of `{form.shown}`, a `{ty}`"
-		return out
+	// The size of a value, its height, the type it is of.
+	for kind in ["inside", "height", "type"] {
+		let parts = rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, kind, false)
+		if parts != null {
+			let chosen = parts ?? return out
+			let mine: ref Vec[MeasureForm] = forms.get(head) ?? return out
+			let form = mine.get(chosen.get(head) ?? 0) ?? return out
+			let ty = graph.functions.get(head)?.types?.get(form.a) ?? return out
+			out.class = "D"
+			out.reason = match kind {
+				"inside" => f"linear: each way round goes into a part of `{form.shown}`, a `{ty}`",
+				"height" => f"linear: each way round goes a struct or a variant deeper into `{form.shown}`, a `{ty}`",
+				else => f"linear: each way round goes into a part of the type `{form.shown}`",
+			}
+			return out
+		}
 	}
-	let tuple = rec_tuple(graph, members, steps, forms, levels)
-	if !tuple.is_empty() {
-		out.shown = tuple
+	// A value's option is taken off at compile time, which leaves the value as
+	// it is and makes its type smaller.
+	for kind in ["inside", "height"] {
+		let pair = rec_tuple(graph, members, steps, forms, levels, kind, "type")
+		if pair != null {
+			let (value, ty) = pair ?? return out
+			out.class = "D"
+			out.reason = f"linear: each way round goes into a part of `{value}`, or keeps it and goes into a part of its type `{ty}`"
+			return out
+		}
+	}
+	let tuple = rec_tuple(graph, members, steps, forms, levels, "number", "number")
+	if tuple != null {
+		let (one, two) = tuple ?? return out
+		out.shown = f"({one}, {two})"
 		out.ends = true
 		out.reason = f"no measure of its depth found: it ends by `{out.shown}`"
 		return out

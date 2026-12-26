@@ -7,12 +7,11 @@ pub struct RecSite {
     pub node: i64,
     pub at: i64,
     pub tail: bool,
-    pub inside: Vec<Vec<(i64, bool)>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecSite {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.tail) + nikaia_std::__nikaia_deep_size!(self.inside)
+        nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.tail)
     }
 }
 
@@ -80,11 +79,13 @@ pub struct RecGraph {
     pub starts: Vec<Vec<i64>>,
     pub paths: Vec<String>,
     pub open: collections::BTreeMap<String, String>,
+    pub handed: Vec<collections::BTreeMap<i64, Vec<RecHanded>>>,
+    pub limits: Vec<Vec<i64>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for RecGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open)
+        nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.places) + nikaia_std::__nikaia_deep_size!(self.edges) + nikaia_std::__nikaia_deep_size!(self.group) + nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.cycle) + nikaia_std::__nikaia_deep_size!(self.known_cycle) + nikaia_std::__nikaia_deep_size!(self.starts) + nikaia_std::__nikaia_deep_size!(self.paths) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.handed) + nikaia_std::__nikaia_deep_size!(self.limits)
     }
 }
 
@@ -249,27 +250,24 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
             let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
             rec_names(body, words, &mut bound, &mut walk.moved);
             walk.locals.extend(bound.iter().cloned());
-            let mut env: collections::BTreeMap<String, Vec<(i64, bool)>> = collections::BTreeMap::new();
             if receiver.is_some() {
                 let on = match receiver { Some(__nikaia_value) => __nikaia_value, None => return out };
                 out.params.push(String::from("self"));
                 out.types.push(nikaia_std::block::Text::from(owner.to_string()));
                 out.fixed.push(!on.is_mut);
-                if !on.is_mut { env.insert(String::from("self"), vec![(0, false)]); }
                 if on.is_keep { out.drops = String::from("`self` is dropped after it"); }
             }
             for arg in args.iter() {
                 let named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
                 let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
                 let steady = !arg.mutable && !walk.moved.contains(nikaia_std::index::as_text(&named));
-                if steady { env.insert(nikaia_std::block::Text::from(named.to_string()), vec![(out.params.len() as i64, false)]); }
                 out.fixed.push(steady && !bound.contains(nikaia_std::index::as_text(&named)));
                 walk.locals.insert(nikaia_std::block::Text::from(named.to_string()));
                 out.params.push(named);
                 out.types.push(ty);
             }
             for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
-            rec_block(&mut walk, body, &env, true, program, words, facts, methods, stored, own, library, around, &mut *holes_of);
+            rec_block(&mut walk, body, true, program, words, facts, methods, stored, own, library, around, &mut *holes_of);
             let contract = own.functions.get(nikaia_std::index::as_text(&key));
             if contract.is_some() {
                 let said = match contract { Some(__nikaia_value) => __nikaia_value, None => return out };
@@ -303,7 +301,7 @@ pub(crate) fn rec_function(item: &Spanned<Item>, owner: &str, answers: &str, uni
 
 pub(crate) fn rec_edge(walk: &mut RecWalk, callee: String) {
     let at = walk.at;
-    walk.sites.push(RecSite { callee, node: -1, at, tail: false, inside: vec![] });
+    walk.sites.push(RecSite { callee, node: -1, at, tail: false });
 }
 
 #[inline(always)]
@@ -430,61 +428,6 @@ pub(crate) fn rec_root(expr: &Expr, words: &winnow_grammar::InternerContext) -> 
     }
 }
 
-pub(crate) fn rec_inside(expr: &Expr, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, words: &winnow_grammar::InternerContext) -> Vec<(i64, bool)> {
-    let mut expr = expr;
-    loop {
-        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
-        let __nikaia_next: &Expr = '__nikaia_again: { return {
-    match expr {
-        Expr::Variable(name, _) => { let name = *name; nikaia_std::index::or(match env.get(nikaia_std::index::as_text(&(words.resolve(name)))) {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        }, || vec![].into()) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly__owned(rec_inside(base, env, words)) },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); rec_strictly__owned(rec_inside(base, env, words)) },
-        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
-            Expr::Range { .. } => break '__nikaia_again base,
-            _ => rec_strictly__owned(rec_inside(base, env, words)),
-        } },
-        Expr::Coalesce { value, fallback, .. } => {
-            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
-            if rec_leaves(fallback) { break '__nikaia_again value } else { vec![] }
-        },
-        Expr::MethodCall { receiver, method, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
-        },
-        Expr::SafeMethod { receiver, method, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_inside_method(words.resolve(method), rec_inside(receiver, env, words))
-        },
-        _ => vec![],
-    }
-} };
-        #[allow(unused_assignments)]
-        {
-            expr = __nikaia_next;
-        }
-    }
-}
-
-pub(crate) fn rec_inside_method(method: &str, on: Vec<(i64, bool)>) -> Vec<(i64, bool)> {
-    match method {
-        "clone" => on,
-        "iter" => on,
-        "rev" => on,
-        "skip" => on,
-        "take" => on,
-        "enumerate" => on,
-        "values" => rec_strictly(&on),
-        "keys" => rec_strictly(&on),
-        "first" => rec_strictly(&on),
-        "last" => rec_strictly(&on),
-        "get" => rec_strictly(&on),
-        _ => vec![],
-    }
-}
-
 pub(crate) fn rec_hands_parts(method: &str) -> bool { matches!(method, "map" | "filter" | "filter_map" | "flat_map" | "for_each" | "any" | "all" | "find" | "position") }
 
 pub(crate) fn rec_owner(key: &str) -> String {
@@ -492,32 +435,8 @@ pub(crate) fn rec_owner(key: &str) -> String {
     nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string())
 }
 
-#[allow(dead_code)]
-pub(crate) fn rec_strictly(on: &[(i64, bool)]) -> Vec<(i64, bool)> {
-    let mut out: Vec<(i64, bool)> = vec![];
-    out.reserve(on.iter().size_hint().0); for (k, _) in on.iter() {
-        let k = *k;
-        out.push((k, true));
-    }
-    out
-}
-
-#[allow(non_snake_case)]
-#[allow(dead_code, unused_assignments, unused_mut, unused_variables)]
-pub(crate) fn rec_strictly__owned(on: Vec<(i64, bool)>) -> Vec<(i64, bool)> {
-    let mut out: Vec<(i64, bool)> = vec![];
-    out = { fn __nikaia_rebuilt<T, U>(from: nikaia_std::block::List<T>, make: impl FnMut(T) -> U) -> nikaia_std::block::List<U> { if from.is_outside() { ::std::vec::Vec::from(from).into_iter().map(make).collect::<::std::vec::Vec<U>>().into() } else { from.into_iter().map(make).collect() } } __nikaia_rebuilt(on, |__nikaia_owned| {
-        let (k, _) = &__nikaia_owned;let k = *k;
-        (k, true)
-    }) };
-    out
-}
-
-pub(crate) fn rec_leaves(expr: &Expr) -> bool { matches!(expr, Expr::Return(_, _) | Expr::Throw(_, _) | Expr::Break(_) | Expr::Continue(_)) }
-
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
-    let mut here = env.copy_owned();
+pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     let mut left = block.stmts.len() as i64;
     for stmt in block.stmts.iter() {
         left = unsafe { nikaia_std::proven::sub::<i64>(left, 1) };
@@ -525,37 +444,20 @@ pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BT
         walk.at = stmt.span.start as i64;
         let start = walk.at;
         match &stmt.node {
-            Stmt::Let { names, value, .. } => {
-                rec_expr(walk, value, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-                let given = rec_inside(value, &here, words);
-                let given = if names.len() == 1 { given } else { rec_strictly(&given) };
-                for name in names.iter() {
-                    let name = *name;
-                    rec_bind(&walk, &mut here, nikaia_std::block::Text::from(words.resolve(name).to_string()), &given);
-                }
-            },
-            Stmt::Comptime { name, .. } => {
-                let name = *name;
-                here.remove(nikaia_std::index::as_text(&(words.resolve(name))));
-            },
+            Stmt::Let { value, .. } => { rec_expr(walk, value, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
+            Stmt::Comptime { .. } => { },
             Stmt::Assign { target, value, .. } => {
-                rec_expr(walk, target, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-                rec_expr(walk, value, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_expr(walk, target, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_expr(walk, value, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             },
-            Stmt::For { bindings, iter, body, handler, .. } => {
+            Stmt::For { iter, body, handler, .. } => {
                 walk.loops.push(rec_for(iter, body, start, facts, library, words));
-                rec_expr(walk, iter, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-                let given = rec_strictly__owned(rec_inside(iter, &here, words));
-                let mut inside = here.copy_owned();
-                for name in bindings.iter() {
-                    let name = *name;
-                    rec_bind(&walk, &mut inside, nikaia_std::block::Text::from(words.resolve(name).to_string()), &given);
-                }
+                rec_expr(walk, iter, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
                 walk.pending = walk.pending.saturating_add(1);
-                rec_block(walk, body, &inside, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_block(walk, body, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
                 if handler.is_some() {
                     let caught: &Block = match handler { Some(__nikaia_value) => __nikaia_value, None => return };
-                    rec_block(walk, caught, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                    rec_block(walk, caught, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
                 }
                 walk.pending = walk.pending.saturating_sub(1);
             },
@@ -565,25 +467,23 @@ pub(crate) fn rec_block(walk: &mut RecWalk, block: &Block, env: &collections::BT
                     _ => false,
                 };
                 walk.loops.push(RecLoop { at: start, kind: if forever { String::from("while true") } else { String::from("while") }, ends: false, why: String::from(""), changes: rec_changes(body, words) });
-                rec_expr(walk, cond, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-                rec_block(walk, body, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_expr(walk, cond, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_block(walk, body, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             },
             Stmt::Return(value) => {
                 if value.is_some() {
                     let given: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return };
                     let ends = walk.lambdas == 0 && walk.pending == 0;
-                    rec_expr(walk, given, &here, ends, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                    rec_expr(walk, given, ends, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
                 }
             },
             Stmt::Break => { },
             Stmt::Continue => { },
-            Stmt::Expr(expr) => { rec_expr(walk, expr, &here, last, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
-            Stmt::Emit(expr) => { rec_expr(walk, expr, &here, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
+            Stmt::Expr(expr) => { rec_expr(walk, expr, last, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
+            Stmt::Emit(expr) => { rec_expr(walk, expr, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
         }
     }
 }
-
-pub(crate) fn rec_bind(walk: &RecWalk, env: &mut collections::BTreeMap<String, Vec<(i64, bool)>>, name: String, given: &[(i64, bool)]) { if given.is_empty() || walk.moved.contains(nikaia_std::index::as_text(&name)) { env.remove(nikaia_std::index::as_text(&name)); } else { env.insert(name, given.copy_owned()); } }
 
 #[inline(always)]
 pub(crate) fn rec_changes(body: &Block, words: &winnow_grammar::InternerContext) -> Vec<String> {
@@ -685,21 +585,15 @@ pub(crate) fn rec_plain_argument(expr: &Expr) -> bool {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_site(walk: &mut RecWalk, expr: &Expr, callee: String, receiver: Option<&Expr>, args: &[Expr], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, words: &winnow_grammar::InternerContext) {
-    let mut inside: Vec<Vec<(i64, bool)>> = vec![];
+pub(crate) fn rec_site(walk: &mut RecWalk, expr: &Expr, callee: String, receiver: Option<&Expr>, args: &[Expr], tail: bool, words: &winnow_grammar::InternerContext) {
     let mut last = tail && walk.lambdas == 0;
     if receiver.is_some() {
         let on: &Expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return };
-        inside.push(rec_inside(on, env, words));
         last = last && rec_plain_argument(on);
     }
-    inside.reserve(args.iter().size_hint().0); for arg in args.iter() {
-        inside.push(rec_inside(arg, env, words));
-        last = last && rec_plain_argument(arg);
-    }
+    for arg in args.iter() { last = last && rec_plain_argument(arg); }
     if walk.lambdas > 0 { walk.inner.insert(nikaia_std::block::Text::from(callee.to_string())); }
-    walk.sites.push(RecSite { callee, node: node_key(expr), at: walk.at, tail: last, inside });
+    walk.sites.push(RecSite { callee, node: node_key(expr), at: walk.at, tail: last });
 }
 
 pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, around: &RecAround) {
@@ -721,7 +615,7 @@ pub(crate) fn rec_handed(walk: &mut RecWalk, args: &[Expr], words: &winnow_gramm
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receiver: Option<&Expr>, args: &[Expr], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
     let at = match nikaia_std::text::rfind(&key, &"::") { Some(__nikaia_value) => __nikaia_value, None => return };
     let named: String = nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&key, 0, __nikaia_at) } }.to_string());
     let method: String = nikaia_std::block::Text::from({ let __nikaia_at = (at.end).byte(); unsafe { nikaia_std::proven::text_from(&key, __nikaia_at) } }.to_string());
@@ -730,13 +624,13 @@ pub(crate) fn rec_dispatched(walk: &mut RecWalk, expr: &Expr, key: &str, receive
         None => None,
     }, || collections::BTreeSet::new().into()) {
         let answer = format!("{}::{}", target, method);
-        if around.bodies.contains(nikaia_std::index::as_text(&answer)) { rec_site(walk, expr, answer, receiver, args, env, false, words); }
+        if around.bodies.contains(nikaia_std::index::as_text(&answer)) { rec_site(walk, expr, answer, receiver, args, false, words); }
     }
     if around.outside && around.public_traits.contains(nikaia_std::index::as_text(&named)) { walk.opaque.push(RecOpaque { said: format!("`{}`, a method of a trait another package may implement", key), at: walk.at, value: false }); }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
+pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Expr], tail: bool, program: &Program, words: &winnow_grammar::InternerContext, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround) {
     let none: Option<Expr> = None;
     match func {
         Expr::Variable(symbol, _) => {
@@ -744,7 +638,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
             let named = nikaia_std::block::Text::from(words.resolve(symbol).to_string());
             if walk.locals.contains(nikaia_std::index::as_text(&named)) {
                 let place = format!("{}::{}", walk.key, named);
-                rec_site(walk, expr, place, (none).as_ref(), args, env, false, words);
+                rec_site(walk, expr, place, (none).as_ref(), args, false, words);
                 rec_handed(walk, args, words, stored, around);
                 return;
             }
@@ -756,8 +650,8 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
     match callee {
         Callee::Own(ref name) => {
             let owner = rec_owner(name);
-            if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { rec_dispatched(walk, expr, name, (none).as_ref(), args, env, words, own, around); } else if around.bodies.contains(nikaia_std::index::as_text(&name)) {
-                rec_site(walk, expr, nikaia_std::block::Text::from(name.to_string()), (none).as_ref(), args, env, tail, words);
+            if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { rec_dispatched(walk, expr, name, (none).as_ref(), args, words, own, around); } else if around.bodies.contains(nikaia_std::index::as_text(&name)) {
+                rec_site(walk, expr, nikaia_std::block::Text::from(name.to_string()), (none).as_ref(), args, tail, words);
                 if name.contains("::") { rec_handed(walk, args, words, stored, around); }
             } else { rec_handed(walk, args, words, stored, around); }
         },
@@ -775,7 +669,7 @@ pub(crate) fn rec_call(walk: &mut RecWalk, expr: &Expr, func: &Expr, args: &[Exp
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, method: &str, args: &[Expr], tail: bool, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, around: &RecAround) {
     let on: Option<Expr> = Some(receiver.clone());
     let key = nikaia_std::index::or(match facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -783,7 +677,7 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
     }, || "".into());
     if !key.is_empty() {
         let owner = rec_owner(&key);
-        if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { rec_dispatched(walk, expr, &key, (on).as_ref(), args, env, words, own, around); } else if around.bodies.contains(nikaia_std::index::as_text(&key)) { rec_site(walk, expr, key, (on).as_ref(), args, env, tail, words); }
+        if own.traits.contains_key(nikaia_std::index::as_text(&owner)) { rec_dispatched(walk, expr, &key, (on).as_ref(), args, words, own, around); } else if around.bodies.contains(nikaia_std::index::as_text(&key)) { rec_site(walk, expr, key, (on).as_ref(), args, tail, words); }
         rec_handed(walk, args, words, stored, around);
         return;
     }
@@ -800,16 +694,16 @@ pub(crate) fn rec_method(walk: &mut RecWalk, expr: &Expr, receiver: &Expr, metho
         }, || collections::BTreeSet::new().into()) {
             if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(field)), ::core::convert::AsRef::<str>::as_ref(&(method)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(".")).is_some() }) {
                 fields += 1;
-                rec_site(walk, expr, nikaia_std::block::Text::from(field.to_string()), (on).as_ref(), args, env, false, words);
+                rec_site(walk, expr, nikaia_std::block::Text::from(field.to_string()), (on).as_ref(), args, false, words);
             }
         }
     }
-    if fields == 0 { rec_by_name(walk, expr, method, (on).as_ref(), args, env, words, own, around); }
+    if fields == 0 { rec_by_name(walk, expr, method, (on).as_ref(), args, words, own, around); }
     rec_handed(walk, args, words, stored, around);
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
+pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receiver: Option<&Expr>, args: &[Expr], words: &winnow_grammar::InternerContext, own: &Ledger, around: &RecAround) {
     walk.by_name = walk.by_name.saturating_add(1);
     let mut met = around.elsewhere.contains(nikaia_std::index::as_text(&method)) || method == "clone";
     for key in nikaia_std::index::or(match around.named.get(nikaia_std::index::as_text(&method)) {
@@ -817,76 +711,64 @@ pub(crate) fn rec_by_name(walk: &mut RecWalk, expr: &Expr, method: &str, receive
         None => None,
     }, || vec![].into()) {
         met = true;
-        rec_site(walk, expr, key, receiver, args, env, false, words);
+        rec_site(walk, expr, key, receiver, args, false, words);
     }
     for place in nikaia_std::index::or(match around.fields.get(nikaia_std::index::as_text(&method)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into()) {
         met = true;
-        rec_site(walk, expr, place, receiver, args, env, false, words);
+        rec_site(walk, expr, place, receiver, args, false, words);
     }
     for named in nikaia_std::index::or(match around.asked.get(nikaia_std::index::as_text(&method)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || vec![].into()) {
         met = true;
-        rec_dispatched(walk, expr, &format!("{}::{}", named, method), receiver, args, env, words, own, around);
+        rec_dispatched(walk, expr, &format!("{}::{}", named, method), receiver, args, words, own, around);
     }
     if !met { walk.opaque.push(RecOpaque { said: format!("`.{}()`, which nothing describes", method), at: walk.at, value: false }); }
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTreeMap<String, Vec<(i64, bool)>>, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
-    let mut parts: Vec<(i64, bool)> = vec![];
+pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, tail: bool, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     match expr {
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            rec_call(walk, expr, func, args, env, tail, program, words, stored, own, library, around);
+            rec_call(walk, expr, func, args, tail, program, words, stored, own, library, around);
         },
         Expr::MethodCall { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, env, tail, words, facts, methods, stored, own, around);
-            if rec_hands_parts(words.resolve(method)) { parts = rec_strictly__owned(rec_inside(receiver, env, words)); }
+            rec_method(walk, expr, receiver, words.resolve(method), args, tail, words, facts, methods, stored, own, around);
         },
         Expr::SafeMethod { receiver, method, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            rec_method(walk, expr, receiver, words.resolve(method), args, env, false, words, facts, methods, stored, own, around);
+            rec_method(walk, expr, receiver, words.resolve(method), args, false, words, facts, methods, stored, own, around);
         },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            rec_expr(walk, cond, env, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-            rec_block(walk, then_branch, env, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+            rec_expr(walk, cond, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+            rec_block(walk, then_branch, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             if else_branch.is_some() {
                 let other: &Block = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
-                rec_block(walk, other, env, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_block(walk, other, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             }
             return;
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            rec_expr(walk, value, env, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
-            let matched = rec_inside(value, env, words);
+            rec_expr(walk, value, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             for arm in arms.iter() {
-                let mut inside = env.copy_owned();
-                let mut names: Vec<String> = vec![];
-                frame_pattern_names(&arm.pattern, words, &mut names);
-                let whole = match &arm.pattern {
-                    MatchPattern::Path(segments) => segments.len() == 1,
-                    _ => false,
-                };
-                let given = if whole { matched.copy_owned() } else { rec_strictly(&matched) };
-                for name in names.iter() { rec_bind(&walk, &mut inside, nikaia_std::block::Text::from(name.to_string()), &given); }
                 if arm.guard.is_some() {
                     let guard: &Expr = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-                    rec_expr(walk, guard, &inside, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                    rec_expr(walk, guard, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
                 }
-                rec_expr(walk, &arm.body, &inside, tail && rec_plain_argument(value), program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_expr(walk, &arm.body, tail && rec_plain_argument(value), program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             }
             return;
         },
         Expr::Block(block, _) => {
-            rec_block(walk, block, env, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+            rec_block(walk, block, tail, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             return;
         },
         Expr::Return(value, _) => {
@@ -894,37 +776,26 @@ pub(crate) fn rec_expr(walk: &mut RecWalk, expr: &Expr, env: &collections::BTree
             if value.is_some() {
                 let given: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return };
                 let ends = walk.lambdas == 0 && walk.pending == 0;
-                rec_expr(walk, given, env, ends, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+                rec_expr(walk, given, ends, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             }
             return;
         },
-        Expr::Closure { params, body, .. } => {
-            rec_lambda(walk, params, body, &vec![], env, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+        Expr::Closure { body, .. } => {
+            rec_lambda(walk, body, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
             return;
         },
         Expr::Dsl { .. } => { walk.opaque.push(RecOpaque { said: String::from("a `dsl` block"), at: walk.at, value: false }); },
         _ => { },
     }
-    if check_visit_has_holes(expr) { for hole in holes_of(expr) { rec_expr(walk, &hole, env, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); } }
-    for child in check_visit_children(expr) {
-        match child {
-            Expr::Closure { params, body, .. } => { rec_lambda(walk, params, body, &parts, env, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
-            _ => { rec_expr(walk, child, env, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); },
-        }
-    }
-    for block in panics_blocks(expr) { rec_block(walk, block, env, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); }
+    if check_visit_has_holes(expr) { for hole in holes_of(expr) { rec_expr(walk, &hole, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); } }
+    for child in check_visit_children(expr) { rec_expr(walk, child, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); }
+    for block in panics_blocks(expr) { rec_block(walk, block, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of); }
 }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
-pub(crate) fn rec_lambda(walk: &mut RecWalk, params: &[winnow_grammar::Symbol], body: &Block, given: &[(i64, bool)], env: &collections::BTreeMap<String, Vec<(i64, bool)>>, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
-    let mut inside = env.copy_owned();
-    for name in params.iter() {
-        let name = *name;
-        rec_bind(&walk, &mut inside, nikaia_std::block::Text::from(words.resolve(name).to_string()), &given);
-    }
+pub(crate) fn rec_lambda(walk: &mut RecWalk, body: &Block, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, methods: &collections::BTreeMap<String, CheckMethodCalls>, stored: &collections::BTreeMap<String, CheckStoredCode>, own: &Ledger, library: &Ledger, around: &RecAround, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) {
     walk.lambdas = walk.lambdas.saturating_add(1);
-    rec_block(walk, body, &inside, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
+    rec_block(walk, body, false, program, words, facts, methods, stored, own, library, around, &mut &mut *holes_of);
     walk.lambdas = walk.lambdas.saturating_sub(1);
 }
 
@@ -987,7 +858,7 @@ pub(crate) fn rec_joined(functions: Vec<RecFunction>, inner: collections::BTreeS
     edges.push(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match anything.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
     let group = rec_components(&edges, -1);
     let known = rec_components(&edges, unknown);
-    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open }
+    RecGraph { cycle: rec_cycles(&edges, &group), known_cycle: rec_cycles(&edges, &known), functions, index, places, edges, group, known, starts, paths: paths.copy_owned(), open, handed: vec![], limits: vec![] }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1095,7 +966,16 @@ pub(crate) fn rec_cycles(edges: &[Vec<i64>], component: &[i64]) -> Vec<bool> {
 
 pub(crate) const REC_FORMS_MOST: i64 = 12;
 
-pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger) -> Vec<MeasureForm> {
+pub(crate) const REC_LIMITS_MOST: i64 = 4;
+
+#[inline(always)]
+pub(crate) fn rec_limits(graph: &RecGraph, k: i64) -> Vec<i64> {
+    let mut all: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for other in 0..graph.limits.len() as i64 { if rec_known(graph, other) == rec_known(graph, k) { all.extend((*unsafe { nikaia_std::proven::read(&graph.limits, (other) as usize) }).iter().cloned()); } }
+    all.iter().copied().rev().collect::<Vec<_>>()
+}
+
+pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) -> Vec<MeasureForm> {
     let mut numbers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut lists: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
     let mut out: Vec<MeasureForm> = vec![];
@@ -1103,6 +983,10 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger) -> Vec<MeasureForm
         if !nikaia_std::index::or(function.fixed.get::<usize>(nikaia_std::count::of(k)).copied(), || false) { continue; }
         let ty = match function.types.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (k) as usize) }).to_string());
+        if name.is_empty() {
+            out.push(rec_form(String::from("type"), k, k, nikaia_std::block::Text::from(name.to_string()), name, nikaia_std::block::Text::from(ty.to_string())));
+            continue;
+        }
         if is_whole_number(&ty) {
             numbers.push_in(k, nikaia_std::block::place::Block);
             out.push(rec_form(String::from("value"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
@@ -1111,7 +995,10 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger) -> Vec<MeasureForm
                 lists.push_in(k, nikaia_std::block::place::Block);
                 out.push(rec_form(String::from("length"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{}.len()", name)));
             }
-            if !rec_shared(&ty, own) { out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name)); }
+            if !rec_shared(&ty, own) {
+                out.push(rec_form(String::from("inside"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string())));
+                out.push(rec_form(String::from("height"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
+            }
         }
     }
     for low in numbers.iter() {
@@ -1132,6 +1019,15 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger) -> Vec<MeasureForm
                 out.push(rec_form(String::from("rest"), low, list, nikaia_std::block::Text::from(first.to_string()), nikaia_std::block::Text::from(second.to_string()), format!("{}.len() - {}", second, first)));
             }
         }
+    }
+    for low in numbers.iter() {
+        let low = *low;
+        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (low) as usize) }).to_string());
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match limits.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(REC_LIMITS_MOST); for __nikaia_item in __nikaia_cursor {
+            if __nikaia_count_1 == 0 { break; } let __nikaia_item = *__nikaia_item; __nikaia_count_1 -= 1; let limit = __nikaia_item; 
+            if (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("up"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - {}", limit, name))); }
+        } } } }
+        for limit in limits.iter().copied().rev().take(nikaia_std::count::of(REC_LIMITS_MOST)) { if limit < 0 && (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("down"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - ({})", name, limit))); } }
     }
     out
 }
@@ -1163,7 +1059,7 @@ pub fn recursion_asked(graph: &RecGraph, own: &Ledger, unit: i64, loops: bool) -
     for k in 0..graph.functions.len() as i64 {
         if !nikaia_std::index::or(graph.known_cycle.get::<usize>(nikaia_std::count::of(rec_known(graph, k))).copied(), || false) { continue; }
         let function = unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) };
-        asked.forms.insert(nikaia_std::block::Text::from(function.key.to_string()), rec_forms(function, own));
+        asked.forms.insert(nikaia_std::block::Text::from(function.key.to_string()), rec_forms(function, own, &rec_limits(graph, k)));
         asked.counts.insert(nikaia_std::block::Text::from(function.key.to_string()), function.params.len() as i64);
         if function.unit != unit { continue; }
         asked.functions.insert(function.at, nikaia_std::block::Text::from(function.key.to_string()));
@@ -1213,28 +1109,38 @@ impl nikaia_std::block::DeepSize for RecAnswer {
 
 pub(crate) const REC_CHOICES_MOST: i64 = 4000;
 
-#[inline(always)]
 pub(crate) fn rec_level(graph: &RecGraph, step: &RecStep, mine: &MeasureForm, theirs: &MeasureForm, i: i64, j: i64, levels: &[collections::BTreeMap<String, i64>]) -> i64 {
     if step.site < 0 { return MEASURE_OPEN; }
     let caller = match graph.functions.get::<usize>(nikaia_std::count::of(step.from)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
     let callee = match graph.functions.get::<usize>(nikaia_std::count::of(step.to)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
     let site = match caller.sites.get::<usize>(nikaia_std::count::of(step.site)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
-    if mine.kind != "inside" && theirs.kind != "inside" {
+    if rec_offers("limit", &mine.kind) && rec_offers("limit", &theirs.kind) {
         let known = match levels.get::<usize>(nikaia_std::count::of(caller.unit)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
         return nikaia_std::index::or(known.get(nikaia_std::index::as_text(&(measures_key(site.node, i, j)))), || MEASURE_OPEN);
     }
-    if mine.kind != theirs.kind || (site.inside.len() as i64) != callee.params.len() as i64 { return MEASURE_OPEN; }
-    let parts = match site.inside.get::<usize>(nikaia_std::count::of(theirs.a)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
-    let mut level = MEASURE_OPEN;
-    for (of, strictly) in parts.iter() {
-        let of = *of;let strictly = *strictly;
-        if of == mine.a { level = level.max(if strictly { MEASURE_SMALLER } else { MEASURE_KEPT }); }
+    let calls = match graph.handed.get::<usize>(nikaia_std::count::of(step.from)) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
+    let handed: &[RecHanded] = match calls.get(&site.node) { Some(__nikaia_value) => __nikaia_value, None => return MEASURE_OPEN };
+    if mine.kind != theirs.kind || (handed.len() as i64) != callee.params.len() as i64 { return MEASURE_OPEN; }
+    let part = parts_of(&nikaia_std::index::or(match handed.get::<usize>(nikaia_std::count::of(theirs.a)).map(|__nikaia_it| &__nikaia_it.parts) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || vec![].into()), mine.a);
+    let found = if mine.kind == "inside" { part.size } else { part.height };
+    match found {
+        PART_SMALLER => MEASURE_SMALLER,
+        PART_KEPT => MEASURE_KEPT,
+        _ => MEASURE_OPEN,
     }
-    level
+}
+
+pub(crate) fn rec_offers(wanted: &str, kind: &str) -> bool {
+    if kind == "value" || kind == "length" || kind == "gap" || kind == "rest" { return wanted == "number" || wanted == "limit"; }
+    if kind == "up" || kind == "down" { return wanted == "limit"; }
+    wanted == kind
 }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn rec_choice(graph: &RecGraph, members: &[i64], steps: &[RecStep], forms: &collections::BTreeMap<i64, Vec<MeasureForm>>, levels: &[collections::BTreeMap<String, i64>], level: i64, inside: bool, partly: bool) -> Option<collections::BTreeMap<i64, i64>> {
+pub(crate) fn rec_choice(graph: &RecGraph, members: &[i64], steps: &[RecStep], forms: &collections::BTreeMap<i64, Vec<MeasureForm>>, levels: &[collections::BTreeMap<String, i64>], level: i64, wanted: &str, partly: bool) -> Option<collections::BTreeMap<i64, i64>> {
     let mut chosen: collections::BTreeMap<i64, i64> = collections::BTreeMap::new();
     let mut tried: Vec<i64> = nikaia_std::block::List::from_array_in([0], nikaia_std::block::place::Block);
     let mut choices: i64 = 0;
@@ -1247,7 +1153,7 @@ pub(crate) fn rec_choice(graph: &RecGraph, members: &[i64], steps: &[RecStep], f
         chosen.remove(&member);
         if k < 0 || k >= mine.len() as i64 { continue; }
         tried.push_in(unsafe { nikaia_std::proven::add::<i64>(k, 1) }, nikaia_std::block::place::Block);
-        if (unsafe { nikaia_std::proven::read(&mine, (k) as usize) }.kind == "inside") != inside { continue; }
+        if !rec_offers(wanted, &unsafe { nikaia_std::proven::read(&mine, (k) as usize) }.kind) { continue; }
         chosen.insert(member, k);
         let mut fits = true;
         for step in steps.iter() {
@@ -1316,12 +1222,40 @@ pub(crate) fn rec_choice_shown(first: i64, chosen: &collections::BTreeMap<i64, i
     nikaia_std::block::Text::from(form.shown.to_string())
 }
 
-pub(crate) fn rec_tuple(graph: &RecGraph, members: &[i64], steps: &[RecStep], forms: &collections::BTreeMap<i64, Vec<MeasureForm>>, levels: &[collections::BTreeMap<String, i64>]) -> String {
-    let first = match rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, false, true) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    let left = rec_left(graph, steps, &first, forms, levels, MEASURE_SMALLER);
-    let second = match rec_choice(graph, members, &left, forms, levels, MEASURE_SMALLER, false, false) { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    let head = match members.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
-    format!("({}, {})", rec_choice_shown(head, &first, forms), rec_choice_shown(head, &second, forms))
+pub(crate) fn rec_tuple(graph: &RecGraph, members: &[i64], steps: &[RecStep], forms: &collections::BTreeMap<i64, Vec<MeasureForm>>, levels: &[collections::BTreeMap<String, i64>], head: &'static str, rest: &'static str) -> Option<(String, String)> {
+    let one = match rec_choice(graph, members, steps, forms, levels, MEASURE_SMALLER, head, true) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let left = rec_left(graph, steps, &one, forms, levels, MEASURE_SMALLER);
+    let two = match rec_choice(graph, members, &left, forms, levels, MEASURE_SMALLER, rest, false) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let first = match members.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some((rec_choice_shown(first, &one, forms), rec_choice_shown(first, &two, forms)))
+}
+
+#[inline(always)]
+pub(crate) fn rec_most(graph: &RecGraph, members: &[i64], chosen: &collections::BTreeMap<i64, i64>, forms: &collections::BTreeMap<i64, Vec<MeasureForm>>) -> Option<i64> {
+    let mut far: Option<i64> = None;
+    for from in 0..graph.edges.len() as i64 {
+        if members.contains(&from) { continue; }
+        for member in members.iter() {
+            let member = *member;
+            if !(*unsafe { nikaia_std::proven::read(&graph.edges, (from) as usize) }).contains(&member) { continue; }
+            let caller = match graph.functions.get::<usize>(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let calls = match graph.handed.get::<usize>(nikaia_std::count::of(from)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mine: &[MeasureForm] = match forms.get(&member) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let form = match mine.get::<usize>(nikaia_std::count::of(match chosen.get(&member) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return None })) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let mut met = false;
+            for site in caller.sites.iter() {
+                if nikaia_std::index::or(graph.index.get(nikaia_std::index::as_text(&site.callee)), || -1) != member { continue; }
+                let handed: &[RecHanded] = match calls.get(&site.node) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let start = match handed.get::<usize>(nikaia_std::count::of(form.a)).and_then(|__nikaia_it| __nikaia_it.whole) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                let distance = if form.kind == "up" { form.b.saturating_sub(start) } else if form.kind == "down" { start.saturating_sub(form.b) } else { return None; };
+                far = Some(nikaia_std::index::or(far, || distance).max(distance));
+                met = true;
+            }
+            if !met { return None; }
+        }
+    }
+    let most = match far { Some(__nikaia_value) => __nikaia_value, None => return None }.max(-1).saturating_add(2);
+    Some(most.saturating_mul(members.len() as i64))
 }
 
 pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections::BTreeMap<String, i64>], own: &Ledger) -> RecAnswer {
@@ -1329,13 +1263,14 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     let mut through: String = String::from("");
     for k in 0..graph.known.len() as i64 { if *unsafe { nikaia_std::proven::read(&graph.known, (k) as usize) } == component { if ((k) as usize) < graph.functions.len() { members.push(k); } else if through.is_empty() { through = nikaia_std::block::Text::from(nikaia_std::index::or(graph.places.get::<usize>(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(k, graph.functions.len() as i64) })), || "").to_string()); } } }
     let head = nikaia_std::index::or(members.first().copied(), || -1);
+    let limits = rec_limits(graph, head);
     let mut steps: Vec<RecStep> = vec![];
     let mut forms: collections::BTreeMap<i64, Vec<MeasureForm>> = collections::BTreeMap::new();
     let mut tail = through.is_empty();
     for member in members.iter() {
         let member = *member;
         let function = match graph.functions.get::<usize>(nikaia_std::count::of(member)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        forms.insert(member, rec_forms(function, own));
+        forms.insert(member, rec_forms(function, own, &limits));
         tail = tail && function.drops.is_empty();
         for s in 0..function.sites.len() as i64 {
             let to = match graph.index.get(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&function.sites, (s) as usize) }.callee)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
@@ -1350,7 +1285,7 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
         out.reason = format!("no measure found: the cycle runs through the function value `{}`", through);
         return out;
     }
-    let halved = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_HALVED, false, false);
+    let halved = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_HALVED, "number", false);
     if halved.is_some() {
         out.shown = rec_choice_shown(head, &match halved { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
         out.ends = true;
@@ -1358,10 +1293,13 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
         out.reason = format!("dividing: each way round at least halves `{}`", out.shown);
         return out;
     }
-    let smaller = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, false, false);
+    let mut most: Option<i64> = None;
+    let smaller = nikaia_std::index::or_maybe(rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, "number", false), || rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, "limit", false));
     if smaller.is_some() {
-        out.shown = rec_choice_shown(head, &match smaller { Some(__nikaia_value) => __nikaia_value, None => return out }, &forms);
+        let chosen = match smaller { Some(__nikaia_value) => __nikaia_value, None => return out };
+        out.shown = rec_choice_shown(head, &chosen, &forms);
         out.ends = true;
+        most = rec_most(graph, &members, &chosen, &forms);
     }
     let key = nikaia_std::index::or(graph.functions.get::<usize>(nikaia_std::count::of(head)).map(|__nikaia_it| __nikaia_it.key.as_str()), || "");
     if members.len() == 1 && nikaia_std::index::or(own.functions.get(nikaia_std::index::as_text(&key)).map(|__nikaia_it| __nikaia_it.adds_up), || false) {
@@ -1377,22 +1315,41 @@ pub(crate) fn rec_answer(graph: &RecGraph, component: i64, levels: &[collections
     if out.ends {
         out.class = "D";
         out.reason = format!("linear: each way round makes `{}` smaller", out.shown);
+        if most.is_some() { out.reason = format!("{}, at most {} calls deep", out.reason, nikaia_std::index::or(most, || 0)); }
         return out;
     }
-    let parts = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, true, false);
-    if parts.is_some() {
-        let chosen = match parts { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let mine: &[MeasureForm] = match forms.get(&head) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let form = match mine.get::<usize>(nikaia_std::count::of(nikaia_std::index::or(chosen.get(&head), || 0))) { Some(__nikaia_value) => __nikaia_value, None => return out }.clone();
-        let first = match graph.functions.get::<usize>(nikaia_std::count::of(head)) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        let ty = match first.types.get::<usize>(nikaia_std::count::of(form.a)) { Some(__nikaia_value) => __nikaia_value, None => return out };
-        out.class = "D";
-        out.reason = format!("linear: each way round goes into a part of `{}`, a `{}`", form.shown, ty);
-        return out;
+    for kind in ["inside", "height", "type"] {
+        let parts = rec_choice(graph, &members, &steps, &forms, levels, MEASURE_SMALLER, kind, false);
+        if parts.is_some() {
+            let chosen = match parts { Some(__nikaia_value) => __nikaia_value, None => return out };
+            let mine: &[MeasureForm] = match forms.get(&head) { Some(__nikaia_value) => __nikaia_value, None => return out };
+            let form = match mine.get::<usize>(nikaia_std::count::of(nikaia_std::index::or(chosen.get(&head), || 0))) { Some(__nikaia_value) => __nikaia_value, None => return out };
+            let ty = match match graph.functions.get::<usize>(nikaia_std::count::of(head)).map(|__nikaia_it| &__nikaia_it.types) {
+                Some(__nikaia_it) => __nikaia_it.get::<usize>(nikaia_std::count::of(form.a)),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return out };
+            out.class = "D";
+            out.reason = match ::core::convert::AsRef::<str>::as_ref(&kind) {
+                "inside" => format!("linear: each way round goes into a part of `{}`, a `{}`", form.shown, ty),
+                "height" => format!("linear: each way round goes a struct or a variant deeper into `{}`, a `{}`", form.shown, ty),
+                _ => format!("linear: each way round goes into a part of the type `{}`", form.shown),
+            };
+            return out;
+        }
     }
-    let tuple = rec_tuple(graph, &members, &steps, &forms, levels);
-    if !tuple.is_empty() {
-        out.shown = tuple;
+    for kind in ["inside", "height"] {
+        let pair = rec_tuple(graph, &members, &steps, &forms, levels, kind, "type");
+        if pair.is_some() {
+            let (value, ty) = match pair { Some(__nikaia_value) => __nikaia_value, None => return out };
+            out.class = "D";
+            out.reason = format!("linear: each way round goes into a part of `{}`, or keeps it and goes into a part of its type `{}`", value, ty);
+            return out;
+        }
+    }
+    let tuple = rec_tuple(graph, &members, &steps, &forms, levels, "number", "number");
+    if tuple.is_some() {
+        let (one, two) = match tuple { Some(__nikaia_value) => __nikaia_value, None => return out };
+        out.shown = format!("({}, {})", one, two);
         out.ends = true;
         out.reason = format!("no measure of its depth found: it ends by `{}`", out.shown);
         return out;

@@ -23,7 +23,7 @@ pub fn recursion_over(
 		methods.extend(found.methods.clone())
 		codes.push(found.stored_code.clone())
 	}
-	return recursion_graph_of(
+	let mut graph = recursion_graph_of(
 		units,
 		sources,
 		paths,
@@ -33,6 +33,26 @@ pub fn recursion_over(
 		own,
 		library,
 	)
+	let mut facts: Vec[ref compiler::CheckFacts] = []
+	for found in checked {
+		facts.push(found.facts)
+	}
+	let mut programs: Vec[ref compiler::Program] = []
+	let mut words: Vec[ref winnow_grammar::InternerContext] = []
+	for unit in units {
+		programs.push(unit.program)
+		words.push(unit.interner)
+	}
+	compiler::recursion_parts(
+		graph,
+		programs,
+		words,
+		facts,
+		own,
+		library,
+		fn(file, e) { emit::literal_expressions(units[file], e) },
+	)
+	return graph
 }
 
 /// **The graph of a package's calls** (`recursion.nika`): `methods` and

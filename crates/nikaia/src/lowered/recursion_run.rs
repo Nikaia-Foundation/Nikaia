@@ -14,7 +14,18 @@ pub fn recursion_over(units: &[&Parsed], sources: &[&str], paths: &[String], che
         methods.extend(found.methods.iter().map(|(key, value)| (key.clone(), value.clone())));
         codes.push(found.stored_code.copy_owned());
     }
-    recursion_graph_of(units, sources, paths, checked, &methods, &compiler::ledger_items_stored(&mut codes), own, library)
+    let mut graph = recursion_graph_of(units, sources, paths, checked, &methods, &compiler::ledger_items_stored(&mut codes), own, library);
+    let mut facts: Vec<&compiler::CheckFacts> = vec![];
+    facts.reserve(checked.iter().size_hint().0); for found in checked.iter() { facts.push(&found.facts); }
+    let mut programs: Vec<&compiler::Program> = vec![];
+    let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+    for unit in units.iter() {
+        let unit = *unit;
+        programs.push(&unit.program);
+        words.push(&unit.interner);
+    }
+    compiler::recursion_parts(&mut graph, &programs, &words, &facts, own, library, &mut |file, e| { nikaia_std::block::List::from(emit::literal_expressions(*(&units[nikaia_std::index::at(file)]), e)) });
+    graph
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
