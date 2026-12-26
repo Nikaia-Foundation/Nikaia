@@ -224,7 +224,12 @@ pub fn proven_for_lowering(
             out
         }
     };
-    let question = question_asked(parsed, beside, &asked, ledger_reads(ledgers, Some(hashed)));
+    let question = question_asked(
+        parsed,
+        beside,
+        asked.read[0],
+        ledger_reads(ledgers, Some(hashed)),
+    );
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -801,7 +806,7 @@ pub fn proven_taken(
         .ok()
         .and_then(|mut kept| kept.as_mut()?.remove(&unit_of(parsed)));
     if let Some((question, proven)) = held
-        && (question == HANDED || question == question_of(parsed, beside, facts, ledgers))
+        && (question == HANDED || question == question_of(parsed, beside, facts, ledgers, None))
     {
         return proven;
     }
@@ -822,7 +827,7 @@ pub fn proven_kept(
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
     let (question, proven) = kept.as_ref()?.get(&unit_of(parsed))?;
-    (*question == question_of(parsed, beside, facts, ledgers)).then(|| proven.clone())
+    (*question == question_of(parsed, beside, facts, ledgers, None)).then(|| proven.clone())
 }
 
 /// **The report's proof, kept for the lowering after it** (#3114): the
@@ -842,7 +847,7 @@ pub fn proven_kept_or_walked(
         return kept;
     }
     let out = proven(parsed, beside, facts, ledgers, &BTreeSet::new(), true);
-    let question = question_of(parsed, beside, facts, ledgers);
+    let question = question_of(parsed, beside, facts, ledgers, None);
     if let Ok(mut kept) = LEDGER_PROOFS.lock() {
         kept.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), (question, out.clone()));
@@ -1073,7 +1078,17 @@ fn beside_seen<'a>(
 }
 
 /// What every walk of a package, handed it whole, reads alike (#5048).
-pub type Alike = Arc<BoundsShared>;
+pub struct Alike {
+    tables: Arc<BoundsShared>,
+    /// Each key's part of what the walk reads of the package's ledger with
+    /// the library after it, and the sum, worked out by the first question
+    /// that reads them ([`opened_reads`]).
+    reads: std::sync::OnceLock<KeyReads>,
+}
+
+/// Each key's part of what a walk reads of some layers, and the sum
+/// ([`ledger_reads`]).
+type KeyReads = (HashMap<String, u64>, u64);
 
 /// The tables of the package `units` under its ledger `own` and `library`.
 pub fn alike(
@@ -1082,10 +1097,13 @@ pub fn alike(
     units: &[&Parsed],
 ) -> Alike {
     let besides: Vec<_> = units.iter().map(|unit| unit.bounds_beside()).collect();
-    Arc::new(nikaia_compiler::bounds_frame::bounds_shared(
-        &[own, library],
-        &besides,
-    ))
+    Alike {
+        tables: Arc::new(nikaia_compiler::bounds_frame::bounds_shared(
+            &[own, library],
+            &besides,
+        )),
+        reads: std::sync::OnceLock::new(),
+    }
 }
 
 /// The tables every walk of `hashed`'s package reads alike, with
@@ -1114,9 +1132,11 @@ pub fn place_among(parsed: &Parsed, units: &[&Parsed]) -> Option<i64> {
 }
 
 /// The tables a walk is handed and its file's place in them, -1 for none.
-fn alike_handed(alike: Option<(&Alike, i64)>) -> (Alike, i64) {
+fn alike_handed(
+    alike: Option<(&Alike, i64)>,
+) -> (Arc<nikaia_compiler::bounds_frame::BoundsShared>, i64) {
     match alike {
-        Some((tables, at)) => (tables.clone(), at),
+        Some((alike, at)) => (alike.tables.clone(), at),
         None => (
             Arc::new(nikaia_compiler::bounds_frame::bounds_unshared()),
             -1,
@@ -1142,18 +1162,19 @@ fn question_of(
     beside: &[&Parsed],
     facts: &crate::check::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
+    alike: Option<&Alike>,
 ) -> Vec<u64> {
     question_asked(
         parsed,
         beside,
-        &asked_of(facts, ledgers, None),
-        ledger_reads(ledgers, None),
+        facts_read(facts, ledgers)[0],
+        opened_reads(ledgers, alike),
     )
 }
 
-/// [`question_of`] of what the walk reads, worked out ([`asked_of`],
-/// [`ledger_reads`]).
-fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64) -> Vec<u64> {
+/// [`question_of`] of what the walk reads of the facts and of the ledgers,
+/// worked out ([`facts_read`], [`ledger_reads`]).
+fn question_asked(parsed: &Parsed, beside: &[&Parsed], facts: u64, reads: u64) -> Vec<u64> {
     use std::fmt::Write as _;
     use std::hash::Hasher as _;
     let mut files = Digest(std::hash::DefaultHasher::new());
@@ -1169,7 +1190,7 @@ fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64
     for other in beside.iter().filter(|p| !std::ptr::eq(**p, parsed)) {
         let _ = write!(files, " {}", unit_of(other));
     }
-    vec![files.0.finish(), asked.read[0], reads]
+    vec![files.0.finish(), facts, reads]
 }
 
 /// **What the walk reads of `layers`**, as one number (#4276): each
@@ -1184,38 +1205,6 @@ fn question_asked(parsed: &Parsed, beside: &[&Parsed], asked: &Asked, reads: u64
 /// once for every question that reads them (#4224), and only the keys of
 /// the layers before it again.
 fn ledger_reads(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -> u64 {
-    let key_reads = |key: &String| -> u64 {
-        use std::hash::Hasher as _;
-        let entries: Vec<&crate::contracts::FnContract> =
-            layers.iter().filter_map(|l| l.functions.get(key)).collect();
-        let text = nikaia_compiler::bounds_matched::bm_key_reads(key, &entries);
-        if text.is_empty() {
-            return 0;
-        }
-        let mut out = std::hash::DefaultHasher::new();
-        out.write(key.as_bytes());
-        out.write_u8(0xff);
-        out.write(text.as_bytes());
-        out.finish()
-    };
-    let summed = |from: usize| -> (HashMap<String, u64>, u64) {
-        let mut each = HashMap::new();
-        let mut sum = 0u64;
-        for (at, layer) in layers.iter().enumerate().skip(from) {
-            for key in layer.functions.keys() {
-                if layers[from..at]
-                    .iter()
-                    .any(|l| l.functions.contains_key(key))
-                {
-                    continue;
-                }
-                let read = key_reads(key);
-                sum = sum.wrapping_add(read);
-                each.insert(key.clone(), read);
-            }
-        }
-        (each, sum)
-    };
     if let Some(known) = hashed
         && let Some(from) = layers.iter().position(|l| std::ptr::eq(*l, known.ledger))
     {
@@ -1223,25 +1212,82 @@ fn ledger_reads(layers: &[&crate::contracts::Ledger], hashed: Option<&Hashed>) -
             .iter()
             .map(|l| std::ptr::from_ref(*l) as usize)
             .collect();
-        let (held, each, sum) = known.reads.get_or_init(|| {
-            let (each, sum) = summed(from);
-            (tail.clone(), each, sum)
-        });
+        let (held, reads) = known
+            .reads
+            .get_or_init(|| (tail.clone(), reads_from(layers, from)));
         if *held == tail {
-            let mut sum = *sum;
-            let mut seen = HashSet::new();
-            for layer in &layers[..from] {
-                for key in layer.functions.keys() {
-                    if seen.insert(key) {
-                        let before = each.get(key).copied().unwrap_or(0);
-                        sum = sum.wrapping_sub(before).wrapping_add(key_reads(key));
-                    }
-                }
-            }
-            return sum;
+            return reads_before(layers, from, reads);
         }
     }
-    summed(0).1
+    reads_from(layers, 0).1
+}
+
+/// What the walk reads of `key` in every one of `layers`, hashed; 0 where
+/// it reads as nothing.
+fn key_reads(layers: &[&crate::contracts::Ledger], key: &str) -> u64 {
+    use std::hash::Hasher as _;
+    let entries: Vec<&crate::contracts::FnContract> =
+        layers.iter().filter_map(|l| l.functions.get(key)).collect();
+    let text = nikaia_compiler::bounds_matched::bm_key_reads(key, &entries);
+    if text.is_empty() {
+        return 0;
+    }
+    let mut out = std::hash::DefaultHasher::new();
+    out.write(key.as_bytes());
+    out.write_u8(0xff);
+    out.write(text.as_bytes());
+    out.finish()
+}
+
+/// The [`KeyReads`] of the keys the layers from `from` on have.
+fn reads_from(layers: &[&crate::contracts::Ledger], from: usize) -> KeyReads {
+    let mut each = HashMap::new();
+    let mut sum = 0u64;
+    for (at, layer) in layers.iter().enumerate().skip(from) {
+        for key in layer.functions.keys() {
+            if layers[from..at]
+                .iter()
+                .any(|l| l.functions.contains_key(key))
+            {
+                continue;
+            }
+            let read = key_reads(layers, key);
+            sum = sum.wrapping_add(read);
+            each.insert(key.clone(), read);
+        }
+    }
+    (each, sum)
+}
+
+/// The sum over all `layers`, of which `reads` holds those from `from` on:
+/// only the keys of the layers before it are read again.
+fn reads_before(layers: &[&crate::contracts::Ledger], from: usize, reads: &KeyReads) -> u64 {
+    let (each, mut sum) = (&reads.0, reads.1);
+    let mut seen = HashSet::new();
+    for layer in &layers[..from] {
+        for key in layer.functions.keys() {
+            if seen.insert(key) {
+                let before = each.get(key).copied().unwrap_or(0);
+                sum = sum
+                    .wrapping_sub(before)
+                    .wrapping_add(key_reads(layers, key));
+            }
+        }
+    }
+    sum
+}
+
+/// [`ledger_reads`] of a file's published contracts, its package's ledger
+/// and the library, the last two read once for every file `alike` is
+/// handed to.
+fn opened_reads(layers: &[&crate::contracts::Ledger], alike: Option<&Alike>) -> u64 {
+    match alike {
+        Some(alike) if layers.len() == 3 => {
+            let reads = alike.reads.get_or_init(|| reads_from(&layers[1..], 0));
+            reads_before(layers, 1, reads)
+        }
+        _ => ledger_reads(layers, None),
+    }
 }
 
 /// **What a walk reads of the checker's facts and of each ledger**, each
@@ -1260,14 +1306,8 @@ fn asked_of(
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
-    use nikaia_compiler::bounds_proven::bp_facts_text;
     Asked {
-        // The facts the walks are handed, and no other (#4776).
-        read: hashed_thrice(|out| {
-            use std::fmt::Write as _;
-            let alike = text_twins_alike(ledgers);
-            let _ = out.write_str(&bp_facts_text(facts, alike));
-        }),
+        read: facts_read(facts, ledgers),
         // **The ledgers before the last read as one** (#4174): a unit's
         // published contracts before the package's ledger ask what the
         // package's ledger with them added asks, as the lowering hands it.
@@ -1280,6 +1320,17 @@ fn asked_of(
             ],
         },
     }
+}
+
+/// The facts the walks are handed, and no other (#4776), hashed
+/// ([`hashed_thrice`]).
+fn facts_read(facts: &crate::check::CheckFacts, ledgers: &[&crate::contracts::Ledger]) -> [u64; 3] {
+    use nikaia_compiler::bounds_proven::bp_facts_text;
+    hashed_thrice(|out| {
+        use std::fmt::Write as _;
+        let twins = text_twins_alike(ledgers);
+        let _ = out.write_str(&bp_facts_text(facts, twins));
+    })
 }
 
 /// What `write` writes, hashed plain and twice salted: the salts follow the
@@ -1393,11 +1444,11 @@ pub struct Hashed<'a> {
     library_words: std::sync::OnceLock<nikaia_compiler::walk_view::WalkLedger>,
     /// What every walk handed the package whole reads alike, built by the
     /// first of them ([`alike_of`], #5048).
-    shared: std::sync::OnceLock<Arc<BoundsShared>>,
+    shared: std::sync::OnceLock<Alike>,
 }
 
-/// The layers' addresses, each key's part of what is read, and the sum.
-type ReadsHeld = (Vec<usize>, HashMap<String, u64>, u64);
+/// The layers' addresses, and what is read of them.
+type ReadsHeld = (Vec<usize>, KeyReads);
 
 impl<'a> Hashed<'a> {
     /// The hashes of `ledger`, the package's of `units`, proved against
@@ -1549,7 +1600,7 @@ pub fn proven_opened(
     ledgers: &[&crate::contracts::Ledger],
     alike: Option<(&Alike, i64)>,
 ) -> BTreeMap<i64, String> {
-    let mut question = question_of(parsed, beside, facts, ledgers);
+    let mut question = question_of(parsed, beside, facts, ledgers, alike.map(|(a, _)| a));
     question.push(u64::from(crate::proofs::book_open()));
     let key = unit_of(parsed);
     let held = OPENED.lock().ok().and_then(|all| {
