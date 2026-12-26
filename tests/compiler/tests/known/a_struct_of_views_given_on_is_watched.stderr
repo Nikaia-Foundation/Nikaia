@@ -1,0 +1,145 @@
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:35:2
+    |
+ 34 | 	let h = g with { k: 2 }
+    |      - `h` keeps the views of `g` here
+ 35 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 36 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:42:2
+    |
+ 41 | 	let h = Holds { p: x, k: 1 } with { k: 2 }
+    |      - `h` keeps a view into `x` here
+ 42 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 43 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:50:2
+    |
+ 49 | 	let h = o.h with { k: 2 }
+    |      - `h` keeps the views of `o` here
+ 50 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 51 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:59:2
+    |
+ 58 | 	let h = g with { k: 3 }
+    |      - `h` keeps the views of `g` here
+ 59 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 60 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `o` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:67:2
+    |
+ 66 | 	let o = Outer { h: g with { k: 2 }, z: 1 }
+    |      - `o` keeps the views of `g` here
+ 67 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 68 | 	return o.h.p.n.len()
+    |         - `o` is used here, after the change
+    |
+    = help: Use `o` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:76:2
+    |
+ 75 | 	let h = if y.n.len() > 1 { g with { k: 2 } } else { i }
+    |      - `h` keeps the views of `g` here
+ 76 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 77 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:84:2
+    |
+ 83 | 	let h = g with { p: x }
+    |      - `h` keeps a view into `x` here
+ 84 | 	x.n.push(3)
+    |  ^ `x` changes here
+ 85 | 	return h.p.n.len()
+    |         - `h` is used here, after the change
+    |
+    = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `t` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_struct_of_views_given_on_is_watched.nika:93:2
+    |
+ 92 | 	let h = g with { k: 3 }
+    |      - `h` keeps the views of `g` here
+ 93 | 	t.push_str("x")
+    |  ^ `t` changes here
+ 94 | 	println(h.s) catch {}
+    |          - `h` is used here, after the change
+    |
+    = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+    --> tests/a_struct_of_views_given_on_is_watched.nika:103:2
+     |
+ 102 | 	h = g
+     |  - `g` keeps a view into `x` here
+ 103 | 	x.n.push(3)
+     |  ^ `x` changes here
+ 104 | 	return h.p.n.len()
+     |         - `h` is used here, after the change
+     |
+     = help: Use `g` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+    --> tests/a_struct_of_views_given_on_is_watched.nika:111:2
+     |
+ 110 | 	let h = o.h
+     |      - `h` keeps the views of `o` here
+ 111 | 	x.n.push(3)
+     |  ^ `x` changes here
+ 112 | 	return h.p.n.len()
+     |         - `h` is used here, after the change
+     |
+     = help: Use `h` before this change.
+error[NK2305]: `x` is changed here, but `c` may point into its data and is used later.
+    --> tests/a_struct_of_views_given_on_is_watched.nika:119:2
+     |
+ 118 | 	let c = g.p
+     |      - `c` keeps the views of `g` here
+ 119 | 	x.n.push(3)
+     |  ^ `x` changes here
+ 120 | 	return c.n.len()
+     |         - `c` is used here, after the change
+     |
+     = help: Use `c` before this change.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+    --> tests/a_struct_of_views_given_on_is_watched.nika:129:2
+     |
+ 125 | 	let h = match y.n.len() {
+     |      - `h` keeps a view into `x` here
+     ...
+ 129 | 	x.n.push(3)
+     |  ^ `x` changes here
+ 130 | 	return h.p.n.len()
+     |         - `h` is used here, after the change
+     |
+     = help: Use `h` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `x` is changed here, but `h` may point into its data and is used later.
+    --> tests/a_struct_of_views_given_on_is_watched.nika:137:2
+     |
+ 136 | 	let h = g
+     |      - `h` keeps the views of `g` here
+ 137 | 	x.n.push(3)
+     |  ^ `x` changes here
+ 138 | 	return h.p.n.len()
+     |         - `h` is used here, after the change
+     |
+     = help: Use `h` before this change.
+13 changes to data a view still to be used may point into

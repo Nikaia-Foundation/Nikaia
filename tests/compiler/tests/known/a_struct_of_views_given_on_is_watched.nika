@@ -1,0 +1,148 @@
+// Known defect: A struct that holds a view is not watched past a `with` (#5208)
+// A struct that holds a view looks at the same place in its next hands: a copy
+// made by `with`, a new value of a variable, a field taken out of a struct, a
+// choice of two. A change of that place while one of them is used is refused
+// (ADR-views-v5 D11), as it is for the name the struct was built under.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+struct Outer {
+	h: Holds,
+	z: i64,
+}
+
+struct Two {
+	p: ref Part,
+	q: ref Part,
+}
+
+struct Name {
+	s: String,
+	k: i64,
+}
+
+fn copied() -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let h = g with { k: 2 }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn copied_of_a_literal() -> i64 {
+	let mut x = Part { n: [1] }
+	let h = Holds { p: x, k: 1 } with { k: 2 }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn copied_of_a_field() -> i64 {
+	let mut x = Part { n: [1] }
+	let o = Outer { h: Holds { p: x, k: 1 }, z: 1 }
+	let h = o.h with { k: 2 }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn copied_of_an_element() -> i64 {
+	let mut x = Part { n: [1] }
+	let all: Vec[Holds] = [Holds { p: x, k: 1 }]
+	let g = all[0]
+	let h = g with { k: 3 }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn copied_into_a_field() -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let o = Outer { h: g with { k: 2 }, z: 1 }
+	x.n.push(3)
+	return o.h.p.n.len()
+}
+
+fn copied_on_one_way(y: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let i = Holds { p: y, k: 1 }
+	let h = if y.n.len() > 1 { g with { k: 2 } } else { i }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn lent_to_the_copy(y: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: y, k: 1 }
+	let h = g with { p: x }
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn text_kept() {
+	let mut t = String()
+	t.push_str(" ab ")
+	let g = Name { s: t.trim(), k: 1 }
+	let h = g with { k: 3 }
+	t.push_str("x")
+	println(h.s) catch {}
+}
+
+fn assigned(y: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let mut h = Holds { p: y, k: 1 }
+	println(h.k) catch {}
+	h = g
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn taken_out() -> i64 {
+	let mut x = Part { n: [1] }
+	let o = Outer { h: Holds { p: x, k: 1 }, z: 1 }
+	let h = o.h
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn view_taken_out() -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Holds { p: x, k: 1 }
+	let c = g.p
+	x.n.push(3)
+	return c.n.len()
+}
+
+fn made_on_one_way(y: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let h = match y.n.len() {
+		1 => Holds { p: x, k: 1 },
+		else => Holds { p: y, k: 1 },
+	}
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn over_two_places(y: Part) -> i64 {
+	let mut x = Part { n: [1] }
+	let g = Two { p: x, q: y }
+	let h = g
+	x.n.push(3)
+	return h.p.n.len()
+}
+
+fn main() throws {
+	let y = Part { n: [1, 2] }
+	let z = Part { n: [1, 2] }
+	println(copied() + copied_of_a_literal() + copied_of_a_field() + copied_of_an_element())
+	println(copied_into_a_field() + copied_on_one_way(y) + lent_to_the_copy(z))
+	println(taken_out() + view_taken_out() + made_on_one_way(y) + over_two_places(y) + assigned(y))
+	text_kept()
+}
