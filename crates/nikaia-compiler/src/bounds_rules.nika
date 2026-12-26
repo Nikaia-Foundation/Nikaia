@@ -6732,7 +6732,7 @@ fn rules_at_call(
 					rules_part_position(
 						walk,
 						facts,
-						args[put],
+						args.get(put) ?? return,
 						rule,
 						root,
 						context,

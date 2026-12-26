@@ -3634,7 +3634,7 @@ pub(crate) fn rules_at_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash
             }
             if rule.kind == "part" && on == a {
                 let put: i64 = if method == "push" && args.len() == 1 { 0 } else if method == "insert" && args.len() == 2 { 1 } else { -1 };
-                let kept = if put >= 0 { rules_part_position(walk, facts, (&args[nikaia_std::index::at(put)]), rule, &root, context, program, words, &mut *ask) } else { rules_takes_away(method) || keeps_length(method) && method != "fill" };
+                let kept = if put >= 0 { rules_part_position(walk, facts, match args.get::<usize>(nikaia_std::count::of(put)) { Some(__nikaia_value) => __nikaia_value, None => return }, rule, &root, context, program, words, &mut *ask) } else { rules_takes_away(method) || keeps_length(method) && method != "fill" };
                 if !kept { rules_lost(walk, at); }
                 continue;
             }
