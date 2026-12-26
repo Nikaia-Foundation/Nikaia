@@ -1,7 +1,7 @@
 # ADR-views-v5: A Parameter That Keeps Its Argument Says `keep`, `ref` Leaves the Language, a Result's Source Is Inferred or Written `from`, a `let mut` or `for mut` View of a Place Writes Through and Gives Back What It Takes, and a `for` Over a Local List at Its Last Use Takes the Elements
 
 **Status:** Accepted
-**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760; D37 added, the owner's idea, #4773); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
+**Date:** December 13, 2026 (D5 changed and D33-D34 added, owner, #3692; the consolidation of record 094); December 18, 2026 (D35 added, owner, #4059); December 23, 2026 (D36 added, owner, #4760; D37 added, the owner's idea, #4773; D38 added, December 24, 2026, #4928); views-v4 November 20, 2026 (the consolidation, #904; the decisions themselves September 15 to November 18, 2026); D32 November 21, 2026 (owner, #2425)
 **Answers:** whether a signature says that a parameter keeps its argument, and
 with which word; how a view is written once that is said; how a result that
 points into a parameter is written (#1213, which absorbed #1211); how a program
@@ -11,7 +11,8 @@ loop changes the elements of a list or an array in place without an index loop
 (#951); whether a `for` over a list the function owns and no longer reads takes
 the elements without a written `.drain()` (#3692); whether a function that
 rebuilds its argument may write into the argument's memory (#4760);
-what a name means after its value was pushed onto a list (#4773)
+what a name means after its value was pushed onto a list (#4773); what may be
+done with a map while the value `or_insert` handed back is used (#4928)
 **History:** the records this one replaces are archived in [`docs/history/adr`](../../history/adr/README.md); read them only for how the decision was reached
 **Supersedes / Related:** the next version of
 views-v4 (archived), whose D1-D32 keep their
@@ -880,6 +881,33 @@ Weighed against it: a list of references to values still in use makes the
 list's type depend on what is pushed into it (#4769), and a copy is never
 inserted (D2). Changing the element through the name was refused because
 `p.age = 40` would then change `team` with nothing on the line that says so.
+
+### D38 — What `or_insert` hands back holds the map while it is used; what it takes is read before.
+
+`m.entry(k).or_insert(v)`, `or_insert_with` and `or_default` hand back a view
+into the entry, and the entry holds the map for a change. For a value that does
+not copy, reading or changing the map while that view is still used is refused
+with `NK2305`, at the read, whether the view has a name, stands in the same
+expression (`f"{m.entry(k).or_insert(v)} {m.len()}"`) or is walked by a `for`.
+A value that copies is the value, and the map is free at once.
+
+```nika
+use std::collections
+
+fn main() throws {
+	let mut t: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let id = t.entry(7).or_insert(f"a{t.len()}")   // `t` is read first
+	println(id)
+	println(f"{t.len()}")                          // `id` is not used any more
+}
+```
+
+**What `or_insert` takes is read before the entry is made**, after the key, so
+it may read the map. A view into the map is no value to put into it
+(`NK2305`): a copy is.
+
+Weighed against it: looking the key up again at each use of the name would cost
+a lookup, and for a text key a copy, that nobody wrote (#4928).
 
 ## 5. Consequences
 

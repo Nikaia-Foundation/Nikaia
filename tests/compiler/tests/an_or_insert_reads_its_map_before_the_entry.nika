@@ -1,0 +1,68 @@
+// Known defect: An `or_insert` whose argument reads the map is an internal compiler error (#4928)
+//! **What `or_insert` takes is read before the entry is made** (#4928): the
+//! argument may read the map the entry is in, as `w[0].push(w[1][1])` may
+//! read `w` (#1206).
+
+use std::collections
+
+struct Counter { n: i64 }
+
+impl Counter {
+	fn next(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+struct Names { ids: collections::HashMap[i64, String] }
+
+impl Names {
+	fn size(ref self) -> i64 { return self.ids.len() }
+
+	fn add(ref mut self, key: i64) {
+		self.ids.entry(key).or_insert(f"n{self.ids.len()}")
+		self.ids.entry(key + 10).or_insert(f"n{self.size()}")
+	}
+}
+
+fn first_or(mut t: collections::HashMap[i64, i64], n: i64?) -> i64 {
+	let id = t.entry(4).or_insert(n ?? return t.len())
+	return id
+}
+
+fn main() throws {
+	let mut t: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let id = t.entry(7).or_insert(f"a{t.len()}")
+	println(id)
+
+	// A view of the map, copied, and a value built in a branch.
+	t.entry(8).or_insert((t[7] ?? "").clone())
+	let seven = t[7] ?? "-"
+	t.entry(9).or_insert(seven.clone())
+	t.entry(10).or_insert(if t.len() > 2 { f"x{t.len()}" } else { f"y{t.len()}" })
+	println(f"{t[8] ?? "-"} {t[9] ?? "-"} {t[10] ?? "-"}")
+
+	// The key is worked out first, as it is written first.
+	let mut c = Counter { n: 0 }
+	t.entry(c.next()).or_insert(f"{c.next()} of {t.len()}")
+	t.entry(c.n).or_insert(f"{c.next()} of {t.len()}")
+	println(f"{t[1] ?? "-"}, {t[2] ?? "-"}")
+
+	// Numbers, a changed count, and a step before it.
+	let mut counts: collections::HashMap[i64, i64] = collections::HashMap()
+	for k in [5, 6, 5] {
+		let mut count = counts.entry(k).or_insert(counts.len() * 10)
+		count += 1
+	}
+	counts.entry(5).and_modify(fn(n) { n += 1 }).or_insert(counts.len())
+	println(f"{counts[5] ?? 0} {counts[6] ?? 0} {first_or(counts, 3)} {first_or(counts, null)}")
+
+	// A map in a field, and one in a list.
+	let mut names = Names { ids: collections::HashMap() }
+	names.add(1)
+	names.add(2)
+	println(f"{names.ids[1] ?? "-"} {names.ids[11] ?? "-"} {names.ids[2] ?? "-"} {names.ids[12] ?? "-"}")
+	let mut maps: Vec[collections::BTreeMap[i64, String]] = [collections::BTreeMap()]
+	maps[maps.len() - 1].entry(maps.len()).or_insert(f"{maps[0].len()} in {maps.len()}")
+	println(f"{maps[0][1] ?? "-"}")
+}
