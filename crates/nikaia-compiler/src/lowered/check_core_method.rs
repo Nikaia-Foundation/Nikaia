@@ -976,6 +976,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         None => None,
     };
     check_core_method_resolved(state, world, &on, receiver, args, span);
+    if nikaia_std::index::or(resolved.as_deref(), || "") == "lock::Once::get" { check_core_method_lent_option(state, &on, receiver); }
     state.flow.receiver_name = outer_named;
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
@@ -1481,6 +1482,20 @@ pub(crate) fn check_core_a_stream_call(world: &CheckWorld<'_, '_, '_, '_, '_, '_
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_method_lent_option(state: &mut CheckState, on: &Ty, receiver: &Expr) {
+    let held = match on {
+        Ty::Named { args, .. } => match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return },
+        _ => return,
+    };
+    let after = match held {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if inner.is_a_view() { ".as_ref().copied()" } else if check_owned_text(inner) { ".as_deref()" } else { ".as_ref()" } },
+        _ => return,
+    };
+    state.facts.whole_options.insert(id_of(receiver) as i64, nikaia_std::block::Text::from(after.to_string()));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_deadline(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, config: &[ConfigArg], found: Ty) -> Ty {
     let key = match match state.facts.method_callees.get(&(id_of(receiver) as i64)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1599,7 +1614,7 @@ pub(crate) fn check_core_method_walked<H: CheckHost>(state: &mut CheckState, wor
     on = check_core_method_literal(state, receiver, on);
     on = check_core_method_stream_walked(world, receiver, &name, on);
     let before: Ty = on.clone();
-    let bound = state.arguments_of(&on);
+    let bound = state.arguments_of(world, &on);
     on = check_core_method_declared_walk(world, &name, on, &bound);
     if before != on { check_core_stmt_declared_reached(state, &before, &on); }
     state.open_receiver_placed(world, receiver, &on, span);

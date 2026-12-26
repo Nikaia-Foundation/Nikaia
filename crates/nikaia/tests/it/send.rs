@@ -51,13 +51,13 @@ use nikaia::testing::check::{self, Finding};
 use nikaia::testing::contracts::order;
 use nikaia::testing::contracts::send::{self, Crossing};
 use nikaia::testing::contracts::ty::{a_named_ty, parse as parse_ty};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, ty::Ty};
+use nikaia::testing::contracts::{Ledger, STD, ty::Ty};
 use nikaia::testing::parser::parse_to_ast;
 
 fn findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check(&parsed, &own, &library).findings
 }
 
@@ -80,8 +80,8 @@ fn crossings(source: &str) -> Vec<Finding> {
 /// the real one.
 fn crossings_against(library: &str, source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(library).expect("the test's ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(library).expect("the test's ledger parses");
     check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -112,7 +112,7 @@ fn describing(crosses: &str) -> String {
 /// build (ADR-threads-v3 D1).
 fn refused(source: &str) -> Option<String> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     nikaia::testing::project::check(
         &parsed,
         &own,
@@ -255,8 +255,8 @@ fn a_lock_goes_into_a_task_of_our_own() {
     );
 
     let parsed = parse_to_ast("fn zaehle(counter: SharedMut[i32]) { }").expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     assert_eq!(
         send::crossing(
             &parse_ty("SharedMut[i32]"),
@@ -466,7 +466,7 @@ fn the_shared_half_of_part_ii_12_2s_counter_no_longer_refuses() {
 /// since D6 a `Shared` of plain data *is* `May`, which is a change to what this
 /// analysis lets through and is asserted below.
 fn probe_library() -> Ledger {
-    Ledger::parse(
+    nikaia_compiler::ledger::read(
         "version = 2\n\
          toolchain = \"probe\"\n\
          inference = \"probe\"\n\
@@ -509,7 +509,7 @@ fn probe_library() -> Ledger {
 /// together**, and that reason survives the construct that used to consume it.
 fn verdict_against_probe(source: &str) -> String {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let library = probe_library();
     let body = parsed
         .program
@@ -659,7 +659,7 @@ fn a_result_that_holds_a_lock_overlaps() {
 /// `[type."cli::Args"]` is what keeps them.
 #[test]
 fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let args = library
         .types
         .get("cli::Args")
@@ -671,7 +671,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     assert_eq!(
         send::crossing(
             &a_named_ty("Args".into()),
-            &Ledger::empty(),
+            &nikaia::ledger_columns::ledger_empty(),
             &library,
             send::Destination::Ours
         ),
@@ -679,7 +679,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     );
 
     // And without the claim it would be undecided rather than permitted.
-    let silent = Ledger::parse(
+    let silent = nikaia_compiler::ledger::read(
         "version = 2\n\
          toolchain = \"probe\"\n\
          inference = \"probe\"\n\
@@ -691,7 +691,7 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
     assert!(matches!(
         send::crossing(
             &a_named_ty("Args".into()),
-            &Ledger::empty(),
+            &nikaia::ledger_columns::ledger_empty(),
             &silent,
             send::Destination::Ours
         ),
@@ -711,8 +711,13 @@ fn a_library_type_says_it_may_cross_and_the_overlap_stays() {
 #[test]
 fn a_crosses_line_says_may_may_not_or_nothing() {
     let answer = |ledger: &str, ty: Ty| {
-        let library = Ledger::parse(ledger).expect("the test's ledger parses");
-        send::crossing(&ty, &Ledger::empty(), &library, send::Destination::Ours)
+        let library = nikaia_compiler::ledger::read(ledger).expect("the test's ledger parses");
+        send::crossing(
+            &ty,
+            &nikaia::ledger_columns::ledger_empty(),
+            &library,
+            send::Destination::Ours,
+        )
     };
 
     assert_eq!(
@@ -765,13 +770,14 @@ fn a_crosses_line_says_may_may_not_or_nothing() {
 /// the file it came from, which is what `ledger_determinism.rs` exists about.
 #[test]
 fn the_column_survives_being_written_and_read_again() {
-    let written = Ledger::parse(&describing("crosses = false\n")).expect("it parses");
-    let rendered = written.render();
+    let written =
+        nikaia_compiler::ledger::read(&describing("crosses = false\n")).expect("it parses");
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&written);
     assert!(
         rendered.contains("crosses = false"),
         "the claim is written out: {rendered}"
     );
-    let again = Ledger::parse(&rendered).expect("what it wrote parses");
+    let again = nikaia_compiler::ledger::read(&rendered).expect("what it wrote parses");
     assert_eq!(
         again.types.get("fremd::LocalHandle").map(|t| t.crosses),
         written.types.get("fremd::LocalHandle").map(|t| t.crosses),
@@ -779,12 +785,16 @@ fn the_column_survives_being_written_and_read_again() {
 
     // A ledger that never said `false` says exactly what it said, which is D1's
     // *every ledger already written keeps its meaning*.
-    let silent = Ledger::parse(&describing("")).expect("it parses");
-    assert!(!silent.render().contains("crosses"), "{}", silent.render());
+    let silent = nikaia_compiler::ledger::read(&describing("")).expect("it parses");
+    assert!(
+        !nikaia_compiler::ledger_text::ledger_text(&silent).contains("crosses"),
+        "{}",
+        nikaia_compiler::ledger_text::ledger_text(&silent)
+    );
 
     // And a spelling that is neither is refused rather than guessed at: reading
     // it as either value would put a claim in the file that nobody wrote.
-    let wrong = Ledger::parse(&describing("crosses = \"maybe\"\n"));
+    let wrong = nikaia_compiler::ledger::read(&describing("crosses = \"maybe\"\n"));
     let said = format!("{:#}", wrong.expect_err("`maybe` is not an answer"));
     assert!(said.contains("`crosses` is `true` or `false`"), "{said}");
 }
@@ -806,13 +816,14 @@ fn the_threads_column_survives_being_written_and_read_again() {
     };
 
     for word in ["true", "false"] {
-        let written = Ledger::parse(&entry(&format!("threads = {word}\n"))).expect("it parses");
-        let rendered = written.render();
+        let written = nikaia_compiler::ledger::read(&entry(&format!("threads = {word}\n")))
+            .expect("it parses");
+        let rendered = nikaia_compiler::ledger_text::ledger_text(&written);
         assert!(
             rendered.contains(&*format!("threads = {word}")),
             "the claim is written out: {rendered}"
         );
-        let again = Ledger::parse(&rendered).expect("what it wrote parses");
+        let again = nikaia_compiler::ledger::read(&rendered).expect("what it wrote parses");
         assert_eq!(
             again
                 .functions
@@ -828,11 +839,15 @@ fn the_threads_column_survives_being_written_and_read_again() {
     // A ledger that never said it says exactly what it said, which is the third
     // value existing: *nobody said*, and every ledger already written keeps its
     // meaning.
-    let silent = Ledger::parse(&entry("")).expect("it parses");
-    assert!(!silent.render().contains("threads"), "{}", silent.render());
+    let silent = nikaia_compiler::ledger::read(&entry("")).expect("it parses");
+    assert!(
+        !nikaia_compiler::ledger_text::ledger_text(&silent).contains("threads"),
+        "{}",
+        nikaia_compiler::ledger_text::ledger_text(&silent)
+    );
 
     // And a spelling that is neither is refused rather than guessed at.
-    let wrong = Ledger::parse(&entry("threads = \"maybe\"\n"));
+    let wrong = nikaia_compiler::ledger::read(&entry("threads = \"maybe\"\n"));
     let said = format!("{:#}", wrong.expect_err("`maybe` is not an answer"));
     assert!(said.contains("`threads` is `true` or `false`"), "{said}");
 }
@@ -966,10 +981,10 @@ fn a_described_call_that_says_it_threads_is_asked_and_a_silent_one_is_not() {
     );
 }
 
-/// `Ledger::empty()` against std's ledger, into a thread of ours.
+/// `nikaia::ledger_columns::ledger_empty()` against std's ledger, into a thread of ours.
 fn crossing_of(text: &str) -> Crossing {
-    let own = Ledger::empty();
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::ledger_columns::ledger_empty();
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     send::crossing(&parse_ty(text), &own, &library, send::Destination::Ours)
 }
 
@@ -981,8 +996,8 @@ fn a_library_type_whose_fields_are_rust_is_undecided() {
 
 #[test]
 fn nothing_but_a_lock_or_a_count_is_refused_at_either_destination() {
-    let own = Ledger::empty();
-    let library = Ledger::parse(STD).expect("std ships a ledger");
+    let own = nikaia::ledger_columns::ledger_empty();
+    let library = nikaia_compiler::ledger::read(STD).expect("std ships a ledger");
     for into in [send::Destination::Ours, send::Destination::Foreign] {
         for name in own.types.keys().chain(library.types.keys()) {
             let answer = send::crossing(&a_named_ty(name.clone()), &own, &library, into);

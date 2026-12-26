@@ -460,40 +460,49 @@ impl Entry {
 }
 
 /// The two ledgers a package's files are proved against, each by its digest:
-/// in `lower-std`, which keeps what a proof read by them, and in no other run.
-pub fn ledgers_told(ledgers: [&crate::contracts::Ledger; 2]) -> Option<[String; 2]> {
-    WALKER.get()?;
+/// in `lower-std`, which keeps what a proof read by them, and none in any other
+/// run.
+pub fn ledgers_told(
+    own: &crate::contracts::Ledger,
+    library: &crate::contracts::Ledger,
+) -> Vec<String> {
+    if WALKER.get().is_none() {
+        return Vec::new();
+    }
     let told = |ledger| nikaia_compiler::facts_kept::facts_digest(&format!("{ledger:?}"));
-    Some(ledgers.map(told))
+    vec![told(own), told(library)]
 }
 
 /// **The file at `at` proved for the ledger** (`prove_kept.nika`, ADR-100
 /// D8): as an earlier run kept it where it was handed the same, else now, and
-/// kept. `told` is [`ledgers_told`], `None` where nothing is kept.
+/// kept. `told` is [`ledgers_told`], empty where nothing is kept.
 pub fn required(
     parsed: &Parsed,
-    at: usize,
-    ledgers: [&crate::contracts::Ledger; 2],
-    told: Option<&[String; 2]>,
+    at: i64,
+    own: &crate::contracts::Ledger,
+    library: &crate::contracts::Ledger,
+    told: &[String],
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &crate::prove::Comptimes,
 ) -> crate::prove::Proved {
     use nikaia_compiler::prove_kept::{
         ProveLedgered, prove_ledgered_of_text, prove_ledgered_text, prove_reads,
     };
-    let [own, library] = ledgers;
-    let entry = told.and_then(|[own, library]| {
-        let reads = prove_reads(
-            parsed.walk_read(parsed.interner.len() as u32),
-            &format!("{claims:?}{comptimes:?}"),
-            &format!("{:?}", crate::proofs::invariants_here()),
-            &format!("{:?}", crate::proofs::rules_here()),
-            own.clone(),
-            library.clone(),
-        );
-        let source = crate::proofs::unit_text_here(at);
-        Entry::over(parsed, "requires", source, reads)
-    });
+    let entry = match told {
+        [own, library] => {
+            let reads = prove_reads(
+                parsed.walk_read(parsed.interner.len() as u32),
+                &format!("{claims:?}{comptimes:?}"),
+                &format!("{:?}", crate::proofs::invariants_here()),
+                &format!("{:?}", crate::proofs::rules_here()),
+                own.clone(),
+                library.clone(),
+            );
+            let source = crate::proofs::unit_text_here(at as usize);
+            Entry::over(parsed, "requires", source, reads)
+        }
+        _ => None,
+    };
     let kept = entry
         .as_ref()
         .and_then(Entry::taken)
@@ -1031,11 +1040,22 @@ pub fn found_rows(parsed: &Parsed) -> Vec<(String, String)> {
 }
 
 /// Each unit's [`Across`], set by the package's proof
-/// (`contracts::panics::infer`) before any of its units is proved there.
+/// (`panics.nika`) before any of its units is proved there.
 static ACROSS: std::sync::Mutex<Option<HashMap<usize, Across>>> = std::sync::Mutex::new(None);
 
 /// Hands `parsed` its [`Across`] for every later proof of it.
-pub fn set_across(parsed: &Parsed, across: Across) {
+pub fn set_across(
+    parsed: &Parsed,
+    foreign: std::vec::Vec<nikaia_compiler::bounds_derived::DerivedFunction>,
+    own: Option<Found>,
+    returns: BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>,
+) {
+    let across = Across {
+        foreign: foreign.into(),
+        own,
+        returns,
+        ..Across::default()
+    };
     if let Ok(mut all) = ACROSS.lock() {
         all.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), across);

@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part III: Tooling, Ecosystem & Interoperability**
-**Version:** 0.0.1840 (Draft)
+**Version:** 0.0.1842 (Draft)
 **Date:** 2026-12-26
 
 ---
@@ -432,6 +432,7 @@ error[NK2401]: a change in `longest` broke its caller `report`
 | `mutates` | fn | the call changes the value it is made on. Written in the signature, as the receiver `mut self`; the key stands only on an entry with no receiver to write it on |
 | `signature` | fn | its parameters, its **options** and its result, as the source writes them: `"(path: ?, data: ?; append: bool = false, create: bool = true)"`. An option carries its default (Part I, 5.1) as its **value**, never as the expression that computed it: a literal, a struct literal of literals, or a `std` type's `constant` constructor over literal parts (`time::Duration::new(30, 0)`). **It is spelled as Nikaia spells a declaration** ([ADR-251](adr/adr-251.md) D4). A method's receiver is the first parameter, written `self`, `mut self` or `keep self`, and `self: T` (or `mut self: T`) where its type is not the entry's own or carries arguments. A kept parameter carries `keep`. **Where the result points** is written after it, `-> String from self`, `-> Seq[T] from self`. **A type variable is declared in brackets before the parameters**, as `fn hand[T](x: T)` declares one, and a caller binds it from what it passes and reads the result off the same signature: `hand` records `"[T](x: T) -> T"`, and a call that passes an `i64` gets one back. `Self` is `?`. **A bound stands where the declaration writes it**, `"[H: Handler](h: H) -> String"`, and the trait is spelled the way the *declaring* package writes it. Shared mutable state is written `SharedMut[T]`. **A function type without `->` hands back nothing**, as in a declaration, so a lambda's last value is dropped there; one whose result the entry leaves open names a type variable, `[T, R](f: fn(T) -> R) -> R` (#1395) |
 | `fields` | type | every field of a `struct` with its type, `pub` where another package may read it: `["pub name: String", "temp: i32"]` |
+| `params` | type | a generic type's parameters in the order it declares them, `params = ["A", "B"]`, written only where its `fields` do not first name them in that order (`struct Pair[A, B] { second: B, first: A }`): a consumer binds the arguments of `Pair[i64, String]` by it. **Absent means the order the fields name them in** |
 | `variants` | type | every case of an `enum` and what it holds: `["Quit", "Write(String)", "Move { x: i32, y: i32 }"]`, so a `match` in another package is checked for completeness |
 | `tethered` | type | the fields that hold a view, directly or through another type that does, **in the order written**. Each is a place of its own for what its views point into, `pub` or not; a field whose type holds several views is one place. An `enum` and a type the program throws are one place whatever this lists ([ADR-views-v5](adr/adr-views-v5.md) D10) |
 | `compares` | type | two values of it can be compared with `==` (`true`), for a type whose parts are the library's; a Nikaia type compares where its fields or variants do. **Absent means it does not** (`NK1188`) |
