@@ -1130,6 +1130,11 @@ own driver run:
   changing statements of ADR-database-v2 D23-D26. They run in the order of
   their dependencies; the session sets a `blocked` step to `ready` once what
   it waits for is closed.
+* **Recursion lane, `docs/briefs/recursion-depth/`** (owner, 2026-12-25): the
+  issues labelled `recursion-depth`: that no recursion ends the program (a
+  loop, a proved depth or a stack that goes on in memory,
+  ADR-recursion-depth-v1, ADR-tail-calls-v1), and the defects found on the way
+  there. No version raise (`--no-bump`).
 * **Website lane, `docs/briefs/website/`** (owner, 2026-12-06): the issues
   labelled `website`: the pages of `website/` and `guide/`, the site build
   (`scripts/site-build.sh` and the generated files it fetches), and that a
