@@ -1,0 +1,180 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs-2/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+..................... 174/2828
+............................................................................test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+........... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+........................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+............................... 1044/2828
+....................................................................................... 1131/2828
+..........................................test hash_crc32c::crc32c_at_every_cpu_level has been running for over 60 seconds
+............................................. 1218/2828
+....................................................................................... 1305/2828
+....................................................................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+...............................................test number_methods::low_bits_at_every_cpu_level has been running for over 60 seconds
+........................................ 1827/2828
+....................................................................................... 1914/2828
+...................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+....................................................................................... 2127/2828
+....................................................................................... 2214/2828
+...................................test shipped_ledger::the_crate_ledger_example_runs has been running for over 60 seconds
+...test simd::a_character_splats_into_byte_lanes has been running for over 60 seconds
+test simd::every_operation_at_every_cpu_level has been running for over 60 seconds
+................................................. 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+....................................................................................... 2736/2828
+....................................................................................... 2823/2828
+.....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (651) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/known/a_coalesce_fallback_fails_from_any_of_its_parts.nika:98: for i in 0..n {
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/known/a_coalesce_fallback_fails_from_any_of_its_parts.nika:127: for n in 1..2 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 731.45s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+b1264918c4 ledgers: regenerate for the tree under test
+c8cdd6c31b A computed default is held to its declared type, and one leaves out a dependency's option
+81bcfe5311 Known defect: a `??` fallback that can fail inside an `if`, a `match` or another form is an internal error
+1d21b0870f lowered: the fixed point after merging develop
+3a3368d19b Merge remote-tracking branch 'origin/develop' into develop
+c795eac02b Merge remote-tracking branch 'origin/develop' into develop
+4263591ebc lowered: the fixed point after merging develop
+349e30b392 Merge remote-tracking branch 'origin/develop' into develop
+2dfed81f2c A part before a tuple's known width is no part of it: `(.., z)` over an unknown value ended the compiler
+c9a67b1da2 A grammar call is an option's or a field's default; a default may leave out another
+3a1c4b2d41 Known defect: a grammar call as a default overflows the compiler's stack
+4060cabb6f lowered: the fixed point after merging develop
+aa999f905e Merge remote-tracking branch 'origin/develop' into develop
+a96e5ecf8c The check for the mark compiles as much at once as the memory holds
+c7107ca85c Merge remote-tracking branch 'origin/develop' into develop
+8bd840c41e A `T?` or a tuple that a method of an untyped number hands back asks the number for its type (ADR-285 D24)
+ffebbd772d Known defect: a `T?` or a tuple of an untyped number does not ask the number for its type
+595d0098eb ledgers: regenerate for the tree under test
+36a882b4cf lowered: the fixed point after merging develop
+ae6f681a46 Merge remote-tracking branch 'origin/develop' into develop
+3364ebe000 Merge remote-tracking branch 'origin/develop' into develop
+4366cafd8b lowered: the fixed point after merging develop
+5bfed3359c Merge remote-tracking branch 'origin/develop' into develop
+259004103c Merge remote-tracking branch 'origin/develop' into develop
+e1b40af7a5 lowered: the fixed point after merging develop
+f4955d0378 Merge remote-tracking branch 'origin/develop' into develop
+77eea6788b The check for the mark runs HEAD's script and compiler, not the shared tree's
+d53989e178 A restarted driver no longer takes back lane files it had handled
+0ae4081e95 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dee039c67b known: a_bare_number_loop_variable_indexes_a_list_after_its_name_is_reused.nika passes, moved into tests/
+2730112a9b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+016019c991 Driver: a merge's third attempt builds their emitter with both sides' std declarations
+c49c957cea A name of either kind of text is lent to a keeping parameter when it is read after the call
+8e21170a34 lowered: the fixed point after merging develop
+578c562e8b Merge remote-tracking branch 'origin/develop' into develop
+53e9821173 lowered: the fixed point after merging develop
+ac6f28d239 Merge remote-tracking branch 'origin/develop' into develop
+ee016ca5bc check: a tuple written in numbers keeps each part's open number through lists, walks and patterns
+add2a5bc5d Known defect: the sum over a walk of a list of tuples written in number literals
+ee2f060036 lowered: the fixed point after merging develop
+be3696087e builder facts: no new unproved index in the compiler's own code
+6d13693df0 Merge remote-tracking branch 'origin/develop' into develop
+cb6acd8010 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+dd281101e8 check: the lambda value's span without an unproved index, and the bounds report's third operation recorded
+5fa3c4aa4b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+5d6bd1426a check: an annotated collect, a for over a walk and a written-out list ask an open number for its type
+7d4281446e check: a lambda whose value is written in literals only walks an open number, so its sum is typed
+275ddd9fc7 Known defect: a lambda whose value is a plain literal, walked and summed
+f96fc66107 Test: a let of a parameter's field moves it, through a second let and out in a struct or a tuple
+bcc80ab4ec Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+ddaec75105 ledgers: regenerate for the tree under test
+cd32530fa4 lowered: the fixed point after merging develop
+3030706666 bounds: the key of a found axiom is a variable, a call for its effect
+bac72d306d Merge remote-tracking branch 'origin/develop' into develop
+ee32340000 Test: a detached task that only returns or throws draws no unreachable warning
+3d7a27b002 A lambda whose last statement leaves is of its `return`s' type
+b6f393becc The driver settles a walk version both sides of a merge raised
+d0393fd16c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+c1d51dbc8b lowered: the fixed point after merging develop
+3ab1acac97 Merge remote-tracking branch 'origin/develop' into develop
+088d0be55e checker, emitter: what a comptime argument reads is not "never used"
+5328a04c55 checker: the `?` of a `ref Array[T]?` is the view's, not each element's
+d3d066b8f2 tests: the known defect of a comptime ref Array[T]? that is refused
+c2f597455d ledgers: regenerate for the tree under test
+a0def48fc2 lowered: the fixed point after merging develop
+155bdc1760 Merge remote-tracking branch 'origin/develop' into develop
+bde8214d21 A build-time callee the rule forbids stays NK1152, not NK2605
+0738b82a37 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+cb27ab12fe A comptime or a default whose call can fail is NK2605, not a rustc error (Part I 7.1)
+9952e7b017 Known defect: a `comptime` or a default whose call can fail reaches rustc
+147a51d1ae A rotation or wrapping shift of an untyped number takes a count of any integer type (Part I 7.1)
+00f87a2c64 An untyped number's method is the one of its argument's integer type (ADR-285 D2)
+37bfc65874 Known defect: an untyped number's method is checked as i64's whatever its argument's type
+b73a2b9c9c lowered: the fixed point after merging develop (0.0.1805)
+fd2fa25677 Merge remote-tracking branch 'origin/develop' into develop
+295b4d5e73 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+310a0924b5 ledgers: regenerate for the tree under test
+76164661e2 lowered: the fixed point after merging develop
+2024c45c87 Merge remote-tracking branch 'origin/develop' into develop
+d73386840f check: a walk of open numbers bound to a name keeps its number, so its sum is typed
+ed6dbc117c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+162fb134e4 emit: an arm that takes a part out of a for mut element replaces the element through a &mut
+705b41a65b lowered: the fixed point on develop (batch H)
+fa2a1bbd81 Lambdas in a list or a tuple are kept as one function type, with or without a written type
+959fa1b3fd Known defect: an untyped list of lambdas draws rustc's closure mismatch
+7142a4fa36 bounds: the marks of the variables a question reads are set where the bound proves
+6160bb510d bounds: a question is asked with a call's result only where it reads it
+261449f5c4 known defect: a call's result goes with every question of the bounds walk
+d50aea2c94 A side of an unproved claim that hands a value over is worked out once (#4324)
+03faf6537f tests: the alias-throw program writes its range as 1..<3, so range_spelling passes
+b8c7fba00e a pattern over a struct of a module or package types the fields it binds
+0d1ae9cc86 a throw through a use ... as alias raises the module's error, and a thrown module struct its own type
+0f08a19fba known defect: a throw through a use ... as alias raises the alias's name, not the module's error
+871ff434ed a pattern through a use ... as alias names the module the alias stands for
+61da4ecdf6 an enum of one variant is written by its type's name in a hole, a comptime, a race arm and a grammar too
+dbfb006fe3 a match over a whole for mut element or let mut view changes its parts in place, as over a mut parameter
+f184c2f560 known defect: a pattern through a use ... as alias lowers the alias into Rust
+88a8116b16 lowered: the fixed point on develop
+4ab2d1e087 tests: pre_push_generated shows standard error when pre-push panics
+509e26c682 check, emit: the literals of a range or list written into a `for` carry the type its uses decided
+618ec358d4 Kani mode: a `for` over an inclusive range is unwound, not contracted
+b323099f38 check: a `??` beside borrowed text takes an `if` or a `match` of literals as its fallback
+6a5212ff93 tests: known defects, a range between literals in a `for` carries no type
+d337279cb9 check, emit, std: a std method written in Nikaia is handed code as another package's function is, and io::stdout().whole
+
+Briefs and reports of this batch (docs/briefs/bugs-2/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4986.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-4986.md.report.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5013.md
+/home/user/Nikaia/docs/briefs/bugs-2/issue-5013.md.report.md
