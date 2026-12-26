@@ -1083,6 +1083,11 @@ pub(crate) fn check_core_lambda_parts_handed_back<H: CheckHost>(state: &mut Chec
                 state.flow.lambda_lent_tail = true;
                 continue;
             }
+            if a_made_lists_element(leaf) {
+                let ty = check_core_expr(state, world, host, leaf, &at);
+                state.an_element_given_away(world, leaf, &ty, "handed back", &at);
+                continue;
+            }
             check_core_a_field_of_a_borrowed_subject(state, world, host, leaf, &at, "handed back");
             check_core_a_field_of_a_lent_place_handed_back(state, world, host, leaf, &at, None);
         }

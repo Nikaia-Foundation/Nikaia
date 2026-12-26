@@ -2834,7 +2834,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() && !cut_write && !lent_to_field {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
         if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
-            let to: String = if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
+            let to: String = if into.is_a_view() { String::from("lent to a name that holds a view") } else if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
             state.hands_over(world, value, &found, &to, span);
             check_core_places_give_handle(state, world, value, &found, span);
             if check_core_stmt_owns_whole(&into) { state.narrowed_reads_given_back(value); }

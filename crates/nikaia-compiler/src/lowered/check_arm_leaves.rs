@@ -516,7 +516,10 @@ impl CheckState {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_text_type(inner) },
             _ => false,
         };
-        if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) { return; }
+        if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+            for leaf in self.value_leaves(world, value) { self.a_made_element_in_an_arm(world, leaf, ty, to, span); }
+            return;
+        }
         match value {
             Expr::If { then_branch, else_branch, .. } => {
                 if else_branch.is_some() { for block in [then_branch, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }] { self.hands_over_in(world, block, ty, to, span); } }
@@ -531,7 +534,10 @@ impl CheckState {
                 return;
             },
             Expr::Match { arms, .. } => {
-                for each in arms.iter() { self.hands_over_read_at(world, &each.body, ty, to, span, read_at); }
+                for each in arms.iter() {
+                    if self.a_made_element_in_an_arm(world, &each.body, ty, to, span) { continue; }
+                    self.hands_over_read_at(world, &each.body, ty, to, span, read_at);
+                }
                 return;
             },
             Expr::Coalesce { value: left, .. } => {
@@ -614,9 +620,16 @@ impl CheckState {
         if block.stmts.is_empty() { return; }
         let read_at = unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.span.start as i64;
         match &unsafe { nikaia_std::proven::read(&block.stmts, (nikaia_std::proven::sub::<i64>(block.stmts.len() as i64, 1)) as usize) }.node {
-            Stmt::Expr(value) => { self.hands_over_read_at(world, value, ty, to, span, read_at); },
+            Stmt::Expr(value) => { if !self.a_made_element_in_an_arm(world, value, ty, to, span) { self.hands_over_read_at(world, value, ty, to, span, read_at); } },
             _ => { },
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_element_in_an_arm(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> bool {
+        if !to.starts_with("bound to") || !takes_a_made_list(value) { return false; }
+        let at = check_span_at(world, value, span);
+        self.an_element_given_away(world, value, ty, "handed on by an arm", &at)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -988,6 +1001,7 @@ impl CheckState {
             let whole = match value { Some(__nikaia_value) => __nikaia_value, None => return };
             if what == "returns" && self.an_owned_parameter_handed_back(world, found, want, whole) { return; }
             at = check_span_at(world, whole, span);
+            if what == "returns" && !want.is_a_view() { self.elements_handed_back(world, found, want, whole, keeper, span, &mut *message); }
             if found.is_open() { arms = self.arms_to_ask(world, whole); }
         }
         if arms.is_empty() {

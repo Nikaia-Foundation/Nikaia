@@ -5063,7 +5063,9 @@ fn check_core_stmt_assign[H: CheckHost](
 		if lent {
 			found = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 		} else {
-			let to: String = if check_core_stmt_an_index(target) {
+			let to: String = if into.is_a_view() {
+				"lent to a name that holds a view"
+			} else if check_core_stmt_an_index(target) {
 				"written into a container"
 			} else {
 				"assigned to another name"
