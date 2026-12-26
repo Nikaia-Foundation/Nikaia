@@ -111,6 +111,13 @@ fn check_arguments_owned_literals_bind(
 	}
 }
 
+fn check_arguments_a_plain_some(how: ref FactWrap) -> bool sync {
+	return match how {
+		FactWrap::Constructor => true,
+		else => false,
+	}
+}
+
 fn check_arguments_nullable(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Nullable(_) => true,
@@ -777,7 +784,9 @@ fn check_arguments[H: CheckHost](
 			let own_number = state.flow.open_own_types.contains(wide_named(want))
 				&& state.open_numbers_in(world, value).len() > 0
 			if !own_number {
-				state.constant_fits(world, value, want, span)
+				// The type the call's brackets give the parameter (#5568).
+				let measured = state.flow.bracket_wants.get(at)?.clone() ?? want.clone()
+				state.constant_fits(world, value, measured, span)
 			}
 			// **A walked empty list's element handed to a typed parameter**
 			// says what the list holds (ADR-135 D2, #3458), a lent one too
@@ -1016,7 +1025,12 @@ fn check_arguments[H: CheckHost](
 		// is the view it is beside them, `&"b"`.
 		if a_lent_variable && given_here != null {
 			let value = given_here ?? continue
-			if !found_here.is_a_view() || found_here == text_view {
+			// A view put inside an option (Part I 2.3, #5568) is copied into it,
+			// and the option made for the call is what is lent.
+			let into_option = !check_arguments_nullable(found_here)
+				&& (nullable_vars.contains(check_arguments_var_name(declared) ?? "")
+						|| check_arguments_nullable(state.flow.bracket_wants.get(at)?.clone() ?? Ty::Unknown))
+			if !found_here.is_a_view() || found_here == text_view || into_option {
 				state.facts.lent_args.insert(id_of(value) as i64)
 			}
 			if a_text_literal_expr(value)
@@ -1229,7 +1243,12 @@ fn check_arguments[H: CheckHost](
 				if lent && !want.is_a_view() && check_arguments_made_a_path(wrap) {
 					state.facts.lent_args.insert(id_of(value) as i64)
 				}
-				state.facts.nullable_args.insert(id_of(value) as i64, wrap)
+				if argument.arm && check_arguments_a_plain_some(wrap) {
+					// An arm is put into the option where it ends.
+					state.some_at_the_tails(value)
+				} else {
+					state.facts.nullable_args.insert(id_of(value) as i64, wrap)
+				}
 			}
 			continue
 		}

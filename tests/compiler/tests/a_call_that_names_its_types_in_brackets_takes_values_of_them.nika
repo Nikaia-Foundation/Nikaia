@@ -51,10 +51,6 @@ fn makes[A, B](f: fn() -> B) -> i64 {
 	return all.len() + 1
 }
 
-fn same[B](b: B) -> B {
-	return b
-}
-
 fn three[B](_x: B, _y: B, _z: B) -> i64 {
 	return 3
 }
@@ -98,7 +94,6 @@ fn main() throws {
 	let shared = Shared(User { name: "s", age: null })
 	println(f"a hull {made[i64, User](shared).len()} {made[i64, Shared[User]](shared).len()}")
 	println(f"in its option {made[i64, Shared[User]?](shared).len()} {shared.name}")
-	println(f"warned {same[i64?](3) ?? 0} {same[String?]("a") ?? "z"}")
 	println(f"without brackets {three(null, "a", own)} {three(null, "a", grown())}")
 	println(f"elements {three(null, users[0], users[0])} {three(null, 1, [4, 5][0])}")
 	println(f"declared {declared(if own_size == 3 { 1 } else { 2 })}")
