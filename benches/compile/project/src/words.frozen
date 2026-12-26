@@ -1,0 +1,37 @@
+// Text of the reports: columns, rules and lists.
+pub fn padded(text: String, width: i64) -> String {
+	let mut out = text.clone()
+	let mut at = text.bytes.len()
+	while at < width {
+		out.push_str(" ")
+		at += 1
+	}
+	return out
+}
+
+pub fn rule(width: i64) -> String {
+	return "-".repeat(width)
+}
+
+pub fn listed(words: ref Vec[String]) -> String {
+	let mut out = String()
+	let mut first = true
+	for word in words {
+		if !first {
+			out.push_str(", ")
+		}
+		out.push_str(word)
+		first = false
+	}
+	return out
+}
+
+pub fn longest(words: ref Vec[String]) -> i64 {
+	let mut best = 0
+	for word in words {
+		if word.bytes.len() > best {
+			best = word.bytes.len()
+		}
+	}
+	return best
+}

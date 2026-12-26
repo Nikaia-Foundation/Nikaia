@@ -196,8 +196,14 @@ impl CheckHost for Host<'_> {
 
     fn evaluate(&self, value: &Expr, held: &BTreeMap<String, BuildValue>) -> CheckBuilt {
         let known = |name: &str| -> Option<BuildValue> { held.get(name).cloned() };
-        let outcome =
-            crate::build_eval_host::evaluate(value, self.parsed, self.beside, self.reads, &known);
+        let outcome = crate::build_eval_host::evaluate(
+            value,
+            self.parsed,
+            self.beside,
+            self.reads,
+            &known,
+            Some((self.own, self.library)),
+        );
         match outcome {
             Ok(value) => CheckBuilt::Value(value),
             Err(BtRefusal::Unevaluable) => CheckBuilt::Unevaluable,
@@ -246,7 +252,7 @@ impl CheckHost for Host<'_> {
             self.library,
             build_time_dir,
             bounds,
-            Some(self.own),
+            self.own,
             self.keys,
         ) {
             crate::comptime_run::Computed::Value(computed) => CheckComputed::Value(computed),
@@ -342,11 +348,7 @@ impl CheckHost for Host<'_> {
         crate::contracts::impl_parameters(self.parsed, target, &declared)
     }
 
-    fn instantiations_beside(
-        &self,
-        at: i64,
-        modules: &BTreeSet<String>,
-    ) -> Vec<((String, String), Vec<FieldContract>)> {
+    fn instantiations_beside(&self, at: i64, modules: &BTreeSet<String>) -> CheckFacts {
         instantiations_in(
             self.beside[at as usize],
             self.beside,
@@ -355,8 +357,6 @@ impl CheckHost for Host<'_> {
             modules,
             self.reads,
         )
-        .into_iter()
-        .collect()
     }
 
     fn an_escape_nothing_names(&self, text: &str) -> Option<nikaia_compiler::escapes::NotAnEscape> {
@@ -421,6 +421,7 @@ impl CheckWalkedPasses for Host<'_> {
             &facts.divisions,
             &facts.unfit_numbers,
             &facts.map_indices,
+            nikaia_compiler::prove_run::prove_failures(facts),
         );
         let runner = |call: &Expr, callee: &str, args: &[i64]| {
             self.run_for_a_claim(call, callee, args, &comptimes.by_name)
@@ -488,6 +489,7 @@ impl CheckWalkedPasses for Host<'_> {
         lent_args: &BTreeSet<i64>,
         read_ahead: &BTreeSet<i64>,
         handed_as: &crate::view_changes::Handed,
+        copied: &BTreeSet<i64>,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -506,6 +508,7 @@ impl CheckWalkedPasses for Host<'_> {
             lent_args,
             read_ahead,
             handed_as,
+            copied,
         )
         .0
     }

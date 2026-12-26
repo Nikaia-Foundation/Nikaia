@@ -62,7 +62,7 @@ pub(crate) fn alias_of(names: &winnow_grammar::InternerContext, item: &Item) -> 
 
 pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>, paused_by_code: &collections::BTreeMap<String, Vec<String>>) -> String {
     #[allow(unused_mut)] let mut never: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) { never.push_in(format!("`{}`", key), nikaia_std::block::place::Block); } }
+    for (key, contract) in contracts.functions.iter() { if !of_a_dependency(key, theirs) && contract.public && inferred_sync(&contract.sync_claim) && !promised_by_its_trait(contracts, key) { never.push_in(format!("`{}`", key), nikaia_std::block::place::Block); } }
     #[allow(unused_mut)] let mut through: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for (key, lambdas) in paused_by_code.iter() {
         let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -96,6 +96,30 @@ pub fn could_promise(contracts: &Ledger, theirs: &collections::BTreeMap<String, 
 pub(crate) fn of_a_dependency(key: &str, theirs: &collections::BTreeMap<String, Ledger>) -> bool {
     let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
     parts.len() == 2 && theirs.contains_key(nikaia_std::index::as_text(&(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) })))
+}
+
+pub(crate) fn promised_by_its_trait(own: &Ledger, key: &str) -> bool {
+    let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
+    if parts.len() != 2 { return false; }
+    let target = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
+    let method = *unsafe { nikaia_std::proven::read(&parts, (1) as usize) };
+    for (trait_name, types) in own.implementations.iter() {
+        if !types.contains(nikaia_std::index::as_text(&target)) { continue; }
+        if own.traits.contains_key(nikaia_std::index::as_text(&trait_name)) {
+            let declared = match *nikaia_std::index::get(&own.functions, &(format!("{}::{}", trait_name, method))) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            if declared.sync_claim == Sync::Asserted { return true; }
+        } else if never_pauses_by_language(trait_name, method) { return true; }
+    }
+    false
+}
+
+pub(crate) fn never_pauses_by_language(trait_name: &str, method: &str) -> bool { trait_name == "Error" && method == "message" || trait_name == "Eq" && method == "eq" || trait_name == "Ord" && method == "compare" || trait_name == "Hash" && method == "hash" || trait_name == "Iterator" && method == "len" }
+
+pub(crate) fn promised_in_its_package(key: &str, theirs: &collections::BTreeMap<String, Ledger>) -> bool {
+    let parts: Vec<&str> = key.splitn(2, "::").collect::<Vec<_>>();
+    if parts.len() != 2 { return false; }
+    let own = match *nikaia_std::index::get(&theirs, *unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    promised_by_its_trait(own, *unsafe { nikaia_std::proven::read(&parts, (1) as usize) })
 }
 
 pub(crate) fn inferred_sync(claim: &Sync) -> bool { matches!(claim, Sync::Inferred) }
@@ -260,9 +284,24 @@ pub fn contracts_of_today(ledger: &Ledger) -> Ledger {
     today
 }
 
+pub fn contracts_without(ledger: &Ledger, beneath: &collections::BTreeSet<String>) -> Ledger {
+    let mut seen = ledger.clone();
+    seen.functions.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.types.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.traits.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.implementations.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen.constants.retain(|key, _| { !modules_is_beneath(key, beneath) });
+    seen
+}
+
+pub(crate) fn modules_is_beneath(key: &str, beneath: &collections::BTreeSet<String>) -> bool {
+    let (package, _) = match key.split_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
+    beneath.contains(nikaia_std::index::as_text(&package))
+}
+
 pub fn contracts_as_promised(contracts: &Ledger, theirs: &collections::BTreeMap<String, Ledger>) -> Ledger {
     let mut promised = contracts.clone();
-    as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) });
+    as_promised(&mut promised, &mut |key| { of_a_dependency(key, theirs) && !promised_in_its_package(key, theirs) });
     promised
 }
 
@@ -279,7 +318,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
         let module: Option<String> = Some(nikaia_std::block::Text::from(package.to_string()));
         let own = package_ledger(&package, from, to);
         let mut promised = own.clone();
-        as_promised(&mut promised, &mut |key| { true });
+        as_promised(&mut promised, &mut |key| { !promised_by_its_trait(&own, key) });
         absorb_into(library, (module).as_deref(), (&renames[nikaia_std::index::at(from)]), &promised);
         absorb_into(contracts, (module).as_deref(), unsafe { nikaia_std::proven::read(&renames, (from) as usize) }, &own);
         plain.insert(package, own);
@@ -301,7 +340,7 @@ pub fn dependency_ledgers(library: &mut Ledger, contracts: &mut Ledger, describe
             if ours == *package { continue; }
             let theirs = match *nikaia_std::index::get(&plain, &ours) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let mut promised = theirs.clone();
-            as_promised(&mut promised, &mut |key| { true });
+            as_promised(&mut promised, &mut |key| { !promised_by_its_trait(theirs, key) });
             let module: Option<String> = Some(nikaia_std::block::Text::from(word.to_string()));
             absorb_into(&mut seen_by_it, (module).as_deref(), &none, &promised);
         }
@@ -625,7 +664,7 @@ pub fn modules_qualify(package: Option<&str>, name: &str) -> String {
 }
 
 pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    let mut names: collections::BTreeSet<String> = dependencies.iter().map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect();
+    let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units = modules_package_at(entry, None, &names, &collections::BTreeMap::new(), open, host).await?;
     units.extend(modules_dependency_units(dependencies, open, host).await?);
@@ -633,12 +672,14 @@ pub async fn modules_collect_with<H: ModulesHost>(entry: &std::path::Path, depen
 }
 
 pub async fn modules_collect_program_test<H: ModulesHost>(entry: &std::path::Path, dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
-    let mut names: collections::BTreeSet<String> = dependencies.iter().map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect();
+    let mut names = modules_named_by_the_program(dependencies);
     names.extend(modules_foreign_beside(entry, host));
     let mut units: Vec<ModulesUnit> = vec![modules_read_unit(entry, None, &names, &collections::BTreeMap::new(), &ModulesStanding::InProject, open, host).await?];
     units.extend(modules_dependency_units(dependencies, open, host).await?);
     Ok(units)
 }
+
+pub(crate) fn modules_named_by_the_program(dependencies: &[ProjectMembersDependency]) -> collections::BTreeSet<String> { dependencies.iter().filter(|&d| { !d.beneath }).map(|d| { nikaia_std::block::Text::from(d.name.to_string()) }).collect() }
 
 pub(crate) async fn modules_dependency_units<H: ModulesHost>(dependencies: &[ProjectMembersDependency], open: &collections::BTreeMap<String, String>, host: &H) -> Result<Vec<ModulesUnit>, nikaia_std::error::Thrown<ModulesRefusal>> {
     let mut units: Vec<ModulesUnit> = vec![];
@@ -753,6 +794,28 @@ pub fn modules_project_root(entry: &std::path::Path) -> Option<fs::Path> {
     None
 }
 
+pub fn modules_origin(path: &std::path::Path, alone: bool) -> (String, Option<fs::Path>) {
+    let own = nikaia_std::index::or(match nikaia_std::fs::path::file_name(&(path)).as_ref() {
+        Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),
+        None => None,
+    }, || nikaia_std::fs::path::display(&(path)).into());
+    if alone { return (own, None); }
+    let root = match modules_project_root(path) { Some(__nikaia_value) => __nikaia_value, None => return (own, None) };
+    let __nikaia_held_0 = nikaia_std::fs::path::display(&(path));
+    let below = match __nikaia_held_0.strip_prefix(&*nikaia_std::fs::path::display(&(root))) { Some(__nikaia_value) => __nikaia_value, None => return (own, Some(root)) };
+    (nikaia_std::block::Text::from(nikaia_std::index::or(below.strip_prefix('/'), || std::convert::AsRef::<str>::as_ref(below)).to_string()), Some(root))
+}
+
+pub(crate) const MODULES_STANDS: &str = "# stands";
+
+pub(crate) const MODULES_PROGRAM_TEST: &str = "program_test";
+
+pub fn modules_stands(manifest: &str, name: &str) -> Vec<String> {
+    if name != MODULES_PROGRAM_TEST || !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(manifest)), ::core::convert::AsRef::<str>::as_ref(&(MODULES_STANDS)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("\n")).is_some() }) { return vec![]; }
+    let said: Vec<String> = nikaia_std::text::text_lines(&manifest).skip(1).take(3).map(|line| { nikaia_std::block::Text::from(nikaia_std::index::or(line.strip_prefix("# "), || std::convert::AsRef::<str>::as_ref(line)).to_string()) }).collect::<Vec<_>>();
+    if said.len() == 3 { said } else { vec![] }
+}
+
 pub(crate) fn modules_foreign_beside<H: ModulesHost>(entry: &std::path::Path, host: &H) -> Vec<String> {
     let root = match modules_project_root(entry) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     host.foreign_crates(&nikaia_std::fs::path::join(&(root), std::path::Path::new(&("nikaia.toml"))))
@@ -777,6 +840,36 @@ pub(crate) fn modules_is_file(path: &std::path::Path) -> bool {
 pub trait ModulesLedgerHost {
     fn read_beside(&self, path: &std::path::Path) -> Option<Ledger>;
     fn this_compiler(&self) -> Ledger;
+}
+
+pub(crate) fn modules_beneath<H: ModulesLedgerHost>(dependencies: &[ProjectMembersDependency], as_its_own: &mut collections::BTreeMap<String, Ledger>, host: &H) {
+    let none: collections::BTreeMap<String, String> = collections::BTreeMap::new();
+    let module: Option<String> = None;
+    for dependency in dependencies.iter() {
+        let beneath: collections::BTreeSet<String> = dependency.reachable.iter().filter(|&word| { !as_its_own.contains_key(nikaia_std::index::as_text(&(nikaia_std::index::or(*nikaia_std::index::get(&dependency.renames, word), || word)))) }).map(|word| { nikaia_std::block::Text::from(word.to_string()) }).collect();
+        if beneath.is_empty() { continue; }
+        let mut seen = match match *nikaia_std::index::get(&as_its_own, &dependency.name) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let mut promised = match modules_said_beneath(dependency, &beneath, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        as_promised(&mut promised, &mut |key| { true });
+        absorb_into(&mut seen, (module).as_deref(), &none, &promised);
+        as_its_own.insert(nikaia_std::block::Text::from(dependency.name.to_string()), seen);
+    }
+}
+
+pub(crate) fn modules_said_beneath<H: ModulesLedgerHost>(dependency: &ProjectMembersDependency, beneath: &collections::BTreeSet<String>, host: &H) -> Option<Ledger> {
+    let ours = host.this_compiler();
+    let shipped = match modules_shipped_ledger(&dependency.root, host) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if shipped.version != ours.version || shipped.inference != ours.inference { return None; }
+    Some(entries_beneath(&shipped, beneath))
+}
+
+pub fn modules_views_beneath<H: ModulesLedgerHost>(package: &str, dependencies: &[ProjectMembersDependency], host: &H) -> collections::BTreeMap<String, bool> {
+    let dependency = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match dependencies.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&one| { one.name == package && !one.reachable.is_empty() }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeMap::new() };
+    let said = match modules_said_beneath(dependency, &dependency.reachable, host) { Some(__nikaia_value) => __nikaia_value, None => return collections::BTreeMap::new() };
+    tier_ledger_views(&said)
 }
 
 pub fn modules_sources_of<H: ModulesLedgerHost>(paths: &[fs::Path], texts: &[String], host: &H) -> collections::BTreeMap<String, String> {
@@ -831,6 +924,21 @@ pub trait ModulesProgramHost<P: EmitHolesHost> {
     fn trust_table(&self) -> Vec<String>;
     fn infer_group(&self, from: i64, to: i64, beside: &[i64], dependency: bool, library: &Ledger) -> ModulesInferred;
     fn render_finding(&self, at: i64, finding: &CheckFinding) -> String;
+    fn unit_in_a_batch(&self, at: i64) -> Option<String>;
+    fn batch_ledger(&self, key: &str, from: i64) -> Option<Ledger>;
+    fn batch_remember_ledger(&self, key: &str, from: i64, to: i64, ledger: &Ledger);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn modules_batch_key(package: &str, paths: &[fs::Path], texts: &[String]) -> String {
+    let mut key = format!("{}\n", package);
+    for (path, text) in paths.iter().zip(texts.iter()) {
+        let bytes: Vec<u8> = text.bytes().collect::<Vec<_>>();
+        key = format!("{}{}\n{}\n", key, nikaia_std::fs::path::text_of(&(path)), hash::sha256_hex(&bytes));
+    }
+    key
 }
 
 pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLedgerHost>(host: &H, dependencies: &[ProjectMembersDependency], package: Option<&str>, from: i64, to: i64, beside: &[i64], library: &Ledger) -> (Ledger, ModulesNoted) {
@@ -844,6 +952,29 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
             own_paths.push(host.unit_path(at));
             texts.push(nikaia_std::block::Text::from(host.unit_source(at).to_string()));
         }
+    }
+    let mut shared: Option<String> = None;
+    match package {
+        Some(name) => {
+            let mut alone = true;
+            let mut spreads = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
+            for at in from..to {
+                match host.unit_in_a_batch(at) {
+                    Some(ref widths) => { spreads = format!("{}{}\n", spreads, widths); },
+                    None => { alone = false; },
+                }
+            }
+            if alone {
+                let files = modules_batch_key(name, &own_paths, &texts);
+                let key = format!("{}{}", files, spreads);
+                match host.batch_ledger(&key, from) {
+                    Some(ledger) => { return (ledger, modules_noted_none()); },
+                    None => { },
+                }
+                shared = Some(key);
+            }
+        },
+        None => { },
     }
     let sources = modules_sources_of(&own_paths, &texts, host);
     let mut dependency = false;
@@ -881,6 +1012,10 @@ pub fn modules_package_ledger<P: EmitHolesHost, H: ModulesProgramHost<P> + Modul
         }, || nikaia_std::fs::path::text_of(&(path)).into());
         mark_trusted(&mut inferred.ledger, &calls, &file, &host.unit_source(at), &trust);
     }
+    match shared {
+        Some(ref key) => { host.batch_remember_ledger(key, from, to, &inferred.ledger); },
+        None => { },
+    }
     (inferred.ledger, inferred.noted)
 }
 
@@ -910,7 +1045,8 @@ pub fn modules_program_of<P: EmitHolesHost, H: ModulesProgramHost<P> + ModulesLe
     let mut contracts = host.empty_ledger();
     let mut library = host.library().clone();
     let none: Vec<i64> = vec![];
-    let as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |package, from, to| { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 });
+    let mut as_its_own = dependency_ledgers(&mut library, &mut contracts, described, packages, renames, reaches, their_renames, &mut |package, from, to| { modules_package_ledger(host, dependencies, Some(package), from, to, &none, host.library()).0 });
+    modules_beneath(dependencies, &mut as_its_own, host);
     let std_alone = described.functions.is_empty() && described.types.is_empty() && as_its_own.is_empty();
     let own_units = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match packages.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |p| { p.is_none() }) as i64; } __nikaia_count } } });
     let mut own_checked_from: Option<i64> = None;

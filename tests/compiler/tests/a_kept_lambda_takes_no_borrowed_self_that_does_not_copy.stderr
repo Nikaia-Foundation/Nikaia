@@ -1,0 +1,17 @@
+error[NK1131]: You can't give `self` to a function kept for later here: it is only borrowed.
+   --> tests/a_kept_lambda_takes_no_borrowed_self_that_does_not_copy.nika:11:22
+    |
+ 11 | 		return Kept { run: fn(x) { x + self.n } }
+    |                      ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `self` and `mut self` borrow the value, a `Named` that stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = self.clone()`. Or take `keep self` if the method is meant to use up its value.
+error[NK1131]: You can't give `self` to a detached task here: it is only borrowed.
+   --> tests/a_kept_lambda_takes_no_borrowed_self_that_does_not_copy.nika:16:3
+    |
+ 16 | 		async(detached) fn { println(self.name) }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `self` and `mut self` borrow the value, a `Named` that stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = self.clone()`. Or take `keep self` if the method is meant to use up its value.
+2 type errors

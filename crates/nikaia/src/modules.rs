@@ -37,6 +37,7 @@ use crate::parser::{self, Parsed};
 use nikaia_compiler::modules::{
     self as collecting, ModulesHost, ModulesLedgerHost, ModulesRefusal, ModulesUnit,
 };
+use nikaia_compiler::source_place::{SourceOrigin, source_functions};
 use nikaia_std::error::Thrown;
 use nikaia_std::rt::exec::block_on;
 use std::cell::RefCell;
@@ -99,12 +100,15 @@ pub fn collect(entry: &Path) -> Result<Vec<Unit>> {
 /// after the program's own (`modules_collect_with`).
 pub fn collect_with(entry: &Path, dependencies: &[Dependency], open: &Open) -> Result<Vec<Unit>> {
     let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_with(
-        entry,
+    host.units(
+        block_on(collecting::modules_collect_with(
+            entry,
+            dependencies,
+            open,
+            &host,
+        )),
         dependencies,
-        open,
-        &host,
-    )))
+    )
 }
 
 /// A test program alone and the packages it depends on
@@ -115,21 +119,28 @@ pub fn collect_program_test(
     open: &Open,
 ) -> Result<Vec<Unit>> {
     let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_program_test(
-        entry,
+    host.units(
+        block_on(collecting::modules_collect_program_test(
+            entry,
+            dependencies,
+            open,
+            &host,
+        )),
         dependencies,
-        open,
-        &host,
-    )))
+    )
 }
 
 /// The entry and nothing beside it - a `.nika` file compiled on its own
 /// (`modules_collect_one`): outside a project a directory is not a package.
 pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
-    let host = Parsing::default();
-    host.units(block_on(collecting::modules_collect_one(
-        entry, open, &host,
-    )))
+    let host = Parsing {
+        alone: true,
+        ..Parsing::default()
+    };
+    host.units(
+        block_on(collecting::modules_collect_one(entry, open, &host)),
+        &[],
+    )
 }
 
 /// **What collecting a program's files asks of the compiler** (M3a): the
@@ -140,6 +151,85 @@ pub fn collect_one(entry: &Path, open: &Open) -> Result<Vec<Unit>> {
 struct Parsing {
     parsed: RefCell<Vec<Option<Parsed>>>,
     failed: RefCell<Option<anyhow::Error>>,
+    /// Whether the file is compiled on its own, in no package.
+    alone: bool,
+}
+
+/// **What each file was read as** (ADR-source-place-v1): the path and the
+/// package's root are `modules_origin`'s, and each package's manifest is read
+/// once.
+#[derive(Default)]
+pub(crate) struct Origins {
+    packages: BTreeMap<PathBuf, Package>,
+}
+
+impl Origins {
+    /// Writes into `parsed` what it was read as.
+    pub(crate) fn place(&mut self, parsed: &mut Parsed, path: &Path, source: &str, alone: bool) {
+        let (file, root) = collecting::modules_origin(path, alone);
+        let package = match root {
+            None => Default::default(),
+            Some(root) => self
+                .packages
+                .entry(root)
+                .or_insert_with_key(|root| package_of(root))
+                .clone(),
+        };
+        parsed.origin = SourceOrigin {
+            file: package.stands.unwrap_or(file),
+            package: package.name,
+            version: package.version,
+            source: String::from(source),
+            functions: source_functions(&parsed.program.items),
+        };
+    }
+}
+
+/// A package as a place in it names it.
+#[derive(Clone, Default)]
+struct Package {
+    name: String,
+    version: String,
+    /// The file its one file is a copy of (`modules_stands`).
+    stands: Option<String>,
+}
+
+/// The name and the version the manifest in `root` writes; the parse alone,
+/// since whoever reads the project has reported what is wrong with it.
+fn package_of(root: &Path) -> Package {
+    let Ok(text) = std::fs::read_to_string(root.join("nikaia.toml")) else {
+        return Package::default();
+    };
+    let Ok(manifest) = crate::manifest::Manifest::parse(&text) else {
+        return Package::default();
+    };
+    let name = manifest.package_name().unwrap_or_default();
+    if let [file, name, version] = &collecting::modules_stands(&text, name)[..] {
+        return Package {
+            name: name.clone(),
+            version: version.clone(),
+            stands: Some(file.clone()),
+        };
+    }
+    Package {
+        name: String::from(name),
+        version: String::from(manifest.package_version()),
+        stands: None,
+    }
+}
+
+/// The same file parsed again stands where it stood, with the names of its
+/// own interner.
+fn placed_again(again: &mut Parsed, was: &Parsed) {
+    placed_at(again, &was.origin);
+}
+
+/// The file stands at `origin`, with the names of its own interner.
+fn placed_at(again: &mut Parsed, origin: &SourceOrigin) {
+    again.origin = SourceOrigin {
+        functions: source_functions(&again.program.items),
+        ..origin.clone()
+    };
 }
 
 impl ModulesHost for Parsing {
@@ -200,6 +290,16 @@ impl ModulesHost for Parsing {
     }
 }
 
+impl ModulesLedgerHost for Parsing {
+    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
+        crate::contracts::Ledger::read_beside(path)
+    }
+
+    fn this_compiler(&self) -> crate::contracts::Ledger {
+        crate::contracts::Ledger::empty()
+    }
+}
+
 /// A file the walk asks about is kept until `Parsing::units` takes it.
 const KEPT: &str = "a parsed file is kept until the units are built";
 
@@ -213,6 +313,7 @@ impl Parsing {
     fn units(
         &self,
         found: std::result::Result<Vec<ModulesUnit>, Thrown<ModulesRefusal>>,
+        dependencies: &[Dependency],
     ) -> Result<Vec<Unit>> {
         let found = found.map_err(|thrown| match thrown.split().0 {
             ModulesRefusal::Parse => self
@@ -241,7 +342,16 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
-        complete(&mut units)?;
+        let mut origins = Origins::default();
+        complete(&mut units, dependencies, self, |at, unit| {
+            origins.place(&mut unit.parsed, &unit.path, &unit.source, self.alone);
+            // **The copy a build lowers stands where its file does** (#510): a
+            // test program and a loose file are built in a project of their own.
+            if let (0, Some(shown)) = (at, crate::project::shown_as()) {
+                let shown = PathBuf::from(shown.as_str());
+                origins.place(&mut unit.parsed, &shown, &unit.source, false);
+            }
+        })?;
         Ok(units)
     }
 }
@@ -250,7 +360,13 @@ impl Parsing {
 /// says of the others' grammars, the copies of a library's grammar a package
 /// calls with its types, and each package's text tiers
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
-fn complete(units: &mut Vec<Unit>) -> Result<()> {
+/// `placed` writes into each file what it was read as, the copies too.
+fn complete(
+    units: &mut Vec<Unit>,
+    dependencies: &[Dependency],
+    host: &Parsing,
+    mut placed: impl FnMut(usize, &mut Unit),
+) -> Result<()> {
     // **What a file says of the others' grammars** (#3583), once all the
     // files of its package are parsed.
     let ranges = groups(units);
@@ -263,13 +379,44 @@ fn complete(units: &mut Vec<Unit>) -> Result<()> {
                 .collect()
         })
         .collect();
+    // The program's own files name none of the packages read only for
+    // the copies it holds (#5085).
+    let unnamed: Vec<Vec<bool>> = ranges
+        .iter()
+        .map(|of| {
+            let own = units[of.start].package.is_none();
+            let beneath = |name: &String| {
+                let mut all = dependencies.iter();
+                all.any(|dependency| dependency.beneath && dependency.name == *name)
+            };
+            ranges
+                .iter()
+                .map(|range| own && units[range.start].package.as_ref().is_some_and(beneath))
+                .collect()
+        })
+        .collect();
+    let tests: Vec<Vec<bool>> = ranges
+        .iter()
+        .map(|of| {
+            ranges
+                .iter()
+                .map(|range| tests_of(&units[of.start], &units[range.start]))
+                .collect()
+        })
+        .collect();
     let mut packages = Vec::new();
     let mut left = &mut units[..];
-    for (range, called) in ranges.iter().zip(called) {
+    let named = called.into_iter().zip(unnamed).zip(tests);
+    for (range, ((called, unnamed), tests)) in ranges.iter().zip(named) {
         let (these, rest) = left.split_at_mut(range.len());
         left = rest;
         let files = these.iter_mut().map(|unit| &mut unit.parsed).collect();
-        packages.push(parser::PackageFiles { files, called });
+        packages.push(parser::PackageFiles {
+            files,
+            called,
+            unnamed,
+            tests,
+        });
     }
     let completed = parser::complete_packages(&mut packages);
     drop(packages);
@@ -299,25 +446,41 @@ fn complete(units: &mut Vec<Unit>) -> Result<()> {
         unit.parsed.package_root = of.parsed.package_root.clone();
         units.insert(ranges[copy.package].end, unit);
     }
-    refine_groups(units);
+    for (at, unit) in units.iter_mut().enumerate() {
+        placed(at, unit);
+    }
+    refine_groups(units, dependencies, host);
     Ok(())
 }
 
-/// Each package's text tiers decided, its files together.
-fn refine_groups(units: &mut [Unit]) {
-    for range in groups(units) {
+/// Each package's text tiers decided, its files together. The program's own
+/// last: they read what the other packages' methods hand back, and those read
+/// it off their ledgers (#4656).
+fn refine_groups(units: &mut [Unit], dependencies: &[Dependency], host: &Parsing) {
+    let (theirs, own): (Vec<_>, Vec<_>) = groups(units)
+        .into_iter()
+        .partition(|range| units[range.start].package.is_some());
+    for range in theirs.into_iter().chain(own) {
+        let beneath = match &units[range.start].package {
+            Some(package) => collecting::modules_views_beneath(package, dependencies, host),
+            None => beneath_of(units),
+        };
         let mut files: Vec<&mut Parsed> = units[range]
             .iter_mut()
             .map(|unit| &mut unit.parsed)
             .collect();
-        crate::text_tiers::refine_package(&mut files);
+        crate::text_tiers::refine_package(&mut files, beneath);
     }
 }
 
 /// **The files read again with their spreads as wide as the checker found
 /// them** (ADR-call-spread-v1 D1, `spread.nika`): each call with one is
 /// written out, and everything after the parse is decided on that.
-fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<Unit>> {
+fn read_spread(
+    mut units: Vec<Unit>,
+    found: Vec<parser::Spreads>,
+    dependencies: &[Dependency],
+) -> Result<Vec<Unit>> {
     let tested = units.iter().any(|unit| unit.proved.is_some());
     // A copy of a library's grammar is read with the file it is copied from
     // (ADR-specialization-1 D9), and made again of that.
@@ -325,6 +488,12 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
     for (unit, found) in units.iter().zip(found) {
         by_file.entry(unit.path.clone()).or_default().extend(found);
     }
+    // Each file stands where it stood; the entry comes first, so it wins.
+    let origins: BTreeMap<PathBuf, SourceOrigin> = units
+        .iter()
+        .rev()
+        .map(|unit| (unit.path.clone(), unit.parsed.origin.clone()))
+        .collect();
     units.retain(|unit| unit.parsed.copied_from.is_none());
     for unit in &mut units {
         if let Some(found) = by_file.remove(&unit.path) {
@@ -337,43 +506,64 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
         unit.parsed = again;
         unit.proved = None;
     }
-    complete(&mut units)?;
+    complete(&mut units, dependencies, &Parsing::default(), |_, unit| {
+        if let Some(origin) = origins.get(&unit.path) {
+            placed_at(&mut unit.parsed, origin);
+        }
+    })?;
     Ok(match tested {
         true => with_tests_as_functions(units)?.0,
         false => units,
     })
 }
 
+/// What the methods of the packages among `units` hand back
+/// (`tier_beneath_views`), for the program's own files.
+fn beneath_of(units: &[Unit]) -> BTreeMap<String, bool> {
+    let theirs = units.iter().filter(|unit| unit.package.is_some());
+    crate::text_tiers::beneath_views(theirs.map(|unit| &unit.parsed))
+}
+
 /// What the package of `unit` calls the package the build calls `package`:
-/// its own word for it where it has one, `None` for itself.
+/// its own word for it where it has one, `None` for itself and for a package
+/// whose word in the build is this package's word for another one.
 fn called_by(unit: &Unit, package: &String) -> Option<String> {
     if unit.package.as_ref() == Some(package) {
         return None;
     }
-    let renamed = unit.renames.iter().find(|(_, is)| *is == package);
-    Some(renamed.map_or_else(|| package.clone(), |(word, _)| word.clone()))
+    match unit.renames.iter().find(|(_, is)| *is == package) {
+        Some((word, _)) => Some(word.clone()),
+        None if unit.renames.contains_key(package) => None,
+        None => Some(package.clone()),
+    }
 }
 
-/// **Whether the package at `root` holds a grammar that takes types, or a
-/// function that walks a type's shape**: a program that calls it holds a copy
-/// (ADR-specialization-1 D9), which reaches what the library's own item
-/// reaches, so the package is lowered for it with every item `pub`, as for the package's own tests (ADR-403 D4). The
+/// Whether `unit` is the program's and that program is one of the test programs
+/// of the package `theirs` is a file of (`project_tests_tests_of`, ADR-403 D1).
+fn tests_of(unit: &Unit, theirs: &Unit) -> bool {
+    unit.package.is_none()
+        && theirs.parsed.package_root.as_ref().is_some_and(|root| {
+            nikaia_compiler::project_tests::project_tests_tests_of(root, &unit.path)
+        })
+}
+
+/// **Whether the package at `root` offers what is copied where it is called**:
+/// a grammar's rule that takes types, a function that hands its types on to
+/// one, or a function that exists only as copies (#5012). A program that calls it holds the copy (ADR-specialization-1
+/// D9), which reaches what the original reaches, so the package is lowered for
+/// it with every item `pub`, as for the package's own tests (ADR-403 D4). The
 /// refusal of a private name stays the checker's.
 pub fn offers_typed_rules(root: &Path) -> bool {
     let Ok(paths) = nikaia_compiler::sysroot_cache::sysroot_nika_in(&root.join("src")) else {
         return false;
     };
-    paths.iter().any(|path| {
-        std::fs::read_to_string(path)
-            .ok()
-            .filter(|text| {
-                ["grammar", "::fields", "::variants", "::kind", "::name"]
-                    .iter()
-                    .any(|word| text.contains(word))
-            })
-            .and_then(|text| parser::parse_unrefined(&text).ok())
-            .is_some_and(|parsed| parser::offers_typed_rules(&parsed))
-    })
+    let files: Vec<Parsed> = paths
+        .iter()
+        .filter_map(|path| std::fs::read_to_string(path).ok())
+        .filter(|text| nikaia_compiler::grammar_types::grammar_types_may_be_copied(text))
+        .filter_map(|text| parser::parse_unrefined(&text).ok())
+        .collect();
+    !files.is_empty() && parser::offers_typed_rules(&files)
 }
 
 /// A refusal of one file as it was parsed or completed, rendered here where
@@ -503,6 +693,10 @@ pub struct Program {
     /// D2): no unit of theirs is read, their ledger is in `contracts`, and
     /// their names are packages' all the same.
     pub elsewhere: BTreeSet<String>,
+    /// **The packages read only for the copies this program holds** (#5085):
+    /// reached through another package, and named by no file of its own
+    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
+    pub beneath: BTreeSet<String>,
     /// **The program's `test` blocks**, in the order `nikaia test` numbers
     /// them ([ADR-269](../../../docs/specification/adr/adr-269.md) D1). Empty
     /// in every build but a test build, which is the only one that keeps them.
@@ -636,6 +830,20 @@ impl Gathered {
     /// [`Program::sources`], of the files as read.
     pub fn sources(&self) -> Vec<&str> {
         self.units.iter().map(|u| u.source.as_str()).collect()
+    }
+
+    /// The package and the version each file is a part of, a line each, as
+    /// `meta::here()` and `meta::package()` answer them.
+    pub fn packages_read(&self) -> String {
+        let said: Vec<String> = self
+            .units
+            .iter()
+            .map(|unit| {
+                let origin = &unit.parsed.origin;
+                format!("{} {} {}", origin.file, origin.package, origin.version)
+            })
+            .collect();
+        String::from(said.join("\n"))
     }
 
     /// [`Program::shown_paths`], the entry under `entry_shown_as`.
@@ -845,7 +1053,11 @@ impl Program {
             found.keys().any(|at| !unit.spreads.contains_key(at))
         };
         if units.iter().zip(&spreads).any(news) {
-            return Self::of(read_spread(units, spreads)?, dependencies, foreign);
+            return Self::of(
+                read_spread(units, spreads, dependencies)?,
+                dependencies,
+                foreign,
+            );
         }
         // **An impl that keeps more than another package's trait column is
         // refused** (ADR-277 D17, `NK1264`): said in Nikaia.
@@ -867,6 +1079,11 @@ impl Program {
             contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
+            beneath: dependencies
+                .iter()
+                .filter(|dependency| dependency.beneath)
+                .map(|dependency| dependency.name.clone())
+                .collect(),
             tests: Vec::new(),
             paused_by_code: parts.paused_by_code,
             pauses: parts.pauses,
@@ -1142,6 +1359,46 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         let unit = &self.units[at as usize];
         crate::diagnostics::render_finding(finding, &unit.path.display().to_text(), &unit.source)
     }
+
+    fn unit_in_a_batch(&self, at: i64) -> Option<String> {
+        let unit = &self.units[at as usize];
+        let alone = crate::project::in_a_batch()
+            && unit.parsed.copied_from.is_none()
+            && unit.proved.is_none();
+        alone.then(|| format!("{} {:?}", unit.parsed.spread_left, unit.spreads).into())
+    }
+
+    fn batch_ledger(&self, key: &str, from: i64) -> Option<crate::contracts::Ledger> {
+        let (ledger, spreads) = batch_ledgers().get(key).cloned()?;
+        self.spreads.borrow_mut()[from as usize..][..spreads.len()].clone_from_slice(&spreads);
+        Some(ledger)
+    }
+
+    fn batch_remember_ledger(
+        &self,
+        key: &str,
+        from: i64,
+        to: i64,
+        ledger: &crate::contracts::Ledger,
+    ) {
+        let spreads: Vec<parser::Spreads> = self.spreads.borrow()[from as usize..to as usize]
+            .to_vec()
+            .into();
+        batch_ledgers().insert(key.to_text(), (ledger.clone(), spreads));
+    }
+}
+
+/// What the batch remembers of a dependency: its ledger and the spreads its
+/// inference found.
+type BatchLedgers = BTreeMap<String, (crate::contracts::Ledger, Vec<parser::Spreads>)>;
+
+/// The batch's memo of its dependencies' ledgers (`modules_package_ledger`,
+/// which builds the key).
+fn batch_ledgers() -> std::sync::MutexGuard<'static, BatchLedgers> {
+    static LEDGERS: std::sync::Mutex<BatchLedgers> = std::sync::Mutex::new(BTreeMap::new());
+    LEDGERS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 /// **What emitting a program asks of the compiler** (M3b): the emitter over
@@ -1458,7 +1715,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     // and the walks prove it rather than the functions made of them.
     let beside_all = {
         let read: Vec<&Parsed> = own.iter().map(|&at| &units[at].parsed).collect();
-        crate::text_tiers::beside_fields(&read)
+        crate::text_tiers::beside_fields(&read, beneath_of(&units))
     };
     for &at in &own[1..] {
         if modules::modules_test_count(&units[at].parsed.program.items) == 0 {
@@ -1468,6 +1725,7 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
         parser::complete_again(&mut again, &units[at].parsed)
             .with_context(|| format!("{} with its tests", units[at].path.display()))?;
+        placed_again(&mut again, &units[at].parsed);
         crate::text_tiers::refine_with(&mut again, &beside_all);
         let proved = std::mem::replace(&mut units[at].parsed, again);
         units[at].proved = Some(proved);
@@ -1489,12 +1747,13 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
     parser::complete_again(&mut parsed, &entry.parsed)
         .with_context(|| format!("{} with its tests", entry.path.display()))?;
+    placed_again(&mut parsed, &entry.parsed);
     // Against the published fields of the program's own files, as the entry
     // was without its tests (ADR-text-representation-v2 D17, #956).
     {
         let mut read: Vec<&Parsed> = own[1..].iter().map(|&at| &units[at].parsed).collect();
         read.push(&parsed);
-        let beside = crate::text_tiers::beside_fields(&read);
+        let beside = crate::text_tiers::beside_fields(&read, beneath_of(&units));
         drop(read);
         crate::text_tiers::refine_with(&mut parsed, &beside);
     }

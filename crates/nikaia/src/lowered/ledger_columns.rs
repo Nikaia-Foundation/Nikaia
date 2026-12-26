@@ -3,7 +3,7 @@
 
 // use compiler
 #[allow(unused_imports)]
-use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
+use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectCheckProjectHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
 
 pub fn touch_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
@@ -41,7 +41,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, parsed) = __nikaia_item; 
         let facts = if at < checked.len() as i64 { &(&checked[nikaia_std::index::at(at)]).facts } else { &empty };
         let tasks = task_facts(facts);
-        compiler::unit_throws(&parsed.program, &parsed.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
+        compiler::unit_throws(&parsed.program, &parsed.interner, &parsed.aliases, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
                 compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
                 compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
@@ -55,8 +55,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6753| {
-        let (key, _) = __nikaia_tuple6753; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6769| {
+        let (key, _) = __nikaia_tuple6769; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -135,8 +135,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple11313| {
-                let (p, _) = __nikaia_tuple11313;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple11329| {
+                let (p, _) = __nikaia_tuple11329;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -322,7 +322,7 @@ pub(crate) fn keep_given_up(parsed: &Parsed, ledger: &compiler::Ledger, library:
     let none: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let no_positions: collections::BTreeMap<i64, Vec<(String, compiler::Expr)>> = collections::BTreeMap::new();
     let not_handed: collections::BTreeMap<i64, compiler::HandedAs> = collections::BTreeMap::new();
-    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, view_holders: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none, handed_as: &not_handed };
+    let asked = compiler::VcAsk { names: &parsed.interner, items: &parsed.program.items, own: ledger, library, own_methods, library_methods, lent: &none, coalesced: &none, refused: &parsed.refused_moves, viewed: &parsed.viewed_arms, mut_viewed: &none, receiver_views: &none, view_holders: &none, cut_gives: &none, positions: &no_positions, lent_fields: &none, lent_args: &none, read_ahead: &none, handed_as: &not_handed, copied: &none };
     compiler::vc_analyse(&asked, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }).give_ups.kept
 }
 

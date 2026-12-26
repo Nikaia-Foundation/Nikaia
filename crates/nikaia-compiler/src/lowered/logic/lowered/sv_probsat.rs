@@ -28,7 +28,7 @@ pub struct SvProbsat {
 pub(crate) fn sv_probsat() -> SvProbsat { SvProbsat { effort: 0, floor: 10000000, propagated: 0, walks: 0, improved: 0, flips: 0, steps: 0, least: 0, truth: vec![], lits: vec![], starts: vec![], occurs: vec![], occurs_at: vec![], holding: vec![], place: vec![], broken: vec![], best: vec![], trail: vec![], kept: 0, weights: vec![] } }
 
 pub(crate) fn sv_probsat_cb(size: i64) -> i64 {
-    let points = nikaia_std::block::List::from_array_in([(0, 2000), (3000, 2500), (4000, 2850), (5000, 3700), (6000, 5100), (7000, 7400)], nikaia_std::block::place::Block);
+    let points = nikaia_std::block::List::from_array_in([(0i64, 2000i64), (3000i64, 2500i64), (4000i64, 2850i64), (5000i64, 3700i64), (6000i64, 5100i64), (7000i64, 7400i64)], nikaia_std::block::place::Block);
     let mut i: i64 = 0;
     while ((unsafe { nikaia_std::proven::add::<i64>(i, 2) }) as usize) < points.len() && unsafe { nikaia_std::proven::read(&points, (nikaia_std::proven::add::<i64>(i, 1)) as usize) }.0 < size { i = unsafe { nikaia_std::proven::add::<i64>(i, 1) }; }
     let (x1, y1) = *unsafe { nikaia_std::proven::read(&points, (i) as usize) };
@@ -271,7 +271,7 @@ pub(crate) fn sv_probsat_test_false(q: &SvQuery, phase: &[bool]) -> i64 {
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let q = sv_sat_test_random3(60u32, 200u32, 3);
     let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    if !(sv_probsat_test_false(&q, &s.target) == 25) { nikaia_std::abort::assertion_failed("assert(sv_probsat_test_false(q, s.target) == 25)", None, &[("sv_probsat_test_false(q, s.target)", (&&nikaia_std::abort::Operand(&(sv_probsat_test_false(&q, &s.target)))).shown()), ]) };
+    match ((sv_probsat_test_false(&q, &s.target)), ) { (__nikaia_left, ) => if !(__nikaia_left == 25) { nikaia_std::abort::assertion_failed("assert(sv_probsat_test_false(q, s.target) == 25)", None, &[("sv_probsat_test_false(q, s.target)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     s.walk.effort = 50;
     s.probsat_walk();
     if !(s.walk.walks == 1 && s.walk.improved == 1) { nikaia_std::abort::assertion_failed("assert(s.walk.walks == 1 && s.walk.improved == 1)", None, &[]) };
@@ -283,7 +283,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut improved: i64 = 0;
-    for seed in 1..31 {
+    for seed in 1i64..31i64 {
         let q = sv_sat_test_random3(40u32, 240u32, seed);
         let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let start = sv_probsat_test_false(&q, &s.target);
@@ -314,7 +314,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
 pub(crate) fn __nikaia_test_4() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let q = sv_sat_test_query(3u32, vec![vec![sv_sat_test_pos(0u32)], vec![sv_sat_test_neg(0u32), sv_sat_test_pos(1u32), sv_sat_test_pos(2u32)], vec![sv_sat_test_pos(0u32), sv_sat_test_neg(1u32)]]);
     let mut s = match sv_sat_of(&q) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
-    if !(s.lit_value(sv_sat_test_pos(0u32)) == 1) { nikaia_std::abort::assertion_failed("assert(s.lit_value(sv_sat_test_pos(0)) == 1)", None, &[("s.lit_value(sv_sat_test_pos(0))", (&&nikaia_std::abort::Operand(&(s.lit_value(sv_sat_test_pos(0u32))))).shown()), ]) };
+    match ((s.lit_value(sv_sat_test_pos(0u32))), ) { (__nikaia_left, ) => if !(__nikaia_left == 1) { nikaia_std::abort::assertion_failed("assert(s.lit_value(sv_sat_test_pos(0)) == 1)", None, &[("s.lit_value(sv_sat_test_pos(0))", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     s.probsat_load();
     if !(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1) { nikaia_std::abort::assertion_failed("assert(s.walk.starts.len() == 2 && s.walk.lits.len() == 2 && s.walk.broken.len() == 1)", None, &[]) };
     Ok(())

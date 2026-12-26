@@ -30,7 +30,7 @@ pub(crate) fn mem_also(head: &str) -> Vec<&'static str> {
 pub(crate) fn mem_a_said_code(code: &str) -> bool { code == "NK1189" || code == "NK1126" || code == "NK1210" }
 
 #[inline(always)]
-pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+pub(crate) fn mem_unit_has_trait(unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
     for item in unit.items.iter() {
         let found = match &item.node {
             Item::Trait { name: declared, .. } => { let declared = *declared; unit.text(declared) == name },
@@ -49,7 +49,7 @@ pub(crate) fn mem_a_trait_is_declared(world: &CheckWorld<'_, '_, '_, '_, '_, '_,
 }
 
 #[inline(always)]
-pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str) -> bool {
+pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, head: &str, member: &str) -> bool {
     for item in unit.items.iter() {
         let implemented = match &item.node {
             Item::Impl { trait_name, target, .. } => { let trait_name = *trait_name; mem_an_impl_provides(world, unit, trait_name, target, head, member) },
@@ -60,7 +60,7 @@ pub(crate) fn mem_unit_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '
     false
 }
 
-pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, head: &str, member: &str) -> bool {
+pub(crate) fn mem_an_impl_provides(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, trait_name: Option<winnow_grammar::Symbol>, target: &Type, head: &str, member: &str) -> bool {
     let symbol = match trait_name { Some(__nikaia_value) => __nikaia_value, None => return false };
     if unit.text(target.name) != head { return false; }
     let written = unit.text(symbol);
@@ -128,7 +128,7 @@ impl CheckState {
         if resolve_call(world, &format!("{}::{}", ty, member)).is_some() { return; }
         if an_integer_limit(ty, member) { return; }
         if self.type_parameters.contains_key(nikaia_std::index::as_text(&ty)) {
-            if member == "fields" || member == "variants" { self.a_shape_that_is_not_reachable_yet(ty, member, span); }
+            if member == "fields" || member == "variants" || member == "functions" { self.a_shape_that_is_not_reachable_yet(ty, member, span); } else if (member == "params" || member == "result") && self.bound_by_shapes_alone(ty) { self.a_function_shape_out_of_place(ty, member, span); }
             return;
         }
         if self.enums.contains_key(nikaia_std::index::as_text(&ty)) {
@@ -140,7 +140,7 @@ impl CheckState {
             self.a_head_nothing_declares(&world.here, world, ty, &format!("{}::{}", ty, member), span);
             return;
         }
-        if member == "fields" || member == "variants" {
+        if member == "fields" || member == "variants" || member == "functions" {
             self.a_shape_that_is_not_reachable_yet(ty, member, span);
             return;
         }

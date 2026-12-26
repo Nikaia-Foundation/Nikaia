@@ -2,7 +2,7 @@
 // Edit emit_program.nika in the directory above, not this file.
 
 impl EmitState {
-    pub(crate) fn emit_program_instanced(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item) -> bool {
+    pub(crate) fn emit_program_instanced(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> bool {
         match item {
             Item::Fn { name, receiver, .. } => { let name = *name; receiver.is_none() && name.is_some() && self.instancing.instances.contains(nikaia_std::index::as_text(&(emit_text(world, match name { Some(__nikaia_value) => __nikaia_value, None => return false })))) },
             _ => false,
@@ -10,10 +10,11 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn emit_program<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, whole: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub fn emit_program<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, whole: bool) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         if whole { self.emit_program_preamble(world, out); }
         self.emit_program_shadow_types(world, out);
         self.write_error_sums(world, out);
+        self.emit_program_private_traits(world, out);
         for item in world.items.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             let shape = nikaia_std::index::or(self.walks_a_shape(world, &item.node), || "".into());
@@ -25,11 +26,13 @@ impl EmitState {
                         Some(__nikaia_it) => Some(__nikaia_it.clone()),
                         None => None,
                     }, || nikaia_std::block::Text::from(self.walked_parameter(world, &item.node).to_string()).into());
-                    walk.slotted = emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked) || self.facts.narrows_by_kind.contains(&(nikaia_std::block::Text::from(shape.to_string()), nikaia_std::block::Text::from(walked.to_string())));
-                    walk.specialising = Some(EmitPair { first: walked, second: nikaia_std::block::Text::from(on.to_string()) });
+                    walk.slotted = check_walk_names(&walked).len() > 1 || emit_slot_in(world, &item.node) >= 0 || !emit_values_name(world, &item.node, &walked) || self.facts.narrows_by_kind.contains(&(nikaia_std::block::Text::from(shape.to_string()), nikaia_std::block::Text::from(walked.to_string())));
+                    walk.specialising = Some(EmitPair { first: nikaia_std::block::Text::from(walked.to_string()), second: nikaia_std::block::Text::from(on.to_string()) });
                     let st = out.mark();
-                    host.refuse_unwritten_item(item)?;
-                    self.emit_item(world, walk, out, host, item)?;
+                    if check_fn_is_key(on) && self.takes_a_function(&shape) { walk.slotted = check_walk_names(&walked).len() > 1; }
+                    let copy = self.copied_item(world, item, &shape, &walked, on);
+                    host.refuse_unwritten_item(&copy)?;
+                    self.emit_item(world, walk, out, host, &copy)?;
                     walk.specialising = None;
                     walk.slotted = false;
                     out.record(&item.span, st);
@@ -86,7 +89,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_program_field_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>, slot: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_program_field_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>, slot: i64) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name: String = match &item.node {
             Item::Fn { name, args, .. } => {
                 let name = *name;
@@ -126,7 +129,7 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn emit_program_value_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    pub(crate) fn emit_program_value_copies<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, item: &Spanned<Item>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         let name: String = match &item.node {
             Item::Fn { name, .. } => {
                 let name = *name;
@@ -164,7 +167,7 @@ impl EmitState {
         }
         Ok(())
     }
-    pub(crate) fn emit_program_preamble(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
+    pub(crate) fn emit_program_preamble(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
         out.push("// Generated by the Nikaia bootstrap compiler (Stage 0).\n");
         out.push("// Edit the .nika source, not this file.\n\n");
         if !self.is_std && !self.as_a_module() {
@@ -191,7 +194,7 @@ impl EmitState {
         if self.fails { out.push("#[allow(unused_imports)]\npub use nikaia_std::error::Full as _;\n"); }
         out.push("\n");
     }
-    pub(crate) fn emit_program_shadow_types(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
+    pub(crate) fn emit_program_shadow_types(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
         for (name, parameters) in shadow_types(world.words, world.items) {
             let _nikaia_turn = nikaia_std::block::Turn::start();
             #[allow(unused_mut)] let mut generics: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -205,14 +208,22 @@ impl EmitState {
             out.push(&format!("// ADR-grammar-build-time-v1 D12: the parameters of a `dsl … {{ … }} eod` statement, as a type.\n#[derive(Debug, Clone, Copy, PartialEq)]\n#[allow(non_camel_case_types, dead_code)]\npub struct {}<{}> {{\n{}\n}}\n\n", name, listed, body));
         }
     }
-    pub(crate) fn emit_program_tether_wrappers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, out: &mut EmitOut) {
+    pub(crate) fn emit_program_private_traits(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut) {
+        let mut packages: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for (_, package) in self.facts.privates_reached.iter() { packages.insert(nikaia_std::block::Text::from(package.to_string())); }
+        for package in packages.iter() {
+            let traits = emit_item_package_traits(world, &self.own_contracts, package, false);
+            if !traits.is_empty() { out.push(&format!("#[allow(unused_imports)]\nuse {}::{{{}}};\n", package, nikaia_std::block::Text::from(traits.join(", ")))); }
+        }
+    }
+    pub(crate) fn emit_program_tether_wrappers(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, out: &mut EmitOut) {
         for wrapper in walk.wrappers.iter() {
             out.push("\n");
             out.push(wrapper);
         }
         out.push(&self.held_structs(world));
     }
-    pub(crate) fn emit_program_entry_point<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, host: &H) {
+    pub(crate) fn emit_program_entry_point<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut EmitOut, host: &H) {
         let channel = self.error_channel(world, "main", true, &EmitLifetimes::Elided.params(), &EmitLifetimes::Static.params(), false);
         #[allow(unused_mut)] let mut types: Vec<String> = vec![];
         let mut passing: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut types = types;

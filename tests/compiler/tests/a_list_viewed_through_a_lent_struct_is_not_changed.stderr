@@ -1,0 +1,25 @@
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_list_viewed_through_a_lent_struct_is_not_changed.nika:23:2
+    |
+ 22 | 	take(h, Walk { names: b })
+    |       - `take` keeps a view of `b` in `h` here
+ 23 | 	b.push("d")
+    |  ^ `b` changes here
+ 24 | 	return h.names.len()
+    |         - `h` is used here, after the change
+    |
+    = note: `take` keeps what the views in `walk` point into in `h`.
+    = help: Use `h` before this change, or hand `take` a copy: `b.clone()`.
+error[NK2305]: `b` is changed here, but `h` may point into its data and is used later.
+   --> tests/a_list_viewed_through_a_lent_struct_is_not_changed.nika:33:2
+    |
+ 32 | 	take(h, w)
+    |       - `take` keeps a view of `b` in `h` here
+ 33 | 	b.push("d")
+    |  ^ `b` changes here
+ 34 | 	return h.names.len()
+    |         - `h` is used here, after the change
+    |
+    = note: `take` keeps what the views in `walk` point into in `h`.
+    = help: Use `h` before this change, or hand `take` a copy: `b.clone()`.
+2 changes to data a view still to be used may point into

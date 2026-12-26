@@ -1,0 +1,15 @@
+/// Hands on what `src/method_beside.nika` declares, by path and by name, from
+/// a `let` and from a call (#4653).
+fn method_beside_run(f: fn(MethodBeside, String) -> String) -> String {
+	return f(MethodBeside { n: 1 }, "a")
+}
+
+pub fn method_beside_calls() -> String {
+	let plus = MethodBeside::plus
+	let said = MethodBeside::said
+	let free = method_beside_said
+	let one = plus(MethodBeside { n: 1 }, 2)
+	let two = said(MethodBeside { n: 1 }, "a")
+	let three = free(MethodBeside { n: 1 }, "b")
+	return f"{one} {two} {three} {method_beside_run(MethodBeside::said)}"
+}

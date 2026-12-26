@@ -1,0 +1,24 @@
+// The day's report: it uses every other module.
+pub fn day_report(shelf: ref Shelf, days: i64) -> String {
+	let names: Vec[String] = shelf.items.iter().map(fn(item) { item.name.clone() }).collect()
+	let width = longest(names) + 2
+	let mut out = f"{shelf.name}: {shelf.filled()} of {shelf.room}\n{rule(width)}\n"
+	let mut counts: Vec[i64] = []
+	for item in shelf.items {
+		counts.push(item.count)
+		out.push_str(f"{padded(item.name, width)}{item.worth()}\n")
+	}
+	let ordered = sorted(counts)
+	out.push_str(f"most {highest(ordered)}, all {total(ordered)} in {days} days\n")
+	return out
+}
+
+pub fn cheap_names(shelf: ref Shelf) -> String {
+	let mut names: Vec[String] = []
+	for item in shelf.items {
+		if item.is_cheap() {
+			names.push(item.name.clone())
+		}
+	}
+	return listed(names)
+}

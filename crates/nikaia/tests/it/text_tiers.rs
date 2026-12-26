@@ -116,6 +116,37 @@ fn example_findings(path: &std::path::Path, source: &str) -> Vec<nikaia::testing
         .collect()
 }
 
+/// `packages/http` with this source, lowered as the package it is: its
+/// manifest declares `http1`, whose ledger says what the accessors hand back
+/// (#4656). A refusal fails it.
+fn http_lowered(purpose: &str, source: &str) -> String {
+    let package = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packages/http");
+    let beside = package
+        .with_file_name("http1")
+        .canonicalize()
+        .expect("packages/http1");
+    let dir = common::scratch_dir(&format!("text-tiers-{purpose}"));
+    std::fs::create_dir_all(dir.join("src")).expect("make src");
+    let manifest = std::fs::read_to_string(package.join("nikaia.toml")).expect("nikaia.toml");
+    assert!(manifest.contains("\"../http1\""), "{manifest}");
+    let manifest = manifest.replace("../http1", &beside.to_string_lossy());
+    std::fs::write(dir.join("nikaia.toml"), manifest).expect("write nikaia.toml");
+    std::fs::write(dir.join("src/main.nika"), source).expect("write the source");
+    let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
+        .current_dir(&dir)
+        .args(["lower", "src/main.nika", "--output", "http.rs"])
+        .output()
+        .expect("the nikaia binary runs");
+    assert!(
+        out.status.success(),
+        "{purpose} did not lower:\n{}",
+        std::string::String::from_utf8_lossy(&out.stderr)
+    );
+    std::fs::read_to_string(dir.join("http.rs"))
+        .expect("the Rust")
+        .into()
+}
+
 /// Both settings, the same output, and no refusal on the way.
 fn runs(purpose: &str, source: &str, expected: &str) {
     assert!(
@@ -779,14 +810,14 @@ fn main() throws {
     );
 }
 
-/// **`examples/http` without `ref` on its results lowers to the same Rust**
-/// (#663, #654): its accessors hand back views of the head `std::http1`
+/// **`packages/http` without `ref` on its results lowers to the same Rust**
+/// (#663, #654): its accessors hand back views of the head `http1`
 /// parsed and of the body, which is what the results are decided to be.
 #[test]
 fn the_http_example_without_ref_on_its_results_lowers_the_same() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/http/src/main.nika");
-    let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
+        .join("../../packages/http/src/main.nika");
+    let source = std::fs::read_to_string(&path).expect("packages/http/src/main.nika");
     assert!(
         !source.contains("-> ref String"),
         "the example writes no `ref`"
@@ -805,11 +836,9 @@ fn the_http_example_without_ref_on_its_results_lowers_the_same() {
             &format!("fn {accessor}(ref self, name: ref String) -> ref String?"),
         );
     }
-    let found = example_findings(&path, &source);
-    assert!(found.is_empty(), "{found:#?}");
     assert_eq!(
-        lowered(&with, Build::default()),
-        lowered(&source, Build::default())
+        http_lowered("http-results-with", &with),
+        http_lowered("http-results-without", &source)
     );
 }
 
@@ -881,26 +910,24 @@ fn a_lent_parameter_or_option_handed_on_lowers_as_a_written_view() {
     );
 }
 
-/// **`examples/http` writes no `ref` and lowers to the same Rust as with `ref`
+/// **`packages/http` writes no `ref` and lowers to the same Rust as with `ref`
 /// on its methods' parameters** (#654, ADR-views-v5 D1): a parameter is lent
 /// unless written `keep`, so `ref self, name: ref String` says what
 /// `self, name: String` already says.
 #[test]
 fn the_http_example_without_ref_but_on_method_parameters_lowers_the_same() {
     let path = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../examples/http/src/main.nika");
-    let source = std::fs::read_to_string(&path).expect("examples/http/src/main.nika");
+        .join("../../packages/http/src/main.nika");
+    let source = std::fs::read_to_string(&path).expect("packages/http/src/main.nika");
     assert!(
         !source.contains("ref String"),
         "the example writes no `ref`"
     );
     let with = source.replace("(self, name: String)", "(ref self, name: ref String)");
     assert!(with.contains("name: ref String"));
-    let found = example_findings(&path, &source);
-    assert!(found.is_empty(), "{found:#?}");
     assert_eq!(
-        lowered(&source, Build::default()),
-        lowered(&with, Build::default())
+        http_lowered("http-parameters-without", &source),
+        http_lowered("http-parameters-with", &with)
     );
 }
 

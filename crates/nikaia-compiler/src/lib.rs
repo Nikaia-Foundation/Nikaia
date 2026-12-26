@@ -197,6 +197,7 @@
     clippy::needless_as_bytes,
     clippy::while_let_loop,
     clippy::iter_cloned_collect,
+    clippy::iter_nth,
     clippy::len_without_is_empty,
     clippy::unit_arg,
     // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.

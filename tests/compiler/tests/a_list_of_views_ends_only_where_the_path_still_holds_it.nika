@@ -1,0 +1,163 @@
+// The paths a list of views ends on (#5077), beside those of
+// `a_list_of_views_ends_on_the_path_that_hands_its_text_on`: a branch that ends
+// in a statement, a name bound again in the branch, a list moved to another
+// name, a fallback and a handler that leave; and the lists that are not ended,
+// moved on one side or still walked later.
+
+struct Bad { why: i64 }
+
+impl Error for Bad {
+	fn message(ref self) -> String { return "bad" }
+}
+
+fn path_of(n: i64) -> String { return f"self.a{n}" }
+
+fn keeps(keep s: String, mut all: Vec[String]) { all.push(s) }
+
+fn lends(l: Vec[ref String]) -> i64 { return l.len() }
+
+fn risky(p: String) -> i64 throws {
+	if p == "a1" { throw Bad { why: 1 } }
+	return 3
+}
+
+fn a_side_that_ends_in_a_statement(n: i64, mut all: Vec[String]) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 3 {
+		println(parts[0])
+	} else if n > 0 {
+		keeps(path, all)
+		return "kept"
+	}
+	return path
+}
+
+fn an_arm_that_ends_in_a_statement(n: i64, mut all: Vec[String]) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	match n {
+		1 => { println(parts[1]) },
+		2 => {
+			keeps(path, all)
+			return "kept"
+		},
+		else => {},
+	}
+	return path
+}
+
+fn nested(n: i64) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 0 {
+		if parts.len() > 1 {
+			for p in parts {
+				if p == "a1" { return path }
+			}
+			println(parts[0])
+		}
+		return path
+	}
+	return "z"
+}
+
+fn an_owned_text_beside(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let r = match parts[1] {
+		"a1" => { if n > 0 { path } else { "k" } },
+		"a2" => parts[0].clone(),
+		else => "u",
+	}
+	return r
+}
+
+fn assigned(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let mut out = String()
+	out = if parts.len() > 1 { path } else { "x" }
+	return out
+}
+
+fn bound_again(n: i64) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if n > 1 {
+		println(parts[0])
+		let parts = [4, 5]
+		println(parts.len())
+		return path
+	}
+	println(parts[1])
+	return "x"
+}
+
+fn moved_to_another_name(n: i64) -> String throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let mut sorted = parts
+	sorted.sort()
+	if sorted.len() > 1 {
+		println(sorted[0])
+		return path
+	}
+	return "x"
+}
+
+fn lent_to_a_call(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	if lends(parts) > 1 { return path }
+	return "x"
+}
+
+fn a_handler_that_leaves(n: i64) -> String {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let k = risky(parts[1]) catch { return path }
+	return f"{k}"
+}
+
+fn moved_on_one_side(n: i64) -> i64 throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let mut lists: Vec[Vec[ref String]] = []
+	if parts.len() > 1 {
+		lists.push(parts)
+		println(path)
+	}
+	return lists.len()
+}
+
+fn walked_later(n: i64) throws {
+	let path = path_of(n)
+	let parts: Vec[ref String] = path.split(".").collect()
+	let some = parts.iter().filter(fn(p) { p != "z" })
+	if parts.len() > 1 { println(path) }
+	for p in some { println(p) }
+}
+
+fn main() throws {
+	let mut all: Vec[String] = []
+	println(a_side_that_ends_in_a_statement(4, all))
+	println(a_side_that_ends_in_a_statement(1, all))
+	println(an_arm_that_ends_in_a_statement(1, all))
+	println(an_arm_that_ends_in_a_statement(2, all))
+	println(an_arm_that_ends_in_a_statement(3, all))
+	println(nested(1))
+	println(nested(2))
+	println(an_owned_text_beside(1))
+	println(an_owned_text_beside(2))
+	println(bound_again(2))
+	println(bound_again(1))
+	println(moved_to_another_name(1))
+	println(lent_to_a_call(1))
+	println(a_handler_that_leaves(1))
+	println(a_handler_that_leaves(2))
+	println(moved_on_one_side(1))
+	walked_later(1)
+	println(all.len())
+	println(assigned(1))
+}

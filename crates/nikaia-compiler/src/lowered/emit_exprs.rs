@@ -37,16 +37,19 @@ pub(crate) fn emit_argument(contract: &FnContract, i: i64) -> Option<EmitArg> {
 
 pub(crate) fn emit_runs(contract: &FnContract, i: i64) -> bool {
     let argument = match emit_argument(contract, i) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let is_code = matches!(argument.ty, Ty::Fn { .. });
-    if !is_code { return false; }
+    if !emit_takes_code(contract, &argument.ty) { return false; }
     for kept in contract.keeps.iter() { if *kept == argument.name { return false; } }
     true
 }
 
 pub(crate) fn emit_keeps_code(contract: &FnContract, i: i64) -> bool {
     let argument = match emit_argument(contract, i) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let is_code = matches!(argument.ty, Ty::Fn { .. });
-    is_code && !emit_runs(contract, i)
+    emit_takes_code(contract, &argument.ty) && !emit_runs(contract, i)
+}
+
+pub(crate) fn emit_takes_code(contract: &FnContract, ty: &Ty) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    check_fn_is_code(signature, ty)
 }
 
 #[inline(always)]
@@ -131,7 +134,7 @@ impl EmitState {
         for candidate in candidates.iter() { if !emit_changes(candidate, i) { return false; } }
         true
     }
-    pub(crate) fn changes_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
+    pub(crate) fn changes_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
         let name = match place {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return false,
@@ -155,7 +158,7 @@ impl EmitState {
         for mutable in signature.mutable.iter() { if mutable == name { return true; } }
         false
     }
-    pub(crate) fn a_lent_fixed_array(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, base: &Expr) -> bool {
+    pub(crate) fn a_lent_fixed_array(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, base: &Expr) -> bool {
         let name = match base {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return false,
@@ -178,7 +181,7 @@ impl EmitState {
         }
         false
     }
-    pub(crate) fn copied_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
+    pub(crate) fn copied_in_place(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, place: &Expr) -> bool {
         let name = match place {
             Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
             _ => return false,
@@ -198,7 +201,7 @@ impl EmitState {
         let range = matches!(index, Expr::Range { .. });
         range || self.facts.slice_indices.contains(&node_key(index))
     }
-    pub(crate) fn walked_parameter<'r>(&self, world: &'r EmitWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
+    pub(crate) fn walked_parameter<'r>(&self, world: &'r EmitWorld<'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r, 'r>, item: &Item) -> &'r str {
         match item {
             Item::Fn { generics, .. } => self.first_generic(world.words, generics),
             _ => "",
@@ -208,7 +211,7 @@ impl EmitState {
         if generics.is_empty() { return ""; }
         words.resolve(unsafe { nikaia_std::proven::read(&generics, (0) as usize) }.name)
     }
-    pub(crate) fn walks_a_shape(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Option<String> {
+    pub(crate) fn walks_a_shape(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> Option<String> {
         match item {
             Item::Fn { name, .. } => {
                 let name = *name;
@@ -220,13 +223,13 @@ impl EmitState {
         }
         None
     }
-    pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
+    pub(crate) fn constructs_by_name(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
         let constructor = format!("{}::new", name);
         if self.declares_a_struct(name) { return self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&constructor)); }
         world.library.functions.contains_key(nikaia_std::index::as_text(&constructor))
     }
     pub(crate) fn is_counted(&self, receiver: &Expr, method: &str, args: &[Expr]) -> bool { method == "count" && args.is_empty() && self.facts.counted.contains(&node_key(receiver)) }
-    pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Cast { .. } => true,
             Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); self.emits_wide_maker(func) },
@@ -234,23 +237,23 @@ impl EmitState {
             _ => false,
         }
     }
-    pub(crate) fn method_emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr]) -> bool {
+    pub(crate) fn method_emits_as_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr]) -> bool {
         let name = nikaia_std::block::Text::from(world.words.resolve(method).to_string());
         truncating(&name).is_some() || is_length(&name, args) || self.is_counted(receiver, &name, args)
     }
-    pub(crate) fn ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
+    pub(crate) fn ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
         match expr {
             Expr::Binary { op, rhs, .. } => { let rhs = nikaia_std::boxed::open(rhs); self.rhs_ends_in_a_cast(world, op, rhs) },
             _ => self.emits_as_cast(world, expr),
         }
     }
-    pub(crate) fn rhs_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, outer: &BinaryOp, rhs: &Expr) -> bool {
+    pub(crate) fn rhs_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, outer: &BinaryOp, rhs: &Expr) -> bool {
         match rhs {
             Expr::Binary { op, .. } => self.inner_ends_in_a_cast(world, &outer, op, rhs),
             _ => self.ends_in_a_cast(world, rhs),
         }
     }
-    pub(crate) fn inner_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, inner: &BinaryOp, rhs: &Expr) -> bool {
+    pub(crate) fn inner_ends_in_a_cast(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, op: &BinaryOp, inner: &BinaryOp, rhs: &Expr) -> bool {
         if precedence(&inner) < unsafe { nikaia_std::proven::add::<i64>(precedence(&op), 1) } { return false; }
         self.ends_in_a_cast(world, rhs)
     }
@@ -276,7 +279,7 @@ impl EmitState {
 }
 
 impl EmitWalk {
-    pub(crate) fn never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, expr: &Expr) -> bool {
+    pub(crate) fn never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, expr: &Expr) -> bool {
         match expr {
             Expr::LitInt { negative, .. } => { let negative = *negative; !negative },
             Expr::Variable(name, _) => { let name = *name; self.local_never_negative(world, function, name) },
@@ -284,11 +287,11 @@ impl EmitWalk {
             _ => false,
         }
     }
-    pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, name: winnow_grammar::Symbol) -> bool {
+    pub(crate) fn local_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, name: winnow_grammar::Symbol) -> bool {
         let set = match self.nonnegative.get(nikaia_std::index::as_text(&function)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         set.contains(nikaia_std::index::as_text(&(world.words.resolve(name))))
     }
-    pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
+    pub(crate) fn sum_never_negative(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, function: &str, op: &BinaryOp, lhs: &Expr, rhs: &Expr) -> bool {
         let sums = matches!(op, BinaryOp::Add | BinaryOp::Mul);
         sums && self.never_negative(world, function, lhs) && self.never_negative(world, function, rhs)
     }

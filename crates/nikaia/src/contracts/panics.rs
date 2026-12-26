@@ -320,6 +320,8 @@ pub(super) fn infer(
             proofs.insert(at, proven);
         }
     }
+    crate::bounds::passes_said();
+    drop(own_hashed);
     for at in 0..units.len() {
         let proven = proofs.remove(&at).unwrap_or_default();
         walk(&mut graph, at, &facts_of(at, Some(proven)), ledger);
@@ -455,6 +457,7 @@ fn asked_with(
         &facts.divisions,
         &facts.unfit_numbers,
         &facts.map_indices,
+        nikaia_compiler::prove_run::prove_failures(facts),
     );
     (facts.claims.keys().cloned().collect(), comptimes)
 }

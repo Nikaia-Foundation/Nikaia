@@ -134,14 +134,15 @@ pub trait CheckHost {
 	/// The type parameters an `impl` head declares, in the order it writes
 	/// them (`contracts::impl_parameters`, ADR-295 D4).
 	fn impl_parameters(ref self, target: ref Type) -> Vec[String] sync
-	/// **What the file `at` of `beside` calls the package's shape walks with**
-	/// (ADR-304 D6), keyed by (function, type), and the package's grammars
-	/// (#4977), keyed by (grammar, `Bytes` or `String`).
+	/// **What the walk of the file `at` of `beside` says of the copies it
+	/// calls** (ADR-304 D6), and of the package's grammars it enters (#4977),
+	/// keyed in `unrolled` by (grammar, `Bytes` or `String`): a walk that stops
+	/// once the calls are typed.
 	fn instantiations_beside(
 		ref self,
 		at: i64,
 		modules: ref collections::BTreeSet[String],
-	) -> Vec[((String, String), Vec[FieldContract])] sync
+	) -> CheckFacts sync
 }
 
 /// What the build worked out a local is: the whole value, or the integer the
@@ -225,6 +226,10 @@ fn host_folds(
 			all
 		},
 		Expr::Call { func, args, config, .. } => {
+			// The compiler answers these itself (ADR-source-place-v1 D1, D4).
+			if source_asked(world.words, world.here.aliases, value) != null {
+				return true
+			}
 			match func {
 				Expr::Variable(name, _) => world.words.resolve(name) == "asset",
 				Expr::Path(path, _) => path.len() == 2
@@ -299,6 +304,25 @@ fn host_grammar_names(
 			out.insert(named)
 		}
 	}
+}
+
+/// The names of the grammars and of the enums every file of the program
+/// declares, this one among them.
+fn host_grammars_and_enums(
+	world: ref CheckWorld,
+) -> (collections::BTreeSet[String], collections::BTreeSet[String]) sync {
+	let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
+	let package: String = world.here.package?.clone() ?? ""
+	let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
+	if world.here_at < 0 {
+		host_grammar_names(world.here, package, grammars)
+		host_enum_names(world.here, enums)
+	}
+	for file in world.beside {
+		host_grammar_names(file, package, grammars)
+		host_enum_names(file, enums)
+	}
+	return (grammars, enums)
 }
 
 /// Whether an initialiser runs a grammar of the program, `Json.value(..)` or
@@ -589,6 +613,16 @@ fn host_ring(world: ref CheckWorld, value: ref Expr) -> Vec[String] {
 	return []
 }
 
+/// **The words the program stops with on an index outside a list** (ADR-321
+/// D17), for the one the checker folds: a negative index is refused before the
+/// length is asked, as `nikaia_std::index` does.
+fn host_index_stop(at: ref Integer, len: i64) -> String {
+	if at.negative {
+		return f"index out of bounds: the index is {integer_text(at)}"
+	}
+	return f"index out of bounds: the len is {len} but the index is {integer_text(at)}"
+}
+
 impl CheckState {
 	/// **`NK1175`: a file this build may not read** (ADR-310), with the way out
 	/// that can actually be taken.
@@ -676,9 +710,11 @@ impl CheckState {
 				return (some, false)
 			},
 			CheckBuilt::Unevaluable => return (null, false),
-			CheckBuilt::OutOfBounds { at, len } => self.a_build_time_index_is_not_there(
-				at,
-				len,
+			CheckBuilt::OutOfBounds { at, len } => self.a_build_time_run_that_stopped_at(
+				bound,
+				host_index_stop(at, len),
+				-1,
+				null,
 				span,
 			),
 			CheckBuilt::Circular { ring } => self.a_constant_built_from_itself(bound, ring, span),
@@ -754,17 +790,7 @@ impl CheckState {
 		}
 		// **A grammar run is its own** (ADR-grammar-build-time-v1): its parser is compiled and
 		// run by the grammar's build-time directory, and the text it reads is folded.
-		let mut grammars: collections::BTreeSet[String] = collections::BTreeSet()
-		let package: String = world.here.package?.clone() ?? ""
-		let mut enums: collections::BTreeSet[String] = collections::BTreeSet()
-		if world.here_at < 0 {
-			host_grammar_names(world.here, package, grammars)
-			host_enum_names(world.here, enums)
-		}
-		for file in world.beside {
-			host_grammar_names(file, package, grammars)
-			host_enum_names(file, enums)
-		}
+		let (grammars, enums) = host_grammars_and_enums(world)
 		if host_runs_a_grammar(world, value, grammars) {
 			return nothing
 		}

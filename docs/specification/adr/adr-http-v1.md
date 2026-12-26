@@ -254,7 +254,7 @@ the handler does not run.
 ### D11 — The body is `Body[T]`, in no format of its own; the server names the formats, and the request chooses.
 
 ```nika
-http::Server(; formats: [json::Format, form::Format])
+http::Server(formats: [json::Format, form::Format])
     .post("/users") fn(data: Body[CreateUser]) -> User { … data.value … }
 ```
 

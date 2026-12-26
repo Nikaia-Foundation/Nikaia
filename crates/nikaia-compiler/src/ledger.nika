@@ -516,6 +516,11 @@ fn function_key(
 		entry.default_body = said == "true"
 	} else if key == "twin_of" {
 		entry.twin_of = unquoted(value, n)
+	} else if key == "in_nikaia" {
+		if value != "true" && value != "false" {
+			throw Refused::Because(f"line {n}: `in_nikaia` is `true` or `false`, not `{value}`")
+		}
+		entry.in_nikaia = value == "true"
 	} else if key == "sync" {
 		entry.sync_claim = sync_of(value, n)
 	} else if key == "pauses-on" {
@@ -559,6 +564,10 @@ fn function_key(
 		entry.keeps = entries(value, n)
 	} else if key == "at_once" {
 		entry.at_once = entries(value, n)
+	} else if key == "parameter_attributes" {
+		entry.parameter_attributes = entries(value, n)
+	} else if key == "attributes" {
+		entry.attributes = entries(value, n)
 	} else if key == "par_iter" {
 		entry.par_iter = entries(value, n)
 	} else if key == "os_text" {
@@ -712,6 +721,8 @@ fn type_key(mut entry: TypeContract, key: String, value: ref String, n: i64) thr
 		entry.hashes = value.trim() == "true"
 	} else if key == "operators" {
 		entry.operators = entries(value, n)
+	} else if key == "functions" {
+		entry.functions = entries(value, n)
 	} else if key == "copies" {
 		entry.copies = value.trim() == "true"
 	} else if key == "tethered" {
@@ -1425,7 +1436,9 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	}
 	let mut variables: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut bounds: Vec[(String, Vec[String])] = []
+	let mut type_params: Vec[String] = []
 	for declared in parts.declared {
+		type_params.push(declared.name.clone())
 		variables.insert(declared.name.clone())
 		// A ledger's entry lists the parameters that have a bound, which is
 		// what the contract records; a signature read on its own (no `key`)
@@ -1541,6 +1554,7 @@ fn spelled_signature(written: ref String, key: String) -> Spelling throws {
 	}
 	return Spelling {
 		signature: Signature {
+			type_params: type_params,
 			bounds: bounds,
 			params: params,
 			mutable: changed,
@@ -1846,8 +1860,8 @@ pub fn spell(
 		borrows_said = true
 	}
 
-	// **Type variables declared in brackets**, the bounded ones first and in
-	// their order, then every other in the order it first appears.
+	// **Type variables declared in brackets**, those the declaration writes in
+	// its order, then every other (an `impl`'s) in the order it first appears.
 	let mut seen: Vec[String] = []
 	for entry in declared {
 		seen.push(before_colon(entry))

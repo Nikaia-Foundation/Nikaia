@@ -8,6 +8,8 @@
 // emitted without its file name and the refusal of an item this lowering does
 // not write, which names the item's tree.
 
+use std::collections
+
 impl EmitState {
 	/// Whether a free function is written once per representation
 	/// (ADR-threads-v3 D4), so an atomic instance follows the plain one.
@@ -35,6 +37,7 @@ impl EmitState {
 		}
 		self.emit_program_shadow_types(world, out)
 		self.write_error_sums(world, out)
+		self.emit_program_private_traits(world, out)
 		for item in world.items {
 			// **One copy per type it was used with, and no generic original**
 			// ([ADR-304](../../docs/specification/adr/adr-304.md) D6): the
@@ -56,13 +59,22 @@ impl EmitState {
 						?? self.walked_parameter(world, item.node).clone()
 					// **A copy where a value takes an arm's type** writes its own
 					// type for the parameter (ADR-type-kinds-v1 D10).
-					walk.slotted = emit_slot_in(world, item.node) >= 0
+					// One of several parameters is always written so: a turn
+					// of one tells nothing of the other (#4711).
+					walk.slotted = check_walk_names(walked).len() > 1
+						|| emit_slot_in(world, item.node) >= 0
 						|| !emit_values_name(world, item.node, walked)
 						|| self.facts.narrows_by_kind.contains((shape.clone(), walked.clone()))
-					walk.specialising = EmitPair { first: walked, second: on.clone() }
+					walk.specialising = EmitPair { first: walked.clone(), second: on.clone() }
 					let st = out.mark()
-					host.refuse_unwritten_item(item)
-					self.emit_item(world, walk, out, host, item)
+					// **A copy for a function handed in** writes that function's
+					// type where `F` stood (ADR-function-reflection-v1 D1).
+					if check_fn_is_key(on) && self.takes_a_function(shape) {
+						walk.slotted = check_walk_names(walked).len() > 1
+					}
+					let copy = self.copied_item(world, item, shape, walked, on)
+					host.refuse_unwritten_item(copy)
+					self.emit_item(world, walk, out, host, copy)
 					walk.specialising = null
 					walk.slotted = false
 					out.record(item.span, st)
@@ -307,6 +319,24 @@ impl EmitState {
 			let listed = generics.join(", ")
 			let body = fields.join("\n")
 			out.push(f"// ADR-grammar-build-time-v1 D12: the parameters of a `dsl … {{ … }} eod` statement, as a type.\n#[derive(Debug, Clone, Copy, PartialEq)]\n#[allow(non_camel_case_types, dead_code)]\npub struct {name}<{listed}> {{\n{body}\n}}\n\n")
+		}
+	}
+
+	/// **The private traits of each package whose private names this unit
+	/// reaches** (`privates_reached`), in Rust's scope: the unit is one of the
+	/// package's own tests (ADR-403 D1) or a copy of its code
+	/// (ADR-specialization-1 D9), which has no `use` of it, and the package is
+	/// lowered for it with every item `pub`.
+	fn emit_program_private_traits(ref self, world: ref EmitWorld, mut out: EmitOut) {
+		let mut packages: collections::BTreeSet[String] = collections::BTreeSet()
+		for (_, package) in self.facts.privates_reached {
+			packages.insert(package.clone())
+		}
+		for package in packages {
+			let traits = emit_item_package_traits(world, self.own_contracts, package, false)
+			if traits.len() > 0 {
+				out.push(f"#[allow(unused_imports)]\nuse {package}::{{{traits.join(", ")}}};\n")
+			}
 		}
 	}
 

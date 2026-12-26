@@ -68,21 +68,6 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
     Some(format!("{} {{ {} }}", name, joined))
 }
 
-pub(crate) fn computed_options(item: &Item) -> Vec<i64> {
-    let mut places: Vec<i64> = vec![];
-    match item {
-        Item::Fn { config, .. } => {
-            let mut at: i64 = 0;
-            for option in config.iter() {
-                if !a_literal(&option.default) { places.push(at); }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
-        },
-        _ => { },
-    }
-    places
-}
-
 pub(crate) fn apply_attribute(ledger: &mut Ledger, owner: &str, kind: i64, at: i64, text: String) {
     let entry = match nikaia_std::index::get_mut(&mut ledger.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return };
     if kind == 0 { entry.attributes.push(text); } else if kind == 1 { if at < entry.fields.len() as i64 { entry.fields[nikaia_std::index::at(at)].attributes.push(text); } } else if at < entry.variants.len() as i64 { entry.variants[nikaia_std::index::at(at)].attributes.push(text); }

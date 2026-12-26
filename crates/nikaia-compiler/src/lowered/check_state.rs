@@ -76,6 +76,7 @@ pub struct CheckTaken {
     pub to: String,
     pub binding: Option<i64>,
     pub copy_at: i64,
+    pub node: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -101,6 +102,7 @@ pub struct CheckPartOut {
     pub ends: i64,
     pub from: i64,
     pub choices: Vec<(i64, i64)>,
+    pub whole: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -378,8 +380,8 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub library: &'a2 Ledger,
     pub own_methods: &'a3 MethodIndex,
     pub library_methods: &'a4 MethodIndex,
-    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
-    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
+    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
+    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
     pub here_at: i64,
     pub fields_by_base: &'a7 collections::BTreeMap<String, Vec<Ty>>,
     pub parts_beside: collections::BTreeMap<String, Vec<Ty>>,
@@ -390,7 +392,7 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
     pub callees: collections::BTreeMap<String, CheckCallee>,
-    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
+    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     #[allow(dead_code)]
@@ -434,6 +436,7 @@ pub struct CheckMethodCalls {
     pub code_pauses: bool,
     pub code_fails: bool,
     pub fields_called: collections::BTreeSet<String>,
+    pub sure_called: collections::BTreeSet<String>,
     pub in_a_task: CheckCallsInATask,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub joined: collections::BTreeSet<String>,
@@ -441,7 +444,7 @@ pub struct CheckMethodCalls {
 }
 
 impl CheckMethodCalls {
-    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false } }
+    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

@@ -1,0 +1,10 @@
+/// **A struct another file declares is built from a clone of a view into a
+/// local** (#5098): `label` holds text of its own, `source` a view.
+pub fn owned_text_beside_made(file: String) -> OwnedTextBeside {
+	let own = f"{file}!"
+	return OwnedTextBeside {
+		count: OwnedTextBesideCount { many: 1 },
+		label: own.trim().clone(),
+		source: file,
+	}
+}

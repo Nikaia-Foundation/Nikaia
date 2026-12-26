@@ -1,0 +1,64 @@
+// #4656: a method of another package that hands back a view of its receiver,
+// handed on by a method of the same name: `self.head.path()` out of
+// `Request::path`. The result is a view of `self`, as it is where `std`
+// declares the method or another file of the package does (ADR-views-v5 D8,
+// ADR-text-representation-v2 D13), a nullable one too, for the program's own
+// file (`mid` built alone) and for a dependency's (`app` over `mid`). A method
+// that hands back text of its own keeps its answer.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn package(name: String, beneath: String, source: String, tmp: ref fs::Root) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	let needs = if beneath.is_empty() {
+		""
+	} else {
+		f"\n[dependencies]\n{beneath} = {{ path = \"../{beneath}\" }}\n"
+	}
+	fs::write(
+		f"{name}/nikaia.toml",
+		tmp,
+		f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n{needs}",
+	)
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package(
+		"low",
+		"",
+		"pub struct Head {\n\ttarget: String,\n\twords: Vec[String],\n}\n\nimpl Head {\n\tpub fn path(self) -> String sync {\n\t\treturn self.target\n\t}\n\n\tpub fn word(self, name: String) -> String? sync {\n\t\tfor one in self.words {\n\t\t\tif one == name {\n\t\t\t\treturn one\n\t\t\t}\n\t\t}\n\t\treturn null\n\t}\n\n\tpub fn shout(self) -> String sync {\n\t\treturn self.target.to_uppercase()\n\t}\n}\n\npub fn made(line: String) -> Head sync {\n\treturn Head { target: line.clone(), words: line.split(\"/\").map(fn(w) { w.clone() }).collect() }\n}\n",
+		tmp,
+	)
+	package(
+		"mid",
+		"low",
+		"use low as l\n\npub struct Request {\n\thead: l::Head,\n}\n\nimpl Request {\n\tpub fn path(self) -> String sync {\n\t\treturn self.head.path()\n\t}\n\n\tpub fn word(self, name: String) -> String? sync {\n\t\treturn self.head.word(name)\n\t}\n\n\tpub fn shout(self) -> String sync {\n\t\treturn self.head.shout()\n\t}\n}\n\npub fn request(line: String) -> Request sync {\n\treturn Request { head: l::made(line) }\n}\n\nfn main() throws {\n\tlet asked = request(\"/mid/own\")\n\tprintln(asked.path())\n\tprintln(asked.word(\"own\") ?? \"nothing\")\n\tprintln(asked.shout())\n}\n",
+		tmp,
+	)
+	package(
+		"app",
+		"mid",
+		"use mid\n\nfn main() throws {\n\tlet asked = mid::request(\"/a/b\")\n\tprintln(asked.path())\n\tprintln(asked.word(\"b\") ?? \"nothing\")\n\tprintln(asked.word(\"c\") ?? \"nothing\")\n\tprintln(asked.shout())\n}\n",
+		tmp,
+	)
+	for name in ["mid", "app"] {
+		let out = process::command(toolchain(), ["run"]).dir(f"{tmp.path().to_text()}/{name}").run()
+		for line in f"{out.stdout}{out.stderr}".replace(tmp.path().to_text(), "TMP").lines() {
+			if !line.trim().starts_with("Compiling") {
+				println(line)
+			}
+		}
+		println(f"exit {out.code}")
+	}
+}

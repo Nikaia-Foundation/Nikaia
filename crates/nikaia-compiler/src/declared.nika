@@ -43,13 +43,13 @@ pub fn written_ty(
 		return Ty::Never
 	}
 	// **`Array[T]` with no count is the run itself** (ADR-184 D3), and under
-	// a `ref` it is a view of one.
+	// a `ref` it is a view of one. Its `?` is the view's, which may be absent
+	// (Part I 2.3, #4201); a C function's parameter turns it around
+	// (`extern_run_parameters`).
 	if ty.is_view && !ty.is_slice && names.resolve(ty.name) == ARRAY && ty.generics.len() == 1 {
 		let item = written_ty(names, aliases, ty.generics[0])
-		if ty.is_nullable {
-			return Ty::Pointed { item: Ty::Nullable(item), slice: true, mutable: ty.is_mut }
-		}
-		return Ty::Pointed { item: item, slice: true, mutable: ty.is_mut }
+		let run = Ty::Pointed { item: item, slice: true, mutable: ty.is_mut }
+		return if ty.is_nullable { Ty::Nullable(run) } else { run }
 	}
 	// **A function type's `mut` parameter** (#1134): lent `mut` at each call,
 	// and so not the plain type it changes.
@@ -428,10 +428,12 @@ fn declared_function(
 			reads.push(arg_name)
 		}
 	}
-	// **The bounds, where the declaration writes them** (ADR-295 D18): only a
-	// parameter with one, since every reader of this list asks for a bound.
+	// **The bounds, where the declaration writes them** (ADR-295 D18), and
+	// below a parameter without one that only the brackets say.
 	let mut bounds: Vec[(String, Vec[String])] = []
+	let mut type_params: Vec[String] = []
 	for generic in generics {
+		type_params.push(names.resolve(generic.name).clone())
 		if generic.bounds.len() == 0 {
 			continue
 		}
@@ -447,13 +449,28 @@ fn declared_function(
 		options.push(ConfigContract {
 			name: names.resolve(option.name).clone(),
 			ty: ty,
-			default: default_text(option.default),
+			default: option_default_text(names, aliases, option.default),
 		})
 	}
 	let mut result: Ty? = null
 	if ret_type != null {
 		let written = ret_type ?? return null
 		result = written_ty(names, aliases, written).parameterise(parameters)
+	}
+	// **One only the brackets say** (ADR-pointers-v1 D16, `made[T](said:
+	// String)`) is kept without a bound too, as the ledger's reader keeps it:
+	// no parameter and no result names it, and a call from another package
+	// fills it from its brackets, which this list alone tells.
+	for generic in generics {
+		if generic.bounds.len() > 0 {
+			continue
+		}
+		let named = names.resolve(generic.name).clone()
+		let said = a_variable_in(result?.clone() ?? Ty::Unknown, named)
+			|| params.iter().any(fn(param) { a_variable_in(param.1, named) })
+		if !said {
+			bounds.push((named, []))
+		}
 	}
 	// `sync(f)` is the source's promise that only `f`'s lambda may make it
 	// pause (ADR-288 D4).
@@ -480,6 +497,7 @@ fn declared_function(
 		else => [],
 	}
 	let signature = Signature {
+		type_params: type_params,
 		bounds: bounds,
 		params: params,
 		mutable: mutable,
@@ -537,6 +555,20 @@ fn returns_a_view(ret_type: ref Type?) -> bool {
 /// A default, written back the way the source wrote it: only a literal
 /// reaches here, and Nikaia spells every one of them the way the language
 /// below does (ADR-grammar-lowering-v1 D2). A default of `null` is `None`.
+/// **An option's default as the ledger holds it**: the place of the call
+/// stays as written, `meta::here()`, since each call has its own
+/// (ADR-option-default-v1 D8), and a literal is its text.
+fn option_default_text(
+	names: ref winnow_grammar::InternerContext,
+	aliases: ref collections::BTreeMap[String, String],
+	expr: ref Expr,
+) -> String {
+	if source_is_here(names, aliases, expr) {
+		return SOURCE_HERE_DEFAULT.clone()
+	}
+	return default_text(expr)
+}
+
 fn default_text(expr: ref Expr) -> String {
 	return match expr {
 		Expr::LitBool(value, _) => if value { "true" } else { "false" },
@@ -589,7 +621,7 @@ fn declared_trait_method(
 		options.push(ConfigContract {
 			name: names.resolve(option.name).clone(),
 			ty: written_ty(names, aliases, option.ty),
-			default: default_text(option.default),
+			default: option_default_text(names, aliases, option.default),
 		})
 	}
 	let result = optional_ty(names, aliases, method.ret_type)
@@ -610,6 +642,7 @@ fn declared_trait_method(
 		Block { stmts: [] },
 	)
 	contract.signature = Signature {
+		type_params: [],
 		bounds: [],
 		params: params,
 		mutable: mutable,

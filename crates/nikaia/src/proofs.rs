@@ -15,7 +15,7 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use nikaia_compiler::check_steps::{CheckSteps, CheckWalked, CheckWalks};
+use nikaia_compiler::check_steps::{CheckProving, CheckSteps, CheckWalked, CheckWalks};
 use nikaia_compiler::logic::prover_arena::TermArena;
 use nikaia_compiler::proofs_answers::{self as answers, ProofsBook, ProofsThread};
 use nikaia_std::rt::exec::block_on;
@@ -200,6 +200,14 @@ pub(crate) fn walk_ends(
     of_walks(|walks| walks.ended(walk_unit(parsed), made_for.to_text(), worker, began, made));
 }
 
+/// A pass of the prover over a body of `parsed` begins or ends
+/// (`CheckWalks::passed`, ADR-check-walk-v1 D9); nothing where no walk is
+/// recorded.
+pub(crate) fn walk_passed(parsed: &crate::parser::Parsed, pass: &mut CheckProving) {
+    let worker = WORKER.with(|worker| worker.get());
+    of_walks(|walks| walks.passed(walk_unit(parsed), worker, &parsed.expr_spans, pass));
+}
+
 /// The number a walk names its file by: where the program holds it, which
 /// does not move while a command runs.
 pub(crate) fn walk_unit(parsed: &crate::parser::Parsed) -> i64 {
@@ -257,6 +265,12 @@ pub fn units_digests_here() -> Vec<(PathBuf, String)> {
             (unit.path.clone(), digest.clone())
         })
         .collect()
+}
+
+/// The text of the file [`with_units`] names at place `at`, a value only the
+/// host holds (ADR-platform-layer-v1 D5).
+pub fn unit_text_here(at: usize) -> Option<String> {
+    UNITS.with(|held| held.borrow().get(at).map(|unit| unit.source.clone()))
 }
 
 /// `run` in the file [`with_units`] names at place `at`, or as it is where

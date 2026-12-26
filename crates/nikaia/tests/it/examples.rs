@@ -46,14 +46,8 @@ const DIRECTORIES_CHECKED_ELSEWHERE: &[(&str, &str)] = &[
     // The Rust-passthrough arm and the experiment ADR-303 D7 put there. Its
     // own test builds each program in it and checks more than the output.
     ("foreign-runtime", "tests/it/foreign_runtime.rs"),
-    // A package has no output of its own; it is built by the program that
-    // depends on it.
-    (
-        "http",
-        "tests/it/project.rs: the_http_package_serves_its_example",
-    ),
-    // That program. It is a directory rather than a file because reaching a
-    // package by a path needs a manifest.
+    // The program that builds `packages/http`. It is a directory rather than
+    // a file because reaching a package by a path needs a manifest.
     (
         "hello-http",
         "tests/it/project.rs: the_http_package_serves_its_example",
@@ -182,7 +176,13 @@ fn every_example_package_passes_its_own_tests() {
         let lowered = |run: &str| {
             let trace = trace_dir.join(format!("{name}-{run}.log"));
             let out = Command::new(env!("CARGO_BIN_EXE_nikaia"))
-                .args(["test", "--both-settings", "--locked", "--project"])
+                .args([
+                    "test",
+                    "--run-all",
+                    "--both-settings",
+                    "--locked",
+                    "--project",
+                ])
                 .arg(&package)
                 // A cache of its own: in the shared one the tests running
                 // beside it (gate.nika sets NIKAIA_CACHE_LIMIT=2G) evicted

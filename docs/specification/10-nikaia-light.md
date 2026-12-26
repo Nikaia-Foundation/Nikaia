@@ -1,7 +1,7 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1828 (Draft)
-**Date:** 2026-12-25
+**Version:** 0.0.1839 (Draft)
+**Date:** 2026-12-26
 
 ---
 
@@ -835,9 +835,10 @@ it. A read through an index or a call (`v[i].f`, `f().x`) is not a path and
 proves nothing. A binding in a condition (`if let v = x`, `if x is Some(v)`)
 is refused: `match` binds the value an enum or a `T?` holds.
 
-`let m = null` with nothing beside it is not refused by the compiler:
-`let mut m = null` followed by `m = "hi"` is a correct program. Where nothing
-ever says the type, the backend asks for the annotation.
+A `let` of `null` takes its type from a later use: `let mut m = null` followed
+by `m = "hi"` is a correct program. Where no use says a type, the compiler
+refuses the `let` with `NK1342`, and the type is written on it:
+`let m: String? = null`.
 
 ### 2.4. Type Inference
 Nikaia is **statically typed**: the type of every variable is known at compile
@@ -2669,7 +2670,9 @@ changes the binding itself ([ADR-views-v5](adr/adr-views-v5.md) D17). A field th
 struct has no method of that name. Any other expression of a function type is
 called where it stands, its `(` on its line, `adder(3)(1)` or `fs[0](2)`
 ([ADR-callable-v1](adr/adr-callable-v1.md)). A named function stands where a function
-value is wanted. A kept value handed to a parameter that only runs it is lent.
+value is wanted, and its options take their defaults: a function type has no
+options, so who wants another value writes the lambda, `fn(n) { kept(n; by: 5) }`
+([ADR-option-default-v1](adr/adr-option-default-v1.md) D9). A kept value handed to a parameter that only runs it is lent.
 Two values of a type that holds a function are not compared (`NK1188`).
 
 ```nika
@@ -3916,7 +3919,8 @@ impl Error for ConfigError {
 
 An error **carries what belongs to it**: "not found" carries the path. A
 `match` over an `enum` (4.4) is checked for completeness. What is thrown
-implements `Error`, and the `impl` line says so. A number, a `bool`, a
+implements `Error`, and the `impl` line says so. Its `message` never pauses:
+one that does is refused with `NK1129`. A number, a `bool`, a
 character and text are not errors, and a `throw` of one is refused with
 `NK1161`.
 

@@ -1,0 +1,37 @@
+// **A text read past a jump compares with a `String`** (#4654): `m.get(k) ??
+// return` binds a view of the element, and a tuple's member, a name of its
+// own and a struct's field are compared with it on either side.
+
+use std::collections
+
+struct Held {
+	name: String,
+}
+
+fn own(n: i64) -> String {
+	return f"name {n}"
+}
+
+fn told(names: ref collections::BTreeMap[String, String], key: String) -> String {
+	let named = names.get(key) ?? return "nothing"
+	let pairs: Vec[(String, i64)] = [(own(1), 1), (own(2), 2)]
+	let held = Held { name: own(2) }
+	let mine = own(2)
+	let any = pairs.iter().any(fn(pair) { pair.0 == named })
+	let mut other = 0
+	for pair in pairs {
+		if named != pair.0 {
+			other += pair.1
+		}
+	}
+	return f"{any} {other} {mine == named} {named == held.name} {named == "name 2"} {named == key}"
+}
+
+fn main() throws {
+	let mut names: collections::BTreeMap[String, String] = collections::BTreeMap()
+	names.insert("a", own(2))
+	names.insert("b", own(3))
+	println(told(names, "a"))
+	println(told(names, "b"))
+	println(told(names, "c"))
+}

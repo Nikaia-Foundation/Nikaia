@@ -452,10 +452,10 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 		Ty::Seq { item, .. } => item.clone(),
 		Ty::Named { name, args, .. } => if (name == "Vec" && args.len() == 1)
 			|| (name == ARRAY && args.len() >= 1) {
-				args[0].clone()
-			} else {
-				return null
-			},
+			args[0].clone()
+		} else {
+			return null
+		},
 		else => return null,
 	}
 	if element.is_unknown() {
@@ -465,7 +465,8 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 }
 
 /// **Any other argument**: walked, and recorded where a declared function or a
-/// kept value lands in a parameter that only runs it (#502, #516).
+/// kept value lands in a parameter that only runs it (#502, #516). `changes` is
+/// whether the parameter is `mut`, of a named function or of a function type.
 fn check_core_args_other[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -476,6 +477,7 @@ fn check_core_args_other[H: CheckHost](
 	callee: ref FnContract?,
 	at: i64,
 	keeps: bool,
+	changes: bool,
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
@@ -535,7 +537,7 @@ fn check_core_args_other[H: CheckHost](
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.
-	if !lends && state.changing_self && check_core_args_changes(callee, at) {
+	if !lends && state.changing_self && changes {
 		lends = true
 	}
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
@@ -559,16 +561,16 @@ fn check_core_args_other[H: CheckHost](
 		if at < expected.len() as i64
 			&& !wants_fn
 			&& !expected[at].is_open()
-			&& !check_core_args_changes(callee, at) {
-				check_core_a_lent_place_passed(
-					state,
-					world,
-					host,
-					arg,
-					!check_core_args_runs(callee, at),
-					span,
-				)
-			}
+			&& !changes {
+			check_core_a_lent_place_passed(
+				state,
+				world,
+				host,
+				arg,
+				!check_core_args_runs(callee, at),
+				span,
+			)
+		}
 	}
 	// **A list element past a jump, handed as an argument, is a view of it**
 	// (#827, ADR-text-representation-v2 D7), as a `let` binds it (#819).
@@ -579,9 +581,15 @@ fn check_core_args_other[H: CheckHost](
 	// lends past its receiver (`b.eat(Res { .. })`, #2867).
 	if (lends || check_core_args_lent_past_a_receiver(world, callee, at, declared_here))
 		&& check_core_expr_makes_a_value(check_peeled(arg)) {
-			state.discarded.insert(id_of(arg) as i64)
-			state.discarded.insert(id_of(check_peeled(arg)) as i64)
-		}
+		state.discarded.insert(id_of(arg) as i64)
+		state.discarded.insert(id_of(check_peeled(arg)) as i64)
+	}
+	// **A choice between lambdas the callee keeps is kept** (#5056), as in a
+	// variant's part, which no contract describes; one that only runs its code
+	// takes a closure alone.
+	if at < expected.len() as i64 && (!runs || callee == null) {
+		check_core_kept_choice(state, world, expected[at], arg, span)
+	}
 	let found = check_core_expr(state, world, host, arg, span)
 	if a_child_handle(found) {
 		state.a_child_handle_leaving_its_group(
@@ -644,14 +652,14 @@ fn check_core_args_other[H: CheckHost](
 		&& runs
 		&& !check_core_args_a_run_parameter(state, world, arg)
 		&& !named {
-			state.facts.kept_args.insert(id_of(arg) as i64)
-			// **One that pauses, run by a parameter that may pause** (#832): the
-			// value is a `dyn Fn` returning a boxed future and the parameter an
-			// `AsyncFn`, so an `async` closure awaits it.
-			if wants_pausing_fn && !found_sync {
-				state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
-			}
+		state.facts.kept_args.insert(id_of(arg) as i64)
+		// **One that pauses, run by a parameter that may pause** (#832): the
+		// value is a `dyn Fn` returning a boxed future and the parameter an
+		// `AsyncFn`, so an `async` closure awaits it.
+		if wants_pausing_fn && !found_sync {
+			state.facts.kept_args_run_async.insert(id_of(arg) as i64, arity)
 		}
+	}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
 	// #601); a lambda an untyped `let` bound is kept as that `let`'s (#1043).
@@ -742,9 +750,15 @@ fn check_core_arguments_given[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null
+			// A list lent is made before it is lent, where nothing below
+			// names what it holds (#4236).
+			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
+				state.code_is_kept_as(expected[at], arg)
+			}
 		}
 		if declared_here && at < expected.len() {
 			bind(expected[at], out[at], bound)
@@ -759,16 +773,17 @@ fn check_core_arguments_given[H: CheckHost](
 /// keeps its function parameters (`fn(fn() -> R) -> R` takes a
 /// `Kept<dyn Fn() -> R>`), never a closure lent for the call. Each argument
 /// is of its parameter's type, as a named function's is (Part I 5.4 C,
-/// #1996).
+/// #1996), and one at a `mut` parameter is lent (#1134).
 fn check_core_arguments_to_code[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	args: ref Vec[Expr],
-	expected: ref Vec[Ty],
+	params: ref Vec[Ty],
 	name: String,
 	span: ref Span,
 ) -> Vec[Ty] sync {
+	let expected = unlent_each(params)
 	let mut out: Vec[Ty] = []
 	let mut at = 0
 	for arg in args {
@@ -786,7 +801,7 @@ fn check_core_arguments_to_code[H: CheckHost](
 				span,
 			))
 		} else {
-			let found = check_core_args_other(
+			let mut found = check_core_args_other(
 				state,
 				world,
 				host,
@@ -796,26 +811,60 @@ fn check_core_arguments_to_code[H: CheckHost](
 				null,
 				at,
 				true,
+				at < params.len() && lent_mut(params[at]) != null,
 				span,
 			)
 			if at < expected.len() {
-				check_core_argument_to_code_fits(
+				found = check_core_argument_written_out(
 					state,
 					world,
-					host,
 					arg,
 					found,
 					expected[at],
-					name,
-					at + 1,
 					span,
 				)
+				// **A text parameter the code changes lacks its `mut`**
+				// (#5155): `check_core_call_lent` says so.
+				let lacks_mut = lent_mut(params[at]) != null
+					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
+				if !lacks_mut {
+					check_core_argument_to_code_fits(
+						state,
+						world,
+						host,
+						arg,
+						found,
+						expected[at],
+						name,
+						at + 1,
+						span,
+					)
+				}
 			}
 			out.push(found)
 		}
 		at += 1
 	}
 	return out
+}
+
+/// **An argument written out is of its parameter's type** (#5154), as at a
+/// named call: a text literal, a list or a tuple of them is built there as text
+/// of its own (ADR-text-representation-v2 D4), and a list literal is the array
+/// an array parameter asks for.
+fn check_core_argument_written_out(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+	span: ref Span,
+) -> Ty sync {
+	return state.array_literal(world, found, want, arg, span)
+		?? state.text_literal(world, want, arg, true)
+		?? state.tuple_literal(world, found, want, arg)
+		?? state.tuple_list_literal(world, found, want, arg)
+		?? found.clone()
 }
 
 /// **An argument of code is of the parameter's type** (Part I 5.4 C, #1996):
@@ -965,9 +1014,15 @@ fn check_core_arguments_bound[H: CheckHost](
 				callee,
 				at,
 				false,
+				check_core_args_changes(callee, at),
 				span,
 			))
 			state.flow.lambda_expected = null
+			// A list lent is made before it is lent, where nothing below
+			// names what it holds (#4236).
+			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
+				state.code_is_kept_as(expected[at], arg)
+			}
 		}
 		if at < patterns.len() {
 			let before = bound.len()
@@ -1407,6 +1462,69 @@ fn check_core_args_fn_element(declared: ref Ty?) -> Ty? {
 	return null
 }
 
+/// The element of a list declared to hold code, in whatever it holds (#4236).
+fn check_core_args_code_element(declared: ref Ty?) -> Ty? sync {
+	let ty = declared ?? return null
+	return match ty {
+		Ty::Named { args, .. } => if holds_kept_code(ty) { args.get(0)?.clone() } else { null },
+		else => null,
+	}
+}
+
+/// Whether a list's element is code that takes the element type its place
+/// declares (#4236): a lambda or a function named, which fits it. A value
+/// bound before has the type it was bound with.
+fn check_core_args_code_made_as(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	item: ref Expr,
+	found: ref Ty,
+	code: ref Ty?,
+) -> bool sync {
+	let want = code ?? return false
+	if !a_function_type(want) || !a_function_type(found) || !found.fits(want) {
+		return false
+	}
+	return match item {
+		Expr::Closure { .. } => true,
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return true
+			state.facts.let_lambdas.contains_key(local.id)
+				&& !state.facts.kept_lambdas.contains_key(
+					node_key(state.facts.let_lambdas.get(local.id) ?? return false),
+				)
+		},
+		else => false,
+	}
+}
+
+/// **A lambda beside a function value is kept as that value is** (Part I
+/// 5.3), as the list's place declares it, else as its elements agree. Where
+/// no place declares it, or one that lends the list, each element says its
+/// type below (#4236).
+fn check_core_args_list_keeps[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	items: ref Vec[Expr],
+	agreed: ref Ty,
+	declared: ref Ty?,
+	span: ref Span,
+) sync {
+	if !holds_kept_code(agreed) {
+		return
+	}
+	let said: Ty? = check_core_args_code_element(declared)
+	let undeclared = said == null
+	let kept: Ty = said ?? agreed.clone()
+	for item in items {
+		check_core_a_kept_lambda(state, world, host, kept, item, span)
+		if undeclared {
+			state.code_is_kept_as(kept, item)
+		}
+	}
+}
+
 /// The name of a plain named type, or "" for any other.
 fn check_core_args_plain_name(ty: ref Ty) -> String {
 	return match ty {
@@ -1455,6 +1573,55 @@ fn check_core_args_a_closure(value: ref Expr) -> bool {
 	}
 }
 
+/// **A view of a value that copies is copied into a list of values**
+/// (ADR-387 D1, #4817): where the list is declared to hold the value, or
+/// another element is one, each element that is a view of it is copied out of.
+fn check_core_args_copied_elements(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	declared: ref Ty?,
+	items: ref Vec[Expr],
+	mut walked: Vec[Ty],
+) sync {
+	let mut wanted: Ty? = check_core_args_element(declared)
+	if wanted == null {
+		for found in walked {
+			if found.is_a_view() && state.a_view_that_copies(world, found) {
+				let value = unviewed_type(found)
+				if walked.contains(value) {
+					wanted = value
+					break
+				}
+			}
+		}
+	}
+	let want = wanted ?? return
+	let mut at = 0
+	for item in items {
+		if at >= walked.len() {
+			break
+		}
+		let found = walked[at].clone()
+		if found.is_a_view() && state.a_view_copied_out(world, found, want, item) {
+			walked[at] = unviewed_type(found)
+		}
+		at += 1
+	}
+}
+
+/// What a `Vec` or an `Array` holds, or `null` for any other type.
+fn check_core_args_element(declared: ref Ty?) -> Ty? sync {
+	let ty = declared ?? return null
+	return match ty {
+		Ty::Named { name, args, .. } => if (name == "Vec" || name == "Array") && args.len() > 0 {
+			args[0].clone()
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
 /// **A list literal**: one element type, the elements' agreed type, with a
 /// `null` meeting the rest at `T?` (#312), a text literal taking its
 /// neighbours' text (ADR-text-representation-v2 D4), and two integer types their common one
@@ -1485,13 +1652,19 @@ fn check_core_list_literal[H: CheckHost](
 			state.flow.lambda_expected = check_simd_wanted(
 				world,
 				item,
-				check_simd_element(declared) ?? check_core_args_array_element(declared),
+				check_simd_element(declared)
+					?? check_core_args_code_element(declared)
+					?? check_core_args_array_element(declared),
 			)
+			if element != null {
+				check_core_kept_choice(state, world, element ?? Ty::Unknown, item, span)
+			}
 		}
 		let found = check_core_expr(state, world, host, item, span)
 		state.flow.lambda_expected = null
 		walked.push(found)
 	}
+	check_core_args_copied_elements(state, world, declared, items, walked)
 	let mut at = 0
 	for item in items {
 		state.hands_over(world, item, walked[at], "put into a list", span)
@@ -1519,6 +1692,7 @@ fn check_core_list_literal[H: CheckHost](
 		let met = state.arms_meet_at_null(world, arms)
 		if met != null {
 			let element_ty: Ty = met ?? Ty::Unknown
+			check_core_args_list_keeps(state, world, host, items, element_ty, declared, span)
 			return Ty::Named { name: "Vec", args: [element_ty], view: false }
 		}
 	}
@@ -1583,13 +1757,19 @@ fn check_core_list_literal[H: CheckHost](
 		j += 1
 	}
 	let mut open_integers = false
+	let code: Ty? = check_core_args_code_element(declared)
 	let mut k = 0
 	for item in items {
 		let first = founds.get(k) ?? break
-		let found: Ty = if met_at_null {
+		let mut found: Ty = if met_at_null {
 			first.clone()
 		} else {
 			check_core_args_declared_nulls(item, first, declared)
+		}
+		// **Code made here is of the type the place declares** (#4236): a
+		// lambda a `let` bound is kept as that, beside one written here.
+		if check_core_args_code_made_as(state, world, item, found, code) {
+			found = code?.clone() ?? Ty::Unknown
 		}
 		k += 1
 		// **A number beside text, where neither has a type yet** (Part III C.1).
@@ -1636,6 +1816,14 @@ fn check_core_list_literal[H: CheckHost](
 			let kind: String = (element_kind(item, first) ?? "a value").clone()
 			state.a_list_whose_elements_disagree(kind, first.shown(), "a value", found, span)
 		}
+		agreed = check_core_args_known_parts(agreed, found)
+	}
+	// **A part one tuple types asks the numbers at that place in the others**
+	// (ADR-285 D1, #4950), as `[n, x]` asks `n` for the type of `x`.
+	if a_tuple(agreed) && !said {
+		for item in items {
+			state.number_asked(world, item, agreed, span, true)
+		}
 	}
 	// **An integer beside a float** (Part I 2.4, #703): `[1.5, 2]`. A number
 	// takes its type among the integer types.
@@ -1679,17 +1867,7 @@ fn check_core_list_literal[H: CheckHost](
 			}
 		}
 	}
-	// **A lambda beside a function value is kept as that value is** (Part I 5.3).
-	let mut a_fn = false
-	match agreed {
-		Ty::Fn { .. } => { a_fn = true },
-		else => {},
-	}
-	if a_fn {
-		for item in items {
-			check_core_a_kept_lambda(state, world, host, agreed, item, span)
-		}
-	}
+	check_core_args_list_keeps(state, world, host, items, agreed, declared, span)
 	// **A list refused for its elements has no type to compare** (#728):
 	// `NK1154` is the one thing said about it.
 	if said {
@@ -1763,6 +1941,18 @@ fn check_core_args_a_field_called(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// Record that the function being walked calls the name of code `key`, whose
+/// type cannot fail.
+fn check_core_args_a_sure_call(
+	mut state: CheckState,
+	current: String,
+	key: String,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,
@@ -1804,7 +1994,7 @@ fn check_core_a_called_field[H: CheckHost](
 				world,
 				host,
 				args,
-				unlent_each(params),
+				params,
 				world.words.resolve(method),
 				span,
 			)
@@ -1817,7 +2007,6 @@ fn check_core_a_called_field[H: CheckHost](
 				world.words.resolve(method),
 				span,
 			)
-			state.kept_arguments_are_its_own(world, args, params)
 			// **A call through a function field reaches what was stored
 			// there** (ADR-230 D1, D2).
 			match on {
@@ -1936,6 +2125,25 @@ fn check_core_args_tuple_texts(
 		p += 1
 	}
 	return Ty::Tuple(out)
+}
+
+/// The tuple two rows of a list agree on: a part the first leaves open is of
+/// the type the other gives it (#4950), `[(1, 2), (x, 4)]` holds `x`'s.
+fn check_core_args_known_parts(agreed: ref Ty, found: ref Ty) -> Ty sync {
+	let held: Vec[Ty] = match agreed {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	let given: Vec[Ty] = match found {
+		Ty::Tuple(parts) => parts.clone(),
+		else => return agreed.clone(),
+	}
+	if held.len() != given.len() {
+		return agreed.clone()
+	}
+	return Ty::Tuple(held.iter().zip(given.iter()).map(fn(row) {
+		if row.0.is_open() && integer_named(row.1) != null { row.1.clone() } else { row.0.clone() }
+	}).collect())
 }
 
 /// **An option a grammar's `par_fold` names after its `;`** (ADR-372 D6, Part

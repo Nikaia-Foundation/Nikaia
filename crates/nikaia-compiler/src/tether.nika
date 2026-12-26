@@ -502,12 +502,14 @@ fn a_call_buffer(
 	}
 	let constructor = f"{name}::new"
 	let contract = an_entry(name, asked) ?? an_entry(constructor, asked) ?? return Buffer::Unknown
+	let mixed = contract.mixed.contains("<result>")
 	let signature = contract.signature ?? return Buffer::None
 	let result = signature.result ?? return Buffer::None
 	// **A result that views an argument is no buffer of its own** (#3598):
 	// `resolved(n.tag)` may hand back `n.tag` itself, so a view of the
 	// result is a view of the argument, not of something to keep.
-	if is_a_buffer(result) && contract.borrows.is_empty() {
+	let maybe = mixed && is_a_buffer_or_none(result)
+	if is_a_buffer(result) && !maybe && contract.borrows.is_empty() {
 		return Buffer::Named(result.text())
 	}
 	return Buffer::None
@@ -552,6 +554,17 @@ fn an_entry(key: String, asked: ref Asked) -> FnContract? {
 fn is_a_buffer(ty: ref Ty) -> bool {
 	return match ty {
 		Ty::Named { name, args, .. } => a_buffer_name(name, args),
+		Ty::Nullable(inner) => is_a_buffer(inner),
+		else => false,
+	}
+}
+
+// **Such a buffer, or `null`** (#5131): `String?`, whose views point into the
+// text its value holds. It is named with the `?`, so that it is put into a
+// keep inside its `Some`. A result of either kind of text (`mixed`) may be the
+// argument's own, so the caller asks that first.
+fn is_a_buffer_or_none(ty: ref Ty) -> bool {
+	return match ty {
 		Ty::Nullable(inner) => is_a_buffer(inner),
 		else => false,
 	}
@@ -609,6 +622,15 @@ fn lives_in_a_local_keep(keep: ref KeepAt) -> bool {
 	}
 }
 
+// Whether a key of the keep plan names a value made where it stands, not a
+// callee: an argument, a copy, a call bound first, a field's text (#5180).
+fn a_value_made_here(key: String) -> bool {
+	return key.contains("#")
+		|| key.starts_with("clone@")
+		|| key.starts_with("held@")
+		|| key.starts_with("field@")
+}
+
 /// How `--tethers` names an argument made in a call (ADR-tether-v1 D24), from the
 /// key the keep plan files it under: `e#0` is *the argument made for `e`*.
 fn an_argument(key: String) -> String {
@@ -618,6 +640,9 @@ fn an_argument(key: String) -> String {
 		return "the copy `.clone()` makes of a struct of views"
 	}
 	// **A call bound first for the views cut from it** (#1922).
+	if key.starts_with("field@") {
+		return "the text made for a field that views it"
+	}
 	if key.starts_with("held@") {
 		return "the value a call hands back, bound for the views cut from it"
 	}
@@ -750,7 +775,7 @@ pub fn tethers_report(
 		// **An argument it made in a call** (D24) is there too.
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if (callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@"))
+			if a_value_made_here(callee)
 				&& goes_in_the_callers_keep(keep) {
 				names.push(an_argument(callee))
 			}
@@ -765,7 +790,7 @@ pub fn tethers_report(
 		}
 		for (id, keep) in plan.calls {
 			let (_, callee) = id
-			if callee.contains("#") || callee.starts_with("clone@") || callee.starts_with("held@") {
+			if a_value_made_here(callee) {
 				said.push(f"    {an_argument(callee)} lives {keep_words(keep)}\n")
 				continue
 			}
@@ -973,6 +998,7 @@ test "the per-function tether entry gives the whole-package column" {
 	let arms: collections::BTreeSet[i64] = collections::BTreeSet()
 	let pushes: collections::BTreeSet[i64] = collections::BTreeSet()
 	let weights: collections::BTreeMap[i64, bool] = collections::BTreeMap()
+	let origin = source_nowhere()
 	let spreads: collections::BTreeMap[i64, SpreadCall] = collections::BTreeMap()
 	let units: Vec[ParsedView] = [ParsedView {
 		words: words,
@@ -983,6 +1009,7 @@ test "the per-function tether entry gives the whole-package column" {
 		viewed_arms: arms,
 		given_pushes: pushes,
 		weights: weights,
+		origin: origin,
 		spreads: spreads,
 		copied_from: null,
 	}]

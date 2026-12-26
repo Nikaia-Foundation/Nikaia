@@ -1,0 +1,62 @@
+error[NK1116]: This comes to 301, which doesn't fit in a `u8`.
+  --> tests/a_computed_default_is_checked_against_its_type.nika:5:12
+   |
+ 5 | 	sum: u8 = 2 + 299,
+   |            ^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1166]: `fraction` holds `i64`, but its default is `f64`.
+  --> tests/a_computed_default_is_checked_against_its_type.nika:6:18
+   |
+ 6 | 	fraction: i64 = 1.5 + 1.0,
+   |                  ^^^^^^^^^
+   |
+   = help: Convert it with `as i64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1116]: `300` doesn't fit in a `u8`.
+  --> tests/a_computed_default_is_checked_against_its_type.nika:7:23
+   |
+ 7 | 	pair: Array[u8, 2] = [1, 300],
+   |                       ^^^^^^^^
+   |
+   = note: A `u8` holds 0 to 255.
+   = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1157]: This has 2 elements, but the array holds 3.
+  --> tests/a_computed_default_is_checked_against_its_type.nika:8:26
+   |
+ 8 | 	triple: Array[i64, 3] = [1, 2],
+   |                          ^^^^^^
+   |
+   = note: The length is part of the type, so an `Array[T, N]` holds exactly `N` elements.
+   = help: Write 3 elements, or change the array's declared length to match.
+error[NK1116]: This comes to 301, which doesn't fit in a `u8`.
+   --> tests/a_computed_default_is_checked_against_its_type.nika:15:17
+    |
+ 15 | fn sum(at: u8 = 2 + 299) -> u8 {
+    |                 ^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1116]: This comes to 301, which doesn't fit in a `u8`.
+   --> tests/a_computed_default_is_checked_against_its_type.nika:19:24
+    |
+ 19 | fn maybe_sum(at: u8? = 2 + 299) -> u8 {
+    |                        ^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1166]: `at` holds `i64`, but its default is `f64`.
+   --> tests/a_computed_default_is_checked_against_its_type.nika:23:23
+    |
+ 23 | fn fraction(at: i64 = 1.5 + 1.0) -> i64 {
+    |                       ^^^^^^^^^
+    |
+    = help: Convert it with `as i64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1166]: `at` holds `i64`, but its default is `String`.
+   --> tests/a_computed_default_is_checked_against_its_type.nika:27:21
+    |
+ 27 | fn called(at: i64 = word()) -> i64 {
+    |                     ^^^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+8 type errors

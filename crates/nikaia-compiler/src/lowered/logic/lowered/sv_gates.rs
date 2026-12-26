@@ -64,7 +64,7 @@ impl SvSat {
                 self.inproc.ticks += 1;
                 if self.inproc.rest.size(j) != 2 { continue; }
                 let (a, b) = (self.inproc.rest.lit(j, 0), self.inproc.rest.lit(j, 1));
-                for k in 0..2 {
+                for k in 0i64..2i64 {
                     let x = self.inproc.rest.lit(i, k);
                     let y = self.inproc.rest.lit(i, unsafe { nikaia_std::proven::sub::<i64>(1, k) }) ^ 1u32;
                     if a == x && b == y || a == y && b == x { halves.push_in((x, i, j), nikaia_std::block::place::Block); }
@@ -163,7 +163,7 @@ pub(crate) fn sv_gates_test_holds(clauses: &[Vec<u32>], bits: i64) -> bool {
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let mut gates: Vec<Vec<Vec<u32>>> = nikaia_std::block::List::from_array_in([vec![vec![1, 2], vec![0, 3]], vec![vec![1, 2], vec![1, 5], vec![0, 3, 4]], vec![vec![0, 3], vec![0, 5], vec![0, 7], vec![1, 2, 4, 6]], vec![vec![1, 3, 4], vec![1, 2, 6], vec![0, 3, 5], vec![0, 2, 7]], vec![vec![1, 2, 4], vec![1, 3, 5], vec![0, 3, 4], vec![0, 2, 5]]], nikaia_std::block::place::Block);
-    for others in 3..5 {
+    for others in 3i32..5i32 {
         let mut wide: Vec<Vec<u32>> = vec![];
         for bits in 0..1 << others {
             let mut odd = false;
@@ -193,7 +193,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         let plain = sv_gates_test_resolvents(&mut s, false);
         let gated = sv_gates_test_resolvents(&mut s, true);
         if !(gated.len() as i64 + 4 == plain.len() as i64) { nikaia_std::abort::assertion_failed("assert(gated.len() + 4 == plain.len())", None, &[("gated.len() + 4", (&&nikaia_std::abort::Operand(&(gated.len() as i64 + 4))).shown()), ("plain.len()", (&&nikaia_std::abort::Operand(&(plain.len() as i64))).shown()), ]) };
-        for bits in 0..512 { if !(sv_gates_test_holds(&gated, bits) == sv_gates_test_holds(&plain, bits)) { nikaia_std::abort::assertion_failed("assert(sv_gates_test_holds(gated, bits) == sv_gates_test_holds(plain, bits))", None, &[("sv_gates_test_holds(gated, bits)", (&&nikaia_std::abort::Operand(&(sv_gates_test_holds(&gated, bits)))).shown()), ("sv_gates_test_holds(plain, bits)", (&&nikaia_std::abort::Operand(&(sv_gates_test_holds(&plain, bits)))).shown()), ]) }; }
+        for bits in 0i64..512i64 { match ((sv_gates_test_holds(&gated, bits)), (sv_gates_test_holds(&plain, bits)), ) { (__nikaia_left, __nikaia_right, ) => if !(__nikaia_left == __nikaia_right) { nikaia_std::abort::assertion_failed("assert(sv_gates_test_holds(gated, bits) == sv_gates_test_holds(plain, bits))", None, &[("sv_gates_test_holds(gated, bits)", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ("sv_gates_test_holds(plain, bits)", (&&nikaia_std::abort::Operand(&(__nikaia_right))).shown()), ]) } }; }
     }
     Ok(())
 }

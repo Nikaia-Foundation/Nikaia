@@ -224,14 +224,29 @@ fn bt_expr[H: BtHost](
 		Expr::MethodCall { method, .. } => {
 			throw bt_not_folded(f".{units[state.unit].text(method)}()")
 		},
-		Expr::Call { func, args, config, .. } => bt_call_expr(
-			func,
-			args,
-			config,
-			host,
-			units,
-			state,
-		),
+		Expr::Call { func, args, config, .. } => {
+			// **Where it stands and its package, which the compiler answers**
+			// (ADR-source-place-v1 D1, D4).
+			let unit = units.get(state.unit) ?? throw BtRefusal::Unevaluable
+			match source_asked(unit.words, unit.aliases, expr) {
+				null => {},
+				asked => {
+					if asked == SOURCE_PACKAGE {
+						return source_package(unit.origin)
+					}
+					let span = unit.spans.get(id_of(expr)) ?? throw BtRefusal::Unevaluable
+					return source_place(unit.origin, unit.words, span.start as i64)
+				},
+			}
+			bt_call_expr(
+				func,
+				args,
+				config,
+				host,
+				units,
+				state,
+			)
+		},
 		else => {
 			throw BtRefusal::Unevaluable
 		},
@@ -377,6 +392,9 @@ fn bt_field[H: BtHost](
 			}
 			found?.clone() ?? BuildValue::Bool(false)
 		},
+		// A place's or a package's field (ADR-source-place-v1 D1, D4).
+		BuildValue::Constant { constructor, parts } => source_field(constructor, parts, field)
+			?? throw BtRefusal::Unevaluable,
 		else => {
 			throw BtRefusal::Unevaluable
 		},
@@ -717,8 +735,8 @@ fn bt_declares_variant(file: ref ParsedView, ty: String, variant: String) -> boo
 			Item::Enum { name, variants, .. } => {
 				if file.text(name) == ty
 					&& variants.iter().any(fn(held) { file.text(held.name) == variant }) {
-						return true
-					}
+					return true
+				}
 			},
 			else => {},
 		}
@@ -883,19 +901,80 @@ pub fn bt_may_not_run(contract: ref FnContract) -> String? sync {
 
 /// What the program's ledger recorded for option `at` of `key` - qualified
 /// by the package for one that is not the program's - where a run's
-/// sub-program is being read and the ledger holds a value.
+/// sub-program is being read and the ledger holds a value; with `field`, for
+/// field `at` of the struct `key`.
 pub fn bt_known_default(
 	ledger: ref Ledger,
 	package: String?,
 	key: String,
 	at: i64,
+	field: bool,
 ) -> String? sync {
-	let k = match package {
-		null => key.clone(),
-		package => f"{package}::{key}",
+	let k = bt_named_in(package, key)
+	if field {
+		let text = ((ledger.types.get(k) ?? return null).fields.get(at) ?? return null).default
+		return (if !text.is_empty() { text.clone() } else { null })
 	}
 	let text = (((ledger.functions.get(k) ?? return null).signature ?? return null).config.get(at) ?? return null).default
 	return (if !text.is_empty() { text.clone() } else { null })
+}
+
+/// **The defaults a build-time run reads** (#5013), as `bt_known_default`
+/// asks for them: each entry of `own`, the ledger of the package `home` - the
+/// program itself where that is null - and of `packages`' in `library` that
+/// has one, under the name the program gives it. A ledger names its own
+/// package's entries bare, whichever package that is.
+pub fn bt_known_defaults(
+	own: ref Ledger,
+	home: String?,
+	library: ref Ledger,
+	packages: ref collections::BTreeSet[String],
+) -> Ledger sync {
+	let mut known = Ledger::blank()
+	if !packages.is_empty() {
+		for (name, contract) in library.functions {
+			if bt_in_a_package(name, packages) && bt_has_a_default(contract) {
+				known.functions.insert(name.clone(), contract.clone())
+			}
+		}
+		for (name, contract) in library.types {
+			if bt_in_a_package(name, packages)
+				&& contract.fields.iter().any(fn(f) { !f.default.is_empty() }) {
+				known.types.insert(name.clone(), contract.clone())
+			}
+		}
+	}
+	for (name, contract) in own.functions {
+		if bt_has_a_default(contract) {
+			known.functions.insert(bt_named_in(home, name), contract.clone())
+		}
+	}
+	for (name, contract) in own.types {
+		if contract.fields.iter().any(fn(f) { !f.default.is_empty() }) {
+			known.types.insert(bt_named_in(home, name), contract.clone())
+		}
+	}
+	return known
+}
+
+/// `name` as the program writes it: qualified by its package, where it has one.
+fn bt_named_in(package: String?, name: String) -> String sync {
+	return match package {
+		null => name.clone(),
+		package => f"{package}::{name}",
+	}
+}
+
+/// Whether `name` is qualified by one of `packages`.
+fn bt_in_a_package(name: String, packages: ref collections::BTreeSet[String]) -> bool sync {
+	let (package, _) = name.split_once("::") ?? return false
+	return packages.contains(package)
+}
+
+/// Whether an option of `contract` has a recorded default.
+fn bt_has_a_default(contract: ref FnContract) -> bool sync {
+	let signature = contract.signature ?? return false
+	return signature.config.iter().any(fn(o) { !o.default.is_empty() })
 }
 
 /// Whether a touch is the build's own parameters (ADR-287 D14).

@@ -258,14 +258,30 @@ pub fn project_tests_is_program(file: ref fs::Path, root: ref fs::Path) -> bool 
 /// the package at `root`** (ADR-403 D1, D4): `input` is straight in its
 /// `tests/`, as `check` and `lower` read it, or `nikaia test` builds it from
 /// its copy and names the test's file in `env::current_main`, which a process
-/// the build starts does not inherit. Such a program reaches the package's
-/// non-`pub` names, and the package is lowered for it with every item `pub`.
+/// the build starts does not inherit: the wrapper reads the package's root
+/// from `project_tests_tested_var` instead. Such a program reaches the
+/// package's non-`pub` names, and the package is lowered for it with every
+/// item `pub`.
 pub fn project_tests_tests_of(root: ref fs::Path, input: ref fs::Path) -> bool {
 	if project_tests_is_program(input, root) {
 		return true
 	}
+	let tested = env::var(project_tests_tested_var()) ?? ""
+	if !tested.is_empty() {
+		let here = project_members_canonical(root).text_of()
+		if tested.split("\u{1f}").any(fn(each) { each == here }) {
+			return true
+		}
+	}
 	let main = env::current_main() ?? return false
 	return project_tests_is_program(main, root)
+}
+
+/// **The variable that names the packages whose own test program is built**
+/// (ADR-403 D1, D4), their canonical roots parted by U+001F: the drive sets it
+/// for the wrapper, which reads that program again.
+pub fn project_tests_tested_var() -> String {
+	return "NIKAIA_TESTS_OF"
 }
 
 /// **The manifest a test program is built under**: the one
@@ -315,7 +331,7 @@ pub fn project_tests_program_manifest(
 	keys.sort()
 	paths.sort()
 	return ProjectMembersManifest {
-		name: "program_test",
+		name: MODULES_PROGRAM_TEST.clone(),
 		keys: keys,
 		paths: paths,
 		versions: versions,
@@ -327,6 +343,22 @@ pub fn project_tests_program_manifest(
 		rust_root: null,
 		lowered: lowered,
 	}
+}
+
+/// **Whether a test program written `text` can reach a package or a crate**
+/// (#5403): it holds the name of the tested package or of a dependency its
+/// manifest `file` declares, as written there or as Rust writes it (`-` as
+/// `_`), anywhere, a comment or a longer word among them. One that holds none
+/// needs nothing but `std`.
+fn project_tests_program_reaches(file: ref ManifestFile, text: String) -> bool {
+	let mut names: Vec[String] = file.dependencies.iter().map(fn(pair) { pair.0.clone() }).collect()
+	match file.name {
+		null => {},
+		name => names.push(name.clone()),
+	}
+	return names.iter().any(fn(name) {
+		text.contains(name) || text.contains(name.replace("-", "_"))
+	})
 }
 
 /// **The `nikaia.toml` a test program is built with**
@@ -672,14 +704,19 @@ fn project_tests_running(total: i64) throws {
 	println(f"running {total} test{plural}")
 }
 
-/// The last line `nikaia test` prints, and the exit code it ends with.
-pub fn project_tests_result(total: i64, failed: i64) -> i32 throws {
+/// The last line `nikaia test` prints, and the exit code it ends with. Where
+/// `taken` tests stood by their last run (#5402, #5454), it says how many.
+pub fn project_tests_result(total: i64, failed: i64, taken: i64) -> i32 throws {
 	let passed = total - failed
 	let said = match failed == 0 {
 		true => "ok",
 		false => "FAILED",
 	}
-	println(f"\ntest result: {said}. {passed} passed; {failed} failed")
+	let kept = match taken == 0 {
+		true => "",
+		false => f"; {taken} taken from their last run",
+	}
+	println(f"\ntest result: {said}. {passed} passed; {failed} failed{kept}")
 	return match failed == 0 {
 		true => 0,
 		false => 1,
@@ -689,7 +726,8 @@ pub fn project_tests_result(total: i64, failed: i64) -> i32 throws {
 /// **How `nikaia test` ends** (`run_tests`): the failures' report and the
 /// last line, its exit code; under `--known`, what
 /// `project_tests_promote_known` says and does instead, after the failures'
-/// report only under `details` (`--details`).
+/// report only under `details` (`--details`). `taken` is the number of tests
+/// whose last run was taken (`project_tests_taken`, `project_tests_run`).
 pub fn project_tests_finish(
 	root: ref fs::Path,
 	total: i64,
@@ -697,6 +735,7 @@ pub fn project_tests_finish(
 	failed: ref Vec[ProjectTestsFailed],
 	known: bool,
 	details: bool,
+	taken: i64,
 ) -> i32 throws {
 	if known {
 		if details {
@@ -705,7 +744,7 @@ pub fn project_tests_finish(
 		return project_tests_promote_known(root, programs, failed)
 	}
 	project_tests_report_failures(failed)
-	return project_tests_result(total, failed.len())
+	return project_tests_result(total, failed.len(), taken)
 }
 
 /// The endings of a test program's files, its `NAME.nika` and what it
@@ -1469,7 +1508,8 @@ pub trait ProjectTestsProgramHost {
 	/// program it made, nothing where the build failed or ran out of time.
 	/// `main` is one of the batch's test files: every program of a batch is
 	/// a test of the package, which they all link lowered for them (ADR-403
-	/// D4).
+	/// D4). Where `keys` holds, `project_test_runs_var()` names `list`
+	/// instead: the build says the programs' keys and makes no program.
 	fn batched(
 		ref self,
 		setting: String,
@@ -1478,6 +1518,7 @@ pub trait ProjectTestsProgramHost {
 		list: ref fs::Path,
 		within: i64,
 		main: ref fs::Path,
+		keys: bool,
 	) -> ProjectTestsBatchBuilt sync throws
 	/// The batch's `binary NAME`, run in `dir`, with `own` as the test's
 	/// directory and `stdin` on its standard input (none where it is empty),
@@ -1538,7 +1579,7 @@ pub fn project_tests_places(cache: ref fs::Path, root: ref fs::Path) -> fs::Path
 /// that is not one is left out, a missing file is none.
 fn project_tests_times_read(file: ref fs::Path) -> collections::BTreeMap[String, i64] {
 	let mut times: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	let bytes = project_tests_written(file) ?? Bytes([])
+	let bytes = project_test_runs_read(file) ?? Bytes([])
 	for line in bytes.text_lossy().lines() {
 		match line.split_once("\t") {
 			null => {}
@@ -1579,11 +1620,7 @@ pub fn project_tests_remember(file: ref fs::Path, ran: ref Vec[(String, i64)]) {
 		times.insert(name.clone(), ms)
 	}
 	let text: String = times.iter().map(fn(pair) { f"{pair.0}\t{pair.1}\n" }).collect().join("")
-	match file.parent() {
-		null => {}
-		parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true) catch { return },
-	}
-	fs::write(file, fs::Root::Anywhere, text) catch { return }
+	project_test_runs_write(file, text.bytes) catch { return }
 }
 
 /// The fewest programs worth a batch: below it the extra build costs more than
@@ -1608,9 +1645,234 @@ fn project_tests_pinned(program: ref ProgramTest) -> bool {
 	return program.stderr != null || program.stops != null
 }
 
+/// **The entry of `program` where the batches and the keys lower it** (#5402):
+/// one place, `shared`, for all of them, so its Rust, which holds its path, is
+/// the same in each and lowered once.
+fn project_tests_shared_entry(shared: ref fs::Path, name: String) -> fs::Path {
+	return shared.join("programs").join(name).join("src").join("main.nika")
+}
+
+/// **The package a batch is built as**, at `project`: the `manifest` the test
+/// programs have and the carrier's entry.
+fn project_tests_carrier_at(root: ref fs::Path, project: ref fs::Path, manifest: String) throws {
+	project_test_runs_write(project.join("nikaia.toml"), manifest.bytes)
+	project_tests_contracts_copied(root, project)
+	project_test_runs_write(
+		project.join("src").join("main.nika"),
+		project_tests_batch_carrier().bytes.clone(),
+	)
+}
+
+/// **`programs` written below `shared`, each a package of its own**, and the
+/// list of them a batch's build is handed (`project_batch_var`). A program's
+/// package is named by its stem, under `programs/` (ADR-raw-sinks-1 D13), and
+/// its manifest, the `manifest` they share, says which test it stands for.
+fn project_tests_listed(
+	programs: ref Vec[ProgramTest],
+	root: ref fs::Path,
+	shared: ref fs::Path,
+	file: ref ManifestFile,
+	manifest: String,
+) -> String throws {
+	let mut lines: Vec[String] = []
+	for program in programs {
+		let entry = project_tests_shared_entry(shared, program.name)
+		let at = shared.join("programs").join(program.name)
+		let source = program.dir.join(f"{program.name}.nika")
+		let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
+			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
+		}
+		let stands = project_tests_stands(file, program.name) + manifest
+		project_test_runs_write(at.join("nikaia.toml"), stands.bytes)
+		project_tests_contracts_copied(root, at)
+		project_test_runs_write(entry, text) catch {
+			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
+		}
+		lines.push(f"{program.name}\t{entry.display()}\n")
+	}
+	return lines.join("")
+}
+
+/// **The keys of the last runs of `programs`** (#5402): by name, for each
+/// whose last run may stand for it. This compiler lowers every one of them, in
+/// `shared`, in one process, and says of each the digest of what a run of it
+/// depends on (`project_test_runs.nika`); its standard input and what a run
+/// reads by itself join it here. A program without a key is built and run, and
+/// all are where the keys cannot be made: what is wrong then is said by the
+/// build. Nor has one whose standard error is pinned a key where the run
+/// denies warnings, which its build does not (#4269).
+pub fn project_tests_keys[H: ProjectTestsProgramHost](
+	host: ref H,
+	programs: ref Vec[ProgramTest],
+	root: ref fs::Path,
+	shared: ref fs::Path,
+) -> collections::BTreeMap[String, String] throws {
+	let mut found: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let denying = project_check_denying()
+	let wanted: Vec[ProgramTest] = programs.iter().filter(fn(program) {
+		!denying || !project_tests_pinned(program)
+	}).map(fn(program) { program.clone() }).collect()
+	if wanted.is_empty() {
+		return found
+	}
+	let file = host.manifest(root)
+	let manifest = project_tests_program_toml(root, file)
+	let project = shared.join("keys").join("project")
+	project_tests_carrier_at(root, project, manifest)
+	let list = shared.join("keys.list")
+	let keys = shared.join("keys.keys")
+	project_test_runs_write(
+		list,
+		project_tests_listed(wanted, root, shared, file, manifest).bytes.clone(),
+	)
+	project_test_runs_remove(keys)
+	host.batched(
+		"default",
+		project,
+		shared,
+		list,
+		project_tests_build_time_limit(),
+		wanted[0].dir.join(f"{wanted[0].name}.nika"),
+		true,
+	)
+	let said = (project_test_runs_read(keys) ?? return found).text_lossy()
+	let around = project_test_runs_around(root) ?? return found
+	for program in wanted {
+		let line = said.lines().find(fn(line) { line.starts_with(f"{program.name}\t") }) ?? continue
+		let (_, key) = line.split_once("\t") ?? continue
+		let stdin = hash::sha256_hex(program.stdin.iter().collect())
+		found.insert(
+			program.name.clone(),
+			hash::sha256_hex(f"{key}\n{stdin}\n{around}".bytes().collect()),
+		)
+	}
+	return found
+}
+
+/// Where the last run of the program `name` at `setting` is kept, in `runs`.
+fn project_tests_run_file(runs: ref fs::Path, setting: String, name: String) -> fs::Path {
+	return runs.join(f"{setting}-{name}.run")
+}
+
+/// **The programs whose last run is taken at `setting`** (#5402), each with
+/// how that run compares with what the program expects now: those of `keys`
+/// with a run kept in `runs` under the same key that passes, the warnings of
+/// this compiler in front of what it wrote. One that does not pass is built
+/// and run again, so a failure is always of a run of now. Its reports are
+/// compared when it is its turn (`project_tests_taken_outcome`).
+fn project_tests_taken[H: ProjectTestsProgramHost](
+	host: ref H,
+	programs: ref Vec[ProgramTest],
+	root: ref fs::Path,
+	setting: String,
+	shared: ref fs::Path,
+	runs: ref fs::Path,
+	keys: ref collections::BTreeMap[String, String],
+) -> collections::BTreeMap[String, ProjectTestsOutcome] throws {
+	let mut found: collections::BTreeMap[String, ProjectTestsOutcome] = collections::BTreeMap()
+	for program in programs {
+		let key = keys.get(program.name) ?? continue
+		let run = project_test_runs_kept(
+			project_tests_run_file(runs, setting, program.name),
+			key,
+		) ?? continue
+		let entry = project_tests_shared_entry(shared, program.name)
+		let written = f"tests/{program.name}.nika"
+		let warned = project_test_runs_read(project_batch_warned(entry)) ?? continue
+		let outcome = project_tests_lines_outcome(
+			host,
+			program,
+			entry,
+			shared,
+			root.join(written),
+			run.code,
+			run.stdout.clone(),
+			project_tests_relocated(
+				project_tests_joined(warned, run.stderr),
+				entry,
+				written,
+				root,
+			),
+		)
+		if outcome.passed {
+			found.insert(program.name.clone(), outcome)
+		}
+	}
+	return found
+}
+
+/// **What is known of the programs at one setting before they run** (#5402):
+/// how the last run of each that is taken compares (`project_tests_taken`), and
+/// the batch each of the others is in (`project_tests_batches`).
+pub struct ProjectTestsSetting {
+	pub taken: collections::BTreeMap[String, ProjectTestsOutcome],
+	pub batched: collections::BTreeMap[String, ProjectTestsBatched],
+}
+
+/// **`programs` at `setting`**: the runs that still stand are taken first, so
+/// the batches, built in `own`, hold only what must run.
+pub fn project_tests_setting[H: ProjectTestsProgramHost](
+	host: ref H,
+	programs: ref Vec[ProgramTest],
+	root: ref fs::Path,
+	setting: String,
+	own: ref fs::Path,
+	shared: ref fs::Path,
+	runs: ref fs::Path,
+	keys: ref collections::BTreeMap[String, String],
+) -> ProjectTestsSetting throws {
+	let taken = project_tests_taken(host, programs, root, setting, shared, runs, keys)
+	let left: Vec[ProgramTest] = programs.iter().filter(fn(program) {
+		!taken.contains_key(program.name)
+	}).map(fn(program) { program.clone() }).collect()
+	let batched = project_tests_batches(host, left, root, setting, own, shared, programs.len())
+	return ProjectTestsSetting { taken: taken, batched: batched }
+}
+
+/// The outcome of a taken run (`project_tests_taken`) with the program's
+/// reports, which are made anew every time.
+pub fn project_tests_taken_outcome(
+	program: ref ProgramTest,
+	outcome: ref ProjectTestsOutcome,
+	reports: ref ProjectTestsReports,
+) -> ProjectTestsOutcome {
+	return project_tests_bounds_outcome(
+		program,
+		outcome,
+		reports.bounds.clone(),
+		reports.asserts.clone(),
+		reports.sharing.clone(),
+	)
+}
+
+/// **Where a run that passes is kept** (#5402): its file, its key, and the
+/// program's entry the warnings of its build lie beside.
+pub struct ProjectTestsKeeping {
+	pub file: fs::Path,
+	pub key: String,
+	pub entry: fs::Path,
+}
+
+/// What `project_tests_program_test` keeps the run of the program `name` at
+/// `setting` as; null for one without a key.
+pub fn project_tests_keeping(
+	name: String,
+	setting: String,
+	shared: ref fs::Path,
+	runs: ref fs::Path,
+	keys: ref collections::BTreeMap[String, String],
+) -> ProjectTestsKeeping? {
+	let key = keys.get(name) ?? return null
+	return ProjectTestsKeeping {
+		file: project_tests_run_file(runs, setting, name),
+		key: key.clone(),
+		entry: project_tests_shared_entry(shared, name),
+	}
+}
+
 /// **One setting's batches of `programs`** (`project_batch.nika`), each a
-/// package in a directory of its own under `own`: by program name, the binary
-/// that holds it and its entry. A batch whose build fails is built again
+/// package in a directory of its own under `own`, its programs in `shared`: by
+/// program name, the binary that holds it and its entry. A batch whose build fails is built again
 /// without the programs whose modules rustc's messages cite (#1582), or, where
 /// they cite none, split in two and each half built again, down to a few
 /// programs; a program a warning of a batch that built cites is left out of
@@ -1618,13 +1880,17 @@ fn project_tests_pinned(program: ref ProgramTest) -> bool {
 /// alone by `project_tests_program_test`. A program with a `.bounds` or
 /// `.asserts` report is batched too: the report is checked once per program
 /// (`project_tests_reports`), not at its build. Nothing is batched where there
-/// are too few programs or `NIKAIA_TEST_NO_BATCH` is set.
-pub fn project_tests_batches[H: ProjectTestsProgramHost](
+/// are too few programs or `NIKAIA_TEST_NO_BATCH` is set. The run is of
+/// `selected` programs: those whose last run was taken count (#5402), so the
+/// few left of a batch are still one build and not one each.
+fn project_tests_batches[H: ProjectTestsProgramHost](
 	host: ref H,
 	programs: ref Vec[ProgramTest],
 	root: ref fs::Path,
 	setting: String,
 	own: ref fs::Path,
+	shared: ref fs::Path,
+	selected: i64,
 ) -> collections::BTreeMap[String, ProjectTestsBatched] throws {
 	let mut found: collections::BTreeMap[String, ProjectTestsBatched] = collections::BTreeMap()
 	if env::var("NIKAIA_TEST_NO_BATCH") != null {
@@ -1636,10 +1902,11 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 	let wanted: Vec[ProgramTest] = programs.iter().filter(fn(program) {
 		!denying || !project_tests_pinned(program)
 	}).map(fn(program) { program.clone() }).collect()
-	if wanted.len() < project_tests_batch_least() {
+	if selected < project_tests_batch_least() || wanted.len() < 2 {
 		return found
 	}
-	let manifest = project_tests_program_toml(root, host.manifest(root))
+	let file = host.manifest(root)
+	let manifest = project_tests_program_toml(root, file)
 	let mut chunks: Vec[Vec[ProgramTest]] = [wanted]
 	let mut made: i64 = 0
 	while !chunks.is_empty() {
@@ -1648,37 +1915,24 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 			continue
 		}
 		let dir = own.join(f"batch-{made}")
+		// Beside the programs, which its directory is a root of the build for
+		// (`project_drive_fresh`).
+		let named = f"batch-{setting}-{made}"
 		made = made + 1
-		fs::create_dir(dir.join("project").join("src"), fs::Root::Anywhere; recursive: true)
-		fs::write(dir.join("project").join("nikaia.toml"), fs::Root::Anywhere, manifest.clone())
-		project_tests_contracts_copied(root, dir.join("project"))
-		fs::write(
-			dir.join("project").join("src").join("main.nika"),
-			fs::Root::Anywhere,
-			project_tests_batch_carrier(),
-		)
-		let mut lines: Vec[String] = []
-		// A program's package is named by its stem, under the batch's
-		// `programs/` (ADR-raw-sinks-1 D13).
-		fs::create_dir(dir.join("programs"), fs::Root::Anywhere; recursive: true)
-		let programs = fs::Root::Dir(dir.join("programs"))
-		for program in chunk {
-			let at: fs::Path = program.name.clone()
-			fs::create_dir(at.join("src"), programs; recursive: true)
-			fs::write(at.join("nikaia.toml"), programs, manifest.clone())
-			project_tests_contracts_copied(root, dir.join("programs").join(at))
-			let entry = dir.join("programs").join(at).join("src").join("main.nika")
-			let source = program.dir.join(f"{program.name}.nika")
-			let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
-				throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
-			}
-			fs::write(at.join("src").join("main.nika"), programs, text) catch {
-				throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
-			}
-			lines.push(f"{program.name}\t{entry.display()}\n")
+		project_tests_carrier_at(root, dir.join("project"), manifest)
+		// The crates the keys were made with are the ones it is built with.
+		let locked = project_tests_lock_at(shared.join("keys").join("project"))
+		match project_test_runs_read(locked) {
+			null => {},
+			lock => {
+				project_test_runs_write(project_tests_lock_at(dir.join("project")), lock)
+			},
 		}
-		let list = dir.join("batch.list")
-		fs::write(list, fs::Root::Anywhere, lines.join(""))
+		let list = shared.join(f"{named}.list")
+		project_test_runs_write(
+			list,
+			project_tests_listed(chunk, root, shared, file, manifest).bytes.clone(),
+		)
 		let main = chunk[0].dir.join(f"{chunk[0].name}.nika")
 		let built = host.batched(
 			setting,
@@ -1687,6 +1941,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 			list,
 			project_tests_build_time_limit(),
 			main,
+			false,
 		)
 		// **A batch that ran out of time is not built again** (#1774), in
 		// part or in halves, to run out of it again: its programs are built
@@ -1698,11 +1953,14 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 			null => {
 				// **Leave out the programs rustc named, and build the rest
 				// again** (#1582): the lines it cites are in their modules.
-				let said = fs::read_to_string(dir.join("batch.said"), fs::Root::Anywhere) catch {
+				let said = fs::read_to_string(
+					shared.join(f"{named}.said"),
+					fs::Root::Anywhere,
+				) catch {
 					""
 				}
 				let ranges = fs::read_to_string(
-					dir.join("batch.modules"),
+					shared.join(f"{named}.modules"),
 					fs::Root::Anywhere,
 				) catch {
 					""
@@ -1734,7 +1992,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 			},
 			binary => {
 				let included = fs::read_to_string(
-					dir.join("batch.included"),
+					shared.join(f"{named}.included"),
 					fs::Root::Anywhere,
 				) catch {
 					""
@@ -1743,11 +2001,14 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 				// alone, its warning is said in the program's words, and a
 				// test that expects none fails; the batch's build cannot
 				// say it.
-				let said = fs::read_to_string(dir.join("batch.said"), fs::Root::Anywhere) catch {
+				let said = fs::read_to_string(
+					shared.join(f"{named}.said"),
+					fs::Root::Anywhere,
+				) catch {
 					""
 				}
 				let ranges = fs::read_to_string(
-					dir.join("batch.modules"),
+					shared.join(f"{named}.modules"),
 					fs::Root::Anywhere,
 				) catch {
 					""
@@ -1757,7 +2018,7 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 					if warned.contains(name) {
 						continue
 					}
-					let entry = dir.join("programs").join(name).join("src").join("main.nika")
+					let entry = project_tests_shared_entry(shared, name)
 					found.insert(
 						name.clone(),
 						ProjectTestsBatched { binary: binary.clone(), entry: entry },
@@ -1767,6 +2028,11 @@ pub fn project_tests_batches[H: ProjectTestsProgramHost](
 		}
 	}
 	return found
+}
+
+/// The lock Cargo holds of the build of the package at `project`.
+fn project_tests_lock_at(project: ref fs::Path) -> fs::Path {
+	return project.join("target").join("nikaia").join("build").join("Cargo.lock")
 }
 
 /// **Whether a test program can start a compiler of its own** (#1955): it
@@ -1898,16 +2164,33 @@ fn project_tests_prepared[H: ProjectTestsProgramHost](
 	let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
+	// **A program that names no package depends on none** (#5403), so its
+	// build may skip Cargo (`project_drive_test_skips_cargo`).
+	let file = host.manifest(root)
+	let reaches = project_tests_program_reaches(file, text.text_lossy())
 	fs::write(entry, fs::Root::Anywhere, text) catch {
 		throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 	}
-	fs::write(
-		project.join("nikaia.toml"),
-		fs::Root::Anywhere,
-		project_tests_program_toml(root, host.manifest(root)),
-	)
-	project_tests_contracts_copied(root, project)
+	let stands = project_tests_stands(file, program.name)
+	let manifest = if reaches {
+		stands + project_tests_program_toml(root, file)
+	} else {
+		stands + "[package]\nname = \"program_test\"\nversion = \"0.1.0\"\n"
+	}
+	fs::write(project.join("nikaia.toml"), fs::Root::Anywhere, manifest)
+	if reaches {
+		project_tests_contracts_copied(root, project)
+	}
 	return entry
+}
+
+/// **Where the test program `name` stands** (ADR-source-place-v1 D2), the head
+/// of the manifest of the copy that is built: its file from the root of the
+/// package `file` describes, and that package's name and version, a comment
+/// line each (`modules_stands`). The copy is `src/main.nika` of a package no
+/// reader has.
+fn project_tests_stands(file: ref ManifestFile, name: String) -> String {
+	return f"{MODULES_STANDS}\n# tests/{name}.nika\n# {file.name ?? ""}\n# {file.version}\n"
 }
 
 /// **The package's descriptions of its Rust crates, beside a test program's
@@ -2017,6 +2300,9 @@ pub fn project_tests_reports[H: ProjectTestsProgramHost](
 /// directories `fs::scratch` made there, each a package with its own cache
 /// a seeded build filled (#3238), are removed; only `project/`, the build's
 /// record a place is kept for (#1750), stays.
+///
+/// **A run that passed is kept** as `keeping` says (#5402), for the next
+/// `nikaia test` to take where nothing it depends on changed.
 pub fn project_tests_program_test[H: ProjectTestsProgramHost](
 	host: ref H,
 	program: ref ProgramTest,
@@ -2025,8 +2311,18 @@ pub fn project_tests_program_test[H: ProjectTestsProgramHost](
 	own: ref fs::Path,
 	batched: ProjectTestsBatched?,
 	reports: ref ProjectTestsReports,
+	keeping: ProjectTestsKeeping?,
 ) -> ProjectTestsOutcome throws {
-	let outcome = project_tests_program_tested(host, program, root, setting, own, batched, reports)
+	let outcome = project_tests_program_tested(
+		host,
+		program,
+		root,
+		setting,
+		own,
+		batched,
+		reports,
+		keeping,
+	)
 	project_tests_empty_but(own, "project")
 	return outcome
 }
@@ -2040,6 +2336,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 	own: ref fs::Path,
 	batched: ProjectTestsBatched?,
 	reports: ref ProjectTestsReports,
+	keeping: ProjectTestsKeeping?,
 ) -> ProjectTestsOutcome throws {
 	let project = own.join("project")
 	let entry = project_tests_prepared(host, program, root, own)
@@ -2057,9 +2354,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 	match batched {
 		null => {},
 		batch => {
-			let warned = fs::read(project_batch_warned(batch.entry), fs::Root::Anywhere) catch {
-				Bytes([])
-			}
+			let warned = project_test_runs_read(project_batch_warned(batch.entry)) ?? Bytes([])
 			let out = host.ran_batched(
 				setting,
 				batch.binary,
@@ -2094,7 +2389,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 				own,
 				main,
 				out.code,
-				out.stdout,
+				out.stdout.clone(),
 				project_tests_relocated(
 					project_tests_joined(warned, out.stderr),
 					batch.entry,
@@ -2110,6 +2405,18 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 				reports.sharing.clone(),
 			)
 			if outcome.passed && out.stderr.len() == 0 {
+				match keeping {
+					null => {},
+					at => project_test_runs_keep(
+						at.file,
+						at.key,
+						ProjectTestRun {
+							code: out.code,
+							stdout: out.stdout.clone(),
+							stderr: Bytes([]),
+						},
+					),
+				}
 				return outcome
 			}
 			project_tests_empty_but(own, "project")
@@ -2192,10 +2499,33 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 		own,
 		main,
 		out.code,
-		out.stdout,
+		out.stdout.clone(),
 		project_tests_relocated(said, entry, written, root),
 	)
-	return project_tests_bounds_outcome(program, outcome, report, asserts, sharing)
+	let verdict = project_tests_bounds_outcome(program, outcome, report, asserts, sharing)
+	match keeping {
+		null => {},
+		at => {
+			// What `rustc` said of it is no warning of this compiler's, which
+			// is all a taken run says again: such a run is not kept.
+			let warned = project_test_runs_read(project_batch_warned(at.entry)) ?? Bytes([])
+			let own_words = project_tests_relocated(warned, at.entry, written, root)
+			let build_words = project_tests_relocated(built.stderr, entry, written, root)
+			if verdict.passed && own_words == build_words {
+				let wrote = project_tests_relocated(out.stderr, entry, written, root)
+				project_test_runs_keep(
+					at.file,
+					at.key,
+					ProjectTestRun {
+						code: out.code,
+						stdout: out.stdout.clone(),
+						stderr: wrote.bytes.clone(),
+					},
+				)
+			}
+		},
+	}
+	return verdict
 }
 
 /// What `--bless` did with one test.
@@ -2255,8 +2585,8 @@ fn project_tests_bless_program(
 		&& !refused
 		&& !stops
 		&& first.stderr.starts_with("the program does not compile") {
-			return ProjectTestsBlessed::Refused("the program does not compile")
-		}
+		return ProjectTestsBlessed::Refused("the program does not compile")
+	}
 	if !first.ended_well && !refused && !stops {
 		return ProjectTestsBlessed::Refused("the program did not end successfully")
 	}
@@ -2591,6 +2921,191 @@ fn project_tests_passing(outcome: ref ProjectTestsOutcome) -> String {
 	}
 }
 
+/// **The builds of a package's `test` blocks and output tests, read for the
+/// runs that may be taken** (#5454): `runs` is where the runs are kept, each
+/// binary's digest is by its path, and `reaching` the functions of the test
+/// build's crate that reach outside, null where every block counts as one.
+struct ProjectTestsLast {
+	runs: fs::Path,
+	digests: collections::BTreeMap[String, String],
+	reaching: collections::BTreeSet[String]?,
+	/// Whether the program the output tests run may reach outside.
+	program_reaches: bool,
+}
+
+/// Where the run of one test at one setting is kept, and under which key.
+struct ProjectTestsLastAt {
+	file: fs::Path,
+	key: String,
+}
+
+/// The functions of the entry's crate in `gen` that reach outside the program
+/// (`project_test_runs_reaching`): the crate whose Rust holds `mark`. The
+/// build wrote the Rust of every package there. Null where it cannot be told,
+/// and where two crates hold it (one of a package that had another name).
+fn project_tests_reaching(
+	gen: ref fs::Path,
+	mark: String,
+	unread: ref Vec[String],
+) -> collections::BTreeSet[String]? {
+	let at = fs::Root::Dir(gen.clone())
+	let mut crates: Vec[(String, String)] = []
+	let mut entry: String? = null
+	for name in (fs::read_dir(".", at) catch { return null }) {
+		let shown = name.display()
+		let rust = fs::read_to_string(name.join(f"{shown}.rs"), at) catch { continue }
+		if rust.contains(mark) {
+			if entry != null {
+				return null
+			}
+			entry = rust
+			continue
+		}
+		crates.push((shown, rust))
+	}
+	return project_test_runs_reaching(
+		entry ?? return null,
+		project_test_runs_packages(crates),
+		unread,
+	)
+}
+
+/// What `project_tests_run` takes the last runs by, those kept at `runs`.
+fn project_tests_last(
+	runs: ref fs::Path,
+	root: ref fs::Path,
+	test_builds: ref Vec[(String, fs::Path)],
+	programs: ref Vec[(String, fs::Path)],
+) -> ProjectTestsLast {
+	let mut digests: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for builds in [test_builds, programs] {
+		for (_, binary) in builds {
+			let shown = binary.display()
+			if digests.contains_key(shown) {
+				continue
+			}
+			let bytes = project_tests_written(binary) ?? continue
+			digests.insert(shown, hash::sha256_hex(bytes.iter().collect()))
+		}
+	}
+	let reaching = if test_builds.is_empty() { null } else {
+		project_tests_reaching(
+			project_settings_gen_dir(root, "tests"),
+			"\n#[global_allocator]",
+			["main", "__nikaia_main"],
+		)
+	}
+	let program = if programs.is_empty() { null } else {
+		project_tests_reaching(
+			project_settings_gen_dir(root, "program"),
+			"\n#[global_allocator]",
+			["main"],
+		)
+	}
+	let program_reaches = match program {
+		null => true,
+		names => names.contains("__nikaia_main"),
+	}
+	return ProjectTestsLast {
+		runs: runs.clone(),
+		digests: digests,
+		reaching: reaching,
+		program_reaches: program_reaches,
+	}
+}
+
+/// **Where the run of a test of a built program is kept, and its key**: the
+/// program by content, which holds the Rust of its packages, `std` and every
+/// switch; what it is asked (`asked`); the setting; and what `std` reads of
+/// its surroundings in the directory `dir` it runs in. Null for a program
+/// whose digest is not known.
+fn project_tests_last_key(
+	last: ref ProjectTestsLast,
+	setting: String,
+	binary: ref fs::Path,
+	name: String,
+	asked: String,
+	dir: ref fs::Path,
+) -> ProjectTestsLastAt? {
+	let digest = last.digests.get(binary.display()) ?? return null
+	let around = project_test_runs_around(dir) ?? return null
+	let key = f"{digest}\n{setting}\n{asked}\n{around}"
+	return ProjectTestsLastAt {
+		file: project_tests_run_file(last.runs, setting, name),
+		key: hash::sha256_hex(key.bytes().collect()),
+	}
+}
+
+/// The key of block number `k`, null where its run is never taken: it reaches
+/// outside the program.
+fn project_tests_block_key(
+	given: ref ProjectTestsLast?,
+	setting: String,
+	binary: ref fs::Path,
+	k: i64,
+	root: ref fs::Path,
+) -> ProjectTestsLastAt? {
+	let last = given ?? return null
+	let reaching = last.reaching ?? return null
+	if reaching.contains(f"__nikaia_test_{k}") {
+		return null
+	}
+	return project_tests_last_key(last, setting, binary, f"blocks/{k}", f"block {k}", root)
+}
+
+/// The key of an output test, null where its run is never taken: the program
+/// reaches outside, or the test asks for files.
+fn project_tests_output_key(
+	given: ref ProjectTestsLast?,
+	setting: String,
+	binary: ref fs::Path,
+	output: ref OutputTest,
+) -> ProjectTestsLastAt? {
+	let last = given ?? return null
+	if last.program_reaches || !output.files.is_empty() {
+		return null
+	}
+	let stdin = hash::sha256_hex(output.stdin.iter().collect())
+	let mut asked = f"output {stdin}"
+	for arg in output.args {
+		asked.push_str(f" {hash::sha256_hex(arg.bytes().collect())}")
+	}
+	let dir: fs::Path = output.inputs?.clone() ?? ""
+	return project_tests_last_key(last, setting, binary, f"outputs/{output.name}", asked, dir)
+}
+
+/// The run kept as `at` says, where there is one.
+fn project_tests_last_kept(at: ref ProjectTestsLastAt?) -> ProjectTestRun? {
+	let at = at ?? return null
+	return project_test_runs_kept(at.file, at.key)
+}
+
+// `outcome` where it passed: a kept run that no longer does is run again.
+fn project_tests_stood(outcome: ProjectTestsOutcome) -> ProjectTestsOutcome? {
+	if outcome.passed {
+		return outcome
+	}
+	return null
+}
+
+/// Keep what a test of a built program did where it passed: such a run ended
+/// with 0, or stopped as it should (`NAME.stops`).
+fn project_tests_last_keep(at: ref ProjectTestsLastAt?, outcome: ref ProjectTestsOutcome) {
+	let at = at ?? return
+	if !outcome.passed {
+		return
+	}
+	project_test_runs_keep(
+		at.file,
+		at.key,
+		ProjectTestRun {
+			code: if outcome.stopped { 101 } else { 0 },
+			stdout: outcome.stdout.clone(),
+			stderr: outcome.stderr.bytes.clone(),
+		},
+	)
+}
+
 /// **Run each test in a process and a directory of its own, and say how each
 /// went** ([ADR-269](../../../docs/specification/adr/adr-269.md) D1, D12, D13;
 /// [ADR-247](../../../docs/specification/adr/adr-247.md)): the `test` blocks
@@ -2606,6 +3121,13 @@ fn project_tests_passing(outcome: ref ProjectTestsOutcome) -> String {
 /// because the meaning of a program is the same at both (Part I 1.2) and a
 /// difference is a fault of this compiler. A failing test does not stop the
 /// others.
+///
+/// **What a test did last is taken where it would do the same again**
+/// (#5454): the run is kept at `runs`, never the verdict, and only of a test
+/// that passed; it is taken where the program is the same by content and what
+/// the test runs of it reaches nothing outside. `runs` is null where every
+/// test runs (`--run-all`, `--bless`). Beside the failed tests, how many were
+/// taken at every setting.
 pub fn project_tests_run[H: ProjectTestsHost](
 	host: ref H,
 	blocks: ref Vec[(String, fs::Path, i64, i64)],
@@ -2614,18 +3136,44 @@ pub fn project_tests_run[H: ProjectTestsHost](
 	programs: ref Vec[(String, fs::Path)],
 	program_tests: i64,
 	root: ref fs::Path,
+	runs: ref fs::Path?,
 	bless: bool,
 	stderr: bool,
-) -> Vec[ProjectTestsFailed] throws {
+) -> (Vec[ProjectTestsFailed], i64) throws {
 	let total = blocks.len() + outputs.len() + program_tests
 	project_tests_running(total)
 	let mut failed: Vec[ProjectTestsFailed] = []
+	let last = match runs {
+		null => null,
+		runs => project_tests_last(runs, root, test_builds, programs),
+	}
+	let mut taken = 0
 	// A block's number is its place among all the program's tests, which
 	// the test build dispatches by: a `--filter` leaves some out (#2090).
 	for (title, path, line, number) in blocks {
 		let mut outcomes: Vec[(String, ProjectTestsOutcome)] = []
+		let mut stood = true
 		for (setting, binary) in test_builds {
-			outcomes.push((setting.clone(), host.block_outcome(setting, binary, number)))
+			let at = project_tests_block_key(last, setting, binary, number, root)
+			let held = match project_tests_last_kept(at) {
+				null => null,
+				run => project_tests_stood(
+					project_tests_block_outcome(run.code, run.stdout, run.stderr.text_lossy()),
+				),
+			}
+			let outcome = match held {
+				null => {
+					stood = false
+					let ran = host.block_outcome(setting, binary, number)
+					project_tests_last_keep(at, ran)
+					ran
+				},
+				same => same,
+			}
+			outcomes.push((setting.clone(), outcome))
+		}
+		if stood {
+			taken = taken.saturating_add(1)
 		}
 		let label = f"test \"{title}\" ({shown_path(path, root)}:{line})"
 		if !project_tests_verdict(label, outcomes) {
@@ -2639,8 +3187,33 @@ pub fn project_tests_run[H: ProjectTestsHost](
 	}
 	for output in outputs {
 		let mut outcomes: Vec[(String, ProjectTestsOutcome)] = []
+		let mut stood = true
 		for (setting, binary) in programs {
-			outcomes.push((setting.clone(), host.output_outcome(setting, binary, output)))
+			let at = project_tests_output_key(last, setting, binary, output)
+			// It asks for no files, so where it would leave them is not read.
+			let held = match project_tests_last_kept(at) {
+				null => null,
+				run => project_tests_stood(project_tests_output_outcome(
+					output,
+					root,
+					run.code,
+					run.stdout,
+					run.stderr.text_lossy(),
+				)),
+			}
+			let outcome = match held {
+				null => {
+					stood = false
+					let ran = host.output_outcome(setting, binary, output)
+					project_tests_last_keep(at, ran)
+					ran
+				},
+				same => same,
+			}
+			outcomes.push((setting.clone(), outcome))
+		}
+		if stood {
+			taken = taken.saturating_add(1)
 		}
 		let label = project_tests_output_label(output)
 		if bless {
@@ -2667,7 +3240,7 @@ pub fn project_tests_run[H: ProjectTestsHost](
 	for program in host.program_failures(bless, stderr) {
 		failed.push(program)
 	}
-	return failed
+	return (failed, taken)
 }
 
 /// **Whether `nikaia test --filter` runs the test named `name`** (#1238):

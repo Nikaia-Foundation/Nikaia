@@ -411,12 +411,12 @@ pub fn unit_sync(
 ) {
 	for item in items {
 		match item.node {
-			Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+			Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
 				let key = key_of_function(name, "", names)
 				let mut node = sync_node(
 					seen_in(body, names, unaliased, holes_of, no_root, false),
 					items,
-					code_of(args, body, names),
+					code_of(generics, args, body, names),
 					names,
 					own,
 					library,
@@ -430,12 +430,12 @@ pub fn unit_sync(
 				let owner = names.resolve(target.name).clone()
 				for method in methods {
 					match method.node {
-						Item::Fn { name, args, body, is_sync, sync_by, .. } => {
+						Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
 							let key = key_of_function(name, owner, names)
 							let mut node = sync_node(
 								seen_in(body, names, unaliased, holes_of, no_root, false),
 								items,
-								code_of(args, body, names),
+								code_of(generics, args, body, names),
 								names,
 								own,
 								library,
@@ -548,12 +548,23 @@ fn declared_by(
 // **The parameters that are code, and whether each may pause** (ADR-277 D6,
 // D11): a call to one of these names is not a name nothing describes.
 fn code_of(
+	generics: ref Vec[GenericParam],
 	args: ref Vec[FnArg],
 	body: ref Block,
 	names: ref winnow_grammar::InternerContext,
 ) -> collections::BTreeMap[String, bool] {
 	let mut code: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	for arg in args {
+		// **A function handed to `[F: Fn]` may pause** (ADR-function-reflection-v1
+		// D1): what it is, each call says.
+		let shaped = generics.iter().any(fn(generic) {
+			generic.name == arg.ty.name && generic.bounds.iter().any(fn(bound) {
+				names.resolve(bound) == "Fn"
+			})
+		})
+		if shaped {
+			code.insert(names.resolve(arg.name).clone(), true)
+		}
 		let declared = arg.ty.code ?? continue
 		code.insert(names.resolve(arg.name).clone(), !declared.is_sync)
 	}
@@ -707,7 +718,7 @@ fn opaque_call(
 	code: ref collections::BTreeMap[String, bool],
 	mut node: SyncNode,
 ) {
-	if a_stop(name) {
+	if a_stop(name, code) {
 		return
 	}
 	if name == null {
@@ -783,11 +794,13 @@ pub struct Violation {
 
 // What a `sync` function promised, and the code parameters whose calls the
 // promise allows: one whose type says `sync` (Part I 5.4 C) and one `sync(f)`
-// names (ADR-288 D31) are the caller's to answer for.
+// names (ADR-288 D31) are the caller's to answer for. `code` is every name the
+// body has for code, and whether that code may pause (`code_of`).
 struct Promise {
 	caller: String,
 	promise: String,
 	allowed: collections::BTreeSet[String],
+	code: collections::BTreeMap[String, bool],
 }
 
 /// **Every call a `sync` function of one unit makes that the ledgers say can
@@ -951,23 +964,23 @@ fn promise_of(
 		return null
 	}
 	let mut allowed: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut kept: collections::BTreeMap[String, bool] = collections::BTreeMap()
 	for arg in args {
 		let declared = arg.ty.code ?? continue
+		let parameter = names.resolve(arg.name).clone()
 		if declared.is_sync {
-			allowed.insert(names.resolve(arg.name).clone())
+			allowed.insert(parameter.clone())
 		}
+		kept.insert(parameter, !declared.is_sync)
 	}
 	let mut named: Vec[String] = []
 	for one in sync_by {
 		let parameter = names.resolve(one).clone()
 		allowed.insert(parameter.clone())
+		kept.insert(parameter.clone(), false)
 		named.push(parameter)
 	}
 	// The locals bound to such code are kept with it (#1117).
-	let mut kept: collections::BTreeMap[String, bool] = collections::BTreeMap()
-	for parameter in allowed {
-		kept.insert(parameter.clone(), false)
-	}
 	code_bound_in(body, names, kept)
 	for (local, pauses) in kept {
 		if !pauses {
@@ -979,7 +992,7 @@ fn promise_of(
 		let joined = named.join(", ")
 		promise = f"sync({joined})"
 	}
-	return Promise { caller: caller.clone(), promise: promise, allowed: allowed }
+	return Promise { caller: caller.clone(), promise: promise, allowed: allowed, code: kept }
 }
 
 fn violations_in(
@@ -1076,7 +1089,7 @@ fn pausing_call(
 			}
 		}
 		Callee::Opaque(name) => {
-			if a_stop(name) {
+			if a_stop(name, promise.code) {
 				return
 			}
 			let called = name?.clone() ?? "something this compiler cannot resolve"
@@ -1084,14 +1097,6 @@ fn pausing_call(
 		}
 		else => {}
 	}
-}
-
-// **`panic` stops; it does not pause** (Part I 7.2): a `sync` function - an
-// entry point C calls among them (ADR-284 D5) - may panic, as it may fail an
-// `assert`. The language's own word, which no ledger describes.
-fn a_stop(name: String?) -> bool {
-	let called = name ?? return false
-	return called == "panic"
 }
 
 fn unpromised(claim: ref Sync) -> bool {

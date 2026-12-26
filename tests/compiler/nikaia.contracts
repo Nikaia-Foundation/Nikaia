@@ -25,6 +25,21 @@ touches = []
 views = ["a: borrowed"]
 signature = "(ref self, a: String) -> Vec[String]"
 
+[fn."MethodBeside::plus"]
+pub = true
+sync = true
+panics = true
+touches = []
+signature = "(ref self, id: i64) -> i64"
+
+[fn."MethodBeside::said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(ref self, tag: String) -> String"
+
 [fn."MutLentColumns::diff"]
 pub = true
 sync = "inferred"
@@ -291,6 +306,20 @@ reaches = ["readiness", "tasks", "timers"]
 touches = []
 signature = "() -> String"
 
+[fn."here_beside_line"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "(; at: meta::Place = meta::here()) -> String"
+
+[fn."here_beside_through"]
+pub = true
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> String"
+
 [fn."keeps_beside_flag"]
 pub = true
 sync = "inferred"
@@ -405,6 +434,25 @@ panics = false
 touches = []
 signature = "()"
 
+[fn."method_beside_calls"]
+pub = true
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "() -> String"
+
+[fn."method_beside_run"]
+locks = "?"
+reaches = ["readiness", "tasks", "timers"]
+signature = "(f: fn(ref MethodBeside, ref String) -> String) -> String"
+
+[fn."method_beside_said"]
+pub = true
+sync = true
+panics = false
+touches = []
+views = ["tag: borrowed"]
+signature = "(one: MethodBeside, tag: String) -> String"
+
 [fn."mirrored"]
 pub = true
 sync = "inferred"
@@ -454,6 +502,22 @@ sync = "inferred"
 panics = true
 touches = []
 signature = "(xs: Vec[i64], i: i64) -> i64"
+
+[fn."owned_text_beside_made"]
+pub = true
+sync = "inferred"
+keeps = ["file"]
+panics = false
+touches = []
+signature = "(keep file: String) -> OwnedTextBeside"
+
+[fn."owned_text_beside_spread"]
+pub = true
+sync = "inferred"
+panics = true
+touches = []
+inferred = ["result == cedar + dogwood + (elm + (alder + birch)) + 1 + 1 + 1 + 1 + 1 + 1 + 1"]
+signature = "(alder: i64, birch: i64, cedar: i64, dogwood: i64, elm: i64) -> i64"
 
 [fn."package_trait_holder"]
 pub = true
@@ -744,6 +808,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["resolve"]
 
 [type."FieldsWorld"]
 pub = true
@@ -788,6 +853,16 @@ fields = ["pub tag: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["list_beside_made"]
+
+[type."MethodBeside"]
+pub = true
+fields = ["pub n: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
+functions = ["plus", "said"]
 
 [type."MutLentColumns"]
 pub = true
@@ -795,6 +870,7 @@ fields = ["pub vars: MutLentVars"]
 compares = true
 equates = true
 hashes = true
+functions = ["diff"]
 
 [type."MutLentVars"]
 pub = true
@@ -802,6 +878,7 @@ fields = ["pub names: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+functions = ["column"]
 
 [type."NamedLikeHolder"]
 pub = true
@@ -825,6 +902,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["named_like_frame_of", "named_like_twice"]
 
 [type."Nest"]
 pub = true
@@ -833,6 +911,7 @@ compares = true
 equates = true
 hashes = true
 copies = true
+functions = ["open", "close"]
 
 [type."OptionBeside"]
 pub = true
@@ -840,6 +919,22 @@ fields = ["pub name: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["counted"]
+
+[type."OwnedTextBeside"]
+pub = true
+fields = ["pub count: OwnedTextBesideCount", "pub label: String", "pub source: String"]
+compares = true
+equates = true
+hashes = true
+
+[type."OwnedTextBesideCount"]
+pub = true
+fields = ["pub many: i64"]
+compares = true
+equates = true
+hashes = true
+copies = true
 
 [type."PackageTraitHolder"]
 pub = true
@@ -926,6 +1021,7 @@ fields = ["pub words: Vec[String]", "pub pos: i64"]
 compares = true
 equates = true
 hashes = true
+functions = ["peek", "next", "ident"]
 
 [type."ViewsBesideGrammar"]
 pub = true

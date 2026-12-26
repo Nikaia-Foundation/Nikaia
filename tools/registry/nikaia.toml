@@ -1,0 +1,21 @@
+# The registry's tool (ADR-registry-1, #1429): what works on the index, one
+# TOML file for each package, whose format is in D1 of that record.
+#
+#     nikaia run --project tools/registry -- format FILE
+#     nikaia run --project tools/registry -- add FILE ENTRY
+#     nikaia run --project tools/registry -- publish [DIR] --index CHECKOUT [--dry-run]
+#     nikaia run --project tools/registry -- check --index CHECKOUT --base COMMIT
+#         --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE]
+[package]
+name = "registry"
+version = "0.1.0"
+
+[dependencies]
+nkpkg = { path = "../../packages/nkpkg" }
+toml = { path = "../../packages/toml" }
+
+# The index files, the keys and the verdict's file are named on its command
+# line.
+[allow]
+untrusted-paths-read = ["args"]
+untrusted-paths-write = ["args"]

@@ -84,6 +84,10 @@ reports under *Briefs and reports*.
   exception, so the guard needs no compiler) stops a `git push` whose refspec
   writes `develop`, `--all`, `--mirror`, or a bare `git push` from the branch
   `develop`.
+* **Waiting with `sleep` is refused** (owner, 2026-12-26):
+  `.claude/hooks/sleep-guard.sh` stops a command that sleeps over 10 seconds,
+  and a foreground loop around a `sleep`; a pause between tries of a `git push`
+  or `git fetch` may take 60.
 * **Before any push, look**: `git log --oneline origin/develop..develop`;
   a commit that is not the supervisor's own means the step above.
 * **A merge refreshes the ledgers first and checks them once, at the end**:
@@ -290,7 +294,7 @@ reports under *Briefs and reports*.
   fix forward), and when to land; no strategy is prescribed. Its tools:
   `nikaia run scripts/drive.nika -- --queue-list` (each queue ref ahead of
   `develop`: commits, files, reports, whether it merges clean, conflicts
-  only in generated files, or conflicts in sources, and its checked mark;
+  only in generated files or the walk version, or conflicts in sources, and its checked mark;
   marked work first), `-- --queue-merge DIR
   LANE[@checked]...` (the lanes' refs, or their marked commits, merged into
   HEAD one after the other in seconds, without regenerating: a conflict only in generated files takes the
@@ -714,6 +718,12 @@ What the owner expects from such a round:
     the first changed more than the index's `LOWERED_DIGEST` line (#2154), then
     the badges and the ledgers; `MERGE timing build <n>s, round 1 build <n>s,
     lower-std <n>s, ..., total <n>s` logs each step.
+  * **Both sides raised the prover's walk version** (`WALK_VERSION` in
+    `bounds_proven.nika`): where that line is the only conflict in a source,
+    the driver's merges of `develop` and the integrator's `--queue-merge` set
+    it above both, to `<max x + 1>.0`, and log `MERGE walk version <ours>,
+    <theirs>: <new>`. One more conflict, in that file or another source, stops
+    the merge as before, and nothing is settled.
   * **Red short checks start QA** on `DIR/qa/qa-task.md` (the lane's own copy of
     `docs/qa-task.md`, so its report and run files land in `DIR/qa/`; input
     `DIR/qa-input.txt`, log `DIR/suite.log`), at most two rounds, then
@@ -932,8 +942,10 @@ once for a package, and a green run there lands.
   line, which names the machine's rustc, is taken back first.
 * **Beside a builder.** It starts only with 8 GB of memory and 8 GB of disk free
   (20 GB the first time) and while `develop` is not red, takes half the cores at
-  a low priority, and is stopped below 1 GB of memory or 3 GB of disk. A check
-  stopped so runs again; twice in a row escalates.
+  a low priority, one compile for each 8 GB of the machine, and is stopped
+  below 1 GB of memory or 3 GB of disk. A check stopped so runs again alone,
+  and the next issue waits for it (`CHECK runs alone`); twice in a row
+  escalates.
 * **Red comes before new issues.** The driver starts QA on `DIR/check.log`
   before it takes the next issue, and the check runs again. After two QA rounds
   it escalates, and again at each start until the lane's HEAD has moved. A
@@ -1145,6 +1157,11 @@ own driver run:
   the integrator lands that ref before the others. To have its work
   integrated faster and undisturbed, it may ask the integrator to hold the
   other lanes' queues; in that agreement the priority lane decides.
+* **Test-speed lane, `docs/briefs/test-speed/`** (owner, 2026-12-25): the
+  issues labelled `test-speed`, which make `nikaia test` faster: a program's
+  last run taken again (#5402) and a single program built without Cargo
+  (#5403). It has high priority: what it finished, measured before and after,
+  goes to the integrator as a priority package (*Packages*).
 * **Reverse-complement lane, `docs/briefs/revcomp/`** (owner, 2026-12-13):
   the issues labelled `revcomp`, which make `benches/game/reverse-complement`
   count less than its Rust entry #1 (#3471), with the cause attributed with
