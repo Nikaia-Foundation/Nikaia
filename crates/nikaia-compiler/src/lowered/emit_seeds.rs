@@ -789,7 +789,6 @@ pub(crate) fn emit_seeds_returned_name(tables: &EmitSeedsTables, flows: &collect
 }
 
 pub(crate) fn emit_seeds_handed(tables: &EmitSeedsTables, flows: &collections::BTreeMap<String, Vec<i64>>, words: &winnow_grammar::InternerContext, value: &Expr, out: &mut collections::BTreeSet<String>) {
-    for branch in emit_seeds_branches(value) { emit_seeds_handed(tables, flows, words, branch, out); }
     match value {
         Expr::Variable(name, _) => {
             let name = *name;

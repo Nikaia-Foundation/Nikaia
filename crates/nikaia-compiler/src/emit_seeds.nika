@@ -1263,9 +1263,6 @@ fn emit_seeds_handed(
 	value: ref Expr,
 	mut out: collections::BTreeSet[String],
 ) {
-	for branch in emit_seeds_branches(value) {
-		emit_seeds_handed(tables, flows, words, branch, out)
-	}
 	match value {
 		Expr::Variable(name, _) => {
 			out.insert(words.resolve(name).clone())

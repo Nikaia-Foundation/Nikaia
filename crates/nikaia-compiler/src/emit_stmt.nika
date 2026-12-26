@@ -1037,9 +1037,6 @@ impl EmitState {
 		value: ref Expr,
 		mut out: collections::BTreeSet[i64],
 	) {
-		for branch in emit_seeds_branches(value) {
-			self.emit_stmt_open_calls(world, branch, out)
-		}
 		match value {
 			Expr::Call { func, args, .. } => {
 				let callee = emit_callee_text(world, func) ?? ""

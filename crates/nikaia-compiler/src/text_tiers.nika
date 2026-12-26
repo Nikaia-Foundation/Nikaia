@@ -2127,7 +2127,9 @@ fn flow_value(
 					mark_dropped_views(given, ask, walk)
 				} else {
 					flowed = owned_kinds()
-					if handed_back {
+					// Only beside a view that is refused: a call's own text,
+					// `arg.clone()`, moves in and may be either kind.
+					if handed_back && a_dropped_side(given, ask, walk) {
 						let word = seen(owner, path, walk)
 						walk.flows.unlinked.insert(word)
 					}
