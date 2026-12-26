@@ -1,0 +1,88 @@
+// #5396: `?? break` and `?? continue` end a turn as a statement does. `fill`
+// leaves `b` shorter than `a` there, so no rule says the two are as long, and
+// `self.b[i]` keeps its check: it was read as proved, past the end of `b`.
+struct Broken {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Broken {
+	fn fill(ref mut self, xs: ref Vec[i64]) {
+		let mut i = 0
+		while i < 4 {
+			self.a.push(i)
+			let x = xs.get(i) ?? break
+			self.b.push(x)
+			i += 1
+		}
+	}
+
+	fn last(ref self) -> i64 {
+		let mut out = 0
+		for i in 0..<self.a.len() {
+			out = self.b[i]
+		}
+		return out
+	}
+}
+
+struct Continued {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Continued {
+	fn fill(ref mut self, xs: ref Vec[i64]) {
+		for i in 0..<4 {
+			self.a.push(i)
+			self.b.push(1 + (xs.get(i) ?? continue))
+		}
+	}
+
+	fn last(ref self) -> i64 {
+		let mut out = 0
+		for i in 0..<self.a.len() {
+			out = self.b[i]
+		}
+		return out
+	}
+}
+
+/// Both lists are as long where the turn breaks off: the rule holds.
+struct Kept {
+	a: Vec[i64],
+	b: Vec[i64],
+}
+
+impl Kept {
+	fn fill(ref mut self, xs: ref Vec[i64]) {
+		let mut i = 0
+		while i < 4 {
+			let x = xs.get(i) ?? break
+			self.a.push(i)
+			self.b.push(x)
+			i += 1
+		}
+	}
+
+	fn last(ref self) -> i64 {
+		let mut out = 0
+		for i in 0..<self.a.len() {
+			out = self.b[i]
+		}
+		return out
+	}
+}
+
+fn main() throws {
+	let mut broken = Broken { a: [], b: [] }
+	broken.fill([5, 6])
+	println(f"{broken.a.len()} {broken.b.len()}")
+	let mut continued = Continued { a: [], b: [] }
+	continued.fill([5, 6])
+	println(f"{continued.a.len()} {continued.b.len()}")
+	let mut kept = Kept { a: [], b: [] }
+	kept.fill([5, 6])
+	println(f"{kept.a.len()} {kept.b.len()} {kept.last()}")
+	if broken.a.len() == 9 { println(f"{broken.last()} {continued.last()}") }
+}

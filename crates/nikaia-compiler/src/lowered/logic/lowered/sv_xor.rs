@@ -1018,10 +1018,10 @@ impl SvSat {
             let mut i: i64 = 1;
             while i < size {
                 let prev: i64 = base + (i & unsafe { nikaia_std::proven::sub::<i64>(i, 1) });
-                let q = *(&prow[nikaia_std::index::at(unsafe { nikaia_std::proven::mul::<i64>(8, g) } + i.trailing_zeros() as i64)]);
+                let q = *(&prow[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::mul::<i64>(8, g), i.trailing_zeros() as i64) })]);
                 let to: i64 = base + i;
                 sv_xor_table_row(table, to * tw, prev * tw, &self.gauss.bits, *(&self.gauss.bits_at[nikaia_std::index::at(q)]), *(&span[0]), *(&span[1]));
-                sv_xor_table_row(table, to * tw + words, prev * tw + words, &self.gauss.comb, *(&self.gauss.comb_at[nikaia_std::index::at(q)]), *(&span[2]), *(&span[3]));
+                sv_xor_table_row(table, to * tw + words, prev * tw + words, &self.gauss.comb, *unsafe { nikaia_std::proven::read(&self.gauss.comb_at, (q) as usize) }, *(&span[2]), *(&span[3]));
                 { let __nikaia_stored = *(&tpar[nikaia_std::index::at(prev)]) != *(&self.gauss.odd[nikaia_std::index::at(q)]); (tpar)[nikaia_std::index::at(to)] = __nikaia_stored; }
                 i += 1;
             }

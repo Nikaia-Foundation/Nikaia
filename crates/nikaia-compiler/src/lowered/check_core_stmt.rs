@@ -849,7 +849,7 @@ pub(crate) fn check_core_stmt_a_path(ty: &Ty) -> bool {
     }
 }
 
-pub(crate) fn check_core_stmt_open_number(name: &str, element: bool, span: &Span) -> CheckOpenNumber { CheckOpenNumber { name: nikaia_std::block::Text::from(name.to_string()), element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![] } }
+pub(crate) fn check_core_stmt_open_number(name: &str, element: bool, span: &Span) -> CheckOpenNumber { CheckOpenNumber { name: nikaia_std::block::Text::from(name.to_string()), element, levels: if element { 1 } else { 0 }, at: Span { start: span.start, end: span.end }, joined: span.start as i64, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1630,6 +1630,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             None => None,
         };
     }
+    if ty.is_none() && names.len() == 1 && shape.is_empty() && bound.is_open() && open.is_some() && (check_core_stmt_a_call(value) || check_core_stmt_a_choice(value)) { state.open_number_let(nikaia_std::index::or(open, || 0), id_of(value) as i64, span.start as i64); }
     let a_float = match bound {
         Ty::Named { ref name, ref args, .. } => name == "f64" && args.is_empty(),
         _ => false,

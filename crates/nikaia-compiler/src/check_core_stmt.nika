@@ -1279,6 +1279,8 @@ fn check_core_stmt_open_number(name: String, element: bool, span: ref Span) -> C
 		met: [],
 		typed: false,
 		sites: [],
+		lets: [],
+		arms: [],
 	}
 }
 
@@ -2805,6 +2807,17 @@ fn check_core_stmt_let[H: CheckHost](
 			// **A name of a `T?` that holds an open number holds that number**
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
+		}
+	// **A name a call or a choice of an open number binds** is a whole number
+	// of the prover, as a typed number's is (#781, #1571), once the uses
+	// decide the type (#5396).
+	if ty == null
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& bound.is_open()
+		&& open != null
+		&& (check_core_stmt_a_call(value) || check_core_stmt_a_choice(value)) {
+		state.open_number_let(open ?? 0, id_of(value) as i64, span.start as i64)
 	}
 	// **A float bound in literals only is an `f64`** (Part I 2.2), and its
 	// type is written (ADR-285 D4): the language below names no method on a
@@ -4519,8 +4532,8 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.number_asked(world, target, found, span, true)
 			} else if state.number_shaped(world, value)
 				|| state.open_numbers_in(world, value).len() > 0 {
-				state.open_number_given(world, open ?? 0, value, span)
-			}
+					state.open_number_given(world, open ?? 0, value, span)
+				}
 		} else if op == null {
 			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}

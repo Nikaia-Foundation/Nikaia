@@ -1147,6 +1147,8 @@ impl CheckState {
 				met: [],
 				typed: false,
 				sites: [],
+				lets: [],
+				arms: [],
 			},
 		)
 		self.flow.open_literal_lists.insert(at)
@@ -1238,6 +1240,20 @@ impl CheckState {
 		let head = self.open_root(numbers[0])
 		let mut entry = self.flow.open_numbers.get(head) ?? return
 		entry.sites.push(site)
+	}
+
+	/// **A `let` of one name bound to an open number out of a call or a
+	/// choice** (#5396), `let m = low.checked_add(w) ?? break`: a whole
+	/// number of the prover once the number's type is decided.
+	pub fn open_number_let(ref mut self, number: i64, value: i64, at: i64) sync {
+		let mut entry = self.flow.open_numbers.get(self.open_root(number)) ?? return
+		entry.lets.push((value, at))
+	}
+
+	/// **A name an arm binds to an open number** (#5396), as a `let`'s.
+	pub fn open_number_arm(ref mut self, number: i64, body: i64, name: String) sync {
+		let mut entry = self.flow.open_numbers.get(self.open_root(number)) ?? return
+		entry.arms.push((body, name))
 	}
 
 	fn join_number(ref mut self, number: i64, head: i64) sync {
@@ -1596,6 +1612,8 @@ impl CheckState {
 							met: [],
 							typed: false,
 							sites: [],
+							lets: [],
+							arms: [],
 						},
 					)
 					self.flow.open_literal_lists.insert(at)
@@ -1642,6 +1660,8 @@ impl CheckState {
 						met: [],
 						typed: false,
 						sites: [],
+						lets: [],
+						arms: [],
 					},
 				)
 				self.flow.open_literal_lists.insert(at)

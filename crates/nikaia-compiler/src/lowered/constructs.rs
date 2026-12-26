@@ -30,7 +30,7 @@ pub(crate) fn constructs_line_at(starts: &[i64], at: i64) -> i64 {
         let middle = unsafe { nikaia_std::proven::add::<i64>(low, (nikaia_std::proven::sub::<i64>(high, low)) / 2) };
         if *unsafe { nikaia_std::proven::read(&starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
     }
-    low + 1
+    unsafe { nikaia_std::proven::add::<i64>(low, 1) }
 }
 
 pub fn constructs_report(program: &Program, spans: &collections::BTreeMap<u32, Span>, source: &str) -> String {

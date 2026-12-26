@@ -181,7 +181,7 @@ pub(crate) fn proofs_here(t: &ProofsThread) -> (Option<String>, Option<i64>, Opt
             let middle = (unsafe { nikaia_std::proven::add::<i64>(low, high) }) / 2;
             if *unsafe { nikaia_std::proven::read(&t.at.breaks, (middle) as usize) } < at { low = unsafe { nikaia_std::proven::add::<i64>(middle, 1) }; } else { high = middle; }
         }
-        line = Some(low + 1);
+        line = Some(unsafe { nikaia_std::proven::add::<i64>(low, 1) });
     }
     (match t.at.file.as_ref() {
         Some(__nikaia_it) => Some(nikaia_std::fs::path::text_of(&(__nikaia_it))),

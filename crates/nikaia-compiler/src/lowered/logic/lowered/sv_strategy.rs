@@ -840,10 +840,10 @@ pub(crate) fn sv_strategy_lineality(arena: &TermArena, facts: &[i64], goal: i64,
                 let mut share = *budget;
                 share.cases = limit.min(cap - spent);
                 let before = if i == own { 0 } else { unsafe { nikaia_std::proven::read(&memos, (i) as usize) }.eliminations };
-                let mut run = if i == own { sv_smt_search_cnf(arena, facts, goal, &share, cnf, p, hints, memo) } else if sv_lineality_lifted((*(&lifts[(i) as usize])).as_ref()) { sv_smt_search_cnf(&blank, &unstated, falsity, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) } else { sv_smt_search_cnf(arena, facts, goal, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) };
+                let mut run = if i == own { sv_smt_search_cnf(arena, facts, goal, &share, cnf, p, hints, memo) } else if sv_lineality_lifted((*unsafe { nikaia_std::proven::read(&lifts, (i) as usize) }).as_ref()) { sv_smt_search_cnf(&blank, &unstated, falsity, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) } else { sv_smt_search_cnf(arena, facts, goal, &share, unsafe { nikaia_std::proven::read(&cuts, (i) as usize) }, p, &none, &mut (*unsafe { nikaia_std::proven::slot(&mut memos, (i) as usize) })) };
                 if i != own { memo.eliminations += unsafe { nikaia_std::proven::read(&memos, (i) as usize) }.eliminations - before; }
                 if i != own {
-                    match (&lifts[(i) as usize]) {
+                    match unsafe { nikaia_std::proven::read(&lifts, (i) as usize) } {
                         None => { },
                         Some(projected) => { run.driven = sv_lineality_answer(arena, facts, goal, projected, &cnf.names, &run.driven); },
                     }

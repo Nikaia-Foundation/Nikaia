@@ -307,9 +307,9 @@ pub fn derived(
 
 /// **`unproved-checks = "error"`'s refusals** (ADR-prover-refusals-v1 D5, `NK1313`): each
 /// index, overflow and division of the file the walk does not prove, over
-/// the facts of a check the caller ran. What the checker refuses does not
-/// depend on an optimization (ADR-prover-loops-v1 D10), so the walk does not prove
-/// through loops here.
+/// the facts of a check the caller ran. The proof is the build's own, through
+/// loops as in every build (ADR-prover-loops-v1 D14, #5396): what is refused
+/// is what `--bounds` lists as checked, and the lowering takes the same proof.
 ///
 /// **The sites a proof would rest on another package's writes**
 /// (ADR-prover-found-facts-v1 D3, `NK1316`, #4009): where an index stayed
@@ -328,14 +328,7 @@ pub fn unproved(
 ) -> Vec<crate::check::Finding> {
     let published = crate::prove::with_published(own, &facts.published);
     let ledgers = [&published, library];
-    let proven = crate::bounds::proven(
-        parsed,
-        beside,
-        facts,
-        &ledgers,
-        &std::collections::BTreeSet::new(),
-        false,
-    );
+    let proven = crate::bounds::proven_kept_or_walked(parsed, beside, facts, &ledgers);
     let open = facts
         .list_indices
         .iter()

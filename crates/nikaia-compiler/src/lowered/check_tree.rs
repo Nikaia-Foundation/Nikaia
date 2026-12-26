@@ -42,7 +42,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
             if width <= 1 { break; }
             let middle: i64 = match low.checked_add(width / 2) { Some(__nikaia_value) => __nikaia_value, None => break };
             if middle < 0 || middle >= self.starts.len() as i64 { break; }
-            if *(&self.starts[nikaia_std::index::at(middle)]) <= at { low = middle; } else { high = middle; }
+            if *unsafe { nikaia_std::proven::read(&self.starts, (middle) as usize) } <= at { low = middle; } else { high = middle; }
         }
         nikaia_std::index::or(low.checked_add(1), || low)
     }

@@ -446,6 +446,22 @@ impl CheckState {
 					}
 				}
 			}
+			// **What it is bound to is a whole number of the prover** (#5396),
+			// as a typed number's `let` and arm are.
+			if is_whole_number(held) {
+				for member in members {
+					for (value, at) in member.1.lets {
+						self.facts.whole_fields.insert(value)
+						self.facts.whole_lets.insert(at, held.clone())
+					}
+					for (body, name) in member.1.arms {
+						let mut wholes = self.facts.whole_arms[body]?.clone()
+							?? collections::BTreeMap()
+						wholes.insert(name.clone(), held.clone())
+						self.facts.whole_arms.insert(body, wholes)
+					}
+				}
+			}
 			// **The type is written** (D4), and a literal the emitter would
 			// otherwise give an `i64`'s suffix is given this one.
 			if decided != null || typed {

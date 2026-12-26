@@ -1399,7 +1399,10 @@ fn check_core_method_called[H: CheckHost](
 	// integer type (Part I 7.1), and the emitter makes it the `u32` below.
 	let counted = args.len() == 1
 		&& ["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"].contains(name)
-	if std_type == "" && (wide || picked || counted) {
+	// **And so does every other method of it** (#5396): what the ledger
+	// ensures of `low.checked_add(w)` is what it ensures of the type's.
+	let numeric = on.is_open()
+	if std_type == "" && (wide || picked || counted || numeric) {
 		let numbers = state.open_numbers_in(world, receiver)
 		if numbers.len() > 0 {
 			state.flow.open_wides.insert(id_of(expr) as i64, numbers[0])

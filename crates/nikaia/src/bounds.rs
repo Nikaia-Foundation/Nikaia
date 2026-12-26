@@ -1204,10 +1204,9 @@ pub fn proven_asked(
 /// walk, with the `pub` fields of `pub` types made rule candidates; each
 /// index it proved by a rule over such a field, with the fields. For the
 /// `--bounds` report and the `NK1316` sites alike, so walked once per
-/// file ([`OPENED`]), and not through loops, as the sites' walk is: what
-/// the checker refuses does not depend on an optimization
-/// (ADR-prover-loops-v1 D10). It asks in the book open here, as the first
-/// walk does, and keeps its rules there under a phase of its own.
+/// file ([`OPENED`]), and not through loops: it only names the fields of a
+/// site the walk through loops left open. It asks in the book open here, as
+/// the first walk does, and keeps its rules there under a phase of its own.
 pub fn proven_opened(
     parsed: &Parsed,
     beside: &[&Parsed],

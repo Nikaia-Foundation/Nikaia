@@ -2325,6 +2325,12 @@ fn check_core_flow_arm[H: CheckHost](
 		owned_text,
 	)
 	check_core_flow_open_names(state, world, arm.pattern, value, frame)
+	for local in frame {
+		let number = local.open_number ?? continue
+		if local.ty.is_open() {
+			state.open_number_arm(number, id_of(arm.body) as i64, local.name.clone())
+		}
+	}
 	let made = !check_core_stmt_a_read_place(value)
 	for local in frame {
 		state.declared_binding(local.id, span, local.name)
