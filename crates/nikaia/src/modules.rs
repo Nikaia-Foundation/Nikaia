@@ -241,9 +241,7 @@ impl Parsing {
                 spreads: parser::Spreads::new(),
             })
             .collect();
-        complete_grammars(&mut units)?;
-        keep_trees(&units);
-        refine_groups(&mut units);
+        complete(&mut units)?;
         Ok(units)
     }
 }
@@ -253,10 +251,11 @@ thread_local! {
     static TREES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
 }
 
-/// `run`, and the syntax tree of each file of the program it reads
-/// (`check --tree`, ADR-check-tree-v1).
-pub fn with_trees<R>(run: impl FnOnce() -> R) -> (R, Vec<String>) {
-    let outer = TREES.with(|kept| kept.replace(Some(Vec::new())));
+/// `run`, and where `asked` the syntax tree of each file of the program it
+/// reads (`check --tree`, ADR-check-tree-v1). A lowering that did not ask
+/// keeps none for one around it.
+pub fn with_trees<R>(asked: bool, run: impl FnOnce() -> R) -> (R, Vec<String>) {
+    let outer = TREES.with(|kept| kept.replace(asked.then(Vec::new)));
     let out = run();
     let trees = TREES.with(|kept| kept.replace(outer));
     (out, trees.unwrap_or_default())
@@ -283,8 +282,10 @@ fn keep_trees(units: &[Unit]) {
 /// **The files of a build completed, once all of them are parsed**: their
 /// grammars, and each package's text tiers
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D17, #956).
+/// Between the two their trees are kept.
 fn complete(units: &mut Vec<Unit>) -> Result<()> {
     complete_grammars(units)?;
+    keep_trees(units);
     refine_groups(units);
     Ok(())
 }
@@ -377,6 +378,16 @@ fn read_spread(mut units: Vec<Unit>, found: Vec<parser::Spreads>) -> Result<Vec<
         unit.parsed = again;
         unit.proved = None;
     }
+    // These are the program's files now, and their trees stand for the ones
+    // of the read before (ADR-check-tree-v1 D4).
+    TREES.with(|kept| {
+        if let Some(trees) = kept.borrow_mut().as_mut() {
+            trees.clear();
+        }
+    });
+    // So do their walks, which name the nodes by the numbers of this read
+    // (ADR-check-walk-v1 D4).
+    crate::proofs::walks_taken();
     complete(&mut units)?;
     Ok(match tested {
         true => with_tests_as_functions(units)?.0,

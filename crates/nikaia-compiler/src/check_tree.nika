@@ -1175,7 +1175,9 @@ fn check_tree_expr(mut walk: CheckTreeWalk, up: ref CheckTreeParent, role: Strin
 			walk.expr(up, role, expr, "LitNull", null, "null", null)
 		},
 		Expr::Variable(name, _) => {
-			walk.expr(up, role, expr, "Variable", walk.text(name), null, null)
+			// A spread the checker could not write out keeps its own spelling.
+			let said = if spread_written_word(walk.words, expr) { ".." } else { walk.text(name) }
+			walk.expr(up, role, expr, "Variable", said, null, null)
 		},
 		Expr::Block(block, _) => {
 			let here = walk.expr(up, role, expr, "Block", null, null, null)

@@ -159,9 +159,11 @@ pub trait ProjectLowerHost {
 	fn unit_number(ref self, at: i64) -> i64 sync
 	/// The functions of unit `at` (`check_tree_functions`).
 	fn unit_functions(ref self, at: i64) -> CheckTreeFunctions sync
-	/// Each file's syntax tree as `read_program` read it (`check_tree_file`),
-	/// `null` where `check --tree` did not ask (ADR-check-tree-v1).
-	fn trees(ref self) -> Vec[String]? sync
+	/// Whether `check --tree` asked for the syntax trees (ADR-check-tree-v1).
+	fn tree_asked(ref self) -> bool sync
+	/// Each file's syntax tree (`check_tree_file`) as `read_program` read it,
+	/// or `infer_program` again with its spreads written out; given up.
+	fn trees(ref self) -> Vec[String] sync
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -216,11 +218,15 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 	// (D12).
 	host.open_cache()
 	host.read_program()
-	// **`check --tree`'s document** (ADR-check-tree-v1 D1), before anything is
-	// asked of the program: a refused one has its tree.
-	let trees = host.trees()
-	if trees != null {
-		print(check_tree_document(trees ?? []))
+	// **`check --tree`'s document** (ADR-check-tree-v1 D1, D4): the files as
+	// the checker walks them, so after the inference, which writes out the
+	// spreads of the calls. A refused program has its tree too.
+	if host.tree_asked() {
+		host.infer_program() catch {
+			print(check_tree_document(host.trees()))
+			throw error
+		}
+		print(check_tree_document(host.trees()))
 	}
 	// **An explanation is answered over this program** (#727): read and
 	// inferred once, and answered before the cache is asked, so a lowering

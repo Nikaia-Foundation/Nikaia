@@ -299,7 +299,8 @@ fn spread_bound(
 	}
 }
 
-/// `let <the next name> = value`, and the name.
+/// `let <the next name> = value`, and the name. Both stand where the value was
+/// read, and at the spread, `span`, where that is not known.
 fn spread_let(
 	plan: ref SpreadPlan,
 	value: Expr,
@@ -308,6 +309,7 @@ fn spread_let(
 	mut lets: Vec[Spanned[Stmt]],
 ) -> Expr {
 	let name = plan.names.get(lets.len() as i64) ?? return value
+	let read = pg_read_at(value) ?? (span.start, span.end)
 	lets.push(Spanned {
 		node: Stmt::Let {
 			names: [name],
@@ -318,15 +320,15 @@ fn spread_let(
 			ty: null,
 			value: value,
 		},
-		span: span,
+		span: Span { start: read.0, end: read.1 },
 		doc: null,
 		attributes: [],
 	})
-	return Expr::Variable(name, node_id::NodeId::parsed())
+	return Expr::Variable(name, node_id::NodeId::parsed().at(read.0, read.1))
 }
 
 /// Whether `func` is the word a spread is left as, read back as `..t`.
-fn spread_written_word(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
+pub fn spread_written_word(words: ref winnow_grammar::InternerContext, func: ref Expr) -> bool {
 	return match func {
 		Expr::Variable(name, _) => words.resolve(name) == "@spread",
 		else => false,

@@ -116,6 +116,15 @@ fn main() throws {
 	)
 	meet(tmp, nikaia, "m.nika")
 
+	// Spreads, which are written out once the checker knows their width: one of
+	// a name, one bound first, and numbered places behind them.
+	fs::write(
+		"s.nika",
+		scratch,
+		"fn add(a: i64, b: i64, c: i64) -> i64 {\n\treturn a + b + c\n}\n\nfn pair() -> (i64, i64) {\n\treturn (1, 2)\n}\n\nfn main() throws {\n\tlet t = (1, 2)\n\tprintln(add(..t, 3))\n\tprintln(add(4 + 5, ..pair()))\n\tlet z = 4 + 5\n\tprintln(z)\n}\n",
+	)
+	meet(tmp, nikaia, "s.nika")
+
 	// Two files.
 	fs::create_dir("two", scratch)
 	fs::create_dir("two/src", scratch)

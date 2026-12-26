@@ -176,17 +176,17 @@ pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i6
         }
     } } } }
     let binds = !spread_in_place(&spread);
-    let called = if binds { spread_bound(plan, receiver, true, span, &mut lets) } else { receiver };
+    let called = if binds { spread_bound(plan, receiver, true, &span, &mut lets) } else { receiver };
     let mut i: i64 = -1;
     for arg in args.into_iter() {
         i = i.saturating_add(1);
-        if i < at && binds { out.push(spread_bound(plan, arg, false, span, &mut lets)); } else if i == at {
+        if i < at && binds { out.push(spread_bound(plan, arg, false, &span, &mut lets)); } else if i == at {
             let items = spread_items(&spread);
             if !items.is_empty() {
                 out.extend(items);
                 continue;
             }
-            let place = if binds { spread_let(plan, spread.clone(), false, span, &mut lets) } else { spread.clone() };
+            let place = if binds { spread_let(plan, spread.clone(), false, &span, &mut lets) } else { spread.clone() };
             for part in 0..width {
                 let name = match plan.parts.get::<usize>(nikaia_std::count::of(part)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 out.push(Expr::Field { base: nikaia_std::block::Boxed::new(place.clone()), name, id: node_id::NodeId::parsed().at(span.start, span.end) });
@@ -196,30 +196,31 @@ pub fn spread_written(plan: &SpreadPlan, receiver: Expr, args: Vec<Expr>, at: i6
     SpreadWritten { lets, receiver: called, args: out, value: spread }
 }
 
-pub(crate) fn spread_bound(plan: &SpreadPlan, expr: Expr, mutable: bool, span: Span, lets: &mut Vec<Spanned<Stmt>>) -> Expr {
+pub(crate) fn spread_bound(plan: &SpreadPlan, expr: Expr, mutable: bool, span: &Span, lets: &mut Vec<Spanned<Stmt>>) -> Expr {
     if spread_still(&expr) { return expr; }
     match expr {
         Expr::Tuple(items, id) => {
             let mut out: Vec<Expr> = vec![];
-            for item in items.into_iter() { out.push(spread_bound(plan, item, false, span, lets)); }
+            for item in items.into_iter() { out.push(spread_bound(plan, item, false, &span, lets)); }
             return Expr::Tuple(out, id);
         },
         Expr::ListLit { items, id } => {
             let mut out: Vec<Expr> = vec![];
-            for item in items.into_iter() { out.push(spread_bound(plan, item, false, span, lets)); }
+            for item in items.into_iter() { out.push(spread_bound(plan, item, false, &span, lets)); }
             return Expr::ListLit { items: out, id };
         },
-        other => return spread_let(plan, other, mutable, span, lets),
+        other => return spread_let(plan, other, mutable, &span, lets),
     }
 }
 
-pub(crate) fn spread_let(plan: &SpreadPlan, value: Expr, mutable: bool, span: Span, lets: &mut Vec<Spanned<Stmt>>) -> Expr {
+pub(crate) fn spread_let(plan: &SpreadPlan, value: Expr, mutable: bool, span: &Span, lets: &mut Vec<Spanned<Stmt>>) -> Expr {
     let name = match plan.names.get::<usize>(nikaia_std::count::of(lets.len() as i64)).copied() { Some(__nikaia_value) => __nikaia_value, None => return value };
-    lets.push(Spanned { node: Stmt::Let { names: vec![name], shape: vec![], mutable, mut_names: vec![], deep: false, ty: None, value }, span, doc: None, attributes: vec![] });
-    Expr::Variable(name, node_id::NodeId::parsed())
+    let read = nikaia_std::index::or(pg_read_at(&value), || (span.start, span.end));
+    lets.push(Spanned { node: Stmt::Let { names: vec![name], shape: vec![], mutable, mut_names: vec![], deep: false, ty: None, value }, span: Span { start: read.0, end: read.1 }, doc: None, attributes: vec![] });
+    Expr::Variable(name, node_id::NodeId::parsed().at(read.0, read.1))
 }
 
-pub(crate) fn spread_written_word(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
+pub fn spread_written_word(words: &winnow_grammar::InternerContext, func: &Expr) -> bool {
     match func {
         Expr::Variable(name, _) => { let name = *name; words.resolve(name) == "@spread" },
         _ => false,

@@ -569,7 +569,8 @@ pub(crate) fn check_tree_expr<'w0>(walk: &mut CheckTreeWalk<'w0, 'w0>, up: &Chec
         Expr::LitNull(_) => { walk.expr(up, role, expr, "LitNull", None, Some("null"), None); },
         Expr::Variable(name, _) => {
             let name = *name;
-            walk.expr(up, role, expr, "Variable", Some(&walk.text(name)), None, None);
+            let said = if spread_written_word(walk.words, expr) { String::from("..") } else { walk.text(name) };
+            walk.expr(up, role, expr, "Variable", Some(&said), None, None);
         },
         Expr::Block(block, _) => {
             let here = walk.expr(up, role, expr, "Block", None, None, None);

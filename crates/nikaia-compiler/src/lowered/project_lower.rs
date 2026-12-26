@@ -66,7 +66,8 @@ pub trait ProjectLowerHost {
     fn walks(&self) -> CheckWalks;
     fn unit_number(&self, at: i64) -> i64;
     fn unit_functions(&self, at: i64) -> CheckTreeFunctions;
-    fn trees(&self) -> Option<Vec<String>>;
+    fn tree_asked(&self) -> bool;
+    fn trees(&self) -> Vec<String>;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -84,8 +85,17 @@ pub trait ProjectLowerHost {
 pub fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bool) -> Result<ProjectLowerOut, std::boxed::Box<dyn std::error::Error>> {
     host.open_cache();
     host.read_program()?;
-    let trees = host.trees();
-    if trees.is_some() { nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&nikaia_std::index::or(trees, || vec![].into()))))), false, false)?; }
+    if host.tree_asked() {
+        match host.infer_program() {
+            Ok(_) => {},
+            Err(error) => {
+                let error: std::boxed::Box<dyn std::error::Error> = error.into();
+                nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
+                return Err(error.into());
+            },
+        };
+        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
+    }
     if host.explain_asked() {
         host.infer_program()?;
         host.explain()?;

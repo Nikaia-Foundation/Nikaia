@@ -10,6 +10,10 @@ the same functions: true
 every numbered step is a node: true
 {"name": "Point::name"}, {"name": "Point::moved"}, {"name": "main"}, {"name": "unused"}
 the same functions: true
+== s.nika: exit 0 and 0
+every numbered step is a node: true
+{"name": "add"}, {"name": "pair"}, {"name": "main"}
+the same functions: true
 == two/src/main.nika: exit 0 and 0
 every numbered step is a node: true
 {"name": "main"}

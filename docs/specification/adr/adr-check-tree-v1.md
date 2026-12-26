@@ -155,6 +155,12 @@ receiver `self` and `ref self`, `mut self` and `ref mut self`, and a `mut`
 parameter with or without `ref` before its type. The tree says what the program
 means there, and not which of the two was written.
 
+A spread in a call (`f(..t)`, ADR-call-spread-v1) is in it as the call written
+out, which is what the checker walks: its fields stand at the place of `..t`,
+and where the value is bound first, a `Block` binds it to a name like
+`__spread0`, which stands at the place of the value. A spread whose width the checker cannot tell, in a refused program,
+stands as a `Call` of `..`.
+
 `test` and `bench` blocks are left out. They are set aside after parsing, and
 the numbers in `node` may have a gap where one stood. An option of its own may
 add them later.
@@ -201,3 +207,5 @@ file and not of the package.
 * `shape` (D2) and the spellings that are one (D4) were decided the same way
   (#5202, #5201, #5203): the nesting is structure and the parser keeps it; the
   second spelling is none, and the parser drops it on purpose.
+* The spread as the call written out (D4) was decided the same way: the walk
+  goes over that call, and D5 has every number of the walk in this tree.
