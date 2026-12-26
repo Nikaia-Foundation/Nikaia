@@ -290,7 +290,7 @@ COMPILER_NIKA = {
     "migrate_print_throws.nika": "migrate: print-throws writes throws on every function that prints and its callers (ADR-392) (0.0.1357)",
     "spread.nika": "a tuple spread in a call: the call written out with the widths the checker found, its value bound once (0.0.1828)",
     "check_spread.nika": "check: how wide the tuple of a spread is, and NK1355 for a spread that has none or stands beside another (0.0.1828)",
-    "check_reflect_fn.nika": "check: a function handed to `[F: Fn]`, the copy made per function and what it knows of its parameters and result (0.0.1831)",
+    "check_reflect_fn.nika": "check: a function handed to `[F: Fn]`, the copy made per function and what it knows of its parameters and result (0.0.1832)",
 }
 
 
