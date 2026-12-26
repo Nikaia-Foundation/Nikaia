@@ -1304,6 +1304,18 @@ impl EmitState {
 		lead: String,
 	) sync throws {
 		let mut taken_apart = lead.clone()
+		// **A block arm with no statement ends its lists of views where it
+		// opens** (#5077); any other arm's value ends them itself.
+		let mut ends_lists = false
+		match body {
+			Expr::Block(_, _) => {
+				let mut ended = EmitOut::empty()
+				self.emit_view_lists_ended_at(ended, node_key(body))
+				ends_lists = !ended.buf.is_empty()
+				taken_apart.push_str(ended.buf)
+			},
+			else => {},
+		}
 		// **A name the guard read inside the box is not unused** (#3253): the
 		// guard binds it through the box, and the `let … else` binds it again
 		// for the body. Where the body does not read one of them, that `let`
@@ -1401,6 +1413,7 @@ impl EmitState {
 			&& cloned.len() == 0
 			&& nest_count == 0
 			&& lead.is_empty()
+			&& !ends_lists
 		if statements && plain {
 			match body {
 				Expr::Block(block, _) => {
@@ -2323,6 +2336,14 @@ impl EmitState {
 					guard: arm.guard?.clone(),
 					body: arm.body.clone(),
 				}
+				// Beside a `null` arm the place is an `Option`, and the arm is
+				// over what it holds (ADR-352 D4, #5075).
+				let some = nullish
+					&& !shapes_is_null(arm.pattern)
+					&& !shapes_is_otherwise(arm.pattern)
+				if some {
+					out.push("Some(")
+				}
 				let nests = self.emit_core_arm_pattern_written(
 					world,
 					walk,
@@ -2336,6 +2357,9 @@ impl EmitState {
 					flow,
 					scope,
 				)
+				if some {
+					out.push(")")
+				}
 				self.emit_match_guard(world, walk, out, host, arm, nests, depth, flow, scope)
 				out.push(" => ")
 				let mut place_text = self.emit_match_reference(world, value)
@@ -2381,7 +2405,14 @@ impl EmitState {
 				if emit_match_alternatives(arm.pattern) {
 					taken = f"({taken})"
 				}
-				let lead = f"let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
+				// A struct's or a tuple's pattern always fits, and the `else` is
+				// then one `rustc` would report to the program (#5075).
+				let mut allow = "#[allow(irrefutable_let_patterns)] "
+				if some {
+					taken = f"Some({taken})"
+					allow = ""
+				}
+				let lead = f"{allow}let {taken} = std::mem::replace({place_text}, {stand_in}) else {{ unreachable!(\"the pattern matched it\") }}; "
 				self.emit_core_arm_body_led(
 					world,
 					walk,

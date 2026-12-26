@@ -1,0 +1,38 @@
+// A kept lambda and a detached task take no `mut` parameter that does not copy (#5135)
+//
+// It takes what it reads (Part I 5.4), and a `mut` parameter is only borrowed.
+
+struct Kept { run: fn(i64) -> i64 sync }
+
+fn a_text(mut s: String) -> Kept {
+	s.push_str("x")
+	return Kept { run: fn(x) { x + s.bytes.len() } }
+}
+
+fn a_list(mut all: Vec[fn(i64) -> i64 sync], mut v: Vec[i64]) {
+	all.push(fn(x) { x + v.len() })
+}
+
+fn a_task(mut s: String) throws {
+	async(detached) fn { println(s) }
+}
+
+fn elements(mut names: Vec[String]) -> Vec[Kept] {
+	let mut out: Vec[Kept] = []
+	for mut name in names {
+		name.push_str("x")
+		out.push(Kept { run: fn(x) { x + name.bytes.len() } })
+	}
+	return out
+}
+
+fn main() throws {
+	let mut s = "a"
+	println(f"{a_text(s).run(1)}")
+	let mut v = [1]
+	let mut all: Vec[fn(i64) -> i64 sync] = []
+	a_list(all, v)
+	a_task(s)
+	let mut names = [s]
+	println(f"{elements(names).len()}")
+}

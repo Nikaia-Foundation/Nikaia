@@ -52,6 +52,16 @@ impl EmitState {
             walk.weighing = around;
             return Ok(());
         }
+        if walk.ending_lists != at && self.facts.view_list_ends_at.contains_key(&at) {
+            let around = walk.ending_lists;
+            walk.ending_lists = at;
+            out.push("{ ");
+            self.emit_view_lists_ended_at(out, at);
+            self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(" }");
+            walk.ending_lists = around;
+            return Ok(());
+        }
         if walk.unpinned && walk.pinned_values.contains(&at) {
             walk.unpinned = false;
             self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
@@ -757,6 +767,18 @@ impl EmitState {
             out.push(&*if self.facts.relent_args.contains(&at) { nikaia_std::either_text::either(&read) } else { nikaia_std::either_text::either(format!("*{}", read)) });
             return Ok(());
         }
+        let taken: Option<String> = if flow.in_a_place { None } else {
+            match self.facts.taken_parts.get(&at) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }
+        };
+        if taken.is_some() {
+            let written = self.emit_expr_read_name(world, name, node);
+            let stand_in = nikaia_std::index::or(taken, || "".into());
+            out.push(&if stand_in == "" { format!("std::mem::take(&mut *{})", written) } else { format!("std::mem::replace(&mut *{}, {})", written, stand_in) });
+            return Ok(());
+        }
         if self.facts.view_derefs.contains(&at) && !self.facts.reborrowed_args.contains(&at) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
             return Ok(());
@@ -835,7 +857,7 @@ impl EmitState {
             let n = *n;
             names.push_in(emit_text(world, n), nikaia_std::block::place::Block);
         }
-        let named = self.emit_kept_code_type(host, at, pauses, fails, false);
+        let named = self.emit_kept_code_type(host, at, pauses, fails, false, &vec![]);
         out.push("nikaia_std::func::Kept(");
         if named.is_some() { out.push(&format!("{{ let __nikaia_code: {} = ", nikaia_std::index::or(named.as_deref(), || ""))); }
         out.push(&format!("std::sync::Arc::new(move |{}| ", nikaia_std::block::Text::from(names.join(", "))));

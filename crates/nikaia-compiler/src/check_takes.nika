@@ -52,6 +52,7 @@ impl CheckState {
 			to: to.clone(),
 			binding: binding,
 			copy_at: -1,
+			node: -1,
 		}
 	}
 
@@ -134,8 +135,8 @@ impl CheckState {
 				|| held.binding != binding
 				|| held.choices != self.branch
 				|| held.leaves.len() > 0 {
-					kept.push(held.clone())
-				}
+				kept.push(held.clone())
+			}
 		}
 		self.cleanups_pending = kept
 	}
@@ -147,9 +148,9 @@ impl CheckState {
 		for at in 0..<self.cleanups_pending.len() {
 			if self.cleanups_pending[at].depth == depth
 				&& self.cleanups_pending[at].binding == null {
-					let name: String = self.cleanups_pending[at].name.clone()
-					self.cleanups_pending[at].binding = self.binding_id(name)
-				}
+				let name: String = self.cleanups_pending[at].name.clone()
+				self.cleanups_pending[at].binding = self.binding_id(name)
+			}
 		}
 	}
 
@@ -205,8 +206,8 @@ impl CheckState {
 				|| taken.from < held.from
 				|| taken.until != null
 				|| taken.choices != held.choices {
-					continue
-				}
+				continue
+			}
 			let left = held.leaves.iter().any(fn(at) { at < taken.from })
 				|| self.ways_out.iter().any(fn(way) {
 					way.how == "return" && way.at > held.from && way.at < taken.from
@@ -250,6 +251,33 @@ impl CheckState {
 	/// (`NK2108`). Not inside a lambda: its `return` leaves the lambda, and what
 	/// it calls is the lambda's.
 	fn a_way_out(ref mut self, how: String, word: String, span: ref Span) sync {
+		self.a_way_out_at(how, word, span, span.start as i64)
+	}
+
+	/// **A `return` leaves once its value is there** (#5075): of a `match`, an
+	/// `if` or a block, where that ends, after what its arms assign.
+	fn a_return_out(ref mut self, world: ref CheckWorld, value: ref Expr?, span: ref Span) sync {
+		let mut at = span.start as i64
+		if value != null {
+			let given = value ?? return
+			if is_a_choice(given) || check_arm_leaves_a_block(given) {
+				let stands = world.here.spans.get(id_of(given))
+				if stands != null {
+					at = ((stands?.end ?? 0) as i64).saturating_sub(1)
+				}
+			}
+		}
+		self.a_way_out_at("return", "", span, at)
+	}
+
+	/// A way out that leaves at `leaves`.
+	fn a_way_out_at(
+		ref mut self,
+		how: String,
+		word: String,
+		span: ref Span,
+		leaves: i64,
+	) sync {
 		for around in self.repeats {
 			if around.what == "lambda" {
 				return
@@ -270,7 +298,7 @@ impl CheckState {
 		self.ways_out.push(CheckWayOut {
 			how: how.clone(),
 			word: word.clone(),
-			at: span.start as i64,
+			at: leaves,
 			seq: self.read_seq,
 			choices: self.branch.clone(),
 			span: span.clone(),
@@ -331,8 +359,8 @@ impl CheckState {
 		if to.starts_with("bound to")
 			|| to.starts_with("assigned")
 			|| to.starts_with("written into") {
-				return false
-			}
+			return false
+		}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
 			return false
 		}
@@ -408,7 +436,7 @@ impl CheckState {
 			|| to.starts_with("assigned")
 			|| to.starts_with("written into") {
 			return null
-			}
+		}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
 			return null
 		}
@@ -490,8 +518,8 @@ impl CheckState {
 			if self.facts.lent_reads.contains(key)
 				|| self.facts.text_parts.contains_key(key)
 				|| self.facts.nullable_args.contains_key(key) {
-					continue
-				}
+				continue
+			}
 			self.findings.push(refusal)
 		}
 	}
@@ -577,7 +605,10 @@ impl CheckState {
 	/// it reads. **Only an assignment to the binding that was taken** (#4806): a
 	/// `let` of the same name makes another one. One in another arm of a choice
 	/// than the taking (#3985), `else { n = null }` beside `then { keep(n ?? d) }`,
-	/// gives `n` a value only on the path that did not take it.
+	/// gives `n` a value only on the path that did not take it. **A read where
+	/// the taking ends is after it only where it was made after it** (#5052): the
+	/// facts of a literal's rules stand at the literal's end, and so does the end
+	/// of the `let` that takes it.
 	fn first_read_after(ref self, taken: ref CheckTaken) -> CheckUse? sync {
 		let mut best: i64 = -1
 		let mut at = 0
@@ -592,9 +623,11 @@ impl CheckState {
 				&& !choices_apart(taken.choices, read.choices)
 				&& before_the_end
 				&& !self.flow.landed_reads.contains(at)
-				&& (read.at >= taken.at || (read.at == taken.from
-					&& read.seq > taken.seq
-					&& !self.read_in_another_arm(read, taken))) {
+				&& (read.at > taken.at
+					|| (read.seq > taken.seq
+						&& (read.at == taken.at
+							|| (read.at == taken.from
+								&& !self.read_in_another_arm(read, taken))))) {
 					if best < 0 {
 						best = at
 					} else {
@@ -616,8 +649,8 @@ impl CheckState {
 				&& give.at >= taken.from
 				&& give.at <= used
 				&& !choices_apart(give.choices, taken.choices) {
-					return null
-				}
+				return null
+			}
 		}
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone(), index: best }
 	}
@@ -845,10 +878,11 @@ impl CheckState {
 		if path.contains(".")
 			&& (self.lent_here(root) || self.a_tuple_a_walk_lends(root))
 			&& stand_in == null {
-				self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
-				return
-			}
-		let taken = self.taken(path.clone(), ty.clone(), seq, to, span)
+			self.a_part_of_a_loan_handed_over(path, root, ty, to, span)
+			return
+		}
+		let mut taken = self.taken(path.clone(), ty.clone(), seq, to, span)
+		taken.node = node
 		self.handed.push(taken)
 		if stand_in != null {
 			self.facts.taken_parts.insert(node, (stand_in ?? "").clone())
@@ -992,8 +1026,8 @@ impl CheckState {
 				out = out - 1
 				if self.repeats[out].frame <= taking.bound
 					|| self.repeats[out].revives(taking.path) {
-						break
-					}
+					break
+				}
 				if self.repeats[out].leaves {
 					self.repeats[out].held.push(taking.clone())
 					break
@@ -1080,6 +1114,7 @@ impl CheckState {
 			ends: -1,
 			from: -1,
 			choices: [],
+			whole: false,
 		})
 	}
 
@@ -1189,6 +1224,7 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, node, "", false, false, taken)
 	}
@@ -1213,6 +1249,7 @@ impl CheckState {
 			to: "",
 			binding: read.binding,
 			copy_at: -1,
+			node: -1,
 		}
 		self.facts.texts_read_again.insert(node)
 		self.a_handle_pending(name, node, "", false, true, taken)
@@ -1238,6 +1275,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, node, name, false, false, taken)
 	}
@@ -1263,6 +1301,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, task, name, true, false, taken)
 	}
@@ -1282,6 +1321,7 @@ impl CheckState {
 			to: "",
 			binding: self.binding_id(name),
 			copy_at: -1,
+			node: -1,
 		}
 		self.a_handle_pending(name, lambda, name, true, true, taken)
 	}
@@ -1335,8 +1375,8 @@ impl CheckState {
 			if self.facts.landed_reads.contains_key(one.node)
 				|| (!one.task && self.read_later_beside(one.taken))
 				|| self.first_read_after(one.taken) != null {
-					continue
-				}
+				continue
+			}
 			if one.text && one.task {
 				self.facts.step_text_clones.remove((one.node, one.field.clone()))
 			} else if one.text {
@@ -1361,8 +1401,8 @@ impl CheckState {
 				&& a_path_overlaps(read.path, taken.path)
 				&& read.at >= taken.from
 				&& read.at < taken.at {
-					return true
-				}
+				return true
+			}
 		}
 		return false
 	}
@@ -1378,8 +1418,8 @@ impl CheckState {
 						&& read.at == taken.from
 						&& read.path == written.0
 						&& (first < 0 || read.seq < first) {
-							first = read.seq
-						}
+						first = read.seq
+					}
 				}
 			}
 		}
@@ -1398,8 +1438,8 @@ impl CheckState {
 				&& a_path_overlaps(read.path, taken.path)
 				&& read.at >= taken.from
 				&& read.at < taken.at {
-					return true
-				}
+				return true
+			}
 		}
 		return false
 	}
@@ -1718,8 +1758,8 @@ impl CheckState {
 					&& leaves
 					&& !choices_apart(taking_choices, way.choices)
 					&& before_the_end {
-						ahead.push((way.at, way.seq, at))
-					}
+					ahead.push((way.at, way.seq, at))
+				}
 			}
 			if until == null {
 				ahead.push((ends, 0, -1))
@@ -1737,11 +1777,12 @@ impl CheckState {
 					if give.at >= from
 						&& give.at < position.0
 						&& ((give.binding == out.subject_binding
-							&& a_path_revives(give.path, out.subject))
-							|| (give.path == out.part
-								&& (give.binding ?? -1) == out.binding)) {
-							held.push(give.choices.clone())
-						}
+								&& a_path_revives(give.path, out.subject))
+								|| (!out.whole
+										&& a_path_revives(give.path, out.part)
+										&& (give.binding ?? -1) == out.binding)) {
+											held.push(give.choices.clone())
+										}
 				}
 				let mut base = taking_choices.clone()
 				base.extend(choices)
@@ -1755,8 +1796,8 @@ impl CheckState {
 						&& reports[r].subject == out.subject
 						&& reports[r].at == position.0
 						&& reports[r].seq == position.1 {
-							found = r
-						}
+						found = r
+					}
 				}
 				if found >= 0 {
 					reports[found].parts.push(index)
@@ -1909,7 +1950,14 @@ impl CheckState {
 			}
 			tail = f" and move the {kind} out from between"
 		}
-		let mut help: String = f"Assign `{subject}` (or the part) before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
+		// Where the arm works on the value taken out, a part assigned does not
+		// reach the place: only the whole gives it back.
+		let part_assigned = out.whole
+			&& self.gives.iter().any(fn(give) {
+				(give.binding ?? -1) == out.binding && a_path_revives(give.path, out.part)
+			})
+		let back = if part_assigned { "" } else { " (or the part)" }
+		let mut help: String = f"Assign `{subject}`{back} before the function is left{tail}, or build the value by value with `fn f({subject}: T) -> T`."
 		if of_self {
 			let back = if subject == "self" { part.clone() } else { f"`{subject}`" }
 			help = f"Assign {back} before the method is left{tail}, or take `keep self` and hand the value back."
@@ -1970,8 +2018,8 @@ fn by_position(ahead: ref Vec[(i64, i64, i64)]) -> Vec[(i64, i64, i64)] {
 		let mut spot = out.len()
 		while spot > 0
 			&& (out[spot - 1].0 > item.0 || (out[spot - 1].0 == item.0 && out[spot - 1].1 > item.1)) {
-				spot = spot - 1
-			}
+			spot = spot - 1
+		}
 		out.insert(spot, item)
 	}
 	return out
@@ -2155,16 +2203,16 @@ impl CheckState {
 		if self.a_clone_that_copies(world, copy)
 			&& !clone_type_names_any(copy, self.flow.copied_for)
 			&& !self.a_copy_through_a_loan(world, receiver, copy) {
-				let what: String = dotted_path(world, receiver) ?? "the value"
-				self.a_needless_clone(
-					at,
-					f"`{what}` is a `{copy.shown()}`, which copies by itself: `.clone()` makes nothing new.",
-					["A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1)."],
-					"Delete `.clone()`.",
-					clone_deleted(world, expr, receiver),
-				)
-				return
-			}
+			let what: String = dotted_path(world, receiver) ?? "the value"
+			self.a_needless_clone(
+				at,
+				f"`{what}` is a `{copy.shown()}`, which copies by itself: `.clone()` makes nothing new.",
+				["A number, a `bool`, a `char` and a type whose every part copies are copied wherever they are read (ADR-294 D9.1)."],
+				"Delete `.clone()`.",
+				clone_deleted(world, expr, receiver),
+			)
+			return
+		}
 		let name = match receiver {
 			Expr::Variable(symbol, _) => world.words.resolve(symbol).clone(),
 			else => return,
@@ -2179,8 +2227,8 @@ impl CheckState {
 			|| local.ty.is_a_view()
 			|| self.lent_here(name)
 			|| !self.takes_away(world, local.ty) {
-				return
-			}
+			return
+		}
 		// A loop or a lambda around the clone that the name was declared
 		// outside of reads it again on the next turn.
 		let bound = self.frame_of(name)
@@ -2262,10 +2310,10 @@ impl CheckState {
 			Expr::MethodCall { receiver, method, args, .. } => if world.words.resolve(method)
 				== "clone"
 				&& args.len() == 0 {
-					receiver
-				} else {
-					return
-				},
+				receiver
+			} else {
+				return
+			},
 			else => return,
 		}
 		let root = place_clone_root(world, receiver) ?? return
@@ -2282,8 +2330,8 @@ impl CheckState {
 			|| check_arguments_a_var(want)
 			|| clone_of_the_unknown(found)
 			|| self.a_clone_that_copies(world, found) {
-				return
-			}
+			return
+		}
 		let position = if signature.takes_a_receiver() { at + 1 } else { at }
 		if position >= signature.params.len() {
 			return
@@ -2294,8 +2342,8 @@ impl CheckState {
 		}
 		if contract.borrows.len() == 0
 			&& (match signature.result { null => false, result => result.is_a_view() }) {
-				return
-			}
+			return
+		}
 		let lends = if own { lends_in_own(contract, position, [world.library]) } else {
 			lends_in(contract, position, [world.library])
 		}
@@ -2357,8 +2405,8 @@ impl CheckState {
 			|| local.lent
 			|| local.ty.is_a_view()
 			|| self.lent_here(name) {
-				return
-			}
+			return
+		}
 		for arg in args {
 			for each in visited_in_expr(arg) {
 				match each {
@@ -2453,8 +2501,8 @@ impl CheckState {
 					|| name == "Shared"
 					|| name == "SharedMut"
 					|| self.type_parameters.contains_key(name) {
-						return false
-					}
+					return false
+				}
 			},
 			Ty::Nullable(_) => {},
 			Ty::Tuple(_) => {},
@@ -2696,8 +2744,8 @@ impl CheckState {
 			|| clone_holds_a_view(bound)
 			|| clone_of_the_unknown(bound)
 			|| !self.takes_away(world, bound) {
-				return
-			}
+			return
+		}
 		// **A root that changes in place** (#2009): a part of `mut self`,
 		// of a `mut` parameter or of a `let mut` view is the caller's, and a
 		// view of it held across a change of it, or across the body's end,
@@ -2767,8 +2815,8 @@ impl CheckState {
 		while at < self.flow.place_clones.len() as i64 {
 			if self.flow.place_clones[at].binding == binding
 				&& self.repeats.len() as i64 > self.flow.place_clones[at].repeats {
-					self.flow.place_clones[at].escaped = true
-				}
+				self.flow.place_clones[at].escaped = true
+			}
 			at += 1
 		}
 	}
@@ -2790,8 +2838,8 @@ impl CheckState {
 			let name = self.flow.place_clones[at].name.clone()
 			if named.contains(name)
 				&& self.binding(name)?.id == self.flow.place_clones[at].binding {
-					self.flow.place_clones[at].escaped = true
-				}
+				self.flow.place_clones[at].escaped = true
+			}
 			at += 1
 		}
 	}
@@ -2848,10 +2896,10 @@ impl CheckState {
 				while each < self.reads_on_paths.len() as i64 {
 					if (self.reads_on_paths[each].binding ?? -2) == owner
 						&& (self.reads_on_paths[each].path == one.root
-							|| path_within(self.reads_on_paths[each].path, one.path)
-							|| path_within(one.path, self.reads_on_paths[each].path)) {
-							needed = true
-						}
+								|| path_within(self.reads_on_paths[each].path, one.path)
+								|| path_within(one.path, self.reads_on_paths[each].path)) {
+									needed = true
+								}
 					each += 1
 				}
 			}
@@ -2875,8 +2923,8 @@ impl CheckState {
 				if a_root_segment(taken.path) == one.root
 					&& taken.seq > one.seq
 					&& taken.seq <= last_seq {
-						needed = true
-					}
+					needed = true
+				}
 			}
 			if needed {
 				continue
@@ -2929,8 +2977,8 @@ impl CheckState {
 			if read.binding == one.binding
 				&& read.seq > one.seq
 				&& !choices_apart(one.choices, read.choices) {
-					return true
-				}
+				return true
+			}
 		}
 		return false
 	}
@@ -2941,8 +2989,8 @@ impl CheckState {
 			if read.seq > one.seq
 				&& a_root_segment(read.path) == view
 				&& !choices_apart(one.choices, read.choices) {
-					return true
-				}
+				return true
+			}
 		}
 		return false
 	}

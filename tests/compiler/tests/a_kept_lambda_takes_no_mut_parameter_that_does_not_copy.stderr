@@ -1,0 +1,33 @@
+error[NK1131]: You can't give `s` to a function kept for later here: a `mut` parameter is only borrowed.
+  --> tests/a_kept_lambda_takes_no_mut_parameter_that_does_not_copy.nika:9:21
+   |
+ 9 | 	return Kept { run: fn(x) { x + s.bytes.len() } }
+   |                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `mut s` is passed as `ref mut`, so the caller's `String` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+   = help: Make a copy before and use the copy inside: `let copy = s.clone()`. Or, if the function is meant to use up its value, take `keep s` and change a local of its own: `let mut own = s`.
+error[NK1131]: You can't give `v` to a function kept for later here: a `mut` parameter is only borrowed.
+   --> tests/a_kept_lambda_takes_no_mut_parameter_that_does_not_copy.nika:13:11
+    |
+ 13 | 	all.push(fn(x) { x + v.len() })
+    |           ^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mut v` is passed as `ref mut`, so the caller's `Vec[i64]` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = v.clone()`. Or, if the function is meant to use up its value, take `keep v` and change a local of its own: `let mut own = v`.
+error[NK1131]: You can't give `s` to a detached task here: a `mut` parameter is only borrowed.
+   --> tests/a_kept_lambda_takes_no_mut_parameter_that_does_not_copy.nika:17:2
+    |
+ 17 | 	async(detached) fn { println(s) }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mut s` is passed as `ref mut`, so the caller's `String` is changed in place and stays the caller's. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = s.clone()`. Or, if the function is meant to use up its value, take `keep s` and change a local of its own: `let mut own = s`.
+error[NK1131]: You can't give `name` to a function kept for later here: an element of `names` is only borrowed.
+   --> tests/a_kept_lambda_takes_no_mut_parameter_that_does_not_copy.nika:24:24
+    |
+ 24 | 		out.push(Kept { run: fn(x) { x + name.bytes.len() } })
+    |                        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `name` is the element of `names` itself, a `String` that is changed in place and stays in `names`. A function kept to be called later, or a task, takes the variables it uses with it, which would take it from its owner (Part I 5.4).
+    = help: Make a copy before and use the copy inside: `let copy = name.clone()`.
+4 type errors

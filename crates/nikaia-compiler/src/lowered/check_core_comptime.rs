@@ -557,27 +557,6 @@ pub(crate) fn check_core_comptime_walked<H: CheckHost>(state: &mut CheckState, w
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_comptime_runs_a_package_grammar(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| {
-        let func = match expr {
-            Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
-            _ => return false,
-        };
-        let segments = match func {
-            Expr::Path(segments, _) => segments,
-            _ => return false,
-        };
-        if segments.len() != 3 { return false; }
-        let contract = match world.own.functions.get(nikaia_std::index::as_text(&(check_core_call_joined(world, segments)))) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let error = match contract.fails_with.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let first = &match signature.params.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        contract.fails_with.len() == 1 && a_grammar_error(&error) && first.0 == "input"
-    }) { __nikaia_found = true; break; } } __nikaia_found } } })
-}
-
-// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
-// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, met: &CheckGuarded, subject: &str, help: String, span: &Span) -> bool {
     if !met.fallible { return false; }
@@ -587,7 +566,7 @@ pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &Check
     });
     if forbidden.is_some() { return false; }
     let (grammars, _) = host_grammars_and_enums(world);
-    let runs = host_runs_a_grammar(world, value, &grammars) || check_core_comptime_runs_a_package_grammar(world, value);
+    let runs = host_runs_a_grammar(world, value, &grammars);
     if runs && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match met.thrown.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |error| { a_grammar_error(error) }) { __nikaia_found = false; break; } } __nikaia_found } } }) { return false; }
     #[allow(unused_mut)] let mut errors: Vec<String> = vec![];
     let mut named = true;

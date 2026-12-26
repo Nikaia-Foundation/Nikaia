@@ -536,8 +536,13 @@ impl EmitState {
                 let mut one = EmitOut::empty();
                 self.emit_core_argument(world, walk, &mut one, host, callee, (method_callee).as_deref(), arg, i, &boxed_mask, &boxed_built, &part_counts, takes_a_handle, depth, flow, scope)?;
                 let lent_inside = one.buf.starts_with("Some(&") && one.buf.ends_with(')') && !one.buf.starts_with("Some(&*") && !one.buf.starts_with("Some(&mut ") && emit_leaf_wrapped(&self.facts.nullable_args, node_key(arg))?.0 == "Some(";
+                let opening = self.emit_arg_opening(world, callee, (method_callee).as_deref(), i);
+                let opened = opening != "" && one.buf.starts_with('(') && !one.buf.starts_with("(*") && ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(one.buf)), ::core::convert::AsRef::<str>::as_ref(&(opening)), ) { (__nikaia_t, __nikaia_f1, ) => __nikaia_t.strip_suffix(__nikaia_f1).and_then(|__nikaia_r| __nikaia_r.strip_suffix(")")).is_some() });
                 lets.push(&format!("let __nikaia_arg{} = ", i));
-                if lent_inside {
+                if opened {
+                    lets.append(&one.without("(", &format!("){}", opening)));
+                    out.push(&format!("__nikaia_arg{}{}", i, opening));
+                } else if lent_inside {
                     lets.append(&one.without("Some(&", ")"));
                     out.push(&format!("Some(&__nikaia_arg{})", i));
                 } else {
@@ -917,7 +922,22 @@ impl EmitState {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             };
+            let (args_held, places_held) = (match walk.hold_args.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, match walk.hold_places.as_ref() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            });
+            walk.hold_args = None;
+            walk.hold_places = None;
             self.emit_held_value(world, walk, out, host, arg, &joined, &held_buffers, place, &scope.function, depth, inside, scope)?;
+            walk.hold_args = args_held;
+            walk.hold_places = places_held;
+            return Ok(());
+        }
+        if self.facts.lent_fields.contains(&node) {
+            self.emit_core_lent_value(world, walk, out, host, arg, depth, inside, scope)?;
             return Ok(());
         }
         let kept_arity = nikaia_std::index::or(self.facts.kept_args_run_async.get(&node), || -1);
@@ -2040,7 +2060,7 @@ impl EmitState {
     pub(crate) fn emit_async_stretches(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, block: &Block) {
         if self.facts.async_pooled_lent.is_empty() { return; }
         let mut started: Vec<(String, i64, i64)> = vec![];
-        let mut index = 0;
+        let mut index: i64 = 0;
         for each in block.stmts.iter() {
             match &each.node {
                 Stmt::Let { names, value, .. } => { match value {
@@ -2052,7 +2072,7 @@ impl EmitState {
                 }; },
                 _ => { },
             }
-            index += 1;
+            index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
         }
         for task in started.iter() {
             if !self.facts.async_pooled_lent.contains(&task.1) { continue; }

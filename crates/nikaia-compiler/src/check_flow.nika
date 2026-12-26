@@ -385,6 +385,18 @@ pub struct CheckFlow {
 	/// A list's `first()` or `last()` of an element that is neither copied
 	/// nor a tuple: a view of what the list keeps (#1731).
 	pub list_ends: collections::BTreeSet[i64],
+	/// **The `first` and `last` of a `std` list or set**: each answers a
+	/// view of an element, whatever type the element is.
+	pub lent_ends: collections::BTreeSet[i64],
+	/// **What the left side of a `??` that ends in a jump hands on** (#5178),
+	/// by the `??`: text made here, a view of a `String`, or a `ref String`.
+	pub chain_lefts: collections::BTreeMap[i64, i64],
+	/// **The values that may be a view of a slot** (#1256, #5178): a `??`
+	/// that puts what it makes into one, or a read of a name bound to such a
+	/// `??`. The slot ends with the block of its statement.
+	pub in_a_slot: collections::BTreeSet[i64],
+	/// The names bound to one, by the binding.
+	pub slot_bindings: collections::BTreeSet[i64],
 	/// A list's `get`, `first` or `last` of a tuple, by the call's id: a view
 	/// of the element below (`Option<&T>`).
 	pub lent_list_reads: collections::BTreeSet[i64],
@@ -526,6 +538,9 @@ pub struct CheckFlow {
 	/// **A tuple written in numbers** (#837): the binding and, per part, the
 	/// entry of `open_numbers` it is, or -1.
 	pub open_parts: collections::BTreeMap[i64, Vec[i64]],
+	/// **A list of tuples written in numbers** (#4950): the binding and, per
+	/// part, the entry of `open_numbers` that part of every tuple is, or -1.
+	pub open_tuple_lists: collections::BTreeMap[i64, Vec[i64]],
 	/// **A generic struct's fields that hold a list written in numbers**
 	/// (ADR-285 D1, #2966): the binding and, per such field, its name, the
 	/// entry of `open_numbers` its innermost elements are and how many lists
@@ -555,6 +570,18 @@ pub struct CheckFlow {
 	/// entry of `open_numbers`; the emitter needs the type the number gets,
 	/// since the halves' types follow from it.
 	pub open_wides: collections::BTreeMap[i64, i64],
+	/// **A method of an open number that hands back the number's type inside a
+	/// `T?` or a tuple** (#4986), by the receiver: the entry of `open_numbers`
+	/// each part is, `-1` for a part that is none; one entry for a `T?`.
+	pub open_answers: collections::BTreeMap[i64, Vec[i64]],
+	/// **The types an open number put in a parameter of a method of one does
+	/// not take from the signature** (#4986): the one the call is checked as,
+	/// `i64` until the uses decide it, and its low half's.
+	pub open_own_types: Vec[String],
+	/// **The low half of a product of twice the width** (#4986), and the wide
+	/// value's a division takes: the half's entry of `open_numbers` and the
+	/// number's, whose unsigned twin the half's type is.
+	pub open_lows: collections::BTreeMap[i64, i64],
 	/// **A walk whose items are an open number** (ADR-285 D34, #594), by the
 	/// call that makes it, and the entry of `open_numbers` it names.
 	pub open_walks: collections::BTreeMap[i64, i64],
@@ -580,10 +607,11 @@ pub struct CheckFlow {
 	/// The parameters of a lambda such a walk hands its slices to, by name:
 	/// each is bound as a list of that open number.
 	pub open_list_params: collections::BTreeMap[String, i64],
-	/// **A walk whose items are pairs of open numbers** (ADR-285 D34,
-	/// #2942): `xs.iter().zip(ys.iter())` of two lists written in numbers,
-	/// by the call, and the entry of `open_numbers` each part is one of, or
-	/// `-1` for a part that is none.
+	/// **A walk whose items are tuples of open numbers** (ADR-285 D34,
+	/// #2942): `xs.iter().zip(ys.iter())` of two lists written in numbers, or
+	/// `ps.iter()` of a list of tuples of them (#4950), by the call, and the
+	/// entry of `open_numbers` each part is one of, or `-1` for a part that
+	/// is none.
 	pub open_pair_walks: collections::BTreeMap[i64, Vec[i64]],
 	/// The parameters of a lambda such a walk hands its pairs to, by name:
 	/// each is bound as a tuple of those open numbers.
@@ -625,6 +653,9 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
+	/// **The values a choice comes to where code is kept** (#5056), by their
+	/// nodes: the type of the place, and the statement the choice stands in.
+	pub kept_leaves: collections::BTreeMap[i64, (Ty, Span)],
 	/// **The text a position the function hands back belongs to** (ADR-text-positions-v3
 	/// D5, #743): its one text parameter, where it hands back a `text::Pos`
 	/// or a `text::Match`; every `return` and the tail are held to it.
@@ -651,13 +682,21 @@ pub struct CheckFlow {
 	/// parameter, a `let mut` view, or a part of one an outer arm bound), by
 	/// their ids (#4969).
 	pub in_place_parts: collections::BTreeSet[i64],
-	/// The values a function hands back out of an `if`, a `match` or a block,
-	/// by their nodes, known before they are walked (#4969).
-	pub returned_leaves: collections::BTreeSet[i64],
+	/// The values an `if`, a `match` or a block gives out for good, handed
+	/// back or bound to a name the body keeps, by their nodes, known before
+	/// they are walked, each with where it goes (#4969, #5076).
+	pub given_leaves: collections::BTreeMap[i64, String],
 	/// **Those parts the function hands back, or reads once their place has
 	/// a new value** (#4969): each is taken out of the place, as one handed
 	/// to a keeper is.
 	pub parts_given_out: Vec[CheckTaken],
+	/// **The parts assigned where they are** (#5075): the target's node and
+	/// the part's id. In an arm that takes the parts out they are values.
+	pub parts_assigned: Vec[(i64, i64)],
+	/// The part of an outer arm's place each part of a nested arm is of.
+	pub part_within: collections::BTreeMap[i64, i64],
+	/// The place each of those parts is of, and the binding of its first name.
+	pub part_subjects: collections::BTreeMap[i64, (String, i64)],
 	/// The bindings a `let` bound to an element of a list this body made,
 	/// read whole (`let e = xs[0]`), by their ids (#1368).
 	pub made_elements: collections::BTreeSet[i64],
@@ -680,6 +719,11 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// The parts an arm bound as views and comes to, by the nodes of their
+	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
+	/// over a `mut` place whose part stays in it): a `let` lends the values
+	/// made beside them (#4427, #5076).
+	pub lent_part_leaves: collections::BTreeSet[i64],
 	/// **The reads of a lent parameter of a type the package declares that
 	/// copies**, by their nodes (#4393): `&T` below though their type here
 	/// is the value's, so an arm that hands one on beside a value of its
@@ -987,6 +1031,10 @@ impl CheckFlow {
 			map_views: collections::BTreeSet(),
 			list_gets: collections::BTreeSet(),
 			list_ends: collections::BTreeSet(),
+			lent_ends: collections::BTreeSet(),
+			chain_lefts: collections::BTreeMap(),
+			in_a_slot: collections::BTreeSet(),
+			slot_bindings: collections::BTreeSet(),
 			lent_list_reads: collections::BTreeSet(),
 			owned_call_bases: collections::BTreeSet(),
 			std_gets: collections::BTreeSet(),
@@ -1030,6 +1078,7 @@ impl CheckFlow {
 			open_levels: collections::BTreeMap(),
 			open_keys: collections::BTreeMap(),
 			open_parts: collections::BTreeMap(),
+			open_tuple_lists: collections::BTreeMap(),
 			open_fields: collections::BTreeMap(),
 			open_map_parts: collections::BTreeMap(),
 			open_literal_lists: collections::BTreeSet(),
@@ -1037,6 +1086,9 @@ impl CheckFlow {
 			open_receivers: collections::BTreeMap(),
 			open_sums: collections::BTreeMap(),
 			open_wides: collections::BTreeMap(),
+			open_answers: collections::BTreeMap(),
+			open_lows: collections::BTreeMap(),
+			open_own_types: [],
 			open_walks: collections::BTreeMap(),
 			open_items: collections::BTreeMap(),
 			open_params: collections::BTreeMap(),
@@ -1059,6 +1111,7 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
+			kept_leaves: collections::BTreeMap(),
 			pos_result: null,
 			pos_result_tail: -1,
 			tail_value: -1,
@@ -1067,14 +1120,18 @@ impl CheckFlow {
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			in_place_parts: collections::BTreeSet(),
-			returned_leaves: collections::BTreeSet(),
+			given_leaves: collections::BTreeMap(),
 			parts_given_out: [],
+			parts_assigned: [],
+			part_within: collections::BTreeMap(),
+			part_subjects: collections::BTreeMap(),
 			made_elements: collections::BTreeSet(),
 			own_names: collections::BTreeSet(),
 			shared_numbers: collections::BTreeSet(),
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),
 			untyped_lambdas: collections::BTreeSet(),

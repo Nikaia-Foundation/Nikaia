@@ -1,0 +1,20 @@
+error[NK2108]: This `return` leaves `k` without `list`.
+  --> tests/a_part_assigned_and_still_out_is_refused.nika:9:4
+   |
+ 7 | 			let mine = list
+   |               ---- taken out of `k` here
+   ...
+ 9 | 			return mine.len()
+   |    ^^^^^^ leaves the function with the part still out
+   |
+   = note: `k` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was bound to `mine` by a `let`, and nothing has put it back.
+   = help: Assign `k` (or the part) before the function is left, or build the value by value with `fn f(k: T) -> T`.
+error[NK2108]: `k` is left without `list`: it was taken out and never given back.
+   --> tests/a_part_assigned_and_still_out_is_refused.nika:19:11
+    |
+ 19 | 			return list
+    |           ^^^^ taken out here and not given back
+    |
+    = note: `k` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was handed back to the caller, and nothing has put it back.
+    = help: Assign `k` (or the part) before the function is left, or build the value by value with `fn f(k: T) -> T`.
+

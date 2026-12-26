@@ -968,6 +968,45 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 	return if variables.is_empty() { want.clone() } else { null }
 }
 
+/// **A choice is kept as the value it comes to** (#5056): where code goes into
+/// a place of type `want`, each value an `if`, a `match` or a block comes to
+/// is a lambda, a named function or a list of them as if it stood there alone.
+/// Asked before the choice is walked; `check_core_expr` keeps each value where
+/// it meets it. A value that is no choice is the caller's.
+fn check_core_kept_choice(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	if !is_a_choice(value) && !check_arm_leaves_a_block(value) {
+		return
+	}
+	check_core_kept_values(state, world, want, value, span)
+}
+
+/// The values `value` comes to, noted as kept in a place of type `want`:
+/// `value` itself where it is no choice.
+fn check_core_kept_values(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	want: ref Ty,
+	value: ref Expr,
+	span: ref Span,
+) sync {
+	let place: Ty = match want {
+		Ty::Nullable(held) => held.clone(),
+		else => want.clone(),
+	}
+	if !check_core_stmt_holds_code(place) {
+		return
+	}
+	for leaf in state.value_leaves(world, value) {
+		state.flow.kept_leaves.insert(node_key(leaf), (place.clone(), span.clone()))
+	}
+}
+
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
 /// lambda, once, as a typed `let`'s is: named as a value (`H { f: g }`) or
 /// by a field's shorthand (`H { g }`, #3248). Whether it was code run in
@@ -1569,8 +1608,8 @@ fn check_core_lambda_results_agree(a: ref Ty, b: ref Ty) -> bool {
 	// **An open number is some number**, so it is no text and no truth value.
 	if x.is_open_integer() && check_core_lambda_no_number(y)
 		|| y.is_open_integer() && check_core_lambda_no_number(x) {
-			return false
-		}
+		return false
+	}
 	if !wholly_known(x)
 		|| !wholly_known(y)
 		|| check_core_lambda_a_unit(x)
@@ -1812,11 +1851,15 @@ fn check_core_returns[H: CheckHost](
 	let gives_out = state.flow.lambda_returns.len() == 0
 		&& !(state.expected?.is_a_view() ?? true)
 	if value != null && gives_out && !lending && !refused {
-		state.leaves_handed_back(world, value ?? return)
+		state.leaves_given_out(world, value ?? return, "handed back to the caller")
 	}
 	let mut found: Ty = Ty::Tuple([])
 	if value != null {
 		let given = value ?? return
+		if state.flow.lambda_returns.len() == 0 {
+			let place: Ty = state.expected?.clone() ?? Ty::Unknown
+			check_core_kept_choice(state, world, place, given, span)
+		}
 		found = check_core_expr(state, world, host, given, span)
 		if gives_out && !lending && !refused {
 			state.parts_handed_back(world, given, found, span)
@@ -1980,6 +2023,10 @@ fn check_core_returns[H: CheckHost](
 	// type is the reason it was refused, not a second fault.
 	if refused {
 		return
+	}
+	// **A view of a slot does not leave the function** (#5178).
+	if value != null {
+		found = check_core_ops_past_its_slot(state, value ?? return, found, expected)
 	}
 	let declares = if state.inside_an_action != null {
 		"the rule returns"
@@ -2249,8 +2296,8 @@ fn check_core_an_assert[H: CheckHost](
 		}
 		let not_text = is_a_literal_other_than(option.value, "text")
 			|| (!given.is_unknown()
-				&& !check_steps_fits(state, given, owned)
-				&& !check_steps_fits(state, given, viewed))
+					&& !check_steps_fits(state, given, owned)
+					&& !check_steps_fits(state, given, viewed))
 		if not_text {
 			let mut said: String = "An `assert`'s `message:` has to be text, but this is a literal of another type."
 			if !given.is_unknown() {
