@@ -4189,6 +4189,12 @@ fn check_core_stmt_assign[H: CheckHost](
 			into = unviewed_type(into)
 		}
 	}
+	// **So is the whole of `mut self`** (ADR-views-v5 D3, D33, #5078): below
+	// it is the `&mut Self`, and what it is assigned is the caller's value.
+	if state.changing_self && check_references_is_self(world, target) {
+		state.facts.view_derefs.insert(node_key(target))
+		into = unviewed_type(into)
+	}
 	// **So is a part an arm bound where it is** (Part I 6.5, #5075): below it
 	// is the `&mut` of the part.
 	let part = state.a_part_bound_in_place(target)

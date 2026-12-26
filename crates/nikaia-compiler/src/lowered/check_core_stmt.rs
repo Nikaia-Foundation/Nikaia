@@ -2354,6 +2354,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         };
         if state.a_text_slot_name(world, target) { into = Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: false }; } else if !of_text { into = unviewed_type(&into); }
     }
+    if state.changing_self && check_references_is_self(world, target) {
+        state.facts.view_derefs.insert(node_key(target));
+        into = unviewed_type(&into);
+    }
     let part = state.a_part_bound_in_place(target);
     if part >= 0 {
         state.facts.view_derefs.insert(node_key(target));
