@@ -198,6 +198,7 @@ fn check_core_expr[H: CheckHost](
 	if ty.is_unknown() && !said_inside {
 		state.a_value_of_no_known_type(world, expr, span)
 	}
+	state.a_made_value_noted(world, expr, ty)
 	if step >= 0 {
 		check_steps_leave(state, step, ty)
 	}

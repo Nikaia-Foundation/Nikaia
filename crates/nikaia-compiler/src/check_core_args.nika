@@ -365,6 +365,9 @@ fn check_core_args_lambda[H: CheckHost](
 					// **Code of this program whose result owns its text**
 					// takes none the lambda does not own (#1264); `std`'s
 					// callees run theirs in place.
+					if result != null {
+						state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
+					}
 					if declared_here || keeps {
 						state.a_lambda_hands_back_text_it_does_not_own(
 							world,
@@ -1298,6 +1301,7 @@ fn check_core_args_door_block[H: CheckHost](
 	if writing {
 		return Ty::Tuple([])
 	}
+	state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
 	// What a lambda hands back is not written down (ADR-288 D13), but that it
 	// came out of a lock is (ADR-281 D22): `Seen[?]`.
 	return Ty::Named { name: SEEN.clone(), args: [Ty::Unknown], view: false }

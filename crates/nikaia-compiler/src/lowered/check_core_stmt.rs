@@ -3454,6 +3454,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
     check_narrow_turn_begins(state, depth);
     check_pos_loop_renews(state, world, body);
     state.scope.push(frame);
+    state.a_made_walk(world, bindings, iter);
     let frame_at = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
     if mut_view {
         for b in bindings.iter() {
@@ -4257,6 +4258,7 @@ pub(crate) fn check_core_block<H: CheckHost>(state: &mut CheckState, world: &Che
             state.flow.async_group_frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
         }
         let ty = check_core_stmt(state, world, host, &stmt.node, &stmt.span);
+        state.a_made_let(world, &stmt.node);
         match &stmt.node {
             Stmt::Let { names, shape, mutable, .. } => { let mutable = *mutable; if mutable && names.len() == 1 && shape.is_empty() { state.lanes_of_a_mut(world, block, at, world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })); }; },
             _ => { },
