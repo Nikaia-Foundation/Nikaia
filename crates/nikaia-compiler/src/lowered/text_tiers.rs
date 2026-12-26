@@ -1144,7 +1144,7 @@ pub(crate) fn flow_value(going: &TierGoing, value: Option<&Expr>, kinds: &Kinds,
                     mark_dropped_views(given, ask, walk);
                 } else {
                     flowed = owned_kinds();
-                    if handed_back {
+                    if handed_back && a_dropped_side(given, ask, walk) {
                         let word = seen(&owner, &path, walk);
                         walk.flows.unlinked.insert(word);
                     }
@@ -1825,6 +1825,8 @@ pub(crate) fn a_dropped_side(side: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
             let name = ask.names.resolve(method);
             (views_what_it_is_called_on(name) || hands_back_an_element(name)) && name != "pop" && name != "remove" && name != "drain" && views_a_temporary(side, ask, walk)
         },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_dropped_side(base, ask, walk) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); a_dropped_side(inner, ask, walk) },
         _ => a_side_views_a_temporary(side, ask, walk),
     };
     dropped || unkept_root(side, ask, walk) && !walked_part(side, ask, walk)
@@ -2288,7 +2290,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_131593 = nikaia_std::tether::Keep::new();
+                let __keep_131922 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -9573,7 +9575,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_512871 = nikaia_std::tether::Keep::new();
+    let __keep_513200 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

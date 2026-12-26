@@ -2102,7 +2102,9 @@ fn flow_value(
 				// (#5467): beside a real view, `return s.trim()`, the result
 				// takes that one as it is, and only this one is refused, by
 				// its mark. A list's element or a tuple's part has no node
-				// the checker asks alone, so there the text is never both.
+				// the checker asks alone, so there the text is never both;
+				// one that is the call's own text, `(s.trim(), s.clone())`,
+				// is moved in whole and leaves the position both (#5559).
 				let handed_back = match owner {
 					TextOwner::Returned(_) => true,
 					else => false,
@@ -2112,7 +2114,7 @@ fn flow_value(
 					mark_dropped_views(given, ask, walk)
 				} else {
 					flowed = owned_kinds()
-					if handed_back {
+					if handed_back && a_dropped_side(given, ask, walk) {
 						let word = seen(owner, path, walk)
 						walk.flows.unlinked.insert(word)
 					}
@@ -3151,8 +3153,9 @@ fn a_side_views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWal
 	return false
 }
 
-/// Whether one side of a choice is a view of text dropped before the choice
-/// is handed on, itself or as a choice of its own.
+/// Whether one side of a choice, or a tuple's part, is a view of text dropped
+/// before it is handed on, itself, through a field or a `?`, or as a choice of
+/// its own.
 fn a_dropped_side(side: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	let dropped = match side {
 		Expr::MethodCall { method, .. } => {
@@ -3163,6 +3166,8 @@ fn a_dropped_side(side: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool 
 				&& name != "drain"
 				&& views_a_temporary(side, ask, walk)
 		}
+		Expr::Field { base, .. } => a_dropped_side(base, ask, walk),
+		Expr::Try(inner, _) => a_dropped_side(inner, ask, walk),
 		else => a_side_views_a_temporary(side, ask, walk),
 	}
 	return dropped || (unkept_root(side, ask, walk) && !walked_part(side, ask, walk))
