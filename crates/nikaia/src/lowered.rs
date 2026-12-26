@@ -86,6 +86,17 @@ mod parsed_lowered {
 #[allow(unused_imports)]
 pub use parsed_lowered::*;
 
+#[allow(unsafe_code)]
+mod trust_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/trust.rs");
+}
+#[allow(unused_imports)]
+pub use trust_lowered::*;
+
 pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
@@ -101,6 +112,10 @@ pub mod ledger_columns {
 pub mod parsed {
     #[allow(unused_imports)]
     pub use super::{Parsed, parses};
+}
+pub mod trust {
+    #[allow(unused_imports)]
+    pub use super::{Trust, TrustReason, TrustRoot, TRUST_UNRESOLVED, trust_analyse, trust_analyse_package, trust_analyse_package_checked, trust_analyse_checked, trust_analyse_in, trust_render, trust_render_with_escapes};
 }
 #[allow(unused_imports)]
 pub use nikaia_compiler as compiler;
@@ -150,4 +165,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6b944fc2cb56bfebfbc6fe39986db7c9b6bddc877f11de9685b6a1f8f05ff9c3";
+pub const LOWERED_DIGEST: &str = "5ac98bb88d05630450778371f06ea0f7997f41eb92af0f5ae7e7c6f6b23ac3dd";

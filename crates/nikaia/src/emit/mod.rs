@@ -372,7 +372,7 @@ impl SourceMap {
 type Out = nikaia_compiler::emit_out::EmitOut;
 
 pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
-    let trust = crate::contracts::trust::analyse(parsed, std_ledger());
+    let trust = crate::trust::trust_analyse(parsed, std_ledger());
     emit_alone(
         parsed,
         build,
@@ -391,7 +391,7 @@ pub fn emit_program_inferred(
     own: crate::contracts::Ledger,
     checked: &[crate::check::Checked],
 ) -> Result<Lowered> {
-    let trust = crate::contracts::trust::analyse_checked(parsed, std_ledger(), checked);
+    let trust = crate::trust::trust_analyse_checked(parsed, std_ledger(), checked);
     Emitter::with_contracts(
         parsed,
         &[],
@@ -418,7 +418,7 @@ pub fn emit_program_reading(parsed: &Parsed, build: Build, reads: &Reads) -> Res
     // **A default is compiled where a `comptime` is** (ADR-321 D1): the ledger
     // this lowering infers records it from the same build-time directory.
     crate::comptime_run::defaults_compiled_in(reads.build_time_dir().place(), || {
-        let trust = crate::contracts::trust::analyse(parsed, std_ledger());
+        let trust = crate::trust::trust_analyse(parsed, std_ledger());
         emit_alone(parsed, build, trust.provenance, reads)
     })
 }
@@ -485,7 +485,7 @@ pub fn emit_std_against(
     let package: Vec<&Parsed> = std::iter::once(parsed)
         .chain(beside.iter().copied())
         .collect();
-    let trust = crate::contracts::trust::analyse_package(&package, &library);
+    let trust = crate::trust::trust_analyse_package(&package, &library);
     Emitter::with_contracts(
         parsed,
         beside,

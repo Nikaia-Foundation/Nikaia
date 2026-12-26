@@ -352,8 +352,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             ))
         });
         let provenance =
-            crate::contracts::trust::analyse(self.parsed, crate::contracts::std_ledger())
-                .provenance;
+            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
         let unit = &crate::comptime_run::without_foreign(&self.beside[index], ledger);
         crate::emit::emit_module_body_at(
             unit,
@@ -375,8 +374,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
     fn dependency_modules(&self) -> Option<String> {
         let packages = crate::comptime_run::by_package(&self.others);
         let provenance =
-            crate::contracts::trust::analyse(self.parsed, crate::contracts::std_ledger())
-                .provenance;
+            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
             &self.others,
             &packages,

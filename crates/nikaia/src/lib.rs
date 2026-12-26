@@ -14,6 +14,7 @@
 // emitter's shapes draw, allowed for the whole crate as the compiler crate
 // allows them.
 #![allow(
+    clippy::clone_on_copy,
     clippy::deref_addrof,
     clippy::explicit_auto_deref,
     clippy::explicit_counter_loop,
@@ -26,6 +27,7 @@
     clippy::needless_borrows_for_generic_args,
     clippy::question_mark,
     clippy::redundant_closure,
+    clippy::single_match,
     clippy::type_complexity,
     clippy::unnecessary_unwrap,
     clippy::useless_conversion
