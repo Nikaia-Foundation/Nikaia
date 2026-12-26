@@ -4776,6 +4776,87 @@ fn no_uses() -> Uses {
 	return Uses { kept: collections::BTreeSet(), passed: [] }
 }
 
+/// **An impl keeps what its trait method keeps** (ADR-277 D17, D11): every
+/// by-value parameter, code or data, of `method` is handed to the node of the
+/// method it implements of the trait `owner`. A trait of another package
+/// answers from its ledger (`keeps_its`).
+fn hand_to_the_trait(view: ref ParsedView, method: ref Item, owner: String, mut uses: Uses) {
+	match method {
+		Item::Fn { name, receiver, args, .. } => {
+			let own = view.text(name ?? return)
+			let first = if receiver != null { 1 } else { 0 }
+			let mut at = 0
+			for arg in args {
+				if by_value(arg) {
+					uses.passed.push(Passed {
+						parameter: view.text(arg.name),
+						callee: f"{owner}::{own}",
+						at: at + first,
+					})
+				}
+				at += 1
+			}
+		},
+		else => {},
+	}
+}
+
+/// **What each body of one unit does with its parameters**: per item of the
+/// unit, in order, one answer for a function and one per method of an
+/// `impl`. A body's answer reads the ledgers and no other body's answer, so
+/// the host asks the units on every core.
+pub fn keeps_unit_bodies(
+	view: ref ParsedView,
+	ledger: ref Ledger,
+	library: ref Ledger,
+	own_methods: ref MethodIndex,
+	library_methods: ref MethodIndex,
+	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Vec[Vec[KeepsFound?]] {
+	let indexes = KeepsIndexes { own: own_methods, library: library_methods }
+	let mut out: Vec[Vec[KeepsFound?]] = []
+	for item in view.items {
+		let mut found: Vec[KeepsFound?] = []
+		match item.node {
+			Item::Fn { .. } => {
+				found.push(keeps_uses_of(
+					view,
+					item.node,
+					null,
+					ledger,
+					library,
+					indexes,
+					resolved,
+					holes_of,
+				))
+			},
+			Item::Impl { trait_name, target, methods, .. } => {
+				let target_name = view.text(target.name)
+				for method in methods {
+					let mut answer = keeps_uses_of(
+						view,
+						method.node,
+						target_name,
+						ledger,
+						library,
+						indexes,
+						resolved,
+						holes_of,
+					)
+					if trait_name != null && answer != null {
+						hand_to_the_trait(view, method.node, view.text(trait_name ?? continue), answer.uses)
+					}
+					found.push(answer)
+				}
+			},
+			else => {},
+		}
+		out.push(found)
+	}
+	return out
+}
+
 /// Give every function in the ledger the `keeps` its body earns.
 ///
 /// A **least** fixpoint, where `sync`'s is a greatest one, and the difference
@@ -4788,18 +4869,22 @@ fn no_uses() -> Uses {
 /// answer does not depend on the order the source declared things in - which
 /// it must not, because Part III 13.5 makes this file a pure function of
 /// (source, toolchain) and `--locked` compares it byte for byte.
+///
+/// `bodies_of` answers `keeps_unit_bodies` of every unit, in their order.
 pub fn keeps_infer(
 	mut ledger: Ledger,
 	units: ref Vec[ParsedView],
 	library: ref Ledger,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
+	bodies_of: fn(ref Ledger, ref MethodIndex, ref MethodIndex) -> Vec[Vec[Vec[KeepsFound?]]] sync,
 ) -> KeepsColumn {
 	// The two ledgers by a method's name (#727): the walk adds no function,
 	// so neither index goes stale.
 	let own_methods = method_index(ledger)
 	let library_methods = method_index(library)
 	let indexes = KeepsIndexes { own: own_methods, library: library_methods }
+	let mut bodies = bodies_of(ledger, own_methods, library_methods)
 	let mut graph: collections::BTreeMap[String, Uses] = collections::BTreeMap()
 	// What the package's declarations say about the types a parse hands back,
 	// read once for the grammar arm below.
@@ -4819,67 +4904,23 @@ pub fn keeps_infer(
 	// (#2367), by the function's ledger name.
 	let mut counted: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	let mut unit = 0
-	for view in units {
-		for item in view.items {
+	for (view, items_found) in units.iter().zip(bodies.iter()) {
+		for (item, found_in) in view.items.iter().zip(items_found.iter()) {
 			match item.node {
-				Item::Fn { .. } => {
-					let found = keeps_uses_of(
-						view,
-						item.node,
-						null,
-						ledger,
-						library,
-						indexes,
-						resolved,
-						fn(e) { holes_of(unit, e) },
-					)
-						?? continue
-					if !found.counted.is_empty() {
-						counted.insert(found.key.clone(), found.counted.clone())
-					}
-					graph.insert(found.key.clone(), found.uses)
-				},
 				Item::Impl { trait_name, target, methods, .. } => {
 					let target_name = view.text(target.name)
 					let owner = match trait_name {
 						null => "",
 						t => view.text(t),
 					}
-					for method in methods {
-						let mut found = keeps_uses_of(
-							view,
-							method.node,
-							target_name,
-							ledger,
-							library,
-							indexes,
-							resolved,
-							fn(e) { holes_of(unit, e) },
-						)
-							?? continue
+					for (method, answer) in methods.iter().zip(found_in.iter()) {
+						let found = answer ?? continue
 						if trait_name != null {
 							match method.node {
-								Item::Fn { name, receiver, args, .. } => {
+								Item::Fn { name, receiver, .. } => {
 									let own = view.text(name ?? continue)
 									let at_trait = f"{owner}::{own}"
-									// **An impl keeps what its trait method keeps**
-									// (D17, D11): every by-value parameter, code or
-									// data, is handed to the
-									// trait method's node, in the loop rather than
-									// before it. A trait of another package answers
-									// from its ledger (`keeps_its`).
 									let first = if receiver != null { 1 } else { 0 }
-									let mut at = 0
-									for arg in args {
-										if by_value(arg) {
-											found.uses.passed.push(Passed {
-												parameter: view.text(arg.name),
-												callee: at_trait.clone(),
-												at: at + first,
-											})
-										}
-										at += 1
-									}
 									add_impl(impls_of, at_trait, found.key)
 									impl_rows.push(KeepsImplRow {
 										unit: unit,
@@ -4894,10 +4935,6 @@ pub fn keeps_infer(
 								else => {},
 							}
 						}
-						if !found.counted.is_empty() {
-							counted.insert(found.key.clone(), found.counted.clone())
-						}
-						graph.insert(found.key.clone(), found.uses)
 					}
 				},
 				// **A trait's method keeps what its package's impls keep**
@@ -4982,6 +5019,17 @@ pub fn keeps_infer(
 			}
 		}
 		unit += 1
+	}
+	for mut items_found in bodies.drain() {
+		for mut found_in in items_found.drain() {
+			for answer in found_in.drain() {
+				let found = answer ?? continue
+				if !found.counted.is_empty() {
+					counted.insert(found.key.clone(), found.counted)
+				}
+				graph.insert(found.key, found.uses)
+			}
+		}
 	}
 
 	// **The trait keeps what an impl keeps** (D17): each by-value parameter of a

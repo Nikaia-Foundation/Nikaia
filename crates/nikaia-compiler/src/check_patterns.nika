@@ -462,7 +462,7 @@ impl CheckState {
 			MatchPattern::Named { path, fields, rest } => {
 				let target = self.pattern_target(world, path, owner)
 				let declared = target?.fields?.clone() ?? []
-				let bound = self.arguments_of(on)
+				let bound = self.arguments_of(world, on)
 				for each in fields {
 					let name = world.words.resolve(each.name).clone()
 					let field = check_core_flow_field_type(declared, name) ?? Ty::Unknown

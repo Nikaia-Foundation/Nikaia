@@ -3,7 +3,7 @@
 //! old one, and after an `if` that changes it the name is either side's
 //! value. A binding handed to a call or changed from a lambda stays out.
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 use nikaia::testing::prove::Held;
 #[allow(unused_imports)]
@@ -12,8 +12,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 /// How each `assert` is held, in the order they stand.
 fn held(source: &str) -> Vec<Held> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger");
     nikaia::testing::check::check(&parsed, &own, &library)
         .facts
         .claims

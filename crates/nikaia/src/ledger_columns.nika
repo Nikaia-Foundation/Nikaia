@@ -24,17 +24,39 @@ pub fn touch_infer(
 
 /// **Which parameters each function of the package keeps** (ADR-views-v5
 /// D2, ADR-277 D17): the walk and the least fixpoint are `keeps.nika`'s
-/// `keeps_infer`; what is here hands it each unit's view and holes.
+/// `keeps_infer`; what is here hands it each unit's view and holes. `bodies_of` answers
+/// `keeps_unit_bodies` of every unit, in their order.
 pub fn keeps_infer(
 	mut ledger: compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+	bodies_of: fn(ref compiler::Ledger, ref compiler::MethodIndex, ref compiler::MethodIndex) -> Vec[Vec[Vec[compiler::KeepsFound?]]] sync,
 ) -> compiler::KeepsColumn {
 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
 	return compiler::keeps_infer(ledger, views, library, resolved, fn(unit, expr) {
 		return emit::literal_expressions(units[unit], expr)
-	})
+	}, bodies_of)
+}
+
+/// `keeps.nika`'s `keeps_unit_bodies` of one unit, with its view and holes.
+pub fn keeps_unit_bodies(
+	parsed: ref Parsed,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+) -> Vec[Vec[compiler::KeepsFound?]] {
+	return compiler::keeps_unit_bodies(
+		parsed.view(),
+		ledger,
+		library,
+		own_methods,
+		library_methods,
+		resolved,
+		fn(expr) { return emit::literal_expressions(parsed, expr) },
+	)
 }
 
 /// **The free calls a lambda's body makes**, for the checker to remember
@@ -429,14 +451,20 @@ pub fn sharing_report(
 /// `tether.nika`'s `tether_infer` over the units' views, then what the
 /// buffer plans show really leaves, over the whole package, to a fixpoint
 /// (`keep_infer`).
+///
+/// `given_up_of` and `plans_of` answer for every unit, in their order, what
+/// `keep_unit_given_up` and `keep_unit_plans` say of one: the host asks the
+/// units on every core.
 pub fn tether_infer(
 	mut ledger: compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
+	given_up_of: fn(ref KeepGround, ref compiler::Ledger) -> Vec[collections::BTreeMap[i64, String]] sync,
+	plans_of: fn(ref KeepGround, ref compiler::Ledger) -> Vec[Vec[compiler::BufferPlan]] sync,
 ) {
 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
 	compiler::tether_infer(ledger, views, library)
-	keep_infer(ledger, units, library)
+	keep_infer(ledger, units, library, given_up_of, plans_of)
 }
 
 /// **Every function of a package planned, with the `views` column of each
@@ -445,32 +473,24 @@ pub fn tether_infer(
 /// A fixpoint, because a function takes a keep exactly when one of its
 /// sources leaves through its result or a parameter, and a source may be a
 /// call to another function that takes one. Monotone - a function never
-/// stops taking a keep once it does - so it ends.
+/// stops taking a keep once it does - so it ends. **A round plans every
+/// unit against the ledger the round before left**, so its units are asked
+/// in any order.
 fn keep_infer(
 	mut ledger: compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
+	given_up_of: fn(ref KeepGround, ref compiler::Ledger) -> Vec[collections::BTreeMap[i64, String]] sync,
+	plans_of: fn(ref KeepGround, ref compiler::Ledger) -> Vec[Vec[compiler::BufferPlan]] sync,
 ) {
-	let package = keep_beside(units)
-	let library_methods = compiler::method_index(library)
-	// A round writes `views` only and adds no function: one index holds.
-	let own_methods = compiler::method_index(ledger)
 	// What a round does not change is made before the first one: a round
 	// writes `views` only, and neither a unit's declarations nor what its
 	// walk gives up (`view_changes.nika`) asks for that column.
-	let grounds = keep_grounds(units, package, ledger, library, own_methods, library_methods)
+	let mut ground = keep_ground(units, ledger, library)
+	ground.given_up = given_up_of(ground, ledger)
 	for _ in 0..<32 {
 		let mut changed = false
-		for (parsed, ground) in units.iter().zip(grounds.iter()) {
-			let found = keep_plans_on(
-				parsed,
-				ground.context ?? package,
-				ground.given_up,
-				ledger,
-				library,
-				own_methods,
-				library_methods,
-			)
+		for found in plans_of(ground, ledger) {
 			for plan in found {
 				let mut contract = ledger.functions.get(plan.key) ?? continue
 				for position in keeping_positions(plan) {
@@ -501,25 +521,29 @@ fn keep_infer(
 	}
 }
 
-/// **What a unit's buffer plans stand on and no `views` column changes**.
-struct KeepGround {
-	/// What is declared about views where the unit stands, where that is not
-	/// what the whole package declares: a unit reads its own struct before
-	/// one of the same name beside it.
-	context: compiler::KeepContext?,
-	/// `keep_given_up` of the unit.
-	given_up: collections::BTreeMap[i64, String],
+/// **What the units' buffer plans stand on and no `views` column changes**.
+pub struct KeepGround {
+	/// What the whole package declares about views.
+	package: compiler::KeepContext,
+	/// By unit, what is declared about views where it stands, where that is
+	/// not what the whole package declares: a unit reads its own struct
+	/// before one of the same name beside it.
+	contexts: Vec[compiler::KeepContext?],
+	/// By unit, its `keep_given_up`; empty until it was asked.
+	given_up: Vec[collections::BTreeMap[i64, String]],
+	/// The two ledgers by a method's name. A round writes `views` only and
+	/// adds no function: one index holds.
+	own_methods: compiler::MethodIndex,
+	library_methods: compiler::MethodIndex,
 }
 
-/// The ground of every unit of a package, in their order.
-fn keep_grounds(
+/// The ground of the units of a package, with nothing given up yet.
+fn keep_ground(
 	units: ref Vec[ref Parsed],
-	package: ref compiler::KeepContext,
 	ledger: ref compiler::Ledger,
 	library: ref compiler::Ledger,
-	own_methods: ref compiler::MethodIndex,
-	library_methods: ref compiler::MethodIndex,
-) -> Vec[KeepGround] {
+) -> KeepGround {
+	let package = keep_beside(units)
 	let own = units.iter().map(fn(unit) {
 		return compiler::KeepContext::of(unit.interner, unit.program.items)
 	}).collect()
@@ -532,16 +556,63 @@ fn keep_grounds(
 			}
 		}
 	}
-	let mut grounds: Vec[KeepGround] = []
+	let mut contexts: Vec[compiler::KeepContext?] = []
 	for (parsed, theirs) in units.iter().zip(own.iter()) {
 		let alone = theirs.structs.keys().any(fn(name) { return twice.contains(name) })
 			|| theirs.borrowing.iter().any(fn(name) { return !package.borrowing.contains(name) })
-		grounds.push(KeepGround {
-			context: if alone { keep_context(parsed, package) } else { null },
-			given_up: keep_given_up(parsed, ledger, library, own_methods, library_methods),
-		})
+		contexts.push(if alone { keep_context(parsed, package) } else { null })
 	}
-	return grounds
+	return KeepGround {
+		package: package,
+		contexts: contexts,
+		given_up: [],
+		own_methods: compiler::method_index(ledger),
+		library_methods: compiler::method_index(library),
+	}
+}
+
+/// What the unit gives up (`keep_given_up`), on the package's ground.
+pub fn keep_unit_given_up(
+	parsed: ref Parsed,
+	ground: ref KeepGround,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> collections::BTreeMap[i64, String] {
+	return keep_given_up(parsed, ledger, library, ground.own_methods, ground.library_methods)
+}
+
+/// The buffer plans of the unit at place `unit`, on the package's ground,
+/// against the ledger as it stands.
+pub fn keep_unit_plans(
+	parsed: ref Parsed,
+	unit: i64,
+	ground: ref KeepGround,
+	ledger: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Vec[compiler::BufferPlan] {
+	if unit < 0 || unit >= ground.contexts.len() || unit >= ground.given_up.len() {
+		return []
+	}
+	return match ground.contexts[unit] {
+		null => keep_plans_on(
+			parsed,
+			ground.package,
+			ground.given_up[unit],
+			ledger,
+			library,
+			ground.own_methods,
+			ground.library_methods,
+		),
+		context => keep_plans_on(
+			parsed,
+			context,
+			ground.given_up[unit],
+			ledger,
+			library,
+			ground.own_methods,
+			ground.library_methods,
+		),
+	}
 }
 
 /// The position a function's result holds in its `views` column

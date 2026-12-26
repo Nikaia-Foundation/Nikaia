@@ -22,7 +22,6 @@
 //! `tests/language/src/update_doors.nika`, the lambda kept in a field
 //! included; this file keeps the lowering and the refusals.
 
-use nikaia::testing::contracts::LedgerOps;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -84,9 +83,9 @@ fn a_nested_lambda_keeps_the_dereference() {
 /// Every finding the checker has about a source.
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = nikaia::testing::contracts::Ledger::infer(&parsed);
-    let library = nikaia::testing::contracts::Ledger::parse(nikaia::testing::contracts::STD)
-        .expect("std ships a ledger");
+    let own = nikaia::contracts::infer(&parsed);
+    let library =
+        nikaia_compiler::ledger::read(nikaia::testing::contracts::STD).expect("std ships a ledger");
     nikaia::testing::check::check_program(
         &parsed,
         &own,

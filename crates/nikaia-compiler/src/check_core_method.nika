@@ -1591,6 +1591,9 @@ fn check_core_method_called[H: CheckHost](
 	state.flow.last_resolved = state.facts.method_callees.get(id_of(receiver) as i64)?.clone()
 	let resolved: String? = state.flow.last_resolved?.clone()
 	check_core_method_resolved(state, world, on, receiver, args, span)
+	if (resolved ?? "") == "lock::Once::get" {
+		check_core_method_lent_option(state, on, receiver)
+	}
 	state.flow.receiver_name = outer_named
 	state.flow.at_a_write_door = outer_door
 	state.inside_a_door = outer_inside
@@ -2575,6 +2578,31 @@ fn check_core_a_stream_call(world: ref CheckWorld, expr: ref Expr) -> bool sync 
 	return contract.streams
 }
 
+/// **The option a `lock::Once` keeps is lent as a view of what it holds**
+/// (ADR-once-field-v1 D4, #4183): a `ref Held?` is an `Option<&Held>`
+/// wherever it is read, so the `&Option<Held>` the call hands back is made one.
+fn check_core_method_lent_option(
+	mut state: CheckState,
+	on: ref Ty,
+	receiver: ref Expr,
+) sync {
+	let held = match on {
+		Ty::Named { args, .. } => args.get(0) ?? return,
+		else => return,
+	}
+	let after = match held {
+		Ty::Nullable(inner) => if inner.is_a_view() {
+			".as_ref().copied()"
+		} else if check_owned_text(inner) {
+			".as_deref()"
+		} else {
+			".as_ref()"
+		},
+		else => return,
+	}
+	state.facts.whole_options.insert(id_of(receiver) as i64, after.clone())
+}
+
 /// **`xs.par_iter(within: d)` is a walk with a deadline** (ADR-async-v7
 /// D27): what it hands back carries it, through `map`, `filter` and the rest,
 /// to the step that ends the walk, which throws `task::TimedOut`. So does
@@ -2777,7 +2805,7 @@ fn check_core_method_walked[H: CheckHost](
 	// consumers of a sequence** (ADR-iterator-v2 D2); its own methods stay
 	// its own.
 	let before: Ty = on.clone()
-	let bound = state.arguments_of(on)
+	let bound = state.arguments_of(world, on)
 	on = check_core_method_declared_walk(world, name, on, bound)
 	if before != on {
 		check_core_stmt_declared_reached(state, before, on)

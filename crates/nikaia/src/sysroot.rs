@@ -26,7 +26,6 @@
 //! compiler answers from inside the compiler makes that pairing impossible
 //! rather than merely discouraged.
 
-use crate::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet};
@@ -311,7 +310,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
     let library = crate::contracts::std_library();
     let beside: Vec<&crate::parser::Parsed> = Vec::new();
     let units: Vec<&crate::parser::Parsed> = vec![&parsed];
-    let own = crate::contracts::Ledger::infer_package(&units, &library);
+    let own = crate::contracts::infer_package(&units, &library);
     let mut checked = crate::check::check_against(
         &parsed,
         &beside,
@@ -545,7 +544,7 @@ fn dependency_ledgers(
         let (_, library, _) = tools_library(&dependency.manifest()?)?;
         let name = dependency.name;
         let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-        let (own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
+        let (own, _) = crate::contracts::infer_package_checked(&units, &library);
         names.insert(name.clone());
         ledgers.push((name, own));
     }
@@ -693,7 +692,8 @@ fn tools_library(
     manifest: &ToolsManifest,
 ) -> Result<(crate::contracts::Ledger, crate::contracts::Ledger, bool)> {
     let described = match &manifest.described {
-        Some(path) => crate::contracts::Ledger::parse(&manifest.described_text()?)
+        Some(path) => nikaia_compiler::ledger::read(&manifest.described_text()?)
+            .map_err(|refusal| anyhow::anyhow!("{refusal}"))
             .with_context(|| format!("the described ledger {}", path.display()))?,
         None => crate::contracts::Ledger::blank(),
     };
@@ -776,12 +776,22 @@ pub fn bounds_tools(
     let (_, mut library, _) = tools_library(&manifest)?;
     let (packages, theirs) = dependency_ledgers(&sysroot.tools_dir())?;
     for (name, ledger) in &theirs {
-        library.absorb(Some(name), ledger.clone());
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut library,
+            Some(name),
+            &Default::default(),
+            &ledger,
+        );
     }
     let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
-    let (mut own, _) = crate::contracts::Ledger::infer_package_checked(&units, &library);
+    let (mut own, _) = crate::contracts::infer_package_checked(&units, &library);
     for (name, ledger) in theirs {
-        own.absorb(Some(&name), ledger);
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut own,
+            Some(&name),
+            &Default::default(),
+            &ledger,
+        );
     }
     // **What every file check reads alike, made once** (#2685).
     let facts = crate::check::PackageFacts::of(&units, &own, &library);
@@ -1049,7 +1059,12 @@ fn lower_package_in_book(
     // asked. The inference reads it in `library`, as `modules.nika` does.
     let checking_library = library.clone();
     for (name, ledger) in &ledgers {
-        library.absorb(Some(name), ledger.clone());
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut library,
+            Some(name),
+            &Default::default(),
+            &ledger,
+        );
     }
     let units: Vec<&crate::parser::Parsed> = parsed.iter().collect();
     // **A file's `test` blocks** (#1147, #2082): lowered as functions
@@ -1119,7 +1134,7 @@ fn lower_package_in_book(
                 // file reads the package again for each of them. The
                 // ledger's pass above is the one the join would run again.
                 let provenance =
-                    crate::contracts::trust::analyse_package_checked(&units, &library, &checked)
+                    crate::trust::trust_analyse_package_checked(&units, &library, &checked)
                         .provenance;
                 drop(checked);
                 timer.lap("trust");
@@ -1141,7 +1156,12 @@ fn lower_package_in_book(
         };
         let mut own = inferred.clone();
         for (name, ledger) in &ledgers {
-            own.absorb(Some(name), ledger.clone());
+            nikaia_compiler::ledger_ops::absorb_into(
+                &mut own,
+                Some(name),
+                &Default::default(),
+                &ledger,
+            );
         }
         // **The package's call graphs, worked out once** (#1279): they are
         // the same for every file, read over all of them against `own`.

@@ -329,7 +329,7 @@ impl CheckState {
                     Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                     None => None,
                 }, || vec![].into());
-                let bound = self.arguments_of(on);
+                let bound = self.arguments_of(world, on);
                 for each in fields.iter() {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
                     let field = nikaia_std::index::or(check_core_flow_field_type(&declared, &name), || Ty::Unknown);
