@@ -5824,8 +5824,12 @@ pub(crate) fn untethered_made_by(func: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_
     if !contract.views.is_empty() { return false; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    match result {
-        Ty::Named { view, .. } => { let view = *view; !view && !a_struct_of_views(result, ask) },
+    let made: &Ty = match result {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if is_text_type(inner) { return false; } else { inner } },
+        _ => result,
+    };
+    match made {
+        Ty::Named { view, .. } => { let view = *view; !view && !a_struct_of_views(made, ask) },
         _ => false,
     }
 }
@@ -5914,9 +5918,17 @@ pub(crate) fn untethered_struct(value: &Expr, asked: &UntetheredAsk, ask: &Buffe
     out
 }
 
-#[inline(always)]
 pub(crate) fn untethered_lent(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &UntetheredWalk, out: &mut Vec<String>) {
     for tail in untethered_tails(value) {
+        match tail {
+            Expr::Coalesce { value: left, fallback, .. } => {
+                let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+                untethered_lent(left, ask, walk, out);
+                untethered_lent(fallback, ask, walk, out);
+                continue;
+            },
+            _ => { },
+        }
         let root = match untethered_root(tail, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if walk.owned.contains(nikaia_std::index::as_text(&root)) { out.push(root); }
     }

@@ -51,11 +51,29 @@ impl CheckState {
             _ => { return false; },
         }
         let key = id_of(given) as i64;
+        for pending in self.flow.pending_coalesces.iter() { if pending.key == key && check_reference_nullable(&pending.fallback_ty) { return false; } }
+        self.a_pending_coalesce_opened(given)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_coalesce_waits(&self, given: &Expr) -> bool {
+        let key = id_of(given) as i64;
+        ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.pending_coalesces.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.key == key && one.opened == ".as_ref()" }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_pending_coalesce_opened(&mut self, given: &Expr) -> bool {
+        let fallback = match given {
+            Expr::Coalesce { fallback, .. } => { let fallback = nikaia_std::boxed::open(fallback); fallback },
+            _ => return false,
+        };
+        let key = id_of(given) as i64;
         let mut found: i64 = -1;
         for at in 0..self.flow.pending_coalesces.len() as i64 { if found < 0 && unsafe { nikaia_std::proven::read(&self.flow.pending_coalesces, (at) as usize) }.key == key { found = at; } }
         if found < 0 { return false; }
         let pending = self.flow.pending_coalesces.remove(nikaia_std::count::of(found));
         self.facts.lent_coalesces.insert(pending.key, check_reference_opened(&pending.opened));
+        self.a_pending_coalesce_opened(fallback);
         true
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

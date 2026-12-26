@@ -127,7 +127,8 @@ impl CheckState {
     // this was written - see `contracts::sync`.
     pub(crate) fn lent_choice_viewed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> Option<Ty> {
         let a_block = matches!(value, Expr::Block(_, _));
-        if !a_block && !is_a_choice(value) { return None; }
+        let a_coalesce = matches!(value, Expr::Coalesce { .. });
+        if !a_block && !a_coalesce && !is_a_choice(value) { return None; }
         let (wanted, optional) = match want {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); (inner.clone(), true) },
             _ => (want.clone(), false),
@@ -136,29 +137,94 @@ impl CheckState {
         let mut lent: Vec<i64> = vec![];
         let mut nulls = 0;
         let mut whole: Option<Ty> = None;
-        let leaves = self.value_leaves(world, value);
+        #[allow(unused_mut)] let mut coalesces: Vec<&Expr> = vec![];
+        let leaves = self.value_leaves(world, value); #[allow(unused_mut, clippy::redundant_locals)] let mut coalesces = coalesces;
         for leaf in leaves.iter() {
             let leaf = *leaf;
             if ends_in_null(check_peeled(leaf)) {
                 nulls += 1;
                 continue;
             }
-            let alone = a_block && leaves.len() == 1;
-            let ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => if alone { found.clone() } else { return None; } };
+            let alone = (a_block || a_coalesce) && leaves.len() == 1;
+            let mut ty = match self.arm_type_of(leaf) { Some(__nikaia_value) => nikaia_std::index::or(Some(__nikaia_value), || unreachable!()), None => if alone { found.clone() } else { return None; } };
+            let opened = self.coalesced_places(world, leaf);
+            if !opened.is_empty() && optional {
+                match ty {
+                    Ty::Nullable(ref inner) => {
+                        let inner = nikaia_std::boxed::open(inner);
+                        nulls += 1;
+                        ty = inner.clone();
+                    },
+                    _ => { },
+                }
+            }
             let viewed = match a_view_of_type(&ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if is_text_type(&viewed) || !viewed.fits(&wanted) { return None; }
             whole = Some(viewed);
             if ty.is_a_view() { continue; }
+            if !opened.is_empty() {
+                coalesces.push(leaf);
+                continue;
+            } ::core::mem::drop(opened);
             let placed = check_core_places_a_local_lent(self, world, leaf) || check_core_stmt_element_view(self, world, leaf, &ty, want) == 1;
             if !placed || !self.names_what_stands_here(world, leaf) { return None; }
             if !self.a_lent_parameter(world, leaf) || !self.takes_away(world, &ty) { lent.push(node_key(leaf)); }
         } ::core::mem::drop(leaves);
         let view = match whole { Some(__nikaia_value) => __nikaia_value, None => return None };
         if nulls > 0 && !optional { return None; }
+        for one in coalesces.iter() {
+            let one = *one;
+            self.a_coalesce_is_viewed(world, one);
+        }
         self.facts.lent_fields.extend(lent.iter().cloned());
         self.facts.lent_reads.extend(lent);
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
         Some(if nulls > 0 { Ty::Nullable(nikaia_std::block::Boxed::new(view)) } else { view })
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn coalesced_places<'r>(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &'r Expr) -> Vec<&'r Expr> {
+        let (left, fallback) = match value {
+            Expr::Coalesce { value: left, fallback, .. } => { let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback); (left, fallback) },
+            _ => return vec![],
+        };
+        if !self.a_coalesce_waits(value) || !self.names_what_stands_here(world, left) { return vec![]; }
+        let mut out: Vec<&Expr> = vec![left];
+        match fallback {
+            Expr::Coalesce { .. } => {
+                let rest = self.coalesced_places(world, fallback);
+                if rest.is_empty() { return vec![]; }
+                out.extend(rest);
+            },
+            Expr::Path(_, _) => { },
+            _ => {
+                if !self.names_what_stands_here(world, fallback) { return vec![]; }
+                out.push(fallback);
+            },
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_coalesce_is_viewed(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) {
+        let (left, fallback) = match value {
+            Expr::Coalesce { value: left, fallback, .. } => { let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback); (left, fallback) },
+            _ => return,
+        };
+        self.a_pending_coalesce_opened(value);
+        self.facts.lent_fields.insert(node_key(left));
+        match fallback {
+            Expr::Coalesce { .. } => { self.a_coalesce_is_viewed(world, fallback); },
+            Expr::Path(_, _) => { },
+            _ => { if self.facts.optional_fallbacks.contains(&node_key(value)) { self.facts.lent_fields.insert(node_key(fallback)); } else { self.a_fallback_is_lent(world, fallback); } },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_fallback_is_lent(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, fallback: &Expr) {
+        let key = node_key(fallback);
+        self.facts.lent_fields.insert(key);
+        if self.a_lent_parameter(world, fallback) { self.facts.view_fallbacks.insert(key); } else { self.facts.lent_reads.insert(key); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -1526,6 +1526,16 @@ pub(crate) fn vc_named_view(name: &str, views: &[VcView]) -> Option<VcView> {
     Some((*unsafe { nikaia_std::proven::read(&views, (held) as usize) }).clone())
 }
 
+pub(crate) fn vc_fallback_view(at: &Span, name: &str, fallback: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    match fallback {
+        Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
+        _ => {
+            if !ask.lent_fields.contains(&node_key(fallback)) { return None; }
+            vc_place_view(at, name, fallback, views, ask)
+        },
+    }
+}
+
 pub(crate) fn vc_either_view(first: Option<VcView>, second: Option<VcView>) -> Option<VcView> {
     let one = match first { Some(__nikaia_value) => __nikaia_value, None => return second };
     let other = match second { Some(__nikaia_value) => __nikaia_value, None => return Some(one) };
@@ -1778,7 +1788,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
                 _ => { },
             }
             if !ask.coalesced.contains(&(id_of(value) as i64)) && !ask.coalesced.contains(&(id_of(fallback) as i64)) { return None; }
-            return vc_place_view(at, name, left, outer, ask);
+            return vc_either_view(vc_place_view(at, name, left, outer, ask), vc_fallback_view(at, name, fallback, outer, ask));
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -2426,6 +2436,11 @@ pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_,
         },
         Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
         Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
+        Expr::Coalesce { value: left, fallback, .. } => {
+            let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+            vc_lent_ways(left, ask, out);
+            vc_lent_ways(fallback, ask, out);
+        },
         _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
     }
 }

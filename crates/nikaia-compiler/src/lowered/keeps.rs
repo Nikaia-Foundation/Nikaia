@@ -730,6 +730,14 @@ pub(crate) fn reached_of(expr: &Expr, interner: &winnow_grammar::InternerContext
             let func = nikaia_std::boxed::open(func);
             if through_calls { found.extend(through_a_view(func, args, interner, context, own, library, walk)); }
         },
+        Expr::Coalesce { fallback, .. } => {
+            let fallback = nikaia_std::boxed::open(fallback);
+            for name in reached_of(fallback, interner, context, own, library, walk, false) {
+                let of = match *nikaia_std::index::get(&context.types, &name) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let declared = match *nikaia_std::index::get(&own.types, of) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, of) { Some(__nikaia_value) => __nikaia_value, None => continue } };
+                if ::core::convert::AsRef::<str>::as_ref(&(of)) != ::core::convert::AsRef::<str>::as_ref(&("String")) && !declared.copies { found.insert(name); }
+            }
+        },
         _ => { },
     }
     found
@@ -935,7 +943,15 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
                 keeps_expression(&arm.body, interner, &mut &mut *holes_of, &narrowed, own, library, walk);
             }
         },
-        Expr::StructLit { fields, .. } => { for field in fields.iter() { keeps_maybe((field.value).as_ref(), interner, &mut &mut *holes_of, context, own, library, walk); } },
+        Expr::StructLit { name, fields, .. } => {
+            let name = *name;
+            let of = interner.resolve(name);
+            for field in fields.iter() {
+                let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let at = interner.resolve(field.name);
+                if keeps_a_view_field(of, at, own) && !keeps_text_field(of, at, own) && keeps_a_place_or_another(given, interner) { keeps_read_option(given, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(given, interner, &mut &mut *holes_of, context, own, library, walk); }
+            }
+        },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             keeps_expression(value, interner, &mut &mut *holes_of, context, own, library, walk);
@@ -1167,6 +1183,16 @@ pub(crate) fn keep_field_value(value: &Expr, of: &str, at: &str, viewing: bool, 
             keep_field_value(each, of, at, viewing, interner, &mut &mut *holes_of, &narrowed, own, library, walk);
         }
         return;
+    }
+    if viewing && !keeps_text_field(of, at, own) && keeps_a_place_or_another(value, interner) {
+        match value {
+            Expr::Coalesce { value: first, fallback, .. } => {
+                let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
+                for side in [first, fallback] { keep_field_value(side, of, at, viewing, interner, &mut &mut *holes_of, context, own, library, walk); }
+                return;
+            },
+            _ => { },
+        }
     }
     let lent = nikaia_std::index::or(parameter_named(value, interner, context), || "".into());
     let lent_here = viewing && keeps_lendable(&nikaia_std::index::or(keeps_place_root(value, interner), || "".into()), context) || keeps_held_by_a_literal(&lent, context) || keeps_bytes_of_text(of, at, value, interner, context, own, &walk);
@@ -1572,6 +1598,18 @@ pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger) -> bool {
     false
 }
 
+pub(crate) fn keeps_text_field(of: &str, field: &str, own: &Ledger) -> bool {
+    let found = match *nikaia_std::index::get(&own.types, of) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { each.name == field && is_text_type(&each.ty) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+pub(crate) fn keeps_a_place_or_another(expr: &Expr, interner: &winnow_grammar::InternerContext) -> bool {
+    match expr {
+        Expr::Coalesce { value, fallback, .. } => { let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback); keeps_place_root(value, interner).is_some() && (keeps_place_root(fallback, interner).is_some() || keeps_a_place_or_another(fallback, interner)) },
+        _ => false,
+    }
+}
+
 #[inline(always)]
 pub(crate) fn keeps_a_view_part(func: &Expr, at: i64, interner: &winnow_grammar::InternerContext, own: &Ledger) -> bool {
     let written = match func {
@@ -1632,8 +1670,17 @@ pub(crate) fn keeps_bytes_source(value: &Expr, interner: &winnow_grammar::Intern
 pub(crate) fn keeps_lendable(name: &str, context: &KeepsBody<'_, '_, '_>) -> bool { context.lent.contains(nikaia_std::index::as_text(&name)) || name != "self" && context.parameters.contains(nikaia_std::index::as_text(&name)) }
 
 #[allow(clippy::too_many_arguments)]
-#[inline(always)]
 pub(crate) fn keeps_lent_ways(value: &Expr, of: &str, at: &str, viewing: bool, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &KeepsWalk, found: &mut collections::BTreeSet<String>) {
+    if viewing && !keeps_text_field(of, at, own) && keeps_a_place_or_another(value, interner) {
+        match value {
+            Expr::Coalesce { value: first, fallback, .. } => {
+                let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback);
+                for side in [first, fallback] { keeps_lent_ways(side, of, at, viewing, interner, context, own, library, walk, found); }
+                return;
+            },
+            _ => { },
+        }
+    }
     for (each, hides) in keeps_ways_out(value, interner, context, own, library, &walk.parts) {
         let bytes = keeps_bytes_of_text(of, at, each, interner, context, own, walk);
         let held = keeps_held_by_a_literal(&nikaia_std::index::or(parameter_named(each, interner, context), || "".into()), context);
@@ -1817,7 +1864,7 @@ pub(crate) fn keeps_read_option(expr: &Expr, interner: &winnow_grammar::Interner
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             keeps_expression(value, interner, &mut &mut *holes_of, context, own, library, walk);
-            keeps_expression(fallback, interner, &mut &mut *holes_of, context, own, library, walk);
+            if keeps_a_place_or_another(expr, interner) { keeps_read_option(fallback, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(fallback, interner, &mut &mut *holes_of, context, own, library, walk); }
         },
         _ => { keeps_expression(expr, interner, &mut &mut *holes_of, context, own, library, walk); },
     }

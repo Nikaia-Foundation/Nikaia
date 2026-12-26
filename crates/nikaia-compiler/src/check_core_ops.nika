@@ -1879,7 +1879,8 @@ fn check_core_ops_coalesce[H: CheckHost](
 				ty: left.clone(),
 				span: Span { start: span.start, end: span.end },
 				opened: (opened ?? "").clone(),
-				fallback: if check_core_ops_a_field(fallback) {
+				fallback: if check_core_ops_a_field(fallback)
+					|| check_core_ops_variable(fallback) {
 					id_of(fallback) as i64
 				} else {
 					-1
@@ -2072,6 +2073,22 @@ fn check_core_ops_coalesce[H: CheckHost](
 		&& !a_word_held {
 		state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
 		return view_of_type(other)
+	}
+	// **And a place of the type a view is of** (ADR-279 D7, #5212): `o ?? b`
+	// over two parameters, `o: Part?` and `b: Part`, looks at one or the
+	// other, as it does over two locals.
+	if nullable
+		&& !read_in_place
+		&& inner.is_a_view()
+		&& !other.is_a_view()
+		&& a_name_or_a_field(fallback)
+		&& state.rooted_at(world, fallback) != null
+		&& check_core_ops_held_matches(inner, other)
+		&& moves(other)
+		&& state.takes_away(world, other) {
+		state.facts.lent_map_fallbacks.insert(id_of(expr) as i64)
+		state.a_fallback_is_lent(world, fallback)
+		return inner
 	}
 	// **And a name of text of its own beside the text a map holds** (ADR-279
 	// D7, ADR-collections-v4 D38, #1324): the name is viewed where it stands, so

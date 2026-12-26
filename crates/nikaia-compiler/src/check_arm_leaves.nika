@@ -192,7 +192,8 @@ impl CheckState {
 	/// is. An arm that is a view already goes in as it is, `null` stays
 	/// `None`. The view the whole is then, or null where the rule has nothing
 	/// to say: an arm makes its value, or names one that is gone when the
-	/// choice ends. Text is the tiers' (ADR-text-representation-v2 D13).
+	/// choice ends. **So is `o ?? b` over two places** (#5212): a view of what
+	/// `o` holds, else of `b`. Text is the tiers' (ADR-text-representation-v2 D13).
 	fn lent_choice_viewed(
 		ref mut self,
 		world: ref CheckWorld,
@@ -204,7 +205,11 @@ impl CheckState {
 			Expr::Block(_, _) => true,
 			else => false,
 		}
-		if !a_block && !is_a_choice(value) {
+		let a_coalesce = match value {
+			Expr::Coalesce { .. } => true,
+			else => false,
+		}
+		if !a_block && !a_coalesce && !is_a_choice(value) {
 			return null
 		}
 		let (wanted, optional) = match want {
@@ -217,6 +222,7 @@ impl CheckState {
 		let mut lent: Vec[i64] = []
 		let mut nulls = 0
 		let mut whole: Ty? = null
+		let mut coalesces: Vec[ref Expr] = []
 		let leaves = self.value_leaves(world, value)
 		for leaf in leaves {
 			if ends_in_null(check_peeled(leaf)) {
@@ -224,14 +230,29 @@ impl CheckState {
 				continue
 			}
 			// A block's own value has the type the whole has.
-			let alone = a_block && leaves.len() == 1
-			let ty = self.arm_type_of(leaf) ?? if alone { found.clone() } else { return null }
+			let alone = (a_block || a_coalesce) && leaves.len() == 1
+			let mut ty = self.arm_type_of(leaf) ?? if alone { found.clone() } else { return null }
+			let opened = self.coalesced_places(world, leaf)
+			// A `??` that may still come to `null` is the option of the view.
+			if opened.len() > 0 && optional {
+				match ty {
+					Ty::Nullable(inner) => {
+						nulls += 1
+						ty = inner.clone()
+					},
+					else => {},
+				}
+			}
 			let viewed = a_view_of_type(ty) ?? return null
 			if is_text_type(viewed) || !viewed.fits(wanted) {
 				return null
 			}
 			whole = viewed
 			if ty.is_a_view() {
+				continue
+			}
+			if opened.len() > 0 {
+				coalesces.push(leaf)
 				continue
 			}
 			let placed = check_core_places_a_local_lent(self, world, leaf)
@@ -248,6 +269,9 @@ impl CheckState {
 		if nulls > 0 && !optional {
 			return null
 		}
+		for one in coalesces {
+			self.a_coalesce_is_viewed(world, one)
+		}
 		// By both: the first writes the `&`, the second tells the walk of changes
 		// what the field looks at (`vc_lent_ways`).
 		self.facts.lent_fields.extend(lent.clone())
@@ -257,6 +281,71 @@ impl CheckState {
 			self.arm_disagreements.remove(node)
 		}
 		return if nulls > 0 { Ty::Nullable(view) } else { view }
+	}
+
+	/// **The places a `??` that may be lent comes to** (ADR-279 D5, #5212): the
+	/// left side and the fallback, or those of the `??` it falls back to. Empty
+	/// where it is not one, or a side of it is gone when the choice ends.
+	fn coalesced_places(ref self, world: ref CheckWorld, value: ref Expr) -> Vec[ref Expr] sync {
+		let (left, fallback) = match value {
+			Expr::Coalesce { value: left, fallback, .. } => (left, fallback),
+			else => return [],
+		}
+		if !self.a_coalesce_waits(value) || !self.names_what_stands_here(world, left) {
+			return []
+		}
+		let mut out: Vec[ref Expr] = [left]
+		match fallback {
+			Expr::Coalesce { .. } => {
+				let rest = self.coalesced_places(world, fallback)
+				if rest.len() == 0 {
+					return []
+				}
+				out.extend(rest)
+			},
+			// A variant that holds nothing is a constant (ADR-279 D7).
+			Expr::Path(_, _) => {},
+			else => {
+				if !self.names_what_stands_here(world, fallback) {
+					return []
+				}
+				out.push(fallback)
+			},
+		}
+		return out
+	}
+
+	/// **A `??` whose answer a view keeps lends both its sides** (#5212), and
+	/// the walk of changes watches each.
+	fn a_coalesce_is_viewed(ref mut self, world: ref CheckWorld, value: ref Expr) sync {
+		let (left, fallback) = match value {
+			Expr::Coalesce { value: left, fallback, .. } => (left, fallback),
+			else => return,
+		}
+		self.a_pending_coalesce_opened(value)
+		self.facts.lent_fields.insert(node_key(left))
+		match fallback {
+			Expr::Coalesce { .. } => self.a_coalesce_is_viewed(world, fallback),
+			Expr::Path(_, _) => {},
+			// One that may be `null` is opened as the left side is.
+			else => if self.facts.optional_fallbacks.contains(node_key(value)) {
+				self.facts.lent_fields.insert(node_key(fallback))
+			} else {
+				self.a_fallback_is_lent(world, fallback)
+			},
+		}
+	}
+
+	/// **A place after `??` that a view keeps is lent where it stands**: by a
+	/// `&`, which a parameter the function lends is below already.
+	fn a_fallback_is_lent(ref mut self, world: ref CheckWorld, fallback: ref Expr) sync {
+		let key = node_key(fallback)
+		self.facts.lent_fields.insert(key)
+		if self.a_lent_parameter(world, fallback) {
+			self.facts.view_fallbacks.insert(key)
+		} else {
+			self.facts.lent_reads.insert(key)
+		}
 	}
 
 	/// Whether every way `value` comes out is a place this body was lent: a
