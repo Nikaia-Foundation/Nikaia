@@ -1,0 +1,31 @@
+// Orders against a shelf: what is taken and what stays open.
+pub enum Outcome {
+	Filled(i64),
+	Partly(i64, i64),
+	Missing,
+}
+
+pub fn take(mut shelf: Shelf, name: String, wanted: i64) -> Outcome {
+	let mut i = 0
+	while i < shelf.items.len() {
+		if shelf.items[i].name == name {
+			let there = shelf.items[i].count
+			if there >= wanted {
+				shelf.items[i].count = there - wanted
+				return Outcome::Filled(wanted)
+			}
+			shelf.items[i].count = 0
+			return Outcome::Partly(there, wanted - there)
+		}
+		i += 1
+	}
+	return Outcome::Missing
+}
+
+pub fn open_of(outcome: ref Outcome, wanted: i64) -> i64 {
+	return match outcome {
+		Outcome::Filled(_) => 0,
+		Outcome::Partly(_, open) => open,
+		Outcome::Missing => wanted,
+	}
+}

@@ -1,0 +1,50 @@
+first: exit 1
+  test "adds" (src/main.nika:15) ... ok
+  test "through" (src/main.nika:19) ... ok
+  test "reads" (src/main.nika:23) ... ok
+  test "fails" (src/main.nika:28) ... FAILED
+  output "says" (tests/says.stdout) ... ok
+  test result: FAILED. 4 passed; 1 failed
+again: exit 1
+  test "adds" (src/main.nika:15) ... ok
+  test "through" (src/main.nika:19) ... ok
+  test "reads" (src/main.nika:23) ... ok
+  test "fails" (src/main.nika:28) ... FAILED
+  output "says" (tests/says.stdout) ... ok
+  test result: FAILED. 4 passed; 1 failed; 3 taken from their last run
+adds again: exit 0
+  test "adds" (src/main.nika:15) ... ok
+  test result: ok. 1 passed; 0 failed; 1 taken from their last run
+through again: exit 0
+  test "through" (src/main.nika:19) ... ok
+  test result: ok. 1 passed; 0 failed; 1 taken from their last run
+reads again: exit 0
+  test "reads" (src/main.nika:23) ... ok
+  test result: ok. 1 passed; 0 failed
+fails again: exit 1
+  test "fails" (src/main.nika:28) ... FAILED
+  test result: FAILED. 0 passed; 1 failed
+says again: exit 0
+  output "says" (tests/says.stdout) ... ok
+  test result: ok. 1 passed; 0 failed; 1 taken from their last run
+run all: exit 1
+  test "adds" (src/main.nika:15) ... ok
+  test "through" (src/main.nika:19) ... ok
+  test "reads" (src/main.nika:23) ... ok
+  test "fails" (src/main.nika:28) ... FAILED
+  output "says" (tests/says.stdout) ... ok
+  test result: FAILED. 4 passed; 1 failed
+a file and an expectation changed: exit 1
+  test "adds" (src/main.nika:15) ... ok
+  test "through" (src/main.nika:19) ... ok
+  test "reads" (src/main.nika:23) ... FAILED
+  test "fails" (src/main.nika:28) ... FAILED
+  output "says" (tests/says.stdout) ... FAILED
+  test result: FAILED. 2 passed; 3 failed; 2 taken from their last run
+the program changed: exit 1
+  test "adds" (src/main.nika:15) ... ok
+  test "through" (src/main.nika:19) ... FAILED
+  test "reads" (src/main.nika:23) ... FAILED
+  test "fails" (src/main.nika:28) ... ok
+  output "says" (tests/says.stdout) ... ok
+  test result: FAILED. 3 passed; 2 failed

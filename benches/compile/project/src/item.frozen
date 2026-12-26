@@ -1,0 +1,28 @@
+// What lies on a shelf: a name, a count and a price in cents.
+pub struct Item {
+	pub name: String,
+	pub count: i64,
+	pub cents: i64,
+}
+
+impl Item {
+	pub fn worth(ref self) -> i64 {
+		return self.count * self.cents
+	}
+
+	pub fn is_cheap(ref self) -> bool {
+		return self.cents < 100
+	}
+
+	pub fn label(ref self) -> String {
+		return f"{self.name} x{self.count} at {self.cents}"
+	}
+}
+
+pub fn sample_items(n: i64) -> Vec[Item] {
+	let mut items: Vec[Item] = []
+	for i in 0..n {
+		items.push(Item { name: f"item-{i}", count: i % 7 + 1, cents: 25 * (i % 9 + 1) })
+	}
+	return items
+}
