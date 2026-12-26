@@ -1,0 +1,51 @@
+would run: a batch's suite that has finished (target/suite.lock/exit-<sha>): handle it (drive_settle) first; one still running: go on, CI runs it
+would run: git fetch origin develop; a lane: origin/develop while green or pending merged into HEAD (MERGE <sha8> pulled <n> commits; scripts/*.nika among them: RESTART; a conflict in a source: told once, the lane goes on with its state); the integrator: origin/develop alone; develop red: MERGE skipped before the next issue: develop <state>
+would run: a lane's check for its mark (target/check-run): one that has finished is handled, red repaired before the issue (one QA round); owed where checked/<lane> does not hold develop's head: the short checks started on HEAD merged with develop, in target/check-tree, while the lane goes on (#4838)
+would run: df -m --output=avail /: under 6 GB free, the cleanup below; still under 3 GB after it, ESCALATE
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/5050/comments -F body=@<Brief queued: issue-5050, the brief, the footer>; write /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md.posted
+would run: gh api -X POST repos/Nikaia-Foundation/Nikaia/issues/5050/labels -f labels[]=wip
+would run: write /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md.running (the run's start, removed when its follow-up is done)
+would run: target/bins/<HEAD sha12>/nikaia missing: copy target/fast/nikaia there (cargo build --profile fast -p nikaia first where it is older than HEAD's last commit under crates/), through a temp name and mv; agent.nika gives claude its path as NIKAIA_OLD
+would run: target/fast/nikaia run scripts/agent.nika -- /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md --dir docs/briefs/recursion-depth
+would run: append <date> issue-5050 <seconds from /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md.posted to its run.json, else duration_ms> to docs/briefs/recursion-depth/runs.txt
+would run: gh api repos/Nikaia-Foundation/Nikaia/issues/<issue of issue-5050>/comments -F body=@<Run: the result, tokens, cost, time, turns, report, debrief, the footer>
+would run: by the report's Result and Fixes: keep wip, or remove it (blocked: ready -> blocked) on #5050
+would run: append /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md to docs/briefs/recursion-depth/unpushed.txt (no suite until the block or the batch ends)
+would run: builder run 1 of a block of 2 (drive_lane_block); at 2: the suite on HEAD in the background (BLOCK <n> builder runs: the suite starts), the next builders go on
+WATCH the clone is shallow: git fetch --unshallow origin
+STARTED 15810
+STOP-HOOK watch 2026-12-26T00:43:23Z: emptied in /root, written 835 s ago, container up 837 s
+STOP-HOOK start 2026-12-26T00:43:23Z: emptied in /root, written 0 s ago, container up 837 s
+BACKUP 2a5361c5 and docs/briefs/recursion-depth pushed to drive-backup/recursion-depth
+QUEUED-FLAG +#5050
+QUEUED-FLAG +#4794
+QUEUED-FLAG +#5310
+CHECK d9051aac red, no mark: 3 steps red: cargo test --test it; nikaia run scripts/workgate.nika; nikaia run scripts/unproved.nika -- --check
+BINS 2a5361c5d52a made
+no issue for qa-task
+qa done 6147f120 report /home/user/Nikaia/docs/briefs/recursion-depth/qa/qa-task.md.report.md cost 0.388705 turns 5
+CHECK 6147f120 started: merged with develop, the short checks, docs/briefs/recursion-depth/check.log
+BINS 6147f120a380 made
+builder done 7623b174 report /home/user/Nikaia/docs/briefs/recursion-depth/issue-5050.md.report.md cost 8.5536778 turns 144
+FOUND issue-5050: Found: An impl that keeps an owned value its trait of the same package lends is accepted. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line b...
+FOUND issue-5050: Found: A function that feeds the elements of a lent list to a `keep` parameter in a `for` is accepted without `keep`. `nikaia run FILE`, HE...
+FOUND issue-5050: Found: A `keep` that is needed draws the warning that it is not. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break; `struct E { n: i64 ...
+FOUND issue-5050: Found: A view of a value that lives shorter than its keeper is an internal compiler error. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line ...
+FOUND issue-5050: Found: Changing one struct of views is refused because another views the same value. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break;...
+FOUND issue-5050: Found: A method that keeps a view is taken for one that keeps the value, when another method of that name does. `nikaia run FILE`, HEAD 614...
+FOUND issue-5050: Found: An impl that stores a view into a `mut` parameter is refused although its trait says `from`. `nikaia run FILE`, HEAD 6147f120a3; ⏎ i...
+FOUND issue-5050: Found: An impl of a generic trait whose argument is copied does not compile. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break; `struct...
+FOUND issue-5050: Found: A generic function that builds a struct of a view and a kept value is refused. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break...
+FOUND issue-5050: Found: An impl of a generic trait at a view type does not compile. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break; `struct E { n: i6...
+FOUND issue-5050: Found: A `match` arm that collects is not typed by the function's result. `nikaia run FILE`, HEAD 6147f120a3; ⏎ is a line break; `use std::...
+FILED #5477 issue-5050
+FILED #5478 issue-5050
+FILED #5479 issue-5050
+FILED #5480 issue-5050
+FILED #5481 issue-5050
+FILED #5482 issue-5050
+FILED #5483 issue-5050
+FILED #5484 issue-5050
+FILED #5485 issue-5050
+FILED #5486 issue-5050
+FILED #5487 issue-5050
