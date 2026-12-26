@@ -1,0 +1,7 @@
+// A lambda over text, bound without a type, is put into a field.
+struct H { f: fn(String) -> String }
+fn main() throws {
+	let g = fn(x) { x + "!" }
+	let h = H { f: g }
+	println(h.f("a"))
+}

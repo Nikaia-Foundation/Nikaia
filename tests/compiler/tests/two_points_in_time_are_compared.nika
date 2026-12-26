@@ -1,0 +1,8 @@
+// Two values of `time::now()` are compared.
+use std::time
+fn main() throws {
+	let a = time::now()
+	let b = time::now()
+	let d: time::Duration = b - a
+	println(f"{d.in_nanos() >= 0}")
+}

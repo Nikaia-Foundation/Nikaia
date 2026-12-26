@@ -1,0 +1,27 @@
+// `bytes[a..<b].text() catch { return null }` in a function that gives a `Vec[String]?`.
+fn toks(text: String) -> Vec[String]? sync {
+	let bytes = text.bytes
+	let mut tokens: Vec[String] = []
+	let mut start = 0
+	let mut kind = 0
+	let mut at = 0
+	for b in bytes {
+		let c = b as i64
+		let now = if c == 32 { 0 } else { 2 }
+		if now != kind || kind == 0 {
+			if kind != 0 {
+				let piece: String = bytes[start..<at].text() catch { return null }
+				tokens.push(f"{piece}")
+			}
+			start = at
+			kind = now
+		}
+		at += 1
+	}
+	return tokens
+}
+
+fn main() {
+	let t = toks("a b") ?? []
+	println(f"{t.len()}") catch {}
+}

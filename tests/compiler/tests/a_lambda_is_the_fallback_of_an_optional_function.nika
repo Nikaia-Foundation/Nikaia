@@ -1,0 +1,8 @@
+// A lambda is the fallback of an optional function.
+fn of(g: (fn(i64) -> i64)?, a: i64) -> fn(i64) -> i64 {
+	return g ?? (fn(x) { x + a })
+}
+fn main() throws {
+	let f = of(null, 3)
+	println(f(1))
+}

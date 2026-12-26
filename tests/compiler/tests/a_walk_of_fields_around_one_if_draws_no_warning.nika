@@ -1,0 +1,12 @@
+// A walk of a type's fields whose body is one `if` draws no warning.
+struct A { x: i64, y: i64 }
+fn names[T: Struct](_v: ref T) throws {
+	for f in T::fields {
+		if f.name == "y" || f.name == "x" {
+			println(f.name)
+		}
+	}
+}
+fn main() throws {
+	names(A { x: 1, y: 2 })
+}

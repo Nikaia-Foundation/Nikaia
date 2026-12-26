@@ -1,0 +1,20 @@
+// A parameter bound by a `let` in a block is given out of it.
+enum Tree { Leaf, Node(Tree, i64, Tree) }
+
+fn sum(t: Tree) -> i64 sync {
+	match t {
+		Tree::Leaf => { return 0 }
+		Tree::Node(l, v, r) => { return sum(l) + v + sum(r) }
+	}
+}
+
+fn of(part: Tree, n: i64) -> Tree sync {
+	return Tree::Node(Tree::Leaf, n, {
+		let inner = part
+		inner
+	})
+}
+
+fn main() throws {
+	println(f"{sum(of(Tree::Leaf, 2))}")
+}

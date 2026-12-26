@@ -1,0 +1,12 @@
+// A binding and a parameter that shadow a lowercase `comptime` draw no warning.
+comptime limit = 3
+
+fn twice(limit: i64) -> i64 {
+	return limit * 2
+}
+
+fn main() throws {
+	println(f"{limit}")
+	let limit = 4
+	println(f"{limit} {twice(limit)}")
+}

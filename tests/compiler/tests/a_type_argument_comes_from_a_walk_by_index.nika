@@ -1,0 +1,5 @@
+// A walk of a type's fields by index gives the type argument.
+struct P { x: i64 }
+fn type_name[T]() -> String { return T::name.clone() }
+fn names[S: Struct](v: S) throws { for f in S::fields { println(type_name[f.ty]()) } }
+fn main() throws { names(P { x: 1 }) }

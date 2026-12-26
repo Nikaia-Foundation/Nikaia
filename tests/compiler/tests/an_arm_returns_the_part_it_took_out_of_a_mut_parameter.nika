@@ -1,0 +1,20 @@
+// An arm returns the part it took out of a `mut` parameter.
+enum Shape { Many { xs: Vec[i64] }, One(i64) }
+struct W { node: Shape }
+fn change(mut n: Shape) -> Vec[i64] {
+	match n {
+		Shape::Many { xs } => {
+			n = Shape::One(4)
+			return xs
+		},
+		Shape::One(_) => return [],
+	}
+}
+fn main() throws {
+	let mut w = W { node: Shape::Many { xs: [1] } }
+	println(change(w.node).len())
+	match w.node {
+		Shape::Many { xs } => println(xs.len()),
+		Shape::One(n) => println(f"one {n}"),
+	}
+}

@@ -1,0 +1,12 @@
+// A block ends in the lambda that a function runs.
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn main() throws {
+	let a = 3
+	println(go({
+		let b = a + 1
+		fn(x) { x + b }
+	}))
+}

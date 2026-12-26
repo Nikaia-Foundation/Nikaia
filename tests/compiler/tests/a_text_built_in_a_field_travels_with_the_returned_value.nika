@@ -1,0 +1,19 @@
+// A text built in a field travels with the returned value.
+struct One { s: String }
+
+fn named(n: i64) -> String {
+	return f"c{n}"
+}
+
+fn built(n: i64) -> One {
+	return One { s: f"b{n}" }
+}
+
+fn called(n: i64) -> One {
+	return One { s: named(n) }
+}
+
+fn main() throws {
+	println(built(2).s)
+	println(called(3).s)
+}

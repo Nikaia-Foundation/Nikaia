@@ -1,0 +1,10 @@
+// The bound is a name set from a bare whole number, which is an `i64`.
+fn main() throws {
+	let b = Bytes([65, 66, 67])
+	let n = 2
+	println(b[..<n].len())
+	println(b[n..].len())
+	println(b[..<n].is_empty())
+	let numbers = [65, 66, 67]
+	println(numbers[..<n].len())
+}

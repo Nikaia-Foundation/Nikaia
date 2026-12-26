@@ -1,0 +1,30 @@
+// A function that walks a type's fields has a second type parameter, before or after it.
+struct P {
+	a: i64,
+	b: i64,
+}
+
+struct One {
+	a: i64,
+}
+
+fn second[A, T: Struct](_a: A, _value: ref T) -> i64 {
+	let mut n = 0
+	for _f in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn first[T: Struct, A](_value: ref T, _a: A) -> i64 {
+	let mut n = 0
+	for _f in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn main() throws {
+	println(second(3, P { a: 1, b: 2 }))
+	println(first(P { a: 1, b: 2 }, One { a: 1 }))
+}

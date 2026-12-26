@@ -1,0 +1,24 @@
+// An arm gives a new value to the enum it binds in a `mut` parameter.
+enum Why { Slow, Far }
+
+enum End { Done(i64), Out(Why) }
+
+fn change(mut end: End) {
+	match end {
+		End::Out(why) => {
+			why = Why::Slow
+		},
+		End::Done(n) => {
+			n = n + 1
+		},
+	}
+}
+
+fn main() throws {
+	let mut e = End::Out(Why::Far)
+	change(e)
+	match e {
+		End::Out(why) => println(if why == Why::Slow { "slow" } else { "far" }),
+		End::Done(n) => println(n),
+	}
+}

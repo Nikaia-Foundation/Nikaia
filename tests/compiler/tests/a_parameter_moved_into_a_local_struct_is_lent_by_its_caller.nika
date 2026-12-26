@@ -1,0 +1,15 @@
+// A list parameter moved into a struct that stays in the function, whose number is returned, leaves the caller its list.
+struct R {
+	t: Vec[i64],
+	pos: i64,
+}
+fn parse(text: Vec[i64]) -> i64 {
+	let r = R { t: text, pos: 0 }
+	return r.pos
+}
+fn main() throws {
+	let mut t: Vec[i64] = []
+	t.push(3)
+	println(parse(t))
+	println(t.len())
+}

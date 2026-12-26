@@ -1,0 +1,7 @@
+// A lambda is chosen by an `if` for a parameter whose code may pause.
+use std::cli
+fn shown(a: i64, say: fn(i64) -> i64) -> i64 { return say(a) }
+fn main() throws {
+	let polite = cli::args().len() > 5
+	println(shown(1, if polite { fn(x) { x + 1 } } else { fn(x) { x + 2 } }))
+}

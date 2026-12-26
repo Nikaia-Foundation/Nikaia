@@ -1,0 +1,30 @@
+// A walk that can fail ends inside the lambda of another step.
+struct Bad {
+	n: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		"bad"
+	}
+}
+
+fn look(d: i64) -> i64 throws {
+	if d > 9 { throw Bad { n: d } }
+	return d
+}
+
+fn main() throws {
+	let xs: Vec[i64] = [1, 2]
+	let ys: Vec[i64] = xs.par_iter().map(fn(one) {
+		let zs: Vec[i64] = [1, 2]
+		let ws: Vec[i64] = zs.par_iter().map(fn(two) { look(two) }).collect()
+		ws.len() + one
+	}).collect()
+	let us: Vec[i64] = xs.iter().map(fn(one) {
+		let zs: Vec[i64] = [1, 2]
+		let ws: Vec[i64] = zs.iter().map(fn(two) { look(two) }).collect()
+		ws.len() + one
+	}).collect()
+	println(f"{ys[1]} {us[1]}")
+}

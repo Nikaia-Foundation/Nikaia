@@ -1,0 +1,21 @@
+// A list of structs is made after the list that holds the texts they view.
+struct Node { raw: String }
+struct Event { value: String }
+fn each(ns: Vec[Node], mut out: Vec[Event]) {
+	for n in ns {
+		out.push(Event { value: n.raw })
+	}
+}
+fn node(s: String) -> Node {
+	let mut raw = String()
+	raw.push_str(s)
+	return Node { raw: raw }
+}
+fn main() throws {
+	let mut out: Vec[Event] = []
+	let ns = [node("one"), node("two")]
+	each(ns, out)
+	for e in out {
+		println(e.value)
+	}
+}
