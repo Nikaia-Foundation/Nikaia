@@ -1,0 +1,9 @@
+1. **Most cost:** almost nothing. The one slow step was building the compiler before I could take the digest, because the binary was older than HEAD.
+2. **Looked up:** how perfgate computes a digest: the first 16 hex digits of the SHA-256 of a row's stdout (`scripts/perfgate.nika`, around line 323). I also looked up the `perf.baseline` commits that came after 93a36332. The brief could have pointed me to `git log origin/develop -- benches/perf.baseline`.
+3. **Checks:** fetch, the `perf.baseline` log, an ancestry check of the re-record commits, a build, then `check --bounds scripts/drive.nika` and its sha256. None were wasted. I skipped the old-compiler comparison on purpose.
+4. **One change:** before a "develop red" issue is queued, the driver could compare the recorded digest the failing run named with the current baseline row. If they differ, someone already re-recorded it, and the issue only waits for a green run, so no builder needs to start.
+5. **What the issue lacked:**
+   - `rules-gap`: nothing asks a CI-red issue to be checked again against later commits to the file it names before it is queued. This one was stale when it was handed out.
+   - `knowledge: Measuring | a perfgate digest is checked by hand with "nikaia check --bounds scripts/drive.nika | sha256sum | cut -c1-16", no callgrind needed`.
+6. Fact: Measuring | A perf.baseline digest-red issue can be confirmed fixed by hand: build target/fast/nikaia, run the row's command, and compare `sha256sum | cut -c1-16` of its stdout with the row's digest field; first run `git log origin/develop -- benches/perf.baseline` for later re-records.
+7. Fact: CI and caches | `benches/perf.baseline` row check.drive digest is 2702bce14e94c139 at 39af6dc54 (2026-12-06), from `target/fast/nikaia check --bounds scripts/drive.nika`, which printed 547 lines and exited 0; `nikaia run scripts/perfgate.nika -- --only check.drive` counts that one row under callgrind.
