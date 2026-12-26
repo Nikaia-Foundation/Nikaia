@@ -904,6 +904,11 @@ impl CheckState {
 			else => false,
 		}
 		if a_text && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+			// **But an element of a list no name holds is gone with its arm**
+			// (#5563), before a name can be bound to it.
+			for leaf in self.value_leaves(world, value) {
+				self.a_made_element_in_an_arm(world, leaf, ty, to, span)
+			}
 			return
 		}
 		match value {
@@ -925,6 +930,9 @@ impl CheckState {
 			},
 			Expr::Match { arms, .. } => {
 				for each in arms {
+					if self.a_made_element_in_an_arm(world, each.body, ty, to, span) {
+						continue
+					}
 					self.hands_over_read_at(world, each.body, ty, to, span, read_at)
 				}
 				return
@@ -1055,9 +1063,31 @@ impl CheckState {
 		}
 		let read_at = block.stmts[block.stmts.len() - 1].span.start as i64
 		match block.stmts[block.stmts.len() - 1].node {
-			Stmt::Expr(value) => self.hands_over_read_at(world, value, ty, to, span, read_at),
+			Stmt::Expr(value) => {
+				if !self.a_made_element_in_an_arm(world, value, ty, to, span) {
+					self.hands_over_read_at(world, value, ty, to, span, read_at)
+				}
+			},
 			else => {},
 		}
+	}
+
+	/// **An element of a list no name holds is gone with the arm it stands in**
+	/// (#5563), before the name of a `let` can be bound to it: `let m = if c {
+	/// mades(1)[0] } else { … }`. Whether `value` was refused as that.
+	fn a_made_element_in_an_arm(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		ty: ref Ty,
+		to: String,
+		span: ref Span,
+	) -> bool sync {
+		if !to.starts_with("bound to") || !takes_a_made_list(value) {
+			return false
+		}
+		let at = check_span_at(world, value, span)
+		return self.an_element_given_away(world, value, ty, "handed on by an arm", at)
 	}
 
 	/// **A text's own bytes, `s.bytes`, or a name a `let` bound to them**
@@ -1780,6 +1810,9 @@ impl CheckState {
 				return
 			}
 			at = check_span_at(world, whole, span)
+			if what == "returns" && !want.is_a_view() {
+				self.elements_handed_back(world, found, want, whole, keeper, span, message)
+			}
 			if found.is_open() {
 				arms = self.arms_to_ask(world, whole)
 			}

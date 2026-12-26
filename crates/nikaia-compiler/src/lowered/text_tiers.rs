@@ -1776,17 +1776,59 @@ pub(crate) fn views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
             if views_what_it_is_called_on(name) || hands_back_an_element(name) { return receiver_is_a_temporary(receiver, ask, walk); }
             owns_its_text(name) && name != "to_string"
         },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); views_a_temporary(base, ask, walk) },
+        Expr::SafeMethod { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            views_what_it_is_called_on(ask.names.resolve(method)) && safe_part_of_a_temporary(receiver, ask, walk)
+        },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            if !views_a_temporary(base, ask, walk) { return false; }
+            let part = match element_field(base, ask.names.resolve(name), ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let kinds = kinds_of_declared(&part, ask, walk);
+            kinds.owned || kinds.either
+        },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); views_a_temporary(base, ask, walk) },
+        Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { matches!(item, Expr::LitInterpolated { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); views_a_temporary(inner, ask, walk) },
         _ => false,
     }
+}
+
+pub(crate) fn safe_part_of_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
+    match value {
+        Expr::SafeField { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let lent = match base {
+                Expr::MethodCall { method, .. } => { let method = *method; hands_back_an_element(ask.names.resolve(method)) },
+                _ => false,
+            };
+            if !lent || !views_a_temporary(base, ask, walk) { return false; }
+            let part = match element_field(base, ask.names.resolve(name), ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return true };
+            let kinds = kinds_of_declared(&part, ask, walk);
+            kinds.owned || kinds.either
+        },
+        Expr::SafeMethod { .. } => views_a_temporary(value, ask, walk),
+        _ => false,
+    }
+}
+
+pub(crate) fn element_field(element: &Expr, field: &str, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
+    let list = match element {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); base },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+        _ => return None,
+    };
+    let owner = match element_struct(list, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let key = (nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(field.to_string()));
+    let found = match *nikaia_std::index::get(&walk.declared.fields, &key) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(Declaring { owner: TextOwner::Field(nikaia_std::block::Text::from(owner.to_string()), nikaia_std::block::Text::from(field.to_string())), ty: found.ty.clone() })
 }
 
 pub(crate) fn views_dropped_text(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool { views_a_temporary(value, ask, walk) || a_side_views_a_temporary(value, ask, walk) || unkept_root(value, ask, walk) && !walked_part(value, ask, walk) }
 
 pub(crate) fn receiver_is_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> bool {
     let sides = choice_sides(value);
-    if sides.is_empty() { return views_a_temporary(value, ask, walk); }
+    if sides.is_empty() { return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk); }
     for side in sides.iter() {
         let side = *side;
         if receiver_is_a_temporary(side, ask, walk) { return true; }
@@ -1825,6 +1867,7 @@ pub(crate) fn a_dropped_side(side: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, 
             let name = ask.names.resolve(method);
             (views_what_it_is_called_on(name) || hands_back_an_element(name)) && name != "pop" && name != "remove" && name != "drain" && views_a_temporary(side, ask, walk)
         },
+        Expr::SafeMethod { .. } => views_a_temporary(side, ask, walk),
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_dropped_side(base, ask, walk) },
         Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); a_dropped_side(inner, ask, walk) },
         _ => a_side_views_a_temporary(side, ask, walk),
@@ -2290,7 +2333,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_131922 = nikaia_std::tether::Keep::new();
+                let __keep_134448 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -9575,7 +9618,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_513200 = nikaia_std::tether::Keep::new();
+    let __keep_515740 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

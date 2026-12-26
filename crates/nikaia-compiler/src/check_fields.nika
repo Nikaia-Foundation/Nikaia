@@ -93,6 +93,40 @@ impl CheckState {
 		return self.a_safe_reach(world, base, declared.ty, inner.is_a_view())
 	}
 
+	/// **Whether a read lends what it finds, by what it calls** (#5563): a
+	/// list's or a map's `get`, `first` or `last`, or an element read in
+	/// brackets, also of one nothing names; a method of the program's own by
+	/// one of these names hands back what it made. Null for any other read.
+	fn a_lending_read(ref self, world: ref CheckWorld, base: ref Expr) -> bool? sync {
+		return match base {
+			Expr::Index { base: held, .. } => {
+				if self.facts.list_indices.contains(node_key(held))
+					|| self.facts.map_indices.contains(node_key(held)) {
+					return true
+				}
+				null
+			},
+			Expr::MethodCall { receiver, .. } => {
+				let callee: String = self.facts.method_callees.get(node_key(receiver))?.clone()
+					?? return null
+				if world.own.functions.contains_key(callee) {
+					return false
+				}
+				let lends = [
+					"Vec::first",
+					"Vec::last",
+					"Vec::get",
+					"HashMap::get",
+					"BTreeMap::get",
+					"collections::HashMap::get",
+					"collections::BTreeMap::get",
+				].contains(callee)
+				if lends { true } else { null }
+			},
+			else => null,
+		}
+	}
+
 	/// What `?.` reaches, of type `held`, on `base`: flattened where the
 	/// member is itself a `T?`, lent where it copies or comes out as a view.
 	/// A read that lends what it finds (`m.get(k)`, `v.first()`) off a
@@ -108,8 +142,15 @@ impl CheckState {
 		held_ty: ref Ty,
 		viewed: bool,
 	) -> Ty sync {
-		let place = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base)
+		let named = viewed || roots_in_a_binding(base) || shapes_lends_from_a_binding(world, base)
+		let lends = self.a_lending_read(world, base)
+		let place = lends ?? named
 		let key = fact_key(base)
+		// **What a list or a map nothing names lends is gone with it**
+		// (#5563): the member is lent out of `mades(n).first()`, never moved.
+		if place && !named {
+			self.flow.dropped_reaches.insert(key)
+		}
 		match held_ty {
 			Ty::Nullable(held) => {
 				if place && moves(held) && !self.copied(world, held) {

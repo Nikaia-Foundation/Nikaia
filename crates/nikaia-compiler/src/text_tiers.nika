@@ -3087,10 +3087,77 @@ fn views_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> b
 			// The text form of text is the text itself (ADR-text-representation-v2 D8), no copy.
 			owns_its_text(name) && name != "to_string"
 		}
-		Expr::Field { base, .. } => views_a_temporary(base, ask, walk),
+		// **A view through `?.` of a field of what a list lent** (#5563):
+		// `mades(n).first()?.name?.trim()`.
+		Expr::SafeMethod { receiver, method, .. } => {
+			views_what_it_is_called_on(ask.names.resolve(method))
+				&& safe_part_of_a_temporary(receiver, ask, walk)
+		}
+		Expr::Field { base, name, .. } => {
+			if !views_a_temporary(base, ask, walk) {
+				return false
+			}
+			// **A field of a list's element holds what its position holds**
+			// (#5563): `tokens(s)[0].name` may be a view of `s`, which stays.
+			let part = element_field(base, ask.names.resolve(name), ask, walk) ?? return true
+			let kinds = kinds_of_declared(part, ask, walk)
+			kinds.owned || kinds.either
+		}
+		// **An element of a list a call hands back** goes with the list
+		// (#5563): `names(n)[0].trim()`, a cut of its text too.
+		Expr::Index { base, .. } => views_a_temporary(base, ask, walk),
+		Expr::ListLit { items, .. } => items.iter().any(
+			fn(item) {
+				match item {
+					Expr::LitInterpolated { .. } => true,
+					else => false,
+				}
+			},
+		),
 		Expr::Try(inner, _) => views_a_temporary(inner, ask, walk),
 		else => false,
 	}
+}
+
+/// Whether a value reads through `?.` text of an element of a list the
+/// statement drops: `mades(n).first()?.name`, or a view of it.
+fn safe_part_of_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
+	return match value {
+		Expr::SafeField { base, name, .. } => {
+			let lent = match base {
+				Expr::MethodCall { method, .. } => hands_back_an_element(ask.names.resolve(method)),
+				else => false,
+			}
+			if !lent || !views_a_temporary(base, ask, walk) {
+				return false
+			}
+			let part = element_field(base, ask.names.resolve(name), ask, walk) ?? return true
+			let kinds = kinds_of_declared(part, ask, walk)
+			kinds.owned || kinds.either
+		}
+		Expr::SafeMethod { .. } => views_a_temporary(value, ask, walk),
+		else => false,
+	}
+}
+
+/// The position a field of a list's element is, `mades(n)[0].name` or
+/// `mades(n).first()?.name`, where the list's declared element is a struct of
+/// the program's.
+fn element_field(
+	element: ref Expr,
+	field: String,
+	ask: ref TierAsk,
+	mut walk: TierWalk,
+) -> Declaring? {
+	let list = match element {
+		Expr::Index { base, .. } => base,
+		Expr::MethodCall { receiver, .. } => receiver,
+		else => return null,
+	}
+	let owner = element_struct(list, ask, walk) ?? return null
+	let key = (owner.clone(), field.clone())
+	let found = walk.declared.fields[key] ?? return null
+	return Declaring { owner: TextOwner::Field(owner.clone(), field.clone()), ty: found.ty.clone() }
 }
 
 /// Whether a value is a view of text dropped before a position it goes into
@@ -3108,7 +3175,7 @@ fn views_dropped_text(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> 
 fn receiver_is_a_temporary(value: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool {
 	let sides = choice_sides(value)
 	if sides.len() == 0 {
-		return views_a_temporary(value, ask, walk)
+		return views_a_temporary(value, ask, walk) || safe_part_of_a_temporary(value, ask, walk)
 	}
 	for side in sides {
 		if receiver_is_a_temporary(side, ask, walk) {
@@ -3166,6 +3233,7 @@ fn a_dropped_side(side: ref Expr, ask: ref TierAsk, mut walk: TierWalk) -> bool 
 				&& name != "drain"
 				&& views_a_temporary(side, ask, walk)
 		}
+		Expr::SafeMethod { .. } => views_a_temporary(side, ask, walk),
 		Expr::Field { base, .. } => a_dropped_side(base, ask, walk),
 		Expr::Try(inner, _) => a_dropped_side(inner, ask, walk),
 		else => a_side_views_a_temporary(side, ask, walk),
@@ -4831,10 +4899,10 @@ fn tier_block(block: ref Block, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
 						// `flow_value` asks it of a `return`.
 						if tail.view
 							&& (unkept_root(last, ask, walk)
-								|| a_side_views_a_temporary(last, ask, walk)) {
-							tail = kinds_beside_dropped(last, tail, ask, walk)
-							mark_dropped_views(last, ask, walk)
-						}
+									|| a_side_views_a_temporary(last, ask, walk)) {
+										tail = kinds_beside_dropped(last, tail, ask, walk)
+										mark_dropped_views(last, ask, walk)
+									}
 					},
 					else => {},
 				}
@@ -5187,8 +5255,8 @@ fn tier_let(
 		// with NK1104, not left to rustc.
 		let unkept = bound.view
 			&& (unkept_root(value, ask, walk)
-				|| views_a_temporary(value, ask, walk)
-				|| a_side_views_a_temporary(value, ask, walk))
+					|| views_a_temporary(value, ask, walk)
+					|| a_side_views_a_temporary(value, ask, walk))
 		let mut inner: InnerList? = null
 		if declared == null {
 			inner = read_list(value, ask, walk)
@@ -5246,8 +5314,8 @@ fn tier_let(
 	if !written && !(bound.owned && (bound.view || bound.still)) && !bound.either {
 		let unkept = bound.view
 			&& (unkept_root(value, ask, walk)
-				|| views_a_temporary(value, ask, walk)
-				|| a_side_views_a_temporary(value, ask, walk))
+					|| views_a_temporary(value, ask, walk)
+					|| a_side_views_a_temporary(value, ask, walk))
 		for name in names {
 			let mut local = plain_local(bound)
 			local.unkept = unkept

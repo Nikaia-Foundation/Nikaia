@@ -15,4 +15,4 @@ fn field(n: i64) -> String { return mades(n)[0].name }
 
 fn through(n: i64) -> String { return mades(n).first()?.name ?? "" }
 
-fn main() { println(whole(1) + field(2) + through(3)) }
+fn main() throws { println(whole(1) + field(2) + through(3)) }

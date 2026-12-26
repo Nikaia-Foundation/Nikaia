@@ -432,9 +432,7 @@ impl CheckState {
 		to: String,
 		span: ref Span,
 	) -> CheckFinding? sync {
-		if to.starts_with("bound to")
-			|| to.starts_with("assigned")
-			|| to.starts_with("written into") {
+		if to.starts_with("bound to") || to.starts_with("lent to a name") {
 			return null
 		}
 		if self.task_bindings.len() > 0 || !self.takes_away(world, ty.unseen()) {
@@ -451,11 +449,9 @@ impl CheckState {
 		// that is known only once the tuple's own slot is, so its `NK1131`
 		// waits for the body's end (`element_parts_in_tuples_said`).
 		// And one given to `??` (#4597), which moves it as they do.
+		// A field a `??` reads, `ps[at].code ?? return null`, is asked there.
 		let to_a_fallback = to == "moved by `??`"
-		let mut peeling = to.starts_with("stored in")
-			|| to.starts_with("passed to")
-			|| to.starts_with("put into a tuple")
-			|| to_a_fallback
+		let mut peeling = !to.starts_with("given to `??`")
 		while peeling {
 			match element {
 				Expr::Field { base, name, .. } => {
@@ -469,10 +465,11 @@ impl CheckState {
 		}
 		match element {
 			Expr::Index { base, index, .. } => {
-				if !self.facts.list_indices.contains(node_key(base)) {
+				if !self.facts.list_indices.contains(node_key(base))
+					|| self.facts.bytes_cuts.contains(node_key(element)) {
 					return null
 				}
-				list = dotted_path(world, base) ?? return null
+				list = dotted_path(world, base) ?? written_expression(world.words, base)
 				at = match index {
 					Expr::LitInt { value: n, negative, .. } => if negative { f"-{n}" } else {
 						f"{n}"
@@ -483,12 +480,17 @@ impl CheckState {
 			},
 			else => return null,
 		}
-		let root = self.rooted_at(world, element) ?? return null
-		// A lent list's element is `NK1131`'s already (#738), but for a `??`.
-		if !to_a_fallback
-			&& self.ended_binding_read(element) == null
-			&& (root == "self" || self.lent_here(root)) {
-			return null
+		// **A list no name holds** (#5563), `names(n)[0]`: nobody lent it, so
+		// no other rule asks, and what it keeps is gone with the statement.
+		if !takes_a_made_list(element) {
+			let root = self.rooted_at(world, element) ?? return null
+			// A lent list's element is `NK1131`'s already (#738), but for a
+			// `??`.
+			if !to_a_fallback
+				&& self.ended_binding_read(element) == null
+				&& (root == "self" || self.lent_here(root)) {
+				return null
+			}
 		}
 		let element_read = f"{list}[{at}]"
 		let read = f"{element_read}{fields}"
@@ -501,6 +503,67 @@ impl CheckState {
 			notes,
 			f"Write `{read}.clone()` for a copy.",
 		)
+	}
+
+	/// **A value handed back that is an element of a list no name holds, or a
+	/// part of any list's element** (#5563): `return names(n)[0]`, `return
+	/// v[0].name`. What the list keeps is lent, so text is asked as the view
+	/// it is, `NK1104`, also where the result takes both kinds of text: the
+	/// list is gone when the caller has it. Anything else is `NK1131`. An
+	/// element of a named list, `v[0]`, is asked before
+	/// (`check_core_leaves_an_owned_element_handed_back`).
+	fn elements_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		found: ref Ty,
+		want: ref Ty,
+		value: ref Expr,
+		keeper: String,
+		span: ref Span,
+		message: fn(ref String, ref String) -> String sync,
+	) sync {
+		for leaf in self.value_leaves(world, value) {
+			if a_whole_named_element(leaf) {
+				continue
+			}
+			let ty = (self.arm_type_of(leaf) ?? found.clone()).unseen()
+			let at = check_span_at(world, leaf, span)
+			let refusal = self.an_element_refused(world, leaf, ty, "handed back", at) ?? continue
+			let a_text = is_text_type(ty) || match ty {
+				Ty::Nullable(inner) => is_text_type(inner),
+				else => false,
+			}
+			if !a_text {
+				self.findings.push(refusal)
+				continue
+			}
+			let either = self.flow.expected_either
+			self.flow.expected_either = false
+			let lent = view_of_type(ty)
+			self.expect_kept_moved(world, lent, want, leaf, keeper, span, at, "returns", message)
+			self.flow.expected_either = either
+		}
+	}
+
+	/// Whether a value handed back reads, through `?.`, what a list or a map
+	/// nothing names lends (`dropped_reaches`).
+	fn views_a_dropped_reach(ref self, world: ref CheckWorld, value: ref Expr) -> bool sync {
+		for leaf in self.value_leaves(world, value) {
+			let read = match leaf {
+				Expr::Coalesce { value: first, fallback, .. } => self.views_a_dropped_reach(
+					world,
+					first,
+				)
+					|| self.views_a_dropped_reach(world, fallback),
+				Expr::SafeField { base, .. } => self.flow.dropped_reaches.contains(node_key(base))
+					|| self.views_a_dropped_reach(world, base),
+				else => false,
+			}
+			if read {
+				return true
+			}
+		}
+		return false
 	}
 
 	/// **The parts of a list's element put into a tuple no view slot lent**
@@ -4111,4 +4174,37 @@ fn walked_assigns_a_name(
 		}
 	}
 	return false
+}
+
+/// Whether a place is read out of a value nothing names: the result of a call
+/// or a literal, `names(n)[0]`, `bag(n).items[0]` (#5563).
+fn takes_a_made_list(place: ref Expr) -> bool sync {
+	return match place {
+		Expr::Field { base, .. } => takes_a_made_list(base),
+		Expr::Index { base, .. } => takes_a_made_list(base),
+		Expr::Try(inner, _) => takes_a_made_list(inner),
+		Expr::Call { .. } => true,
+		Expr::MethodCall { .. } => true,
+		Expr::ListLit { .. } => true,
+		else => false,
+	}
+}
+
+/// Whether a value is an element, or a part of one, of a list read out of a
+/// value nothing names: `names(n)[0]`, `mades(n)[0].name`.
+fn a_made_lists_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Field { base, .. } => a_made_lists_element(base),
+		Expr::Index { base, .. } => takes_a_made_list(base),
+		else => false,
+	}
+}
+
+/// Whether a value is an element of a list a name holds, `v[0]` or `h.v[0]`,
+/// read whole.
+fn a_whole_named_element(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::Index { base, .. } => a_name_or_a_field(base) && !takes_a_made_list(base),
+		else => false,
+	}
 }

@@ -176,16 +176,15 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    #[inline(always)]
     pub(crate) fn an_element_refused(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, ty: &Ty, to: &str, span: &Span) -> Option<CheckFinding> {
-        if to.starts_with("bound to") || to.starts_with("assigned") || to.starts_with("written into") { return None; }
+        if to.starts_with("bound to") || to.starts_with("lent to a name") { return None; }
         if !self.task_bindings.is_empty() || !self.takes_away(world, &ty.unseen()) { return None; }
         let mut list: String = String::from("");
         let mut at: String = String::from("");
         let mut element = value;
         let mut fields: String = String::from("");
         let to_a_fallback = to == "moved by `??`";
-        let mut peeling = to.starts_with("stored in") || to.starts_with("passed to") || to.starts_with("put into a tuple") || to_a_fallback;
+        let mut peeling = !to.starts_with("given to `??`");
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
@@ -199,8 +198,8 @@ impl CheckState {
         match element {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
-                if !self.facts.list_indices.contains(&node_key(base)) { return None; }
-                list = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                if !self.facts.list_indices.contains(&node_key(base)) || self.facts.bytes_cuts.contains(&node_key(element)) { return None; }
+                list = nikaia_std::index::or(dotted_path(world, base), || written_expression(world.words, base).into());
                 at = match index {
                     Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
                     Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
@@ -209,13 +208,52 @@ impl CheckState {
             },
             _ => { return None; },
         }
-        let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
+        if !takes_a_made_list(element) {
+            let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
+        }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
         let whose = if fields == "" { "an element" } else { "part of an element" };
         let notes: Vec<String> = vec![format!("`{}` reads an element `{}` keeps, and what `{}` keeps is lent, whether `{}` is owned here or borrowed. Giving it away by value would take it out of `{}`, and Nikaia never copies behind your back.", element_read, list, list, list, list)];
         Some(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {} of `{}`, which keeps it.", read, whose, list), notes, Some(format!("Write `{}.clone()` for a copy.", read))))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn elements_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, keeper: &str, span: &Span, message: &mut impl ::core::ops::FnMut(&str, &str) -> String) {
+        for leaf in self.value_leaves(world, value) {
+            if a_whole_named_element(leaf) { continue; }
+            let ty = nikaia_std::index::or(self.arm_type_of(leaf), || found.clone().into()).unseen();
+            let at = check_span_at(world, leaf, span);
+            let refusal = match self.an_element_refused(world, leaf, &ty, "handed back", &at) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let a_text = is_text_type(&ty) || match ty {
+                Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); is_text_type(inner) },
+                _ => false,
+            };
+            if !a_text {
+                self.findings.push(refusal);
+                continue;
+            }
+            let either = self.flow.expected_either;
+            self.flow.expected_either = false;
+            let lent = view_of_type(&ty);
+            self.expect_kept_moved(world, &lent, want, Some(leaf), keeper, span, &at, "returns", &mut *message);
+            self.flow.expected_either = either;
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn views_a_dropped_reach(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        for leaf in self.value_leaves(world, value) {
+            let read = match leaf {
+                Expr::Coalesce { value: first, fallback, .. } => { let first = nikaia_std::boxed::open(first); let fallback = nikaia_std::boxed::open(fallback); self.views_a_dropped_reach(world, first) || self.views_a_dropped_reach(world, fallback) },
+                Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); self.flow.dropped_reaches.contains(&node_key(base)) || self.views_a_dropped_reach(world, base) },
+                _ => false,
+            };
+            if read { return true; }
+        }
+        false
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -2119,5 +2157,38 @@ pub(crate) fn walked_assigns_a_name(words: &winnow_grammar::InternerContext, blo
         for inner in check_visit_stmt_blocks(&stmt.node) { if walked_assigns_a_name(words, inner, names, returns) { return true; } }
     }
     false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn takes_a_made_list(place: &Expr) -> bool {
+    match place {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); takes_a_made_list(base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); takes_a_made_list(base) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); takes_a_made_list(inner) },
+        Expr::Call { .. } => true,
+        Expr::MethodCall { .. } => true,
+        Expr::ListLit { .. } => true,
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_made_lists_element(value: &Expr) -> bool {
+    match value {
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); a_made_lists_element(base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); takes_a_made_list(base) },
+        _ => false,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_whole_named_element(value: &Expr) -> bool {
+    match value {
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); a_name_or_a_field(base) && !takes_a_made_list(base) },
+        _ => false,
+    }
 }
 
