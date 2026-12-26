@@ -448,12 +448,15 @@ impl EmitState {
                     }
                 }
                 let mut stores: Vec<EmitPair> = vec![];
+                let mut loaned: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
+                let mut viewed_only: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
                 if emit_is_elided(&lifetimes) {
                     for entry in self.emit_fn_stores(&key) {
                         match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
-                                let source = nikaia_std::block::Text::from(pair.1.to_string());
+                                let (source, only_viewed) = store_source(pair.1);
+                                if only_viewed { viewed_only.insert(nikaia_std::block::Text::from(source.to_string())); } else { loaned.insert(nikaia_std::block::Text::from(source.to_string())); }
                                 if !carries_input.contains(nikaia_std::index::as_text(&source)) {
                                     for each in args.iter() {
                                         if emit_text(world, each.name) == stored {
@@ -472,7 +475,8 @@ impl EmitState {
                         match entry.split_once(':') {
                             Some(pair) => {
                                 let stored = nikaia_std::block::Text::from(pair.0.to_string());
-                                let source = nikaia_std::block::Text::from(pair.1.to_string());
+                                let (source, only_viewed) = store_source(pair.1);
+                                if only_viewed { viewed_only.insert(nikaia_std::block::Text::from(source.to_string())); } else { loaned.insert(nikaia_std::block::Text::from(source.to_string())); }
                                 if !carries_input.contains(nikaia_std::index::as_text(&source)) {
                                     if stored == "self" { stores.push(EmitPair { first: nikaia_std::block::Text::from(stored.to_string()), second: nikaia_std::block::Text::from(source.to_string()) }); }
                                     for each in args.iter() {
@@ -663,12 +667,13 @@ impl EmitState {
                     }
                     let lifted = is_source && shared && !source_nested && !elements_at.contains(&k);
                     let mut reference: String = String::from("");
-                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
-                    if lifted && emit_store_source(&stores, &pname) { source_stored = true; }
+                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
+                    if is_source && shared && emit_store_source(&stores, &pname) { source_stored = true; }
                     let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if ty.is_view && self.emit_store_nested(world, &args, &stores, each) { how = EmitLifetimes::Inner; }
+                    if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
                     let mut spelled: String = String::from("");
                     if *unsafe { nikaia_std::proven::read(&lengths, (k) as usize) } != "" || *unsafe { nikaia_std::proven::read(&runs, (k) as usize) } {

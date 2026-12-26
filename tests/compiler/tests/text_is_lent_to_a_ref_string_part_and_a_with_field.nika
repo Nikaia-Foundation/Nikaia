@@ -1,0 +1,57 @@
+// Known defect: text of its own given to a variant's `ref String` part, or by a `with` to a `ref String` field, is not lent to it (#5180)
+//
+// `ref String` says what `String` says (NK1261), so text a name holds is lent
+// there as it is in a struct literal (ADR-views-v5 D5,
+// ADR-text-representation-v2 D2).
+
+struct Node {
+	raw: ref String,
+	k: i64,
+}
+
+enum Kind {
+	Word(ref String),
+	Nothing,
+}
+
+fn make(n: i64) -> String {
+	let mut s = String()
+	s.push_str(f"made {n}")
+	return s
+}
+
+fn main() throws {
+	let t = make(1)
+	match Kind::Word(t) {
+		Kind::Word(w) => println(w),
+		Kind::Nothing => println("-"),
+	}
+	println(t)
+
+	let mut kinds: Vec[Kind] = [Kind::Nothing]
+	for i in 0..<2 {
+		let word = make(i)
+		kinds.push(Kind::Word(word))
+		kinds.push(Kind::Word(make(i + 5)))
+		kinds.push(Kind::Word(f"built {i}"))
+	}
+	for kind in kinds {
+		match kind {
+			Kind::Word(w) => println(w),
+			Kind::Nothing => println("-"),
+		}
+	}
+
+	let base = Node { raw: "x", k: 2 }
+	let one = base with { raw: t }
+	println(f"{one.raw} {one.k}")
+	let mut nodes: Vec[Node] = []
+	for i in 0..<2 {
+		let text = make(i)
+		nodes.push(base with { raw: text })
+		nodes.push(base with { raw: make(i + 10) })
+	}
+	for n in nodes {
+		println(f"{n.raw} {n.k}")
+	}
+}

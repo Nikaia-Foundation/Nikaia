@@ -1344,12 +1344,21 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if dies_here { check_core_stmt_value_unused(state, value); }
     if over_part == 0 && !a_view_of_self && !ignored_place { check_core_a_field_of_a_borrowed_subject(state, world, host, value, span, "bound"); }
     if !ignored_place { check_core_a_mut_parameter_given_away(state, world, host, value, span, "bound"); }
+    if is_a_choice(value) && names.len() == 1 && shape.is_empty() {
+        let name: String = format!("{}", world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }));
+        if state.flow.kept_names.contains(nikaia_std::index::as_text(&name)) { state.leaves_given_out(world, value, &format!("bound to `{}` by a `let`", name)); }
+    }
     let outer_read = state.flow.read_a_map;
     state.flow.read_a_map = false;
     state.flow.reaching = check_core_stmt_reaching(world, ty);
     if ty.is_some() && (check_core_stmt_expects_a_lambda(value) || check_simd_a_call(world, value)) {
         let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
         state.flow.lambda_expected = Some(written_ty(world.words, world.here.aliases, t));
+    }
+    if ty.is_some() && (is_a_choice(value) || check_arm_leaves_a_block(value)) {
+        let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return check_core_stmt_unit() };
+        let declared = written_ty(world.words, world.here.aliases, t);
+        check_core_kept_choice(state, world, &declared, value, span);
     }
     if typed_by_use {
         let want: Ty = nikaia_std::index::or(by_use, || Ty::Unknown);
@@ -1474,6 +1483,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             element_view = if viewed == 1 { 3 } else { viewed };
         }
         if element_view == 0 && state.lend_choice_beside_null(world, value, &want) { element_view = 3; }
+        if element_view == 0 && state.lent_choice_viewed(world, value, &found, &want).is_some() { element_view = 3; }
     }
     let bytes_view = !mutable && names.len() == 1 && shape.is_empty() && (state.a_text_bytes_view(world, value) || ty.is_none() && state.a_text_bytes_choice(world, value));
     let lent_cut = !mutable && !bytes_view && ty.is_none() && names.len() == 1 && shape.is_empty() && state.a_cut_of_a_lent_bytes(world, value);
@@ -1572,7 +1582,9 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         if !(found.is_open() && state.number_shaped(world, value)) { state.constant_fits(world, value, None, span); }
         if found.is_open() {
             let met = state.views_meet_owned_text(world, value);
+            let no_text = met.is_none();
             bound = nikaia_std::index::or(met, || found.clone().into());
+            if no_text && !mutable && !moved_out && names.len() == 1 && shape.is_empty() { bound = nikaia_std::index::or(state.a_view_beside_made_arms(world, value), || found.clone().into()); }
         } else if found == a_string_type() {
             let lent: Option<Ty> = if moved_out { None } else { state.lent_arms_bound(world, value) };
             let none_lent = lent.is_none();
@@ -2006,6 +2018,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if mutable && state.facts.mut_view_reads.contains_key(&(id_of(value) as i64)) { state.flow.mut_view_bindings.insert(id); }
     if mutable && state.flow.text_slot_views.contains(&(id_of(check_core_stmt_slot_read(value)) as i64)) { state.flow.text_slot_bindings.insert(id); }
     if state.facts.mixed_choices.contains(&node_key(value)) || state.facts.mixed_leaves.contains_key(&node_key(check_peeled(value))) { state.flow.either_bindings.insert(id); }
+    if check_core_ops_in_a_slot(&state, value) { state.flow.slot_bindings.insert(id); }
     check_core_stmt_unit()
 }
 
@@ -2408,6 +2421,11 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         };
         if state.a_text_slot_name(world, target) { into = Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: false }; } else if !of_text { into = unviewed_type(&into); }
     }
+    let part = state.a_part_bound_in_place(target);
+    if part >= 0 {
+        state.facts.view_derefs.insert(node_key(target));
+        state.flow.parts_assigned.push((node_key(target), part));
+    }
     check_narrow_written_through(state, target);
     if check_core_stmt_a_map_index(&state, target) {
         let slot: Ty = match into {
@@ -2420,6 +2438,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     state.flow.writing_index = false;
     if !code_keys.is_empty() { state.stored_frames.push(CheckStoredCode::empty()); }
     if op.is_none() && check_core_stmt_expects_a_lambda(value) && check_core_stmt_a_fn_type(&into) { state.flow.lambda_expected = Some(into.clone()); }
+    if op.is_none() { check_core_kept_choice(state, world, &into, value, span); }
     if op.is_none() && check_simd_wanted(world, value, Some(&into)).is_some() { state.flow.lambda_expected = Some(into.clone()); }
     let mut found = check_core_expr(state, world, host, value, span);
     state.flow.lambda_expected = None;
@@ -2567,6 +2586,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         }
         let mut assigned: Ty = found.clone();
         if found.is_open() && state.number_shaped(world, value) && state.no_integer_is(world, &into) { assigned = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
+        if check_core_ops_outlives_the_slot(&state, world, value, target) { assigned = check_core_ops_past_its_slot(&state, value, &assigned, &into); }
         if !cut_write && !state.a_view_copied_out(world, &assigned, &into, Some(value)) && !check_core_stmt_a_stream_line_kept(&state, world, target, value, &into) { state.expect_type(world, &assigned, &into, span, "assign", &mut |was, wanted| { format!("You're assigning `{}` to something that holds `{}`.", was, wanted) }); }
         state.findings_moved(span, &at, pushed, &waiting);
     }
@@ -3470,7 +3490,7 @@ pub(crate) fn check_core_stmt_return<H: CheckHost>(state: &mut CheckState, world
         state.place_clones_handed_back(world, returned);
         state.a_held_cleanup_returned(world, returned);
     }
-    state.a_way_out("return", "", span);
+    state.a_return_out(world, value, span);
     Ty::Unknown
 }
 
