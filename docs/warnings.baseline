@@ -349,7 +349,7 @@ crates/nikaia-compiler/src/project_batch.nika NK1350 1
 crates/nikaia-compiler/src/project_check.nika NK1261 17
 crates/nikaia-compiler/src/project_check.nika NK1350 2
 crates/nikaia-compiler/src/project_drive.nika NK1261 51
-crates/nikaia-compiler/src/project_drive.nika NK1308 76
+crates/nikaia-compiler/src/project_drive.nika NK1308 74
 crates/nikaia-compiler/src/project_features.nika NK1261 25
 crates/nikaia-compiler/src/project_git.nika NK1308 5
 crates/nikaia-compiler/src/project_lower.nika NK1261 5
@@ -362,8 +362,7 @@ crates/nikaia-compiler/src/project_settings.nika NK1308 8
 crates/nikaia-compiler/src/project_settings.nika NK1350 1
 crates/nikaia-compiler/src/project_tests.nika NK1216 1
 crates/nikaia-compiler/src/project_tests.nika NK1261 10
-crates/nikaia-compiler/src/project_test_runs.nika NK1308 8
-crates/nikaia-compiler/src/project_tests.nika NK1308 105
+crates/nikaia-compiler/src/project_tests.nika NK1308 95
 crates/nikaia-compiler/src/project_write.nika NK1308 1
 crates/nikaia-compiler/src/proofs_answers.nika NK1261 28
 crates/nikaia-compiler/src/proofs_answers.nika NK1308 28

@@ -1061,16 +1061,15 @@ fn project_drive_test_keys[H: ProjectDriveHost](
 	let base = project_test_runs_base(text, sources, members, rust) ?? return 0
 	host.write_if_changed(list.with_extension("base"), base)
 	let more: Vec[(String, String)] = []
-	let ran = process::command(
-		host.own_exe().to_text(),
-		["rustc", "--crate-type", "bin", host.entry().to_text()],
-	).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
-		cargo,
-		more,
-	)).env_removes(cargo.unset.clone()).stderr(process::Stream::Inherited).run() catch {
+	let code = project_test_runs_lowered(
+		host.entry(),
+		host.where_tools_start().display(),
+		project_drive_cargo_vars(cargo, more),
+		cargo.unset.clone(),
+	) catch {
 		throw ProjectDriveRefusal::Failed(f"lowering the test programs for their keys: {error}")
 	}
-	return project_drive_exit_code(ran.code)
+	return project_drive_exit_code(code ?? return 0)
 }
 
 /// **The key of a build**: what Cargo is handed (`handed`) and the generated

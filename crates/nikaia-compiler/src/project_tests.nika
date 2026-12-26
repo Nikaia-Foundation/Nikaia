@@ -1563,7 +1563,7 @@ pub fn project_tests_places(cache: ref fs::Path, root: ref fs::Path) -> fs::Path
 /// that is not one is left out, a missing file is none.
 fn project_tests_times_read(file: ref fs::Path) -> collections::BTreeMap[String, i64] {
 	let mut times: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	let bytes = project_tests_written(file) ?? Bytes([])
+	let bytes = project_test_runs_read(file) ?? Bytes([])
 	for line in bytes.text_lossy().lines() {
 		match line.split_once("\t") {
 			null => {}
@@ -1604,11 +1604,7 @@ pub fn project_tests_remember(file: ref fs::Path, ran: ref Vec[(String, i64)]) {
 		times.insert(name.clone(), ms)
 	}
 	let text: String = times.iter().map(fn(pair) { f"{pair.0}\t{pair.1}\n" }).collect().join("")
-	match file.parent() {
-		null => {}
-		parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true) catch { return },
-	}
-	fs::write(file, fs::Root::Anywhere, text) catch { return }
+	project_test_runs_write(file, text.bytes) catch { return }
 }
 
 /// The fewest programs worth a batch: below it the extra build costs more than
@@ -1633,18 +1629,6 @@ fn project_tests_pinned(program: ref ProgramTest) -> bool {
 	return program.stderr != null || program.stops != null
 }
 
-/// Write `bytes` to `file`, unless they are there: another setting's programs
-/// may be reading it.
-fn project_tests_placed(file: ref fs::Path, bytes: Bytes) throws {
-	match project_tests_written(file) {
-		null => {},
-		there => if there == bytes {
-			return
-		},
-	}
-	fs::write(file, fs::Root::Anywhere, bytes)
-}
-
 /// **The entry of `program` where the batches and the keys lower it** (#5402):
 /// one place, `shared`, for all of them, so its Rust, which holds its path, is
 /// the same in each and lowered once.
@@ -1655,10 +1639,9 @@ fn project_tests_shared_entry(shared: ref fs::Path, name: String) -> fs::Path {
 /// **The package a batch is built as**, at `project`: the `manifest` the test
 /// programs have and the carrier's entry.
 fn project_tests_carrier_at(root: ref fs::Path, project: ref fs::Path, manifest: String) throws {
-	fs::create_dir(project.join("src"), fs::Root::Anywhere; recursive: true)
-	project_tests_placed(project.join("nikaia.toml"), manifest.bytes)
+	project_test_runs_write(project.join("nikaia.toml"), manifest.bytes)
 	project_tests_contracts_copied(root, project)
-	project_tests_placed(
+	project_test_runs_write(
 		project.join("src").join("main.nika"),
 		project_tests_batch_carrier().bytes.clone(),
 	)
@@ -1679,15 +1662,14 @@ fn project_tests_listed(
 	for program in programs {
 		let entry = project_tests_shared_entry(shared, program.name)
 		let at = shared.join("programs").join(program.name)
-		fs::create_dir(at.join("src"), fs::Root::Anywhere; recursive: true)
 		let source = program.dir.join(f"{program.name}.nika")
 		let text = fs::read(f"{program.name}.nika", fs::Root::Dir(program.dir.clone())) catch {
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 		}
 		let stands = project_tests_stands(file, program.name) + manifest
-		project_tests_placed(at.join("nikaia.toml"), stands.bytes)
+		project_test_runs_write(at.join("nikaia.toml"), stands.bytes)
 		project_tests_contracts_copied(root, at)
-		project_tests_placed(entry, text) catch {
+		project_test_runs_write(entry, text) catch {
 			throw ProjectTestsRefusal::Refused(f"copying {source.display()}: {error}")
 		}
 		lines.push(f"{program.name}\t{entry.display()}\n")
@@ -1723,8 +1705,11 @@ pub fn project_tests_keys[H: ProjectTestsProgramHost](
 	project_tests_carrier_at(root, project, manifest)
 	let list = shared.join("keys.list")
 	let keys = shared.join("keys.keys")
-	project_tests_placed(list, project_tests_listed(wanted, root, shared, file, manifest).bytes.clone())
-	fs::remove(keys, fs::Root::Anywhere) catch {}
+	project_test_runs_write(
+		list,
+		project_tests_listed(wanted, root, shared, file, manifest).bytes.clone(),
+	)
+	project_test_runs_remove(keys)
 	host.batched(
 		"default",
 		project,
@@ -1734,8 +1719,8 @@ pub fn project_tests_keys[H: ProjectTestsProgramHost](
 		wanted[0].dir.join(f"{wanted[0].name}.nika"),
 		true,
 	)
-	let said = fs::read_to_string(keys, fs::Root::Anywhere) catch { return found }
-	let around = project_test_runs_around(root)
+	let said = (project_test_runs_read(keys) ?? return found).text_lossy()
+	let around = project_test_runs_around(root) ?? return found
 	for program in wanted {
 		let line = said.lines().find(fn(line) { line.starts_with(f"{program.name}\t") }) ?? continue
 		let (_, key) = line.split_once("\t") ?? continue
@@ -1777,7 +1762,7 @@ fn project_tests_taken[H: ProjectTestsProgramHost](
 		) ?? continue
 		let entry = project_tests_shared_entry(shared, program.name)
 		let written = f"tests/{program.name}.nika"
-		let warned = project_tests_written(project_batch_warned(entry)) ?? continue
+		let warned = project_test_runs_read(project_batch_warned(entry)) ?? continue
 		let outcome = project_tests_lines_outcome(
 			host,
 			program,
@@ -1921,19 +1906,14 @@ fn project_tests_batches[H: ProjectTestsProgramHost](
 		project_tests_carrier_at(root, dir.join("project"), manifest)
 		// The crates the keys were made with are the ones it is built with.
 		let locked = project_tests_lock_at(shared.join("keys").join("project"))
-		match project_tests_written(locked) {
+		match project_test_runs_read(locked) {
 			null => {},
 			lock => {
-				let into = project_tests_lock_at(dir.join("project"))
-				match into.parent() {
-					null => {},
-					parent => fs::create_dir(parent, fs::Root::Anywhere; recursive: true),
-				}
-				project_tests_placed(into, lock)
+				project_test_runs_write(project_tests_lock_at(dir.join("project")), lock)
 			},
 		}
 		let list = shared.join(f"{named}.list")
-		project_tests_placed(
+		project_test_runs_write(
 			list,
 			project_tests_listed(chunk, root, shared, file, manifest).bytes.clone(),
 		)
@@ -2358,9 +2338,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 	match batched {
 		null => {},
 		batch => {
-			let warned = fs::read(project_batch_warned(batch.entry), fs::Root::Anywhere) catch {
-				Bytes([])
-			}
+			let warned = project_test_runs_read(project_batch_warned(batch.entry)) ?? Bytes([])
 			let out = host.ran_batched(
 				setting,
 				batch.binary,
@@ -2514,7 +2492,7 @@ fn project_tests_program_tested[H: ProjectTestsProgramHost](
 		at => {
 			// What `rustc` said of it is no warning of this compiler's, which
 			// is all a taken run says again: such a run is not kept.
-			let warned = project_tests_written(project_batch_warned(at.entry)) ?? Bytes([])
+			let warned = project_test_runs_read(project_batch_warned(at.entry)) ?? Bytes([])
 			let own_words = project_tests_relocated(warned, at.entry, written, root)
 			let build_words = project_tests_relocated(built.stderr, entry, written, root)
 			if verdict.passed && own_words == build_words {
@@ -3034,7 +3012,8 @@ fn project_tests_last_key(
 	dir: ref fs::Path,
 ) -> ProjectTestsLastAt? {
 	let digest = last.digests.get(binary.display()) ?? return null
-	let key = f"{digest}\n{setting}\n{asked}\n{project_test_runs_around(dir)}"
+	let around = project_test_runs_around(dir) ?? return null
+	let key = f"{digest}\n{setting}\n{asked}\n{around}"
 	return ProjectTestsLastAt {
 		file: project_tests_run_file(last.runs, setting, name),
 		key: hash::sha256_hex(key.bytes().collect()),

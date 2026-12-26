@@ -122,10 +122,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
     let outer = comptime_bundle_digest(&comptime_bundle_toolchain_stamp(&rustc, host));
     let short: String = outer.chars().take(16).collect();
     let held_at = nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(host.user_cache_dir()), std::path::Path::new(&("toolchain")))), std::path::Path::new(&(short)));
-    let held = match fs::read_to_string(&held_at, &fs::Root::Anywhere).await {
-        Ok(value) => value,
-        Err(_error) => { String::from("") },
-    };
+    let held = nikaia_std::index::or(project_test_runs_read(&held_at).await, || Bytes(vec![]).into()).text_lossy();
     match comptime_bundle_toolchain_held(&held, &outer) {
         None => { },
         Some(answers) => { return answers; },
@@ -149,7 +146,7 @@ pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> Compt
     let answers = ComptimeBundleToolchain { version: comptime_bundle_first_line(verbose), verbose: nikaia_std::block::Text::from(verbose.to_string()) };
     if !asked.ok || verbose.is_empty() || sysroot.is_empty() || inner.contains(" -\n") { return answers; }
     let text = format!("{}\n{}\n{}\n{}", outer, sysroot, comptime_bundle_digest(&inner), verbose);
-    match comptime_bundle_write_if_changed(&held_at, &text, &host.unique_beside(&held_at)).await {
+    match project_test_runs_replace(&held_at, &text, &host.unique_beside(&held_at)).await {
         Ok(_) => {},
         Err(_error) => { },
     };
@@ -452,8 +449,8 @@ pub(crate) async fn comptime_bundle_read_record<H: ComptimeBundleHost>(host: &H,
     let dylib: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (1) as usize) });
     let libdir: fs::Path = std::path::PathBuf::from(*unsafe { nikaia_std::proven::read(&lines, (2) as usize) });
     let named = COMPTIME_BUNDLE_NAMED.len() as i64;
-    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28176| {
-        let (name, rlib) = __nikaia_tuple28176;
+    let rlibs: Vec<(String, fs::Path)> = lines.iter().skip(3).take(nikaia_std::count::of(named)).filter_map(|line| { line.split_once('=') }).map(|__nikaia_tuple28168| {
+        let (name, rlib) = __nikaia_tuple28168;
         (nikaia_std::block::Text::from(name.to_string()), comptime_bundle_path(nikaia_std::either_text::either(rlib)))
     }).collect::<Vec<_>>();
     if (rlibs.len() as i64) != named { return None; }
