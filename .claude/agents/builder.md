@@ -171,7 +171,9 @@ several runs: take as much of its *To build* as the run holds, in order.
   function), so the supervisor can narrow it.
 * **Wait in one call.** Run a build or a test in the foreground with a long
   timeout, or with `run_in_background` and let its end wake you. Never poll
-  with repeated `tail`, `ps` or `sleep` calls.
+  with repeated `tail`, `ps` or `sleep` calls. A hook refuses a `sleep` over
+  10 seconds (owner, 2026-12-26); to wait for a process already running:
+  `timeout 590 tail --pid=PID -f /dev/null`.
 * **Cheap checks only; the driver runs the rest and pushes** (owner,
   2026-10-31, replacing the gate at the end of 2026-10-28). Run only the tests
   the brief names and the ones your change touches (one program, one `it`
