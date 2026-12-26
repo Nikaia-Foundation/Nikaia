@@ -1,0 +1,14 @@
+1. **Most cost:** five build cycles at 10+ minutes each, because every `bounds_*.nika` change re-proves std. Two of them were my own slips. First, my new frame hid the loop's own candidate frame, and `proofs_answers.rs` lost two proofs. Second, my scripted field edit landed in `BoundsChanged` instead of `BoundsTurn`. A third cycle came from the late `WALK_VERSION` raise that pre-push demanded.
+2. **Looked up:** how `bounding_loop_invariant` stacks `walk.turns` frames and counts "ways out" (`jumps.len() == ways`). I also had to find that `WALK_VERSION` in `bounds_proven.nika` must be raised whenever a walk file changes, and that pre-push checks it.
+3. **Checks:** the probe matrix (8 bodies on the HEAD binary, then on the new one) was the best check. Also run: `--bounds-trace` on the outer loop line, the three test filters, clippy, pre-push and the fixpoint. Wasted: `nikaia check FILE` on a compiler file (over 2 minutes, and it left a stray `src/target/`), `nikaia fmt` on `bounds_walk.nika` (a 771-line reformat I had to undo), and `cargo test --lib bounds` (0 tests).
+4. **One change:** builder.md should say: "A change to `bounds_walk.nika`/`bounds_*.nika` must raise `WALK_VERSION` (`bounds_proven.nika`; x unsound-risk, y proves-more). Raise it before the first cycle, and diff `lowered/` against HEAD for lost `proven::` calls."
+5. **Issue:**
+   - `wrong I7`: it suspected `loop_inner_while`'s break exit. The record keeps the equality; `bounding_while`/`bounding_for` dropped the pair facts behind `if !breaks(body, words)`.
+   - `knowledge: Ledger and bounds proofs | During invariant rounds, the loop's own candidate frame is on top of walk.turns when its body is walked; a frame pushed above it must forward each end to it, or the round counts too few ways out and drops the invariant.`
+6. **Facts for the next builder:**
+   - `Fact: Lowering | nikaia fmt on bounds_walk.nika (HEAD d8ae053b6) rewrites ~771 lines of multi-line-if brace indentation; pre-push gates only cargo fmt, so don't fmt whole compiler files.`
+   - `Fact: Core | nikaia check on a single crates/nikaia-compiler/src/*.nika takes over 2 minutes and leaves crates/nikaia-compiler/src/target/; use lower-std output instead.`
+   - `Fact: Ledger and bounds proofs | After a prover change, git diff lowered/*.rs for removed nikaia_std::proven:: calls: a lost std proof shows there first.`
+7. **Same work area:**
+   - `Fact: Ledger and bounds proofs | The pair gaps are bounding_pair_bounds (bounds_walk.nika); bounding_pairs_frame/bounding_pairs_kept and BoundsTurn.forward carry them past a loop with a break (f811019f, 2026-12-18).`
+   - `Fact: Ledger and bounds proofs | A cycle after a bounds_walk.nika change: lower-std re-proves std, about 10-15 minutes per cycle on 4 cores (2026-12-18, f811019f); the nikaia.proofs diff is ~850 lines of hash churn.`
