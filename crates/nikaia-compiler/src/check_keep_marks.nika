@@ -41,6 +41,7 @@ pub fn keep_marks_check(
 			Item::Fn { .. } => {
 				keep_marks_of_body(
 					view,
+					beside,
 					item,
 					null,
 					own,
@@ -59,6 +60,7 @@ pub fn keep_marks_check(
 						for method in methods {
 							keep_marks_of_body(
 								view,
+								beside,
 								method,
 								target_name.clone(),
 								own,
@@ -75,8 +77,9 @@ pub fn keep_marks_check(
 						let owner = view.text(t)
 						for method in methods {
 							keep_marks_against_trait(view, method, owner, traits, out)
-							keep_marks_view_past_trait(
+							keep_marks_past_trait(
 								view,
+								beside,
 								method,
 								target_name.clone(),
 								owner,
@@ -90,6 +93,7 @@ pub fn keep_marks_check(
 							)
 							keep_marks_fed_without_from(
 								view,
+								beside,
 								method,
 								target_name.clone(),
 								owner,
@@ -512,15 +516,17 @@ fn keep_marks_against_trait(
 	}
 }
 
-/// **An `impl` method keeps a view its trait's method lends** (ADR-views-v5
-/// D2, #5050): `self.last = e` with `e: ref E` unmarked in the trait. A
+/// **An `impl` method keeps what its trait's method lends** (ADR-views-v5
+/// D2, #5050, #5477): `self.last = e` with `e` unmarked in the trait. A
 /// caller through the trait hands a view that ends with the call, and the
-/// trait has no lifetime to say otherwise. `NK1264` at the parameter, also
-/// where the view is a field of what is handed over (`held: Held`), and for a
-/// trait of another package, whose ledger entry says what it keeps. A value
-/// that holds no view is not asked here.
-fn keep_marks_view_past_trait(
+/// trait has no lifetime to say otherwise; or a value it reads again after
+/// the call. `NK1264` at the parameter, also where the view is a field of
+/// what is handed over (`held: Held`), and for a view a trait of another
+/// package lends, whose ledger entry says what it keeps. A value that copies
+/// is not asked: keeping it keeps no caller's value (#1254).
+fn keep_marks_past_trait(
 	view: ref ParsedView,
+	beside: ref Vec[ParsedView],
 	method: ref Spanned[Item],
 	target: String?,
 	owner: String,
@@ -533,7 +539,7 @@ fn keep_marks_view_past_trait(
 	mut out: Vec[CheckFinding],
 ) {
 	match method.node {
-		Item::Fn { name, args, .. } => {
+		Item::Fn { name, args, body, .. } => {
 			let called = view.text(name ?? return)
 			let at_trait = f"{owner}::{called}"
 			let here = traits.contains_key(at_trait)
@@ -543,7 +549,15 @@ fn keep_marks_view_past_trait(
 				&& !library.functions.contains_key(at_trait) {
 				return
 			}
+			let mut at = 0
 			for arg in args {
+				at += 1
+				// Marked in the trait: `keep_marks_against_trait` asks for it here.
+				if here && keep_marks_trait_marks(traits, at_trait, at) {
+					continue
+				}
+				// Code a package's own impl keeps widens its trait's column
+				// (ADR-277 D17).
 				if arg.keep || arg.mutable || arg.ty.code != null {
 					continue
 				}
@@ -553,11 +567,19 @@ fn keep_marks_view_past_trait(
 					continue
 				}
 				let ty = written_ty(view.words, view.aliases, arg.ty)
-				if !ty.is_a_view() && !keeps_a_held_view(ty, own, library) {
-					continue
-				}
 				let parameter = view.text(arg.name)
 				let subject = target?.clone() ?? ""
+				let holds_a_view = ty.is_a_view() || keeps_a_held_view(ty, own, library)
+				if !holds_a_view {
+					let contract = own.functions[f"{subject}::{called}"] ?? continue
+					// What goes into a `mut` parameter is its `from`'s
+					// (`keep_marks_fed_without_from`).
+					if !contract.keeps.contains(parameter)
+						|| keep_marks_fed_into(view, body, args, parameter) != null
+						|| keep_marks_a_copy(view, beside, own, library, ty) {
+						continue
+					}
+				}
 				// `self.last = held.e` stores a view out of `held`, which the
 				// `stores` column says. What goes into a `mut` parameter is
 				// its `from`'s (`keep_marks_fed_without_from`).
@@ -582,16 +604,99 @@ fn keep_marks_view_past_trait(
 				let place = if here { f"in `{at_trait}` and here" } else {
 					f"in `{at_trait}`, which its package declares, and here"
 				}
+				let hands = if holds_a_view {
+					"hands over a view that may end with the call"
+				} else {
+					"still has the value after the call"
+				}
 				out.push(check_refusal(
 					"NK1264",
 					arg.span,
 					f"`{subject}::{called}` keeps `{parameter}`, which `{at_trait}` lends.",
-					["A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait hands over a view that may end with the call."],
+					[f"A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {hands}."],
 					f"Write `keep {parameter}` {place}, or store a copy with `.clone()`.",
 				))
 			}
 		},
 		else => {},
+	}
+}
+
+/// Whether the trait method `at_trait` marks its position `at` `keep`: `self`
+/// at 0, then each parameter.
+fn keep_marks_trait_marks(
+	traits: ref collections::BTreeMap[String, Vec[bool]],
+	at_trait: String,
+	at: i64,
+) -> bool {
+	let marks = traits[at_trait] ?? return false
+	return marks.get(at) ?? false
+}
+
+/// **Whether handing over a value of type `ty` leaves the caller its own**
+/// (ADR-views-v5 D2, #1254): a scalar, or what is made of copies only, a type
+/// another file of the package or a library declares included. A copy that
+/// holds a view is not one: the view still ends with its owner.
+fn keep_marks_a_copy(
+	view: ref ParsedView,
+	beside: ref Vec[ParsedView],
+	own: ref Ledger,
+	library: ref Ledger,
+	ty: ref Ty,
+) -> bool {
+	// The file's own types answer most, and cost no walk of the package.
+	let mut copies = keeps_copy_types(view)
+	if keeps_a_copy_type(ty, copies) {
+		return true
+	}
+	// The first to declare a name says it: this file, then the others.
+	let mut parts: collections::BTreeMap[String, Vec[Ty]] = collections::BTreeMap()
+	let mut dropped: collections::BTreeSet[String] = collections::BTreeSet()
+	copies_dropped_in(view, dropped)
+	for item in view.items {
+		copies_parts_of(view, item.node, parts)
+	}
+	for other in beside {
+		copies_dropped_in(other, dropped)
+		for item in other.items {
+			copies_parts_of(other, item.node, parts)
+		}
+	}
+	// A dependency's types stand in the package's own ledger, under its word.
+	for ledger in [own, library] {
+		for (name, contract) in ledger.types {
+			if contract.copies && contract.tethered.is_empty() && !parts.contains_key(name) {
+				copies.insert(name.clone())
+			}
+		}
+	}
+	let mut changed = true
+	while changed {
+		changed = false
+		for (name, held) in parts {
+			if copies.contains(name) || dropped.contains(name) {
+				continue
+			}
+			if held.iter().all(fn(part) { keep_marks_a_copied_part(part, copies) }) {
+				copies.insert(name.clone())
+				changed = true
+			}
+		}
+	}
+	return keep_marks_a_copied_part(ty, copies)
+}
+
+/// A part that copies and holds no view.
+fn keep_marks_a_copied_part(ty: ref Ty, copies: ref collections::BTreeSet[String]) -> bool {
+	return match ty {
+		Ty::Nullable(inner) => keep_marks_a_copied_part(inner, copies),
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { keep_marks_a_copied_part(part, copies) }),
+		Ty::Named { name, args, view } => if !view && name == "Array" {
+			args.iter().all(fn(part) { a_count(part) || keep_marks_a_copied_part(part, copies) })
+		} else {
+			keeps_copied_field(ty, copies)
+		},
+		else => false,
 	}
 }
 
@@ -622,6 +727,7 @@ fn keep_marks_stored_in(
 /// A trait of another package is not read here.
 fn keep_marks_fed_without_from(
 	view: ref ParsedView,
+	beside: ref Vec[ParsedView],
 	method: ref Spanned[Item],
 	target: String?,
 	owner: String,
@@ -664,41 +770,55 @@ fn keep_marks_fed_without_from(
 				if !lent || !contract.keeps.contains(parameter) {
 					continue
 				}
+				let into = keep_marks_fed_into(view, body, args, parameter) ?? continue
 				// A copy keeps no caller's value (D2, #1254).
 				if !arg.ty.is_view
-					&& keeps_a_copy_type(
+					&& keep_marks_a_copy(
+						view,
+						beside,
+						own,
+						library,
 						written_ty(view.words, view.aliases, arg.ty),
-						keeps_copy_types(view),
 					) {
 						continue
 					}
-				for expr in visited_in_block(body) {
-					let into = keep_marks_store_of(view, expr, args, parameter) ?? continue
-					let span = keep_marks_keeping_statement(
-						view,
-						method,
-						target?.clone(),
-						parameter,
-						own,
-						library,
-						indexes,
-						resolved,
-						holes_of,
-					)
-						?? arg.span.clone()
-					out.push(check_refusal(
-						"NK2302",
-						span,
-						f"`{found.key}` stores a part of `{parameter}` into `{into}`, but `{at_trait}` does not say that `{into}` receives views of `{parameter}`.",
-						[f"Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `{parameter}`."],
-						f"Write `mut {into}: … from {parameter}` in `{at_trait}`, or store a copy with `.clone()`.",
-					))
-					break
-				}
+				let span = keep_marks_keeping_statement(
+					view,
+					method,
+					target?.clone(),
+					parameter,
+					own,
+					library,
+					indexes,
+					resolved,
+					holes_of,
+				)
+					?? arg.span.clone()
+				out.push(check_refusal(
+					"NK2302",
+					span,
+					f"`{found.key}` stores a part of `{parameter}` into `{into}`, but `{at_trait}` does not say that `{into}` receives views of `{parameter}`.",
+					[f"Without `from`, a `mut` parameter of a trait's method receives nothing that views another parameter (ADR-views-v5 D32): a caller through the trait reads that signature, which lends `{parameter}`."],
+					f"Write `mut {into}: … from {parameter}` in `{at_trait}`, or store a copy with `.clone()`.",
+				))
 			}
 		},
 		else => {},
 	}
+}
+
+/// The first `mut` parameter `body` stores a part of `parameter` into.
+fn keep_marks_fed_into(
+	view: ref ParsedView,
+	body: ref Block,
+	args: ref Vec[FnArg],
+	parameter: String,
+) -> String? {
+	for expr in visited_in_block(body) {
+		let into = keep_marks_store_of(view, expr, args, parameter) ?? continue
+		return into
+	}
+	return null
 }
 
 /// `out.push(E { v: n.raw })`: a value put into a place rooted in a `mut`
@@ -757,6 +877,7 @@ fn keep_marks_mentions(view: ref ParsedView, expr: ref Expr, parameter: String) 
 /// receiver's word does.
 fn keep_marks_of_body(
 	view: ref ParsedView,
+	beside: ref Vec[ParsedView],
 	item: ref Spanned[Item],
 	target: String?,
 	own: ref Ledger,
@@ -784,20 +905,12 @@ fn keep_marks_of_body(
 			)
 				?? return
 			let contract = own.functions[found.key] ?? return
-			let copies: collections::BTreeSet[String] = if opted { keeps_copy_types(view) } else {
-				collections::BTreeSet()
-			}
 			for arg in args {
 				let parameter = view.text(arg.name)
 				if parameter == "" || parameter == "_" {
 					continue
 				}
 				let kept = contract.keeps.contains(parameter)
-				// **A copy is never asked to be marked** (ADR-views-v5 D2,
-				// #1254): handed over by value, it keeps no caller's value.
-				let a_copy = !arg.ty.is_view
-					&& !arg.mutable
-					&& keeps_a_copy_type(written_ty(view.words, view.aliases, arg.ty), copies)
 				// **A struct literal that stays in the function keeps no
 				// parameter moved into it** (ADR-views-v5 D5, #3930, #3934):
 				// the ledger's column keeps it, since the Rust takes the value
@@ -807,7 +920,6 @@ fn keep_marks_of_body(
 				if kept
 					&& !arg.keep
 					&& opted
-					&& !a_copy
 					&& keep_marks_body_keeps(
 						view,
 						item,
@@ -819,6 +931,19 @@ fn keep_marks_of_body(
 						resolved,
 						holes_of,
 					) {
+						// **A copy is never asked to be marked** (ADR-views-v5 D2,
+						// #1254): handed over by value, it keeps no caller's value.
+						if !arg.ty.is_view
+							&& !arg.mutable
+							&& keep_marks_a_copy(
+								view,
+								beside,
+								own,
+								library,
+								written_ty(view.words, view.aliases, arg.ty),
+							) {
+								continue
+							}
 						let at = keep_marks_keeping_statement(
 							view,
 							item,
@@ -896,8 +1021,8 @@ fn keep_marks_changed_cut(
 					&& names.len() == 1
 					&& grown.contains(view.words.resolve(names[0]))
 					&& (given_cut_source(value, view.words) ?? "") == parameter {
-						return view.words.resolve(names[0]).clone()
-					}
+					return view.words.resolve(names[0]).clone()
+				}
 			},
 			else => {},
 		}
