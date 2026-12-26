@@ -229,7 +229,7 @@ fn agent_left(mark: String, sid: String) -> Vec[String] throws {
 // 5 seconds, and whatever they start meanwhile with them.
 fn agent_leftovers(mark: String, sid: String) throws {
     let mut said: Vec[String] = []
-    for round in 0..100 {
+    for round in 0..<100 {
         let left = agent_left(mark, sid)
         if left.len() == 0 { return }
         let mut kill: Vec[String] = []
