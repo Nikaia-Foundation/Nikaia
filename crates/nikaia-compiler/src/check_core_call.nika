@@ -3098,8 +3098,8 @@ fn check_core_tuple[H: CheckHost](
 	}
 	let mut i = 0
 	for part in parts {
-		let handed = check_core_stmt_lent_in(state, world, part, found[i])
-		state.hands_over(world, part, handed, "put into a tuple", span)
+		check_core_stmt_text_part(state, world, part, found[i])
+		state.hands_over(world, part, found[i], "put into a tuple", span)
 		check_core_places_give_handle(state, world, part, found[i], span)
 		i += 1
 	}

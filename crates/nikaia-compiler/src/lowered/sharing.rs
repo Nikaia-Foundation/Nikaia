@@ -578,7 +578,7 @@ impl Slots {
             let mut owner = before_last(key, "::");
             let mut named = nikaia_std::block::Text::from(key.to_string());
             if key.starts_with(::core::convert::AsRef::<str>::as_ref(&field_prefix)) {
-                let (_, after) = nikaia_std::index::or(key.split_once("::"), || (key, key));
+                let (_, after) = nikaia_std::index::or(key.split_once("::"), || (::core::convert::AsRef::<str>::as_ref(&*key), ::core::convert::AsRef::<str>::as_ref(&*key)));
                 named = nikaia_std::block::Text::from(after.to_string());
                 owner = before_last(&named, ".");
             }

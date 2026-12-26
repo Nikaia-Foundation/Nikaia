@@ -1520,7 +1520,7 @@ impl EmitState {
             }
         }
         let name = nikaia_std::block::Text::from(emit_text(world, field).to_string());
-        let ats = match self.emit_held_field_at(world, &named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
+        let ats = match self.emit_held_field_at(world, named, &name, self.emit_stmt_held_place(&walk, &scope.function, at, &root), &buffers) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let handle = emit_keep_handle(&plan.count);
         let mut keeps: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
         keeps.reserve_in(buffers.iter().size_hint().0, nikaia_std::block::place::Block); for b in buffers.iter() {
@@ -1529,7 +1529,7 @@ impl EmitState {
         }
         if keeps.is_empty() { keeps.push_in(format!("{}::new(nikaia_std::tether::Keep::new())", handle), nikaia_std::block::place::Block); }
         let width = nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&root)), || 1);
-        if self.emit_held_view_fields(world, &named) <= 1 {
+        if self.emit_held_view_fields(world, named) <= 1 {
             while (keeps.len() as i64) < width {
                 let last = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&keeps, (nikaia_std::proven::sub::<i64>(keeps.len() as i64, 1)) as usize) }).to_string());
                 keeps.push_in(last, nikaia_std::block::place::Block);
@@ -1552,7 +1552,7 @@ impl EmitState {
             self.emit_core_index_expr(world, walk, out, host, index, depth, flow, scope)?;
             out.push(")]");
         }
-        if self.emit_held_view_fields(world, &named) <= 1 {
+        if self.emit_held_view_fields(world, named) <= 1 {
             out.push(&format!("; let mut __nikaia_value = __nikaia_slot.get().clone(); __nikaia_value.{} = __nikaia_stored; *__nikaia_slot = __nikaia_value.__hold_at([{}], {}); }}", escaped_name(&name), given, ats));
             return Ok(true);
         }

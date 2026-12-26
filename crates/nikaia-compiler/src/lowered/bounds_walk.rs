@@ -3470,7 +3470,7 @@ pub(crate) fn bounding_relatives<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
                 let n = *n;
                 if own.contains(&n) || tried.contains(&n) || (tried.len() as i64) >= most_relatives() { continue; }
                 let ty = match walk.typed.get(nikaia_std::index::as_text(&(walk.arena.variable_name(n)))) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let held = match Range::held_by_type(&ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let held = match Range::held_by_type(ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !bounds.holds(&held) { continue; }
                 tried.insert(n);
                 let v = walk.arena.variable_node(n);
@@ -3485,7 +3485,7 @@ pub(crate) fn bounding_typed_goal<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
     let mut parts: Vec<i64> = vec![];
     for n in walk.arena.variable_numbers(t) {
         let ty = match walk.typed.get(nikaia_std::index::as_text(&(walk.arena.variable_name(n)))) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        let held = match Range::held_by_type(&ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let held = match Range::held_by_type(ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let lo = match held.lo { Some(__nikaia_value) => __nikaia_value, None => continue };
         let hi = match held.hi { Some(__nikaia_value) => __nikaia_value, None => continue };
         if lo < unsafe { nikaia_std::proven::sub::<i64>(0, solvable()) } || hi > solvable() { continue; }

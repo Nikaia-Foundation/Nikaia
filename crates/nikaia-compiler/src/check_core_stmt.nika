@@ -291,31 +291,53 @@ fn check_core_stmt_got_compared(
 }
 
 /// **The type of a value put into a list or a tuple** (#4990): an element read
-/// past a jump is the reference below, so what it is put into holds a view.
+/// past a jump is the reference below, so what it is put into holds a view:
+/// of text a `str` (#5108), as which the emitter lends it (`lent_text_parts`).
 fn check_core_stmt_put_in(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
 	found: ref Ty,
 ) -> Ty sync {
-	if check_core_stmt_got_compared(state, world, value, found) {
+	if check_core_stmt_got_compared(state, world, value, found)
+		|| (is_text_type(found) && check_core_ops_lent_text_item(state, world, value)) {
 		return a_view_of_type(found) ?? found.clone()
 	}
 	return found.clone()
 }
 
-/// **What such a value is handed over as** (#4990): text read so is a
-/// reference too, copied into the list, and its name is read again.
-fn check_core_stmt_lent_in(
+/// **Text put into a list or a tuple that is a reference to what a container
+/// keeps is lent as `str`** (#5108): below it is a `&String`, where the list
+/// of views holds `&str`.
+fn check_core_stmt_text_part(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	put: ref Ty,
+) sync {
+	if !is_text_type(put) {
+		return
+	}
+	if check_core_stmt_text_name(state, world, value)
+		|| check_core_ops_lent_text_item(state, world, value) {
+		state.facts.lent_text_parts.insert(id_of(value) as i64)
+	}
+}
+
+/// Whether `value` names text that is a `&String` below (#5108).
+fn check_core_stmt_text_name(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	value: ref Expr,
-	found: ref Ty,
-) -> Ty sync {
-	if is_text_type(found) && check_core_ops_lent_text_item(state, world, value) {
-		return view_of_type(found)
+) -> bool sync {
+	return match value {
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return false
+			state.flow.text_references.contains(local.id)
+				|| state.flow.lent_text_params.contains(local.id)
+		}
+		else => false,
 	}
-	return found.clone()
 }
 
 /// A read of a `std` list's or map's element, which hands back a reference to
@@ -343,24 +365,42 @@ fn check_core_stmt_elements_read(
 	world: ref CheckWorld,
 	value: ref Expr,
 ) -> i64 sync {
-	if state.jumps(world, value) {
+	return check_core_stmt_references(state, world, value, false)
+}
+
+/// `check_core_stmt_elements_read`, and with `text` the ends that are text
+/// read in brackets or a name of such text as well (#5108): `v ?? return`, a
+/// `match` of `v`, an `if` over `xs[0]` and `v`. A text literal counts none.
+fn check_core_stmt_references(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	text: bool,
+) -> i64 sync {
+	if state.jumps(world, value) || (text && check_core_ops_lit_str(value)) {
 		return 0
+	}
+	if text
+		&& (check_core_stmt_an_index(value) || check_core_stmt_text_name(state, world, value)) {
+		return 1
 	}
 	let mut tails: Vec[ref Expr] = []
 	match value {
 		Expr::Coalesce { value: read, fallback, .. } => {
-			if !check_core_stmt_a_kept_read(state, read) {
+			if !check_core_stmt_a_kept_read(state, read)
+				&& !(text && check_core_stmt_text_name(state, world, read)) {
 				return -1
 			}
 			if state.leaves(world, fallback)
-				|| check_core_stmt_elements_read(state, world, fallback) > 0 {
+				|| check_core_stmt_references(state, world, fallback, text) > 0 {
 				return 1
 			}
 			return -1
 		},
 		Expr::Match { value: read, arms, .. } => {
 			if check_core_stmt_jumps_or_hands_back(state, world, arms) {
-				return if check_core_stmt_a_kept_read(state, read) { 1 } else { -1 }
+				let named = text && check_core_stmt_text_name(state, world, read)
+				return if named || check_core_stmt_a_kept_read(state, read) { 1 } else { -1 }
 			}
 			for arm in arms {
 				tails.push(arm.body)
@@ -375,7 +415,7 @@ fn check_core_stmt_elements_read(
 	}
 	let mut got = 0
 	for tail in tails {
-		let found = check_core_stmt_elements_read(state, world, tail)
+		let found = check_core_stmt_references(state, world, tail, text)
 		if found < 0 {
 			return -1
 		}
@@ -3541,6 +3581,17 @@ fn check_core_stmt_let[H: CheckHost](
 		bound = view_of_type(bound)
 		viewed_past_a_jump = true
 	}
+	// **So is text** (#5108), whichever way the read is spelled, as `m[k]` and
+	// `xs[i]` bound without the jump are.
+	if ty == null
+		&& !mutable
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& is_text_type(bound)
+		&& check_core_stmt_elements_read(state, world, value) > 0 {
+		bound = view_of_type(bound)
+		viewed_past_a_jump = true
+	}
 	let copied_word = ty == null
 		&& jumped
 		&& !copied_read
@@ -3665,6 +3716,12 @@ fn check_core_stmt_let[H: CheckHost](
 		let text = match local.ty {
 			Ty::Nullable(inner) => check_owned_text(inner),
 			else => check_owned_text(local.ty),
+		}
+		// Text typed the view it is stays a `&String` below (#5108).
+		if text
+			&& local.ty.is_a_view()
+			&& check_core_stmt_references(state, world, value, true) > 0 {
+			state.flow.text_references.insert(id)
 		}
 		if check_core_stmt_binds_an_element(state, world, value, text) {
 			if text {

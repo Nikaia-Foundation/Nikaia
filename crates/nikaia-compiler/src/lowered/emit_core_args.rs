@@ -1114,7 +1114,7 @@ impl EmitState {
         let key = match self.facts.optioned_functions.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) } };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
-        if self.emit_arg_options_at(world, &key).is_empty() { return Ok(false); }
+        if self.emit_arg_options_at(world, key).is_empty() { return Ok(false); }
         let mut names: Vec<String> = vec![];
         for n in 0..signature.params.len() as i64 { names.push(format!("__nikaia_a{}", n)); }
         let joined = nikaia_std::block::Text::from(names.join(", "));
@@ -2601,7 +2601,7 @@ impl EmitState {
         let walked = match self.facts.walks_fields.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for parameter in check_walk_names(&walked) { if check_fn_bounds_parameter(signature, &parameter) { return true; } }
+        for parameter in check_walk_names(walked) { if check_fn_bounds_parameter(signature, &parameter) { return true; } }
         false
     }
     pub(crate) fn copy_called(&self, walk: &EmitWalk, node: i64) -> Option<String> {

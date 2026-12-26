@@ -364,7 +364,7 @@ pub(crate) async fn lsp_publish<H: LspHost>(host: &H, path: &str, open: &collect
         }
         let source = match sources.get(nikaia_std::index::as_text(&file)) { Some(__nikaia_value) => __nikaia_value, None => continue };
         let uri = lsp_uri_of(file, uris);
-        let diagnostic = lsp_diagnostic(shown, &source, &uri);
+        let diagnostic = lsp_diagnostic(shown, source, &uri);
         by_file.entry(nikaia_std::block::Text::from(file.to_string())).or_insert(vec![]).push(diagnostic);
     }
     let mut now: collections::BTreeMap<String, String> = collections::BTreeMap::new();

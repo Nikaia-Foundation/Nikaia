@@ -1722,8 +1722,8 @@ pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &Che
     }
     let mut i: i64 = 0;
     for part in parts.iter() {
-        let handed = check_core_stmt_lent_in(&state, world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
-        state.hands_over(world, part, &handed, "put into a tuple", span);
+        check_core_stmt_text_part(state, world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
+        state.hands_over(world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, "put into a tuple", span);
         check_core_places_give_handle(state, world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span);
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }

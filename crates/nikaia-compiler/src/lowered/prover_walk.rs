@@ -3975,7 +3975,7 @@ pub(crate) fn raw_sink_unstated(state: &ProverState, callee: &str, params: &[Str
         if claim.computed.is_none() && claim.origin.is_none() {
             for sink in sinks.iter() {
                 let param = match params.get::<usize>(nikaia_std::count::of(sink.index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if sink.stated && raw_sink_states_guard(&sink.guard, &claim.written, &param) { stated = true; }
+                if sink.stated && raw_sink_states_guard(&sink.guard, &claim.written, param) { stated = true; }
             }
         }
         if !stated { kept.push(claim.clone()); }
@@ -4869,7 +4869,7 @@ pub(crate) fn prover_let_few_words(walk: &ProverWalk, ty: Option<&Type>, span: &
         return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words);
     }
     let inferred = match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    raw_sink_few_words(&inferred, program, words)
+    raw_sink_few_words(inferred, program, words)
 }
 
 pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
@@ -7668,10 +7668,10 @@ pub(crate) fn prover_declared_params(program: &Program, words: &winnow_grammar::
 pub(crate) fn prover_let_typed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext, asked: i64) -> bool {
     if ty.is_some() { return prover_typed(std::convert::identity(ty), words, asked); }
     let inferred = match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if asked == 0 { return is_whole_number(&inferred); }
-    if asked == 1 { return is_whole_number(&inferred) && inferred.starts_with('u'); }
-    if asked == 2 { return has_a_length(&inferred); }
-    a_map_type(&inferred)
+    if asked == 0 { return is_whole_number(inferred); }
+    if asked == 1 { return is_whole_number(inferred) && inferred.starts_with('u'); }
+    if asked == 2 { return has_a_length(inferred); }
+    a_map_type(inferred)
 }
 
 pub(crate) fn prover_typed(ty: Option<&Type>, words: &winnow_grammar::InternerContext, asked: i64) -> bool {

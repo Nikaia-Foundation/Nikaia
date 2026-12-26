@@ -320,6 +320,12 @@ impl EmitState {
             out.push(&format!("){}", emit_run_whole()));
             return Ok(());
         }
+        if self.facts.lent_text_parts.contains(&node_key(node)) {
+            out.push("::core::convert::AsRef::<str>::as_ref(&*");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
         Ok(())
     }

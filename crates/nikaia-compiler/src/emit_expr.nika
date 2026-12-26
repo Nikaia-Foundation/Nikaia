@@ -587,6 +587,14 @@ impl EmitState {
 			out.push(f"){emit_run_whole()}")
 			return
 		}
+		// **Text a container keeps, put into a list or a tuple, is lent as
+		// `str`** (#5108): `&*` reads it out of a `&String` and a `&&str`.
+		if self.facts.lent_text_parts.contains(node_key(node)) {
+			out.push("::core::convert::AsRef::<str>::as_ref(&*")
+			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+			out.push(")")
+			return
+		}
 		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
 	}
 

@@ -104,7 +104,7 @@ pub(crate) fn shape_of(args: &[FnArg], body: &Block, pinned: &collections::BTree
     let mut through: Vec<String> = vec![];
     through.reserve(seen.lost.iter().size_hint().0); for name in seen.lost.iter() {
         let key = match seen.shape.aliases.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        through.push(key_root(&key));
+        through.push(key_root(key));
     }
     seen.lost.extend(through);
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
