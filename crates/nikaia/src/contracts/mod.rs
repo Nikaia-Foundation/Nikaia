@@ -30,8 +30,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
-use anyhow::{Result, anyhow};
-
 use crate::ast::Expr;
 use crate::emit::{borrowing_structs_beside, package_borrowing};
 use crate::parser::Parsed;
@@ -57,322 +55,110 @@ pub const STD: &str = include_str!("../../../nikaia-std/std.contracts");
 /// file itself: `ledger_columns.nika`'s (#4183).
 pub use crate::ledger_columns::{LEDGER_INFERENCE as INFERENCE, LEDGER_VERSION as VERSION};
 
-/// What the compiler does with a ledger: infer, absorb, render and read it
-/// back. The record is `tools/ty.nika`'s (ADR-294 D12); these stay Rust until
-/// step (c) and (d) move them.
-pub trait LedgerOps: Sized {
-    fn empty() -> Self;
-    fn infer(parsed: &Parsed) -> Self;
-    fn infer_package(units: &[&Parsed], library: &Ledger) -> Self;
-    fn published(&self, foreign: &BTreeSet<String>) -> Ledger;
-    fn stale_against(&self, sources: &BTreeMap<String, String>) -> Vec<String>;
-    fn absorb(&mut self, module: Option<&str>, other: Ledger);
-    fn absorb_renaming(
-        &mut self,
-        module: Option<&str>,
-        renames: &std::collections::BTreeMap<String, String>,
-        other: Ledger,
-    );
-    fn infer_checked(parsed: &Parsed) -> (Self, crate::check::Checked);
-    fn infer_package_checked(
-        units: &[&Parsed],
-        library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>);
-    /// [`LedgerOps::infer_package_checked`], and what the `sync` inference
-    /// learned for the build to say ([`ModulesNoted`](nikaia_compiler::modules::ModulesNoted), ADR-288 D29 and D32).
-    fn infer_package_noted(
-        units: &[&Parsed],
-        library: &Ledger,
-    ) -> (
-        Self,
-        Vec<crate::check::Checked>,
-        nikaia_compiler::modules::ModulesNoted,
-    );
-    fn lookup(&self, name: &str) -> Option<(String, &FnContract)>;
-    fn render(&self) -> String;
-    fn render_derived(&self) -> String;
-    fn read_beside(path: &std::path::Path) -> Option<Ledger>;
-    fn render_description(&self, crate_name: &str, version: &str, notes: &Notes) -> String;
-    fn render_from(&self, out: &mut String);
-    fn render_from_with(&self, out: &mut String, notes: &Notes);
-    fn parse(text: &str) -> Result<Self>;
+/// The contracts of a parsed program, against `std`'s ledger alone: a ledger
+/// is a pure function of (source, toolchain), and a dependency's is a build
+/// input ([ADR-100](../../../docs/specification/adr/adr-100.md) D1 and D5),
+/// which [`infer_package`] takes.
+pub fn infer(parsed: &Parsed) -> Ledger {
+    infer_checked(parsed).0
 }
 
-impl LedgerOps for Ledger {
-    /// The contracts of a parsed program.
-    ///
-    /// Two passes, because the second needs the first to have finished. The
-    /// item loop records what each declaration *says*; then [`sync::infer`]
-    /// reads the bodies and gives `sync` to what earns it, which it can only do
-    /// once every function in the unit has an entry to be looked up in.
-    ///
-    /// The library it resolves calls against is `std`'s shipped ledger. It used
-    /// to be closed for a reason that has since been answered rather than
-    /// abandoned: 13.5 makes this file a pure function of (source, toolchain),
-    /// so a ledger inferred against a *different* library would be a different
-    /// file for the same source. [ADR-100](../../../docs/specification/adr/adr-100.md)
-    /// D1 and D5 make a dependency's ledger a **build input** — one answer with
-    /// one author, existing before its consumer is checked — so
-    /// [`Self::infer_package`] takes the library and this entry point keeps
-    /// `std` alone.
-    /// A ledger with a header and nothing in it - what a program of several
-    /// files starts from before it absorbs its modules.
-    fn empty() -> Self {
-        crate::ledger_columns::ledger_empty()
-    }
+/// The contracts of a **package**: every unit of it, inferred as one graph
+/// ([ADR-100](../../../docs/specification/adr/adr-100.md) D2).
+///
+/// A package is one namespace ([ADR-286](../../../docs/specification/adr/adr-286.md)
+/// D1), so a call from one of its files to a function in another is a call
+/// this compiler can see - and the inference has to see it too. Inferring
+/// each file alone made a callee in the file next door indistinguishable
+/// from one in code nothing describes: `reach_of` found it in neither `own`
+/// nor `std` and set `blocked`, which `Sync::No` spells *"can pause **or**
+/// could not be vouched for"* and every reader takes as the first. `NK1129`
+/// is where that showed - a trait method refused as pausing for calling a
+/// plain function two lines away in another file.
+///
+/// The units arrive in the order they were read, which Part III 13.5 needs:
+/// this file is a pure function of the source tree, and the fixpoints below
+/// walk a `BTreeMap` so that the answer does not depend on the order
+/// anyway.
+///
+/// **`library` is `std`'s ledger and every dependency's**
+/// ([ADR-100](../../../docs/specification/adr/adr-100.md) D1), each under
+/// the name this package reaches it by. A call that leaves the package is
+/// answered from it; what is in neither it nor the package's own entries is
+/// code no ledger describes, and *that* is what fails closed
+/// ([ADR-288](../../../docs/specification/adr/adr-288.md)).
+pub fn infer_package(units: &[&Parsed], library: &Ledger) -> Ledger {
+    infer_package_checked(units, library).0
+}
 
-    fn infer(parsed: &Parsed) -> Self {
-        Self::infer_checked(parsed).0
-    }
+/// The contracts, and the type checker's pass that helped produce them.
+///
+/// Three steps, and the order is forced:
+///
+/// 1. read the declarations, so every function has an entry to be looked
+///    up in;
+/// 2. run the **type checker** against that, which resolves each method
+///    call to the function it goes to (ADR-288);
+/// 3. infer `sync` from the bodies, using both.
+///
+/// **Step 2 does not depend on step 3, and that is what makes this sound
+/// rather than circular.** The checker reads `signature`, `fields` and
+/// `iterates` from a ledger and never `sync`, so resolving a method against
+/// the step-1 ledger gives the same answer as resolving it against the
+/// finished one. `the_checker_does_not_depend_on_the_sync_it_helps_infer`
+/// in `tests/contracts.rs` is that invariant, held to.
+///
+/// The pass is handed back rather than thrown away because the compiler
+/// wants it too - it carries the findings and the fallible loops - and
+/// running the checker twice per build to get one of them would be waste,
+/// not caution.
+pub fn infer_checked(parsed: &Parsed) -> (Ledger, crate::check::Checked) {
+    let (ledger, mut checked) = infer_package_checked(&[parsed], std_ledger());
+    (ledger, checked.remove(0))
+}
 
-    /// The contracts of a **package**: every unit of it, inferred as one graph
-    /// ([ADR-100](../../../docs/specification/adr/adr-100.md) D2).
-    ///
-    /// A package is one namespace ([ADR-286](../../../docs/specification/adr/adr-286.md)
-    /// D1), so a call from one of its files to a function in another is a call
-    /// this compiler can see - and the inference has to see it too. Inferring
-    /// each file alone made a callee in the file next door indistinguishable
-    /// from one in code nothing describes: `reach_of` found it in neither `own`
-    /// nor `std` and set `blocked`, which `Sync::No` spells *"can pause **or**
-    /// could not be vouched for"* and every reader takes as the first. `NK1129`
-    /// is where that showed - a trait method refused as pausing for calling a
-    /// plain function two lines away in another file.
-    ///
-    /// The units arrive in the order they were read, which Part III 13.5 needs:
-    /// this file is a pure function of the source tree, and the fixpoints below
-    /// walk a `BTreeMap` so that the answer does not depend on the order
-    /// anyway.
-    ///
-    /// **`library` is `std`'s ledger and every dependency's**
-    /// ([ADR-100](../../../docs/specification/adr/adr-100.md) D1), each under
-    /// the name this package reaches it by. A call that leaves the package is
-    /// answered from it; what is in neither it nor the package's own entries is
-    /// code no ledger describes, and *that* is what fails closed
-    /// ([ADR-288](../../../docs/specification/adr/adr-288.md)).
-    fn infer_package(units: &[&Parsed], library: &Ledger) -> Self {
-        Self::infer_package_checked(units, library).0
-    }
+/// The same, over every unit of a package — see [`infer_package`].
+///
+/// **One `Checked` per unit, in the units' order**, and that is not a
+/// convenience: almost everything that pass answers is keyed by the **byte**
+/// a statement starts at, which names a position in one file and nothing at
+/// all in a package. Only `methods` is keyed by a name, so only `methods` is
+/// merged - and merging it is sound for the reason the package is one graph
+/// in the first place: one namespace, so one function per name
+/// (`modules::collect` refuses the second).
+pub fn infer_package_checked(
+    units: &[&Parsed],
+    library: &Ledger,
+) -> (Ledger, Vec<crate::check::Checked>) {
+    let (ledger, checked, _) = infer_package_noted(units, library);
+    (ledger, checked)
+}
 
-    /// This package's **own** entries: what it publishes, with everything that
-    /// belongs to a package *it* depends on left out
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D21).
-    ///
-    /// A package's ledger file is the program's record of a whole build, so a
-    /// library's carries its own dependencies' entries under their names. A
-    /// consumer reading it (ADR-100 D1) must not take those: a transitive
-    /// package is deliberately invisible, and absorbing `c::Id` under this
-    /// package's name would make `lib::c::Id` — a type nothing declares and
-    /// nobody can write. The derived answer has never had them, so this is what
-    /// makes the believed one the *same* answer rather than a bigger one.
-    ///
-    /// `foreign` is the depending build's record of what words this package
-    /// uses for packages of its own (`modules::Dependency::reachable`).
-    fn published(&self, foreign: &BTreeSet<String>) -> Ledger {
-        // In Nikaia (`tools/ledger_ops.nika`, ADR-294, #125).
-        nikaia_compiler::ledger_ops::published_entries(self, foreign)
-    }
+/// [`infer_package_checked`], and what the `sync` inference learned for the
+/// build to say ([`ModulesNoted`](nikaia_compiler::modules::ModulesNoted),
+/// ADR-288 D29 and D32).
+pub fn infer_package_noted(
+    units: &[&Parsed],
+    library: &Ledger,
+) -> (
+    Ledger,
+    Vec<crate::check::Checked>,
+    nikaia_compiler::modules::ModulesNoted,
+) {
+    infer_package_with(units, &[], &[], &[], library, false, false)
+}
 
-    /// Whether this ledger may be **believed** for the sources given, and which
-    /// units say otherwise ([ADR-100](../../../docs/specification/adr/adr-100.md)
-    /// D3).
-    ///
-    /// Empty means believe it. A non-empty answer names the units that moved,
-    /// and the caller derives that package again rather than trusting an entry
-    /// derived from a file that is no longer there.
-    ///
-    /// **A ledger with no `[sources]` at all is never believed against sources
-    /// that exist.** It was written before this table or by hand, and the one
-    /// polarity this must not get wrong is reading *nothing was recorded* as
-    /// *nothing changed* — a stale `touches` is a data race with no message
-    /// ([ADR-010](../../../docs/specification/adr/adr-010.md) D1). A package
-    /// with a ledger and **no sources** is the third row of D3's table and is
-    /// not this function's question: nothing calls it with an empty `sources`.
-    fn stale_against(&self, sources: &BTreeMap<String, String>) -> Vec<String> {
-        // In Nikaia (`tools/ledger_ops.nika`).
-        nikaia_compiler::ledger_ops::stale_units(self, sources)
-    }
-
-    /// Every entry of `other`, under `module::`.
-    ///
-    /// A program of several files has **one** ledger (Part III, 13.5 puts it at
-    /// the project root), and its keys are qualified exactly the way a caller
-    /// writes them - which is the shape `std.contracts` has had since ADR-020:
-    /// `fs::map`, `io::lines`, `text::digit_value`.
-    ///
-    /// That is what makes multi-file compilation almost free for everything
-    /// built on the ledger. The type checker, the `sync` check, the provenance
-    /// analysis, Kap 5.1's options and ADR-loop-failure-v2's fallible loops all resolve a
-    /// call by asking a ledger for `a::b`. None of them learns a new trick to
-    /// work across files; the file they ask simply has more in it.
-    /// **The types inside an entry are qualified too, and not only the keys.**
-    /// A module's own signature says `-> Conn`, because that is how the file
-    /// declaring it writes the name, while its type is keyed `pool::Conn`. A
-    /// caller who annotated `pool::Conn` and called `pool::make()` was then told
-    /// the two were different types, and the help line asked for what was already
-    /// written. They are one type with two spellings, and this is the only place
-    /// that knows both the module and what it declares.
-    fn absorb(&mut self, module: Option<&str>, other: Ledger) {
-        self.absorb_renaming(module, &std::collections::BTreeMap::new(), other)
-    }
-
-    /// The same, for a package that writes **its own** word for a package this
-    /// build has a word for too
-    /// ([ADR-286](../../../docs/specification/adr/adr-286.md) D20).
-    ///
-    /// Qualifying is about the names a package declares; this is about the names
-    /// it *reaches*, and they are the half that used to come out wrong. A library
-    /// that depends on the same directory a program depends on writes its own
-    /// manifest key in its signatures — `c::Id` where the program wrote
-    /// `deep::Id` — and the checker, having only the two spellings, called them
-    /// two types. They are one package, so they are one type, and `renames` is
-    /// the translation `project::renames_in` computed from the directories.
-    ///
-    /// Applied **after** qualifying and not instead of it: a name the package
-    /// declares itself is its own and is never renamed, because `qualify` has
-    /// already put this package's word in front of it.
-    fn absorb_renaming(
-        &mut self,
-        module: Option<&str>,
-        renames: &std::collections::BTreeMap<String, String>,
-        other: Ledger,
-    ) {
-        // In Nikaia (`tools/ledger_ops.nika`, ADR-294, #125).
-        nikaia_compiler::ledger_ops::absorb_into(self, module, renames, &other);
-    }
-
-    /// The contracts, and the type checker's pass that helped produce them.
-    ///
-    /// Three steps, and the order is forced:
-    ///
-    /// 1. read the declarations, so every function has an entry to be looked
-    ///    up in;
-    /// 2. run the **type checker** against that, which resolves each method
-    ///    call to the function it goes to (ADR-288);
-    /// 3. infer `sync` from the bodies, using both.
-    ///
-    /// **Step 2 does not depend on step 3, and that is what makes this sound
-    /// rather than circular.** The checker reads `signature`, `fields` and
-    /// `iterates` from a ledger and never `sync`, so resolving a method against
-    /// the step-1 ledger gives the same answer as resolving it against the
-    /// finished one. `the_checker_does_not_depend_on_the_sync_it_helps_infer`
-    /// in `tests/contracts.rs` is that invariant, held to.
-    ///
-    /// The pass is handed back rather than thrown away because the compiler
-    /// wants it too - it carries the findings and the fallible loops - and
-    /// running the checker twice per build to get one of them would be waste,
-    /// not caution.
-    fn infer_checked(parsed: &Parsed) -> (Self, crate::check::Checked) {
-        let (ledger, mut checked) = Self::infer_package_checked(&[parsed], std_ledger());
-        (ledger, checked.remove(0))
-    }
-
-    /// The same, over every unit of a package — see [`Self::infer_package`].
-    ///
-    /// **One `Checked` per unit, in the units' order**, and that is not a
-    /// convenience: almost everything that pass answers is keyed by the **byte**
-    /// a statement starts at, which names a position in one file and nothing at
-    /// all in a package. Only `methods` is keyed by a name, so only `methods` is
-    /// merged - and merging it is sound for the reason the package is one graph
-    /// in the first place: one namespace, so one function per name
-    /// (`modules::collect` refuses the second).
-    fn infer_package_checked(
-        units: &[&Parsed],
-        library: &Ledger,
-    ) -> (Self, Vec<crate::check::Checked>) {
-        let (ledger, checked, _) = Self::infer_package_noted(units, library);
-        (ledger, checked)
-    }
-
-    fn infer_package_noted(
-        units: &[&Parsed],
-        library: &Ledger,
-    ) -> (
-        Self,
-        Vec<crate::check::Checked>,
-        nikaia_compiler::modules::ModulesNoted,
-    ) {
-        infer_package_with(units, &[], &[], &[], library, false, false)
-    }
-
-    /// A function by the name a caller wrote.
-    ///
-    /// **Exactly the name, since
-    /// [ADR-313](../../../docs/specification/adr/adr-313.md)**: a `std` entry
-    /// that lives in a module is reached through the module, `text::digit_value`
-    /// and not `digit_value`, and what needs no prefix is the list on Part I's
-    /// first page — whose entries are keyed **bare** here, so the exact lookup
-    /// is the whole rule.
-    ///
-    /// It used to match on the last segment, which was name-for-name resolution
-    /// (ADR-grammar-lowering-v1 D2) rather than import tracking, and it is what a compiler
-    /// without a module graph could honestly do before there was a written
-    /// list. What it cost, beyond the prelude being undefined, was answering
-    /// about the **wrong function**: a program with its own `fn read` found
-    /// `io::read` in a unit that does not carry the ledger of the package
-    /// beside it, and the `throws` column then spoke for a callee nobody had
-    /// resolved.
-    fn lookup(&self, name: &str) -> Option<(String, &FnContract)> {
-        self.functions
-            .get(name)
-            .map(|contract| (name.to_text(), contract))
-    }
-
-    /// The file, as it is written out: `tools/ledger_text.nika` (ADR-294,
-    /// #125), beside `ledger.nika`, which reads it back.
-    fn render(&self) -> String {
-        nikaia_compiler::ledger_text::ledger_text(self)
-    }
-
-    /// **What the contract beside it was derived from**
-    /// ([ADR-251](../../../docs/specification/adr/adr-251.md) D1), in Nikaia.
-    fn render_derived(&self) -> String {
-        nikaia_compiler::ledger_text::derived_text(self)
-    }
-
-    /// The contract at `path` with the record beside it read in, where there
-    /// is one: `nikaia.contracts` and `nikaia.derived`,
-    /// `contracts/<crate>.contracts` and `contracts/<crate>.derived`.
-    ///
-    /// **A contract with no record beside it has no sources**, which every
-    /// reader of `sources` already takes for *nothing recorded*, the
-    /// fail-closed answer (ADR-100 D3).
-    fn read_beside(path: &std::path::Path) -> Option<Ledger> {
-        // The files are read here; what they say is `tools/contracts_core.nika`'s.
-        let written = std::fs::read_to_string(path).ok()?;
-        let derived = std::fs::read_to_string(derived_path(path)).ok();
-        nikaia_compiler::contracts_core::contracts_read_beside(&written, derived.map(String::from))
-    }
-
-    /// The same file under a **description's** header
-    /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D5), in Nikaia.
-    fn render_description(&self, crate_name: &str, version: &str, notes: &Notes) -> String {
-        nikaia_compiler::ledger_text::description_text(self, crate_name, version, notes)
-    }
-
-    /// The header line and everything after it, shared by both renderings.
-    fn render_from(&self, out: &mut String) {
-        self.render_from_with(out, &Notes::empty());
-    }
-
-    /// The same, with the describer's notes spliced above the entries they are
-    /// about ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D3), in
-    /// Nikaia.
-    fn render_from_with(&self, out: &mut String, notes: &Notes) {
-        out.push_str(&nikaia_compiler::ledger_text::contract_text(self, notes));
-    }
-
-    /// Read a ledger back - a library's, or this project's own.
-    ///
-    /// Deliberately a small reader for the small format `render` writes rather
-    /// than a TOML parser: the file is generated, so the shapes it can take are
-    /// the shapes written above, and a dependency to read one's own output back
-    /// is a dependency to keep in step.
-    /// **Read in Nikaia** (`tools/ledger.nika`, ADR-294 step (c)): the file's
-    /// shape, what each table and key means, and a signature back from the
-    /// file's spelling.
-    fn parse(text: &str) -> Result<Self> {
-        nikaia_compiler::ledger::read(text).map_err(|refusal| anyhow!("{refusal}"))
-    }
+/// The contract at `path` with the record beside it read in, where there
+/// is one: `nikaia.contracts` and `nikaia.derived`,
+/// `contracts/<crate>.contracts` and `contracts/<crate>.derived`.
+///
+/// **A contract with no record beside it has no sources**, which every
+/// reader of `sources` already takes for *nothing recorded*, the
+/// fail-closed answer (ADR-100 D3).
+pub fn read_beside(path: &std::path::Path) -> Option<Ledger> {
+    let written = std::fs::read_to_string(path).ok()?;
+    let derived = std::fs::read_to_string(derived_path(path)).ok();
+    nikaia_compiler::contracts_core::contracts_read_beside(&written, derived.map(String::from))
 }
 
 /// `std`'s ledger, parsed once.
@@ -399,8 +185,9 @@ pub(crate) fn std_ledger() -> &'static Ledger {
     static PARSED: std::sync::OnceLock<Ledger> = std::sync::OnceLock::new();
     type Variants = Vec<((bool, Vec<String>, String), &'static Ledger)>;
     static VARIANTS: std::sync::Mutex<Variants> = std::sync::Mutex::new(Vec::new());
-    let parsed = PARSED
-        .get_or_init(|| Ledger::parse(STD).expect("std ships a ledger this compiler can read"));
+    let parsed = PARSED.get_or_init(|| {
+        nikaia_compiler::ledger::read(STD).expect("std ships a ledger this compiler can read")
+    });
     let untrusted = ENVIRONMENT_UNTRUSTED.load(std::sync::atomic::Ordering::Relaxed);
     let trust = program_trust_table();
     // **The build's target narrows `sync = true`** where an entry names it
@@ -706,7 +493,7 @@ pub fn infer_package_parallel<'a>(
     (ledger, checked)
 }
 
-/// [`LedgerOps::infer_package_noted`], with `beside` - the dependencies'
+/// [`infer_package_noted`], with `beside` - the dependencies'
 /// units - at hand for a default that calls into one (#2255), the units
 /// checked on every core (#3112).
 pub(crate) fn infer_package_beside(
@@ -722,7 +509,7 @@ pub(crate) fn infer_package_beside(
     infer_package_with(units, beside, &[], walked_as, library, true, false)
 }
 
-/// [`LedgerOps::infer_package_noted`], with the units checked in parallel
+/// [`infer_package_noted`], with the units checked in parallel
 /// where `parallel`, and each pass's time told where `told` (`lower-std`).
 pub(crate) fn infer_package_with<'a>(
     units: &'a [&'a Parsed],
@@ -737,7 +524,7 @@ pub(crate) fn infer_package_with<'a>(
     Vec<crate::check::Checked>,
     nikaia_compiler::modules::ModulesNoted,
 ) {
-    let mut ledger = Ledger::empty();
+    let mut ledger = crate::ledger_columns::ledger_empty();
 
     // **The order of the passes, in Nikaia** (`tools/ledger_items.nika`,
     // `ledger_infer_package`, ADR-294, #125): the item loop, the checker,

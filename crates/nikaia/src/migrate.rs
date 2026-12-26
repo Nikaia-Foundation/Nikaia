@@ -12,7 +12,7 @@ use anyhow::{Context, Result};
 use orchestrator::cache::Layout;
 
 use crate::ast::Expr;
-use crate::contracts::{Ledger, LedgerOps, std_ledger};
+use crate::contracts::{Ledger, std_ledger};
 use crate::parser::{Parsed, parse_to_ast, parse_unrefined};
 use crate::project::EXTENSION;
 
@@ -197,7 +197,7 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
     crate::text_tiers::refine_package(&mut refs);
     drop(refs);
     let shared: Vec<&Parsed> = units.iter().collect();
-    let (ledger, checked) = Ledger::infer_package_checked(&shared, std_ledger());
+    let (ledger, checked) = crate::contracts::infer_package_checked(&shared, std_ledger());
     if in_tests {
         let Some(name) = manifest.package_name() else {
             return Ok(Package::None);
@@ -209,8 +209,13 @@ fn keeps_in_package(file: &Path) -> Result<Package> {
             return Ok(Package::None);
         };
         let mut library = std_ledger().clone();
-        library.absorb(Some(name), ledger);
-        let (own, mut checked) = Ledger::infer_package_checked(&[&parsed], &library);
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut library,
+            Some(name),
+            &Default::default(),
+            &ledger,
+        );
+        let (own, mut checked) = crate::contracts::infer_package_checked(&[&parsed], &library);
         let bytes = keeps_of(&parsed, &own, &library, &checked.remove(0));
         let keep_at = characters(&text, &bytes);
         return Ok(Package::Keeps(text, keep_at));
@@ -232,7 +237,7 @@ fn keeps_alone(source: &str) -> Vec<i64> {
     let Ok(parsed) = parse_to_ast(source) else {
         return Vec::new();
     };
-    let (ledger, checked) = Ledger::infer_checked(&parsed);
+    let (ledger, checked) = crate::contracts::infer_checked(&parsed);
     characters(source, &keeps_of(&parsed, &ledger, std_ledger(), &checked))
 }
 

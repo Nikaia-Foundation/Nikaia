@@ -22,7 +22,7 @@
 
 use crate::common;
 use nikaia::testing::check::{self, Finding};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::emit::{Build, emit_program};
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
@@ -30,8 +30,8 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn all_findings(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check(&parsed, &own, &library)
         .findings
         .into_iter()
@@ -55,7 +55,7 @@ fn result_findings(source: &str) -> Vec<Finding> {
 /// result's sources (ADR-views-v5 D8): the walk followed the view to both.
 fn two_sources(source: &str) -> bool {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     own.functions.values().any(|c| c.borrows.len() >= 2)
 }
 
@@ -162,7 +162,7 @@ pub fn use_all() -> i64 {
     let rust = lowered(source);
     assert!(!rust.contains("Keep::new"), "{rust}");
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let three = own.functions.get("three").expect("an entry");
     assert_eq!(three.borrows, vec!["x", "y", "z"]);
     let pick = own.functions.get("Holder::pick").expect("an entry");
@@ -292,7 +292,7 @@ fn the_ledger_names_the_source() {
     let parsed =
         parse_to_ast("fn pick(a: ref String, b: ref String) -> ref String {\n    return a\n}\n")
             .expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     let contract = own.functions.get("pick").expect("pick has an entry");
     assert_eq!(contract.borrows, vec!["a".to_text()]);
 }
@@ -435,7 +435,7 @@ fn package(
 
 /// The result refusals of every file of a package.
 fn package_findings(program: &nikaia::testing::modules::Program) -> Vec<Finding> {
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     let packages = program.package_names();
     program
         .units
@@ -577,8 +577,8 @@ const LONGEST: &str = r#"fn longest(a: ref String, b: ref String) -> ref String 
 
 fn changed_under(source: &str) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check(&parsed, &own, &library)
         .findings
         .into_iter()

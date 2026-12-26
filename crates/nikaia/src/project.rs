@@ -20,7 +20,6 @@
 //! line. What is here is Nikaia's half - which file is the entry, which
 //! switches were chosen, and what the lowering does.
 
-use crate::contracts::LedgerOps;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::cell::RefCell;
@@ -2006,7 +2005,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     fn committed_ledger(&self) -> Option<Ledger> {
         std::fs::read_to_string(self.layout.root.join("nikaia.contracts"))
             .ok()
-            .and_then(|text| Ledger::parse(&text).ok())
+            .and_then(|text| nikaia_compiler::ledger::read(&text).ok())
     }
 
     fn sync_lost(&self) -> Vec<nikaia_compiler::modules::SyncLost> {
@@ -2633,7 +2632,10 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn render(&self, ledger: &Ledger) -> (String, String) {
-        (ledger.render(), ledger.render_derived())
+        (
+            nikaia_compiler::ledger_text::ledger_text(&ledger),
+            nikaia_compiler::ledger_text::derived_text(&ledger),
+        )
     }
 
     fn unused_reads(&self) -> Vec<String> {
@@ -2656,7 +2658,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
     }
 
     fn parse_ledger(&self, text: &str) -> Option<Ledger> {
-        Ledger::parse(text).ok()
+        nikaia_compiler::ledger::read(text).ok()
     }
 }
 
@@ -2772,11 +2774,11 @@ struct ForeignHost;
 
 impl ProjectMembersForeignHost for ForeignHost {
     fn read_beside(&self, path: &Path) -> Option<Ledger> {
-        Ledger::read_beside(path)
+        crate::contracts::read_beside(path)
     }
 
     fn empty_ledger(&self) -> Ledger {
-        Ledger::empty()
+        crate::ledger_columns::ledger_empty()
     }
 
     fn crate_root(&self, root: &Path, name: &str) -> Option<PathBuf> {
@@ -3089,7 +3091,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
 fn newly(root: &Path, inferred: &Ledger) -> check::Newly {
     let Some(committed) = std::fs::read_to_string(root.join("nikaia.contracts"))
         .ok()
-        .and_then(|text| Ledger::parse(&text).ok())
+        .and_then(|text| nikaia_compiler::ledger::read(&text).ok())
     else {
         return check::Newly::new();
     };
@@ -3432,7 +3434,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
             beside[at as usize],
             &beside,
             &self.program.contracts,
-            &crate::contracts::Ledger::empty(),
+            &crate::ledger_columns::ledger_empty(),
             &crate::assets::Reads::none(),
         )
     }

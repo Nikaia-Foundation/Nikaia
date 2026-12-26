@@ -373,12 +373,11 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
     }
 
     fn lowered_beside(&self, index: i64) -> Result<String, Box<dyn std::error::Error>> {
-        use crate::contracts::LedgerOps;
         let index = usize::try_from(index)?;
         let mut all: Vec<&Parsed> = vec![&self.items];
         all.extend(self.beside.iter());
         let ledger = self.ledger.get_or_init(|| {
-            std::sync::Arc::new(crate::contracts::Ledger::infer_package(
+            std::sync::Arc::new(crate::contracts::infer_package(
                 &all,
                 crate::contracts::std_ledger(),
             ))

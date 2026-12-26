@@ -18,7 +18,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 //   * what it catches grows as the ledger grows, without this file changing.
 //
 // The second is the point of building it on the ledger (ADR-020) rather than
-// beside it. A program's own functions are checked because `Ledger::infer` read
+// beside it. A program's own functions are checked because `crate::contracts::infer` read
 // their signatures out of the source; `std`'s are checked because
 // `std.contracts` writes them down; a package's will be because a package ships
 // its ledger (Part III, 13.5). One mechanism, three sources.
@@ -29,7 +29,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 mod core;
 mod host;
-use crate::contracts::LedgerOps;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::assets::Reads;
@@ -552,13 +551,20 @@ pub fn common_integer(a: &str, b: &str) -> Option<&'static str> {
 /// The emitter's entry point: it builds the ledgers a program is compiled
 /// against and asks this, rather than carrying the checker's findings around.
 pub fn fallible_loops(parsed: &Parsed) -> BTreeSet<i64> {
-    fallible_loops_against(parsed, &Ledger::infer(parsed))
+    fallible_loops_against(parsed, &crate::contracts::infer(parsed))
 }
 
 /// The same, against contracts the caller already has - which for a program of
 /// several files is the **program's** ledger and not this file's (Part I, 9.1).
 pub fn fallible_loops_against(parsed: &Parsed, own: &Ledger) -> BTreeSet<i64> {
-    propagation_against(parsed, &[], own, &Ledger::empty(), &Reads::none()).fallible_loops
+    propagation_against(
+        parsed,
+        &[],
+        own,
+        &crate::ledger_columns::ledger_empty(),
+        &Reads::none(),
+    )
+    .fallible_loops
 }
 
 /// Both halves of ADR-023 D8's propagation, against contracts the caller

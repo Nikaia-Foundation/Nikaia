@@ -39,8 +39,8 @@ pub mod comptime_run {
 
 pub mod contracts {
     pub use crate::contracts::{
-        FnContract, INFERENCE, Ledger, LedgerOps, Lock, Provenance, STD, Signature, Sync,
-        TypeContract, infer_package_parallel,
+        FnContract, INFERENCE, Ledger, Lock, Provenance, STD, Signature, Sync, TypeContract,
+        infer_package_parallel,
     };
     pub use nikaia_compiler::contracts_core::{contracts_arguments, contracts_sync_from};
     pub use nikaia_compiler::ledger::signature_of;

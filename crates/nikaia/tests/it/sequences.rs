@@ -19,18 +19,18 @@ use std::path::{Path, PathBuf};
 use nikaia::proofs::{Book, with_book, with_units};
 use nikaia::testing::contracts::ty::parse as parse_ty;
 use nikaia::testing::contracts::ty::{self, Ty};
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, infer_package_parallel};
+use nikaia::testing::contracts::{Ledger, STD, infer_package_parallel};
 use nikaia::testing::parser::parse_to_ast;
 
 const TOOLS_DESCRIBED: &str = include_str!("../../../nikaia-compiler/src/described.contracts");
 
 fn library() -> Ledger {
-    Ledger::parse(STD).expect("std's shipped ledger parses")
+    nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses")
 }
 
 fn findings(source: &str) -> Vec<nikaia::testing::check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
+    let own = nikaia::contracts::infer(&parsed);
     nikaia::testing::check::check(&parsed, &own, &library())
         .findings
         .into_iter()
@@ -376,7 +376,7 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
     files += loose.len();
     unanswered += summed_on_every_core(loose.len(), |at| {
         let parsed = &loose[at];
-        let own = Ledger::infer(parsed);
+        let own = nikaia::contracts::infer(parsed);
         unanswered_in(&nikaia::testing::check::check_against(
             parsed,
             &[],
@@ -397,7 +397,8 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
     tools.sort_by(|a, b| a.0.cmp(&b.0));
     if !tools.is_empty() {
         let mut read = library.clone();
-        let described = Ledger::parse(TOOLS_DESCRIBED).expect("the tools' ledger parses");
+        let described =
+            nikaia_compiler::ledger::read(TOOLS_DESCRIBED).expect("the tools' ledger parses");
         read.types.extend(described.types);
         read.functions.extend(described.functions);
         let units: Vec<&nikaia::testing::parser::Parsed> = tools.iter().map(|(_, p)| p).collect();
@@ -407,17 +408,37 @@ fn the_corpus_has_no_more_unanswered_method_calls_than_it_had() {
         let json_source = std::fs::read_to_string(root.join("packages/json/src/main.nika"))
             .expect("the json package");
         let json_parsed = parse_to_ast(&json_source).expect("the json package parses");
-        let json_own = Ledger::infer_package(&[&json_parsed], &read);
-        read.absorb(Some("json"), json_own.clone());
-        own.absorb(Some("json"), json_own);
+        let json_own = nikaia::contracts::infer_package(&[&json_parsed], &read);
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut read,
+            Some("json"),
+            &Default::default(),
+            &json_own,
+        );
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut own,
+            Some("json"),
+            &Default::default(),
+            &json_own,
+        );
         // **The package `logic`** (ADR-270 D24, D26), the solvers and the logic
         // layer the tools `use`: read as its own package, its ledger beside the
         // library's, the json's and the tools'.
         let logic_units: Vec<&nikaia::testing::parser::Parsed> =
             logic.iter().map(|(_, p)| p).collect();
         let logic_own = inferred_with_its_proofs(&root.join("packages/logic"), &logic, &library);
-        read.absorb(Some("logic"), logic_own.clone());
-        own.absorb(Some("logic"), logic_own.clone());
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut read,
+            Some("logic"),
+            &Default::default(),
+            &logic_own,
+        );
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut own,
+            Some("logic"),
+            &Default::default(),
+            &logic_own,
+        );
         let packages: BTreeSet<String> = BTreeSet::from(["json".to_text(), "logic".to_text()]);
         unanswered += unanswered_of_a_package(&logic_units, &logic_own, &library, &BTreeSet::new());
         files += logic.len();

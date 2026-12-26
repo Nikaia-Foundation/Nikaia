@@ -23,7 +23,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // It emits a [`SourceMap`] alongside the code, because a transpiler that only
 // emits code can only be told about errors in a file nobody wrote (ADR-300).
 
-use crate::contracts::LedgerOps;
 use std::collections::{HashMap, HashSet};
 
 use anyhow::Result;
@@ -383,7 +382,7 @@ pub fn emit_program(parsed: &Parsed, build: Build) -> Result<Lowered> {
 
 /// The same, handed the ledger of `parsed` and its checked unit, both of
 /// the ledger's pass over this one file against `std` that the caller already
-/// ran (`Ledger::infer_package_checked`): neither is inferred again (#2150).
+/// ran (`crate::contracts::infer_package_checked`): neither is inferred again (#2150).
 /// What [`emit_program`] does, with the two passes it runs left out.
 pub fn emit_program_inferred(
     parsed: &Parsed,
@@ -446,7 +445,7 @@ fn emit_alone(
     provenance: crate::contracts::Provenance,
     reads: &Reads,
 ) -> Result<Lowered> {
-    let own = std::sync::Arc::new(crate::contracts::Ledger::infer(parsed));
+    let own = std::sync::Arc::new(crate::contracts::infer(parsed));
     Emitter::with_contracts(
         parsed,
         &[],

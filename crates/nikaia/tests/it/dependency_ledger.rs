@@ -22,7 +22,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::contracts::{STD, Sync};
 use nikaia::testing::modules::{Dependency, Program};
 
 /// A program and one package it depends on by path, as directories.
@@ -112,7 +112,7 @@ fn a_ledger_whose_hashes_match_is_believed() {
         &[("lib/src/main.nika", LIB), ("app/src/main.nika", APP)],
     );
 
-    let mut shipped = Ledger::empty();
+    let mut shipped = nikaia::ledger_columns::ledger_empty();
     shipped.sources = BTreeMap::from([(
         "main.nika".to_text(),
         String::from(orchestrator::cache::sha256_hex(LIB.as_bytes())),
@@ -125,10 +125,17 @@ fn a_ledger_whose_hashes_match_is_believed() {
             ..nikaia::testing::contracts::FnContract::empty()
         },
     );
-    std::fs::write(dir.join("lib/nikaia.contracts"), shipped.render()).expect("ship it");
+    std::fs::write(
+        dir.join("lib/nikaia.contracts"),
+        nikaia_compiler::ledger_text::ledger_text(&shipped),
+    )
+    .expect("ship it");
     // **The hashes are in the record beside it** (ADR-251 D1).
-    std::fs::write(dir.join("lib/nikaia.derived"), shipped.render_derived())
-        .expect("and what it was derived from");
+    std::fs::write(
+        dir.join("lib/nikaia.derived"),
+        nikaia_compiler::ledger_text::derived_text(&shipped),
+    )
+    .expect("and what it was derived from");
 
     let program = Program::read_with(
         &dir.join("app/src/main.nika"),
@@ -158,7 +165,7 @@ fn a_ledger_whose_sources_moved_is_derived_again() {
         &[("lib/src/main.nika", LIB), ("app/src/main.nika", APP)],
     );
 
-    let mut shipped = Ledger::empty();
+    let mut shipped = nikaia::ledger_columns::ledger_empty();
     shipped.sources = BTreeMap::from([(
         "main.nika".to_text(),
         String::from(orchestrator::cache::sha256_hex(LIB.as_bytes())),
@@ -171,9 +178,16 @@ fn a_ledger_whose_sources_moved_is_derived_again() {
             ..nikaia::testing::contracts::FnContract::empty()
         },
     );
-    std::fs::write(dir.join("lib/nikaia.contracts"), shipped.render()).expect("ship it");
-    std::fs::write(dir.join("lib/nikaia.derived"), shipped.render_derived())
-        .expect("and what it was derived from");
+    std::fs::write(
+        dir.join("lib/nikaia.contracts"),
+        nikaia_compiler::ledger_text::ledger_text(&shipped),
+    )
+    .expect("ship it");
+    std::fs::write(
+        dir.join("lib/nikaia.derived"),
+        nikaia_compiler::ledger_text::derived_text(&shipped),
+    )
+    .expect("and what it was derived from");
     std::fs::write(
         dir.join("lib/src/main.nika"),
         "pub fn hello() -> i64 {\n    return 2\n}\n",
@@ -206,7 +220,7 @@ fn a_ledger_that_records_no_sources_is_not_believed() {
         &[("lib/src/main.nika", LIB), ("app/src/main.nika", APP)],
     );
 
-    let mut shipped = Ledger::empty();
+    let mut shipped = nikaia::ledger_columns::ledger_empty();
     shipped.functions.insert(
         "hello".to_text(),
         nikaia::testing::contracts::FnContract {
@@ -215,7 +229,7 @@ fn a_ledger_that_records_no_sources_is_not_believed() {
             ..nikaia::testing::contracts::FnContract::empty()
         },
     );
-    let rendered = shipped.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&shipped);
     assert!(!rendered.contains("[sources]"), "{rendered}");
     std::fs::write(dir.join("lib/nikaia.contracts"), rendered).expect("ship it");
 
@@ -265,59 +279,68 @@ fn a_ledger_that_does_not_parse_is_derived_again_rather_than_refused() {
 /// the contract's** (ADR-251 D1): the contract renders no hash.
 #[test]
 fn the_sources_table_renders_and_parses_back() {
-    let mut ledger = Ledger::empty();
+    let mut ledger = nikaia::ledger_columns::ledger_empty();
     ledger.sources = BTreeMap::from([
         ("helper.nika".to_text(), String::from("a".repeat(64))),
         ("main.nika".to_text(), String::from("b".repeat(64))),
     ]);
-    assert!(!ledger.render().contains("[sources]"));
-    let rendered = ledger.render_derived();
+    assert!(!nikaia_compiler::ledger_text::ledger_text(&ledger).contains("[sources]"));
+    let rendered = nikaia_compiler::ledger_text::derived_text(&ledger);
     assert!(rendered.contains("[sources]"), "{rendered}");
 
-    let read = Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     assert_eq!(read.sources, ledger.sources);
-    assert_eq!(read.render_derived(), rendered);
+    assert_eq!(nikaia_compiler::ledger_text::derived_text(&read), rendered);
 
     // And a ledger that knows no sources renders exactly the file it always
     // rendered - `std`'s among them, whose Rust half has no `.nika` to hash.
-    let bare = Ledger::empty();
-    assert!(!bare.render().contains("[sources]"));
+    let bare = nikaia::ledger_columns::ledger_empty();
+    assert!(!nikaia_compiler::ledger_text::ledger_text(&bare).contains("[sources]"));
     assert!(
-        !Ledger::parse(STD)
-            .expect("std's ledger parses")
-            .render()
-            .contains("[sources]")
+        !nikaia_compiler::ledger_text::ledger_text(
+            &nikaia_compiler::ledger::read(STD).expect("std's ledger parses")
+        )
+        .contains("[sources]")
     );
 }
 
 /// What `stale_against` answers, in the three shapes a package can move in.
 #[test]
 fn a_unit_that_moved_a_unit_that_arrived_and_a_unit_that_left() {
-    let mut ledger = Ledger::empty();
+    let mut ledger = nikaia::ledger_columns::ledger_empty();
     ledger.sources = BTreeMap::from([
         ("main.nika".to_text(), String::from("a".repeat(64))),
         ("helper.nika".to_text(), String::from("b".repeat(64))),
     ]);
 
-    assert!(ledger.stale_against(&ledger.sources.clone()).is_empty());
+    assert!(nikaia_compiler::ledger_ops::stale_units(&ledger, &ledger.sources.clone()).is_empty());
 
     let changed = BTreeMap::from([
         ("main.nika".to_text(), String::from("c".repeat(64))),
         ("helper.nika".to_text(), String::from("b".repeat(64))),
     ]);
-    assert_eq!(ledger.stale_against(&changed), ["main.nika"]);
+    assert_eq!(
+        nikaia_compiler::ledger_ops::stale_units(&ledger, &changed),
+        ["main.nika"]
+    );
 
     let arrived = BTreeMap::from([
         ("main.nika".to_text(), String::from("a".repeat(64))),
         ("helper.nika".to_text(), String::from("b".repeat(64))),
         ("extra.nika".to_text(), String::from("d".repeat(64))),
     ]);
-    assert_eq!(ledger.stale_against(&arrived), ["extra.nika"]);
+    assert_eq!(
+        nikaia_compiler::ledger_ops::stale_units(&ledger, &arrived),
+        ["extra.nika"]
+    );
 
     // A file that left takes its entries with it, so it is as much a reason to
     // derive again as one that changed.
     let left = BTreeMap::from([("main.nika".to_text(), String::from("a".repeat(64)))]);
-    assert_eq!(ledger.stale_against(&left), ["helper.nika"]);
+    assert_eq!(
+        nikaia_compiler::ledger_ops::stale_units(&ledger, &left),
+        ["helper.nika"]
+    );
 }
 
 /// **A believed ledger hands over the package's own entries and nothing
@@ -330,7 +353,7 @@ fn a_unit_that_moved_a_unit_that_arrived_and_a_unit_that_left() {
 /// this filter existed, in `project.rs`'s own test.
 #[test]
 fn a_transitive_packages_entries_are_not_absorbed_with_its_parents() {
-    let mut shipped = Ledger::empty();
+    let mut shipped = nikaia::ledger_columns::ledger_empty();
     shipped.functions.insert(
         "show".to_text(),
         nikaia::testing::contracts::FnContract::empty(),
@@ -348,7 +371,8 @@ fn a_transitive_packages_entries_are_not_absorbed_with_its_parents() {
         nikaia::testing::contracts::TypeContract::empty(),
     );
 
-    let published = shipped.published(&BTreeSet::from(["c".to_text()]));
+    let published =
+        nikaia_compiler::ledger_ops::published_entries(&shipped, &BTreeSet::from(["c".to_text()]));
     assert!(published.functions.contains_key("show"));
     assert!(published.types.contains_key("Row"));
     assert!(!published.functions.contains_key("c::two"));
@@ -356,15 +380,17 @@ fn a_transitive_packages_entries_are_not_absorbed_with_its_parents() {
 
     // A `Type::method` key is not a package's, and losing it would take every
     // method of every type the package declares.
-    let mut with_methods = Ledger::empty();
+    let mut with_methods = nikaia::ledger_columns::ledger_empty();
     with_methods.functions.insert(
         "Row::new".to_text(),
         nikaia::testing::contracts::FnContract::empty(),
     );
     assert!(
-        with_methods
-            .published(&BTreeSet::from(["c".to_text()]))
-            .functions
-            .contains_key("Row::new")
+        nikaia_compiler::ledger_ops::published_entries(
+            &with_methods,
+            &BTreeSet::from(["c".to_text()])
+        )
+        .functions
+        .contains_key("Row::new")
     );
 }

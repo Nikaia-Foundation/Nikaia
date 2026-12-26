@@ -10,7 +10,7 @@ use crate::common;
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::path::PathBuf;
 
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync};
+use nikaia::testing::contracts::{Ledger, STD, Sync};
 use nikaia::testing::contracts::{contracts_arguments, contracts_sync_from};
 use nikaia::testing::parser::parse_to_ast;
 
@@ -19,7 +19,7 @@ fn repo_root() -> PathBuf {
 }
 
 fn ledger(source: &str) -> Ledger {
-    Ledger::infer(&parse_to_ast(source).expect("the source parses"))
+    nikaia::contracts::infer(&parse_to_ast(source).expect("the source parses"))
 }
 
 /// `throws` is declared, so it is recorded exactly; `sync` is declared *or*
@@ -324,8 +324,8 @@ fn a_map_of_structs_types_its_lambda_all_the_way_down() {
 fn a_key_may_be_given_as_something_it_borrows_as() {
     let source = "use std::collections\n\n                  fn find(m: collections::HashMap[String, i64]) -> i64 { let hit = m.get(\"x\")\nreturn 1 }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = Ledger::parse(STD).expect("std's ledger parses");
-    let own = Ledger::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
 
     let findings = nikaia::testing::check::check(&parsed, &own, &library).findings;
     assert!(findings.is_empty(), "{findings:?}");
@@ -365,7 +365,7 @@ fn an_unknown_element_type_does_not_become_a_claim() {
 fn a_detached_lambda_may_not_use_from() {
     let shipped = std::fs::read_to_string(repo_root().join("crates/nikaia-std/std.contracts"))
         .expect("std ships a ledger");
-    let shipped = Ledger::parse(&shipped).expect("std's ledger parses");
+    let shipped = nikaia_compiler::ledger::read(&shipped).expect("std's ledger parses");
 
     let mut checked = 0;
     for (name, contract) in &shipped.functions {
@@ -413,7 +413,7 @@ fn a_detached_lambda_may_not_use_from() {
 
 /// The type checker does not depend on the `sync` it helps infer.
 ///
-/// This is the invariant the whole of ADR-288 rests on. `Ledger::infer` reads
+/// This is the invariant the whole of ADR-288 rests on. `nikaia::contracts::infer` reads
 /// the declarations, runs the checker against *that* ledger to resolve method
 /// calls, and then infers `sync` using the answers. That is sound only because
 /// the checker reads `signature`, `fields` and `iterates` and never `sync` - so
@@ -435,9 +435,9 @@ fn the_checker_does_not_depend_on_the_sync_it_helps_infer() {
                       fn use_it(ref self) -> i64 sync { return self.n }\n\
                   }";
     let parsed = parse_to_ast(source).expect("the source parses");
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
 
-    let (finished, from_declarations) = Ledger::infer_checked(&parsed);
+    let (finished, from_declarations) = nikaia::contracts::infer_checked(&parsed);
 
     // The ledger really did gain something in the second pass - otherwise this
     // test would pass by proving nothing.
@@ -611,16 +611,18 @@ fn a_method_is_named_the_way_it_is_called() {
 fn the_ledger_is_deterministic_and_reads_back() {
     let source = "pub fn f(a: ref String) -> ref String sync { return a }\n\
                   pub struct S { t: ref String }";
-    let first = ledger(source).render();
-    let second = ledger(source).render();
+    let first = nikaia_compiler::ledger_text::ledger_text(&ledger(source));
+    let second = nikaia_compiler::ledger_text::ledger_text(&ledger(source));
     assert_eq!(first, second);
 
-    let read = Ledger::parse(&first).expect("its own output parses");
-    assert_eq!(read.render(), first);
+    let read = nikaia_compiler::ledger::read(&first).expect("its own output parses");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), first);
     // **Which inference wrote it is not in the contract** (ADR-251 D1), and
     // the record beside it reads back too.
     assert!(!first.contains("inference"), "{first}");
-    let derived = Ledger::parse(&ledger(source).render_derived()).expect("the record parses");
+    let derived =
+        nikaia_compiler::ledger::read(&nikaia_compiler::ledger_text::derived_text(&ledger(source)))
+            .expect("the record parses");
     assert_eq!(derived.inference, nikaia::testing::contracts::INFERENCE);
     assert_eq!(read.functions["f"].borrows, ["a"]);
     assert_eq!(read.types["S"].tethered, ["t"]);
@@ -636,17 +638,16 @@ fn the_ledger_is_deterministic_and_reads_back() {
 /// already parses rather than a second key that has to agree with it.
 #[test]
 fn a_bound_is_in_the_signature_and_reads_back() {
-    let written = ledger(
+    let written = nikaia_compiler::ledger_text::ledger_text(&ledger(
         "pub trait Speaks { fn speak(ref self) -> String }\n\
          pub fn tell[T: Speaks](x: T) -> String { return x.speak() }\n",
-    )
-    .render();
+    ));
     assert!(
         written.contains(r#"signature = "[T: Speaks](x: T) -> String""#),
         "{written}"
     );
-    let read = Ledger::parse(&written).expect("its own output parses");
-    assert_eq!(read.render(), written);
+    let read = nikaia_compiler::ledger::read(&written).expect("its own output parses");
+    assert_eq!(nikaia_compiler::ledger_text::ledger_text(&read), written);
     let signature = read.functions["tell"]
         .signature
         .as_ref()
@@ -695,7 +696,7 @@ fn a_signature_with_no_bound_list_is_what_it_was() {
 fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
     let shipped = std::fs::read_to_string(repo_root().join("crates/nikaia-std/std.contracts"))
         .expect("std ships a ledger");
-    let shipped = Ledger::parse(&shipped).expect("std's ledger parses");
+    let shipped = nikaia_compiler::ledger::read(&shipped).expect("std's ledger parses");
 
     let sources = repo_root().join("crates/nikaia-std/src");
     let mut checked = 0;
@@ -707,13 +708,18 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
         }
         let module = path.file_stem().expect("stem").to_string_lossy().to_text();
         let source = std::fs::read_to_string(&path).expect("read the module");
-        let inferred = Ledger::infer(&parse_to_ast(&source).expect("the module parses"));
+        let inferred = nikaia::contracts::infer(&parse_to_ast(&source).expect("the module parses"));
         // In the shipped ledger an item is named as a caller writes it, which
         // includes the module it lives in - and so is every type the module
         // declares, in the signatures too: `supervisor::Next`, where the file
         // wrote `Next`. Absorbing it as a module does both.
         let mut absorbed = Ledger::blank();
-        absorbed.absorb(Some(&module), inferred);
+        nikaia_compiler::ledger_ops::absorb_into(
+            &mut absorbed,
+            Some(&module),
+            &Default::default(),
+            &inferred,
+        );
         for name in absorbed.types.keys() {
             assert!(
                 shipped.types.contains_key(name),
@@ -765,7 +771,7 @@ fn the_shipped_std_ledger_agrees_with_its_nikaia_sources() {
 fn every_std_module_is_in_the_shipped_ledger() {
     let shipped = std::fs::read_to_string(repo_root().join("crates/nikaia-std/std.contracts"))
         .expect("std ships a ledger");
-    let shipped = Ledger::parse(&shipped).expect("std's ledger parses");
+    let shipped = nikaia_compiler::ledger::read(&shipped).expect("std's ledger parses");
 
     for module in ["cli", "fs", "html", "io", "list", "regex", "text"] {
         assert!(
@@ -784,8 +790,8 @@ use nikaia::testing::contracts::sync;
 
 fn violations(source: &str) -> Vec<sync::Violation> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
     sync::check(&parsed, &own, &library)
 }
 
@@ -899,7 +905,7 @@ fn provenance(source: &str) -> trust::Trust {
 /// reader writes it (`stdin`, `args`, `files`, `files:DIR`).
 fn provenance_under(source: &str, table: &[&str]) -> trust::Trust {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let mut library = Ledger::parse(STD).expect("std's ledger parses");
+    let mut library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
     let table: Vec<String> = table.iter().map(|key| key.to_text()).collect();
     nikaia_compiler::trust::trust_sources(&mut library, &table);
     trust::analyse(&parsed, &library)
@@ -943,7 +949,7 @@ fn a_program_that_reads_nothing_is_trusted_and_says_why() {
 /// that the join is tested rather than assumed on the day one appears.
 #[test]
 fn one_untrusted_source_decides() {
-    let library = Ledger::parse(
+    let library = nikaia_compiler::ledger::read(
         "version = 1\n\
          toolchain = \"t\"\n\
          inference = \"stage0-signatures\"\n\
@@ -1131,8 +1137,8 @@ fn a_call_with_no_root_is_refused_and_told_what_to_write() {
          fn main() throws { let text = fs::read_to_string(\"x\") }",
     )
     .expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
     let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     let refusal = found
         .iter()
@@ -1153,8 +1159,8 @@ fn another_missing_argument_says_nothing_about_a_root() {
          fn main() throws { fs::write(\"x\", fs::Root::Anywhere) }",
     )
     .expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's ledger parses");
     let found = nikaia::testing::check::check(&parsed, &own, &library).findings;
     let refusal = found
         .iter()
@@ -1169,7 +1175,7 @@ fn another_missing_argument_says_nothing_about_a_root() {
                               fn main() { print(f\"{take(1)}\") }\n",
     )
     .expect("the source parses");
-    let own = Ledger::infer(&plain);
+    let own = nikaia::contracts::infer(&plain);
     let found = nikaia::testing::check::check(&plain, &own, &library).findings;
     let refusal = found
         .iter()
@@ -1319,7 +1325,8 @@ fn a_sync_function_may_not_pause_inside_a_hole_either() {
 /// `fs::File::len`, a file's size in bytes, which Part III 17.1 names `len`.
 #[test]
 fn the_lengths_are_i64_and_are_all_called_len() {
-    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
+    let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
+        .expect("std's ledger parses");
 
     let lengths: Vec<&String> = library
         .functions
@@ -1376,7 +1383,8 @@ fn the_lengths_are_i64_and_are_all_called_len() {
 /// drift.
 #[test]
 fn a_count_parameter_is_an_i64_and_the_emitter_knows_its_name() {
-    let library = Ledger::parse(nikaia::testing::contracts::STD).expect("std's ledger parses");
+    let library = nikaia_compiler::ledger::read(nikaia::testing::contracts::STD)
+        .expect("std's ledger parses");
 
     let repeat = library.functions["str::repeat"]
         .signature
@@ -1426,13 +1434,13 @@ fn a_count_parameter_is_an_i64_and_the_emitter_knows_its_name() {
 #[test]
 fn a_fields_visibility_survives_the_ledger() {
     let l = ledger("pub struct Request { pub id: i64, method: i64 }");
-    let rendered = l.render();
+    let rendered = nikaia_compiler::ledger_text::ledger_text(&l);
     assert!(
         rendered.contains("fields = [\"pub id: i64\", \"method: i64\"]"),
         "{rendered}"
     );
 
-    let read = Ledger::parse(&rendered).expect("its own output parses");
+    let read = nikaia_compiler::ledger::read(&rendered).expect("its own output parses");
     let fields = &read.types["Request"].fields;
     assert_eq!(fields[0].name, "id");
     assert!(fields[0].public);
@@ -1440,7 +1448,7 @@ fn a_fields_visibility_survives_the_ledger() {
     assert!(!fields[1].public);
 
     // A ledger from before the word: every field reads as private.
-    let older = Ledger::parse(
+    let older = nikaia_compiler::ledger::read(
         "version = 2\ntoolchain = \"probe\"\ninference = \"probe\"\n\n\
          [type.\"Request\"]\npub = true\nfields = [\"id: i64\"]\n",
     )

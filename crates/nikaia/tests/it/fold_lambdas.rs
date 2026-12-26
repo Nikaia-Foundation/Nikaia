@@ -16,15 +16,15 @@
 
 use crate::common;
 use nikaia::testing::check;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD};
+use nikaia::testing::contracts::STD;
 use nikaia::testing::parser::parse_to_ast;
 #[allow(unused_imports)]
 use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 
 fn findings(source: &str) -> Vec<check::Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let own = Ledger::infer(&parsed);
-    let library = Ledger::parse(STD).expect("std's shipped ledger parses");
+    let own = nikaia::contracts::infer(&parsed);
+    let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
     check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())
         .findings
         .into_iter()
@@ -197,11 +197,11 @@ fn nothing_in_the_corpus_is_newly_refused() {
                 continue;
             }
             looked_at += 1;
-            let own = Ledger::infer(&parsed);
+            let own = nikaia::contracts::infer(&parsed);
             // With the program's `[trust]`, as the build reads it (ADR-trust-v1 D1).
             let library = common::trusted_library(
                 &path,
-                &Ledger::parse(STD).expect("std's shipped ledger parses"),
+                &nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses"),
             );
             let found =
                 check::check_program(&parsed, &own, &library, &std::collections::BTreeSet::new())

@@ -29,7 +29,7 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::BTreeMap;
 
 use nikaia::testing::check::MethodCalls;
-use nikaia::testing::contracts::{Ledger, LedgerOps, STD, Sync, sync};
+use nikaia::testing::contracts::{Ledger, STD, Sync, sync};
 use nikaia::testing::parser::parse_to_ast;
 
 /// Part II 12.2's idiom, with a helper below it so the propagation is visible.
@@ -53,7 +53,7 @@ fn with_access(sync_line: &str) -> Ledger {
         "{}\n[fn.\"SharedMut::access\"]\npub = true\n{sync_line}signature = \"(ref SharedMut[$T], f: fn(ref $T))\"\n",
         without_access(STD)
     );
-    Ledger::parse(&text).expect("std's ledger plus one entry still parses")
+    nikaia_compiler::ledger::read(&text).expect("std's ledger plus one entry still parses")
 }
 
 /// The shipped ledger with the `Locked::access` block cut out, comments and all.
@@ -81,9 +81,9 @@ fn without_access(text: &str) -> String {
 /// type checker's answer for `counter.access`.
 fn sync_of(source: &str, library: &Ledger, resolved: bool) -> BTreeMap<String, Sync> {
     let parsed = parse_to_ast(source).expect("the source parses");
-    let mut ledger = Ledger::infer(&parsed);
+    let mut ledger = nikaia::contracts::infer(&parsed);
     // **Back to what the declarations say**, before the hypothetical library is
-    // asked. `Ledger::infer` runs `sync::infer` itself, against the **shipped**
+    // asked. `nikaia::contracts::infer` runs `sync::infer` itself, against the **shipped**
     // ledger - and since [ADR-281](../../../docs/specification/adr/adr-281.md)
     // that ledger describes `SharedMut::access`, so the shipped answer is already
     // in here. `sync::infer` only ever raises a claim, never lowers one, so
@@ -125,7 +125,11 @@ fn sync_of(source: &str, library: &Ledger, resolved: bool) -> BTreeMap<String, S
 /// than one that was hidden behind an absence.
 #[test]
 fn the_idiom_is_sync_now_that_the_ledger_describes_its_door() {
-    let answers = sync_of(IDIOM, &Ledger::parse(STD).expect("std's ledger"), true);
+    let answers = sync_of(
+        IDIOM,
+        &nikaia_compiler::ledger::read(STD).expect("std's ledger"),
+        true,
+    );
     assert_eq!(answers["tally"], Sync::Inferred);
     assert_eq!(answers["outer"], Sync::Inferred);
 }

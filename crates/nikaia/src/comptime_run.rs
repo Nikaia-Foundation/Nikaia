@@ -215,8 +215,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
     }
 
     fn infer_package(&self, at: &[i64]) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
-        crate::contracts::Ledger::infer_package(&self.those(at), crate::contracts::std_ledger())
+        crate::contracts::infer_package(&self.those(at), crate::contracts::std_ledger())
     }
 }
 
@@ -603,15 +602,18 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         units: &[i64],
         packages: &BTreeMap<String, crate::contracts::Ledger>,
     ) -> crate::contracts::Ledger {
-        use crate::contracts::LedgerOps;
         let mut with_packages = self.library.clone();
         for (name, ledger) in packages {
-            with_packages.absorb(Some(name), ledger.clone());
+            nikaia_compiler::ledger_ops::absorb_into(
+                &mut with_packages,
+                Some(name),
+                &Default::default(),
+                &ledger,
+            );
         }
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
-        let (ledger, checked) =
-            crate::contracts::Ledger::infer_package_checked(&refs, &with_packages);
+        let (ledger, checked) = crate::contracts::infer_package_checked(&refs, &with_packages);
         // **Kept for the lowering** (#2150): against `library` alone, it is
         // the pass the emitter would run over the same units again.
         *self.derived_checked.borrow_mut() = packages
