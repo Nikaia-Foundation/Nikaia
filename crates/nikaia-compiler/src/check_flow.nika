@@ -105,8 +105,13 @@ pub struct CheckUnsignedSlot {
 
 /// The concrete type an unrolling is over and the field this turn stands at.
 pub struct CheckUnrolling {
+	/// The type parameter whose shape the turn goes through (ADR-304 D4).
+	pub walks: String,
 	pub on: String,
 	pub field: FieldContract,
+	/// The parameter of that function a turn over `S::functions` stands at
+	/// (ADR-function-reflection-v1 D2); `null` in every other turn.
+	pub inner: FieldContract?,
 }
 
 /// **The copy of a function with `comptime` parameters a walk is in**
@@ -186,6 +191,17 @@ pub struct CheckFlow {
 	/// The copy of a function with `comptime` parameters this walk is in
 	/// (ADR-333 D3); `null` in the function as written.
 	pub value_copy: CheckValueCopy?,
+	/// The `let`s bound to a text a `std` read lends past a jump, by the
+	/// name's id: the `&Text` below (#4654).
+	pub got_texts: collections::BTreeSet[i64],
+	/// **The functions the copy this walk is in was handed**, by their keys
+	/// (ADR-function-reflection-v1 D1), among the types it is made for
+	/// (`check_walk_pairs`); `null` in the function as written.
+	pub fn_copy: String?,
+	/// **The walked parameter behind a name**, in a function that walks
+	/// several (ADR-304 D4): a loop's `field` over `T::fields`, and the `s` of
+	/// an arm `Struct(s)` of a `match` on `T::kind`, are `T`'s.
+	pub turn_bindings: collections::BTreeMap[String, String],
 	/// This walk is one unit harvesting another's call sites (ADR-304 D2).
 	pub harvesting: bool,
 	/// **The names of the types the grammar rule's copy was made for**
@@ -593,6 +609,9 @@ pub struct CheckFlow {
 	/// binding: a part of one handed to a keeper or to `??` is taken out of
 	/// a value the body does not own (`NK2106`).
 	pub walk_lent_tuples: collections::BTreeSet[i64],
+	/// The `for` names over a list a field of a loan holds, by binding:
+	/// `h` of `for h in self.headers`, whose fields are places of `self`.
+	pub lent_elements: collections::BTreeSet[i64],
 	/// The parameters of a lambda the call being walked hands a lent item
 	/// to, by name, for `lambda_parameter` to bind as lent.
 	pub lent_params: collections::BTreeSet[String],
@@ -628,6 +647,9 @@ pub struct CheckFlow {
 	/// The last value of the lambda walked last (`async fn { … }`'s value,
 	/// ADR-async-v7 D10: the lambda is run).
 	pub lambda_tail: Ty?,
+	/// Whether the lambda about to be walked is asked for its own type even
+	/// where it takes nothing (`[F: Fn]`, #4654).
+	pub lambda_asked: bool,
 	/// The `fn` type a lambda bound by the `let` about to be checked is first
 	/// handed to (#997), found by the block it stands in.
 	pub let_lambda_use: Ty?,
@@ -903,6 +925,9 @@ impl CheckFlow {
 			method_moved: collections::BTreeMap(),
 			unrolling: null,
 			value_copy: null,
+			got_texts: collections::BTreeSet(),
+			fn_copy: null,
+			turn_bindings: collections::BTreeMap(),
 			harvesting: harvesting,
 			copied_for: collections::BTreeSet(),
 			inside_a_comptime: false,
@@ -1034,6 +1059,7 @@ impl CheckFlow {
 			walk_item: null,
 			lent_walks: collections::BTreeSet(),
 			walk_lent_tuples: collections::BTreeSet(),
+			lent_elements: collections::BTreeSet(),
 			lent_params: collections::BTreeSet(),
 			lent_text_params: collections::BTreeSet(),
 			got_elements: collections::BTreeSet(),
@@ -1045,6 +1071,7 @@ impl CheckFlow {
 			pos_result_tail: -1,
 			tail_value: -1,
 			lambda_tail: null,
+			lambda_asked: false,
 			let_lambda_use: null,
 			lent_tail_leaves: collections::BTreeSet(),
 			in_place_parts: collections::BTreeSet(),

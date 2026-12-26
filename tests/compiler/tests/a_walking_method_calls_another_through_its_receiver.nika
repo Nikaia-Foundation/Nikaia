@@ -1,0 +1,42 @@
+// A method hands its receiver on to a method that walks the shape of the
+// type's parameter, and so does a function that is given such a value: each is
+// copied for the type too (ADR-304 D6, #4711).
+struct Point {
+	x: i64,
+	y: i64,
+}
+
+struct Box[T: Struct] { item: T }
+
+impl Box[T: Struct] {
+	fn tell(ref self) throws {
+		for a in T::fields {
+			println(f"{a.name} {a.of(self.item)}")
+		}
+	}
+
+	fn both[U: Struct](ref self, u: ref U) throws {
+		self.tell()
+		for a in U::fields {
+			println(f"given {a.name}")
+		}
+	}
+
+	fn over[U: Struct](ref self, u: ref U) throws {
+		self.both(u)
+	}
+}
+
+struct Other { s: String }
+
+fn outside[T: Struct](b: ref Box[T]) throws {
+	b.tell()
+}
+
+fn main() throws {
+	let b = Box { item: Point { x: 1, y: 5 } }
+	b.both(Other { s: "o" })
+	b.over(Other { s: "o" })
+	outside(b)
+	outside(Box { item: Other { s: "t" } })
+}

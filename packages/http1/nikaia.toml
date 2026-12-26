@@ -1,0 +1,8 @@
+# The `http1` package: what the head of an HTTP/1.1 request says, read from
+# bytes (ADR-http-server-v1 D2). `packages/http/` is the server over it.
+[package]
+name = "http1"
+version = "0.1.0"
+
+[build]
+artifact = "rust-library"
