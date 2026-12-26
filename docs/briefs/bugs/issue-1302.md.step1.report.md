@@ -1,0 +1,9 @@
+Result: done
+Files: crates/nikaia-std/src/compiler/check_core_ops.nika crates/nikaia-std/src/compiler/check_core_stmt.nika crates/nikaia-std/src/compiler/check_facts.nika tests/compiler/tests/a_coalesce_over_a_map_of_package_copies_falls_back_on_a_call.nika tests/compiler/tests/a_coalesce_over_a_map_of_package_copies_falls_back_on_a_call.stdout crates/nikaia-std/src/compiler/lowered.rs crates/nikaia-std/src/compiler/lowered/bounds_matched.rs crates/nikaia-std/src/compiler/lowered/bounds_report.rs crates/nikaia-std/src/compiler/lowered/bounds_walk.rs crates/nikaia-std/src/compiler/lowered/check_core_ops.rs crates/nikaia-std/src/compiler/lowered/check_core_stmt.rs crates/nikaia-std/src/compiler/lowered/check_keep_marks.rs crates/nikaia-std/src/compiler/lowered/check_overflow.rs crates/nikaia-std/src/compiler/lowered/check_texts.rs crates/nikaia-std/src/compiler/lowered/emit_core_args.rs crates/nikaia-std/src/compiler/lowered/logic/lowered.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_nl.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_num.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_row.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_simplex.rs crates/nikaia-std/src/compiler/lowered/logic/lowered/sv_smt.rs crates/nikaia-std/src/compiler/lowered/panics.rs crates/nikaia-std/src/compiler/lowered/project_drive.rs crates/nikaia-std/src/compiler/lowered/text_tiers.rs crates/nikaia-std/src/compiler/lowered/view_changes.rs crates/nikaia-std/src/runtime/lowered.rs crates/nikaia-std/src/runtime/lowered/run_config.rs 
+Commit: A ?? over a map of a struct that copies takes a call as its fallback (#1302)
+Part: #1302
+Reviewed: 041dfe3f9359588bf2715ddd138f32f0d2c1d603ae3580c68b7129105fc0500e
+Pushed: local 1dec5759be2ef8da7114b3f9f9abb32a84d402ec
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDutPTwP5Xj5HkGuidk
