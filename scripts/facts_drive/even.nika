@@ -1,0 +1,7 @@
+/// Whether `n` is even, by its neighbour's answer.
+pub fn even_of(n: i64) -> bool sync {
+	if n <= 0 {
+		return n == 0
+	}
+	return odd_of(n - 1)
+}
