@@ -1763,6 +1763,17 @@ mod emit_core_calls_lowered {
 pub use emit_core_calls_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_core_caught_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_core_caught.rs");
+}
+#[allow(unused_imports)]
+pub use emit_core_caught_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_core_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3875,6 +3886,7 @@ pub mod emit_core_below {
     pub use super::{EmitHeldFound};
 }
 pub mod emit_core_calls {}
+pub mod emit_core_caught {}
 pub mod emit_core_flow {}
 pub mod emit_core_leaves {}
 pub mod emit_core_match {}
@@ -4511,4 +4523,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "0cdf5c0ca69933327e791fea710762580ba057847c392b915a46237e46c3d43f";
+pub const LOWERED_DIGEST: &str = "45faa4fc5a9245f451dd583207a3c466faf5c25a9258664ff228c96b18802592";

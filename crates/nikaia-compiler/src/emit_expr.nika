@@ -110,6 +110,11 @@ impl EmitState {
 			out.push((walk.held.get(at) ?? "").clone())
 			return
 		}
+		// **A read of a caught box that is not in its name** (#5333).
+		if scope.caught_slot != 0
+			&& self.emit_caught_read(world, walk, out, host, node, depth, flow, scope) {
+			return
+		}
 		// **A chain over a named list that is not built starts from the list's
 		// own chain** (ADR-chain-loop-v2 D1, #4770): the same call, on it.
 		if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(at) {

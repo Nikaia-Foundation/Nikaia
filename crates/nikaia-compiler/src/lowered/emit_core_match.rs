@@ -912,14 +912,36 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             if at < 0 { catch_all += 1; }
             home.push_in(at, nikaia_std::block::place::Block);
         }
-        let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 1))); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
+        let deeper = depth + 1;
+        let pad = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(deeper))); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
         let inner = nikaia_std::block::Text::from("    ".repeat(nikaia_std::count::of(depth + 2))); #[allow(unused_mut, clippy::redundant_locals)] let mut members = members;
         let count = members.len() as i64;
         let mut blocks = unsafe { nikaia_std::proven::add::<i64>(count, 1) };
         if catch_all == 0 { blocks = count; }
+        let slotted = scope.caught_slot == 1;
         for m in 0..blocks {
             let mut inside = flow;
-            let mut inside_scope = scope.clone();
+            let mut inside_scope = EmitScope { caught_slot: 0, ..scope.clone() };
+            if slotted && m == count {
+                let mut left: Vec<&MatchArm> = vec![];
+                for (arm, at) in arms.iter().zip(home.iter().copied()) { if at < 0 { left.push(arm); } }
+                if count > 0 { out.push(" else "); }
+                if left.len() == 1 {
+                    let only = *unsafe { nikaia_std::proven::read(&left, (0) as usize) };
+                    let rest = self.emit_caught_rest(world, only);
+                    if rest.is_some() {
+                        let (takes, name, slot) = match rest { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                        let mut names = scope.caught_boxed.copy_owned();
+                        names.push(nikaia_std::block::Text::from(name.to_string()));
+                        let rest_scope = EmitScope { caught_boxed: names, caught_slot: slot, caught_name: name, ..scope.clone() };
+                        out.push(&format!("{{ {}", takes));
+                        self.emit_core_arm_body_led(world, walk, out, host, &only.pattern, 0, &only.body, deeper, inside, &rest_scope, "")?;
+                        out.push(" }");
+                        continue;
+                    }
+                }
+                out.push("{ let error = __nikaia_caught; ");
+            }
             if m < count {
                 let member = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&members, (m) as usize) }).to_string());
                 let own = self.name_of_error(world, &member) != 0;
@@ -931,12 +953,17 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 }
                 inside = EmitFlow { caught_named: own, ..flow };
                 let named_member: Option<String> = Some(nikaia_std::block::Text::from(member.to_string()));
-                inside_scope = EmitScope { caught_member: named_member, caught_boxed: vec![], ..scope.clone() };
-                let ask = if m == 0 { "if" } else { " else if" };
-                out.push(&format!("{} nikaia_std::error::holds::<{}>(&*error) {{ let error = nikaia_std::error::opened::<{}>(error); ", ask, bare, bare));
+                inside_scope = EmitScope { caught_member: named_member, caught_boxed: vec![], caught_slot: 0, ..scope.clone() };
+                if slotted {
+                    let next = if m == 0 { "" } else { " else " };
+                    out.push(&format!("{}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ let error = nikaia_std::error::opened::<{}>(__nikaia_caught); ", next, bare, bare));
+                } else {
+                    let ask = if m == 0 { "if" } else { " else if" };
+                    out.push(&format!("{} nikaia_std::error::holds::<{}>(&*error) {{ let error = nikaia_std::error::opened::<{}>(error); ", ask, bare, bare));
+                }
                 if own { out.push("let (error, __nikaia_site) = nikaia_std::error::Thrown::from(error).split(); "); }
                 out.push("match error {\n");
-            } else if count == 0 { out.push("{ match error {\n"); } else { out.push(" else { match error {\n"); }
+            } else if slotted { out.push("match error {\n"); } else if count == 0 { out.push("{ match error {\n"); } else { out.push(" else { match error {\n"); }
             for pass in 0..2 {
                 let mut k: i64 = 0;
                 for arm in arms.iter() {
@@ -972,6 +999,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
             out.push(&format!("{}}} }}", pad));
         }
         if catch_all == 0 && count == 0 { out.push("{ unreachable!(\"the set a function value carries is closed (ADR-351)\") }"); } else if catch_all == 0 { out.push(" else { unreachable!(\"the set a function value carries is closed (ADR-351)\") }"); }
+        if slotted { out.push(&nikaia_std::block::Text::from(" }".repeat(nikaia_std::count::of(count)))); }
         Ok(())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

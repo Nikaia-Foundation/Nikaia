@@ -72,6 +72,7 @@ impl EmitState {
             out.push(&nikaia_std::block::Text::from(nikaia_std::index::or(walk.held.get(&at), || "").to_string()));
             return Ok(());
         }
+        if scope.caught_slot != 0 && self.emit_caught_read(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         if walk.unbuilt != at && self.facts.unbuilt_chains.contains_key(&at) {
             let around = walk.unbuilt;
             walk.unbuilt = at;
