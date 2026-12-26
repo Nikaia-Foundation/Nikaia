@@ -1237,7 +1237,7 @@ own driver run:
   `nikaia check --tree` and `--walk`. No version raise (`--no-bump`).
 * **Tree lane, `docs/briefs/tree/`** (owner, 2026-12-24): the issues labelled
   `tree`: `nikaia check --tree` of ADR-check-tree-v1, a program's syntax tree as
-  JSON, for the website's landscape and other tools. It raises no version
+  small binary files, for the website's landscape and other tools. It raises no version
   (`--no-bump`).
 * **Walk lane, `docs/briefs/walk/`** (owner, 2026-12-24): the issues
   labelled `walk`: `nikaia check --walk` of ADR-check-walk-v1, the checker's
