@@ -317,7 +317,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &own,
         &library,
         &std::collections::BTreeSet::new(),
-        &crate::check::Newly::default(),
+        &crate::check::Newly::new(),
         &crate::assets::Reads::none(),
     );
     checked.findings = nikaia_compiler::project_check::project_check_adjusted(
@@ -327,10 +327,15 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
         &BTreeSet::new(),
     );
     nikaia_compiler::project_check::project_check_denied(&mut checked.findings);
-    let refusals: Vec<&crate::check::Finding> = checked
+    let refusals: Vec<&nikaia_compiler::check_state::CheckFinding> = checked
         .findings
         .iter()
-        .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
+        .filter(|finding| {
+            matches!(
+                finding.severity,
+                nikaia_compiler::check_state::CheckSeverity::Error
+            )
+        })
         .collect();
     let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library);
     if !refusals.is_empty() || !pauses.is_empty() {
@@ -355,12 +360,16 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
 /// order, each with its place, its notes and its help. A file with ten
 /// findings cost ten cycles when only the first was reported, and each cycle
 /// can be a rebuild.
-fn every_refusal(path: &Path, source: &str, refusals: &[&crate::check::Finding]) -> String {
+fn every_refusal(
+    path: &Path,
+    source: &str,
+    refusals: &[&nikaia_compiler::check_state::CheckFinding],
+) -> String {
     struct Render;
     impl nikaia_compiler::sysroot_package::SysrootPackageHost for Render {
         fn render_finding(
             &self,
-            finding: &crate::check::Finding,
+            finding: &nikaia_compiler::check_state::CheckFinding,
             path: &str,
             source: &str,
         ) -> String {
@@ -731,7 +740,7 @@ fn check_tools_file(
         own,
         library,
         packages,
-        &crate::check::Newly::default(),
+        &crate::check::Newly::new(),
         &crate::assets::Reads::none(),
         package,
     );
@@ -812,11 +821,13 @@ pub fn bounds_tools(
             facts.as_ref(),
         );
         let path = paths[at].display().to_text();
-        let refused = checked
-            .findings
-            .iter()
-            .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
-            || !crate::ledger_columns::sync_check(&parsed[at], &own, &library).is_empty();
+        let refused = checked.findings.iter().any(|finding| {
+            matches!(
+                finding.severity,
+                nikaia_compiler::check_state::CheckSeverity::Error
+            )
+        }) || !crate::ledger_columns::sync_check(&parsed[at], &own, &library)
+            .is_empty();
         if refused {
             return format!("refused: {path}\n");
         }
@@ -1336,19 +1347,26 @@ fn lower_package_in_book(
         let mut checked = check(lowers, ledger, file_facts);
         let mut of_lowered = true;
         let refuses = |checked: &crate::check::Checked| {
-            checked
-                .findings
-                .iter()
-                .any(|finding| matches!(finding.severity, crate::check::Severity::Error))
+            checked.findings.iter().any(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            })
         };
         if with_tests.is_some() && refuses(&checked) {
             checked = check(unit, &own, package_facts);
             of_lowered = false;
         }
-        let refusals: Vec<&crate::check::Finding> = checked
+        let refusals: Vec<&nikaia_compiler::check_state::CheckFinding> = checked
             .findings
             .iter()
-            .filter(|finding| matches!(finding.severity, crate::check::Severity::Error))
+            .filter(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            })
             .collect();
         // **A `sync` promise is checked here too** (#1387): the type check
         // does not say `NK2202`, and without it a `sync` function calling

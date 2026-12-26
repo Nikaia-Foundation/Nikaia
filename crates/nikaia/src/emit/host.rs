@@ -154,7 +154,7 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn written(&self, expr: &Expr) -> String {
-        crate::check::written(self.parsed, expr)
+        nikaia_compiler::written::written_expression(&self.parsed.interner, expr)
     }
 
     fn seeds_shape(&self, key: &str) -> Option<EmitSeedsShape> {
@@ -210,6 +210,6 @@ impl EmitHost for Emitter<'_> {
     }
 
     fn char_literal(&self, written: &str) -> String {
-        crate::check::char_literal(written)
+        nikaia_compiler::check_glue::check_char_literal(written)
     }
 }

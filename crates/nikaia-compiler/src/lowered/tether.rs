@@ -82,7 +82,7 @@ pub fn tether_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_,
     let mut solved: collections::BTreeMap<String, Vec<Held>> = collections::BTreeMap::new();
     let mut package = PackageTypes::empty();
     for view in units.iter() { declare_unit(view.words, view.items, &mut package); }
-    let package_borrowing = emit_tables_package_borrowing(units);
+    let package_borrowing = emit_tables_package_borrowing(units, &emit_tables_lent_elsewhere(library));
     for view in units.iter() {
         let borrowing: collections::BTreeSet<String> = emit_tables_borrowing_structs_beside(view.words, view.items, &package_borrowing).iter().map(move |sym| { nikaia_std::block::Text::from(view.words.resolve(*sym).to_string()) }).collect();
         for item in view.items.iter() {

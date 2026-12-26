@@ -31,7 +31,7 @@ pub(crate) fn evaluate(
     parsed: &Parsed,
     beside: &[&Parsed],
     reads: &Reads,
-    known: &dyn Fn(&str) -> Option<BuildValue>,
+    known: impl Fn(&str) -> Option<BuildValue>,
     outer: Option<(&crate::contracts::Ledger, &crate::contracts::Ledger)>,
 ) -> Result<BuildValue, BtRefusal> {
     let mut units: Vec<&Parsed> = vec![parsed];
@@ -40,7 +40,7 @@ pub(crate) fn evaluate(
     let host = Host {
         units: &units,
         reads,
-        known,
+        known: &known,
         outer,
     };
     bt_evaluate(expr, &views, &host).map_err(|thrown| thrown.split().0)

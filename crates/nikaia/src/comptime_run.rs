@@ -36,10 +36,6 @@ use nikaia_compiler::build_values::BuildValue as Value;
 use nikaia_compiler::ty::Ty;
 
 use nikaia_compiler::comptime_tree as tree;
-/// The name the sub-program hands the value back under. **The sub-program's
-/// tree work is Nikaia's** (`tools/comptime_tree.nika`, K1 and K2); what
-/// stays here holds the `Parsed` files and hands their items over.
-pub(crate) use nikaia_compiler::comptime_tree::VALUE_FN;
 
 /// **The sub-program for one initialiser** (`comptime_sub_program`), or
 /// nothing where this stage does not build one: a type with no written form,
@@ -309,12 +305,12 @@ pub(crate) use nikaia_compiler::comptime_tree::comptime_as_built as as_built;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn compute(
     files: &[&Parsed],
-    here: usize,
+    here: i64,
     bound: &str,
     value: &Expr,
     ty: &Ty,
-    known: &dyn Fn(&str) -> Option<Value>,
-    typed: &dyn Fn(&str) -> Option<Ty>,
+    known: impl Fn(&str) -> Option<Value>,
+    typed: impl Fn(&str) -> Option<Ty>,
     library: &crate::contracts::Ledger,
     build_time_dir: &crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
@@ -329,7 +325,7 @@ pub(crate) fn compute(
     // where the user cache does not hold it, so the questions its walk
     // asks are kept in no book (`proofs::apart`), or the build's
     // `nikaia.proofs` would depend on that cache.
-    let recorded = recorded_defaults(outer, library, files[here], files);
+    let recorded = recorded_defaults(outer, library, files[here as usize], files);
     crate::proofs::apart(|| {
         defaults_known_from(recorded, || {
             defaults_compiled_in(None, || {
@@ -345,7 +341,7 @@ pub(crate) fn compute(
                 };
                 block_on(tree::comptime_value_computed(
                     &host,
-                    here as i64,
+                    here,
                     bound,
                     value,
                     ty,
@@ -365,7 +361,7 @@ pub(crate) fn compute(
 /// first question and shared by every value computed over the same files: a
 /// file's check computes each of its `comptime`s with the same program, and
 /// printing it whole once per value cost a second each.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct ProgramKeys {
     /// The program's files as one number.
     program: std::cell::OnceCell<u64>,

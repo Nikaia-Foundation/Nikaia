@@ -467,7 +467,7 @@ fn computed_literal(
     let files: Vec<&Parsed> = units.iter().chain(beside).copied().collect();
     match crate::comptime_run::compute(
         &files,
-        here,
+        here as i64,
         name,
         expr,
         &ty,
@@ -544,7 +544,7 @@ pub(crate) fn infer_package_with<'a>(
     // of one file, so a set of them means nothing to another.
     let views: Vec<nikaia_compiler::parsed_view::ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> =
         units.iter().map(|parsed| parsed.view()).collect();
-    let package_borrowing = package_borrowing(units);
+    let package_borrowing = package_borrowing(units, library);
     let borrowing: Vec<BTreeSet<String>> = units
         .iter()
         .map(|parsed| {
@@ -615,8 +615,8 @@ struct InferHost<'a> {
     walked_as: &'a [Option<&'a Parsed>],
     library: &'a Ledger,
     checked: RefCell<Vec<crate::check::Checked>>,
-    resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
-    stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
+    resolved: RefCell<BTreeMap<String, nikaia_compiler::check_state::CheckMethodCalls>>,
+    stored: RefCell<BTreeMap<String, nikaia_compiler::check_state::CheckStoredCode>>,
     /// What `requires` proved of each unit, for `panics`.
     summaries: RefCell<crate::panics::KeptSummaries>,
     noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,

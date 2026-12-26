@@ -557,7 +557,7 @@ fn package_borrowing_types(
 	asked: ref Asked,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
-	let mut borrowing = borrowing_types(asked.names, items)
+	let mut borrowing: collections::BTreeSet[String] = collections::BTreeSet()
 	for (name, described) in asked.own.types {
 		if described.tethered.len() > 0 {
 			borrowing.insert(name.clone())
@@ -565,13 +565,14 @@ fn package_borrowing_types(
 	}
 	// **A dependency's type that holds a view** counts as well: a literal
 	// of `lib::V { p: self.p }` handed back points into `self`, or the
-	// result is widened to `'static` and rustc refuses it.
+	// result is widened to `'static` and rustc refuses it. Both before the
+	// file's own types, whose fields may name them (`files: Vec[lib::V]`).
 	for (name, described) in asked.library.types {
 		if described.tethered.len() > 0 {
 			borrowing.insert(name.clone())
 		}
 	}
-	return borrowing
+	return borrowing_types_beside(asked.names, items, borrowing)
 }
 
 // The structs and enums that hold a view, directly or through another such
@@ -580,8 +581,18 @@ fn borrowing_types(
 	names: ref winnow_grammar::InternerContext,
 	items: ref Vec[Spanned[Item]],
 ) -> collections::BTreeSet[String] {
+	return borrowing_types_beside(names, items, collections::BTreeSet())
+}
+
+// `borrowing_types`, with `beside` the names already known to hold one: the
+// types of the package's other files and of its dependencies.
+fn borrowing_types_beside(
+	names: ref winnow_grammar::InternerContext,
+	items: ref Vec[Spanned[Item]],
+	beside: collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
 	let mut types_of: Vec[(String, Vec[Type])] = []
-	let mut borrowing: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut borrowing = beside
 	for item in items {
 		match item.node {
 			Item::Enum { name, variants, .. } => {
@@ -1187,7 +1198,9 @@ fn rsrc_unknown_named(unit: ref Unit, asked: ref Asked, ty: ref Type) -> bool {
 	let written = asked.names.resolve(ty.name).clone()
 	let mut name = written.clone()
 	let segments: Vec[String] = written.split("::").collect()
-	if segments.len() > 1 {
+	// **A dependency's type is described under its path** (`lib::Expr`): the
+	// ledger says whether it holds a view.
+	if segments.len() > 1 && !asked.library.types.contains_key(written) {
 		name = segments[segments.len() - 1].clone()
 	}
 	let first: Vec[scalar] = name.scalars.collect()

@@ -27,10 +27,41 @@ pub mod bounds_report {
 
 pub mod check {
     pub use crate::check::{
-        Checked, CodeOps, Finding, HULLS, Kept, Label, MethodCalls, MultiLock, Newly, PackageFacts,
-        Severity, check, check_against, check_against_in, check_program, common_integer,
-        propagation_against, value_node,
+        Checked, Kept, Newly, PackageFacts, check, check_against, check_against_in, check_program,
+        propagation_against,
     };
+    pub use nikaia_compiler::check_state::{
+        CheckFinding as Finding, CheckLabel as Label, CheckMethodCalls as MethodCalls,
+        CheckSeverity as Severity,
+    };
+    pub use nikaia_compiler::check_walked::CheckMultiLock as MultiLock;
+
+    pub const HULLS: [&str; 3] = ["Shared", "SharedMut", "Locked"];
+
+    /// The id a fact about a value is kept under.
+    pub fn value_node(expr: &crate::ast::Expr) -> i64 {
+        crate::ast::id_of(expr) as i64
+    }
+
+    /// The lossless common type of two integer types.
+    pub fn common_integer(a: &str, b: &str) -> Option<&'static str> {
+        nikaia_compiler::check_widen::common_integer(a, b).map(|common| lasting(&common))
+    }
+
+    /// A finding's code as the tests compare it, past the finding.
+    pub trait CodeOps {
+        fn code_str(&self) -> &'static str;
+    }
+
+    impl CodeOps for Finding {
+        fn code_str(&self) -> &'static str {
+            lasting(&self.code)
+        }
+    }
+
+    fn lasting(text: &str) -> &'static str {
+        Box::leak(Box::<str>::from(text))
+    }
 }
 
 pub mod comptime_run {

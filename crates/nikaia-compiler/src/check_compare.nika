@@ -166,6 +166,21 @@ impl CheckComparable {
 		}
 	}
 
+	/// `copying` of a part: **a view held in a field copies whatever it
+	/// points at**, for the reference is what is copied.
+	fn copying_part(
+		ref self,
+		ty: ref Ty,
+		bounds: ref collections::BTreeMap[String, Vec[String]],
+		mut seen: collections::BTreeSet[String],
+	) -> bool {
+		return match ty {
+			Ty::Named { view: true, .. } => true,
+			Ty::Nullable(inner) => self.copying_part(inner, bounds, seen),
+			else => self.copying(ty, bounds, seen),
+		}
+	}
+
 	fn all_copy(
 		ref self,
 		parts: ref Vec[Ty],
@@ -173,7 +188,7 @@ impl CheckComparable {
 		mut seen: collections::BTreeSet[String],
 	) -> bool {
 		for part in parts {
-			if !self.copying(part, bounds, seen) {
+			if !self.copying_part(part, bounds, seen) {
 				return false
 			}
 		}
@@ -225,7 +240,7 @@ impl CheckComparable {
 			}
 			for field in fields {
 				let given = substitute(field.ty, bound)
-				if !self.copying(given, bounds, seen) {
+				if !self.copying_part(given, bounds, seen) {
 					return false
 				}
 			}
@@ -306,8 +321,8 @@ impl CheckComparable {
 	) -> bool {
 		if (how == CompareStrength::Orders || how == CompareStrength::Ranks || how == CompareStrength::Hashes)
 			&& COMPARE_UNORDERED.contains(name) {
-				return false
-			}
+			return false
+		}
 		if name == "f32" || name == "f64" {
 			return how == CompareStrength::Compares || how == CompareStrength::Ranks
 		}
@@ -787,8 +802,8 @@ impl CheckState {
 				|| check_gives_back(body, name, world.words)
 				|| self.gives_back_a_moving_field(world, body, name, ty)
 				|| compare_wrapped_by_the_tiers(body, name, world.words) {
-					continue
-				}
+				continue
+			}
 			lent.insert(name.clone())
 		}
 		return lent
@@ -850,8 +865,8 @@ fn compare_wrapped_by_the_tiers(
 				if args.len() > 0
 					|| config.len() > 0
 					|| (called != "into_either" && called != "into_either_maybe") {
-						continue
-					}
+					continue
+				}
 				match receiver {
 					Expr::Variable(read, _) => {
 						if words.resolve(read) == name {
@@ -899,8 +914,8 @@ fn compare_standard_bounds(
 		for wanted_trait in traits {
 			if (wanted_trait != "Eq" && wanted_trait != "Ord" && wanted_trait != "Hash" && wanted_trait != "Clone")
 				|| asking.own.traits.contains_key(wanted_trait) {
-					continue
-				}
+				continue
+			}
 			// **`[T: Hash]` is met by a type the language hashes, or by a
 			// type parameter bounded so** (ADR-010 D13); a parameter bounded
 			// by `Eq` alone is the `NK1248` of a hashed position.
@@ -1008,16 +1023,16 @@ fn compare_keys_with_no_order(
 				if (last == "BTreeMap" || last == "BTreeSet")
 					&& args.len() > 0
 					&& !asking.orders(args[0]) {
-						let key = args[0].text()
-						let note: String = "A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have one. A float doesn't (`NaN`), a `struct` or an `enum` you declare isn't given one, and a type from a library has one only where its ledger says `orders = true`."
-						refused.push(check_refusal(
-							"NK1247",
-							span,
-							f"`{last}` keeps its keys in order, and `{key}` has no order.",
-							[note],
-							"Use a `HashMap` or `HashSet` where the order of the keys is not observable, or key by a text or a number that says what comes first.",
-						))
-					}
+					let key = args[0].text()
+					let note: String = "A number, a `String`, a `bool`, a `scalar`, and a tuple, list or option of those have one. A float doesn't (`NaN`), a `struct` or an `enum` you declare isn't given one, and a type from a library has one only where its ledger says `orders = true`."
+					refused.push(check_refusal(
+						"NK1247",
+						span,
+						f"`{last}` keeps its keys in order, and `{key}` has no order.",
+						[note],
+						"Use a `HashMap` or `HashSet` where the order of the keys is not observable, or key by a text or a number that says what comes first.",
+					))
+				}
 				for arg in args {
 					stack.push(arg.clone())
 				}
@@ -1052,8 +1067,8 @@ fn compare_keys_that_do_not_hash(
 				if (last == "HashMap" || last == "HashSet")
 					&& args.len() > 0
 					&& !asking.hashes(args[0]) {
-						refused.push(compare_unhashed_refusal(asking, last, args[0], span))
-					}
+					refused.push(compare_unhashed_refusal(asking, last, args[0], span))
+				}
 				for arg in args {
 					stack.push(arg.clone())
 				}
@@ -1161,8 +1176,8 @@ fn compare_language_impl(
 	let trait_text = here.text(symbol)
 	if (trait_text != "Eq" && trait_text != "Ord" && trait_text != "Hash" && trait_text != "Iterator")
 		|| asking.own.traits.contains_key(trait_text) {
-			return null
-		}
+		return null
+	}
 	let name = here.text(target.name)
 	let declared = asking.structs.contains_key(name)
 		|| asking.enums.contains_key(name)

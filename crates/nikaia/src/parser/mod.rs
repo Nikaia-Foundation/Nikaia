@@ -349,7 +349,7 @@ impl Parsed {
     /// ([`crate::ast::id_of`]), so two templates that write the same hole have
     /// nodes of their own, and every reader of one template reads the same
     /// ones ([ADR-340](../../../docs/specification/adr/adr-340.md) D1, D2).
-    pub fn hole(&self, site: u32, text: &str) -> Result<ast::Expr> {
+    pub fn parsed_hole(&self, site: u32, text: &str) -> Result<ast::Expr> {
         let key = (site, text.to_text());
         if let Some(expr) = self.holes.access(|holes| holes.get(&key).cloned()) {
             return Ok(expr);
@@ -407,21 +407,21 @@ impl Parsed {
     pub fn kept_function_call(
         &self,
         func: &ast::Expr,
-        arity: usize,
+        arity: i64,
         receiver: bool,
     ) -> (Vec<Symbol>, ast::Expr) {
         assert!(
             matches!(func, ast::Expr::Path(..) | ast::Expr::Variable(..)),
             "a kept function is a name or a path, not {func:?}"
         );
-        let key = (self.kept_function_text(func), arity as i64);
+        let key = (self.kept_function_text(func), arity);
         // Built in the cache's block, which keeps it; the copy handed out is
         // taken by reading, outside the block (ADR-327 D9).
         self.kept_calls.update(|built| {
             built.entry(key.clone()).or_insert_with(|| {
                 nikaia_compiler::check_walked::check_walked_kept_call(
                     func,
-                    arity as i64,
+                    arity,
                     receiver,
                     &mut |text| self.interner.intern_string(text),
                 )
@@ -1515,7 +1515,10 @@ fn refuse_parsing(finding: nikaia_compiler::findings::Finding, source: &str) -> 
 
 /// A refusal `tools/parse_findings.nika` made, as the compiler's.
 fn refused(refusal: nikaia_compiler::parse_findings::ParseFindingsRefusal) -> anyhow::Error {
-    crate::diagnostics::refuse_finding(crate::traits::from_nikaia(refusal.finding), refusal.line)
+    crate::diagnostics::refuse_finding(
+        crate::ledger_columns::finding_of(refusal.finding),
+        refusal.line,
+    )
 }
 
 // --- Action-block helpers ---

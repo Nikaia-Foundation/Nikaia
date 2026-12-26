@@ -1000,7 +1000,7 @@ fn field_key(literal: ref Expr, fields: ref Vec[FieldInit], init: ref FieldInit)
 /// **An id no other node has**, for a node the compiler builds after parsing
 /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D2): a rewrite, a
 /// wrapper. The parser gives its own, in the order it makes its nodes.
-fn fresh_id() -> node_id::NodeId sync {
+pub fn fresh_id() -> node_id::NodeId sync {
 	return node_id::NodeId::fresh()
 }
 

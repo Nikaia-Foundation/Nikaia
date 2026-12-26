@@ -94,14 +94,11 @@ impl CheckState {
 		}
 		// A lambda's parameter that is a tuple pattern is this `let` over the
 		// name the parser gave it (ADR-358 D5), and is named as what was written.
-		let what = match value {
-			Expr::Variable(name, _) => if world.words.resolve(name).starts_with("__nikaia_tuple") {
-				"A lambda's parameter"
-			} else {
-				"A `let`"
-			},
-			else => "A `let`",
+		let a_lambda_s = match value {
+			Expr::Variable(name, _) => world.words.resolve(name).starts_with("__nikaia_tuple"),
+			else => false,
 		}
+		let what = if a_lambda_s { "A lambda's parameter" } else { "A `let`" }
 		let mut parts = binds_tuple_parts(found, names.len())
 		if shape.len() == 0 {
 			let refused = self.a_tuple_pattern_that_does_not_fit(found, names.len(), what, span)
@@ -159,6 +156,15 @@ impl CheckState {
 				}
 			} else {
 				self.a_tuple_part_is_lent(lent, bound, parts[index], at, frame)
+				// **A number inside a nested part may be behind the view of
+				// the part around it** (#4183): a map's pair is `(ref K, ref
+				// V)`, and a `K` that is a tuple lends its own parts.
+				// `num::value` reads the one and leaves a number as it is.
+				if a_lambda_s && shape.len() > 1 && !mutable && bound != "_"
+					&& a_copy_by_value(parts[index])
+					&& !parts[index].is_open() {
+					self.facts.copied_tuple_parts.insert((at, bound.clone()))
+				}
 			}
 			// **A number read out of its view is the number** (ADR-182 D1),
 			// as a loop's copied binding is: `num::value` below.

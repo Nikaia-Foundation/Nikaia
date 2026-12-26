@@ -213,13 +213,6 @@ throws = []
 signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
 
 
-# **What one pass of the checker learned** (`check/mod.rs`): its findings,
-# the facts the emitter reads, and what each function calls through a
-# method or a stored function field.
-[type."check::Checked"]
-pub = false
-fields = ["pub findings: Vec[compiler::CheckFinding]", "pub facts: compiler::CheckFacts", "pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls]", "pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode]"]
-
 # Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7):
 # set once when the settings are resolved.
 [fn."contracts::raw_sinks_are_warn"]
@@ -251,14 +244,14 @@ pub = false
 sync = true
 touches = []
 throws = []
-signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[check::Checked], compiler::ModulesNoted)"
+signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted)"
 
 # **What the bounds walk proved of a unit** (`bounds.rs`): the index nodes,
 # the arithmetic and the negations no check is left for, and what its calls
 # proved of the other files' functions.
 [type."bounds::Proven"]
 pub = false
-fields = ["pub indices: collections::HashSet[i64]", "pub arithmetic: collections::HashSet[i64]", "pub negations: collections::HashSet[i64]", "pub across: collections::BTreeMap[String, Vec[String]]"]
+fields = ["pub indices: collections::HashSet[i64]", "pub arithmetic: collections::HashSet[i64]", "pub negations: collections::HashSet[i64]", "pub nonnegative: collections::HashSet[i64]", "pub across: collections::BTreeMap[String, Vec[String]]"]
 
 # Nothing proved.
 [fn."bounds::Proven::default"]
@@ -358,7 +351,7 @@ signature = "(parsed: ref Parsed, taken: collections::BTreeMap[String, Vec[Strin
 # their result summaries and the ledger's keys whose contract a call read.
 [type."prove::Proved"]
 pub = false
-fields = ["pub published: collections::BTreeMap[String, compiler::Published]", "pub summaries: collections::BTreeMap[String, compiler::Ensured]", "pub asked: collections::BTreeSet[String]"]
+fields = ["pub published: collections::BTreeMap[String, compiler::Published]", "pub summaries: collections::BTreeMap[String, compiler::Ensured]", "pub asked: collections::BTreeSet[String]", "pub findings: Vec[compiler::CheckFinding]", "pub held: collections::BTreeMap[(i64, i64), compiler::ClaimHeld]", "pub entries: collections::BTreeMap[String, Vec[compiler::PreconditionCheck]]", "pub reaches: collections::BTreeMap[(String, String), compiler::CallReach]", "pub std_claims: collections::BTreeMap[(i64, i64), String]", "pub outside: collections::BTreeMap[(i64, String), compiler::OutsideIndex]", "pub raw_paths: collections::BTreeMap[i64, compiler::RawPathCheck]"]
 
 # Every `assert` of a unit proved with no call run while it is built.
 [fn."prove::prove_unrun"]
@@ -412,3 +405,226 @@ sync = true
 touches = []
 throws = []
 signature = "(parsed: ref Parsed) -> Vec[String]"
+
+# What a build's `comptime` may read (`assets.rs`): the allowlist, and where
+# build-time code is compiled.
+[type."assets::Reads"]
+pub = false
+
+# Nothing may be read.
+[fn."assets::Reads::none"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> assets::Reads"
+
+# A file the allowlist names, noted as read, or why it may not be.
+[fn."assets::Reads::read"]
+pub = false
+sync = true
+touches = []
+throws = ["compiler::Denied"]
+signature = "(ref self, path: ref String) -> String"
+
+# Where build-time code is compiled.
+[fn."assets::Reads::build_time_dir"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(ref self) -> ref grammar_run::BuildTimeDir"
+
+# The directory build-time code is compiled in, or none (`grammar_run.rs`).
+[type."grammar_run::BuildTimeDir"]
+pub = false
+
+# Whether there is one.
+[fn."grammar_run::BuildTimeDir::somewhere"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(ref self) -> bool"
+
+# What a run there may spend.
+[fn."grammar_run::BuildTimeDir::bounds"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(ref self) -> comptime_run::Bounds"
+
+# What a build-time run may spend (`comptime_run.rs`).
+[type."comptime_run::Bounds"]
+pub = false
+fields = ["pub steps: u64", "pub bytes: u64"]
+
+# A program's digests, made once for every `comptime` of a file.
+[type."comptime_run::ProgramKeys"]
+pub = false
+
+# None made yet.
+[fn."comptime_run::ProgramKeys::default"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> comptime_run::ProgramKeys"
+
+# **A `comptime` compiled and run**, or taken from the user cache.
+[fn."comptime_run::compute"]
+pub = false
+sync = true
+touches = []
+throws = []
+keeps = ["bounds"]
+signature = "(files: ref Vec[ref Parsed], here: i64, bound: ref String, value: ref compiler::Expr, ty: ref compiler::Ty, known: fn(ref String) -> compiler::BuildValue? sync, typed: fn(ref String) -> compiler::Ty? sync, library: ref compiler::Ledger, build_time_dir: ref grammar_run::BuildTimeDir, bounds: comptime_run::Bounds, outer: ref compiler::Ledger, keys: ref comptime_run::ProgramKeys) -> compiler::CheckComputed"
+
+# The CPU level the build names, empty for the baseline.
+[fn."comptime_run::cpu_level"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# The CPU architecture the build names, this machine's where it names none.
+[fn."comptime_run::cpu_arch"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> String"
+
+# A value worked out by the evaluator, over a file's constants and `known`
+# (`build_eval_host.rs`).
+[fn."build_eval_host::evaluate"]
+pub = false
+sync = true
+touches = []
+throws = ["compiler::BtRefusal"]
+signature = "(expr: ref compiler::Expr, parsed: ref Parsed, beside: ref Vec[ref Parsed], reads: ref assets::Reads, known: fn(ref String) -> compiler::BuildValue? sync, outer: (ref compiler::Ledger, ref compiler::Ledger)?) -> compiler::BuildValue"
+
+# What the walk proves of a file, `nonnegative` asked besides.
+[fn."bounds::proven"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], nonnegative: ref collections::BTreeSet[i64], through_loops: bool) -> bounds::Proven"
+
+# What a file's walks over fields and returns find, walked now.
+[fn."bounds::found_walked"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger]) -> compiler::BoundsFound"
+
+# **Every `assert` of a unit proved**: `run` computes a call a claim reads
+# where `runs` says the build can, `related` finds how results relate.
+[fn."prove::prove"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, own: ref compiler::Ledger, library: ref compiler::Ledger, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes, runs: bool, run: fn(ref compiler::Expr, ref String, ref Vec[i64]) -> compiler::ProveClaimRun sync, related: fn() -> collections::BTreeMap[String, compiler::BoundsReturns] sync) -> prove::Proved"
+
+# A walk of the checker begins: the build's step count, where it counts.
+[fn."proofs::walk_begins"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> i64?"
+
+# A walk ends: what it made, counted for `parsed`.
+[fn."proofs::walk_ends"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, made_for: String, began: i64, mut made: compiler::CheckSteps)"
+
+# One hole's expression, parsed once and kept.
+[fn."Parsed::parsed_hole"]
+pub = false
+sync = true
+touches = []
+throws = ["anyhow::Error"]
+signature = "(ref self, site: u32, text: ref String) -> compiler::Expr"
+
+# The call a kept function makes, with names of its own.
+[fn."Parsed::kept_function_call"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(ref self, func: ref compiler::Expr, arity: i64, receiver: bool) -> (Vec[winnow_grammar::Symbol], compiler::Expr)"
+
+# A file's own ledger, inferred.
+[fn."contracts::infer"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed) -> compiler::Ledger"
+
+# `std`'s ledger with its described Rust, a copy to build on.
+[fn."contracts::std_library"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "() -> compiler::Ledger"
+
+# `std`'s ledger with its described Rust.
+[fn."contracts::std_ledger"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> ref compiler::Ledger"
+
+# The program's tasks as the race reports name them, set once a build.
+[fn."contracts::program_races_table"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "() -> Vec[String]"
+
+# What `--asserts` says of a file's derived bounds, and the rules it used.
+[fn."bounds_report::derived"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], source: ref String, checked: ref Checked, own: ref compiler::Ledger, library: ref compiler::Ledger, through_loops: bool) -> (Vec[String], Vec[String])"
+
+# An integer literal with a node of its own.
+[fn."ast::int_literal"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(value: u64, negative: bool) -> compiler::Expr"
+
+# The symbol of a text, interned now where it is not yet.
+[fn."winnow_grammar::InternerContext::intern_string"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"

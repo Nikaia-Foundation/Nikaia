@@ -641,11 +641,13 @@ pub struct ComputedAt {
 
 /// **The ledger's item loop**: the entries every declaration of the package
 /// makes, before any body is read. `borrowing[u]` is what holds a view in unit
-/// `u`, by name (#544). It hands back the defaults it could not write as a
+/// `u`, by name (#544); `elsewhere` is what does in the packages this one
+/// uses. It hands back the defaults it could not write as a
 /// literal, to be computed once the entries exist (ADR-option-default-v1 D1).
 fn declare_items(
 	units: ref Vec[ParsedView],
 	borrowing: ref Vec[collections::BTreeSet[String]],
+	elsewhere: collections::BTreeSet[String],
 	mut ledger: Ledger,
 ) -> Vec[ComputedAt] {
 	// **The package's types and not the file's.** `impl_parameters` asks
@@ -657,7 +659,7 @@ fn declare_items(
 	// **A field of a type the file next door declares** holds a view as that
 	// type does (#2894): `borrowing[u]` names only what unit `u` declares, so
 	// a struct's `tethered` and an enum's are read against every unit's.
-	let mut borrowing_names: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut borrowing_names = elsewhere
 	for held in borrowing {
 		borrowing_names.extend(held.clone())
 	}
@@ -1000,7 +1002,7 @@ pub fn ledger_declared_functions(
 	let borrowing: Vec[collections::BTreeSet[String]] = units.iter().map(fn(u) {
 		collections::BTreeSet()
 	}).collect()
-	declare_items(units, borrowing, ledger)
+	declare_items(units, borrowing, collections::BTreeSet(), ledger)
 	return ledger.functions.keys().cloned().collect()
 }
 
@@ -1498,7 +1500,12 @@ pub fn ledger_infer_package[H: LedgerInferHost](
 	// **The item loop**: the entries every declaration makes, and the
 	// defaults it could not write as a literal (ADR-option-default-v1 D1), evaluated once
 	// the entries exist.
-	let defaults = declare_items(units, borrowing, ledger)
+	let defaults = declare_items(
+		units,
+		borrowing,
+		emit_tables_lent_elsewhere(library),
+		ledger,
+	)
 	// **Every unit is checked against the whole package's declarations**,
 	// which is the other half of D2: a call to the file next door resolves
 	// there too, so the method calls the walks below read are the package's.

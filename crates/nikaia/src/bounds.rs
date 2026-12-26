@@ -107,7 +107,7 @@ pub struct Proven {
 pub fn proven(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
@@ -155,7 +155,7 @@ type Kept = (Vec<u64>, Proven);
 pub fn proven_for_lowering(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     hashed: &Hashed,
     book_written: bool,
@@ -233,7 +233,7 @@ pub fn walk_as(walker: String) {
 /// read by it, and in every run that walks afresh, so that both walk alike.
 fn viewed(
     parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     hashed: &Hashed,
 ) -> Option<WalkView> {
@@ -449,8 +449,9 @@ pub fn required(
         library,
         claims,
         comptimes,
-        None,
-        &BTreeMap::new,
+        false,
+        crate::prove::never_run,
+        BTreeMap::new,
     );
     if let Some(entry) = entry {
         let found = ProveLedgered {
@@ -529,7 +530,7 @@ fn walks_root() -> std::path::PathBuf {
 /// ([`crate::proofs::with_units`]).
 fn walk_key(
     parsed: &Parsed,
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Option<String> {
@@ -760,7 +761,7 @@ fn walk_of_text(facts: &str) -> Option<Proven> {
 pub fn proven_taken(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Proven {
     let held = LEDGER_PROOFS
@@ -784,7 +785,7 @@ pub fn proven_taken(
 pub fn proven_kept(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Option<Proven> {
     let kept = LEDGER_PROOFS.lock().ok()?;
@@ -802,7 +803,7 @@ pub fn proven_kept(
 pub fn proven_kept_or_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Proven {
     if let Some(kept) = proven_kept(parsed, beside, facts, ledgers) {
@@ -872,7 +873,7 @@ pub use nikaia_compiler::bounds_proven::BoundsFound as Found;
 pub fn found(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     hashed: &Hashed,
     book_written: bool,
@@ -900,7 +901,7 @@ pub fn found(
 pub(crate) fn found_walked(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Found {
     found_seen(parsed, beside, None, facts, ledgers)
@@ -911,7 +912,7 @@ fn found_seen(
     parsed: &Parsed,
     beside: &[&Parsed],
     view: Option<&WalkView>,
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Found {
     let across = across_seen(parsed, view);
@@ -1044,7 +1045,7 @@ fn unit_of(parsed: &Parsed) -> usize {
 fn question_of(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> Vec<u64> {
     question_asked(
@@ -1160,7 +1161,7 @@ struct Asked {
 /// [`Asked`] of `facts` and `ledgers`; a ledger `hashed` holds is not read
 /// again (#4224).
 fn asked_of(
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     hashed: Option<&Hashed>,
 ) -> Asked {
@@ -1388,7 +1389,7 @@ impl std::fmt::Write for Digest {
 pub fn proven_traced(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
@@ -1412,7 +1413,7 @@ pub fn proven_traced(
 pub fn proven_asked(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,
@@ -1446,7 +1447,7 @@ pub fn proven_asked(
 pub fn proven_opened(
     parsed: &Parsed,
     beside: &[&Parsed],
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
 ) -> BTreeMap<i64, String> {
     let mut question = question_of(parsed, beside, facts, ledgers);
@@ -1492,7 +1493,7 @@ fn proven_run(
     parsed: &Parsed,
     beside: &[&Parsed],
     view: Option<&WalkView>,
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     ledgers: &[&crate::contracts::Ledger],
     nonnegative: &BTreeSet<i64>,
     through_loops: bool,

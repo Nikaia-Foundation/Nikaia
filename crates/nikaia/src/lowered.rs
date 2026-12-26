@@ -32,6 +32,8 @@ use nikaia_std::raw::Address as _;
 #[allow(unused_imports)]
 use nikaia_std::collections;
 #[allow(unused_imports)]
+use nikaia_std::env;
+#[allow(unused_imports)]
 use nikaia_std::fs;
 #[allow(unused_imports)]
 use nikaia_std::hash;
@@ -52,6 +54,17 @@ mod cache_lowered {
 }
 #[allow(unused_imports)]
 pub use cache_lowered::*;
+
+#[allow(unsafe_code)]
+mod check_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check.rs");
+}
+#[allow(unused_imports)]
+pub use check_lowered::*;
 
 #[allow(unsafe_code)]
 mod host_lowered {
@@ -111,6 +124,10 @@ pub use trust_lowered::*;
 pub mod cache {
     #[allow(unused_imports)]
     pub use super::{cache_prune, cache_settle};
+}
+pub mod check {
+    #[allow(unused_imports)]
+    pub use super::{Checked, Newly, Kept, PackageFacts, check, check_program, check_against, check_against_in, check_for_the_ledger, accepted_dump_dir, fallible_loops, fallible_loops_against, propagation_against, propagation_against_in, propagation_against_indexed, propagation_library, claims_report};
 }
 pub mod host {
     #[allow(unused_imports)]
@@ -180,4 +197,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "b9252a20f82ef1e5062ae7a05215a78f650dd6cf4628ca5cd1b478da7aa68352";
+pub const LOWERED_DIGEST: &str = "06857ccc708137cfbcfe808a12338cf125986ed851feefbf3dea934a6c5e2242";

@@ -351,9 +351,9 @@ pub struct ComputedAt {
     pub field: bool,
 }
 
-pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], ledger: &mut Ledger) -> Vec<ComputedAt> {
+pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], elsewhere: collections::BTreeSet<String>, ledger: &mut Ledger) -> Vec<ComputedAt> {
     let declared: collections::BTreeSet<String> = units.iter().flat_map(|u| { types_declared_in(u.items, u.words) }).collect();
-    let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut borrowing_names = elsewhere;
     for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
     #[allow(unused_mut)] let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -520,7 +520,7 @@ pub fn a_stream_entry(contract: &FnContract) -> bool {
 
 pub fn ledger_declared_functions(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &mut Ledger) -> collections::BTreeSet<String> {
     let borrowing: Vec<collections::BTreeSet<String>> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |u| { collections::BTreeSet::new() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    declare_items(units, &borrowing, ledger);
+    declare_items(units, &borrowing, collections::BTreeSet::new(), ledger);
     ledger.functions.keys().cloned().collect()
 }
 
@@ -763,7 +763,7 @@ pub(crate) fn ledger_lands_first<H: LedgerInferHost>(ledger: &mut Ledger, units:
 }
 
 pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], borrowing: &[collections::BTreeSet<String>], library: &Ledger, host: &H) {
-    let defaults = declare_items(units, borrowing, ledger);
+    let defaults = declare_items(units, borrowing, emit_tables_lent_elsewhere(library), ledger);
     host.check_units(&ledger);
     ledger_untrusted_results(ledger, &host.outside_results());
     let derives = host.derives();

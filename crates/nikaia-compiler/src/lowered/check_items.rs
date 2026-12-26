@@ -722,6 +722,10 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
             members.insert(nikaia_std::block::Text::from(name.to_string()), entry);
         }
     }
+    item_box_what_reaches(&members, boxed);
+}
+
+pub(crate) fn item_box_what_reaches(members: &collections::BTreeMap<String, Vec<ItemInline>>, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
     let mut holds: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
     for (name, fields) in members.iter() {
         let mut all: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -741,13 +745,80 @@ pub(crate) fn item_contain_themselves(files: &[ParsedView<'_, '_, '_, '_, '_, '_
     }
 }
 
+pub fn item_boxed_of(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], own: &Ledger, library: &Ledger) -> collections::BTreeMap<String, collections::BTreeSet<String>> {
+    let mut elsewhere: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    item_contain_themselves_elsewhere(library, &mut elsewhere);
+    item_contain_themselves_elsewhere(own, &mut elsewhere);
+    let mut boxed: collections::BTreeMap<String, collections::BTreeSet<String>> = collections::BTreeMap::new();
+    for (path, members) in elsewhere.iter() {
+        let name = match path.rsplit("::").next() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if !own.types.contains_key(nikaia_std::index::as_text(&name)) { boxed.insert(nikaia_std::block::Text::from(name.to_string()), members.copy_owned()); }
+    }
+    item_contain_themselves(files, &mut boxed);
+    boxed
+}
+
+pub(crate) fn item_contain_themselves_elsewhere(ledger: &Ledger, boxed: &mut collections::BTreeMap<String, collections::BTreeSet<String>>) {
+    let mut members: collections::BTreeMap<String, Vec<ItemInline>> = collections::BTreeMap::new();
+    for (name, contract) in ledger.types.iter() {
+        if !name.contains("::") { continue; }
+        let mut entry: Vec<ItemInline> = vec![];
+        entry.reserve(contract.fields.iter().size_hint().0); for field in contract.fields.iter() { entry.push(item_inline_elsewhere(ledger, nikaia_std::block::Text::from(field.name.to_string()), &field.ty)); }
+        for variant in contract.variants.iter() {
+            for at in 0..variant.holds.len() as i64 {
+                let held = unsafe { nikaia_std::proven::read(&variant.holds, (at) as usize) };
+                let member = if variant.positional { boxed_member(&variant.name, at, "") } else { boxed_member(&variant.name, -1, &held.name) };
+                entry.push(item_inline_elsewhere(ledger, member, &held.ty));
+            }
+        }
+        members.insert(nikaia_std::block::Text::from(name.to_string()), entry);
+    }
+    item_box_what_reaches(&members, boxed);
+}
+
+pub(crate) fn item_inline_elsewhere(ledger: &Ledger, member: String, ty: &Ty) -> ItemInline {
+    let mut inline: collections::BTreeSet<String> = collections::BTreeSet::new();
+    item_held_elsewhere(ledger, ty, &mut inline);
+    ItemInline { member, inline }
+}
+
+pub(crate) fn item_held_elsewhere(ledger: &Ledger, ty: &Ty, out: &mut collections::BTreeSet<String>) {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); item_held_elsewhere(ledger, inner, out); },
+        Ty::Tuple(parts) => { for part in parts.iter() { item_held_elsewhere(ledger, part, out); } },
+        Ty::Named { name, args, view } if { let view = *view; !view } => {
+            if name == "Array" {
+                if !args.is_empty() { item_held_elsewhere(ledger, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, out); }
+                return;
+            }
+            let contract = match ledger.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if (contract.params.len() as i64) != args.len() as i64 || out.contains(nikaia_std::index::as_text(&name)) { return; }
+            out.insert(nikaia_std::block::Text::from(name.to_string()));
+            for k in 0..args.len() as i64 {
+                let param = unsafe { nikaia_std::proven::read(&contract.params, (k) as usize) };
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match contract.fields.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |field| { item_is_parameter(&field.ty, param) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { item_held_elsewhere(ledger, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, out); }
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn item_is_parameter(ty: &Ty, param: &str) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); item_is_parameter(inner, param) },
+        Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { item_is_parameter(part, param) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        Ty::Named { name, view, .. } => { let view = *view; !view && name == param },
+        _ => false,
+    }
+}
+
 impl CheckState {
     pub(crate) fn types_that_contain_themselves(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) {
         match world.package {
             None => {
                 let mut files: Vec<ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>> = vec![world.here.clone()];
                 files.reserve(world.beside.iter().size_hint().0); for other in world.beside.iter() { files.push(other.clone()); }
-                item_contain_themselves(&files, &mut self.facts.boxed_members);
+                self.facts.boxed_members = item_boxed_of(&files, world.own, world.library);
             },
             Some(given) => {
                 for (name, members) in given.boxed_members.iter() {

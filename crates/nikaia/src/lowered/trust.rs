@@ -35,18 +35,18 @@ pub fn trust_analyse(parsed: &Parsed, library: &compiler::Ledger) -> Trust {
 
 pub fn trust_analyse_package(package: &[&Parsed], library: &compiler::Ledger) -> Trust { trust_join(package, -1, library, &trust_checked(package, library)) }
 
-pub fn trust_analyse_package_checked(package: &[&Parsed], library: &compiler::Ledger, checked: &[check::Checked]) -> Trust { trust_join(package, -1, library, checked) }
+pub fn trust_analyse_package_checked(package: &[&Parsed], library: &compiler::Ledger, checked: &[Checked]) -> Trust { trust_join(package, -1, library, checked) }
 
-pub fn trust_analyse_checked(parsed: &Parsed, library: &compiler::Ledger, checked: &[check::Checked]) -> Trust { trust_join(&vec![parsed], -1, library, checked) }
+pub fn trust_analyse_checked(parsed: &Parsed, library: &compiler::Ledger, checked: &[Checked]) -> Trust { trust_join(&vec![parsed], -1, library, checked) }
 
 pub fn trust_analyse_in(package: &[&Parsed], own: i64, library: &compiler::Ledger) -> Trust { trust_join(package, own, library, &trust_checked(package, library)) }
 
-pub(crate) fn trust_checked(package: &[&Parsed], library: &compiler::Ledger) -> Vec<check::Checked> {
+pub(crate) fn trust_checked(package: &[&Parsed], library: &compiler::Ledger) -> Vec<Checked> {
     let (_, checked, _) = { let (t0_0, t0_1, t0_2) = contracts::infer_package_with(package, &vec![], &vec![], &vec![], library, true, false); (t0_0, nikaia_std::block::List::from(t0_1), t0_2) };
     checked
 }
 
-pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledger, checked: &[check::Checked]) -> Trust {
+pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledger, checked: &[Checked]) -> Trust {
     let mut reasons: Vec<TrustReason> = vec![];
     let mut roots: Vec<TrustRoot> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match package.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -54,6 +54,7 @@ pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledg
         let own_file = own < 0 || own == at;
         let seen = compiler::written_in(&file.program, &file.interner, &mut |name| { file.unaliased(name) }, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(file, expr)) }, &mut |name| { trust_root_at(library, name) });
         for one in seen.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
             match one {
                 compiler::Seen::Call { name, wrote, span, root_dir, literals, .. } => {
                     let span = *span;

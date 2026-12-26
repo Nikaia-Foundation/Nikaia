@@ -184,8 +184,8 @@ fn emit_tables_view_slots(
 					if holds_view(field.ty)
 						|| holds_std_view(words, field.ty)
 						|| emit_tables_names_outside(words, field.ty, borrowing) {
-							held.push(words.resolve(field.name).clone())
-						}
+						held.push(words.resolve(field.name).clone())
+					}
 				}
 				if held.len() >= 2 {
 					slots.push((text, held))
@@ -490,12 +490,27 @@ pub fn emit_tables_described_maps(described: ref Ledger) -> Vec[String] {
 	return out
 }
 
+/// **The types of other packages that hold a view** (#4183), by the path a
+/// program writes (`lib::Shown`): what the ledger of each says is tethered.
+/// A struct with a field of one, or of a list of them, holds a view too.
+pub fn emit_tables_lent_elsewhere(ledger: ref Ledger) -> collections::BTreeSet[String] {
+	return ledger.types
+		.iter()
+		.filter(fn((name, contract)) { name.contains("::") && !contract.tethered.is_empty() })
+		.map(fn((name, _)) { name.clone() })
+		.collect()
+}
+
 /// Every view-holding type the files of a package declare, by name: each
 /// file's `emit_tables_borrowing_structs_beside` read against what the others
 /// found, until nothing more is found - a struct in one file can hold an
-/// `enum` of a second that holds a struct of a third.
-pub fn emit_tables_package_borrowing(units: ref Vec[ParsedView]) -> collections::BTreeSet[String] {
-	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+/// `enum` of a second that holds a struct of a third. `elsewhere` are the
+/// other packages' types that hold one (`emit_tables_lent_elsewhere`).
+pub fn emit_tables_package_borrowing(
+	units: ref Vec[ParsedView],
+	elsewhere: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = elsewhere.clone()
 	let mut grew = true
 	while grew {
 		let before = found.len()

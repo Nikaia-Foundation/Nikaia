@@ -2957,8 +2957,8 @@ fn drive_crates_touched(paths: Vec[String]) -> bool throws {
 // Whether PATHS can change what scripts/unproved.nika counts (#4102): the
 // four packages it checks (under crates/nikaia-std/src/ and
 // crates/nikaia-compiler/src/, their ledgers with them), a Cargo manifest or
-// lock (the grammar pin) and the prover's and checker's Rust in
-// crates/nikaia/src/ (`bounds*`, `prove*`, `check/`). The rest of crates/
+// lock (the grammar pin) and the prover's Rust in
+// crates/nikaia/src/ (`bounds*`, `prove*`) and its `check.nika`. The rest of crates/
 // (the command line, the project reader, the orchestrator, crates/unsafe)
 // counts nothing: a batch that touched only it ran the four minutes for a
 // verdict known before (2026-12-23). CI's suite runs the check on every push
@@ -2967,7 +2967,7 @@ fn drive_unproved_touched(paths: Vec[String]) -> bool throws {
 	if drive_perf_touched(paths) { return true }
 	for p in paths {
 		if p.starts_with("crates/nikaia/src/bounds") || p.starts_with("crates/nikaia/src/prove") { return true }
-		if p.starts_with("crates/nikaia/src/check/") { return true }
+		if p.starts_with("crates/nikaia/src/check") { return true }
 	}
 	return false
 }

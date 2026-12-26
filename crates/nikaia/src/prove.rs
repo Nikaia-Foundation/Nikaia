@@ -22,9 +22,9 @@ use nikaia_compiler::prover_solver::SolverAnswer;
 use nikaia_compiler::prover_state::ProverState;
 
 use crate::ast::{Expr, Item, Stmt};
-use crate::check::Finding;
 use crate::contracts::Ledger;
 use crate::parser::Parsed;
+use nikaia_compiler::check_state::CheckFinding as Finding;
 
 // **What the prover hands the rest of the compiler** is
 // `tools/prover_results.nika` (ADR-294, #436).
@@ -74,52 +74,10 @@ pub struct Proved {
     pub asked: BTreeSet<String>,
 }
 
-/// Read off the checker's `comptime_values` (the type below and the literal,
-/// by the start of the item or statement): each one whose type is a whole
-/// number and whose literal an `i64` holds; and its `whole_lets`, each
-/// `let` without a written type that binds a whole number (#1358); and the
-/// entry each method call resolved to (#1446); and the divisors `NK1118`
-/// refused (#1566); and each `+`, `-`, `*`'s type and the statements
-/// `NK1116` refused, for the overflow goal (ADR-prover-refusals-v1 D1, #1476); and each
-/// `/` and `%`'s type, for a divisor's goal on outside data (ADR-prover-refusals-v1 D12); and the
-/// struct each field read came from and what carries outside data (#1573).
-#[allow(clippy::too_many_arguments)]
-pub fn comptimes_of(
-    parsed: &Parsed,
-    values: &BTreeMap<i64, (String, String)>,
-    whole_lets: &BTreeMap<i64, String>,
-    method_callees: &BTreeMap<i64, String>,
-    field_owners: &BTreeMap<i64, String>,
-    outside: &ProverOutside,
-    zero_divisors: &BTreeSet<i64>,
-    arithmetic: &BTreeMap<i64, String>,
-    divisions: &BTreeMap<i64, String>,
-    unfit_numbers: &BTreeSet<i64>,
-    map_indices: &BTreeSet<i64>,
-    failures: prove_run::ProveFailures,
-) -> Comptimes {
-    prove_run::prove_comptimes_of(
-        &parsed.program,
-        &parsed.interner,
-        values,
-        whole_lets,
-        method_callees,
-        field_owners,
-        outside,
-        zero_divisors,
-        arithmetic,
-        divisions,
-        unfit_numbers,
-        map_indices,
-        failures,
-    )
+/// What stands for a build that runs no call (`prove`'s `run`).
+pub(crate) fn never_run(_: &Expr, _: &str, _: &[i64]) -> ClaimRun {
+    unreachable!("`prove` runs no call where `runs` is false")
 }
-
-/// **How a call is run while the program is built** (ADR-359 D11): the call
-/// as written with each argument the literal of its value, the callee by the
-/// ledger's key, and the values. The checker's runs it as a `comptime` runs
-/// (ADR-321 D1).
-pub type ClaimRunner<'a> = &'a dyn Fn(&Expr, &str, &[i64]) -> ClaimRun;
 
 thread_local! {
     /// **How many calls were run for claims on this thread** (ADR-359 D13): a
@@ -225,8 +183,9 @@ pub(crate) fn prove_unrun(
         library,
         claims,
         comptimes,
-        None,
-        &BTreeMap::new,
+        false,
+        never_run,
+        BTreeMap::new,
     )
 }
 
@@ -236,19 +195,21 @@ pub(crate) fn prove_unrun(
 /// runs a call an open claim reads (ADR-359 D11-D13): only then is the walk
 /// repeated, with its value. `related` walks the file for what its functions'
 /// results are found to be, asked only where a claim stays open.
+#[allow(clippy::too_many_arguments)]
 pub fn prove(
     parsed: &Parsed,
     own: &Ledger,
     library: &Ledger,
     claims: &BTreeSet<(i64, i64)>,
     comptimes: &Comptimes,
-    run: Option<ClaimRunner<'_>>,
-    related: &dyn Fn() -> Related,
+    runs: bool,
+    run: impl Fn(&Expr, &str, &[i64]) -> ClaimRun,
+    related: impl Fn() -> Related,
 ) -> Proved {
     use std::sync::atomic::Ordering::Relaxed;
     // A build that cannot run code gives no runner, and `prove_rounds` asks
     // no round (#1117).
-    let runner = run.map(|run| {
+    let runner = runs.then_some(run).map(|run| {
         // `Kept` holds an `Arc`; this one lives for the call and crosses no
         // thread.
         #[allow(clippy::arc_with_non_send_sync)]
@@ -297,7 +258,7 @@ pub fn prove(
         &mut |name| crate::emit::escaped(name).to_text(),
         &mut |e| crate::emit::literal_expressions(parsed, e),
         &mut |name| parsed.unaliased(name),
-        &mut |e| crate::check::written(parsed, e),
+        &mut |e| nikaia_compiler::written::written_expression(&parsed.interner, e),
         &mut condition_nodes,
         &mut || related(),
     );
@@ -314,7 +275,7 @@ fn finished(walked: prove_run::ProveWalked) -> Proved {
         findings: walk
             .findings
             .into_iter()
-            .map(crate::traits::from_nikaia)
+            .map(crate::ledger_columns::finding_of)
             .collect(),
         held: walk.held,
         entries: answers.entries,
@@ -404,26 +365,6 @@ fn answer_of(held: &TermArena, facts: &[i64], goal: i64) -> SolverAnswer {
 /// A checked model of `facts` and `goal`'s negation: `prove_run::prove_model`.
 fn model_of(held: &TermArena, facts: &[i64], goal: i64) -> Option<BTreeMap<String, i64>> {
     prove_run::prove_model(held, facts, goal, crate::proofs::ask(held, facts, goal))
-}
-
-/// **What carries outside data in a package** (ADR-prover-refusals-v1 D6, #1573):
-/// `prove_run::prove_outside`, with the literals' holes.
-pub fn outside_of(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    method_callees: &BTreeMap<i64, String>,
-    field_owners: &BTreeMap<i64, String>,
-) -> ProverOutside {
-    prove_run::prove_outside(
-        &parsed.program,
-        &parsed.interner,
-        own,
-        library,
-        method_callees,
-        field_owners,
-        &mut |e| crate::emit::literal_expressions(parsed, e),
-    )
 }
 
 /// **The ledger with what the prover published of each function** (ADR-269

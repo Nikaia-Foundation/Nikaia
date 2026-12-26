@@ -618,7 +618,7 @@ fn a_finding(
     source: &str,
     finding: nikaia_compiler::findings::Finding,
 ) -> anyhow::Error {
-    let finding = crate::traits::from_nikaia(finding);
+    let finding = crate::ledger_columns::finding_of(finding);
     crate::diagnostics::collect_finding(path, &finding);
     crate::diagnostics::refuse(
         crate::diagnostics::render_finding(&finding, path, source)
@@ -720,7 +720,7 @@ pub struct Program {
     /// kept where that check asked exactly what the emitter's own would
     /// (`check::propagation_against`), so the emitter reads it rather than
     /// walking the unit again (#727).
-    pub checked_facts: BTreeMap<usize, crate::check::CheckFacts>,
+    pub checked_facts: BTreeMap<usize, nikaia_compiler::check_facts::CheckFacts>,
     /// **The calls of a unit whose path from outside is checked where they
     /// run** ([ADR-raw-sinks-1](../../../docs/specification/adr/adr-raw-sinks-1.md)
     /// D7), by the id of the root each writes, with its index, opened as
@@ -1135,7 +1135,7 @@ impl Program {
             &self.contracts,
             &self.as_its_own,
             &self.pauses,
-            &mut |finding: &crate::check::Finding, unit: i64| {
+            &mut |finding: &nikaia_compiler::check_state::CheckFinding, unit: i64| {
                 let unit = &self.units[unit as usize];
                 crate::diagnostics::render_finding(
                     finding,
@@ -1364,7 +1364,11 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         }
     }
 
-    fn render_finding(&self, at: i64, finding: &crate::check::Finding) -> String {
+    fn render_finding(
+        &self,
+        at: i64,
+        finding: &nikaia_compiler::check_state::CheckFinding,
+    ) -> String {
         let unit = &self.units[at as usize];
         crate::diagnostics::render_finding(finding, &unit.path.display().to_text(), &unit.source)
     }

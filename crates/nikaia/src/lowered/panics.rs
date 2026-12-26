@@ -5,12 +5,12 @@
 #[allow(unused_imports)]
 use compiler::{BtHost as _, CheckHost as _, CheckWalkedPasses as _, CliTestHost as _, ComptimeBundleHost as _, ComptimeComputeHost as _, ComptimeLowerHost as _, DescribeHost as _, EmitContractsHost as _, EmitHolesHost as _, EmitHost as _, FbHost as _, FmtHost as _, GrammarDriverHost as _, GrammarRunHost as _, LedgerInferHost as _, LspHost as _, ModulesEmitHost as _, ModulesHost as _, ModulesLedgerHost as _, ModulesProgramHost as _, ProjectCheckExplainHost as _, ProjectCheckFinishing as _, ProjectCheckHost as _, ProjectCheckProjectHost as _, ProjectDriveHost as _, ProjectDriveKeptHost as _, ProjectDriveWrapperHost as _, ProjectLowerHost as _, ProjectMembersForeignHost as _, ProjectMembersHost as _, ProjectSettingsHost as _, ProjectTestsHost as _, ProjectTestsProgramHost as _, SpecHost as _, SysrootHost as _, SysrootPackageHost as _, WalkerHost as _};
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(crate) struct PanicsPackage<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     pub(crate) walking: Vec<&'a Parsed>,
     pub(crate) units: &'a1 [&'a1 Parsed],
     pub(crate) proved_as: &'a2 [Option<&'a2 Parsed>],
-    pub(crate) checked: &'a3 [check::Checked],
+    pub(crate) checked: &'a3 [Checked],
     pub(crate) own: &'a4 compiler::Ledger,
     pub(crate) library: &'a5 compiler::Ledger,
     pub(crate) kept: &'a6 KeptSummaries,
@@ -48,9 +48,9 @@ pub(crate) struct KeptProof {
 pub fn panics_kept_none() -> KeptSummaries { KeptSummaries { of: collections::BTreeMap::new(), rounds: collections::BTreeMap::new(), next: 0 } }
 
 #[allow(clippy::too_many_arguments)]
-pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, checked: &[check::Checked], kept: &KeptSummaries) {
-    let mut graph = compiler::PanicsGraph { methods: resolved.iter().map(|__nikaia_tuple3560| {
-        let (key, calls) = __nikaia_tuple3560;
+pub fn panics_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, checked: &[Checked], kept: &KeptSummaries) {
+    let mut graph = compiler::PanicsGraph { methods: resolved.iter().map(|__nikaia_tuple3546| {
+        let (key, calls) = __nikaia_tuple3546;
         (nikaia_std::block::Text::from(key.to_string()), panics_called(calls))
     }).collect(), reaches: collections::BTreeMap::new() };
     let unproved = bounds::Proven::default();
@@ -77,19 +77,19 @@ pub(crate) fn panics_called(calls: &compiler::CheckMethodCalls) -> compiler::Met
 
 pub(crate) fn panics_walk(unit: &Parsed, facts: &compiler::PanicFacts, own: &compiler::Ledger, library: &compiler::Ledger, graph: &mut compiler::PanicsGraph) -> Vec<String> { compiler::unit_panics(&unit.program, &unit.interner, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(unit, expr)) }, facts, own, library, graph) }
 
-pub(crate) fn panics_facts(checked: &[check::Checked], at: i64, proven: &bounds::Proven, asked: bool) -> compiler::PanicFacts {
+pub(crate) fn panics_facts(checked: &[Checked], at: i64, proven: &bounds::Proven, asked: bool) -> compiler::PanicFacts {
     let empty = compiler::CheckFacts::empty();
     let facts = panics_checked(checked, at, &empty);
-    compiler::PanicFacts { checked: asked, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6241| {
-        let (key, _) = __nikaia_tuple6241; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: asked, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple6220| {
+        let (key, _) = __nikaia_tuple6220; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: proven.indices.iter().copied().collect(), proven_arithmetic: proven.arithmetic.iter().copied().collect(), proven_negations: proven.negations.iter().copied().collect(), placed: facts.placed_in_block.copy_owned() }
 }
 
-pub(crate) fn panics_checked<'r>(checked: &'r [check::Checked], at: i64, empty: &'r compiler::CheckFacts) -> &'r compiler::CheckFacts { nikaia_std::index::or(checked.get::<usize>(nikaia_std::count::of(at)).map(|__nikaia_it| &__nikaia_it.facts), || empty) }
+pub(crate) fn panics_checked<'r>(checked: &'r [Checked], at: i64, empty: &'r compiler::CheckFacts) -> &'r compiler::CheckFacts { nikaia_std::index::or(checked.get::<usize>(nikaia_std::count::of(at)).map(|__nikaia_it| &__nikaia_it.facts), || empty) }
 
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn panics_prove_package(own: &compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, checked: &[check::Checked], kept: &KeptSummaries, worth: &[i64]) -> PanicsProofs {
+pub(crate) fn panics_prove_package(own: &compiler::Ledger, units: &[&Parsed], proved_as: &[Option<&Parsed>], walked_as: &[Option<&Parsed>], library: &compiler::Ledger, checked: &[Checked], kept: &KeptSummaries, worth: &[i64]) -> PanicsProofs {
     let mut walking: Vec<&Parsed> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
@@ -203,8 +203,8 @@ pub(crate) fn panics_ledgers<'r>(package: &'r PanicsPackage<'r, 'r, 'r, 'r, 'r, 
 pub(crate) fn panics_found(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>, hashed: &bounds::Hashed, at: i64) -> compiler::BoundsFound {
     let published = panics_published(package, at);
     proofs::in_unit(at, || {
-        let __keep_14676 = nikaia_std::tether::Keep::new();
-        bounds::found(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_14676), &panics_ledgers(package, &published), hashed, package.book_written)
+        let __keep_14641 = nikaia_std::tether::Keep::new();
+        bounds::found(*(&package.walking[nikaia_std::index::at(at)]), &panics_beside(package, at), panics_summed(package, at, &__keep_14641), &panics_ledgers(package, &published), hashed, package.book_written)
     })
 }
 
@@ -212,8 +212,8 @@ pub(crate) fn panics_proved(package: &PanicsPackage<'_, '_, '_, '_, '_, '_, '_>,
     let walked = *(&package.walking[nikaia_std::index::at(at)]);
     let published = panics_published(package, at);
     let proven = proofs::in_unit(at, || {
-        let __keep_15302 = nikaia_std::tether::Keep::new();
-        bounds::proven_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_15302), &panics_ledgers(package, &published), hashed, package.book_written)
+        let __keep_15267 = nikaia_std::tether::Keep::new();
+        bounds::proven_for_lowering(walked, &panics_beside(package, at), panics_summed(package, at, &__keep_15267), &panics_ledgers(package, &published), hashed, package.book_written)
     });
     match panics_named(package.proved_as, at) {
         None => { },
@@ -265,7 +265,7 @@ pub(crate) fn panics_comptimes(unit: &Parsed, facts: &compiler::CheckFacts) -> c
 
 pub(crate) fn panics_ledger_proof(unit: &Parsed, facts: &compiler::CheckFacts, own: &compiler::Ledger, library: &compiler::Ledger) -> prove::Proved { prove::prove_unrun(unit, own, library, &panics_claims(facts), &panics_comptimes(unit, facts)) }
 
-pub fn panics_preconditions(ats: &[i64], ledger: &compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, checked: &[check::Checked], parallel: bool, kept: &mut KeptSummaries) -> Vec<compiler::UnitPreconditions> {
+pub fn panics_preconditions(ats: &[i64], ledger: &compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, checked: &[Checked], parallel: bool, kept: &mut KeptSummaries) -> Vec<compiler::UnitPreconditions> {
     let empty = compiler::CheckFacts::empty();
     let told: Vec<String> = if parallel { nikaia_std::block::List::from((bounds::ledgers_told(ledger, library)).into_iter().map(|x0| nikaia_std::block::Text::from(x0)).collect::<::std::vec::Vec<_>>()) } else { vec![] };
     #[allow(unused_mut)] let mut one_proved = |at: i64| {

@@ -287,15 +287,17 @@ pub(crate) fn of_what(subject: Option<&str>, function: &str) -> String {
 }
 
 pub(crate) fn package_borrowing_types(asked: &Asked<'_, '_, '_>, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
-    let mut borrowing = borrowing_types(asked.names, items);
+    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new();
     for (name, described) in asked.own.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
     for (name, described) in asked.library.types.iter() { if !described.tethered.is_empty() { borrowing.insert(nikaia_std::block::Text::from(name.to_string())); } }
-    borrowing
+    borrowing_types_beside(asked.names, items, borrowing)
 }
 
-pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> {
+pub(crate) fn borrowing_types(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>]) -> collections::BTreeSet<String> { borrowing_types_beside(names, items, collections::BTreeSet::new()) }
+
+pub(crate) fn borrowing_types_beside(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], beside: collections::BTreeSet<String>) -> collections::BTreeSet<String> {
     #[allow(unused_mut)] let mut types_of: Vec<(String, Vec<Type>)> = vec![];
-    let mut borrowing: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut types_of = types_of;
+    let mut borrowing = beside; #[allow(unused_mut, clippy::redundant_locals)] let mut types_of = types_of;
     for item in items.iter() {
         match &item.node {
             Item::Enum { name, variants, .. } => {
@@ -636,7 +638,7 @@ pub(crate) fn rsrc_unknown_named(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty:
     let written = nikaia_std::block::Text::from(asked.names.resolve(ty.name).to_string());
     let mut name = nikaia_std::block::Text::from(written.to_string());
     let segments: Vec<&str> = written.split("::").collect::<Vec<_>>();
-    if segments.len() > 1 { name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()); } ::core::mem::drop(segments);
+    if segments.len() > 1 && !asked.library.types.contains_key(nikaia_std::index::as_text(&written)) { name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&segments, (nikaia_std::proven::sub::<i64>(segments.len() as i64, 1)) as usize) }).to_string()); } ::core::mem::drop(segments);
     let first: Vec<scalar> = nikaia_std::list::scalars(name.chars());
     let a_word = !first.is_empty() && (*unsafe { nikaia_std::proven::read(&first, (0) as usize) }).is_alphabetic();
     if a_word && !rsrc_plain_name(&name) && name != "Self" && !has_fields(unit, asked, &name) {

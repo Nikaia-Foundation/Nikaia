@@ -514,7 +514,7 @@ pub fn emit_std_items_against_at(
     // exactly as the emitter's own would (`check::propagation_against`: the
     // same `beside`, `own`, library, no modules, nothing newly, no reads), so
     // the checker walks the file once and not twice. `None` runs it here.
-    checked: Option<crate::check::CheckFacts>,
+    checked: Option<nikaia_compiler::check_facts::CheckFacts>,
     tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
@@ -557,7 +557,7 @@ pub fn emit_module_body_at(
     reads: &Reads,
     // The facts of a check already run as `check::propagation_against` would
     // run it, or `None` for the emitter to run it.
-    checked: Option<crate::check::CheckFacts>,
+    checked: Option<nikaia_compiler::check_facts::CheckFacts>,
     // **The calls whose path from outside is checked where they run**
     // (ADR-raw-sinks-1 D7), by the id of the root the call writes, opened
     // as `Dir(".")` instead: what the check let through under
@@ -719,7 +719,7 @@ struct Emitter<'p> {
     /// **What a give-up lowers to** (ADR-views-v5 D9, `view_changes`): an
     /// assignment that becomes a binding of its own, and the `let`s that need
     /// no `mut` because of it.
-    give_ups: crate::view_changes::GiveUps,
+    give_ups: nikaia_compiler::view_changes::VcGiveUps,
     /// **The counters `bounds::proven` already found never negative**, by
     /// where the body stands (`bounds::body_key`, `Proven::nonnegative_locals`).
     nonnegative_bodies: HashMap<crate::bounds::BodyKey, HashSet<String>>,
@@ -794,7 +794,7 @@ impl<'p> Emitter<'p> {
         reads: &Reads,
         // The facts of a check already run as `propagation_against` would run
         // it (`emit_std_items_against_at`).
-        checked: Option<crate::check::CheckFacts>,
+        checked: Option<nikaia_compiler::check_facts::CheckFacts>,
         tables: PackageTables<'p>,
     ) -> Self {
         let seeds_of = tables.seeds.cloned().unwrap_or_else(|| {
@@ -1001,22 +1001,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
         own_methods: &nikaia_compiler::ty::MethodIndex,
-    ) -> crate::check::CheckFacts {
-        crate::check::propagation_leaving_values(
-            self.parsed,
-            self.beside,
-            own,
-            self.described,
-            self.reads,
-            own_methods,
-        )
-    }
-
-    fn propagation_against(
-        &self,
-        own: &crate::contracts::Ledger,
-        own_methods: &nikaia_compiler::ty::MethodIndex,
-    ) -> crate::check::CheckFacts {
+    ) -> nikaia_compiler::check_facts::CheckFacts {
         crate::check::propagation_against_indexed(
             self.parsed,
             self.beside,
@@ -1024,12 +1009,29 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             self.described,
             self.reads,
             own_methods,
+            false,
+        )
+    }
+
+    fn propagation_against(
+        &self,
+        own: &crate::contracts::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+    ) -> nikaia_compiler::check_facts::CheckFacts {
+        crate::check::propagation_against_indexed(
+            self.parsed,
+            self.beside,
+            own,
+            self.described,
+            self.reads,
+            own_methods,
+            true,
         )
     }
 
     fn proven(
         &self,
-        facts: &crate::check::CheckFacts,
+        facts: &nikaia_compiler::check_facts::CheckFacts,
         published: &crate::contracts::Ledger,
         own: &crate::contracts::Ledger,
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
@@ -1056,7 +1058,7 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn shared(
         &self,
         own: &crate::contracts::Ledger,
-        facts: &crate::check::CheckFacts,
+        facts: &nikaia_compiler::check_facts::CheckFacts,
     ) -> nikaia_compiler::sharing::Sharing {
         crate::ledger_columns::sharing_analyse_program(
             self.parsed,
@@ -1083,7 +1085,18 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
         &self,
         own: &crate::contracts::Ledger,
     ) -> std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> {
-        crate::views::carried(self.parsed, own, self.library, self.results)
+        // **With the described Rust**, as the check's scan reads it: a method
+        // of a described crate keeps what its ledger's `keeps` says (#818).
+        let library = match self.described.functions.is_empty() {
+            true => std::borrow::Cow::Borrowed(self.library),
+            false => {
+                let mut library = self.library.clone();
+                library.types.extend(self.described.types.clone());
+                library.functions.extend(self.described.functions.clone());
+                std::borrow::Cow::Owned(library)
+            }
+        };
+        crate::views::carried(self.parsed, own, &library, self.results)
             .into_iter()
             .map(|(at, symbols)| {
                 (
@@ -1105,7 +1118,11 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
         crate::ledger_columns::keep_buffer_plans_indexed(
             self.parsed,
-            Some(&crate::ledger_columns::keep_beside(self.units)),
+            Some(&crate::ledger_columns::keep_beside(
+                self.units,
+                own,
+                self.library,
+            )),
             own,
             self.library,
             own_methods,
@@ -1145,9 +1162,15 @@ pub(crate) fn borrowing_structs_beside(
 /// file's [`borrowing_structs_beside`] read against what the others found,
 /// until nothing more is found - a struct in one file can hold an `enum` of a
 /// second that holds a struct of a third.
-pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet<String> {
+pub(crate) fn package_borrowing(
+    units: &[&Parsed],
+    library: &crate::contracts::Ledger,
+) -> std::collections::BTreeSet<String> {
     let views: Vec<_> = units.iter().map(|p| p.view()).collect();
-    nikaia_compiler::emit_tables::emit_tables_package_borrowing(&views)
+    nikaia_compiler::emit_tables::emit_tables_package_borrowing(
+        &views,
+        &nikaia_compiler::emit_tables::emit_tables_lent_elsewhere(library),
+    )
 }
 
 /// **Every task an `async` form starts**, for `--overlaps`
@@ -1214,46 +1237,6 @@ pub(crate) fn format_of(parts: &[crate::ast::FPart]) -> String {
 /// call this until they move.
 pub(crate) fn literal_expressions(parsed: &Parsed, expr: &Expr) -> Vec<Expr> {
     nikaia_compiler::emit_holes::emit_holes_literal(parsed, &parsed.interner, expr)
-}
-
-/// **The parsed file is what the walks over holes ask**
-/// (`tools/emit_holes.nika`): a template's hole parsed once per text at one
-/// site, and an `f"…"`'s hole with what the tier pass hands over inside it.
-impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
-    fn hole(&self, site: u32, text: &str) -> nikaia_compiler::emit_holes::EmitHole {
-        match Parsed::hole(self, site, text) {
-            Ok(expr) => nikaia_compiler::emit_holes::EmitHole::Parsed(expr),
-            Err(error) => nikaia_compiler::emit_holes::EmitHole::Refused(error.to_text()),
-        }
-    }
-
-    fn wrapped_hole(&self, at: u32, hole: &Expr) -> Option<Expr> {
-        let wraps = self.hole_wraps.get(&at)?;
-        Some(nikaia_compiler::text_tiers_write::tier_hole_wrapped(
-            hole, wraps,
-        ))
-    }
-
-    fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {
-        crate::Parsed::cached_holes(self)
-            .into_iter()
-            .map(|((site, text), expr)| ((site as i64, text), expr))
-            .collect()
-    }
-
-    fn cached_kept_calls(
-        &self,
-    ) -> std::collections::BTreeMap<(String, i64), nikaia_compiler::emit_state::EmitKeptCall> {
-        crate::Parsed::cached_kept_calls(self)
-            .into_iter()
-            .map(|(key, (names, call))| {
-                (
-                    key,
-                    nikaia_compiler::emit_state::EmitKeptCall { names, call },
-                )
-            })
-            .collect()
-    }
 }
 
 // ---------------------------------------------------------------------------

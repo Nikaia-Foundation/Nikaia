@@ -21,7 +21,7 @@ struct PanicsPackage {
 	units: ref Vec[ref Parsed],
 	/// The parse a unit is lowered as, where that is another one.
 	proved_as: ref Vec[(ref Parsed)?],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
 	kept: ref KeptSummaries,
@@ -79,7 +79,7 @@ pub fn panics_infer(
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	kept: ref KeptSummaries,
 ) {
 	let mut graph = compiler::PanicsGraph {
@@ -150,7 +150,7 @@ fn panics_walk(
 /// What unit `at`'s walk reads of its check, and of its proof, where one was
 /// asked for (`asked`).
 fn panics_facts(
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	at: i64,
 	proven: ref bounds::Proven,
 	asked: bool,
@@ -172,7 +172,7 @@ fn panics_facts(
 
 /// What unit `at`'s check found, or `empty` where it was not checked.
 fn panics_checked(
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	at: i64,
 	empty: ref compiler::CheckFacts,
 ) -> ref compiler::CheckFacts from checked | empty {
@@ -189,7 +189,7 @@ fn panics_prove_package(
 	proved_as: ref Vec[(ref Parsed)?],
 	walked_as: ref Vec[(ref Parsed)?],
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	kept: ref KeptSummaries,
 	worth: ref Vec[i64],
 ) -> PanicsProofs {
@@ -567,7 +567,7 @@ pub fn panics_preconditions(
 	ledger: ref compiler::Ledger,
 	units: ref Vec[ref Parsed],
 	library: ref compiler::Ledger,
-	checked: ref Vec[check::Checked],
+	checked: ref Vec[Checked],
 	parallel: bool,
 	mut kept: KeptSummaries,
 ) -> Vec[compiler::UnitPreconditions] {

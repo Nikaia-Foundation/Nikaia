@@ -454,6 +454,16 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn a_narrowed_read_kept(&mut self, value: &Expr) {
+        let narrowed = nikaia_std::index::or(self.facts.narrowed_reads.get(&node_key(value)), || -1);
+        if narrowed >= 0 && narrowed / 128 % 2 == 0 {
+            self.a_narrowed_read_given_back(value);
+            return;
+        }
+        self.a_narrowed_read_given_up(value);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn narrowed_reads_given_back(&mut self, value: &Expr) {
         match value {
             Expr::If { then_branch, else_branch, .. } => { if else_branch.is_some() { for block in [then_branch, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return }] { self.narrowed_reads_given_back_in(block); } } },
@@ -539,7 +549,7 @@ impl CheckState {
             },
             _ => { },
         }
-        self.a_narrowed_read_given_up(value);
+        self.a_narrowed_read_kept(value);
         let ended = self.ended_binding_read(value);
         if ended.is_some() {
             self.hands_over_what_ended(world, value, ty, to, span, nikaia_std::index::or(ended, || -1));

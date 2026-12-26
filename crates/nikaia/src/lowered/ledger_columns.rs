@@ -17,6 +17,8 @@ pub fn keeps_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &c
 
 pub fn keeps_unit_bodies(parsed: &Parsed, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>) -> Vec<Vec<Option<compiler::KeepsFound>>> { compiler::keeps_unit_bodies(&parsed.view(), ledger, library, own_methods, library_methods, resolved, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn locks_free_calls(parsed: &Parsed, body: &compiler::Block) -> collections::BTreeSet<String> { compiler::free_calls(body, &parsed.interner, &mut |name| { parsed.unaliased(name) }, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }) }
 
 pub fn locks_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>) {
@@ -34,7 +36,7 @@ pub fn sync_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &co
 
 pub(crate) const UNNAMED_ERROR: &str = "?";
 
-pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, checked: &[check::Checked]) {
+pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &compiler::Ledger, resolved: &collections::BTreeMap<String, compiler::CheckMethodCalls>, stored: &collections::BTreeMap<String, compiler::CheckStoredCode>, checked: &[Checked]) {
     let mut graph = compiler::throws_graph(&ledger, library, resolved);
     let fatal = graph.fatal.copy_owned();
     let places = compiler::throws_places(&ledger, library, &mut stored.copy_owned(), &mut graph);
@@ -45,7 +47,7 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
         let tasks = task_facts(facts);
         compiler::unit_throws(&parsed.program, &parsed.interner, &parsed.aliases, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |expr| {
             match expr {
-                compiler::Expr::Async(task, _, _, _, _) => crashed(parsed, task, &tasks, &ledger, library),
+                compiler::Expr::Async(task, _, _, _, _) => { let task = nikaia_std::boxed::open(task); crashed(parsed, task, &tasks, &ledger, library) },
                 compiler::Expr::MethodCall { args, .. } if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { facts.budgeted_lambdas.contains(&(compiler::id_of(arg) as i64)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) => over_budget(parsed, args, &tasks, &ledger, library),
                 _ => contribution(parsed, expr, &ledger, library, &fatal, &facts.thrown_types),
             }
@@ -57,8 +59,8 @@ pub fn throws_infer(ledger: &mut compiler::Ledger, units: &[&Parsed], library: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn task_facts(facts: &compiler::CheckFacts) -> compiler::PanicFacts {
-    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7568| {
-        let (key, _) = __nikaia_tuple7568; let key = nikaia_std::num::value(key);
+    compiler::PanicFacts { checked: true, arithmetic: facts.arithmetic.copy_owned(), negations: facts.negations.copy_owned(), shifts: facts.shifts.copy_owned(), map_keys: facts.map_keys.keys().map(|__nikaia_tuple7566| {
+        let (key, _) = __nikaia_tuple7566; let key = nikaia_std::num::value(key);
         key
     }).collect(), proven_indices: collections::BTreeSet::new(), proven_arithmetic: collections::BTreeSet::new(), proven_negations: collections::BTreeSet::new(), placed: facts.placed_in_block.copy_owned() }
 }
@@ -137,8 +139,8 @@ pub(crate) fn from_given(parsed: &Parsed, expr: &compiler::Expr, contract: &comp
             Some(__nikaia_it) => Some(__nikaia_it.iter()),
             None => None,
         } {
-            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12128| {
-                let (p, _) = __nikaia_tuple12128;
+            Some(mut __nikaia_it) => __nikaia_it.position(|__nikaia_tuple12126| {
+                let (p, _) = __nikaia_tuple12126;
                 p == param
             }).map(|at| at as i64),
             None => None,
@@ -261,7 +263,7 @@ pub struct KeepGround {
 }
 
 pub(crate) fn keep_ground(units: &[&Parsed], ledger: &compiler::Ledger, library: &compiler::Ledger) -> KeepGround {
-    let package = keep_beside(units);
+    let package = keep_beside(units, ledger, library);
     let own = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |unit| { compiler::KeepContext::of(&unit.interner, &unit.program.items) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     let mut seen: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut twice: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -296,9 +298,13 @@ pub(crate) fn keeping_positions(plan: &compiler::BufferPlan) -> collections::BTr
     }).collect()
 }
 
-pub fn keep_beside(units: &[&Parsed]) -> compiler::KeepContext {
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn keep_beside(units: &[&Parsed], own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::KeepContext {
     let views = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |parsed| { parsed.view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
-    let mut all = compiler::KeepContext { borrowing: compiler::emit_tables_package_borrowing(&views), structs: collections::BTreeMap::new(), variants: collections::BTreeSet::new() };
+    let mut elsewhere = compiler::emit_tables_lent_elsewhere(own);
+    elsewhere.extend(compiler::emit_tables_lent_elsewhere(library));
+    let mut all = compiler::KeepContext { borrowing: compiler::emit_tables_package_borrowing(&views, &elsewhere), structs: collections::BTreeMap::new(), variants: collections::BTreeSet::new() };
     for unit in units.iter() {
         let unit = *unit;
         let theirs = compiler::KeepContext::of(&unit.interner, &unit.program.items);
@@ -314,6 +320,8 @@ pub fn keep_buffer_plans(parsed: &Parsed, beside: Option<&compiler::KeepContext>
     keep_buffer_plans_indexed(parsed, beside, ledger, library, &own_methods, &library_methods)
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn keep_buffer_plans_indexed(parsed: &Parsed, beside: Option<&compiler::KeepContext>, ledger: &compiler::Ledger, library: &compiler::Ledger, own_methods: &compiler::MethodIndex, library_methods: &compiler::MethodIndex) -> Vec<compiler::BufferPlan> {
     let context = keep_context(parsed, beside);
     let given_up = keep_given_up(parsed, ledger, library, own_methods, library_methods);
@@ -344,6 +352,8 @@ pub(crate) fn keep_plans_on(parsed: &Parsed, context: &compiler::KeepContext, gi
     compiler::buffer_plans(&parsed.program, &ask, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(parsed, expr)) }, &mut |path| { parsed.unaliased(path) })
 }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn tether_makes_a_buffer(parsed: &Parsed, expr: &compiler::Expr, own: &compiler::Ledger, library: &compiler::Ledger) -> compiler::Buffer {
     let asked = compiler::Asked { names: &parsed.interner, own, library };
     if compiler::a_mixed_call(expr, &asked, &mut |name| { parsed.unaliased(name) }) { return compiler::Buffer::None; }
@@ -359,6 +369,8 @@ pub fn tether_report(parsed: &Parsed, ledger: &compiler::Ledger, library: &compi
 
 pub fn tether_check(parsed: &Parsed, own: &compiler::Ledger, library: &compiler::Ledger) -> Vec<compiler::CheckFinding> { tether_refusals_of(&mut keep_buffer_plans(parsed, None, own, library)) }
 
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn tether_refusals_of(plans: &mut Vec<compiler::BufferPlan>) -> Vec<compiler::CheckFinding> { plans.drain(..).flat_map(|plan| { plan.refusals }).map(|found| { finding_of(found) }).collect::<Vec<_>>() }
 
 pub const LEDGER_INFERENCE: &str = "stage0-signatures+sync-bodies+throws-bodies+sharing-bodies+provenance-bodies";

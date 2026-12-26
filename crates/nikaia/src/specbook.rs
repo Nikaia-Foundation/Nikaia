@@ -249,10 +249,12 @@ fn reach_spread(
     // A warning is not a refusal, but it is worth recording: `NK1111` on a page
     // is a plain string holding what looks like a hole, which is exactly the
     // kind of staleness this walk exists to find.
-    let refused = found
-        .findings
-        .iter()
-        .any(|f| matches!(f.severity, crate::check::Severity::Error));
+    let refused = found.findings.iter().any(|f| {
+        matches!(
+            f.severity,
+            nikaia_compiler::check_state::CheckSeverity::Error
+        )
+    });
     if refused {
         return (Stage::Refused, codes);
     }

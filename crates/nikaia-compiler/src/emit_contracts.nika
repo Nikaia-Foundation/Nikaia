@@ -321,7 +321,10 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// package reads nothing untrusted, so a trusted program's log is the
 	// bytes it wrote.
 	let escapes = if build.trusted { no_escapes() } else { escaped_sinks(program, words, library) }
-	let package_wide = emit_tables_package_borrowing(units)
+	let package_wide = emit_tables_package_borrowing(
+		units,
+		emit_tables_lent_elsewhere(own_contracts),
+	)
 	let unchecked = build.bounds_removed || build.overflow_removed
 	let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
 	let loop_callees = emit_holes_loop_callees(parsed, words, items)

@@ -318,11 +318,11 @@ pub fn unproved(
     parsed: &Parsed,
     beside: &[&Parsed],
     source: &str,
-    facts: &crate::check::CheckFacts,
+    facts: &nikaia_compiler::check_facts::CheckFacts,
     own: &Ledger,
     library: &Ledger,
     refuses: bool,
-) -> Vec<crate::check::Finding> {
+) -> Vec<nikaia_compiler::check_state::CheckFinding> {
     let published = crate::prove::with_published(own, &facts.published);
     let ledgers = [&published, library];
     let proven = crate::bounds::proven(
