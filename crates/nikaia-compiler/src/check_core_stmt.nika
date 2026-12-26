@@ -4802,6 +4802,7 @@ fn check_core_stmt_a_whole_list_owned(
 /// that keeps it** (ADR-views-v5 D34, #3692): `a_walked_name_handed_whole`,
 /// with the parameters each callee of the body keeps as inferred.
 fn check_core_stmt_a_name_handed_whole(
+	state: ref CheckState,
 	world: ref CheckWorld,
 	bindings: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -4821,7 +4822,59 @@ fn check_core_stmt_a_name_handed_whole(
 			else => {},
 		}
 	}
-	return a_walked_name_handed_whole(world.words, kept, bindings, body)
+	let lending = check_core_stmt_lending_fields(state, world, body)
+	return a_walked_name_handed_whole(world.words, kept, bindings, body, lending)
+}
+
+/// **The fields of the body's literals and `with`s that hold a view**
+/// (ADR-views-v5 D34, #5140), each by its literal's node and its name:
+/// `View { t: t }` over `t: ref Tree` views the loop's element, as
+/// `view_of(t)` does, and the list goes on holding it.
+fn check_core_stmt_lending_fields(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	body: ref Block,
+) -> collections::BTreeSet[(i64, String)] sync {
+	let mut out: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
+	for expr in visited_in_block(body) {
+		let of = match expr {
+			Expr::StructLit { name, .. } => world.words.resolve(name).clone(),
+			Expr::With { base, .. } => check_core_stmt_struct_of(state, world, base) ?? continue,
+			else => continue,
+		}
+		let fields = state.fields_of(world, of) ?? continue
+		for field in fields {
+			let views = match field.ty {
+				Ty::Nullable(inner) => inner.is_a_view(),
+				ty => ty.is_a_view(),
+			}
+			if views {
+				out.insert((node_key(expr), field.name.clone()))
+			}
+		}
+	}
+	return out
+}
+
+/// The struct a `with` is over, read before its body is checked: a name bound
+/// around the loop, or a literal.
+fn check_core_stmt_struct_of(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	base: ref Expr,
+) -> String? sync {
+	return match base {
+		Expr::StructLit { name, .. } => world.words.resolve(name).clone(),
+		Expr::With { base: inner, .. } => check_core_stmt_struct_of(state, world, inner),
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return null
+			match unviewed_type(local.ty) {
+				Ty::Named { name, .. } => name.clone(),
+				else => null,
+			}
+		},
+		else => null,
+	}
 }
 
 /// Whether a list holds text: `Vec[String]` and its kin (#3769).
@@ -5423,7 +5476,7 @@ fn check_core_stmt_for[H: CheckHost](
 						last,
 					) && check_core_stmt_bound_as_walked(state, whole ?? "", last.bound)
 				} else if !check_core_stmt_viewed_after(state, last)
-				&& check_core_stmt_a_name_handed_whole(world, bindings, body) {
+				&& check_core_stmt_a_name_handed_whole(state, world, bindings, body) {
 					// A name filled from the list before and read after keeps
 					// it lent (`es` holding `n.raw` of an earlier walk, #3811),
 					// unless its type holds no view (#4364).
@@ -7227,31 +7280,6 @@ fn check_core_stmt_is_a_loop(stmt: ref Stmt) -> bool sync {
 	}
 }
 
-/// **The frame a statement's value goes into** (#4865): the one of the `let`,
-/// or of the variable an assignment gives it to; a block's last value goes
-/// where the block's does. `null` where nothing says, and for a number, which
-/// keeps no view.
-fn check_core_stmt_lent_to(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	stmt: ref Stmt,
-	tail: bool,
-) -> i64? sync {
-	return match stmt {
-		Stmt::Let { .. } => state.scope.len() as i64 - 1,
-		Stmt::Assign { target, .. } => {
-			let root = state.rooted_at(world, target) ?? return null
-			let local = state.binding(root) ?? return null
-			if check_core_stmt_a_name(target) && !marked_keep(local.ty) {
-				return null
-			}
-			state.frame_holding(root)
-		},
-		Stmt::Expr(_) => if tail { state.flow.lent_to?.clone() } else { null },
-		else => null,
-	}
-}
-
 fn check_core_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -7296,10 +7324,7 @@ fn check_core_block[H: CheckHost](
 			state.flow.async_group = -1 - block.stmts[0].span.start as i64
 			state.flow.async_group_frame = state.scope.len() as i64 - 1
 		}
-		let lent_to = state.flow.lent_to
-		state.flow.lent_to = check_core_stmt_lent_to(state, world, stmt.node, at == last)
 		let ty = check_core_stmt(state, world, host, stmt.node, stmt.span)
-		state.flow.lent_to = lent_to
 		match stmt.node {
 			Stmt::Let { names, shape, mutable, .. } => if mutable
 				&& names.len() == 1

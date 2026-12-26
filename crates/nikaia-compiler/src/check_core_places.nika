@@ -892,12 +892,6 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			&& (name == TEXT_VIEW || type_last_segment(name) == "String"),
 		else => false,
 	}
-	// **A `with` lends no local that ends before the variable it is given to**
-	// (ADR-views-v5 D5, #4865): the new value would point at nothing.
-	let ends = !owned_text && check_core_places_ends_before(state, world, expr, value, field)
-	if ends {
-		state.facts.lent_fields.remove(key)
-	}
 	if text_view && owned_text && state.facts.lent_fields.contains(key) {
 		found = want.clone()
 	}
@@ -941,7 +935,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 			null => local,
 			v => local || check_core_stmt_a_place(state, v),
 		}
-		if !opening.is_empty() && placed && !ends {
+		if !opening.is_empty() && placed {
 			state.facts.lent_fields.insert(key)
 			state.facts.opened_fields.insert(key, opening)
 			// **A shorthand is a use of the local it names**, noted as one so
@@ -1022,29 +1016,6 @@ fn check_core_places_a_view_into_an_option(
 			&& !state.a_view_that_copies(world, found),
 		else => false,
 	}
-}
-
-/// Whether what a `with` gives `field` is read off a local of a frame inside
-/// the one of the variable the `with` is given to (`flow.lent_to`). The
-/// element of a list a `for` lends is the list's, not the turn's.
-fn check_core_places_ends_before(
-	state: ref CheckState,
-	world: ref CheckWorld,
-	expr: ref Expr,
-	value: ref Expr?,
-	field: String,
-) -> bool sync {
-	match expr {
-		Expr::With { .. } => {},
-		else => return false,
-	}
-	let to = state.flow.lent_to ?? return false
-	let root = match value {
-		null => field.clone(),
-		v => state.rooted_at(world, v) ?? return false,
-	}
-	let local = state.binding(root) ?? return false
-	return !local.lent && state.frame_holding(root) > to
 }
 
 /// The type `field` is declared with, `null` where it is misspelled.

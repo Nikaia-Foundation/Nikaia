@@ -1,5 +1,5 @@
-// **A `with` given to a variable lends no local of a block inside the
-// variable's** (#4865, ADR-views-v5 D5): the local ends first.
+// **A `with` given to a variable lends it the local of a block inside the
+// variable's** (ADR-tether-v1 D9, #5140): the function's keep holds the local.
 
 struct Tree {
 	n: i64,
