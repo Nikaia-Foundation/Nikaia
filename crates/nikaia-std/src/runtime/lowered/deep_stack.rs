@@ -30,22 +30,22 @@ pub fn stack_reached() -> i64 { 1048576 }
 pub fn stack_kept() -> i64 { 65536 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    if !(nikaia_std::index::or(stack_limit(1000, 8, 5000), || 0) == 1000) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 5000) ?? 0) == 1000)", None, &[("stack_limit(1000, 8, 5000) ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(stack_limit(1000, 8, 5000), || 0)))).shown()), ]) };
-    if !(nikaia_std::index::or(stack_limit(1000, 8, 100), || 0) == 100) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 100) ?? 0) == 100)", None, &[("stack_limit(1000, 8, 100) ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(stack_limit(1000, 8, 100), || 0)))).shown()), ]) };
-    if !(stack_limit(1000, 5000, 5000).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(1000, 5000, 5000) == null)", None, &[("stack_limit(1000, 5000, 5000)", (&&nikaia_std::abort::Operand(&(stack_limit(1000, 5000, 5000)))).shown()), ]) };
-    if !(stack_limit(0, 8, 5000).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(0, 8, 5000) == null)", None, &[("stack_limit(0, 8, 5000)", (&&nikaia_std::abort::Operand(&(stack_limit(0, 8, 5000)))).shown()), ]) };
+    match ((nikaia_std::index::or(stack_limit(1000, 8, 5000), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1000) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 5000) ?? 0) == 1000)", None, &[("stack_limit(1000, 8, 5000) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match ((nikaia_std::index::or(stack_limit(1000, 8, 100), || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 100) { nikaia_std::abort::assertion_failed("assert((stack_limit(1000, 8, 100) ?? 0) == 100)", None, &[("stack_limit(1000, 8, 100) ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
+    match (&(stack_limit(1000, 5000, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(1000, 5000, 5000) == null)", None, &[("stack_limit(1000, 5000, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(stack_limit(0, 8, 5000)), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(stack_limit(0, 8, 5000) == null)", None, &[("stack_limit(0, 8, 5000)", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let size = stack_given(1000, 10, &mut || { 4 }, &mut |size| { size > 0 });
-    if !(nikaia_std::index::or(size, || 0) == 1000) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 1000)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(size, || 0)))).shown()), ]) };
+    match ((nikaia_std::index::or(size, || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 1000) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 1000)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 
 pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
     let size = stack_given(1000, 10, &mut || { 2 }, &mut |size| { size <= 300 });
-    if !(nikaia_std::index::or(size, || 0) == 62) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 62)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(nikaia_std::index::or(size, || 0)))).shown()), ]) };
+    match ((nikaia_std::index::or(size, || 0)), ) { (__nikaia_left, ) => if !(__nikaia_left == 62) { nikaia_std::abort::assertion_failed("assert((size ?? 0) == 62)", None, &[("size ?? 0", (&&nikaia_std::abort::Operand(&(__nikaia_left))).shown()), ]) } };
     Ok(())
 }
 

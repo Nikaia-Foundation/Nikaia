@@ -122,7 +122,7 @@ impl EmitState {
         let mut bodies: Vec<EmitOut> = nikaia_std::block::list(nikaia_std::block::place::Block);
         let mut value = EmitOut::empty();
         let plain = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match found.adds.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |add| { add.site < 0 }) { __nikaia_found = true; break; } } __nikaia_found } } });
-        for turn in if found.ahead { 1 } else { 0 }..2 {
+        for turn in if found.ahead { 1i64 } else { 0i64 }..2i64 {
             planned.adds.first = turn == 0;
             walk.tail = planned.clone();
             let mut inner = EmitOut::empty();

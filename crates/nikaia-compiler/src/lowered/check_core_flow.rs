@@ -402,8 +402,9 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, then_branch: &Block, then: &Ty, then_leaves: bool, otherwise: &Block, other: &Ty, other_leaves: bool, span: &Span) -> Ty {
-    if then == other || other_leaves && !then_leaves { return then.clone(); }
-    if then_leaves && !other_leaves { return other.clone(); }
+    if then_leaves && other_leaves { return Ty::Never; }
+    if then == other || other_leaves { return then.clone(); }
+    if then_leaves { return other.clone(); }
     let nothing = Ty::Tuple(vec![]);
     if *then == nothing || *other == nothing { return nothing; }
     let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), other, span);

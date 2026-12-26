@@ -328,6 +328,12 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		words.resolve(s).clone()
 	}).chain(package_wide.iter().cloned()).collect()
 	let tethered = emit_tables_tethered(own_contracts, beside)
+	let built_at_build_time = emit_holes_built_at_build_time(
+		parsed,
+		words,
+		items,
+		propagation.folded_comptimes,
+	)
 	let mut state = EmitState {
 		keeping_traits: emit_tables_keeping_traits(units, own_contracts, borrowing, tethered),
 		described: described,
@@ -413,7 +419,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		shared: shared.counts.clone(),
 		instancing: shared.instancing.clone(),
 		quiet: shared.quiet.clone(),
-		built_at_build_time: emit_holes_built_at_build_time(parsed, words, items),
+		built_at_build_time: built_at_build_time,
 		pausing_reach: made_graphs.pausing_reach,
 		code_cycle_graph: made_graphs.code_cycle_graph,
 		own_contracts: own_contracts,
