@@ -1,0 +1,77 @@
+// Known defect: a change of what a variant looks at is not refused (#5210)
+//
+// A variant's part that holds a view keeps it as a struct's field does, so a
+// change under it is refused (ADR-views-v5 D11).
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Two {
+	a: Part,
+}
+
+enum Var {
+	One(ref Part),
+	No(i64),
+}
+
+struct Kept {
+	v: Var,
+}
+
+fn read(q: Var) -> i64 {
+	return match q {
+		Var::One(p) => p.n.len(),
+		Var::No(k) => k,
+	}
+}
+
+fn of_a_name() -> i64 {
+	let mut a = Part { n: [1, 2] }
+	let q = Var::One(a)
+	a.n.push(3)
+	return read(q)
+}
+
+fn of_a_place() -> i64 {
+	let mut o = Two { a: Part { n: [1, 2] } }
+	let q = Var::One(o.a)
+	o.a.n.push(3)
+	return read(q)
+}
+
+fn of_an_element() -> i64 {
+	let mut all = [Part { n: [1, 2] }]
+	let q = Var::One(all[0])
+	all.push(Part { n: [] })
+	return read(q)
+}
+
+fn of_a_choice(c: bool) -> i64 {
+	let a = Part { n: [1, 2] }
+	let mut b = Part { n: [1] }
+	let q = Var::One(if c { a } else { b })
+	b.n.push(3)
+	return read(q)
+}
+
+fn inside_a_struct() -> i64 {
+	let mut a = Part { n: [1, 2] }
+	let w = Kept { v: Var::One(a) }
+	a.n.push(3)
+	return read(w.v)
+}
+
+// Read before the change, or handed to a call that keeps nothing: free.
+fn before_the_change() -> i64 {
+	let mut a = Part { n: [1, 2] }
+	let k = read(Var::One(a))
+	a.n.push(3)
+	return k + a.n.len()
+}
+
+fn main() throws {
+	println(of_a_name() + of_a_place() + of_an_element())
+	println(of_a_choice(true) + inside_a_struct() + before_the_change())
+}
