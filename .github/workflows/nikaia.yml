@@ -199,7 +199,7 @@ jobs:
         if: needs.changes.outputs.examples == 'true'
         run: |
           export PATH="$PWD/target/release:$PATH"
-          cd tests/page-examples && nikaia test
+          cd tests/page-examples && nikaia test --run-all
 
   # **The one name that says the whole run is green**: `develop`'s ruleset asks
   # for this check, so a changed shard name does not change the ruleset. It

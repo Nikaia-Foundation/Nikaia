@@ -698,6 +698,17 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 	let cargo = project_drive_make_cargo(host, manifest, env, unset, shared)
 	project_drive_std_tree(host, cargo, host.target_triple(), held_to, held_tree)
 
+	// **Asked for the keys of the test programs, not for a build** (#5402):
+	// Cargo is handed nothing.
+	match env::var(project_test_runs_var()) {
+		null => {},
+		list => {
+			let path: fs::Path = list
+			let choices = f"{build}\n{backend}\n"
+			return (project_drive_test_keys(host, cargo, members, rust, path, choices), null)
+		},
+	}
+
 	// **`build` first, always, and its diagnostics read rather than
 	// relayed** (ADR-005 D7, Part III C.1). Cargo's stderr is Rust about a
 	// file the author never opened; `--message-format=json` is the channel
@@ -961,6 +972,67 @@ fn project_drive_handed[H: ProjectDriveHost](
 		text.push_str(f"rust {hash::sha256_hex(code.bytes().collect())}\n")
 	}
 	return hash::sha256_hex(text.bytes().collect())
+}
+
+/// **The keys of the package's test programs** (#5402, `project_test_runs.nika`),
+/// in place of a build of them: what they share is written beside `list`, and
+/// this compiler, started as Cargo starts it for the program's crate, lowers
+/// them and writes their keys. What they share is what a build is handed
+/// (`project_drive_handed`) without what does not change a program: which
+/// compiler lowered it (its Rust says that) and the directories it is built
+/// in. The place of `std` is left out of the manifests too, its content is in.
+fn project_drive_test_keys[H: ProjectDriveHost](
+	host: ref H,
+	cargo: ref ProjectDriveCargo,
+	members: ref Vec[ProjectMembersMember],
+	rust: ref Vec[String],
+	list: ref fs::Path,
+	choices: String,
+) -> i32 throws {
+	let sources = host.std_sources()
+	let mut text = f"{choices}{host.rustc_version()}\n{host.target_triple()}\n"
+	for (name, value) in cargo.env {
+		if name != "NIKAIA_GEN_DIR" && name != "NIKAIA_TARGET_DIR" && name != "NIKAIA_PROGRAM_TAG" {
+			text.push_str(f"env {name}={value}\n")
+		}
+	}
+	for config in cargo.config {
+		text.push_str(f"config {config}\n")
+	}
+	for name in PROJECT_DRIVE_CARGO_READS {
+		if name != project_batch_var() {
+			text.push_str(f"var {name}={env::var(name) ?? ""}\n")
+		}
+	}
+	let dir = cargo.manifest.parent() ?? return 1
+	let at = fs::Root::Dir(dir.clone())
+	// No lock: which crates a build takes is not known, so no run is taken.
+	let locked = fs::read_to_string("Cargo.lock", at) catch { return 0 }
+	let workspace = fs::read_to_string("Cargo.toml", at) catch { return 0 }
+	let mut manifests = cr_std_tree_base(workspace)
+	let mut names: Vec[String] = (fs::read_dir(".", at) catch { [] }).iter().map(fn(name) {
+		name.display()
+	}).collect()
+	names.sort()
+	for name in names {
+		let member = fs::read_to_string(f"{name}/Cargo.toml", at) catch { continue }
+		manifests.push_str(f"member {name}\n{member}")
+	}
+	text.push_str(manifests.replace(sources.display(), "<std>"))
+	text.push_str(locked)
+	let base = project_test_runs_base(text, sources, members, rust) ?? return 0
+	host.write_if_changed(list.with_extension("base"), base)
+	let more: Vec[(String, String)] = []
+	let ran = process::command(
+		host.own_exe().to_text(),
+		["rustc", "--crate-type", "bin", host.entry().to_text()],
+	).dir(host.where_tools_start().display()).envs(project_drive_cargo_vars(
+		cargo,
+		more,
+	)).env_removes(cargo.unset.clone()).stderr(process::Stream::Inherited).run() catch {
+		throw ProjectDriveRefusal::Failed(f"lowering the test programs for their keys: {error}")
+	}
+	return project_drive_exit_code(ran.code)
 }
 
 /// **The key of a build**: what Cargo is handed (`handed`) and the generated
@@ -2501,7 +2573,7 @@ pub fn project_drive_ran_write(
 /// one only the built program reads while it runs: `NIKAIA_TEST_DIR`, a
 /// directory of its own `nikaia test` gives each test (`fs::scratch`), would
 /// build every script a test runs once per test.
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 57] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 58] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BUILD_ARTIFACT",
 	"NIKAIA_BUILD_TARGET",
@@ -2551,6 +2623,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 57] = [
 	"NIKAIA_TEST_BATCH",
 	"NIKAIA_TEST_BUILD_TIME_LIMIT",
 	"NIKAIA_TEST_JOBS",
+	"NIKAIA_TEST_KEYS",
 	"NIKAIA_TEST_NO_BATCH",
 	"NIKAIA_TEST_PROCESS_LIMIT",
 	"NIKAIA_TEST_TIME_LIMIT",
@@ -2763,6 +2836,15 @@ pub fn project_drive_wrapper[H: ProjectDriveWrapperHost](host: ref H) -> i32 thr
 	let a_program = args.iter().zip(args.iter().skip(1)).any(fn((a, b)) {
 		a == "--crate-type" && b == "bin"
 	})
+	// **The keys of the test programs, and nothing compiled** (#5402).
+	match env::var(project_test_runs_var()) {
+		null => {},
+		list => if a_program {
+			let path: fs::Path = list
+			project_batch_keyed(host, path, no_cache)
+			return 0
+		},
+	}
 	// **A batch of test programs** (`project_batch.nika`): the program crate
 	// of `nikaia test`'s batch build holds every program the list names.
 	let batch: String? = match a_program {

@@ -2786,6 +2786,17 @@ mod project_settings_lowered {
 pub use project_settings_lowered::*;
 
 #[allow(unsafe_code)]
+mod project_test_runs_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/project_test_runs.rs");
+}
+#[allow(unused_imports)]
+pub use project_test_runs_lowered::*;
+
+#[allow(unsafe_code)]
 mod project_tests_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4097,9 +4108,13 @@ pub mod project_settings {
     #[allow(unused_imports)]
     pub use super::{ProjectSettingsRefusal, ProjectWords, refuted_claims, unproved_claims, unproved_checks, raw_sinks, environment, link_word, proven_checks, optimizations, prove_through_loops, skip_free_at_exit, artifact, symbol_prefix, cpu_config, target_rustflags, choices_key, panic_strategy, encoded_with_cpu, encoded_with, ProjectSettingsHost, project_settings_resolve, project_settings_from_env, project_settings_refutations, project_settings_unproved_checks, project_settings_of_a_dependency, project_settings_raw_sinks, project_settings_environment, project_settings_allowed, project_settings_chosen_cpu, project_settings_cpu_key, project_settings_cpu_rustflags, project_settings_as_env, project_settings_no_project, project_settings_unbuildable, project_settings_own_dir, project_settings_build_dir, project_settings_gen_dir, project_settings_switches_path, project_settings_ledger_path, project_settings_program_name, project_settings_root_tag, project_settings_own_copy, project_settings_trace};
 }
+pub mod project_test_runs {
+    #[allow(unused_imports)]
+    pub use super::{project_test_runs_var, project_test_runs_outside, project_test_runs_base, project_test_runs_around, ProjectTestRun, project_test_runs_kept, project_test_runs_keep};
+}
 pub mod project_tests {
     #[allow(unused_imports)]
-    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_batches, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
+    pub use super::{ProjectTestsOutcome, OutputTest, ProgramTest, output_tests, copy_into, project_tests_is_program, project_tests_tests_of, project_tests_program_manifest, program_tests, project_tests_known, project_tests_known_dir, project_tests_stray_bounds, is_refusal, project_tests_result, project_tests_finish, project_tests_promote_known, project_tests_output_outcome, project_tests_block_outcome, ProjectTestsRefusal, ProjectTestsRan, ProjectTestsProgramHost, ProjectTestsBatchBuilt, ProjectTestsBatched, project_tests_times_file, project_tests_places, project_tests_order, project_tests_remember, project_tests_keys, ProjectTestsSetting, project_tests_setting, project_tests_taken_outcome, ProjectTestsKeeping, project_tests_keeping, project_tests_warm_up, ProjectTestsReports, project_tests_reports, project_tests_program_test, ProjectTestsBlessed, ProjectTestsFailed, ProjectTestsHost, project_tests_program_done, project_tests_report_failures, project_tests_run, project_tests_wanted};
 }
 pub mod project_write {
     #[allow(unused_imports)]
@@ -4377,4 +4392,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: LOWERED_DIGEST: &str = "537511104ec26260de94b0fc240a600c2d8653b57025a6638dc40e7fb683b097";str = "edfa1068a66565adb7d09329841634e5a9298d30d938c0049562c13b206c709f";
+pub const LOWERED_DIGEST: &str = "edfa1068a66565adb7d09329841634e5a9298d30d938c0049562c13b206c709f";
