@@ -1,0 +1,12 @@
+no build:
+check builds in DIR/target
+its merge builds in DIR/target/ledger-target
+cleans nothing
+its own sources:
+check builds in DIR/target
+its merge builds in DIR/target/ledger-target
+cleans nothing
+the merge's sources:
+check builds in DIR/target
+its merge builds in DIR/target/ledger-target
+cleans the workspace and nikaia-compiler stand-in
