@@ -230,9 +230,11 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
     };
     let constructor = format!("{}::new", name);
     let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => match an_entry(&constructor, asked) { Some(__nikaia_value) => __nikaia_value, None => return Buffer::Unknown } };
+    let mixed = nikaia_std::list::contains(&contract.mixed, &"<result>");
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
     let result = match signature.result { Some(__nikaia_value) => __nikaia_value, None => return Buffer::None };
-    if is_a_buffer(&result) && contract.borrows.is_empty() { return Buffer::Named(result.text()); }
+    let maybe = mixed && is_a_buffer_or_none(&result);
+    if is_a_buffer(&result) && !maybe && contract.borrows.is_empty() { return Buffer::Named(result.text()); }
     Buffer::None
 }
 
@@ -271,6 +273,13 @@ pub(crate) fn is_a_buffer(ty: &Ty) -> bool {
     }
 }
 
+pub(crate) fn is_a_buffer_or_none(ty: &Ty) -> bool {
+    match ty {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_a_buffer(inner) },
+        _ => false,
+    }
+}
+
 pub(crate) fn a_buffer_name(name: &str, args: &[Ty]) -> bool {
     let base = base_name(name);
     if base == "String" || base == "Bytes" || base == "Mapped" { return true; }
@@ -299,8 +308,11 @@ pub(crate) fn goes_in_the_callers_keep(keep: &KeepAt) -> bool { matches!(keep, K
 
 pub(crate) fn lives_in_a_local_keep(keep: &KeepAt) -> bool { matches!(keep, KeepAt::Local(_)) }
 
+pub(crate) fn a_value_made_here(key: &str) -> bool { key.contains('#') || key.starts_with("clone@") || key.starts_with("held@") || key.starts_with("field@") }
+
 pub(crate) fn an_argument(key: &str) -> String {
     if key.starts_with("clone@") { return String::from("the copy `.clone()` makes of a struct of views"); }
+    if key.starts_with("field@") { return String::from("the text made for a field that views it"); }
     if key.starts_with("held@") { return String::from("the value a call hands back, bound for the views cut from it"); }
     let parts: Vec<&str> = key.split('#').collect::<Vec<_>>();
     if parts.len() < 2 { return format!("what `{}` reads", key); }
@@ -389,7 +401,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let keep = *keep;
             let (_, callee) = id;
-            if (callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@")) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
+            if a_value_made_here(callee) && goes_in_the_callers_keep(&keep) { names.push(an_argument(callee)); }
         }
         handed.insert(nikaia_std::block::Text::from(plan.key.to_string()), names);
     }
@@ -404,7 +416,7 @@ pub fn tethers_report(texts: &[String], ledger: &Ledger, here: &collections::BTr
         for (id, keep) in plan.calls.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start(); let keep = *keep;
             let (_, callee) = id;
-            if callee.contains('#') || callee.starts_with("clone@") || callee.starts_with("held@") {
+            if a_value_made_here(callee) {
                 said.push_in(format!("    {} lives {}\n", an_argument(callee), keep_words(&keep)), nikaia_std::block::place::Block);
                 continue;
             }

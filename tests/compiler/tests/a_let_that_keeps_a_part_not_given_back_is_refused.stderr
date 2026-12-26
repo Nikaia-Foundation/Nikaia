@@ -1,0 +1,12 @@
+error[NK2108]: This `return` leaves `k` without `list`.
+   --> tests/a_let_that_keeps_a_part_not_given_back_is_refused.nika:12:2
+    |
+  9 | 		Kind::Text(list) => list,
+    |                       ---- taken out of `k` here
+    ...
+ 12 | 	return got
+    |  ^^^^^^ leaves the function with the part still out
+    |
+    = note: `k` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `list` was bound to `got` by a `let`, and nothing has put it back.
+    = help: Assign `k` (or the part) before the function is left, or build the value by value with `fn f(k: T) -> T`.
+

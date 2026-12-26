@@ -1,0 +1,28 @@
+1ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+ok
+exit 0
+claim.nika:33: the program stopped: assertion failed
+    assert(v[0] <= num(n))
+    v[0] is 8
+    num(n) is 7
+exit 101
+claim.nika:33: the program stopped: assertion failed: two lists
+    assert(own(s) == v; message: "two lists")
+    own(s) is ["x"]
+    v is ["xq"]
+exit 101

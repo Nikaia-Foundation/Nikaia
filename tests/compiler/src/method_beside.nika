@@ -1,0 +1,13 @@
+/// A type whose methods another file of the package hands over by their path
+/// (#4653), and a function by its name.
+pub struct MethodBeside { pub n: i64 }
+
+impl MethodBeside {
+	pub fn plus(self, id: i64) -> i64 sync { return self.n + id }
+
+	pub fn said(self, tag: String) -> String sync { return f"{tag}{self.n}" }
+}
+
+pub fn method_beside_said(one: MethodBeside, tag: String) -> String sync {
+	return f"{tag}{one.n}"
+}

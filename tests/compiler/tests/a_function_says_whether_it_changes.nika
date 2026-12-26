@@ -1,0 +1,63 @@
+// **A listed function says whether it changes something**
+// (ADR-function-reflection-v1 D2, ADR-service-v1 D3, #4657): it writes to
+// anything but the program's output, itself or through what it calls, or what
+// it touches is not known.
+
+use std::fs
+
+pub struct Notes {
+	pub path: String,
+	pub count: i64,
+}
+
+fn keep(path: String, text: String) throws {
+	let tmp = fs::scratch()
+	fs::write(path, tmp, text)
+}
+
+impl Notes {
+	pub fn double(ref self) -> i64 {
+		return self.count * 2
+	}
+
+	pub fn show(ref self) throws {
+		println(f"{self.count} notes")
+		eprintln("shown")
+	}
+
+	pub fn load(ref self) -> String throws {
+		return fs::read_to_string("notes.txt", fs::Root::Dir("notes"))
+	}
+
+	// Which file it reads is not known, so neither is what it touches.
+	pub fn load_own(ref self) -> String throws {
+		return fs::read_to_string(self.path, fs::Root::Dir("notes"))
+	}
+
+	// Through a helper.
+	pub fn save(ref self, text: String) throws {
+		keep(self.path, text)
+	}
+
+	// What it is handed may do anything.
+	pub fn run(ref self, work: fn(i64) -> i64) -> i64 {
+		return work(self.count)
+	}
+}
+
+fn describe[S: Struct](_service: ref S) throws {
+	for f in S::functions {
+		let changes: bool = f.changes
+		if f.changes {
+			println(f"{f.name} changes something: {changes}")
+		} else {
+			println(f"{f.name} changes nothing: {changes}")
+		}
+	}
+}
+
+fn main() throws {
+	let notes = Notes { path: "notes.txt", count: 4 }
+	describe(notes)
+	println(notes.double() + notes.run(fn(n) { n + 1 }))
+}

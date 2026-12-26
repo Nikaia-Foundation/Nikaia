@@ -1,0 +1,74 @@
+// **A function whose parameters have defaults is handed on by its name**
+// (#4654): the function type has no place for them, so each is at its default.
+
+use std::time
+
+struct P {
+	x: i64,
+}
+
+impl P {
+	fn plus(self, n: i64; more: i64 = 3) -> i64 {
+		return self.x + n + more
+	}
+}
+
+fn add(a: i64; b: i64 = 3) -> i64 {
+	return a + b
+}
+
+fn slow(a: i64; b: i64 = 4) -> i64 {
+	time::sleep(1.millis())
+	return a + b
+}
+
+fn join(a: String; b: String = "z", more: i64? = null) -> String {
+	return f"{a}{b}{more ?? 0}"
+}
+
+fn alone(n: i64 = 9) -> i64 {
+	return n
+}
+
+fn may_pause(f: fn(i64) -> i64) throws {
+	println(f(1))
+}
+
+fn never_pauses(f: fn(i64) -> i64 sync) throws {
+	println(f(1))
+}
+
+fn may_fail(f: fn(i64) -> i64 throws) throws {
+	println(f(1))
+}
+
+fn of_any[T](v: T, f: fn(T) -> i64) throws {
+	println(f(v))
+}
+
+fn text(f: fn(String) -> String) throws {
+	println(f("q"))
+}
+
+fn method(f: fn(P, i64) -> i64) throws {
+	println(f(P { x: 1 }, 2))
+}
+
+fn nothing(f: fn() -> i64) throws {
+	println(f())
+}
+
+fn main() throws {
+	may_pause(add)
+	may_pause(slow)
+	never_pauses(add)
+	may_fail(add)
+	of_any(1, add)
+	text(join)
+	method(P::plus)
+	nothing(alone)
+	let g = add
+	println(g(1))
+	let kept: fn(i64) -> i64 = add
+	println(kept(1))
+}

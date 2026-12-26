@@ -1,0 +1,7 @@
+// Known defect: sum over a walk of a list of tuples written in number literals draws rustc "type annotations needed" (#4950)
+fn main() throws {
+	let ps = [(1, 2), (3, 4)]
+	println(f"{ps.iter().map(fn((a, b)) { a * b }).sum()}")
+	let p = ps.iter()
+	println(f"{p.map(fn((a, b)) { a * b }).sum()}")
+}

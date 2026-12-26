@@ -1,0 +1,15 @@
+{"x":"a"}: expected one of: `null`, a digit; found unexpected token `"` at line 1, column 6
+{"x":1,"y":"a"}: expected one of: `null`, a digit; found unexpected token `"` at line 1, column 12
+{"x":1,"label":4}: expected one of: `"`, `null`; found unexpected token `4` at line 1, column 16
+{"x":1,"u":4}: expected `"`; found unexpected token `4` at line 1, column 12
+{"x":: unexpected end of input, expected one of: `null`, a digit at line 1, column 6
+{"x":1,"y":null,"label":"b","u":"4"}: 1 0 b
+strict {"x":"a"}: expected a digit; found unexpected token `"` at line 1, column 6
+strict {"x":1,"label":4}: expected `"`; found unexpected token `4` at line 1, column 16
+strict {"x":1,"u":4}: the member `u` names no field at line 1, column 12
+strict {"x":1,"y":2}: 1 2
+{"to":{"x":3,"y":z},"from":{"x":1}}: expected one of: `null`, a digit; found unexpected token `z` at line 1, column 18
+{"to":{"x":3},"from":4}: expected one of: `null`, `{`; found unexpected token `4` at line 1, column 22
+{"to":{"x":3},"from":{"x":1}}: 1 3
+{"x":1};{"x":"a"}; expected one of: `null`, a digit; found unexpected token `"` at line 1, column 14
+{"x":1};{"x":2}; 2

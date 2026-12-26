@@ -54,3 +54,4 @@ fields = ["pub words: i64", "pub longest: String"]
 compares = true
 equates = true
 hashes = true
+functions = ["add"]

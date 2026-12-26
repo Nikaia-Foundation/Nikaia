@@ -106,7 +106,7 @@ pub(crate) fn declared_extern(words: &winnow_grammar::InternerContext, aliases: 
         declared.contract.fails_with = vec![];
         declared.contract.touches_a_lock = Lock::Undecided;
         for source in extern_view_of(words, &declaration.node) { declared.contract.borrows.push(source); }
-        if declaration.node.ret_len.is_some() { declared.contract.signature = extern_run_result(declared.contract.signature); }
+        declared.contract.signature = extern_run_parameters(declared.contract.signature);
         out.push(DeclaredFn { key: nikaia_std::block::Text::from(words.resolve(declaration.node.name).to_string()), contract: declared.contract });
     }
     out
@@ -119,26 +119,20 @@ pub(crate) fn extern_view_of(words: &winnow_grammar::InternerContext, method: &T
     }
 }
 
-pub(crate) fn extern_run_result(signature: Option<Signature>) -> Option<Signature> {
+pub(crate) fn extern_run_parameters(signature: Option<Signature>) -> Option<Signature> {
     let mut written = match signature { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let result: Ty = match match written.result.as_ref() {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return Some(written) };
-    match result {
-        Ty::Pointed { ref item, slice, mutable } => {
-            let item = nikaia_std::boxed::open(item);
-            match *item {
-                Ty::Nullable(ref element) => {
-                    let element = nikaia_std::boxed::open(element);
-                    written.result = Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(element.clone()), slice, mutable })));
-                },
-                _ => { },
-            }
-        },
-        _ => { },
-    }
+    written.params = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match written.params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |param| { (nikaia_std::block::Text::from(param.0.to_string()), extern_run_parameter(&param.1)) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     Some(written)
+}
+
+pub(crate) fn extern_run_parameter(ty: &Ty) -> Ty {
+    match ty {
+        Ty::Nullable(run) => { let run = nikaia_std::boxed::open(run); match run {
+            Ty::Pointed { item, slice, mutable } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item.clone()))), slice: true, mutable } },
+            _ => ty.clone(),
+        } },
+        _ => ty.clone(),
+    }
 }
 
 pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, definition: &GrammarDef) -> Vec<DeclaredFn> {
@@ -362,7 +356,8 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
     let mut borrowing_names: collections::BTreeSet<String> = collections::BTreeSet::new();
     for held in borrowing.iter() { borrowing_names.extend(held.iter().cloned()); }
     let mut defaults: Vec<ComputedAt> = vec![];
-    let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut entries: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    let mut listed: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut entries = entries;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match view.items.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
@@ -404,6 +399,7 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
                         let mut entry = match declared_function(view.words, view.aliases, &method.node, Some(&target), &outer, Some(&itself)) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         entry.contract.twin_of = ledger_items_twin_of(view, &method.attributes);
                         computed_defaults(&mut defaults, &entry.key, u, i, Some(m), view, &method.node);
+                        if trait_name.is_none() && ledger_items_is_listed(&entry.contract) { listed.entry(nikaia_std::block::Text::from(target.to_string())).or_default().push(ledger_items_fn_name(view, &method.node)); }
                         ledger.functions.insert(entry.key, entry.contract);
                     } } } }
                 },
@@ -477,6 +473,10 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
             }
         } } } }
     } } } }
+    for (owner, names) in listed.iter() {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.types, owner) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if contract.variants.is_empty() { contract.functions = names.copy_owned(); }
+    }
     if declared.contains(nikaia_std::index::as_text(&(grammar_error_short()))) {
         for key in entries.iter() {
             let mut contract = match ledger.functions.remove(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -489,6 +489,12 @@ pub(crate) fn declare_items(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, 
         }
     }
     defaults
+}
+
+pub(crate) fn ledger_items_is_listed(contract: &FnContract) -> bool {
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+    if !contract.public || !contract.twin_of.is_empty() || signature.params.is_empty() { return false; }
+    unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.0 == "self"
 }
 
 pub fn grammar_error_short() -> String { String::from("ParseError") }
@@ -545,10 +551,26 @@ pub(crate) fn grammar_computed_defaults(into: &mut Vec<ComputedAt>, unit: i64, i
 }
 
 pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) {
-    let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut found: Vec<(String, i64, i64, String)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    #[allow(unused_mut)] let mut of_parameters: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut of_functions: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found; #[allow(unused_mut, clippy::redundant_locals)] let mut of_parameters = of_parameters;
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
         let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (u, view) = __nikaia_item; 
         for item in view.items.iter() {
+            match &item.node {
+                Item::Fn { .. } => {
+                    for text in parameter_attribute_texts(&ledger, library, view, u, &item.node, &mut *computed) { of_parameters.push_in((ledger_items_fn_name(view, &item.node), text), nikaia_std::block::place::Block); }
+                    for text in attribute_texts(&ledger, library, view, u, &item.attributes, &mut *computed) { of_functions.push_in((ledger_items_fn_name(view, &item.node), text), nikaia_std::block::place::Block); }
+                },
+                Item::Impl { target, methods, .. } => {
+                    for method in methods.iter() {
+                        let key = format!("{}::{}", view.text(target.name), ledger_items_fn_name(view, &method.node));
+                        for text in parameter_attribute_texts(&ledger, library, view, u, &method.node, &mut *computed) { of_parameters.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
+                        for text in attribute_texts(&ledger, library, view, u, &method.attributes, &mut *computed) { of_functions.push_in((nikaia_std::block::Text::from(key.to_string()), text), nikaia_std::block::place::Block); }
+                    }
+                },
+                _ => { },
+            }
             let owner = match &item.node {
                 Item::Struct { name, .. } => { let name = *name; view.text(name) },
                 Item::Enum { name, .. } => { let name = *name; view.text(name) },
@@ -573,6 +595,39 @@ pub fn attribute_values(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_,
         }
     } } } }
     for (owner, kind, place, text) in found { apply_attribute(ledger, &owner, kind, place, text); }
+    for (key, text) in of_parameters {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.parameter_attributes.push(text);
+    }
+    for (key, text) in of_functions {
+        let contract = match nikaia_std::index::get_mut(&mut ledger.functions, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        contract.attributes.push(text);
+    }
+}
+
+pub(crate) fn ledger_items_fn_name(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Item) -> String {
+    match item {
+        Item::Fn { name, .. } => {
+            let name = *name;
+            let written = match name { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+            return view.text(written);
+        },
+        _ => return String::from(""),
+    }
+}
+
+pub(crate) fn parameter_attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, item: &Item, computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    match item {
+        Item::Fn { args, .. } => {
+            for arg in args.iter() {
+                if arg.attributes.is_empty() { continue; }
+                for text in attribute_texts(ledger, library, view, unit, &arg.attributes, &mut *computed) { out.push(format!("{}: {}", view.text(arg.name), text)); }
+            }
+        },
+        _ => { },
+    }
+    out
 }
 
 pub(crate) fn attribute_texts(ledger: &Ledger, library: &Ledger, view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, unit: i64, attributes: &[Attribute], computed: &mut impl ::core::ops::FnMut(i64, &Ty, &Expr) -> Option<String>) -> Vec<String> {
@@ -657,8 +712,8 @@ pub trait LedgerInferHost {
     fn infer_tether(&self, ledger: &mut Ledger);
     fn infer_panics(&self, ledger: &mut Ledger, typed: &Ledger);
     fn preconditions(&self, ats: &[i64], ledger: &Ledger) -> Vec<UnitPreconditions>;
-    fn known_default(&self, unit: i64, key: &str, at: i64) -> Option<String>;
-    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty) -> Option<String>;
+    fn known_default(&self, unit: i64, key: &str, at: i64, field: bool) -> Option<String>;
+    fn computed_literal(&self, unit: i64, name: &str, expr: &Expr, ty: &Ty, known: &Ledger) -> Option<String>;
 }
 
 pub(crate) fn ledger_error_sets_named(typed: &Ledger, ledger: &Ledger) -> bool {
@@ -710,7 +765,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_sync(ledger);
     ledger_expression_ensures(ledger, units, host);
     ledger_requires(ledger, units.len() as i64, host);
-    ledger_evaluate_defaults(ledger, units, &defaults, host);
+    let known = ledger_evaluate_defaults(ledger, units, &defaults, host);
     ledger_lands_first(ledger, units.len() as i64, host);
     let mut typed = ledger.clone();
     host.infer_throws(&mut typed);
@@ -733,7 +788,7 @@ pub fn ledger_infer_package<H: LedgerInferHost>(ledger: &mut Ledger, units: &[Pa
     host.infer_locks(ledger);
     host.infer_tether(ledger);
     ledger_result_sources(ledger, units.len() as i64, host);
-    attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty) });
+    attribute_values(ledger, units, library, &mut |unit, ty, argument| { host.computed_literal(unit, "an attribute's argument", argument, ty, &known) });
 }
 
 pub(crate) fn ledger_result_sources<H: LedgerInferHost>(ledger: &mut Ledger, units: i64, host: &H) { write_result_sources(ledger, units, &mut |own| { host.result_package(own) }, &mut |unit, own, package| { host.result_sources(unit, own, package) }, &mut |unit, own, package| { host.places_stored(unit, own, package) }); }
@@ -795,23 +850,36 @@ pub(crate) fn ledger_expression_ensures<H: LedgerInferHost>(ledger: &mut Ledger,
     }
 }
 
-pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], defaults: &[ComputedAt], host: &H) {
-    for computed in defaults.iter() {
-        if !computed.field {
-            match host.known_default(computed.unit, &computed.key, computed.at) {
-                None => { },
-                Some(text) => {
-                    set_default(ledger, &computed.key, computed.at, computed.field, text);
-                    continue;
-                },
-            }
+pub(crate) fn ledger_evaluate_defaults<H: LedgerInferHost>(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>], defaults: &[ComputedAt], host: &H) -> Ledger {
+    let mut known = Ledger::blank();
+    let mut waiting: Vec<&ComputedAt> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match defaults.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    while !waiting.is_empty() {
+        let mut again: Vec<&ComputedAt> = vec![];
+        for computed in waiting.iter() {
+            let computed = *computed;
+            let text = match host.known_default(computed.unit, &computed.key, computed.at, computed.field) { Some(__nikaia_value) => __nikaia_value, None => match ledger_computed_default((&units[nikaia_std::index::at(computed.unit)]), computed, &known, host) { Some(__nikaia_value) => __nikaia_value, None => {
+                again.push(computed);
+                continue;
+            } } };
+            set_default(ledger, &computed.key, computed.at, computed.field, text);
+            ledger_default_known(&mut known, &ledger, computed);
         }
-        let text = match ledger_computed_default((&units[nikaia_std::index::at(computed.unit)]), computed, host) { Some(__nikaia_value) => __nikaia_value, None => continue };
-        set_default(ledger, &computed.key, computed.at, computed.field, text);
+        if (again.len() as i64) == waiting.len() as i64 { break; }
+        waiting = again;
     }
+    known
 }
 
-pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, host: &H) -> Option<String> {
+pub(crate) fn ledger_default_known(known: &mut Ledger, ledger: &Ledger, computed: &ComputedAt) {
+    let named = nikaia_std::block::Text::from(computed.key.to_string());
+    if computed.field {
+        known.types.insert(named, match ledger.types.get(nikaia_std::index::as_text(&computed.key)) { Some(__nikaia_value) => __nikaia_value, None => return }.clone());
+        return;
+    }
+    known.functions.insert(named, match ledger.functions.get(nikaia_std::index::as_text(&computed.key)) { Some(__nikaia_value) => __nikaia_value, None => return }.clone());
+}
+
+pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, known: &Ledger, host: &H) -> Option<String> {
     let item = match view.items.get::<usize>(nikaia_std::count::of(computed.item)) { Some(__nikaia_value) => __nikaia_value, None => return None };
     if computed.field {
         let fields = match &item.node {
@@ -820,35 +888,35 @@ pub(crate) fn ledger_computed_default<H: LedgerInferHost>(view: &ParsedView<'_, 
         };
         let field = match fields.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let default = match field.default.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
-        return host.computed_literal(computed.unit, &computed.option, &default.value, &written_ty(view.words, view.aliases, &field.ty));
+        return host.computed_literal(computed.unit, &computed.option, &default.value, &written_ty(view.words, view.aliases, &field.ty), known);
     }
     match computed.method {
-        None => ledger_option_default(view, computed, &item.node, host),
+        None => ledger_option_default(view, computed, &item.node, known, host),
         Some(m) => match &item.node {
             Item::Impl { methods, .. } => {
                 let method = match methods.get::<usize>(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                ledger_option_default(view, computed, &method.node, host)
+                ledger_option_default(view, computed, &method.node, known, host)
             },
             Item::Trait { methods, .. } => {
                 let option = match match methods.get::<usize>(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.node.config.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
+                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty), known)
             },
             Item::Grammar(def) => {
                 let option = match match def.rules.get::<usize>(nikaia_std::count::of(m)) { Some(__nikaia_value) => __nikaia_value, None => return None }.config.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
+                host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty), known)
             },
             _ => None,
         },
     }
 }
 
-pub(crate) fn ledger_option_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, function: &Item, host: &H) -> Option<String> {
+pub(crate) fn ledger_option_default<H: LedgerInferHost>(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_>, computed: &ComputedAt, function: &Item, known: &Ledger, host: &H) -> Option<String> {
     let config = match function {
         Item::Fn { config, .. } => config,
         _ => return None,
     };
     let option = match config.get::<usize>(nikaia_std::count::of(computed.at)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty))
+    host.computed_literal(computed.unit, &computed.option, &option.default, &written_ty(view.words, view.aliases, &option.ty), known)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,0 +1,25 @@
+// A function that walks two type parameters hands them to another that
+// does, in the other order (ADR-304 D6, #4711): each gets the type written
+// in its place.
+
+struct Point { x: i64 }
+
+struct User { name: String }
+
+fn two[A: Struct, B: Struct](A, B) throws {
+	for f in A::fields {
+		println(f"A {f.name}")
+	}
+	for f in B::fields {
+		println(f"B {f.name}")
+	}
+}
+
+fn on[A: Struct, B: Struct](A, B) throws {
+	two(B, A)
+}
+
+fn main() throws {
+	two(Point, User)
+	on(Point, User)
+}
