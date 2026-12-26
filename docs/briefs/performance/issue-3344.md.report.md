@@ -1,0 +1,17 @@
+Result: partial; item 1 built and tested in a local winnow-grammar branch (patch at docs/briefs/performance/issue-3344.winnow-grammar.patch, on 2909ed06); items 2 (PR) and 3 (pin, brc README rows) left: this session cannot push to keywan-ghadami/winnow-grammar (git proxy 403, "not in this session's authorized repository set"); and the saving is 2.6 instructions a row, not the 4 Done when asks
+Pushed: none
+Body: the order's form (only `len > depth` inline, the whole loop in a #[cold] fn) makes compare-perf's stmts_cut, grouped_cut and stream_cut 0.6-0.9 % slower in both builds (their scope pushes its own None, so every row took the cold call), so the inline part also pops that single None (`len == depth+1 && last() == Some(None)`), every other case goes to #[cold] #[inline(never)] cut_end_pop; behaviour unchanged. Nothing committed in Nikaia
+Tests: winnow-grammar `cargo test --workspace` 100 test results ok; compare-perf.sh cut_profile only (2909ed0 vs patch): no case slower in both builds (stmts_cut +0.05 %/-0.34 %, stream_cut -0.28 %/+0.32 %, layout); 1brc.nika at 16 units, 1M gen rows, user-pool = 1, both builds through a cargo --config patch to same-length paths: optimized 199,889,219 -> 197,268,358 Ir, safe 202,872,578 -> 200,253,220, output md5 afaaf7a4 the same
+Gate: green
+Deviation: item 1 built otherwise than written: the inline part keeps a single-None pop, since the all-cold form failed item 2's no-slower criterion on the three cut cases
+Found: none
+Needs: supervisor decision: whether a 2.6 a row saving (Done when asks 4) is enough to pin; if so, push the patch (docs/briefs/performance/issue-3344.winnow-grammar.patch) to winnow-grammar, open the PR, and file the pin and README step; this session had no push access to winnow-grammar
+Changelog: none
+Issue: wrong I7: the 9 instructions are not all cut_end's pop loop: 2 (len load and spill at the top) are cut_begin's depth and stay; after the change the end still costs a len load, cmp, ja plus a layout jmp and a reload, so the gain is 2.6 not about 9; broke I9: items 2 and 3 need push access to keywan-ghadami/winnow-grammar, which a builder lacks
+Friction: `nikaia build` runs cargo from ~/.cache/nikaia/tools against a shared rlib target, so a project's .cargo/config.toml [patch] is silently ignored; a local winnow-grammar takes a PATH cargo wrapper adding `--config 'patch."https://github.com/keywan-ghadami/winnow-grammar".winnow-grammar.path="..."'` and its own --target-dir; the disk ran full (781 MB free) during a 1brc build
+Comment: #3344 Fact: Grammar | 2026-12-06, develop 497b84641, winnow-grammar 2909ed06: cut_end with the length test and the single-None pop inline, the rest #[cold]: 1brc.nika 16 units optimized 199.89 -> 197.27 Ir a row, safe 202.87 -> 200.25; left per row: len load+spill (cut_begin), len load, cmp, ja, one layout jmp; an all-cold cut_end makes cut_profile's *_cut cases 0.6-0.9 % slower in both builds
+Disk freed: scratch winnow-grammar target (3.9 GB) and patched build targets deleted; target/nikaia-project-tests 3.0G; / 5.0G free of 252G; no new cache entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDukWgopUzVU2M1TjK7
+Supervisor: accepted 2026-12-06; 2.6 instructions a row (1.3 % of 1brc) is worth pinning; PR keywan-ghadami/winnow-grammar#61 opened; pin and README rows wait for the merge
