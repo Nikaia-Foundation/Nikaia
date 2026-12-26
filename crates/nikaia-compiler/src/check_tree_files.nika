@@ -1,0 +1,63 @@
+// crates/nikaia-compiler/src/check_tree_files.nika
+//
+// **The files `check --tree FOLDER` and `lower-std --tree FOLDER` leave**
+// (ADR-check-tree-v1 D1, D8): `N.tree` for every source file, whose bytes
+// `check_tree_file` gives, and `tree.index`, which says which source file `N`
+// is. `tools/check_json.nika` makes the JSON document of D2 out of them.
+
+use std::fs
+
+/// **The trees of one command**, on their way into the folder.
+pub struct CheckTrees {
+	at: fs::Root,
+	/// The source files written already, each at its number.
+	files: Vec[String],
+}
+
+impl CheckTrees {
+	/// No tree written yet, and the index of an earlier run taken out, so that
+	/// a folder with an index is always whole.
+	pub fn into(at: fs::Root) -> CheckTrees throws {
+		check_walks_begun(at, "tree.index")
+		return CheckTrees { at: at, files: [] }
+	}
+
+	/// The tree of the source file `path`, under the next number.
+	pub fn written(mut self, path: String, tree: Vec[u8]) throws {
+		check_walks_write(self.at, f"{self.files.len()}.tree", tree)
+		self.files.push(path.clone())
+	}
+
+	/// **`tree.index`, written last.**
+	pub fn indexed(ref self) throws {
+		check_walks_write(self.at, "tree.index", check_bytes_index("NTIX", self.files))
+	}
+}
+
+/// **What `lower-std --tree` needs of the compiler's Rust.**
+pub trait CheckTreeHost {
+	/// The folder the command names, made where it is missing.
+	fn tree_folder(ref self) -> fs::Root sync throws
+	/// The text of the source file `file`.
+	fn tree_source(ref self, file: ref fs::Path) -> String sync throws
+	/// The tree (`check_tree_file`) of `source`, parsed as the file `path` and
+	/// let go again. It throws where that cannot be parsed.
+	fn tree_of(ref self, path: String, source: String) -> Vec[u8] sync throws
+}
+
+/// **`nikaia lower-std --tree FOLDER`** (D8): the tree of every file of the
+/// directory `package`, in the order of their names, their paths from the
+/// directory `here`.
+/// Each is written before the next is read, so no more than one is held.
+pub fn check_tree_package[H: CheckTreeHost](
+	package: ref fs::Path,
+	here: ref fs::Path,
+	host: ref H,
+) throws {
+	let mut trees = CheckTrees::into(host.tree_folder())
+	for file in sysroot_nika_in(package) {
+		let said = check_steps_path(file, here)
+		trees.written(said, host.tree_of(said, host.tree_source(file)))
+	}
+	trees.indexed()
+}

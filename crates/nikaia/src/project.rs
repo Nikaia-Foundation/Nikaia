@@ -1519,7 +1519,7 @@ struct LowerHost<'a> {
     /// The program's files as read, until its ledger is inferred (#2395).
     gathered: RefCell<Option<modules::Gathered>>,
     /// Its files' syntax trees, where `check --tree` asked for them.
-    trees: RefCell<Vec<String>>,
+    trees: RefCell<Vec<modules::Tree>>,
     program: RefCell<Option<modules::Program>>,
     key_source: RefCell<String>,
     cache: RefCell<Option<Cache>>,
@@ -2650,8 +2650,14 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
         self.want.tree
     }
 
-    fn trees(&self) -> Vec<String> {
+    fn trees(&self) -> Vec<modules::Tree> {
         self.trees.borrow_mut().split_off(0)
+    }
+
+    // ADR-platform-layer-v1: the folder made and handed through.
+    fn tree_folder(&self) -> HostResult<nikaia_std::fs::Root> {
+        let folder = TREE_FOLDER.get().map_or("", |folder| folder.as_str());
+        self.held(crate::proofs::folder_made(folder, "the syntax tree"))
     }
 
     fn check_close(&self, refused: &[String]) -> HostResult<()> {
@@ -3341,7 +3347,8 @@ pub struct Explain {
     /// it is no report made before it ([`Explain::asked`]). Where they go is
     /// [`WALK_FOLDER`].
     pub walk: bool,
-    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read.
+    /// ADR-check-tree-v1's `check --tree`: the files' syntax trees as read,
+    /// into [`TREE_FOLDER`].
     pub tree: bool,
 }
 
@@ -3352,6 +3359,9 @@ pub static RACES_ASKED: std::sync::OnceLock<std::string::String> = std::sync::On
 /// The folder `check --walk` writes into: set once by the command line, as
 /// [`RACES_ASKED`] is.
 pub static WALK_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
+
+/// The folder `check --tree` writes into: set as [`WALK_FOLDER`] is.
+pub static TREE_FOLDER: std::sync::OnceLock<std::string::String> = std::sync::OnceLock::new();
 
 /// **`--kani` was asked** (#2721, `Settings::kani`): each test program
 /// `nikaia test` builds is asked for it too, and built alone.

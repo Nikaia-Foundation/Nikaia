@@ -1,6 +1,7 @@
 == a.nika: exit 0
+Checked a.nika
 {"format": 1, "files": [
-{"file": "a.nika", "functions": [{"name": "area"}, {"name": "main"}], "nodes": [
+{"file": "a.nika", "sha256": "996eef326484e8cf1a6ffe327e9a7600c0758e8c46ba3840b962574e5f4a3a96", "functions": [{"name": "area"}, {"name": "main"}], "nodes": [
 {"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Enum", "name": "Shape", "value": null, "more": null, "node": null, "fn": null, "line": 1, "start": 0, "end": 36},
 {"at": 1, "up": 0, "nth": 0, "role": "variants", "part": "other", "kind": "EnumVariant", "name": "Dot", "value": null, "more": null, "node": null, "fn": null, "line": 2, "start": 14, "end": 17},
 {"at": 2, "up": 0, "nth": 1, "role": "variants", "part": "other", "kind": "EnumVariant", "name": "Box", "value": null, "more": null, "node": null, "fn": null, "line": 3, "start": 20, "end": 33},
@@ -52,16 +53,6 @@
 ]}
 ]}
 == wrong.nika: exit 1
-{"format": 1, "files": [
-{"file": "wrong.nika", "functions": [{"name": "main"}], "nodes": [
-{"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Fn", "name": "main", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": 0, "end": 36},
-{"at": 1, "up": 0, "nth": 0, "role": "body", "part": "stmt", "kind": "Let", "name": "x", "value": null, "more": null, "node": null, "fn": 0, "line": 2, "start": 13, "end": 34},
-{"at": 2, "up": 1, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "String", "value": null, "more": null, "node": null, "fn": 0, "line": 2, "start": null, "end": null},
-{"at": 3, "up": 1, "nth": 1, "role": "value", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 0, "fn": 0, "line": 2, "start": 29, "end": 34},
-{"at": 4, "up": 3, "nth": 0, "role": "lhs", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 1, "fn": 0, "line": 2, "start": 29, "end": 30},
-{"at": 5, "up": 3, "nth": 1, "role": "rhs", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 2, "fn": 0, "line": 2, "start": 33, "end": 34}
-]}
-]}
 error[NK1103]: This value is a number, but the `let` declares `String`.
   --> wrong.nika:2:18
    |
@@ -71,16 +62,138 @@ error[NK1103]: This value is a number, but the `let` declares `String`.
    = note: A number nothing typed takes the type its uses ask for, and this one asks for a type that is not a number.
    = help: Make it a `String`, or give the number to a place that holds one.
 1 type error
-== broken.nika: exit 1
+{"format": 1, "files": [
+{"file": "wrong.nika", "sha256": "617624dd5c4c07f1a3004f5e2b7d6a2960aaabdbcb141b2a33cabca9da7ceaf3", "functions": [{"name": "main"}], "nodes": [
+{"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Fn", "name": "main", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": 0, "end": 36},
+{"at": 1, "up": 0, "nth": 0, "role": "body", "part": "stmt", "kind": "Let", "name": "x", "value": null, "more": null, "node": null, "fn": 0, "line": 2, "start": 13, "end": 34},
+{"at": 2, "up": 1, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "String", "value": null, "more": null, "node": null, "fn": 0, "line": 2, "start": null, "end": null},
+{"at": 3, "up": 1, "nth": 1, "role": "value", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 0, "fn": 0, "line": 2, "start": 29, "end": 34},
+{"at": 4, "up": 3, "nth": 0, "role": "lhs", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 1, "fn": 0, "line": 2, "start": 29, "end": 30},
+{"at": 5, "up": 3, "nth": 1, "role": "rhs", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 2, "fn": 0, "line": 2, "start": 33, "end": 34}
+]}
+]}
+== broken.nika: exit 1, a folder: false
 error: Expected `(`, `_` or identifier here, but found `=`.
   --> broken.nika:2:6
    |
  2 | 	let = 1
    |      ^
    |
-== text.nika: exit 0
+== more.nika: exit 0
+Checked more.nika
 {"format": 1, "files": [
-{"file": "text.nika", "functions": [{"name": "main"}], "nodes": [
+{"file": "more.nika", "sha256": "f1f2cd07c6df8633515783891867167288b3e9fdcb0ecb4738ba2a5b3debcc71", "functions": [{"name": "f"}, {"name": "told"}, {"name": "Dates::day", "rule": "day"}, {"name": "main"}], "nodes": [
+{"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Import", "name": "std::collections", "value": null, "more": {"alias": "c"}, "node": null, "fn": null, "line": 1, "start": 0, "end": 25},
+{"at": 1, "up": null, "nth": 1, "role": null, "part": "item", "kind": "Fn", "name": "f", "value": null, "more": {"is_public": true}, "node": null, "fn": 0, "line": 3, "start": 27, "end": 85},
+{"at": 2, "up": 1, "nth": 0, "role": "generics", "part": "other", "kind": "GenericParam", "name": "T", "value": null, "more": {"bounds": ["Hash"]}, "node": null, "fn": 0, "line": 3, "start": null, "end": null},
+{"at": 3, "up": 1, "nth": 1, "role": "args", "part": "other", "kind": "FnArg", "name": "x", "value": null, "more": null, "node": null, "fn": 0, "line": 3, "start": 45, "end": 49},
+{"at": 4, "up": 3, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "T", "value": null, "more": null, "node": null, "fn": 0, "line": 3, "start": null, "end": null},
+{"at": 5, "up": 1, "nth": 2, "role": "args", "part": "other", "kind": "FnArg", "name": "n", "value": null, "more": null, "node": null, "fn": 0, "line": 3, "start": 51, "end": 58},
+{"at": 6, "up": 5, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": {"is_nullable": true}, "node": null, "fn": 0, "line": 3, "start": null, "end": null},
+{"at": 7, "up": 1, "nth": 3, "role": "ret_type", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 0, "line": 3, "start": null, "end": null},
+{"at": 8, "up": 1, "nth": 4, "role": "body", "part": "stmt", "kind": "Return", "name": null, "value": null, "more": null, "node": null, "fn": 0, "line": 4, "start": 70, "end": 83},
+{"at": 9, "up": 8, "nth": 0, "role": "value", "part": "expr", "kind": "Coalesce", "name": null, "value": null, "more": null, "node": 0, "fn": 0, "line": 4, "start": 77, "end": 83},
+{"at": 10, "up": 9, "nth": 0, "role": "value", "part": "expr", "kind": "Variable", "name": "n", "value": null, "more": null, "node": 1, "fn": 0, "line": 4, "start": 77, "end": 78},
+{"at": 11, "up": 9, "nth": 1, "role": "fallback", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 2, "fn": 0, "line": 4, "start": 82, "end": 83},
+{"at": 12, "up": null, "nth": 2, "role": null, "part": "item", "kind": "Fn", "name": "told", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": 87, "end": 161},
+{"at": 13, "up": 12, "nth": 0, "role": "args", "part": "other", "kind": "FnArg", "name": "g", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": 95, "end": 131},
+{"at": 14, "up": 13, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "fn", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 15, "up": 14, "nth": 0, "role": "generics", "part": "type", "kind": "Type", "name": "String", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 16, "up": 14, "nth": 1, "role": "generics", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 17, "up": 14, "nth": 2, "role": "code", "part": "type", "kind": "Code", "name": null, "value": null, "more": {"is_sync": true, "param_names": ["name", null]}, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 18, "up": 17, "nth": 0, "role": "result", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 19, "up": 12, "nth": 1, "role": "ret_type", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 1, "line": 7, "start": null, "end": null},
+{"at": 20, "up": 12, "nth": 2, "role": "body", "part": "stmt", "kind": "Return", "name": null, "value": null, "more": null, "node": null, "fn": 1, "line": 8, "start": 143, "end": 159},
+{"at": 21, "up": 20, "nth": 0, "role": "value", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 3, "fn": 1, "line": 8, "start": 150, "end": 159},
+{"at": 22, "up": 21, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "g", "value": null, "more": null, "node": 4, "fn": 1, "line": 8, "start": null, "end": null},
+{"at": 23, "up": 21, "nth": 1, "role": "args", "part": "expr", "kind": "LitStr", "name": null, "value": "a", "more": null, "node": 5, "fn": 1, "line": 8, "start": 152, "end": 155},
+{"at": 24, "up": 21, "nth": 2, "role": "args", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 6, "fn": 1, "line": 8, "start": 157, "end": 158},
+{"at": 25, "up": null, "nth": 3, "role": null, "part": "item", "kind": "Grammar", "name": "Dates", "value": null, "more": null, "node": null, "fn": null, "line": 11, "start": 163, "end": 241},
+{"at": 26, "up": 25, "nth": 0, "role": "rules", "part": "grammar", "kind": "GrammarRule", "name": "day", "value": null, "more": {"is_entry": true}, "node": null, "fn": null, "line": 12, "start": 180, "end": 239},
+{"at": 27, "up": 26, "nth": 0, "role": "ret_type", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": null, "end": null},
+{"at": 28, "up": 26, "nth": 1, "role": "alts", "part": "grammar", "kind": "GrammarAlt", "name": null, "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": null, "end": null},
+{"at": 29, "up": 28, "nth": 0, "role": "pattern", "part": "grammar", "kind": "Seq", "name": null, "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 204, "end": 230},
+{"at": 30, "up": 29, "nth": 0, "role": "items", "part": "grammar", "kind": "Bind", "name": "n", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 204, "end": 226},
+{"at": 31, "up": 30, "nth": 0, "role": "pat", "part": "grammar", "kind": "Ref", "name": "dec", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 206, "end": 226},
+{"at": 32, "up": 31, "nth": 0, "role": "generics", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": null, "end": null},
+{"at": 33, "up": 31, "nth": 1, "role": "args", "part": "grammar", "kind": "Repeat", "name": "{1,2}", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 215, "end": 225},
+{"at": 34, "up": 33, "nth": 0, "role": "pat", "part": "grammar", "kind": "Ref", "name": "digit", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 215, "end": 220},
+{"at": 35, "up": 29, "nth": 1, "role": "items", "part": "grammar", "kind": "Ref", "name": "eof", "value": null, "more": null, "node": null, "fn": null, "line": 12, "start": 227, "end": 230},
+{"at": 36, "up": 28, "nth": 1, "role": "action", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 2, "line": 12, "start": 236, "end": 237},
+{"at": 37, "up": 36, "nth": 0, "role": "value", "part": "expr", "kind": "Variable", "name": "n", "value": null, "more": null, "node": 7, "fn": 2, "line": 12, "start": 236, "end": 237},
+{"at": 38, "up": null, "nth": 4, "role": null, "part": "item", "kind": "Fn", "name": "main", "value": null, "more": {"can_throw": true}, "node": null, "fn": 3, "line": 15, "start": 243, "end": 550},
+{"at": 39, "up": 38, "nth": 0, "role": "body", "part": "stmt", "kind": "Let", "name": "m", "value": null, "more": {"mutable": true}, "node": null, "fn": 3, "line": 16, "start": 263, "end": 311},
+{"at": 40, "up": 39, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "c::BTreeMap", "value": null, "more": null, "node": null, "fn": 3, "line": 16, "start": null, "end": null},
+{"at": 41, "up": 40, "nth": 0, "role": "generics", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 3, "line": 16, "start": null, "end": null},
+{"at": 42, "up": 40, "nth": 1, "role": "generics", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 3, "line": 16, "start": null, "end": null},
+{"at": 43, "up": 39, "nth": 1, "role": "value", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 8, "fn": 3, "line": 16, "start": 298, "end": 311},
+{"at": 44, "up": 43, "nth": 0, "role": "func", "part": "expr", "kind": "Path", "name": "c::BTreeMap", "value": null, "more": null, "node": 9, "fn": 3, "line": 16, "start": null, "end": null},
+{"at": 45, "up": 38, "nth": 1, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 17, "start": 313, "end": 338},
+{"at": 46, "up": 45, "nth": 0, "role": "value", "part": "expr", "kind": "MethodCall", "name": "insert", "value": null, "more": null, "node": 10, "fn": 3, "line": 17, "start": 313, "end": 338},
+{"at": 47, "up": 46, "nth": 0, "role": "receiver", "part": "expr", "kind": "Variable", "name": "m", "value": null, "more": null, "node": 11, "fn": 3, "line": 17, "start": 313, "end": 314},
+{"at": 48, "up": 46, "nth": 1, "role": "args", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 12, "fn": 3, "line": 17, "start": 322, "end": 323},
+{"at": 49, "up": 46, "nth": 2, "role": "args", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 13, "fn": 3, "line": 17, "start": 325, "end": 337},
+{"at": 50, "up": 49, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "f", "value": null, "more": null, "node": 14, "fn": 3, "line": 17, "start": null, "end": null},
+{"at": 51, "up": 49, "nth": 1, "role": "args", "part": "expr", "kind": "LitStr", "name": null, "value": "k", "more": null, "node": 15, "fn": 3, "line": 17, "start": 327, "end": 330},
+{"at": 52, "up": 49, "nth": 2, "role": "args", "part": "expr", "kind": "LitNull", "name": null, "value": "null", "more": null, "node": 16, "fn": 3, "line": 17, "start": 332, "end": 336},
+{"at": 53, "up": 38, "nth": 2, "role": "body", "part": "stmt", "kind": "Let", "name": "a, b", "value": null, "more": {"mutable": true, "mut_names": [null, true]}, "node": null, "fn": 3, "line": 18, "start": 340, "end": 364},
+{"at": 54, "up": 53, "nth": 0, "role": "value", "part": "expr", "kind": "Tuple", "name": null, "value": null, "more": null, "node": 17, "fn": 3, "line": 18, "start": 357, "end": 364},
+{"at": 55, "up": 54, "nth": 0, "role": "items", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 18, "fn": 3, "line": 18, "start": 358, "end": 359},
+{"at": 56, "up": 54, "nth": 1, "role": "items", "part": "expr", "kind": "LitInt", "name": null, "value": "-2", "more": null, "node": 19, "fn": 3, "line": 18, "start": 361, "end": 363},
+{"at": 57, "up": 38, "nth": 3, "role": "body", "part": "stmt", "kind": "Assign", "name": "+=", "value": null, "more": null, "node": null, "fn": 3, "line": 19, "start": 366, "end": 372},
+{"at": 58, "up": 57, "nth": 0, "role": "target", "part": "expr", "kind": "Variable", "name": "b", "value": null, "more": null, "node": 20, "fn": 3, "line": 19, "start": 366, "end": 367},
+{"at": 59, "up": 57, "nth": 1, "role": "value", "part": "expr", "kind": "Variable", "name": "a", "value": null, "more": null, "node": 21, "fn": 3, "line": 19, "start": 371, "end": 372},
+{"at": 60, "up": 38, "nth": 4, "role": "body", "part": "stmt", "kind": "For", "name": "i, j, k", "value": null, "more": {"shape": [2, 0, 2, 0, 0]}, "node": null, "fn": 3, "line": 20, "start": 374, "end": 454},
+{"at": 61, "up": 60, "nth": 0, "role": "iter", "part": "expr", "kind": "ListLit", "name": null, "value": null, "more": null, "node": 22, "fn": 3, "line": 20, "start": 393, "end": 406},
+{"at": 62, "up": 61, "nth": 0, "role": "items", "part": "expr", "kind": "Tuple", "name": null, "value": null, "more": null, "node": 23, "fn": 3, "line": 20, "start": 394, "end": 405},
+{"at": 63, "up": 62, "nth": 0, "role": "items", "part": "expr", "kind": "LitInt", "name": null, "value": "1", "more": null, "node": 24, "fn": 3, "line": 20, "start": 395, "end": 396},
+{"at": 64, "up": 62, "nth": 1, "role": "items", "part": "expr", "kind": "Tuple", "name": null, "value": null, "more": null, "node": 25, "fn": 3, "line": 20, "start": 398, "end": 404},
+{"at": 65, "up": 64, "nth": 0, "role": "items", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 26, "fn": 3, "line": 20, "start": 399, "end": 400},
+{"at": 66, "up": 64, "nth": 1, "role": "items", "part": "expr", "kind": "LitInt", "name": null, "value": "3", "more": null, "node": 27, "fn": 3, "line": 20, "start": 402, "end": 403},
+{"at": 67, "up": 60, "nth": 1, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 21, "start": 411, "end": 429},
+{"at": 68, "up": 67, "nth": 0, "role": "value", "part": "expr", "kind": "If", "name": null, "value": null, "more": null, "node": 28, "fn": 3, "line": 21, "start": 411, "end": 429},
+{"at": 69, "up": 68, "nth": 0, "role": "cond", "part": "expr", "kind": "Binary", "name": ">", "value": null, "more": null, "node": 29, "fn": 3, "line": 21, "start": 414, "end": 419},
+{"at": 70, "up": 69, "nth": 0, "role": "lhs", "part": "expr", "kind": "Variable", "name": "i", "value": null, "more": null, "node": 30, "fn": 3, "line": 21, "start": 414, "end": 415},
+{"at": 71, "up": 69, "nth": 1, "role": "rhs", "part": "expr", "kind": "LitInt", "name": null, "value": "5", "more": null, "node": 31, "fn": 3, "line": 21, "start": 418, "end": 419},
+{"at": 72, "up": 68, "nth": 1, "role": "then_branch", "part": "stmt", "kind": "Break", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 21, "start": 422, "end": 427},
+{"at": 73, "up": 60, "nth": 2, "role": "body", "part": "stmt", "kind": "Assign", "name": "=", "value": null, "more": null, "node": null, "fn": 3, "line": 22, "start": 432, "end": 451},
+{"at": 74, "up": 73, "nth": 0, "role": "target", "part": "expr", "kind": "Variable", "name": "b", "value": null, "more": null, "node": 32, "fn": 3, "line": 22, "start": 432, "end": 433},
+{"at": 75, "up": 73, "nth": 1, "role": "value", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 33, "fn": 3, "line": 22, "start": 436, "end": 451},
+{"at": 76, "up": 75, "nth": 0, "role": "lhs", "part": "expr", "kind": "Variable", "name": "b", "value": null, "more": null, "node": 34, "fn": 3, "line": 22, "start": 436, "end": 437},
+{"at": 77, "up": 75, "nth": 1, "role": "rhs", "part": "expr", "kind": "Binary", "name": "*", "value": null, "more": null, "node": 35, "fn": 3, "line": 22, "start": 440, "end": 451},
+{"at": 78, "up": 77, "nth": 0, "role": "lhs", "part": "expr", "kind": "Variable", "name": "i", "value": null, "more": null, "node": 36, "fn": 3, "line": 22, "start": 440, "end": 441},
+{"at": 79, "up": 77, "nth": 1, "role": "rhs", "part": "expr", "kind": "Binary", "name": "-", "value": null, "more": {"grouped": true}, "node": 37, "fn": 3, "line": 22, "start": 445, "end": 450},
+{"at": 80, "up": 79, "nth": 0, "role": "lhs", "part": "expr", "kind": "Variable", "name": "j", "value": null, "more": null, "node": 38, "fn": 3, "line": 22, "start": 445, "end": 446},
+{"at": 81, "up": 79, "nth": 1, "role": "rhs", "part": "expr", "kind": "Variable", "name": "k", "value": null, "more": null, "node": 39, "fn": 3, "line": 22, "start": 449, "end": 450},
+{"at": 82, "up": 38, "nth": 5, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 24, "start": 456, "end": 521},
+{"at": 83, "up": 82, "nth": 0, "role": "value", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 40, "fn": 3, "line": 24, "start": 456, "end": 521},
+{"at": 84, "up": 83, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "println", "value": null, "more": null, "node": 41, "fn": 3, "line": 24, "start": null, "end": null},
+{"at": 85, "up": 83, "nth": 1, "role": "args", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 42, "fn": 3, "line": 24, "start": 464, "end": 520},
+{"at": 86, "up": 85, "nth": 0, "role": "lhs", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 43, "fn": 3, "line": 24, "start": 464, "end": 510},
+{"at": 87, "up": 86, "nth": 0, "role": "lhs", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 44, "fn": 3, "line": 24, "start": 464, "end": 506},
+{"at": 88, "up": 87, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "told", "value": null, "more": null, "node": 45, "fn": 3, "line": 24, "start": null, "end": null},
+{"at": 89, "up": 87, "nth": 1, "role": "args", "part": "expr", "kind": "Closure", "name": "name, n", "value": null, "more": null, "node": 46, "fn": 3, "line": 24, "start": 469, "end": 505},
+{"at": 90, "up": 89, "nth": 0, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 24, "start": 483, "end": 503},
+{"at": 91, "up": 90, "nth": 0, "role": "value", "part": "expr", "kind": "Binary", "name": "+", "value": null, "more": null, "node": 47, "fn": 3, "line": 24, "start": 483, "end": 503},
+{"at": 92, "up": 91, "nth": 0, "role": "lhs", "part": "expr", "kind": "MethodCall", "name": "len", "value": null, "more": null, "node": 48, "fn": 3, "line": 24, "start": 483, "end": 499},
+{"at": 93, "up": 92, "nth": 0, "role": "receiver", "part": "expr", "kind": "Field", "name": "bytes", "value": null, "more": null, "node": 49, "fn": 3, "line": 24, "start": 483, "end": 493},
+{"at": 94, "up": 93, "nth": 0, "role": "base", "part": "expr", "kind": "Variable", "name": "name", "value": null, "more": null, "node": 50, "fn": 3, "line": 24, "start": 483, "end": 487},
+{"at": 95, "up": 91, "nth": 1, "role": "rhs", "part": "expr", "kind": "Variable", "name": "n", "value": null, "more": null, "node": 51, "fn": 3, "line": 24, "start": 502, "end": 503},
+{"at": 96, "up": 86, "nth": 1, "role": "rhs", "part": "expr", "kind": "Variable", "name": "b", "value": null, "more": null, "node": 52, "fn": 3, "line": 24, "start": 509, "end": 510},
+{"at": 97, "up": 85, "nth": 1, "role": "rhs", "part": "expr", "kind": "MethodCall", "name": "len", "value": null, "more": null, "node": 53, "fn": 3, "line": 24, "start": 513, "end": 520},
+{"at": 98, "up": 97, "nth": 0, "role": "receiver", "part": "expr", "kind": "Variable", "name": "m", "value": null, "more": null, "node": 54, "fn": 3, "line": 24, "start": 513, "end": 514},
+{"at": 99, "up": 38, "nth": 6, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 3, "line": 25, "start": 523, "end": 548},
+{"at": 100, "up": 99, "nth": 0, "role": "value", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 55, "fn": 3, "line": 25, "start": 523, "end": 548},
+{"at": 101, "up": 100, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "println", "value": null, "more": null, "node": 56, "fn": 3, "line": 25, "start": null, "end": null},
+{"at": 102, "up": 100, "nth": 1, "role": "args", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 57, "fn": 3, "line": 25, "start": 531, "end": 547},
+{"at": 103, "up": 102, "nth": 0, "role": "func", "part": "expr", "kind": "Path", "name": "Dates::day", "value": null, "more": null, "node": 58, "fn": 3, "line": 25, "start": null, "end": null},
+{"at": 104, "up": 102, "nth": 1, "role": "args", "part": "expr", "kind": "LitStr", "name": null, "value": "12", "more": null, "node": 59, "fn": 3, "line": 25, "start": 542, "end": 546}
+]}
+]}
+== text.nika: exit 0
+Checked text.nika
+{"format": 1, "files": [
+{"file": "text.nika", "sha256": "527768ce95f057fce269e257f4c02ed203cef27d191885c80544e7737851ce7e", "functions": [{"name": "main"}], "nodes": [
 {"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Struct", "name": "Line", "value": null, "more": null, "node": null, "fn": null, "line": 1, "start": 0, "end": 30},
 {"at": 1, "up": 0, "nth": 0, "role": "fields", "part": "other", "kind": "FieldDef", "name": "text", "value": null, "more": null, "node": null, "fn": null, "line": 2, "start": 15, "end": 27},
 {"at": 2, "up": 1, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "String", "value": null, "more": null, "node": null, "fn": null, "line": 2, "start": null, "end": null},
@@ -97,15 +210,16 @@ error: Expected `(`, `_` or identifier here, but found `=`.
 ]}
 ]}
 == two/src/main.nika: exit 0
+Checked two/src/main.nika
 {"format": 1, "files": [
-{"file": "two/src/main.nika", "functions": [{"name": "main"}], "nodes": [
+{"file": "two/src/main.nika", "sha256": "d0cf472296807773d22d50672afad96fee958f17b9a7eadc81d0e264da97497a", "functions": [{"name": "main"}], "nodes": [
 {"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Fn", "name": "main", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": 0, "end": 23},
 {"at": 1, "up": 0, "nth": 0, "role": "body", "part": "stmt", "kind": "Expr", "name": null, "value": null, "more": null, "node": null, "fn": 0, "line": 2, "start": 13, "end": 21},
 {"at": 2, "up": 1, "nth": 0, "role": "value", "part": "expr", "kind": "Call", "name": null, "value": null, "more": null, "node": 0, "fn": 0, "line": 2, "start": 13, "end": 21},
 {"at": 3, "up": 2, "nth": 0, "role": "func", "part": "expr", "kind": "Variable", "name": "twice", "value": null, "more": null, "node": 1, "fn": 0, "line": 2, "start": null, "end": null},
 {"at": 4, "up": 2, "nth": 1, "role": "args", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 2, "fn": 0, "line": 2, "start": 19, "end": 20}
 ]},
-{"file": "two/src/other.nika", "functions": [{"name": "twice"}], "nodes": [
+{"file": "two/src/other.nika", "sha256": "89a79c4fd95ae46ae0f6a2664f40b306bd42b11f8fd55990e8eab465ce516a22", "functions": [{"name": "twice"}], "nodes": [
 {"at": 0, "up": null, "nth": 0, "role": null, "part": "item", "kind": "Fn", "name": "twice", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": 0, "end": 41},
 {"at": 1, "up": 0, "nth": 0, "role": "args", "part": "other", "kind": "FnArg", "name": "n", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": 9, "end": 15},
 {"at": 2, "up": 1, "nth": 0, "role": "ty", "part": "type", "kind": "Type", "name": "i64", "value": null, "more": null, "node": null, "fn": 0, "line": 1, "start": null, "end": null},
@@ -116,5 +230,7 @@ error: Expected `(`, `_` or identifier here, but found `=`.
 {"at": 7, "up": 5, "nth": 1, "role": "rhs", "part": "expr", "kind": "LitInt", "name": null, "value": "2", "more": null, "node": 2, "fn": 0, "line": 2, "start": 38, "end": 39}
 ]}
 ]}
-== with --walk: exit 2
-error: the argument '--tree' cannot be used with '--walk <FOLDER>'
+{"format": 1, "files": [
+check-json: 0.tree has version 2, and this tool reads version 1
+{"format": 1, "files": [
+check-json: 0.tree is cut off after 188 bytes

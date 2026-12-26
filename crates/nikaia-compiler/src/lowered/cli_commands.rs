@@ -184,9 +184,9 @@ pub fn cli_commands_lowered_std(std_dir: &std::path::Path, changed: &[fs::Path])
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn cli_commands_walk_refusal(asked: &[String]) -> Option<String> {
+pub fn cli_commands_walk_refusal(switch: &str, asked: &[String]) -> Option<String> {
     if asked.is_empty() { return None; }
-    Some(format!("`nikaia lower-std` prints one report at a time: run `--walk` and `{}` each on its own.", nikaia_std::block::Text::from(asked.join("`, `"))))
+    Some(format!("`nikaia lower-std` prints one report at a time: run `{}` and `{}` each on its own.", switch, nikaia_std::block::Text::from(asked.join("`, `"))))
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1,8 +1,8 @@
-// ADR-check-tree-v1 D5 (#5035): `nikaia check --tree` and `nikaia check
-// --walk` name a place by the same `file` and `node`. Every numbered step of
-// the walk stands in the tree with the same kind, place, line and function,
-// the prover's in a `test` block apart, and both documents list the same
-// functions.
+// ADR-check-tree-v1 D1, D5 (#5035, #5037): `nikaia check --tree FOLDER --walk
+// FOLDER` writes both into one folder, and both name a place by the same `file`
+// and `node`. Every numbered step of the walk stands in the tree of the same
+// file with the same kind, place, line and function, the prover's in a `test`
+// block apart, and both list the same functions.
 use std::collections
 use std::env
 use std::fs
@@ -43,17 +43,23 @@ struct Place {
 	made_for: String,
 }
 
-/// The numbered places of a document.
-fn places(document: String) -> Vec[Place] {
-	let mut found: Vec[Place] = []
+/// The numbered places of a document: the nodes of its trees, and the steps of
+/// its walks.
+fn places(document: String) -> (Vec[Place], Vec[Place]) {
+	let mut nodes: Vec[Place] = []
+	let mut steps: Vec[Place] = []
 	let mut file: String = ""
+	// A path may stand there twice, so an entry is named by its number too.
+	let mut entries = 0
 	let mut made_for: String = ""
 	// Where each step of the walk being read stands.
 	let mut stood: collections::BTreeMap[String, String] = collections::BTreeMap()
 	for line in document.lines() {
 		let named = between(line, "{\"file\": \"", "\"")
 		if named != null {
-			file = named ?? ""
+			entries += 1
+			file = f"{entries} {named ?? ""}"
+			made_for = ""
 		}
 		let made = between(line, "{\"for\": \"", "\"")
 		if made != null {
@@ -72,15 +78,20 @@ fn places(document: String) -> Vec[Place] {
 			said.push_str(f" {field} {between(line, f"\"{field}\": ", ",") ?? "none"}")
 		}
 		let up = between(line, "\"up\": ", ",") ?? "none"
-		found.push(Place {
+		let place = Place {
 			node: f"{file} {node}",
 			said: said,
 			stands: stands,
 			above: stood.get(up)?.clone() ?? "none",
 			made_for: made_for.clone(),
-		})
+		}
+		if made_for.is_empty() {
+			nodes.push(place)
+		} else {
+			steps.push(place)
+		}
 	}
-	return found
+	return (nodes, steps)
 }
 
 /// Each file's list of functions.
@@ -92,24 +103,32 @@ fn functions(document: String) -> Vec[String] {
 	return found
 }
 
-fn meet(tmp: String, nikaia: String, entry: String) throws {
-	let tree = process::command(nikaia, ["check", "--tree", entry.clone()]).dir(tmp).run()
-	let walk = process::command(nikaia, ["check", "--walk", "walk", entry.clone()]).dir(tmp).run()
-	let steps_of = process::command(
+/// The document of the folder `folder`.
+fn document(tmp: String, nikaia: String, folder: String) -> String throws {
+	let tool = process::command(
 		nikaia,
-		["run", f"{root()}/tools/check_json.nika", "--", "walk", "--source", "."],
+		["run", f"{root()}/tools/check_json.nika", "--", folder, "--source", "."],
 	).dir(tmp).run()
-	println(f"== {entry}: exit {tree.code} and {walk.code}")
-	print(tree.stderr)
-	print(steps_of.stderr)
+	print(tool.stderr)
+	return tool.stdout.clone()
+}
+
+fn meet(tmp: String, nikaia: String, entry: String) throws {
+	let checked = process::command(
+		nikaia,
+		["check", "--tree", "both", "--walk", "both", entry.clone()],
+	).dir(tmp).run()
+	println(f"== {entry}: exit {checked.code}")
+	print(checked.stderr)
+	let both = document(tmp, nikaia, "both")
+	let (numbered, steps) = places(both)
 	let mut nodes: collections::BTreeMap[String, (String, String)] = collections::BTreeMap()
-	for place in places(tree.stdout) {
+	for place in numbered {
 		if nodes.contains_key(place.node) {
 			println(f"twice in the tree: {place.node}")
 		}
 		nodes.insert(place.node.clone(), (place.said.clone(), place.stands.clone()))
 	}
-	let steps = places(steps_of.stdout)
 	let mut met = 0
 	let mut tested = 0
 	for step in steps {
@@ -131,11 +150,14 @@ fn meet(tmp: String, nikaia: String, entry: String) throws {
 		}
 	}
 	println(f"every numbered step is a node: {met > 0 && met + tested == steps.len()}, in a test block: {tested > 0}")
-	let listed = functions(tree.stdout)
+	// Each alone, for the functions it lists itself.
+	process::command(nikaia, ["check", "--tree", "tree", entry.clone()]).dir(tmp).run()
+	process::command(nikaia, ["check", "--walk", "walk", entry.clone()]).dir(tmp).run()
+	let listed = functions(document(tmp, nikaia, "tree"))
 	for one in listed {
 		println(one)
 	}
-	println(f"the same functions: {listed == functions(steps_of.stdout)}")
+	println(f"the same functions: {listed == functions(document(tmp, nikaia, "walk")) && listed == functions(both)}")
 }
 
 fn main() throws {
@@ -185,4 +207,28 @@ fn main() throws {
 	fs::write("two/src/main.nika", scratch, "fn main() {\n\ttwice(2)\n}\n")
 	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
 	meet(tmp, nikaia, "two/src/main.nika")
+
+	// A package whose grammar takes a type: its file is there as written and once
+	// more with the copy made for the program, and each has its own walks.
+	for name in ["lib", "user"] {
+		fs::create_dir(name, scratch)
+		fs::create_dir(f"{name}/src", scratch)
+	}
+	fs::write("lib/nikaia.toml", scratch, "[package]\nname = \"lib\"\nversion = \"0.1.0\"\n")
+	fs::write(
+		"lib/src/main.nika",
+		scratch,
+		"pub grammar Marks {\n\tentry rule read[T] -> T = v:Value[T] eof -> { v }\n\trule Value[T] -> T = match T::kind {\n\t\tI64 => d:dec[i64](digit+) -> { d }\n\t}\n}\n\npub fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n",
+	)
+	fs::write(
+		"user/nikaia.toml",
+		scratch,
+		"[package]\nname = \"user\"\nversion = \"0.1.0\"\n\n[dependencies]\nlib = { path = \"../lib\" }\n",
+	)
+	fs::write(
+		"user/src/main.nika",
+		scratch,
+		"use lib\n\nfn main() throws {\n\tprintln(lib::twice(lib::Marks::read[i64](\"12\")))\n}\n",
+	)
+	meet(tmp, nikaia, "user/src/main.nika")
 }

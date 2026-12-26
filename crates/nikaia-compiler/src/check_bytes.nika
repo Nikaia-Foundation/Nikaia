@@ -1,9 +1,10 @@
 // crates/nikaia-compiler/src/check_bytes.nika
 //
-// **The bytes the files of `check --walk` are made of** (ADR-check-walk-v1
-// D10): a number takes seven bits a byte, a text its length and its UTF-8,
-// and a text that stands in a file more than once stands in its table once
-// and is named by its place there. `tools/check_json.nika` reads them.
+// **The bytes the files of `check --walk` and `check --tree` are made of**
+// (ADR-check-walk-v1 D10, ADR-check-tree-v1 D9): a number takes seven bits a
+// byte, a text its length and its UTF-8, and a text that stands in a file more
+// than once stands in its table once and is named by its place there.
+// `tools/check_json.nika` reads them.
 
 use std::collections
 
@@ -30,15 +31,32 @@ pub fn check_bytes_signed(mut out: Vec[u8], n: i64) sync {
 	check_bytes_number(out, check_bytes_folded(n))
 }
 
+/// **How far `n` lies from `before`**, on either side.
+pub fn check_bytes_from(mut out: Vec[u8], n: i64, before: i64) sync {
+	check_bytes_signed(out, n.saturating_sub(before))
+}
+
 /// The number from 0 on that `check_bytes_signed` writes for `n`.
 pub fn check_bytes_folded(n: i64) -> i64 sync {
-	return if n >= 0 { 2 * n } else { -2 * n - 1 }
+	return if n >= 0 { n.saturating_mul(2) } else { n.saturating_mul(-2).saturating_sub(1) }
 }
 
 /// **A text**: how many bytes it has, then those bytes.
 pub fn check_bytes_text(mut out: Vec[u8], text: String) sync {
 	check_bytes_number(out, text.bytes.len() as i64)
 	out.extend(text.bytes())
+}
+
+/// **An index** (`walk.index`, `tree.index`): how many source files there are,
+/// then the path of each; the files of the one at place `N` are named `N`.
+pub fn check_bytes_index(letters: String, paths: ref Vec[String]) -> Vec[u8] sync {
+	let mut out: Vec[u8] = []
+	check_bytes_head(out, letters, 1)
+	check_bytes_number(out, paths.len() as i64)
+	for path in paths {
+		check_bytes_text(out, path)
+	}
+	return out
 }
 
 /// **The texts of one file**, each once, in the order they were first named.
@@ -67,7 +85,7 @@ impl CheckTexts {
 	pub fn numbered_or_none(mut self, text: String?) -> i64 sync {
 		return match text {
 			null => 0,
-			there => self.numbered(there) + 1,
+			there => self.numbered(there).saturating_add(1),
 		}
 	}
 

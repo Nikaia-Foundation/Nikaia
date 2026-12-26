@@ -1,0 +1,34 @@
+== the package
+exit 0
+crates/nikaia-compiler/src/a.nika
+	6 nodes
+crates/nikaia-compiler/src/b.nika
+	6 nodes
+crates/nikaia-compiler/src/c.nika
+./crates/nikaia-compiler/src/a.nika
+./crates/nikaia-compiler/src/b.nika
+./crates/nikaia-compiler/src/c.nika
+./crates/nikaia-compiler/src/nikaia.toml
+./tree/0.tree
+./tree/1.tree
+./tree/2.tree
+./tree/tree.index
+== from a directory beside it
+exit 0
+../crates/nikaia-compiler/src/a.nika
+	6 nodes
+../crates/nikaia-compiler/src/b.nika
+	6 nodes
+../crates/nikaia-compiler/src/c.nika
+== a file that cannot be parsed
+exit 1
+error: Expected `)` here, but found `-`.
+  --> crates/nikaia-compiler/src/b.nika:1:9
+   |
+ 1 | fn two( -> i64 {
+   |         ^
+   |
+an index: false
+== with another report
+exit 1
+`nikaia lower-std` prints one report at a time: run `--tree` and `--bounds` each on its own.

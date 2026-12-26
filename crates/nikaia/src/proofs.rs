@@ -139,10 +139,7 @@ type Walks = std::sync::Arc<std::sync::Mutex<CheckWalks>>;
 pub fn with_walks<R>(folder: Option<&str>, run: impl FnOnce() -> R) -> anyhow::Result<R> {
     let walks = match folder {
         Some(folder) => {
-            std::fs::create_dir_all(folder).map_err(|e| {
-                anyhow::anyhow!("the folder {folder} for the checker's way could not be made: {e}")
-            })?;
-            let at = nikaia_std::fs::Root::Dir(folder.into());
+            let at = folder_made(folder, "the checker's way")?;
             Some(std::sync::Arc::new(std::sync::Mutex::new(
                 CheckWalks::into(at),
             )))
@@ -150,6 +147,14 @@ pub fn with_walks<R>(folder: Option<&str>, run: impl FnOnce() -> R) -> anyhow::R
         None => None,
     };
     Ok(with_held_walks(walks, run))
+}
+
+/// `folder`, made where it is missing, as the root the files `of` a command
+/// stay below (ADR-raw-sinks-1 D17, ADR-platform-layer-v1).
+pub(crate) fn folder_made(folder: &str, of: &str) -> anyhow::Result<nikaia_std::fs::Root> {
+    std::fs::create_dir_all(folder)
+        .map_err(|e| anyhow::anyhow!("the folder {folder} for {of} could not be made: {e}"))?;
+    Ok(nikaia_std::fs::Root::Dir(folder.into()))
 }
 
 /// `run` with the walks it makes left out of the record.

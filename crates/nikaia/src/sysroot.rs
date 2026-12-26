@@ -1855,6 +1855,69 @@ pub fn lower_std(sysroot: &Sysroot) -> Result<Vec<PathBuf>> {
     Ok(changed)
 }
 
+/// **`nikaia lower-std --tree`** (ADR-check-tree-v1 D8): the syntax tree of the
+/// compiler's package written into `folder` (`check_tree_package`).
+pub fn tree_std(sysroot: &Sysroot, folder: &str) -> Result<()> {
+    let here = std::env::current_dir().context("finding the working directory")?;
+    let host = TreeHost {
+        folder,
+        failed: std::cell::RefCell::new(None),
+    };
+    block_on(nikaia_compiler::check_tree_files::check_tree_package(
+        &sysroot.tools_dir(),
+        &here,
+        &host,
+    ))
+    .map_err(|error| {
+        host.failed
+            .take()
+            .unwrap_or_else(|| anyhow::anyhow!("{error}"))
+    })
+}
+
+/// What `check_tree_package` needs of Rust: the folder, one file read, no
+/// choice (ADR-platform-layer-v1 D2), and the parser.
+struct TreeHost<'a> {
+    folder: &'a str,
+    /// The error of a step below, as it was thrown.
+    failed: std::cell::RefCell<Option<anyhow::Error>>,
+}
+
+impl TreeHost<'_> {
+    fn held<T>(&self, result: Result<T>) -> std::result::Result<T, Box<dyn std::error::Error>> {
+        result.map_err(|error| {
+            let said = format!("{error:#}");
+            *self.failed.borrow_mut() = Some(error);
+            said.into()
+        })
+    }
+}
+
+impl nikaia_compiler::check_tree_files::CheckTreeHost for TreeHost<'_> {
+    fn tree_folder(&self) -> std::result::Result<nikaia_std::fs::Root, Box<dyn std::error::Error>> {
+        self.held(crate::proofs::folder_made(self.folder, "the syntax tree"))
+    }
+
+    fn tree_source(
+        &self,
+        file: &Path,
+    ) -> std::result::Result<nikaia_std::block::Text, Box<dyn std::error::Error>> {
+        self.held(
+            std::fs::read_to_string(file)
+                .map(Into::into)
+                .with_context(|| format!("reading {}", file.display())),
+        )
+    }
+
+    fn tree_of(
+        &self,
+        path: &str,
+        source: &str,
+    ) -> std::result::Result<Vec<u8>, Box<dyn std::error::Error>> {
+        self.held(crate::modules::tree_alone(path, source))
+    }
+}
+
 /// **`nikaia lower-std --walk`** (ADR-check-walk-v1 D8): everything
 /// [`lower_std`] checks and lowers, with the walks over the compiler's package
 /// written into `folder`; no cache is read or kept and no other file written. The

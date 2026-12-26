@@ -301,11 +301,11 @@ pub struct CheckWalks {
     pub files: Vec<String>,
 }
 
-pub(crate) fn check_walks_begun(at: &fs::Root) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
-    if fs::exists(std::path::Path::new(&("walk.index")), at)? {
-        match fs::remove(std::path::Path::new(&("walk.index")), at, false) {
+pub(crate) fn check_walks_begun(at: &fs::Root, index: &str) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
+    if fs::exists(std::path::Path::new(&(index)), at)? {
+        match fs::remove(std::path::Path::new(&(index)), at, false) {
             Ok(_) => {},
-            Err(error) => { return Err(nikaia_std::error::throwing(CheckWalkFailed::Said(format!("the earlier {} could not be removed: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(at))), std::path::Path::new(&("walk.index"))))), error)), &"check_walks_begun").into()); },
+            Err(error) => { return Err(nikaia_std::error::throwing(CheckWalkFailed::Said(format!("the earlier {} could not be removed: {}", nikaia_std::fs::path::display(&(nikaia_std::fs::path::join(&(nikaia_std::runtime::root_path(&(at))), std::path::Path::new(&(index))))), error)), &"check_walks_begun").into()); },
         };
     }
     Ok(())
@@ -370,7 +370,7 @@ impl CheckWalks {
         self.walks.push(CheckWalk { unit, made_for: if pass.gathers { String::from("gather") } else { String::from("prove") }, worker, began: pass.began, ended: now, made, proving: Some(pass.clone()) });
     }
     pub async fn written(&mut self, files: &[CheckWalked]) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {
-        if self.files.is_empty() { check_walks_begun(&self.at)?; }
+        if self.files.is_empty() { check_walks_begun(&self.at, "walk.index")?; }
         for file in files.iter() {
             let bytes = check_walk_files_of(&file.path, &file.source, &file.units, &file.functions, self);
             let units = &file.units;
@@ -384,7 +384,7 @@ impl CheckWalks {
         Ok(())
     }
     pub async fn indexed(&self) -> Result<(), nikaia_std::error::Thrown<CheckWalkFailed>> {
-        check_walks_write(&self.at, "walk.index", &check_walk_files_index(&self.files)).await?;
+        check_walks_write(&self.at, "walk.index", &check_bytes_index("NWIX", &self.files)).await?;
         Ok(())
     }
 }

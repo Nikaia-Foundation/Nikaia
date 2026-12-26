@@ -1,10 +1,11 @@
 // crates/nikaia-compiler/src/check_tree.nika
 //
-// **`nikaia check --tree FILE`** (ADR-check-tree-v1): a program's syntax tree
-// as JSON, a flat list of nodes, each naming its parent (D2). `check_tree_file`
-// writes the entry of one file, `check_tree_document` joins the entries.
+// **`nikaia check --tree FOLDER FILE`** (ADR-check-tree-v1): a program's syntax
+// tree as small binary files, a node before its children (D2, D9).
+// `check_tree_file` gives the bytes of one file's, `check_tree_files.nika` puts
+// them into the folder, and `tools/check_json.nika` makes JSON of them.
 // `check --walk` (`check_steps.nika`) takes its functions from here, so `fn`
-// means the same in both documents (`CheckTreeFunctions`).
+// means the same in both (`CheckTreeFunctions`).
 //
 // **The order of a node's children** is the order in which `ast.nika` declares
 // the fields that hold them, so attributes come last. `role` is the field's
@@ -50,11 +51,12 @@
 // * `GrammarMember.name`, `GrammarMember.value`: filled with the member, above.
 
 use std::collections
+use std::hash
 use std::winnow_grammar
 
-/// **The functions of one file** (D1), which `fn` counts, in this document and
-/// in that of `check --walk`: one for each name, the actions of one grammar
-/// rule together, in the order they stand in the file.
+/// **The functions of one file** (D2), which `fn` counts, in the files of
+/// `check --tree` and in those of `check --walk`: one for each name, the actions
+/// of one grammar rule together, in the order they stand in the file.
 pub struct CheckTreeFunctions {
 	/// The name of each and, for an action, its rule.
 	pub list: Vec[(String, String?)],
@@ -79,19 +81,28 @@ impl CheckTreeFunctions {
 		return at
 	}
 
-	/// The entries of `functions`, as JSON.
-	fn written(ref self) -> String {
-		let mut out: Vec[String] = []
+	/// The table of the functions as both kinds of file hold it (D9): how many,
+	/// then of each its name and its rule, by their places in `texts`.
+	fn written(ref self, mut texts: CheckTexts) -> Vec[u8] {
+		let mut out: Vec[u8] = []
+		check_bytes_number(out, self.list.len() as i64)
 		for (name, rule) in self.list {
-			let action = match rule {
-				null => "",
-				of => f", \"rule\": {project_check_json(of)}",
-			}
-			out.push(f"{{\"name\": {project_check_json(name)}{action}}}")
+			check_bytes_number(out, texts.numbered(name))
+			check_bytes_number(out, texts.numbered_or_none(rule))
 		}
-		return out.join(", ")
+		return out
 	}
 }
+
+/// The fields a node has beside its combination and its level (D9), each a bit
+/// of the combination.
+comptime CHECK_TREE_NODE: i64 = 1
+comptime CHECK_TREE_PLACE: i64 = 2
+comptime CHECK_TREE_NAME: i64 = 4
+comptime CHECK_TREE_VALUE: i64 = 8
+comptime CHECK_TREE_MORE: i64 = 16
+comptime CHECK_TREE_FN: i64 = 32
+comptime CHECK_TREE_LINE: i64 = 64
 
 /// What the walk has written so far, and what it reads names and places from.
 struct CheckTreeWalk {
@@ -100,19 +111,57 @@ struct CheckTreeWalk {
 	/// Where each line of the source starts.
 	starts: Vec[i64],
 	functions: CheckTreeFunctions,
-	/// The entries of `nodes`, as JSON.
-	nodes: Vec[String],
-	/// How many children each node has so far, and how many items the file.
-	below: Vec[i64],
-	items: i64,
+	texts: CheckTexts,
+	/// The combinations (D9): part, kind, role and the fields that follow, by
+	/// their places in `texts`.
+	known: collections::BTreeMap[(i64, i64, i64, i64), i64],
+	shapes: Vec[(i64, i64, i64, i64)],
+	/// The values of `more`, each once.
+	said: collections::BTreeMap[Vec[u8], i64],
+	mores: Vec[Vec[u8]],
+	/// The nodes, how many they are, and what the next one is told apart from.
+	nodes: Vec[u8],
+	count: i64,
+	last: CheckTreeLast,
 }
 
-/// What a node hands to its children: its number (-1 for the file), the
-/// function it belongs to (-1 for none) and its line.
-struct CheckTreeParent {
-	at: i64,
+/// The node before the one to be written.
+struct CheckTreeLast {
+	/// How deep it stands, an item at 1.
+	depth: i64,
+	/// The number of the last node that has one, and the start of the last that
+	/// has a place.
+	number: i64,
+	start: i64,
+	/// Its function, -1 for none.
 	func: i64,
+}
+
+/// What a node hands to its children: how deep it stands (0 for the file), the
+/// function it belongs to (-1 for none), its line, and the line of a child
+/// without a place, which is another where only the child's holder says it.
+struct CheckTreeParent {
+	depth: i64,
+	func: i64,
+	own: i64,
 	line: i64,
+}
+
+/// One field of a node's `more` (D2), and what it holds.
+struct CheckTreeField {
+	name: String,
+	held: CheckTreeHeld,
+}
+
+/// What a field of `more` holds, in the order of the kinds of D9.
+enum CheckTreeHeld {
+	Mark,
+	Text(String),
+	Texts(Vec[String]),
+	Numbers(Vec[i64]),
+	/// The last two go place by place with other names or nodes.
+	TextsOrNone(Vec[String?]),
+	Marks(Vec[bool]),
 }
 
 impl CheckTreeWalk {
@@ -147,8 +196,7 @@ impl CheckTreeWalk {
 	}
 
 	/// Enters a node and gives what its children need. A node without a place
-	/// has the line of its parent (D4). `more` is JSON already
-	/// (`check_tree_more`).
+	/// has the line of its parent (D4).
 	fn enter(
 		ref mut self,
 		up: ref CheckTreeParent,
@@ -157,35 +205,175 @@ impl CheckTreeWalk {
 		kind: String,
 		name: String?,
 		value: String?,
-		more: String?,
+		more: ref Vec[CheckTreeField]?,
 		number: i64?,
 		span: Span?,
 	) -> CheckTreeParent {
-		let at = self.nodes.len()
-		let mut nth = self.items
-		let mut parent: i64? = null
-		if up.at >= 0 && up.at < self.below.len() {
-			nth = self.below[up.at]
-			self.below[up.at] = nth.checked_add(1) ?? nth
-			parent = up.at
-		} else {
-			self.items = self.items.checked_add(1) ?? self.items
+		let mut bits = 0
+		let mut fields: Vec[u8] = []
+		match number {
+			null => {},
+			held => {
+				bits = bits | CHECK_TREE_NODE
+				check_bytes_from(fields, held, self.last.number)
+				self.last.number = held
+			},
 		}
 		let mut line = up.line
-		let mut start: i64? = null
-		let mut end: i64? = null
+		// The line a reader takes where none is written.
+		let mut read = up.own
 		match span {
 			null => {},
 			place => {
-				line = self.line(place.start as i64)
-				start = place.start as i64
-				end = place.end as i64
+				let start = place.start as i64
+				bits = bits | CHECK_TREE_PLACE
+				check_bytes_from(fields, start, self.last.start)
+				check_bytes_number(fields, (place.end as i64).saturating_sub(start))
+				self.last.start = start
+				line = self.line(start)
+				read = line
 			},
 		}
-		let func: i64? = if up.func >= 0 { up.func } else { null }
-		self.below.push(0)
-		self.nodes.push(f"{{\"at\": {at}, \"up\": {check_tree_number(parent)}, \"nth\": {nth}, \"role\": {check_tree_text(role)}, \"part\": \"{part}\", \"kind\": \"{kind}\", \"name\": {check_tree_text(name)}, \"value\": {check_tree_text(value)}, \"more\": {more ?? "null"}, \"node\": {check_tree_number(number)}, \"fn\": {check_tree_number(func)}, \"line\": {line}, \"start\": {check_tree_number(start)}, \"end\": {check_tree_number(end)}}}")
-		return CheckTreeParent { at: at, func: up.func, line: line }
+		match name {
+			null => {},
+			held => {
+				bits = bits | CHECK_TREE_NAME
+				check_bytes_number(fields, self.texts.numbered(held))
+			},
+		}
+		match value {
+			null => {},
+			held => {
+				bits = bits | CHECK_TREE_VALUE
+				check_bytes_number(fields, self.texts.numbered(held))
+			},
+		}
+		match more {
+			null => {},
+			held => {
+				bits = bits | CHECK_TREE_MORE
+				check_bytes_number(fields, self.more_place(held))
+			},
+		}
+		if up.func != self.last.func {
+			bits = bits | CHECK_TREE_FN
+			check_bytes_number(fields, up.func.saturating_add(1))
+			self.last.func = up.func
+		}
+		if line != read {
+			bits = bits | CHECK_TREE_LINE
+			check_bytes_number(fields, line)
+		}
+		let depth = up.depth.saturating_add(1)
+		check_bytes_number(self.nodes, self.shape_place(part, kind, role, bits))
+		check_bytes_number(self.nodes, self.last.depth.saturating_add(1).saturating_sub(depth))
+		self.nodes.extend(fields)
+		self.last.depth = depth
+		self.count = self.count.saturating_add(1)
+		return CheckTreeParent { depth: depth, func: up.func, own: line, line: line }
+	}
+
+	/// The place of a combination in its table, where it is added if it is new.
+	fn shape_place(
+		ref mut self,
+		part: String,
+		kind: String,
+		role: String?,
+		bits: i64,
+	) -> i64 {
+		let shape = (
+			self.texts.numbered(part),
+			self.texts.numbered(kind),
+			self.texts.numbered_or_none(role),
+			bits,
+		)
+		let next = self.shapes.len() as i64
+		let place = self.known.get(shape)?.clone() ?? next
+		if place == next {
+			self.known.insert(shape, place)
+			self.shapes.push(shape)
+		}
+		return place
+	}
+
+	/// The place of a node's `more` in its table, where it is added if it is
+	/// new.
+	fn more_place(ref mut self, more: ref Vec[CheckTreeField]) -> i64 {
+		let mut out: Vec[u8] = []
+		check_bytes_number(out, more.len() as i64)
+		for field in more {
+			check_bytes_number(out, self.texts.numbered(field.name))
+			match field.held {
+				CheckTreeHeld::Mark => check_bytes_number(out, 0),
+				CheckTreeHeld::Text(text) => {
+					check_bytes_number(out, 1)
+					check_bytes_number(out, self.texts.numbered(text))
+				},
+				CheckTreeHeld::Texts(texts) => {
+					check_bytes_number(out, 2)
+					check_bytes_number(out, texts.len() as i64)
+					for text in texts {
+						check_bytes_number(out, self.texts.numbered(text))
+					}
+				},
+				CheckTreeHeld::Numbers(numbers) => {
+					check_bytes_number(out, 3)
+					check_bytes_number(out, numbers.len() as i64)
+					for number in numbers {
+						check_bytes_signed(out, number)
+					}
+				},
+				CheckTreeHeld::TextsOrNone(texts) => {
+					check_bytes_number(out, 4)
+					check_bytes_number(out, texts.len() as i64)
+					for text in texts {
+						check_bytes_number(out, self.texts.numbered_or_none(text))
+					}
+				},
+				CheckTreeHeld::Marks(marks) => {
+					check_bytes_number(out, 5)
+					check_bytes_number(out, marks.len() as i64)
+					for mark in marks {
+						check_bytes_number(out, if mark { 1 } else { 0 })
+					}
+				},
+			}
+		}
+		return check_walk_files_once(self.said, self.mores, out)
+	}
+
+	/// **The bytes of the file** (D9), the walk done.
+	fn written(ref mut self, path: String, source: String) -> Vec[u8] {
+		let functions = self.functions.written(self.texts)
+		let mut out: Vec[u8] = []
+		check_bytes_head(out, "NTRE", 1)
+		check_bytes_text(out, path)
+		out.extend(hash::sha256(source.bytes().collect()))
+		check_bytes_number(out, self.starts.len() as i64)
+		let mut before = 0
+		for start in self.starts.iter().skip(1) {
+			check_bytes_number(out, start.saturating_sub(before))
+			before = start
+		}
+		if !self.starts.is_empty() {
+			check_bytes_number(out, (source.bytes.len() as i64).saturating_sub(before))
+		}
+		self.texts.written(out)
+		out.extend(functions)
+		check_bytes_number(out, self.shapes.len() as i64)
+		for (part, kind, role, bits) in self.shapes {
+			check_bytes_number(out, part)
+			check_bytes_number(out, kind)
+			check_bytes_number(out, role)
+			check_bytes_number(out, bits)
+		}
+		check_bytes_number(out, self.mores.len() as i64)
+		for more in self.mores {
+			out.extend(more.clone())
+		}
+		check_bytes_number(out, self.count)
+		out.extend(self.nodes.clone())
+		return out
 	}
 
 	/// An expression: its number where the parser gave it (below 2^31,
@@ -198,7 +386,7 @@ impl CheckTreeWalk {
 		kind: String,
 		name: String?,
 		value: String?,
-		more: String?,
+		more: ref Vec[CheckTreeField]?,
 	) -> CheckTreeParent {
 		let id = id_of(expr)
 		let number: i64? = if (id as i64) < 2147483648 { id as i64 } else { null }
@@ -225,7 +413,7 @@ impl CheckTreeWalk {
 		role: String,
 		kind: String,
 		name: String?,
-		more: String?,
+		more: ref Vec[CheckTreeField]?,
 		span: Span?,
 	) -> CheckTreeParent {
 		return self.enter(up, role, "other", kind, name, null, more, null, span)
@@ -238,7 +426,7 @@ impl CheckTreeWalk {
 		role: String,
 		kind: String,
 		name: String?,
-		more: String?,
+		more: ref Vec[CheckTreeField]?,
 	) -> CheckTreeParent {
 		return self.enter(up, role, "pattern", kind, name, null, more, null, null)
 	}
@@ -251,53 +439,41 @@ impl CheckTreeWalk {
 		kind: String,
 		name: String?,
 		value: String?,
-		more: String?,
+		more: ref Vec[CheckTreeField]?,
 		span: Span?,
 	) -> CheckTreeParent {
 		return self.enter(up, role, "grammar", kind, name, value, more, null, span)
 	}
 }
 
-fn check_tree_text(text: String?) -> String {
-	return match text {
-		null => "null",
-		held => project_check_json(held),
-	}
-}
-
-fn check_tree_number(number: i64?) -> String {
-	return match number {
-		null => "null",
-		held => f"{held}",
-	}
-}
-
-/// A node's `more` (D2) as JSON: the fields that say something, `null` where
-/// none does. Each part is what one of the functions below gives, empty for a
-/// field with nothing written.
-fn check_tree_more(parts: Vec[String]) -> String? {
-	let mut written: Vec[String] = []
-	for part in parts {
-		if !part.is_empty() {
-			written.push(part.clone())
+/// A node's `more` (D2): the fields that say something, `null` where none does.
+/// Each part is what one of the functions below gives, `null` for a field with
+/// nothing written.
+fn check_tree_more(parts: Vec[CheckTreeField?]) -> Vec[CheckTreeField]? {
+	let mut written: Vec[CheckTreeField] = []
+	for part in parts.drain() {
+		if part != null {
+			written.push(part)
 		}
 	}
-	if written.is_empty() {
-		return null
-	}
-	return f"{{{written.join(", ")}}}"
+	return if written.is_empty() { null } else { written }
+}
+
+/// A field that is there where `written` says so.
+fn check_tree_held(name: String, held: CheckTreeHeld, written: bool) -> CheckTreeField? {
+	return if written { CheckTreeField { name: name, held: held } } else { null }
 }
 
 /// A word or mark.
-fn check_tree_mark(field: String, written: bool) -> String {
-	return if written { f"\"{field}\": true" } else { "" }
+fn check_tree_mark(field: String, written: bool) -> CheckTreeField? {
+	return check_tree_held(field, CheckTreeHeld::Mark, written)
 }
 
 /// A text as written.
-fn check_tree_said(field: String, text: String?) -> String {
+fn check_tree_said(field: String, text: String?) -> CheckTreeField? {
 	return match text {
-		null => "",
-		held => f"\"{field}\": {project_check_json(held)}",
+		null => null,
+		held => check_tree_held(field, CheckTreeHeld::Text(held.clone()), true),
 	}
 }
 
@@ -306,35 +482,21 @@ fn check_tree_word(
 	walk: ref CheckTreeWalk,
 	field: String,
 	name: winnow_grammar::Symbol?,
-) -> String {
+) -> CheckTreeField? {
 	return match name {
-		null => "",
+		null => null,
 		held => check_tree_said(field, walk.text(held)),
 	}
 }
 
 /// Several texts.
-fn check_tree_all(field: String, texts: ref Vec[String]) -> String {
-	if texts.is_empty() {
-		return ""
-	}
-	let mut all: Vec[String] = []
-	for text in texts {
-		all.push(project_check_json(text))
-	}
-	return f"\"{field}\": [{all.join(", ")}]"
+fn check_tree_all(field: String, texts: ref Vec[String]) -> CheckTreeField? {
+	return check_tree_held(field, CheckTreeHeld::Texts(texts.clone()), !texts.is_empty())
 }
 
 /// Several numbers.
-fn check_tree_numbers(field: String, numbers: ref Vec[i64]) -> String {
-	if numbers.is_empty() {
-		return ""
-	}
-	let mut all: Vec[String] = []
-	for number in numbers {
-		all.push(f"{number}")
-	}
-	return f"\"{field}\": [{all.join(", ")}]"
+fn check_tree_numbers(field: String, numbers: ref Vec[i64]) -> CheckTreeField? {
+	return check_tree_held(field, CheckTreeHeld::Numbers(numbers.clone()), !numbers.is_empty())
 }
 
 /// Several names.
@@ -342,7 +504,7 @@ fn check_tree_words(
 	walk: ref CheckTreeWalk,
 	field: String,
 	names: ref Vec[winnow_grammar::Symbol],
-) -> String {
+) -> CheckTreeField? {
 	let mut all: Vec[String] = []
 	for name in names {
 		all.push(walk.text(name))
@@ -356,35 +518,25 @@ fn check_tree_words_opt(
 	walk: ref CheckTreeWalk,
 	field: String,
 	names: ref Vec[winnow_grammar::Symbol?],
-) -> String {
-	let mut all: Vec[String] = []
+) -> CheckTreeField? {
+	let mut all: Vec[String?] = []
 	let mut any = false
 	for name in names {
 		match name {
-			null => all.push("null"),
+			null => all.push(null),
 			held => {
 				any = true
-				all.push(project_check_json(walk.text(held)))
+				all.push(walk.text(held))
 			},
 		}
 	}
-	return if any { f"\"{field}\": [{all.join(", ")}]" } else { "" }
+	return check_tree_held(field, CheckTreeHeld::TextsOrNone(all), any)
 }
 
 /// A mark on some of the nodes or names it stands beside, by their place:
 /// `null` where it is not written.
-fn check_tree_marks(field: String, marks: ref Vec[bool]) -> String {
-	let mut all: Vec[String] = []
-	let mut any = false
-	for mark in marks {
-		any = any || mark
-		all.push(check_tree_flag(mark))
-	}
-	return if any { f"\"{field}\": [{all.join(", ")}]" } else { "" }
-}
-
-fn check_tree_flag(mark: bool) -> String {
-	return if mark { "true" } else { "null" }
+fn check_tree_marks(field: String, marks: ref Vec[bool]) -> CheckTreeField? {
+	return check_tree_held(field, CheckTreeHeld::Marks(marks.clone()), marks.contains(true))
 }
 
 /// The place a span says, `null` for `Span::nowhere`.
@@ -403,23 +555,21 @@ fn check_tree_on_line(
 	span: ref Span,
 ) -> CheckTreeParent {
 	let line = if span.end > 0 { walk.line(span.start as i64) } else { up.line }
-	return CheckTreeParent { at: up.at, func: up.func, line: line }
+	return CheckTreeParent { depth: up.depth, func: up.func, own: up.own, line: line }
 }
 
-/// **The entry of `files` for one file** (D1): `file`, its path as `path`
-/// gives it, `functions` and `nodes`, a node on a line of its own. `words` is
-/// what the tree's names were interned into, `spans` the places of its
-/// expressions by their number.
+/// **The bytes of one file's tree** (D9): `path` as the index names it, `source`
+/// the file as it was read. `words` is what the tree's names were interned
+/// into, `spans` the places of its expressions by their number.
 pub fn check_tree_file(
 	path: String,
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
-) -> String {
-	let walk = check_tree_walked(program, words, spans, source)
-	let nodes = if walk.nodes.is_empty() { "[]" } else { f"[\n{walk.nodes.join(",\n")}\n]" }
-	return f"{{\"file\": {project_check_json(path)}, \"functions\": [{walk.functions.written()}], \"nodes\": {nodes}}}"
+) -> Vec[u8] {
+	let mut walk = check_tree_walked(program, words, spans, source)
+	return walk.written(path, source)
 }
 
 /// **The functions of one file** as `check_tree_file` lists them, for `check
@@ -439,13 +589,14 @@ fn check_tree_walked(
 	spans: ref collections::BTreeMap[u32, Span],
 	source: String,
 ) -> CheckTreeWalk {
-	let mut starts: Vec[i64] = [0]
-	let mut at = 0
-	for b in source.bytes() {
-		at = at.checked_add(1) ?? at
-		if b == 10 {
-			starts.push(at)
+	// A line begins with the source and after each line's end but the last.
+	let mut starts: Vec[i64] = []
+	let mut ended = true
+	for (at, b) in source.bytes().enumerate() {
+		if ended {
+			starts.push(at as i64)
 		}
+		ended = b == 10
 	}
 	let mut walk = CheckTreeWalk {
 		words: words,
@@ -456,11 +607,16 @@ fn check_tree_walked(
 			known: collections::BTreeMap(),
 			owners: collections::BTreeMap(),
 		},
+		texts: CheckTexts::none(),
+		known: collections::BTreeMap(),
+		shapes: [],
+		said: collections::BTreeMap(),
+		mores: [],
 		nodes: [],
-		below: [],
-		items: 0,
+		count: 0,
+		last: CheckTreeLast { depth: 0, number: 0, start: 0, func: -1 },
 	}
-	let file = CheckTreeParent { at: -1, func: -1, line: 1 }
+	let file = CheckTreeParent { depth: 0, func: -1, own: 1, line: 1 }
 	for item in program.items {
 		check_tree_item(walk, file, null, item, null)
 	}
@@ -500,8 +656,9 @@ fn check_tree_item(
 		Item::Fn { name, generics, receiver, args, config, spread, ret_type, body, is_sync, sync_by, is_public, can_throw, is_extern, ret_from } => {
 			let key = tether_function_key(walk.words, name, target)
 			let owner = CheckTreeParent {
-				at: up.at,
+				depth: up.depth,
 				func: walk.functions.place(key, null),
+				own: up.own,
 				line: up.line,
 			}
 			let mut called: String? = null
@@ -705,7 +862,7 @@ fn check_tree_named_item(
 	role: String?,
 	kind: String,
 	name: String?,
-	more: String?,
+	more: ref Vec[CheckTreeField]?,
 	span: Span?,
 ) -> CheckTreeParent {
 	return walk.enter(up, role, "item", kind, name, null, more, null, span)
@@ -1081,7 +1238,7 @@ fn check_tree_named_stmt(
 	role: String,
 	kind: String,
 	name: String?,
-	more: String?,
+	more: ref Vec[CheckTreeField]?,
 	span: Span?,
 ) -> CheckTreeParent {
 	return walk.enter(up, role, "stmt", kind, name, null, more, null, span)
@@ -1546,7 +1703,12 @@ fn check_tree_alts(
 		check_tree_grammar(walk, here, "pattern", book, rule, alt.pattern)
 		if alt.action != null {
 			let func = walk.functions.place(f"{book}::{rule}", rule)
-			let action = CheckTreeParent { at: here.at, func: func, line: here.line }
+			let action = CheckTreeParent {
+				depth: here.depth,
+				func: func,
+				own: here.own,
+				line: here.line,
+			}
 			check_tree_block(walk, action, "action", alt.action ?? return)
 		}
 	}
@@ -1685,458 +1847,4 @@ fn check_tree_grammar(
 			check_tree_grammar(walk, here, "sep", book, rule, sep)
 		},
 	}
-}
-
-/// **The document** (D1): the entries `check_tree_file` gives for the files of
-/// a program, in their order.
-pub fn check_tree_document(files: ref Vec[String]) -> String {
-	if files.is_empty() {
-		return "{\"format\": 1, \"files\": []}\n"
-	}
-	return f"{{\"format\": 1, \"files\": [\n{files.join(",\n")}\n]}}\n"
-}
-
-// The tests' trees, built by hand. Expressions are numbered as they are made.
-
-fn check_tree_test_type(
-	words: ref winnow_grammar::InternerContext,
-	name: String,
-	generics: Vec[Type],
-) -> Type {
-	return Type {
-		name: words.intern_string(name),
-		generics: generics,
-		is_view: false,
-		is_tuple: false,
-		is_nullable: false,
-		code: null,
-		count: null,
-		is_mut: false,
-		is_slice: false,
-		either: false,
-		lasting: false,
-	}
-}
-
-fn check_tree_test_name(
-	words: ref winnow_grammar::InternerContext,
-	name: String,
-	number: u32,
-) -> Expr {
-	return Expr::Variable(words.intern_string(name), numbered_id(number))
-}
-
-fn check_tree_test_int(value: u64, number: u32) -> Expr {
-	return Expr::LitInt { value: value, negative: false, id: numbered_id(number) }
-}
-
-fn check_tree_test_stmt(stmt: Stmt, start: u32, end: u32) -> Spanned[Stmt] {
-	return Spanned::documented(stmt, Span { start: start, end: end }, null)
-}
-
-fn check_tree_test_let(
-	words: ref winnow_grammar::InternerContext,
-	name: String,
-	ty: Type?,
-	value: Expr,
-) -> Stmt {
-	return Stmt::Let {
-		names: [words.intern_string(name)],
-		shape: [],
-		mutable: false,
-		mut_names: [],
-		deep: false,
-		ty: ty,
-		value: value,
-	}
-}
-
-/// `fn main()` with these statements, as a file of its own.
-fn check_tree_test_main(
-	words: ref winnow_grammar::InternerContext,
-	stmts: Vec[Spanned[Stmt]],
-	end: u32,
-) -> Program {
-	let main = Item::Fn {
-		name: words.intern_string("main"),
-		generics: [],
-		receiver: null,
-		args: [],
-		config: [],
-		spread: null,
-		ret_type: null,
-		body: Block { stmts: stmts },
-		is_sync: false,
-		sync_by: [],
-		is_public: false,
-		can_throw: false,
-		is_extern: false,
-		ret_from: [],
-	}
-	return Program {
-		items: [Spanned::documented(main, Span { start: 0, end: end }, null)],
-		set_aside: [],
-	}
-}
-
-/// The entry with `'` for `"`, so that a test can write it down.
-fn check_tree_test_entry(
-	program: ref Program,
-	words: ref winnow_grammar::InternerContext,
-	spans: ref collections::BTreeMap[u32, Span],
-	source: String,
-) -> String {
-	return check_tree_file("a.nika", program, words, spans, source).replace("\"", "'")
-}
-
-test "a file's tree is one entry, a node before its children" {
-	let words = winnow_grammar::InternerContext()
-	let sum = Expr::Binary {
-		op: BinaryOp::Add,
-		lhs: check_tree_test_int(1, 0),
-		rhs: check_tree_test_int(2, 1),
-		span: Span { start: 23, end: 26 },
-		grouped: false,
-		id: numbered_id(2),
-	}
-	let call = Expr::Call {
-		func: check_tree_test_name(words, "println", 3),
-		args: [check_tree_test_name(words, "a", 4)],
-		config: [],
-		id: numbered_id(5),
-	}
-	let program = check_tree_test_main(
-		words,
-		[
-			check_tree_test_stmt(check_tree_test_let(words, "a", null, sum), 13, 26),
-			check_tree_test_stmt(Stmt::Expr(call), 28, 38),
-		],
-		40,
-	)
-	let mut spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	spans.insert(0, Span { start: 21, end: 22 })
-	spans.insert(1, Span { start: 25, end: 26 })
-	spans.insert(2, Span { start: 21, end: 26 })
-	spans.insert(3, Span { start: 28, end: 35 })
-	spans.insert(4, Span { start: 36, end: 37 })
-	spans.insert(5, Span { start: 28, end: 38 })
-	let source = "fn main() {\n\tlet a = 1 + 2\n\tprintln(a)\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 40},",
-		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 13, 'end': 26},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Binary', 'name': '+', 'value': null, 'more': null, 'node': 2, 'fn': 0, 'line': 2, 'start': 21, 'end': 26},",
-		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'lhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'more': null, 'node': 0, 'fn': 0, 'line': 2, 'start': 21, 'end': 22},",
-		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'rhs', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '2', 'more': null, 'node': 1, 'fn': 0, 'line': 2, 'start': 25, 'end': 26},",
-		"{'at': 5, 'up': 0, 'nth': 1, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},",
-		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Call', 'name': null, 'value': null, 'more': null, 'node': 5, 'fn': 0, 'line': 3, 'start': 28, 'end': 38},",
-		"{'at': 7, 'up': 6, 'nth': 0, 'role': 'func', 'part': 'expr', 'kind': 'Variable', 'name': 'println', 'value': null, 'more': null, 'node': 3, 'fn': 0, 'line': 3, 'start': 28, 'end': 35},",
-		"{'at': 8, 'up': 6, 'nth': 1, 'role': 'args', 'part': 'expr', 'kind': 'Variable', 'name': 'a', 'value': null, 'more': null, 'node': 4, 'fn': 0, 'line': 3, 'start': 36, 'end': 37}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "a written type and what it holds are nodes on the line above them" {
-	let words = winnow_grammar::InternerContext()
-	let text = check_tree_test_type(words, "String", [])
-	let number = check_tree_test_type(words, "i64", [])
-	let map = check_tree_test_type(words, "HashMap", [text, number])
-	let value = Expr::ListLit { items: [], id: numbered_id(0) }
-	let program = check_tree_test_main(
-		words,
-		[check_tree_test_stmt(check_tree_test_let(words, "m", map, value), 12, 44)],
-		46,
-	)
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "fn main() {\nlet m: HashMap[String, i64] = []\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 46},",
-		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'm', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 44},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'HashMap', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'generics', 'part': 'type', 'kind': 'Type', 'name': 'i64', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 5, 'up': 1, 'nth': 1, 'role': 'value', 'part': 'expr', 'kind': 'ListLit', 'name': null, 'value': null, 'more': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "an arm holds its pattern, its guard and its body" {
-	let words = winnow_grammar::InternerContext()
-	let dot: MatchPattern = MatchPattern::Tuple {
-		path: [words.intern_string("Shape"), words.intern_string("Dot")],
-		parts: [
-			MatchPattern::Path([words.intern_string("x")]),
-			MatchPattern::Path([words.intern_string("y")]),
-		],
-	}
-	let arms: Vec[MatchArm] = [
-		MatchArm { pattern: dot, guard: null, body: check_tree_test_name(words, "x", 1) },
-		MatchArm {
-			pattern: MatchPattern::Path([words.intern_string("n")]),
-			guard: check_tree_test_name(words, "ready", 2),
-			body: check_tree_test_int(1, 3),
-		},
-	]
-	let value = Expr::Match {
-		value: check_tree_test_name(words, "s", 0),
-		arms: arms,
-		id: numbered_id(4),
-	}
-	let program = check_tree_test_main(words, [check_tree_test_stmt(Stmt::Expr(value), 12, 63)], 65)
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "fn main() {\nmatch s {\nShape::Dot(x, y) => x,\nn if ready => 1,\n}\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 65},",
-		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 63},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Match', 'name': null, 'value': null, 'more': null, 'node': 4, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 's', 'value': null, 'more': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Tuple', 'name': 'Shape::Dot', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'x', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 7, 'up': 5, 'nth': 1, 'role': 'parts', 'part': 'pattern', 'kind': 'Path', 'name': 'y', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 8, 'up': 4, 'nth': 1, 'role': 'body', 'part': 'expr', 'kind': 'Variable', 'name': 'x', 'value': null, 'more': null, 'node': 1, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 9, 'up': 2, 'nth': 2, 'role': 'arms', 'part': 'other', 'kind': 'MatchArm', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 10, 'up': 9, 'nth': 0, 'role': 'pattern', 'part': 'pattern', 'kind': 'Path', 'name': 'n', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 11, 'up': 9, 'nth': 1, 'role': 'guard', 'part': 'expr', 'kind': 'Variable', 'name': 'ready', 'value': null, 'more': null, 'node': 2, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 12, 'up': 9, 'nth': 2, 'role': 'body', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'more': null, 'node': 3, 'fn': 0, 'line': 2, 'start': null, 'end': null}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "both branches stand under the if and an expression built later has no number" {
-	let words = winnow_grammar::InternerContext()
-	let yes = check_tree_test_stmt(Stmt::Return(check_tree_test_int(1, 1)), 19, 27)
-	let no = check_tree_test_stmt(Stmt::Return(null), 37, 43)
-	let last = check_tree_test_stmt(Stmt::Break, 44, 49)
-	let branch = Expr::If {
-		cond: check_tree_test_name(words, "c", 0),
-		then_branch: Block { stmts: [yes] },
-		else_branch: Block { stmts: [no, last] },
-		id: fresh_id(),
-	}
-	let program = check_tree_test_main(
-		words,
-		[check_tree_test_stmt(Stmt::Expr(branch), 12, 51)],
-		53,
-	)
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "fn main() {\nif c {\nreturn 1\n} else {\nreturn\nbreak\n}\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'main'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 53},",
-		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'body', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 12, 'end': 51},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'If', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 3, 'up': 2, 'nth': 0, 'role': 'cond', 'part': 'expr', 'kind': 'Variable', 'name': 'c', 'value': null, 'more': null, 'node': 0, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 4, 'up': 2, 'nth': 1, 'role': 'then_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 3, 'start': 19, 'end': 27},",
-		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'more': null, 'node': 1, 'fn': 0, 'line': 3, 'start': null, 'end': null},",
-		"{'at': 6, 'up': 2, 'nth': 2, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Return', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 5, 'start': 37, 'end': 43},",
-		"{'at': 7, 'up': 2, 'nth': 3, 'role': 'else_branch', 'part': 'stmt', 'kind': 'Break', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 6, 'start': 44, 'end': 49}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "the action of a rule is a function" {
-	let words = winnow_grammar::InternerContext()
-	let digits = Pattern::Ref {
-		name: words.intern_string("digit"),
-		generics: [],
-		args: [],
-		config: [],
-	}
-	let many = Pattern::Repeat {
-		pat: Spanned::documented(digits, Span { start: 45, end: 50 }, null),
-		rep: Repeat::Between(1, 2),
-	}
-	let bound = Pattern::Bind {
-		name: words.intern_string("n"),
-		pat: Spanned::documented(many, Span { start: 45, end: 55 }, null),
-	}
-	let action = Block {
-		stmts: [check_tree_test_stmt(Stmt::Expr(check_tree_test_name(words, "n", 0)), 61, 62)],
-	}
-	let rule = GrammarRule {
-		name: words.intern_string("day"),
-		is_entry: true,
-		is_main: false,
-		stream: false,
-		frame: null,
-		ret_type: check_tree_test_type(words, "String", []),
-		label: null,
-		alts: [GrammarAlt {
-			pattern: Spanned::documented(bound, Span { start: 43, end: 55 }, null),
-			action: action,
-		}],
-		span: Span { start: 16, end: 64 },
-		args: [],
-		config: [],
-		generics: [],
-		copied_for: [],
-	}
-	let book = Item::Grammar(GrammarDef {
-		name: words.intern_string("Dates"),
-		rules: [rule],
-		public: false,
-		closed: [],
-	})
-	let program = Program {
-		items: [Spanned::documented(book, Span { start: 0, end: 66 }, null)],
-		set_aside: [],
-	}
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "grammar Dates {\nentry rule day -> String\n= n:digit{1,2} -> { n }\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'Dates::day', 'rule': 'day'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Grammar', 'name': 'Dates', 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 66},",
-		"{'at': 1, 'up': 0, 'nth': 0, 'role': 'rules', 'part': 'grammar', 'kind': 'GrammarRule', 'name': 'day', 'value': null, 'more': {'is_entry': true}, 'node': null, 'fn': null, 'line': 2, 'start': 16, 'end': 64},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'ret_type', 'part': 'type', 'kind': 'Type', 'name': 'String', 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 3, 'up': 1, 'nth': 1, 'role': 'alts', 'part': 'grammar', 'kind': 'GrammarAlt', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 4, 'up': 3, 'nth': 0, 'role': 'pattern', 'part': 'grammar', 'kind': 'Bind', 'name': 'n', 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 3, 'start': 43, 'end': 55},",
-		"{'at': 5, 'up': 4, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Repeat', 'name': '{1,2}', 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 55},",
-		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'pat', 'part': 'grammar', 'kind': 'Ref', 'name': 'digit', 'value': null, 'more': null, 'node': null, 'fn': null, 'line': 3, 'start': 45, 'end': 50},",
-		"{'at': 7, 'up': 3, 'nth': 1, 'role': 'action', 'part': 'stmt', 'kind': 'Expr', 'name': null, 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 3, 'start': 61, 'end': 62},",
-		"{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'more': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "the words, marks and further names written with a node are its more" {
-	let words = winnow_grammar::InternerContext()
-	let import = Item::Import {
-		path: [words.intern_string("http")],
-		alias: words.intern_string("h"),
-	}
-	let mut maybe = check_tree_test_type(words, "i64", [])
-	maybe.is_nullable = true
-	let counted = Stmt::Let {
-		names: [words.intern_string("n")],
-		shape: [],
-		mutable: true,
-		mut_names: [],
-		deep: false,
-		ty: null,
-		value: check_tree_test_int(1, 0),
-	}
-	let pair = Stmt::Let {
-		names: [words.intern_string("a"), words.intern_string("b")],
-		shape: [],
-		mutable: true,
-		mut_names: [false, true],
-		deep: false,
-		ty: null,
-		value: check_tree_test_name(words, "n", 1),
-	}
-	let loop_over = Stmt::For {
-		bindings: [
-			words.intern_string("i"),
-			words.intern_string("j"),
-			words.intern_string("k"),
-		],
-		shape: [2, 0, 2, 0, 0],
-		mutable: false,
-		mut_names: [],
-		iter: Expr::Range {
-			start: check_tree_test_int(0, 2),
-			end: check_tree_test_int(3, 3),
-			inclusive: true,
-			id: numbered_id(4),
-		},
-		body: Block { stmts: [] },
-		handler: null,
-		caught: null,
-		armed: false,
-	}
-	let called = Item::Fn {
-		name: words.intern_string("f"),
-		generics: [GenericParam {
-			name: words.intern_string("T"),
-			bounds: [words.intern_string("Hash")],
-			bound_args: [],
-			fixes: [],
-		}],
-		receiver: null,
-		args: [FnArg {
-			name: words.intern_string("x"),
-			ty: maybe,
-			mutable: false,
-			is_ref: false,
-			keep: false,
-			is_comptime: false,
-			maybe_comptime: false,
-			from_param: null,
-			span: Span { start: 32, end: 39 },
-			attributes: [],
-		}],
-		config: [],
-		spread: null,
-		ret_type: null,
-		body: Block {
-			stmts: [
-				check_tree_test_stmt(counted, 50, 63),
-				check_tree_test_stmt(pair, 64, 82),
-				check_tree_test_stmt(loop_over, 83, 109),
-			],
-		},
-		is_sync: false,
-		sync_by: [],
-		is_public: true,
-		can_throw: true,
-		is_extern: false,
-		ret_from: [],
-	}
-	let program = Program {
-		items: [
-			Spanned::documented(import, Span { start: 0, end: 13 }, null),
-			Spanned::documented(called, Span { start: 14, end: 111 }, null),
-		],
-		set_aside: [],
-	}
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let source = "use http as h\npub fn f[T: Hash](x: i64?) throws {\nlet mut n = 1\nlet (a, mut b) = n\nfor (i, (j, k)) in 0..3 {}\n}\n"
-	let expected = [
-		"{'file': 'a.nika', 'functions': [{'name': 'f'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Import', 'name': 'http', 'value': null, 'more': {'alias': 'h'}, 'node': null, 'fn': null, 'line': 1, 'start': 0, 'end': 13},",
-		"{'at': 1, 'up': null, 'nth': 1, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'f', 'value': null, 'more': {'is_public': true, 'can_throw': true}, 'node': null, 'fn': 0, 'line': 2, 'start': 14, 'end': 111},",
-		"{'at': 2, 'up': 1, 'nth': 0, 'role': 'generics', 'part': 'other', 'kind': 'GenericParam', 'name': 'T', 'value': null, 'more': {'bounds': ['Hash']}, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 3, 'up': 1, 'nth': 1, 'role': 'args', 'part': 'other', 'kind': 'FnArg', 'name': 'x', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 2, 'start': 32, 'end': 39},",
-		"{'at': 4, 'up': 3, 'nth': 0, 'role': 'ty', 'part': 'type', 'kind': 'Type', 'name': 'i64', 'value': null, 'more': {'is_nullable': true}, 'node': null, 'fn': 0, 'line': 2, 'start': null, 'end': null},",
-		"{'at': 5, 'up': 1, 'nth': 2, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'n', 'value': null, 'more': {'mutable': true}, 'node': null, 'fn': 0, 'line': 3, 'start': 50, 'end': 63},",
-		"{'at': 6, 'up': 5, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '1', 'more': null, 'node': 0, 'fn': 0, 'line': 3, 'start': null, 'end': null},",
-		"{'at': 7, 'up': 1, 'nth': 3, 'role': 'body', 'part': 'stmt', 'kind': 'Let', 'name': 'a, b', 'value': null, 'more': {'mutable': true, 'mut_names': [null, true]}, 'node': null, 'fn': 0, 'line': 4, 'start': 64, 'end': 82},",
-		"{'at': 8, 'up': 7, 'nth': 0, 'role': 'value', 'part': 'expr', 'kind': 'Variable', 'name': 'n', 'value': null, 'more': null, 'node': 1, 'fn': 0, 'line': 4, 'start': null, 'end': null},",
-		"{'at': 9, 'up': 1, 'nth': 4, 'role': 'body', 'part': 'stmt', 'kind': 'For', 'name': 'i, j, k', 'value': null, 'more': {'shape': [2, 0, 2, 0, 0]}, 'node': null, 'fn': 0, 'line': 5, 'start': 83, 'end': 109},",
-		"{'at': 10, 'up': 9, 'nth': 0, 'role': 'iter', 'part': 'expr', 'kind': 'Range', 'name': '..', 'value': null, 'more': null, 'node': 4, 'fn': 0, 'line': 5, 'start': null, 'end': null},",
-		"{'at': 11, 'up': 10, 'nth': 0, 'role': 'start', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '0', 'more': null, 'node': 2, 'fn': 0, 'line': 5, 'start': null, 'end': null},",
-		"{'at': 12, 'up': 10, 'nth': 1, 'role': 'end', 'part': 'expr', 'kind': 'LitInt', 'name': null, 'value': '3', 'more': null, 'node': 3, 'fn': 0, 'line': 5, 'start': null, 'end': null}",
-		"]}",
-	]
-	assert(check_tree_test_entry(program, words, spans, source) == expected.join("\n"))
-}
-
-test "the document joins the files and an empty one has no nodes" {
-	let words = winnow_grammar::InternerContext()
-	let spans: collections::BTreeMap[u32, Span] = collections::BTreeMap()
-	let empty = Program { items: [], set_aside: [] }
-	let one = check_tree_test_main(words, [], 12)
-	let files = [
-		check_tree_file("src/a \"b\".nika", empty, words, spans, ""),
-		check_tree_file("main.nika", one, words, spans, "fn main() {\n}\n"),
-	]
-	let expected = [
-		"{'format': 1, 'files': [",
-		"{'file': 'src/a \\'b\\'.nika', 'functions': [], 'nodes': []},",
-		"{'file': 'main.nika', 'functions': [{'name': 'main'}], 'nodes': [",
-		"{'at': 0, 'up': null, 'nth': 0, 'role': null, 'part': 'item', 'kind': 'Fn', 'name': 'main', 'value': null, 'more': null, 'node': null, 'fn': 0, 'line': 1, 'start': 0, 'end': 12}",
-		"]}",
-		"]}",
-		"",
-	]
-	assert(check_tree_document(files).replace("\"", "'") == expected.join("\n"))
-	assert(check_tree_document([]) == "{\"format\": 1, \"files\": []}\n")
 }

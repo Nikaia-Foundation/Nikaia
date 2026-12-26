@@ -127,8 +127,8 @@ pub fn check_walk_files_of(
 		check_bytes_number(walks, files.texts.numbered(walk.made_for))
 		check_bytes_number(walks, flags)
 		check_bytes_number(walks, walk.worker)
-		check_bytes_number(walks, walk.began - before)
-		check_bytes_number(walks, walk.ended - walk.began)
+		check_bytes_number(walks, walk.began.saturating_sub(before))
+		check_bytes_number(walks, walk.ended.saturating_sub(walk.began))
 		before = walk.began
 		check_bytes_number(worked, check_walk_files_once(files.worked, files.records, record))
 	}
@@ -163,11 +163,11 @@ impl WalkFiles {
 	/// type, and its calculation where there is one.
 	fn worked_out(mut self, mut out: Vec[u8], at: i64, step: ref CheckStep) {
 		let calculated = if step.calc.is_empty() { 0 } else { 1 }
-		check_bytes_number(out, 2 * self.facts.numbered(step.ty) + calculated)
+		check_bytes_number(out, self.facts.numbered(step.ty).saturating_mul(2) | calculated)
 		return if step.calc.is_empty()
 		check_bytes_number(out, step.calc.len() as i64)
 		for (after, calc) in step.calc {
-			self.calculated(out, after - at, calc)
+			self.calculated(out, after.saturating_sub(at), calc)
 		}
 	}
 
@@ -237,30 +237,26 @@ impl WalkFiles {
 		check_bytes_head(out, "NWLK", 1)
 		check_bytes_text(out, path)
 		out.extend(hash::sha256(source.bytes().collect()))
-		let mut named: Vec[(i64, i64)] = []
-		for (name, rule) in self.functions.list {
-			named.push((self.texts.numbered(name), self.texts.numbered_or_none(rule)))
-		}
+		let named = self.functions.written(self.texts)
 		self.texts.written(out)
-		check_bytes_number(out, named.len() as i64)
-		for (name, rule) in named {
-			check_bytes_number(out, name)
-			check_bytes_number(out, rule)
-		}
+		out.extend(named)
 		check_bytes_number(out, self.places.len() as i64)
 		let mut last_node = 0
 		let mut last_start = 0
 		for (node, built, start, end, kind, function) in self.places {
 			if node >= 0 {
-				check_bytes_number(out, check_bytes_folded(node - last_node) + 1)
+				check_bytes_number(
+					out,
+					check_bytes_folded(node.saturating_sub(last_node)).saturating_add(1),
+				)
 				last_node = node
 				continue
 			}
 			check_bytes_number(out, 0)
-			check_bytes_signed(out, start - last_start)
-			check_bytes_number(out, end - start)
+			check_bytes_from(out, start, last_start)
+			check_bytes_number(out, end.saturating_sub(start))
 			check_bytes_number(out, kind)
-			check_bytes_number(out, function + 1)
+			check_bytes_number(out, function.saturating_add(1))
 			check_bytes_number(out, built)
 			last_start = start
 		}
@@ -283,7 +279,7 @@ impl WalkFiles {
 		check_bytes_number(out, starts.len() as i64)
 		let mut last_start = 0
 		for start in starts {
-			check_bytes_number(out, start - last_start)
+			check_bytes_number(out, start.saturating_sub(last_start))
 			last_start = start
 		}
 		let mut places: Vec[u8] = []
@@ -291,10 +287,10 @@ impl WalkFiles {
 		for (at, (node, _, start, end, _, function)) in self.places.iter().enumerate() {
 			continue if node < 0
 			let kind = self.kinds.get(at)?.clone() ?? ""
-			check_bytes_signed(places, start - last_start)
-			check_bytes_number(places, end - start)
+			check_bytes_from(places, start, last_start)
+			check_bytes_number(places, end.saturating_sub(start))
 			check_bytes_number(places, self.facts.numbered(kind))
-			check_bytes_number(places, function + 1)
+			check_bytes_number(places, function.saturating_add(1))
 			last_start = start
 		}
 		self.facts.written(out)
@@ -330,7 +326,7 @@ impl WalkWay {
 	fn built_at(mut self, spot: (i64, i64, i64, i64), node: i64) -> i64 {
 		let mut there = self.built.get(spot)?.clone() ?? []
 		for (at, seen) in there.iter().enumerate() {
-			return at as i64 + 1 if seen == node
+			return (at as i64).saturating_add(1) if seen == node
 		}
 		there.push(node)
 		let count = there.len() as i64
@@ -339,15 +335,17 @@ impl WalkWay {
 	}
 
 	fn stepped(mut self, up: i64, place: i64) {
-		let depth = if up < 0 { 0 } else { (self.depths.get(up)?.clone() ?? -1) + 1 }
+		let depth = if up < 0 { 0 } else { (self.depths.get(up)?.clone() ?? -1).saturating_add(1) }
 		let before = self.depths.last()?.clone() ?? -1
-		let levels = before + 1 - depth
-		let distance = check_bytes_folded(place - (self.last + 1))
+		let levels = before.saturating_add(1).saturating_sub(depth)
+		let distance = check_bytes_folded(
+			place.saturating_sub(self.last.saturating_add(1)),
+		).saturating_mul(8)
 		if levels < 7 {
-			check_bytes_number(self.bytes, distance * 8 + levels)
+			check_bytes_number(self.bytes, distance | levels)
 		} else {
-			check_bytes_number(self.bytes, distance * 8 + 7)
-			check_bytes_number(self.bytes, levels - 7)
+			check_bytes_number(self.bytes, distance | 7)
+			check_bytes_number(self.bytes, levels.saturating_sub(7))
 		}
 		self.depths.push(depth)
 		self.last = place
@@ -370,12 +368,12 @@ fn check_walk_files_proofs(mut out: Vec[u8], pass: ref CheckProving) {
 	for (at, step) in pass.steps.iter().enumerate() {
 		continue if step.asked == 0 && step.solver == 0 && step.proved == 0
 		let at = at as i64
-		check_bytes_number(asked, at - next)
+		check_bytes_number(asked, at.saturating_sub(next))
 		check_bytes_number(asked, step.asked)
 		check_bytes_number(asked, step.solver)
 		check_bytes_number(asked, step.proved)
-		next = at + 1
-		count += 1
+		next = at.saturating_add(1)
+		count = count.saturating_add(1)
 	}
 	check_bytes_number(out, count)
 	out.extend(asked)
@@ -394,18 +392,6 @@ fn check_walk_files_once(
 		known.insert(bytes, place)
 	}
 	return place
-}
-
-/// `walk.index`: how many source files there are, then the path of each; the
-/// file at place `N` is in `N.walk` and `N.facts`.
-pub fn check_walk_files_index(paths: ref Vec[String]) -> Vec[u8] {
-	let mut out: Vec[u8] = []
-	check_bytes_head(out, "NWIX", 1)
-	check_bytes_number(out, paths.len() as i64)
-	for path in paths {
-		check_bytes_text(out, path)
-	}
-	return out
 }
 
 /// Why the files could not be written.

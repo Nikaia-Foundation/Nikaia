@@ -4,50 +4,49 @@
 # question in normal form in Base85N, and `proved` with its certificate,
 # `refuted` with its model, or `unknown` with the solver that gave up.
 # Every entry is checked when it is read; a wrong one is searched again.
-!K^:yt[9(-hj!ym}jof9ouHF2ipP99PeTu%q.=*C unknown fourier-motzkin-3+sv-1
-(^RpL[aXFJ1h=si0)uyDJC0%Vxl!3tf1hY6djeVs unknown fourier-motzkin-3+sv-1
-+uT8bv@1cdYdo0Noe(~gpnH[y5Z$f02CeuBlI0Ic unknown fourier-motzkin-3+sv-1
--j=6S9D^8xHqdmIpdfTd[CAxJFx/TtBoR!^xT4FY unknown fourier-motzkin-3+sv-1
-1VD0-JcPwkMCv*baM_g9??bTFLHZ97nyLYuzELNW unknown fourier-motzkin-3+sv-1
-25LHohB-X~8)jnMP{Nt7wz5Q3a!WfmW0et0HDgD$ unknown fourier-motzkin-3+sv-1
-5=muz@*Jy.(tc%@@uP)hQuy(P7gd*6WLG`*R`n7J unknown fourier-motzkin-3+sv-1
-?8p}nsN{jzsETCZ8SoW`lBPO9Jd2WPh#}+h=#k+% unknown fourier-motzkin-3+sv-1
-?{0EahVH5b9)AYx*+_+0Q`-AbPRyo(@o-r$IW#Pe unknown fourier-motzkin-3+sv-1
-C7)fP~3?jA`s?vjE9h5U{b@tSB[g^b{O33f*kzu$ unknown fourier-motzkin-3+sv-1
-C[9deGb}2hiGQu@US9(grQ1{5nl$hwHv^4sl][Ch unknown fourier-motzkin-3+sv-1
-F*6WZ){9ABFn?mIS5#WaVsonv:hgwMY2vPXi6%0e unknown fourier-motzkin-3+sv-1
-GQQ^%GC:8)7LGX3HAsQNMNhHJiZ6.lOzuB4og%{. unknown fourier-motzkin-3+sv-1
-K6u1.S3]pimH`kzwLQXDPPsDV-cZCnI0=ATXaC/v unknown fourier-motzkin-3+sv-1
-Mq[WJJ]5W.V%xK34`PZ{CDa8*rx_bkW6-Aj)VO?? unknown fourier-motzkin-3+sv-1
+(ds%f(mmGX7:pkweUL#aO`XSRkFA=evb#fJQ$ZJ[ unknown fourier-motzkin-3+sv-1
++8flbyed$O++}gvKhYm@7H4DVn#oyetrlG{l-{^$ unknown fourier-motzkin-3+sv-1
+-KhOJw1JOT4y47Mtw+aq.F3{Vq~{*!INg$Vu[s#L unknown fourier-motzkin-3+sv-1
+-x(%r:VM+OCkMLy[7VDFV]#UiydxNaO}^TbkRlE% unknown fourier-motzkin-3+sv-1
+/}~L%W%/HfU)neegO._af($kH%jF~.GESCW{ryDy unknown fourier-motzkin-3+sv-1
+0eRQq(tHgrleNWKL}2W7ouFekW(`GR5CE^gF=Mes unknown fourier-motzkin-3+sv-1
+3?s}q]0212m6sETHW^k[ophK5vqB6fHY:?{:5ksf unknown fourier-motzkin-3+sv-1
+5NEpTVU$P!x$.AADe#2J:OBo2vr:XcDX4rj=n@Kl unknown fourier-motzkin-3+sv-1
+5`PQ4~.b[.1zS8elK5yd)2U{F68O3wk27A?sza^t unknown fourier-motzkin-3+sv-1
+6H}EWwHn)KsA*irWD6zL(^J@}R`Tsw7r[I6nMNQ3 unknown fourier-motzkin-3+sv-1
+:#QdEZw*M$beIW3LWFZNIopv/4`DI#0bR[0dg+0F unknown fourier-motzkin-3+sv-1
+B4^BSVA4=v(PYpa^Pd^TEa^0o[*F!XPbek(^r434 unknown fourier-motzkin-3+sv-1
+HQELHE?S.%t`w.HlP*Jyu):h4Yl7R%TXI=U{Xt$z unknown fourier-motzkin-3+sv-1
+O(_WaK5mrRUFP*90dwR7@i[Sn-][XSragiM-(t({ unknown fourier-motzkin-3+sv-1
+QA}7Pk5H!RM@EYFIU}M`*8/X5TV1wlQf5bk{2T6y unknown fourier-motzkin-3+sv-1
 QCBjuP7!0PKL^id`*{@Ig!)wCO5DI7ekEKEnXYKv unknown fourier-motzkin-3+sv-1
-R!!IOQ5sRPX0`mP`_VDvKhuP%:wb$ZX8H#xle[0r unknown fourier-motzkin-3+sv-1
-Rp()XWhCHELosG]2Qli1N^lzh3?W#/VK2~2CLHOg unknown fourier-motzkin-3+sv-1
-trace ST5Xx=)fN1{2Rz8J0ExYkE#UClI2m6W-Y2[@55]L
-SV:gN2[uQ+qB@NzF6DsLL_C27UhR{.apOlOC=Y1+ unknown fourier-motzkin-3+sv-1
-S[Oq4F5Sr2Al-=/EyeOhC@hiU=wN1cg_g``WXLoq unknown fourier-motzkin-3+sv-1
-S}+Lz~(enlh`MJHweg!Z/]Li{M-y~6V+1Zr_Ewr[ unknown fourier-motzkin-3+sv-1
-UhavCK!cEoOqcb1n0384CA}8xI.BKNJ2R]VojELH unknown fourier-motzkin-3+sv-1
-Yew*`LH[F^VBtb^UO36NwOSo^/r`bx`QNiWZ.e/B unknown fourier-motzkin-3+sv-1
-]?uyNG/m36Qbrb*fJOP%Z(xW`rtXRbHCRMRt:@=U unknown fourier-motzkin-3+sv-1
-]gFl#V3Y@IUWwlc~+l$q[YQ#jWuf#u?YEItW{sn. unknown fourier-motzkin-3+sv-1
-_v}FS/:L=]L9Hn7W)3W-P5lKR*=d@gDFYi:4^%Bj unknown fourier-motzkin-3+sv-1
-aCH8aQNB0LVi]KAB:EPX?sPSd^LBb%RVo7mrlHC1 unknown fourier-motzkin-3+sv-1
-trace cKa$$*KgCSaw+.`_P8JBEQl)$]aMLl)AF9d-8#?Y
-cOgfxtWCr8pFZRBni:yYx0XvaVe~r9[OQHDMBCe/ unknown fourier-motzkin-3+sv-1
-ceLwUxA1EJg-]*`Ll[LnZrus)HV)(u8.g0rck6It unknown fourier-motzkin-3+sv-1
-d3rXicuk1D:4($[BA1q/giOBa:=9xsZt-DQK!7e6 unknown fourier-motzkin-3+sv-1
-dQg{~tu^9Bm#gRqqpc%=N1hPRdD{(8y9[PGFAP5Y unknown fourier-motzkin-3+sv-1
-edH$5{#E`!)Bg{0Ly-=.+5cRf[Fyvz~HqDU5p^Oh unknown fourier-motzkin-3+sv-1
-f-W9m(TP]#}`natf~cz]:zxm@FdKR5g?KZ3)7p+a unknown fourier-motzkin-3+sv-1
+QQPnm}YW6qXXMv55+E[^zr^+MT1]Mbe5e=2=)w$e unknown fourier-motzkin-3+sv-1
+Rfqc~h2HYngs86!-P_TG.VHVZn[XY1v-q:ICzLrY unknown fourier-motzkin-3+sv-1
+Y(P^]!Auf2iV+8iY9haZF?QW4}/EudJ4%M0hyJR` unknown fourier-motzkin-3+sv-1
+ZOEOfQ)3)i}Y/P..5-$!0(I}:IS]qs(.c6a]qtNV unknown fourier-motzkin-3+sv-1
+trace [54.HoESU`c7CdhQX%Tik(Wqd})Ube[xdJon`Sv)
+^5x0kSkCn!A#JBdT7yl599um_plTLnF}s?nUsB_L unknown fourier-motzkin-3+sv-1
+^`.@7UI3V.SIQg$x-0u#qEf61ECNEWlkHZ{_CLOC unknown fourier-motzkin-3+sv-1
+^ge}G8b@VyHP6`kbSP[Axrq}nf:^Sk?JD/NfiX^( unknown fourier-motzkin-3+sv-1
+_%axqmK8Qn~NaY}KKh6d_7Y5yp_rpYaLcWZ-5-*- unknown fourier-motzkin-3+sv-1
+`4Cuht37LeP@A.)@nYLYd+c3055%gjz[rHS_6!*y unknown fourier-motzkin-3+sv-1
+`KU`SLJ4h~n?N#*?am5o/u4=VAO!l88qq.8R]C7Z unknown fourier-motzkin-3+sv-1
+trace a$nEzeG6Y77k`nNO5epxbF:TqA=1%_^%x4}n?EHo
+aiEAZ=(@ZBBhbO)Qh8sG_9j(V~GL{K0I#^3W4l2o unknown fourier-motzkin-3+sv-1
+b#]7Im-H0eJ1z8{[FNI]t_+hXoZ9u{gK3Z@y%PQP unknown fourier-motzkin-3+sv-1
+cDz+OmI=g?0B=NvH6CfR2QuIiIBLO^ol_zZmWrGz unknown fourier-motzkin-3+sv-1
+ckZ+j1P#Q7`(jPet60x6Np{6l3xXOMprEivo7w^Y unknown fourier-motzkin-3+sv-1
+deqo^W/0:U0VD7.bBgp18:9fuQOiC1sZZCts):_v unknown fourier-motzkin-3+sv-1
 gA(QU2=IpiAvp0r7UHK7=LJ7Fq%@Gb3$hA!COcvW unknown fourier-motzkin-3+sv-1
-hVVruZPS$T80Wt04HINmL(xPs]yGciA8OgPSd*^V unknown fourier-motzkin-3+sv-1
+g]MQPQ*eE20R1oLhKJr4Tv]:v42rs]n(HK:cm:+s unknown fourier-motzkin-3+sv-1
+hFotH9e.F`^a01m.m^/{PkTG3=xD)y?TEiPEDQNj unknown fourier-motzkin-3+sv-1
 ia_Pnc_qd%bv04@ZeKapc-aJPKlj+n+9XG_bCfh{ unknown fourier-motzkin-3+sv-1
-la5?YTdL9Uorq+}KQO+B9u]E:v5-m3)FH0H-v.0} unknown fourier-motzkin-3+sv-1
-mX--lryBS+w{-hNYX5t]YjQa!]S==#k5#IS/tc}_ unknown fourier-motzkin-3+sv-1
-ru~z}sQ7H4W79Sh7f$#{x#b:*yRnb3GA6Pjg5)R= unknown fourier-motzkin-3+sv-1
-si0(z@KvR]mbw+#H!`Y0ouoX51?[QWP[~p3INDpH unknown fourier-motzkin-3+sv-1
-u!VhfvXafJC465`N!0Vnf5YfPf1f6tgy`+${uxGS unknown fourier-motzkin-3+sv-1
-urLLf(/d{S1--9[jCEhU{Vm$pRH7^v-/w]=gD7SO unknown fourier-motzkin-3+sv-1
-ut#MNf_r4d@q#H$ob+u8U(6l+y1JCPXGp+X@pAxU unknown fourier-motzkin-3+sv-1
-v=Y8jaV6BUa5$fxtb-ZV4e8MrhN4h+OD)]pO}s[Q unknown fourier-motzkin-3+sv-1
-trace wu3s4~*O9J^Wf}%sq8o9]:g}0(cu]W6L*s`NK6Z.
+mN7?#X12132*n6.UoPA!z1si3sOt?G:9p9oseZcf unknown fourier-motzkin-3+sv-1
+mx2j)r5IRcr(xK:Y0{V~!WFdbdjcwH2jIlxRbi?e unknown fourier-motzkin-3+sv-1
+p05=]XD%vFRu*2De0A%Coi+/LATeBDc1he(9H=8Q unknown fourier-motzkin-3+sv-1
+r{z1N:z2jpYM)jI@a:x^udeK]gNqJ38f`!M@K_0z unknown fourier-motzkin-3+sv-1
+t0Ws@I{rsF]BXNy7WH?]4q0B$ccKL61A5{$DG]w9 unknown fourier-motzkin-3+sv-1
+vl#j%5(:#oHvCi{@mrPD=`9MLU{GA_X4UobHp]r[ unknown fourier-motzkin-3+sv-1
+w6]u8VVCXN7?__IS$1Hpucwd=6!I[%2/2jCVovN) unknown fourier-motzkin-3+sv-1
+trace wSnyO=]557n3Tw+]Fx2tB^*yZI*6vCPr4LDoP*?s
+}f6)}GjTZ}/~3VI+9bwT5f]?9@%v^5VJs6uUHSB( unknown fourier-motzkin-3+sv-1

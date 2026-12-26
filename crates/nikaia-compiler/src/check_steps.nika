@@ -462,12 +462,12 @@ pub struct CheckWalks {
 	pub files: Vec[String],
 }
 
-/// Takes the index of an earlier run out of the folder `at` is, so that a
+/// Takes `index`, that of an earlier run, out of the folder `at` is, so that a
 /// folder with an index is always whole (D10).
-fn check_walks_begun(at: ref fs::Root) throws {
-	if fs::exists("walk.index", at) {
-		fs::remove("walk.index", at) catch {
-			throw CheckWalkFailed::Said(f"the earlier {at.path().join("walk.index").display()} could not be removed: {error}")
+fn check_walks_begun(at: ref fs::Root, index: String) throws {
+	if fs::exists(index, at) {
+		fs::remove(index, at) catch {
+			throw CheckWalkFailed::Said(f"the earlier {at.path().join(index).display()} could not be removed: {error}")
 		}
 	}
 }
@@ -578,10 +578,16 @@ impl CheckWalks {
 	/// written. The first call removes the index of an earlier run.
 	pub fn written(mut self, files: ref Vec[CheckWalked]) throws {
 		if self.files.is_empty() {
-			check_walks_begun(self.at)
+			check_walks_begun(self.at, "walk.index")
 		}
 		for file in files {
-			let bytes = check_walk_files_of(file.path, file.source, file.units, file.functions, self)
+			let bytes = check_walk_files_of(
+				file.path,
+				file.source,
+				file.units,
+				file.functions,
+				self,
+			)
 			let units = file.units
 			self.walks.retain(fn(walk) { !units.contains(walk.unit) })
 			let (walk, facts) = bytes ?? continue
@@ -594,7 +600,7 @@ impl CheckWalks {
 
 	/// **`walk.index`, written last** (D10): which source file each number is.
 	pub fn indexed(ref self) throws {
-		check_walks_write(self.at, "walk.index", check_walk_files_index(self.files))
+		check_walks_write(self.at, "walk.index", check_bytes_index("NWIX", self.files))
 	}
 }
 

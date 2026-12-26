@@ -67,7 +67,8 @@ pub trait ProjectLowerHost {
     fn unit_number(&self, at: i64) -> i64;
     fn unit_functions(&self, at: i64) -> CheckTreeFunctions;
     fn tree_asked(&self) -> bool;
-    fn trees(&self) -> Vec<String>;
+    fn trees(&self) -> Vec<(String, Vec<u8>)>;
+    fn tree_folder(&self) -> Result<fs::Root, std::boxed::Box<dyn std::error::Error>>;
     fn check_close(&self, refused: &[String]) -> Result<(), std::boxed::Box<dyn std::error::Error>>;
     fn in_a_batch(&self) -> bool;
     fn digest(&self, text: &str) -> String;
@@ -90,11 +91,11 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
             Ok(_) => {},
             Err(error) => {
                 let error: std::boxed::Box<dyn std::error::Error> = error.into();
-                nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
+                project_lower_trees(host).await?;
                 return Err(error.into());
             },
         };
-        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(check_tree_document(&host.trees())))), false, false)?;
+        project_lower_trees(host).await?;
     }
     if host.explain_asked() {
         host.infer_program()?;
@@ -223,6 +224,13 @@ pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, uni
     if !refused.is_empty() { project_lower_walks(host, units).await?; }
     host.check_close(&refused)?;
     Ok(warnings)
+}
+
+pub(crate) async fn project_lower_trees<H: ProjectLowerHost>(host: &H) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut trees = CheckTrees::into(host.tree_folder()?)?;
+    for (path, tree) in host.trees() { trees.written(&path, &tree).await?; }
+    trees.indexed().await?;
+    Ok(())
 }
 
 pub(crate) async fn project_lower_walks<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<(), __NikaiaThrows_CheckWalkFailed__io_IoError> {

@@ -1,15 +1,15 @@
 // The mountains on the home page (#5098): what the compiler says about a
 // program, in the shape `website/assets/nik/land.js` reads.
 //
-//     nikaia run --project tools/nik_route -- --tree T --walk W --contracts C --source NAME --out FILE
+//     nikaia check --tree FOLDER --walk FOLDER SRC/main.nika
+//     nikaia run tools/check_json.nika -- FOLDER --source . > T
+//     nikaia run --project tools/nik_route -- --tree T --contracts C --source NAME --out FILE
 //
-// T is what `nikaia check --tree` prints about the program (every syntax node,
-// ADR-check-tree-v1) and W the document `tools/check_json.nika` makes of what
-// `nikaia check --walk` writes about it (every expression the checker comes to,
-// in its order, ADR-check-walk-v1). C is the
-// program's `nikaia.contracts`, which the compiler writes beside it: neither T
-// nor W says what a function promises. NAME is the text the page names the
-// program by.
+// T is the document `tools/check_json.nika` makes of what the compiler writes
+// about the program: every syntax node (ADR-check-tree-v1) and every expression
+// the checker comes to, in its order (ADR-check-walk-v1). C is the program's
+// `nikaia.contracts`, which the compiler writes beside it: T does not say what a
+// function promises. NAME is the text the page names the program by.
 //
 // FILE gets `source`, `functions` and `nodes`, one of each a line. A node is
 // one expression of the last walk that checks its file, in the order of that
@@ -186,14 +186,6 @@ fn last_walks(walked: json::Value) -> Vec[Walk] throws {
 	return out
 }
 
-// The nodes the tree holds of the file called `name`.
-fn tree_of(tree: json::Value, name: String) -> Vec[json::Value] {
-	for file in items(tree, "files") {
-		if base(text_of(file, "file")) == base(name) { return items(file, "nodes") }
-	}
-	return []
-}
-
 // The texts between double quotes in a line of the ledger.
 fn between_quotes(line: String) -> Vec[String] {
 	let mut out: Vec[String] = []
@@ -326,7 +318,8 @@ fn place(mut page: Page, one: Function) -> i64 {
 }
 
 // Adds what `walk` says about its file, with ids from `from` on.
-fn add(mut page: Page, walk: Walk, spots: Vec[json::Value], from: i64, file: String) throws {
+fn add(mut page: Page, walk: Walk, from: i64, file: String) throws {
+	let spots = items(walk.file, "nodes")
 	let mut tree: Vec[Spot] = []
 	// By the number of an expression, its place in the tree.
 	let mut at: Vec[i64] = []
@@ -408,10 +401,9 @@ fn main() throws {
 	let mut words: Vec[String] = []
 	for word in cli::args() { words.push(word) }
 	let source = needed(words, "--source")
-	let tree = json::parse(fs::read_to_string(needed(words, "--tree"), here()))
-	let walked = json::parse(fs::read_to_string(needed(words, "--walk"), here()))
+	let said = json::parse(fs::read_to_string(needed(words, "--tree"), here()))
 	let ledger = promises_of(fs::read_to_string(needed(words, "--contracts"), here()))
-	let walks = last_walks(walked)
+	let walks = last_walks(said)
 	if walks.len() == 0 { fail("the walk checks no file") }
 	let several = walks.len() > 1
 	let mut page = Page { functions: [], nodes: [], files: [] }
@@ -420,7 +412,7 @@ fn main() throws {
 	for walk in walks {
 		let name = walk.name.clone()
 		if several { from += 10000 }
-		add(page, walk, tree_of(tree, name), from, if several { base(name) } else { "" })
+		add(page, walk, from, if several { base(name) } else { "" })
 	}
 	let mut functions: Vec[String] = []
 	for one in page.functions {

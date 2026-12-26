@@ -91,13 +91,15 @@ first and the new one is written last: a folder with an index is whole.
 
 `--walk FOLDER` (ADR-check-walk-v1) may stand in the same call and name the
 same folder. The two lists may number the files differently: a reader joins
-them by path.
+them by path. A path may stand in both twice, for a package's file whose rules
+that take a type are copied for the program (D4): its places in the one list are
+those in the other, in order.
 
 ### D2: One entry per node, a parent before its children
 
 These are the fields a node has, in the order `tools/check_json` prints them.
 It prints one JSON document: `format`, and `files`, one entry per file with `file` (its
-path), `functions` (each with its name and, for the action of a grammar rule,
+path), `sha256` (its source's, D9), `functions` (each with its name and, for the action of a grammar rule,
 the rule) and `nodes`. The binary form (D9) holds the same and does not write
 what follows from the rest: `at`, `up`, `nth`, and `line` nearly always.
 

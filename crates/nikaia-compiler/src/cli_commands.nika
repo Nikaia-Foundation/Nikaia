@@ -269,11 +269,12 @@ pub fn cli_commands_lowered_std(std_dir: ref fs::Path, changed: ref Vec[fs::Path
 	return said
 }
 
-/// **`nikaia lower-std --walk` beside a switch for another report** (`asked`,
-/// ADR-check-walk-v1 D8): refused, naming both, or null.
-pub fn cli_commands_walk_refusal(asked: ref Vec[String]) -> String? sync {
+/// **`nikaia lower-std --walk` or `--tree`** (`switch`) **beside a switch for
+/// another report** (`asked`, ADR-check-walk-v1 D8, ADR-check-tree-v1 D8):
+/// refused, naming both, or null.
+pub fn cli_commands_walk_refusal(switch: String, asked: ref Vec[String]) -> String? sync {
 	return null if asked.is_empty()
-	return f"`nikaia lower-std` prints one report at a time: run `--walk` and `{asked.join("`, `")}` each on its own."
+	return f"`nikaia lower-std` prints one report at a time: run `{switch}` and `{asked.join("`, `")}` each on its own."
 }
 
 /// **The refusal of `nikaia bind LANGUAGE`** where no binding for it is

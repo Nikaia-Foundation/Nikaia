@@ -1411,6 +1411,17 @@ mod check_tree_lowered {
 pub use check_tree_lowered::*;
 
 #[allow(unsafe_code)]
+mod check_tree_files_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/check_tree_files.rs");
+}
+#[allow(unused_imports)]
+pub use check_tree_files_lowered::*;
+
+#[allow(unsafe_code)]
 mod check_types_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3611,7 +3622,7 @@ pub mod check_buildtime {}
 pub mod check_buildtime2 {}
 pub mod check_bytes {
     #[allow(unused_imports)]
-    pub use super::{check_bytes_head, check_bytes_number, check_bytes_signed, check_bytes_folded, check_bytes_text, CheckTexts};
+    pub use super::{check_bytes_head, check_bytes_number, check_bytes_signed, check_bytes_from, check_bytes_folded, check_bytes_text, check_bytes_index, CheckTexts};
 }
 pub mod check_calls {
     #[allow(unused_imports)]
@@ -3794,7 +3805,11 @@ pub mod check_task_pauses {}
 pub mod check_texts {}
 pub mod check_tree {
     #[allow(unused_imports)]
-    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions, check_tree_document};
+    pub use super::{CheckTreeFunctions, check_tree_file, check_tree_functions};
+}
+pub mod check_tree_files {
+    #[allow(unused_imports)]
+    pub use super::{CheckTrees, CheckTreeHost, check_tree_package};
 }
 pub mod check_types {
     #[allow(unused_imports)]
@@ -3809,7 +3824,7 @@ pub mod check_visit {}
 pub mod check_walk {}
 pub mod check_walk_files {
     #[allow(unused_imports)]
-    pub use super::{check_walk_files_of, check_walk_files_index, CheckWalkFailed};
+    pub use super::{check_walk_files_of, CheckWalkFailed};
 }
 pub mod check_walked {
     #[allow(unused_imports)]
@@ -4475,7 +4490,6 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(ast_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_proven_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(bounds_rules_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
-    all.extend(check_tree_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(crossing_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(emit_sums_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(facts_kept_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -4541,4 +4555,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "4a4e230527d6f73a8ebe72ac2a19a2b7f48f045b6b65dc50846c0e31aeadddc4";
+pub const LOWERED_DIGEST: &str = "7fa0136a4169ca28a198b65bcf7d4a5ee8d94e37d86d75fa78aa0bd87e07fec0";

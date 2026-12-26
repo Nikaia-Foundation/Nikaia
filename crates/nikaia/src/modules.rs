@@ -356,19 +356,43 @@ impl Parsing {
     }
 }
 
+/// A file's path and the bytes of its syntax tree (`check_tree_file`).
+pub type Tree = (String, Vec<u8>);
+
 thread_local! {
     /// The trees [`with_trees`] keeps, `None` where none are asked for.
-    static TREES: RefCell<Option<Vec<String>>> = const { RefCell::new(None) };
+    static TREES: RefCell<Option<Vec<Tree>>> = const { RefCell::new(None) };
 }
 
 /// `run`, and where `asked` the syntax tree of each file of the program it
 /// reads (`check --tree`, ADR-check-tree-v1). A lowering that did not ask
 /// keeps none for one around it.
-pub fn with_trees<R>(asked: bool, run: impl FnOnce() -> R) -> (R, Vec<String>) {
+pub fn with_trees<R>(asked: bool, run: impl FnOnce() -> R) -> (R, Vec<Tree>) {
     let outer = TREES.with(|kept| kept.replace(asked.then(Vec::new)));
     let out = run();
     let trees = TREES.with(|kept| kept.replace(outer));
     (out, trees.unwrap_or_default())
+}
+
+/// The bytes of the tree of `parsed`, read from `source` (ADR-check-tree-v1
+/// D9).
+fn tree_of(path: &str, parsed: &Parsed, source: &str) -> Vec<u8> {
+    nikaia_compiler::check_tree::check_tree_file(
+        path,
+        &parsed.program,
+        &parsed.interner,
+        &parsed.expr_spans,
+        source,
+    )
+}
+
+/// The tree of a file on its own, which is parsed for it and let go
+/// (`lower-std --tree`, ADR-check-tree-v1 D8).
+pub(crate) fn tree_alone(path: &str, source: &str) -> Result<Vec<u8>> {
+    let refused = |error| a_parse_refusal(Path::new(path), source, error);
+    let mut parsed = parser::parse_unrefined(source).map_err(refused)?;
+    parser::complete_package(&mut [&mut parsed]).map_err(|(_, error)| refused(error))?;
+    Ok(tree_of(path, &parsed, source))
 }
 
 /// The trees of `units`, where they are asked for: from before the text
@@ -377,13 +401,9 @@ fn keep_trees(units: &[Unit]) {
     TREES.with(|kept| {
         if let Some(trees) = kept.borrow_mut().as_mut() {
             trees.extend(units.iter().map(|unit| {
-                nikaia_compiler::check_tree::check_tree_file(
-                    &unit.path.display().to_text(),
-                    &unit.parsed.program,
-                    &unit.parsed.interner,
-                    &unit.parsed.expr_spans,
-                    &unit.source,
-                )
+                let path = unit.path.display().to_text();
+                let tree = tree_of(&path, &unit.parsed, &unit.source);
+                (path, tree)
             }));
         }
     });

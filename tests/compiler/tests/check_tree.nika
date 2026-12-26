@@ -1,6 +1,7 @@
-// ADR-check-tree-v1 (#5035): `nikaia check --tree FILE` prints the syntax
-// tree of each file of the program as one JSON document, and no other line on
-// standard output; findings and the exit status stay the check's.
+// ADR-check-tree-v1 (#5035, #5037): `nikaia check --tree FOLDER FILE` writes the
+// syntax tree of each file of the program into FOLDER, and `tools/check_json.nika`
+// makes the JSON document of it that is compared here; findings and the exit
+// status stay the check's.
 use std::env
 use std::fs
 use std::process
@@ -13,13 +14,28 @@ fn toolchain() -> String throws {
 	return "target/fast/nikaia"
 }
 
-/// The tree of `entry`: the exit status, the document, and what the run said
-/// on standard error.
+/// The checkout (under `nikaia test`, the one `nikaia` was started in).
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The files of the folder `folder` as one JSON document.
+fn document(tmp: String, nikaia: String, folder: String) throws {
+	let tool = process::command(
+		nikaia,
+		["run", f"{root()}/tools/check_json.nika", "--", folder],
+	).dir(tmp).run()
+	print(tool.stdout)
+	print(tool.stderr)
+}
+
+/// The tree of `entry`: the exit status, what the run said, and the document.
 fn tree(tmp: String, nikaia: String, entry: String) throws {
-	let out = process::command(nikaia, ["check", "--tree", entry.clone()]).dir(tmp).run()
+	let out = process::command(nikaia, ["check", "--tree", "tree", entry.clone()]).dir(tmp).run()
 	println(f"== {entry}: exit {out.code}")
 	print(out.stdout)
 	print(out.stderr.replace(tmp, "TMP"))
+	document(tmp, nikaia, "tree")
 }
 
 fn main() throws {
@@ -39,9 +55,24 @@ fn main() throws {
 	fs::write("wrong.nika", scratch, "fn main() {\n\tlet x: String = 1 + 2\n}\n")
 	tree(tmp, nikaia, "wrong.nika")
 
-	// Not a program: no document.
+	// Not a program: nothing is written, not even the folder.
 	fs::write("broken.nika", scratch, "fn main() {\n\tlet = 1\n}\n")
-	tree(tmp, nikaia, "broken.nika")
+	let broken = process::command(
+		nikaia,
+		["check", "--tree", "none", "broken.nika"],
+	).dir(tmp).run()
+	println(f"== broken.nika: exit {broken.code}, a folder: {fs::exists("none", scratch)}")
+	print(broken.stdout)
+	print(broken.stderr.replace(tmp, "TMP"))
+
+	// What is written beside a node's name (`more`), of each kind: marks, a
+	// name, several names, numbers, and names and marks by their place.
+	fs::write(
+		"more.nika",
+		scratch,
+		"use std::collections as c\n\npub fn f[T: Hash](x: T, n: i64?) -> i64 {\n\treturn n ?? 1\n}\n\nfn told(g: fn(name: String, i64) -> i64 sync) -> i64 {\n\treturn g(\"a\", 2)\n}\n\ngrammar Dates {\n\tentry rule day -> i64 = n:dec[i64](digit{1,2}) eof -> { n }\n}\n\nfn main() throws {\n\tlet mut m: c::BTreeMap[i64, i64] = c::BTreeMap()\n\tm.insert(1, f(\"k\", null))\n\tlet (a, mut b) = (1, -2)\n\tb += a\n\tfor (i, (j, k)) in [(1, (2, 3))] {\n\t\tif i > 5 { break }\n\t\tb = b + i * (j - k)\n\t}\n\tprintln(told(fn(name, n) { name.bytes.len() + n }) + b + m.len())\n\tprintln(Dates::day(\"12\"))\n}\n",
+	)
+	tree(tmp, nikaia, "more.nika")
 
 	// A quote, a backslash and a tab in a literal. The field is written
 	// `String`, and what flows into it does not make it a `ref`.
@@ -60,9 +91,12 @@ fn main() throws {
 	fs::write("two/src/other.nika", scratch, "fn twice(n: i64) -> i64 {\n\treturn n * 2\n}\n")
 	tree(tmp, nikaia, "two/src/main.nika")
 
-	// One document in one call.
-	let both = process::command(nikaia, ["check", "--tree", "--walk", "walk", "a.nika"]).dir(tmp).run()
-	println(f"== with --walk: exit {both.code}")
-	print(both.stdout)
-	println(both.stderr.lines().next() ?? "")
+	// A file of another version, and one that is cut off, are refused.
+	let bytes: Vec[u8] = fs::read("tree/0.tree", scratch).iter().collect()
+	let mut newer = bytes.clone()
+	newer[4] = 2
+	fs::write("tree/0.tree", scratch, newer)
+	document(tmp, nikaia, "tree")
+	fs::write("tree/0.tree", scratch, bytes.iter().take(bytes.len() - 1).cloned().collect())
+	document(tmp, nikaia, "tree")
 }

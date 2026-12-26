@@ -161,9 +161,12 @@ pub trait ProjectLowerHost {
 	fn unit_functions(ref self, at: i64) -> CheckTreeFunctions sync
 	/// Whether `check --tree` asked for the syntax trees (ADR-check-tree-v1).
 	fn tree_asked(ref self) -> bool sync
-	/// Each file's syntax tree (`check_tree_file`) as `read_program` read it,
-	/// or `infer_program` again with its spreads written out; given up.
-	fn trees(ref self) -> Vec[String] sync
+	/// The path and the syntax tree (`check_tree_file`) of each file as
+	/// `read_program` read it, or `infer_program` again with its spreads written
+	/// out; given up.
+	fn trees(ref self) -> Vec[(String, Vec[u8])] sync
+	/// The folder `check --tree` names, made where it is missing.
+	fn tree_folder(ref self) -> fs::Root sync throws
 	/// **Closes the check**: the host keeps the book and the check's facts for
 	/// the emitter. `refused` joined is the refusal of the whole program.
 	fn check_close(ref self, refused: ref Vec[String]) sync throws
@@ -218,15 +221,15 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 	// (D12).
 	host.open_cache()
 	host.read_program()
-	// **`check --tree`'s document** (ADR-check-tree-v1 D1, D4): the files as
+	// **`check --tree`'s files** (ADR-check-tree-v1 D1, D4): the files as
 	// the checker walks them, so after the inference, which writes out the
 	// spreads of the calls. A refused program has its tree too.
 	if host.tree_asked() {
 		host.infer_program() catch {
-			print(check_tree_document(host.trees()))
+			project_lower_trees(host)
 			throw error
 		}
-		print(check_tree_document(host.trees()))
+		project_lower_trees(host)
 	}
 	// **An explanation is answered over this program** (#727): read and
 	// inferred once, and answered before the cache is asked, so a lowering
@@ -474,6 +477,16 @@ fn project_lower_check_units[H: ProjectLowerHost](
 	}
 	host.check_close(refused)
 	return warnings
+}
+
+/// **`check --tree`'s files** (ADR-check-tree-v1 D1): the tree of every file of
+/// the program.
+fn project_lower_trees[H: ProjectLowerHost](host: ref H) throws {
+	let mut trees = CheckTrees::into(host.tree_folder())
+	for (path, tree) in host.trees() {
+		trees.written(path, tree)
+	}
+	trees.indexed()
 }
 
 /// **`check --walk`'s files** (ADR-check-walk-v1 D1): every walk made so far

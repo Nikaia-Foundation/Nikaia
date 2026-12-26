@@ -393,12 +393,15 @@ pub enum Command {
         /// Needs a FILE.
         #[arg(long, value_name = "FOLDER")]
         walk: Option<String>,
-        /// Print the program's syntax tree as one JSON document: a list of
-        /// nodes, each naming its parent, its place and its node number
+        /// Write the program's syntax tree into FOLDER, as small binary files:
+        /// for each source file its nodes, each with its kind, its name or
+        /// value, its place and the node number `--walk` names it by. The two
+        /// may name the same folder. `nikaia run tools/check_json.nika --
+        /// FOLDER` makes JSON of them
         /// ([ADR-check-tree-v1](../../../docs/specification/adr/adr-check-tree-v1.md)).
         /// Needs a FILE.
-        #[arg(long, conflicts_with = "walk")]
-        tree: bool,
+        #[arg(long, value_name = "FOLDER")]
+        tree: Option<String>,
     },
     /// The language server an editor starts (#1347): LSP's JSON-RPC on
     /// standard input and output, until the editor sends `exit`.
@@ -629,6 +632,9 @@ pub enum Command {
     /// With `--walk` it lowers nothing and reads no cache either, and writes
     /// what `check --walk` writes, for the toolchain's package
     /// ([ADR-check-walk-v1](../../../docs/specification/adr/adr-check-walk-v1.md) D8).
+    /// With `--tree` it writes what `check --tree` writes, for the same
+    /// package, and checks nothing either
+    /// ([ADR-check-tree-v1](../../../docs/specification/adr/adr-check-tree-v1.md) D8).
     LowerStd {
         /// The sysroot. Defaults to `NIKAIA_SYSROOT`, or the checkout this
         /// compiler was built from.
@@ -638,6 +644,10 @@ pub enum Command {
         /// FOLDER, and no other file.
         #[arg(long, value_name = "FOLDER")]
         walk: Option<String>,
+        /// Write the syntax tree of the compiler's own package into FOLDER,
+        /// and no other file.
+        #[arg(long, value_name = "FOLDER")]
+        tree: Option<String>,
     },
     /// Write a draft ledger for a Rust crate's boundary
     /// ([ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D2).
@@ -1055,13 +1065,21 @@ fn project_command(args: &Cli, command: &Command) -> Result<i32> {
         }
         Command::LowerStd {
             sysroot,
-            walk: Some(folder),
-        } => {
+            walk,
+            tree,
+        } if walk.is_some() || tree.is_some() => {
             let asked = reports_named(args);
-            if let Some(why) = cli_commands::cli_commands_walk_refusal(&asked) {
+            let switch = if walk.is_some() { "--walk" } else { "--tree" };
+            if let Some(why) = cli_commands::cli_commands_walk_refusal(switch, &asked) {
                 refuse!("{why}");
             }
-            sysroot::walk_std(&sysroot_of(sysroot.clone()), folder)?;
+            let sysroot = sysroot_of(sysroot.clone());
+            if let Some(folder) = tree {
+                sysroot::tree_std(&sysroot, folder)?;
+            }
+            if let Some(folder) = walk {
+                sysroot::walk_std(&sysroot, folder)?;
+            }
             return Ok(0);
         }
         Command::LowerStd { sysroot, .. } if args.bounds || args.asserts || args.findings => {
@@ -1467,10 +1485,7 @@ fn single_file(args: &Cli, input: &std::path::Path, verb: Verb<'_>) -> Result<()
                     std::process::exit(code);
                 }
             }
-            // The document is all of standard output (ADR-check-tree-v1 D1).
-            if !tree {
-                println!("Checked {}", input.display());
-            }
+            println!("Checked {}", input.display());
             Ok(())
         }
     }
@@ -1581,7 +1596,10 @@ fn run() -> Result<()> {
             if let Some(folder) = walk {
                 let _ = project::WALK_FOLDER.set(folder.clone().into());
             }
-            let (rustc, walk, tree) = (*rustc, walk.is_some(), *tree);
+            if let Some(folder) = tree {
+                let _ = project::TREE_FOLDER.set(folder.clone().into());
+            }
+            let (rustc, walk, tree) = (*rustc, walk.is_some(), tree.is_some());
             if let Some(file) = file {
                 return single_file(&args, file, Verb::Check { rustc, walk, tree });
             }
@@ -1593,7 +1611,7 @@ fn run() -> Result<()> {
             let one_file = match (rustc, walk, tree) {
                 (true, _, _) => Some("--rustc"),
                 (_, true, _) => Some("--walk FOLDER"),
-                (_, _, true) => Some("--tree"),
+                (_, _, true) => Some("--tree FOLDER"),
                 _ => None,
             };
             let code = nikaia_compiler::project_check::project_check_project(&host, one_file)
