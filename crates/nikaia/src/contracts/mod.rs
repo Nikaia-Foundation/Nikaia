@@ -27,8 +27,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // compiler that infers more will write a different name there, and `--locked`
 // will say so rather than quietly accepting the weaker answer.
 
-pub mod panics;
-
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -767,7 +765,7 @@ pub(crate) fn infer_package_with<'a>(
         checked: RefCell::new(Vec::new()),
         resolved: RefCell::new(BTreeMap::new()),
         stored: RefCell::new(BTreeMap::new()),
-        summaries: RefCell::new(panics::KeptSummaries::default()),
+        summaries: RefCell::new(crate::panics::panics_kept_none()),
         noted: RefCell::new(None),
         column: RefCell::new(None),
         parallel,
@@ -822,7 +820,7 @@ struct InferHost<'a> {
     resolved: RefCell<BTreeMap<String, crate::check::MethodCalls>>,
     stored: RefCell<BTreeMap<String, crate::check::StoredCode>>,
     /// What `requires` proved of each unit, for `panics`.
-    summaries: RefCell<panics::KeptSummaries>,
+    summaries: RefCell<crate::panics::KeptSummaries>,
     noted: RefCell<Option<nikaia_compiler::modules::ModulesNoted>>,
     column: RefCell<Option<nikaia_compiler::keeps::KeepsColumn>>,
     /// Whether `check_units` checks the units on every core (#1277).
@@ -868,14 +866,15 @@ impl InferHost<'_> {
         // **What the units read, made once for the pass** (#2685, #3110), not
         // once per unit from the files beside it.
         let facts = crate::check::PackageFacts::of(units, ledger, self.library);
-        let check = |at: usize| {
+        let check = |place: i64| {
+            let at = place as usize;
             let beside: Vec<&Parsed> = units
                 .iter()
                 .enumerate()
                 .filter(|(other, _)| *other != at)
                 .map(|(_, other)| *other)
                 .collect();
-            crate::proofs::in_unit(at, || {
+            crate::proofs::in_unit(place, || {
                 crate::check::check_for_the_ledger(
                     units[at],
                     &beside,
@@ -887,12 +886,12 @@ impl InferHost<'_> {
             })
         };
         if !self.parallel {
-            return (0..units.len()).map(check).collect();
+            return (0..units.len() as i64).map(check).collect();
         }
         // The largest first, so no core is left with a long file at the end.
-        let mut order: Vec<usize> = (0..units.len()).collect();
-        order.sort_by_key(|at| std::cmp::Reverse(units[*at].program.items.len()));
-        crate::proofs::in_parallel(&order, None, check)
+        let mut order: Vec<i64> = (0..units.len() as i64).collect();
+        order.sort_by_key(|at| std::cmp::Reverse(units[*at as usize].program.items.len()));
+        crate::proofs::in_parallel(&order, check)
     }
 
     /// Each pass's time, to stderr, beside `lower-std`'s phases.
@@ -1086,7 +1085,7 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
 
     fn infer_panics(&self, ledger: &mut Ledger, _typed: &Ledger) {
         self.timed("panics", || {
-            panics::infer(
+            crate::panics::panics_infer(
                 ledger,
                 self.units,
                 self.proved_as,
@@ -1105,39 +1104,15 @@ impl nikaia_compiler::ledger_items::LedgerInferHost for InferHost<'_> {
         ledger: &Ledger,
     ) -> Vec<nikaia_compiler::ledger_items::UnitPreconditions> {
         self.timed("requires", || {
-            let held = self.checked.borrow();
-            let checked: &[crate::check::Checked] = &held;
-            let (units, library) = (self.units, self.library);
-            let prove = |at: usize| {
-                crate::proofs::in_unit(at, || {
-                    panics::proved_for_the_ledger(
-                        units[at],
-                        checked.get(at).map(|c| &c.facts),
-                        ledger,
-                        library,
-                    )
-                })
-            };
-            let order: Vec<usize> = ats.iter().map(|at| *at as usize).collect();
-            let proved: Vec<crate::prove::Proved> = match self.parallel {
-                true => crate::proofs::in_parallel(&order, None, prove),
-                false => order.iter().copied().map(prove).collect(),
-            };
-            let read = std::sync::Arc::new(ledger.clone());
-            let mut kept = self.summaries.borrow_mut();
-            order
-                .into_iter()
-                .zip(proved)
-                .map(|(at, proved)| {
-                    let facts = checked.get(at).map(|c| &c.facts);
-                    let (asked, summaries) = (proved.asked.clone(), proved.summaries);
-                    kept.keep(at, facts, &read, asked, summaries, units[at]);
-                    nikaia_compiler::ledger_items::UnitPreconditions {
-                        published: proved.published,
-                        asked: proved.asked,
-                    }
-                })
-                .collect()
+            crate::panics::panics_preconditions(
+                ats,
+                ledger,
+                self.units,
+                self.library,
+                &self.checked.borrow(),
+                self.parallel,
+                &mut self.summaries.borrow_mut(),
+            )
         })
     }
 

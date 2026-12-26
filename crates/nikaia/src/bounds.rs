@@ -698,11 +698,22 @@ pub fn found_rows(parsed: &Parsed) -> Vec<(String, String)> {
 }
 
 /// Each unit's [`Across`], set by the package's proof
-/// (`contracts::panics::infer`) before any of its units is proved there.
+/// (`panics.nika`) before any of its units is proved there.
 static ACROSS: std::sync::Mutex<Option<HashMap<usize, Across>>> = std::sync::Mutex::new(None);
 
 /// Hands `parsed` its [`Across`] for every later proof of it.
-pub fn set_across(parsed: &Parsed, across: Across) {
+pub fn set_across(
+    parsed: &Parsed,
+    foreign: std::vec::Vec<nikaia_compiler::bounds_derived::DerivedFunction>,
+    own: Option<Found>,
+    returns: BTreeMap<String, nikaia_compiler::bounds_walk::BoundsReturns>,
+) {
+    let across = Across {
+        foreign: foreign.into(),
+        own,
+        returns,
+        ..Across::default()
+    };
     if let Ok(mut all) = ACROSS.lock() {
         all.get_or_insert_with(HashMap::new)
             .insert(unit_of(parsed), across);

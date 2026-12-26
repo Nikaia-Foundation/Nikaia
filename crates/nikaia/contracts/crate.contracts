@@ -252,3 +252,136 @@ sync = true
 touches = []
 throws = []
 signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[check::Checked], compiler::ModulesNoted)"
+
+# **What the bounds walk proved of a unit** (`bounds.rs`): the index nodes,
+# the arithmetic and the negations no check is left for, and what its calls
+# proved of the other files' functions.
+[type."bounds::Proven"]
+pub = false
+fields = ["pub indices: collections::HashSet[i64]", "pub arithmetic: collections::HashSet[i64]", "pub negations: collections::HashSet[i64]", "pub across: collections::BTreeMap[String, Vec[String]]"]
+
+# Nothing proved.
+[fn."bounds::Proven::default"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bounds::Proven"
+
+# A package's ledgers and files, hashed once for every unit's questions
+# (`bounds.rs`, #4224): it borrows what it was made of.
+[type."bounds::Hashed"]
+pub = false
+
+# The hashes of `ledger`, the package's of `units`, proved against `library`.
+[fn."bounds::Hashed::of"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(ledger: ref compiler::Ledger, library: ref compiler::Ledger, units: ref Vec[ref Parsed]) -> bounds::Hashed"
+
+# **What the walk proves of a file for its lowering**, or a walk the user
+# cache kept for the same question; kept for the lowering, which asks it again.
+[fn."bounds::proven_for_lowering"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], hashed: ref bounds::Hashed, book_written: bool) -> bounds::Proven"
+
+# What a file's walks over fields and returns find, kept as its walk is.
+[fn."bounds::found"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], hashed: ref bounds::Hashed, book_written: bool) -> compiler::BoundsFound"
+
+# Hands the parse `lowered` the proof kept for `proved`, the same source read
+# another time (the build's state, ADR-platform-layer-v1).
+[fn."bounds::hand_over"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(proved: ref Parsed, lowered: ref Parsed)"
+
+# What a file's walk is handed of the package's other files, for every later
+# proof of it (the build's state, ADR-platform-layer-v1).
+[fn."bounds::set_across"]
+pub = false
+sync = true
+touches = []
+throws = []
+keeps = ["foreign", "own", "returns"]
+signature = "(parsed: ref Parsed, foreign: Vec[compiler::DerivedFunction], own: compiler::BoundsFound?, returns: collections::BTreeMap[String, compiler::BoundsReturns])"
+
+# What the other files' calls proved of its functions, beside that.
+[fn."bounds::add_taken"]
+pub = false
+sync = true
+touches = []
+throws = []
+keeps = ["taken"]
+signature = "(parsed: ref Parsed, taken: collections::BTreeMap[String, Vec[String]])"
+
+# What the prover found of a unit (`prove.rs`): what its functions publish,
+# their result summaries and the ledger's keys whose contract a call read.
+[type."prove::Proved"]
+pub = false
+fields = ["pub published: collections::BTreeMap[String, compiler::Published]", "pub summaries: collections::BTreeMap[String, compiler::Ensured]", "pub asked: collections::BTreeSet[String]"]
+
+# Every `assert` of a unit proved with no call run while it is built.
+[fn."prove::prove_unrun"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed, own: ref compiler::Ledger, library: ref compiler::Ledger, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes) -> prove::Proved"
+
+# `work` on each of `order` on every core, the answers in its order; each
+# worker asks from the build's book and state (`proofs.rs`, ADR-270 D4).
+[fn."proofs::in_parallel"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "[T](order: ref Vec[i64], work: fn(i64) -> T sync) -> Vec[T]"
+
+# `run` with its questions placed in the package's file `at`.
+[fn."proofs::in_unit"]
+pub = false
+sync = true
+touches = []
+throws = []
+signature = "[R](at: i64, run: fn() -> R sync) -> R"
+
+# The number a file's parse has while it is held: where it stands.
+[fn."proofs::walk_unit"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed) -> i64"
+
+# Whether this build writes the package's `nikaia.proofs`.
+[fn."project::proofs_written"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "() -> bool"
+
+# The names a file's table holds, in its order (the build's state,
+# ADR-platform-layer-v1: the table is the `winnow-grammar` crate's).
+[fn."proofs::interned"]
+pub = false
+panics = false
+sync = true
+touches = []
+throws = []
+signature = "(parsed: ref Parsed) -> Vec[String]"
