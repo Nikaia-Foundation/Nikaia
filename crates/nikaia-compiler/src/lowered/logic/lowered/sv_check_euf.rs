@@ -413,7 +413,7 @@ pub(crate) fn sv_euf_test_log(query: &SvQuery, goal: u32) -> SvLog {
     let a = log.input(0u32);
     let b = log.input(1u32);
     let e = log.euf_clause(vec![sv_lit(0u32, true), sv_lit(goal, false)]);
-    log.learn(vec![], vec![a, b, e]);
+    log.learn(&vec![], &vec![a, b, e]);
     log
 }
 

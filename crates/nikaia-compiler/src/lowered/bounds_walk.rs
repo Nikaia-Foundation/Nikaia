@@ -5152,7 +5152,7 @@ pub(crate) fn bounding_derived_side<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
             }
             return bounding_lin(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, context, program, words);
         }
-        let path = match path_of((&args[(k) as usize]), words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let path = match path_of((&args[(k) as usize]), words) { Some(__nikaia_value) => __nikaia_value, None => return bounding_extend_count(walk, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, facts, context, program, words) };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&path)))) { return None; }
         return Some(bounding_length_named(walk, &path, true));
     }
@@ -5200,12 +5200,13 @@ pub(crate) fn bounding_derived_each<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
     let root = path_root(param);
     for k in 0..params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } != root { continue; }
-        let handed = match path_of((&args[(k) as usize]), words) { Some(__nikaia_value) => __nikaia_value, None => return None };
+        let list = uncut((&args[(k) as usize]));
+        let handed = match path_of(list, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&handed)))) { return None; }
         let rest = nikaia_std::index::or(param.strip_prefix(&*root), || "");
         let path = format!("{}{}", handed, rest);
         let element = walk.arena.var(&bounding_element_of(&path));
-        let mut key = elements_key(&walk.shape, unsafe { nikaia_std::proven::read(&args, (k) as usize) }, words);
+        let mut key = elements_key(&walk.shape, list, words);
         if !rest.is_empty() {
             key = None;
             let parts: Vec<&str> = rest.split('.').collect::<Vec<_>>();

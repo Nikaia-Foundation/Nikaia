@@ -4,4 +4,4 @@ line 3:
 line 72:
   goal b59 >= 0 && b59 < xs.len(): open
     open part: b59 >= 0, b59 < xs.len()
-    budget: 17 connected facts past the 48 nearest were left out, and with them the goal proves it: the budget cut a fact it needs
+    budget: 19 connected facts past the 48 nearest were left out, and with them the goal proves it: the budget cut a fact it needs

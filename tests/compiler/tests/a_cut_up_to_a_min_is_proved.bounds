@@ -2,4 +2,4 @@ bounds in tests/a_cut_up_to_a_min_is_proved.nika: 2 indexes, 2 proved; 1 operati
      9  source.bytes[0..<end].iter().filter(…).count() + 1  checked: a call's result, which the walk knows nothing of (#382)
      9  source.bytes[0..<end]                     proved
     18  xs[a.max(b)]                              proved
-  derived  later: 0 <= a, 0 <= b, b <= a, b < a, proved at the calls on lines 25
+  derived  later: 0 <= a, a <= xs.len(), a < xs.len(), 0 <= b, b <= xs.len(), b < xs.len(), b <= a, b < a, proved at the calls on lines 25

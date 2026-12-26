@@ -525,6 +525,16 @@ fn path_of(expr: ref Expr, words: ref winnow_grammar::InternerContext) -> String
 	}
 }
 
+/// **The list `expr` is a cut of** (`xs` of `xs[a..<b]`, of a cut of a cut),
+/// `expr` itself where it is none (#5521): every value of a cut is one of the
+/// list's.
+fn uncut(expr: ref Expr) -> ref Expr {
+	return match expr {
+		Expr::Index { base, index: Expr::Range { .. }, .. } => uncut(base),
+		else => expr,
+	}
+}
+
 /// The name a path starts at: `t` of `t.slots`, of `t.slots.len()`.
 fn path_root(path: String) -> String {
 	// Cut where the first field starts: no list of the parts is made (#4297).

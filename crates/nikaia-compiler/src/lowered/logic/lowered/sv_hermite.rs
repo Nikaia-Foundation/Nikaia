@@ -209,7 +209,7 @@ pub(crate) fn sv_hermite_test_run(atoms: &[SvAtom], family: String, cases: i64, 
         c += 1;
     }
     hints.push(clause.id);
-    book.log.learn(vec![], hints);
+    book.log.learn(&vec![], &hints);
     let mut steps: Vec<SvStep> = vec![];
     let mut changed = !broken;
     for step in book.log.steps.list() {

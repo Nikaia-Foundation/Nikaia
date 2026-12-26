@@ -444,7 +444,7 @@ pub(crate) fn derived_handed(item: &Item, defined: &collections::BTreeMap<String
                         if !defined.contains_key(nikaia_std::index::as_text(&callee)) { continue; }
                         let mut paths: Vec<String> = vec![];
                         paths.reserve(args.iter().size_hint().0); for arg in args.iter() {
-                            let path = nikaia_std::index::or(path_of(arg, words), || "".into());
+                            let path = nikaia_std::index::or(path_of(uncut(arg), words), || "".into());
                             paths.push(if path != "" && kept.contains(nikaia_std::index::as_text(&(path_root(&path)))) { path } else { String::from("") });
                         }
                         out.push((callee, paths));
@@ -1590,7 +1590,7 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 let m = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if !params.contains(nikaia_std::index::as_text(&(path_root(&m)))) { continue; }
-                let s = match index {
+                let s = match rules_uncast(index) {
                     Expr::Variable(name, _) => {
                         let name = *name;
                         let text = words.resolve(name);
@@ -1628,10 +1628,18 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
                     bound.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&bound, &text), || 0) + 1);
                 }
                 if names.len() == 1 {
-                    match value {
+                    match rules_uncast(value) {
                         Expr::Index { base, .. } => {
                             let base = nikaia_std::boxed::open(base);
                             let list = match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
+                        },
+                        Expr::Variable(name, _) => {
+                            let name = *name;
+                            let list = match match *nikaia_std::index::get(&read, words.resolve(name)) {
+                                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                None => None,
+                            } { Some(__nikaia_value) => __nikaia_value, None => continue };
                             read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
                         },
                         _ => { },
@@ -1640,13 +1648,14 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
             },
             Stmt::For { bindings, mutable, mut_names, iter, body: inner, handler, .. } => {
                 let mutable = *mutable;
+                let list = path_of(iter, words);
+                if bindings.len() == 1 && !mutable && !mut_names.contains(&true) && list.is_some() {
+                    let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
+                    bound.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&bound, &text), || 0) + 1);
+                    read.insert(text, nikaia_std::index::or(list, || "".into()));
+                }
                 derived_element_lets(inner, words, read, bound);
                 if handler.is_some() { derived_element_lets(match handler { Some(__nikaia_value) => __nikaia_value, None => continue }, words, read, bound); }
-                if bindings.len() != 1 || mutable || mut_names.contains(&true) { continue; }
-                let list = match path_of(iter, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                let text = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&bindings, (0) as usize) }).to_string());
-                bound.insert(nikaia_std::block::Text::from(text.to_string()), nikaia_std::index::or(*nikaia_std::index::get(&bound, &text), || 0) + 1);
-                read.insert(text, list);
             },
             Stmt::While { body: inner, .. } => { derived_element_lets(inner, words, read, bound); },
             _ => { },

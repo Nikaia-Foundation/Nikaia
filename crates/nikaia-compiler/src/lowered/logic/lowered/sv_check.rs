@@ -30,7 +30,7 @@ pub(crate) struct SvReplay {
     pub(crate) columns: u32,
     pub(crate) reals: Vec<u32>,
     pub(crate) refuted: bool,
-    pub(crate) value: Vec<i64>,
+    pub(crate) value: Vec<u8>,
     pub(crate) walk: SvAssumes,
     pub(crate) odd_in: Vec<bool>,
     pub(crate) euf: SvEufIndex,
@@ -414,7 +414,7 @@ impl SvReplay {
         String::from("")
     }
     pub(crate) fn scratch(&mut self) {
-        while (self.value.len() as i64) < self.atoms.len() as i64 { self.value.push(0); }
+        while (self.value.len() as i64) < unsafe { nikaia_std::proven::mul::<i64>(2, self.atoms.len() as i64) } { self.value.push(0); }
         while (self.odd_in.len() as i64) < self.atoms.len() as i64 { self.odd_in.push(false); }
     }
     pub(crate) fn row_known(&self, row: &SvRow) -> String { sv_row_known(self.columns, row) }
@@ -486,7 +486,7 @@ pub(crate) fn sv_real_in(reals: &[u32], row: &SvRow) -> String {
 pub(crate) fn sv_lits_known(atoms: i64, lits: &[u32]) -> String {
     for l in lits.iter() {
         let l = *l;
-        if ((l / 2u32) as i64) >= atoms { return format!("literal {} names no atom", l); }
+        if ((l >> 1) as i64) >= atoms { return format!("literal {} names no atom", l); }
     }
     String::from("")
 }
@@ -503,15 +503,12 @@ pub fn sv_rule_input(query: &SvQuery, c: u32, atoms: i64) -> SvRuled {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_learn(entries: &[SvEntry], value: &mut Vec<i64>, atoms: i64, lits: &[u32], hints: &[u32]) -> SvRuled {
+pub fn sv_rule_learn(entries: &[SvEntry], value: &mut Vec<u8>, atoms: i64, lits: &[u32], hints: &[u32]) -> SvRuled {
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
     let mut touched: Vec<u32> = vec![];
     let unit = sv_unit_chain(entries, value, lits, hints, &mut touched);
-    for l in touched.iter() {
-        let l = *l;
-        { let __nikaia_stored = 0; (value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
-    }
+    sv_unassigned(value, &touched);
     if unit != "" { return sv_refused(&unit); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
 }
@@ -798,7 +795,7 @@ pub fn sv_rule_xor_sum(entries: &[SvEntry], odd_in: &mut Vec<bool>, ids: &[u32])
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, value: &mut Vec<i64>, atoms: i64, lits: &[u32], ids: &[u32]) -> SvRuled {
+pub fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, value: &mut Vec<u8>, atoms: i64, lits: &[u32], ids: &[u32]) -> SvRuled {
     let why = sv_lits_known(atoms, lits);
     if why != "" { return sv_refused(&why); }
     let sum = sv_xor_sum(entries, odd_in, ids);
@@ -807,22 +804,17 @@ pub fn sv_rule_xor_clause(entries: &[SvEntry], odd_in: &mut Vec<bool>, value: &m
     let mut result = String::from("");
     for l in lits.iter() {
         let l = *l;
-        let a = (l / 2u32) as i64;
-        let v: i64 = if l % 2u32 == 1u32 { 1 } else { -1 };
-        if *(&value[nikaia_std::index::at(a)]) == unsafe { nikaia_std::proven::neg::<i64>(v) } { result = format!("atom {} is named twice with both signs", a); }
-        { let __nikaia_stored = v; unsafe { nikaia_std::proven::write(&mut *value, (a) as usize, __nikaia_stored) }; }
+        if *(&value[nikaia_std::index::at(l as i64)]) == 1 { result = format!("atom {} is named twice with both signs", l / 2u32); }
+        sv_assign(value, l ^ 1u32);
     }
     let mut parity = false;
     for v in sum.vars.iter() {
         let v = *v;
-        let a = v as i64;
-        if *(&value[nikaia_std::index::at(a)]) == 0 { result = format!("atom {} of the sum is named by no literal", v); }
-        if *unsafe { nikaia_std::proven::read(&value, (a) as usize) } > 0 { parity = !parity; }
+        let held = *(&value[nikaia_std::index::at(unsafe { nikaia_std::proven::mul::<i64>(2, v as i64) })]);
+        if held == 0 { result = format!("atom {} of the sum is named by no literal", v); }
+        if held == 1 { parity = !parity; }
     }
-    for l in lits.iter() {
-        let l = *l;
-        { let __nikaia_stored = 0; (value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
-    }
+    sv_unassigned(value, lits);
     if result != "" { return sv_refused(&result); }
     if parity == odd { return sv_refused("the clause's falsifying assignment satisfies the sum"); }
     sv_derived(SvEntry::Clause(lits.copy_owned()))
@@ -918,10 +910,10 @@ pub(crate) fn sv_substitute_why(atoms: &[SvAtom], entries: &[SvEntry], lits: &[u
     let mut mapped: Vec<bool> = nikaia_std::block::List::zeroed(false, nikaia_std::count::of(n));
     let unread = sv_witness_image(atoms, witness, &mut image, &mut mapped);
     if unread != "" { return unread; }
-    let mut value: Vec<i64> = nikaia_std::block::List::zeroed(0, nikaia_std::count::of(n));
+    let mut value: Vec<u8> = nikaia_std::block::List::zeroed(0, nikaia_std::count::of(unsafe { nikaia_std::proven::mul::<i64>(2, n) }));
     for l in lits.iter() {
         let l = *l;
-        if sv_value(&value, l) > 0 { return String::from(""); }
+        if *(&value[nikaia_std::index::at(l as i64)]) == 1 { return String::from(""); }
         sv_assign(&mut value, l ^ 1u32);
     }
     let mut alive: collections::BTreeSet<Vec<u32>> = collections::BTreeSet::new();
@@ -995,13 +987,13 @@ pub(crate) fn sv_clauses_alive(entries: &[SvEntry], mapped: &[bool], alive: &mut
 }
 
 #[inline(always)]
-pub(crate) fn sv_image_follows(entries: &[SvEntry], alive: &collections::BTreeSet<Vec<u32>>, image: &[u32], value: &mut Vec<i64>, clause: &[u32]) -> bool {
+pub(crate) fn sv_image_follows(entries: &[SvEntry], alive: &collections::BTreeSet<Vec<u32>>, image: &[u32], value: &mut Vec<u8>, clause: &[u32]) -> bool {
     let mut full: Vec<u32> = vec![];
     let mut holds = false;
     for l in clause.iter() {
         let l = *l;
         let m = *(&image[nikaia_std::index::at(l as i64)]);
-        if m == SV_TRUE || m != SV_FALSE && sv_value(&value, m) > 0 {
+        if m == SV_TRUE || m != SV_FALSE && *(&value[nikaia_std::index::at(m as i64)]) == 1 {
             holds = true;
             break;
         }
@@ -1020,63 +1012,46 @@ pub(crate) fn sv_image_follows(entries: &[SvEntry], alive: &collections::BTreeSe
 }
 
 #[inline(always)]
-pub(crate) fn sv_refutes(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32]) -> bool {
-    let mut touched: Vec<u32> = nikaia_std::block::list(nikaia_std::block::place::Block);
+pub(crate) fn sv_refutes(entries: &[SvEntry], value: &mut Vec<u8>, lits: &[u32]) -> bool {
+    let mut touched: Vec<u32> = vec![];
     for l in lits.iter() {
         let l = *l;
-        if sv_value(&value, l) == 0 {
+        if *(&value[nikaia_std::index::at(l as i64)]) == 0 {
             sv_assign(value, l ^ 1u32);
-            touched.push_in(l, nikaia_std::block::place::Block);
+            touched.push(l);
         }
     }
     let mut conflict = false;
     let mut changed = true;
     while changed && !conflict {
         changed = false;
-        touched.reserve_in(entries.iter().size_hint().0, nikaia_std::block::place::Block); for entry in entries.iter() {
+        touched.reserve(entries.iter().size_hint().0); for entry in entries.iter() {
             let clause = match entry {
                 SvEntry::Clause(c) => c,
                 _ => continue,
             };
-            let mut open: u32 = SV_FALSE;
-            let mut count = 0;
-            let mut holds = false;
-            for l in clause.iter() {
-                let l = *l;
-                let v = sv_value(&value, l);
-                if v > 0 {
-                    holds = true;
-                    break;
-                }
-                if v == 0 {
-                    open = l;
-                    count += 1;
-                }
-            }
-            if holds || count > 1 { continue; }
-            if count == 0 {
+            let open = sv_unit(&value, clause);
+            if open < -1 { continue; }
+            if open == -1 {
                 conflict = true;
                 break;
             }
-            sv_assign(value, open);
-            touched.push_in(open, nikaia_std::block::place::Block);
+            sv_assign(value, u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            touched.push(u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
             changed = true;
         }
     }
-    for l in touched.iter() {
-        let l = *l;
-        { let __nikaia_stored = 0; (value)[nikaia_std::index::at((l / 2u32) as i64)] = __nikaia_stored; }
-    }
+    sv_unassigned(value, &touched);
     conflict
 }
 
-pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u32], hints: &[u32], touched: &mut Vec<u32>) -> String {
-    touched.reserve(lits.iter().size_hint().0); for l in lits.iter() {
+pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<u8>, lits: &[u32], hints: &[u32], touched: &mut Vec<u32>) -> String {
+    touched.reserve_in(lits.iter().size_hint().0, nikaia_std::block::place::Outside); for l in lits.iter() {
         let l = *l;
         sv_assign(value, l ^ 1u32);
-        touched.push(l);
+        touched.push_in(l, nikaia_std::block::place::Outside);
     }
-    touched.reserve(hints.iter().size_hint().0); for h in hints.iter() {
+    touched.reserve_in(hints.iter().size_hint().0, nikaia_std::block::place::Outside); for h in hints.iter() {
         let h = *h;
         let at = h as i64;
         if at >= entries.len() as i64 { return format!("hint {} is no earlier entry", h); }
@@ -1084,33 +1059,42 @@ pub(crate) fn sv_unit_chain(entries: &[SvEntry], value: &mut Vec<i64>, lits: &[u
             SvEntry::Clause(c) => c,
             _ => return format!("hint {} is no clause", h),
         };
-        let mut open = 0;
-        let mut unit: u32 = 0u32;
-        for l in clause.iter() {
-            let l = *l;
-            let v = sv_value(&value, l);
-            if v > 0 { return format!("hint {} is already true", h); }
-            if v == 0 {
-                open += 1;
-                unit = l;
-            }
-        }
-        if open == 0 { return String::from(""); }
-        if open > 1 { return format!("hint {} is not unit: {} literals open", h, open); }
-        sv_assign(value, unit);
-        touched.push(unit);
+        let open = sv_unit(&value, clause);
+        if open < 0 { return sv_unit_why(h, open); }
+        sv_assign(value, u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+        touched.push_in(u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")), nikaia_std::block::place::Outside);
     }
     String::from("the hints end without a conflict")
 }
 
-pub(crate) fn sv_assign(value: &mut Vec<i64>, l: u32) {
-    let at = (l / 2u32) as i64;
-    { let __nikaia_stored = if l % 2u32 == 0u32 { 1 } else { -1 }; (value)[nikaia_std::index::at(at)] = __nikaia_stored; }
+#[inline(always)]
+pub(crate) fn sv_unit(value: &[u8], clause: &[u32]) -> i64 {
+    let mut open: i64 = 0;
+    let mut unit: i64 = -1;
+    for l in clause.iter() {
+        let l = *l;
+        let v = *(&value[nikaia_std::index::at(l as i64)]);
+        if v == 2 { continue; }
+        if v == 1 { return -2; }
+        open = unsafe { nikaia_std::proven::add::<i64>(open, 1) };
+        unit = l as i64;
+    }
+    if open > 1 { unsafe { nikaia_std::proven::sub::<i64>(-2, open) } } else { unit }
 }
 
-pub(crate) fn sv_value(value: &[i64], l: u32) -> i64 {
-    let v = *(&value[nikaia_std::index::at((l / 2u32) as i64)]);
-    if l % 2u32 == 0u32 { v } else { -v }
+pub(crate) fn sv_unit_why(h: u32, got: i64) -> String { if got == -1 { String::from("") } else if got == -2 { format!("hint {} is already true", h) } else { format!("hint {} is not unit: {} literals open", h, -2 - got) } }
+
+pub(crate) fn sv_assign(value: &mut [u8], l: u32) {
+    { let __nikaia_stored = 1; (value)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
+    { let __nikaia_stored = 2; (value)[nikaia_std::index::at((l ^ 1u32) as i64)] = __nikaia_stored; }
+}
+
+pub(crate) fn sv_unassigned(value: &mut [u8], lits: &[u32]) {
+    for l in lits.iter() {
+        let l = *l;
+        { let __nikaia_stored = 0; (value)[nikaia_std::index::at(l as i64)] = __nikaia_stored; }
+        { let __nikaia_stored = 0; (value)[nikaia_std::index::at((l ^ 1u32) as i64)] = __nikaia_stored; }
+    }
 }
 
 pub(crate) fn sv_rel_eq(rel: &SvRel) -> bool { matches!(rel, SvRel::Eq) }

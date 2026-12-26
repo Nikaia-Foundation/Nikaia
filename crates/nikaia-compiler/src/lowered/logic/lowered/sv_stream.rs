@@ -14,7 +14,9 @@ pub struct SvStream {
     pub(crate) place: Vec<u32>,
     pub(crate) words: Vec<u32>,
     pub(crate) dead: i64,
-    pub(crate) value: Vec<i64>,
+    pub(crate) room: i64,
+    pub(crate) value: Vec<u8>,
+    pub(crate) touched: Vec<u32>,
     pub(crate) odd_in: Vec<bool>,
     pub(crate) refuted: bool,
     pub(crate) failed: i64,
@@ -27,7 +29,7 @@ pub struct SvRich {
     pub(crate) checker: SvChecker,
 }
 
-pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, reading: false, keep: 0, done: 0, rich: None, atoms: 0, place: vec![], words: vec![], dead: 0, value: vec![], odd_in: vec![], refuted: false, failed: -1, why: String::from("") } }
+pub(crate) fn sv_stream() -> SvStream { SvStream { on: false, reading: false, keep: 0, done: 0, rich: None, atoms: 0, place: vec![], words: vec![], dead: 0, room: 0, value: vec![], touched: vec![], odd_in: vec![], refuted: false, failed: -1, why: String::from("") } }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvInputs {
@@ -48,6 +50,7 @@ impl SvStream {
         self.atoms = atoms;
         for _ in 0..atoms {
             self.value.push(0);
+            self.value.push(0);
             self.odd_in.push(false);
         }
     }
@@ -62,6 +65,18 @@ impl SvStream {
         }
         let mut at: i64 = 0;
         while at < steps.len() as i64 && self.failed < 0 {
+            if *unsafe { nikaia_std::proven::read(&steps.kinds, (at) as usize) } == 1 {
+                let from = *unsafe { nikaia_std::proven::read(&steps.starts, (at) as usize) } + 1;
+                let mid = from + *(&steps.words[nikaia_std::index::at(from - 1)]) as i64;
+                let end = mid + 1 + *(&steps.words[nikaia_std::index::at(mid)]) as i64;
+                let why = self.learn(nikaia_std::index::get(&steps.words, nikaia_std::index::part(from..mid)), nikaia_std::index::get(&steps.words, nikaia_std::index::part(mid + 1..end)));
+                if why != "" {
+                    self.failed = self.done + at;
+                    self.why = format!("learn: {}", why);
+                }
+                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                continue;
+            }
             let step = steps.at(at);
             let why = self.step(inputs, &step);
             if why != "" {
@@ -86,14 +101,11 @@ impl SvStream {
                 let one = sv_stream_query(vec![], vec![(*unsafe { nikaia_std::proven::read(&inputs.xors, (k as i64) as usize) }).clone()]);
                 self.keep(sv_rule_xor_input(&one, 0u32, self.atoms))
             },
-            SvStep::Learn(lits, hints) => {
-                let named = self.named(hints);
-                let ids = sv_stream_ids(&named);
-                ({ let __nikaia_arg0 = sv_rule_learn(&named, &mut self.value, self.atoms, lits, &ids); self.keep(__nikaia_arg0) })
-            },
+            SvStep::Learn(lits, hints) => self.learn(lits, hints),
             SvStep::Delete(id) => {
                 let id = *id;
-                let ruled = sv_rule_delete(&self.named(&vec![id]), 0u32);
+                let held = if self.holds(id) { SvEntry::Clause(vec![]) } else { SvEntry::Gone };
+                let ruled = sv_rule_delete(&vec![held], 0u32);
                 if ruled.why != "" { return format!("entry {}: {}", id, ruled.why); }
                 self.drop_entry(id as i64);
                 String::from("")
@@ -117,19 +129,56 @@ impl SvStream {
             _ => String::from("no step of clauses and XORs"),
         }
     }
+    #[inline(always)]
+    pub(crate) fn learn(&mut self, lits: &[u32], hints: &[u32]) -> String {
+        let known = sv_lits_known(self.atoms, lits);
+        if known != "" { return known; }
+        self.touched.truncate(0);
+        for l in lits.iter() {
+            let l = *l;
+            sv_assign(&mut self.value, l ^ 1u32);
+            self.touched.push(l);
+        }
+        let mut why = String::from("the hints end without a conflict");
+        let mut n: u32 = 0u32;
+        for h in hints.iter() {
+            let h = *h;
+            if !self.holds(h) || *(&self.words[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[nikaia_std::index::at(h as i64)]) as i64, 1) })]) & 2u32 != 0u32 {
+                why = format!("hint {} is no clause", n);
+                break;
+            }
+            let from = unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[nikaia_std::index::at(h as i64)]) as i64, 1) };
+            let head = *(&self.words[nikaia_std::index::at(from)]);
+            let clause = nikaia_std::index::get(&self.words, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(from, 1) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), (head >> 2) as i64) }));
+            let open = sv_unit(&self.value, clause);
+            if open < 0 {
+                why = sv_unit_why(n, open);
+                break;
+            }
+            sv_assign(&mut self.value, u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            self.touched.push(u32::try_from(open).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            n += 1;
+        }
+        sv_unassigned(&mut self.value, &self.touched);
+        if why != "" { return why; }
+        if lits.is_empty() { self.refuted = true; }
+        self.put(lits, 0u32);
+        String::from("")
+    }
+    pub(crate) fn holds(&self, id: u32) -> bool { (id as i64) < self.place.len() as i64 && *unsafe { nikaia_std::proven::read(&self.place, (id as i64) as usize) } != 0u32 }
     pub(crate) fn named(&self, ids: &[u32]) -> Vec<SvEntry> {
         let mut out: Vec<SvEntry> = vec![];
         out.reserve((ids.len() as i64) as usize);
         for id in ids.iter() {
             let id = *id;
             let at = id as i64;
-            if at >= self.place.len() as i64 || *unsafe { nikaia_std::proven::read(&self.place, (at) as usize) } == 0u32 {
+            if !self.holds(id) {
                 out.push(SvEntry::Gone);
                 continue;
             }
-            let from = unsafe { nikaia_std::proven::sub::<i64>(*nikaia_std::proven::read(&self.place, (at) as usize) as i64, 1) };
+            let from = unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[nikaia_std::index::at(at)]) as i64, 1) };
             let head = *(&self.words[nikaia_std::index::at(from)]);
-            let items = nikaia_std::index::get(&self.words, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(from, 2) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 2), (head >> 2) as i64) })).copy_owned();
+            let items = nikaia_std::index::get(&self.words, nikaia_std::index::part(unsafe { nikaia_std::proven::add::<i64>(from, 1) }..unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::add::<i64>(from, 1), (head >> 2) as i64) })).copy_owned();
             if head & 2u32 != 0u32 { out.push(SvEntry::Xor(items, head & 1u32 != 0u32)); } else { out.push(SvEntry::Clause(items)); }
         }
         out
@@ -148,39 +197,40 @@ impl SvStream {
         }
         String::from("")
     }
-    #[inline(always)]
     pub(crate) fn put(&mut self, items: &[u32], kind: u32) {
-        let id = u32::try_from(self.place.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"));
+        let need = unsafe { nikaia_std::proven::add::<i64>(items.len() as i64, 1) };
+        if unsafe { nikaia_std::proven::add::<i64>(self.words.len() as i64, need) } > self.room {
+            if 8 * self.dead > self.words.len() as i64 { self.close(); }
+            if unsafe { nikaia_std::proven::add::<i64>(self.words.len() as i64, need) } > self.room { self.make_room(unsafe { nikaia_std::proven::add::<i64>(self.words.len() as i64 / 4, need) }, 0); }
+        }
         self.place.push(u32::try_from(self.words.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32);
         self.words.push((u32::try_from(items.len() as i64).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))) << 2 | kind);
-        self.words.push(id);
         for x in items.iter() {
             let x = *x;
             self.words.push(x);
         }
     }
+    pub(crate) fn make_room(&mut self, more: i64, entries: i64) {
+        self.words.reserve(nikaia_std::count::of(more));
+        self.place.reserve(nikaia_std::count::of(entries));
+        self.room = self.words.len() as i64 + more;
+    }
     pub(crate) fn drop_entry(&mut self, id: i64) {
         let from = unsafe { nikaia_std::proven::sub::<i64>(*(&self.place[(id) as usize]) as i64, 1) };
-        self.dead += unsafe { nikaia_std::proven::add::<i64>((*(&self.words[nikaia_std::index::at(from)]) >> 2) as i64, 2) };
+        self.dead += unsafe { nikaia_std::proven::add::<i64>((*(&self.words[nikaia_std::index::at(from)]) >> 2) as i64, 1) };
         { let __nikaia_stored = 0u32; unsafe { nikaia_std::proven::write(&mut self.place, (id) as usize, __nikaia_stored) }; }
         if 4 * self.dead > self.words.len() as i64 { self.close(); }
     }
+    #[inline(always)]
     pub(crate) fn close(&mut self) {
         let mut to: i64 = 0;
-        let mut at: i64 = 0;
-        while at < self.words.len() as i64 {
-            let n = unsafe { nikaia_std::proven::add::<i64>((*nikaia_std::proven::read(&self.words, (at) as usize) >> 2) as i64, 2) };
-            let id = *(&self.words[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, 1) })]) as i64;
-            if *(&self.place[nikaia_std::index::at(id)]) != 0u32 {
-                { let __nikaia_stored = u32::try_from(to).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32; unsafe { nikaia_std::proven::write(&mut self.place, (id) as usize, __nikaia_stored) }; }
-                let mut k: i64 = 0;
-                while k < n {
-                    { let __nikaia_stored = *(&self.words[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, k) })]); unsafe { nikaia_std::proven::write(&mut self.words, (nikaia_std::proven::add::<i64>(to, k)) as usize, __nikaia_stored) }; }
-                    k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
-                }
-                to = unsafe { nikaia_std::proven::add::<i64>(to, n) };
-            }
-            at = unsafe { nikaia_std::proven::add::<i64>(at, n) };
+        for id in 0..self.place.len() as i64 {
+            if *unsafe { nikaia_std::proven::read(&self.place, (id) as usize) } == 0u32 { continue; }
+            let at = unsafe { nikaia_std::proven::sub::<i64>(*nikaia_std::proven::read(&self.place, (id) as usize) as i64, 1) };
+            let n = unsafe { nikaia_std::proven::add::<i64>((*(&self.words[nikaia_std::index::at(at)]) >> 2) as i64, 1) };
+            { let __nikaia_stored = u32::try_from(to).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32; unsafe { nikaia_std::proven::write(&mut self.place, (id) as usize, __nikaia_stored) }; }
+            for k in 0..n { { let __nikaia_stored = *(&self.words[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(at, k) })]); (self.words)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(to, k) })] = __nikaia_stored; } }
+            to = unsafe { nikaia_std::proven::add::<i64>(to, n) };
         }
         self.words.truncate(nikaia_std::count::of(to));
         self.dead = 0;

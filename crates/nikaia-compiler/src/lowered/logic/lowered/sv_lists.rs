@@ -38,15 +38,21 @@ impl<T: Clone> SvLists<T> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[inline]
     pub fn push(&mut self, l: i64, x: T) {
         let s = *(&self.spans[nikaia_std::index::at(l)]);
-        let from = s.from as i64;
-        let size = s.size as i64;
         if s.size < s.room {
-            { let __nikaia_stored = x; (self.items)[nikaia_std::index::at(from + size)] = __nikaia_stored; }
-            (*unsafe { nikaia_std::proven::slot(&mut self.spans, (l) as usize) }).size += 1;
+            { let __nikaia_stored = x; (self.items)[nikaia_std::index::at(unsafe { nikaia_std::proven::add::<i64>(s.from as i64, s.size as i64) })] = __nikaia_stored; }
+            (*unsafe { nikaia_std::proven::slot(&mut self.spans, (l) as usize) }).size = unsafe { nikaia_std::proven::add::<u32>(s.size, 1u32) };
             return;
         }
+        self.push_moving(l, &x);
+    }
+    #[inline(never)]
+    pub(crate) fn push_moving(&mut self, l: i64, x: &T) {
+        let s = *unsafe { nikaia_std::proven::read(&self.spans, (l) as usize) };
+        let from = s.from as i64;
+        let size = s.size as i64;
         let room = if size < 2 { 4 } else { 2 * size };
         let to = self.items.len() as i64;
         let mut i: i64 = 0;
@@ -66,7 +72,7 @@ impl<T: Clone> SvLists<T> {
     pub fn truncate(&mut self, l: i64, n: i64) { if n < (&self.spans[nikaia_std::index::at(l)]).size as i64 { (*unsafe { nikaia_std::proven::slot(&mut self.spans, (l) as usize) }).size = u32::try_from(n).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")); } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub fn lay(&mut self, rooms: &[u32], x: &T) {
+    pub fn lay(&mut self, rooms: &[u32], x: &T, spare: i64) {
         let mut to: i64 = 0;
         for l in 0..self.spans.len() as i64 {
             let room = *(&rooms[(l) as usize]);
@@ -74,7 +80,7 @@ impl<T: Clone> SvLists<T> {
             to += room as i64;
         }
         self.items.truncate(nikaia_std::count::of(to));
-        if (self.items.len() as i64) < to { self.items.reserve((unsafe { nikaia_std::proven::sub::<i64>(to, self.items.len() as i64) }) as usize); }
+        if (self.items.len() as i64) < to { self.items.reserve(nikaia_std::count::of(unsafe { nikaia_std::proven::sub::<i64>(to, self.items.len() as i64) } + spare)); }
         while (self.items.len() as i64) < to { self.items.push(x.clone()); }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -142,7 +148,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     if !(lists.at(1, 2) == 9u32) { nikaia_std::abort::assertion_failed("assert(lists.at(1, 2) == 9)", None, &[("lists.at(1, 2)", (&&nikaia_std::abort::Operand(&(lists.at(1, 2)))).shown()), ]) };
     if !(lists.at(0, 2) == 2u32) { nikaia_std::abort::assertion_failed("assert(lists.at(0, 2) == 2)", None, &[("lists.at(0, 2)", (&&nikaia_std::abort::Operand(&(lists.at(0, 2)))).shown()), ]) };
     if !(lists.at(2, 0) == 200u32) { nikaia_std::abort::assertion_failed("assert(lists.at(2, 0) == 200)", None, &[("lists.at(2, 0)", (&&nikaia_std::abort::Operand(&(lists.at(2, 0)))).shown()), ]) };
-    lists.lay(&vec![1u32, 0u32, 2u32], &0u32);
+    lists.lay(&vec![1u32, 0u32, 2u32], &0u32, 0);
     if !(lists.items.len() == 3) { nikaia_std::abort::assertion_failed("assert(lists.items.len() == 3)", None, &[("lists.items.len()", (&&nikaia_std::abort::Operand(&(lists.items.len() as i64))).shown()), ]) };
     for l in 0..3 {
         if !(lists.len(l) == 0) { nikaia_std::abort::assertion_failed("assert(lists.len(l) == 0)", None, &[("lists.len(l)", (&&nikaia_std::abort::Operand(&(lists.len(l)))).shown()), ]) };

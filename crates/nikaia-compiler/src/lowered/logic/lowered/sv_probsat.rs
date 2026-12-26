@@ -235,6 +235,18 @@ impl SvSat {
             }
             c = unsafe { nikaia_std::proven::add::<i64>(c, nikaia_std::proven::add::<i64>(size, 3)) };
         }
+        for l in 0..self.binaries.count() {
+            let first = self.lit_value(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")));
+            if first > 0 { continue; }
+            for i in 0..self.binaries.len(l) {
+                let w = self.binaries.at(l, i);
+                let second = self.lit_value(w.blocker);
+                if w.clause & 1u32 == 1u32 || (w.blocker as i64) < l || second > 0 { continue; }
+                if first == 0 { self.walk.lits.push(u32::try_from(l).unwrap_or_else(|_| panic!("the value does not fit in an `u32`"))); }
+                if second == 0 { self.walk.lits.push(w.blocker); }
+                self.walk.close();
+            }
+        }
         let clauses = unsafe { nikaia_std::proven::sub::<i64>(self.walk.starts.len() as i64, 1) };
         let size = if clauses > 0 { self.walk.lits.len() as i64 * 1000 / clauses } else { 0 };
         self.walk.weights = sv_probsat_weights(if self.walk.walks % 2 == 1 { sv_probsat_cb(size) } else { 2000 });

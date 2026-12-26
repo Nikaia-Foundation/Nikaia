@@ -170,7 +170,7 @@ impl SvSteps {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub fn is_empty(&self) -> bool { self.kinds.is_empty() }
-    pub(crate) fn put(&mut self, items: Vec<u32>) {
+    pub(crate) fn put(&mut self, items: &[u32]) {
         self.words.push(nikaia_std::index::or(u32::try_from(items.len() as i64).ok(), || 0u32));
         self.words.extend(items);
     }
@@ -187,7 +187,7 @@ impl SvSteps {
                 self.kinds.push(0);
                 self.words.push(c);
             },
-            SvStep::Learn(lits, hints) => {
+            SvStep::Learn(ref lits, ref hints) => {
                 self.kinds.push(1);
                 self.put(lits);
                 self.put(hints);
@@ -200,22 +200,22 @@ impl SvSteps {
                 self.kinds.push(3);
                 self.words.push(k);
             },
-            SvStep::XorSum(ids) => {
+            SvStep::XorSum(ref ids) => {
                 self.kinds.push(4);
                 self.put(ids);
             },
-            SvStep::XorClause(lits, ids) => {
+            SvStep::XorClause(ref lits, ref ids) => {
                 self.kinds.push(5);
                 self.put(lits);
                 self.put(ids);
             },
-            SvStep::XorGather(vars, odd, ids) => {
+            SvStep::XorGather(ref vars, odd, ref ids) => {
                 self.kinds.push(6);
                 self.put(vars);
                 self.words.push(if odd { 1 } else { 0 });
                 self.put(ids);
             },
-            SvStep::EufClause(lits) => {
+            SvStep::EufClause(ref lits) => {
                 self.kinds.push(8);
                 self.put(lits);
             },
@@ -225,6 +225,12 @@ impl SvSteps {
                 self.rich.push(step);
             },
         }
+    }
+    pub(crate) fn push_learn(&mut self, lits: &[u32], hints: &[u32]) {
+        self.starts.push(self.words.len() as i64);
+        self.kinds.push(1);
+        self.put(lits);
+        self.put(hints);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -328,7 +334,6 @@ pub struct SvAssumes {
 pub(crate) fn sv_assumes() -> SvAssumes { SvAssumes { made_by: vec![], seen: vec![], stamp: 0, took: vec![], memo: vec![], memoed: vec![], in_clause: vec![] } }
 
 impl SvAssumes {
-    #[inline(always)]
     pub(crate) fn made(&mut self, step: u32, made: u32) {
         let mut k: u32 = 0u32;
         while k < made {
@@ -507,17 +512,25 @@ impl SvLog {
     }
     pub(crate) fn over(&self) -> bool { self.limit > 0 && self.step_count() > self.limit }
     pub(crate) fn add(&mut self, step: SvStep, made: u32) -> u32 {
+        let id = self.make(made);
+        self.steps.push(step);
+        id
+    }
+    pub(crate) fn make(&mut self, made: u32) -> u32 {
         let id = self.entries;
         if self.stream.on { if self.stream_due() && !self.stream.reading { self.stream_take(&SvInputs { clauses: sv_clauses(), xors: vec![] }); } } else {
             let at = nikaia_std::index::or(u32::try_from(self.steps.len() as i64).ok(), || 0u32);
             self.walk.made(at, made);
         }
-        self.steps.push(step);
         self.entries += made;
         id
     }
     pub(crate) fn input(&mut self, clause: u32) -> u32 { self.add(SvStep::Input(clause), 1u32) }
-    pub(crate) fn learn(&mut self, lits: Vec<u32>, hints: Vec<u32>) -> u32 { self.add(SvStep::Learn(lits, hints), 1u32) }
+    pub(crate) fn learn(&mut self, lits: &[u32], hints: &[u32]) -> u32 {
+        let id = self.make(1u32);
+        self.steps.push_learn(lits, hints);
+        id
+    }
     pub(crate) fn xor_input(&mut self, k: u32) -> u32 { self.add(SvStep::XorInput(k), 1u32) }
     pub(crate) fn xor_sum(&mut self, ids: Vec<u32>) -> u32 { self.add(SvStep::XorSum(ids), 1u32) }
     pub(crate) fn xor_clause(&mut self, lits: Vec<u32>, ids: Vec<u32>) -> u32 { self.add(SvStep::XorClause(lits, ids), 1u32) }
@@ -797,7 +810,7 @@ impl SvBook {
         Some(SvExtended { column: q, first })
     }
     pub(crate) fn input(&mut self, clause: u32) -> u32 { self.log.input(clause) }
-    pub(crate) fn learn(&mut self, lits: Vec<u32>, hints: Vec<u32>) -> u32 { self.log.learn(lits, hints) }
+    pub(crate) fn learn(&mut self, lits: Vec<u32>, hints: Vec<u32>) -> u32 { self.log.learn(&lits, &hints) }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

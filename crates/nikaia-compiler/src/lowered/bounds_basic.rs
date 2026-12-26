@@ -309,6 +309,13 @@ pub(crate) fn path_of(expr: &Expr, words: &winnow_grammar::InternerContext) -> O
     }
 }
 
+pub(crate) fn uncut(expr: &Expr) -> &Expr {
+    match expr {
+        Expr::Index { base, index: __nikaia_box0, .. } if matches!(nikaia_std::boxed::peek(&__nikaia_box0), Expr::Range { .. }) => { let __nikaia_box0 = nikaia_std::boxed::open(__nikaia_box0); let Expr::Range { .. } = __nikaia_box0 else { unreachable!("the guard matched it") }; let base = nikaia_std::boxed::open(base); uncut(base) },
+        _ => expr,
+    }
+}
+
 pub(crate) fn path_root(path: &str) -> String {
     let at = match nikaia_std::text::find_first(&path, &".") { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(path.to_string()) };
     nikaia_std::block::Text::from({ let __nikaia_at = (at.start).byte(); unsafe { nikaia_std::proven::text_cut(&path, 0, __nikaia_at) } }.to_string())

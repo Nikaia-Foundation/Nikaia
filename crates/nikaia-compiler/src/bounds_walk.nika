@@ -8889,7 +8889,10 @@ fn bounding_derived_side(
 			}
 			return bounding_lin(walk, args[k], facts, context, program, words)
 		}
-		let path = path_of(args[k], words) ?? return null
+		// **A cut is as long as its ends are apart** (ADR-prover-walk-v1 D1,
+		// #5521), and the call is reached only where it lies inside.
+		let path = path_of(args[k], words)
+			?? return bounding_extend_count(walk, args[k], facts, context, program, words)
 		if walk.pinned.contains(path_root(path)) {
 			return null
 		}
@@ -8959,7 +8962,9 @@ fn bounding_derived_read(
 /// **Every value of the list a claim's side names, at a call** (ADR-prover-found-facts-v1
 /// D2): the element of the path handed for it, `param`'s root replaced by
 /// the argument's path. Where the argument is a list whose every write the
-/// walk sees (D7), its bound on its values goes into `given`.
+/// walk sees (D7), its bound on its values goes into `given`. A cut
+/// (`xs[a..<b]`) holds only values of its list, so what holds of every one
+/// of those holds of the cut's (#5521).
 fn bounding_derived_each(
 	mut walk: BoundsWalk,
 	params: ref Vec[String],
@@ -8973,14 +8978,15 @@ fn bounding_derived_each(
 		if params[k] != root {
 			continue
 		}
-		let handed = path_of(args[k], words) ?? return null
+		let list = uncut(args[k])
+		let handed = path_of(list, words) ?? return null
 		if walk.pinned.contains(path_root(handed)) {
 			return null
 		}
 		let rest = param.strip_prefix(root) ?? ""
 		let path = f"{handed}{rest}"
 		let element = walk.arena.var(bounding_element_of(path))
-		let mut key = elements_key(walk.shape, args[k], words)
+		let mut key = elements_key(walk.shape, list, words)
 		if !rest.is_empty() {
 			// A field's values, where the walks see every write of it
 			// (ADR-prover-found-facts-v1 D2).

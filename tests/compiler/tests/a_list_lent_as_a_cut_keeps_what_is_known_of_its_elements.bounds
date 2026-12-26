@@ -1,0 +1,16 @@
+bounds in tests/a_list_lent_as_a_cut_keeps_what_is_known_of_its_elements.nika: 5 indexes, 4 proved; 6 operations, 6 proved
+    17  self.value[…]         proved
+    17  n += 1                proved
+    43  self.value.len() - 1  proved
+    50  value[…]              proved
+    50  n += 1                proved
+    58  value[…]              proved
+    58  n += 1                proved
+    67  value[at]             proved
+    67  n += 1                proved
+    75  value[…]              checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
+    75  n += 1                proved
+  derived  by_cast: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 23
+  derived  by_cut: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 27
+  derived  by_name: 0 <= items[..], items[..] < value.len(), proved at the calls on lines 34
+  derived  too_short: 0 <= items[..], proved at the calls on lines 43

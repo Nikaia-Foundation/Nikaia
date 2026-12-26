@@ -50,7 +50,7 @@ fn past(xs: ref Vec[i64], n: i64) -> i64 sync {
 }
 
 fn main() throws {
-	println(f\"{count([1, 2, 3], [0, 5])} {past([1, 2], 2)}\")
+	println(f\"{count([1, 2, 3], [0, 5])} {past([1, 2], 3)}\")
 }
 "
 

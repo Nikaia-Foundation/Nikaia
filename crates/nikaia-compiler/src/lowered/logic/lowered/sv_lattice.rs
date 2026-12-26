@@ -381,7 +381,7 @@ pub(crate) fn sv_lattice_test_run(atoms: &[SvAtom], n: i64, cases: i64, lattice:
         _ => { return format!("{}, {}", said, counted); },
     };
     hints.push(clause.id);
-    book.log.learn(vec![], hints);
+    book.log.learn(&vec![], &hints);
     let mut steps: Vec<SvStep> = vec![];
     let mut changed = !broken;
     for step in book.log.steps.list() {

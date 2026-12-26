@@ -17,6 +17,7 @@ bounds in tests/prove_a_value_scaled_in_a_counted_loop.nika: 1 indexes, 1 proved
     67  turns += 1  proved
     69  v + 1       proved
   derived  add_k: 0 <= requested, proved at the calls on lines 73
+  derived  affine: 0 < flags.len(), proved at the calls on lines 73
   derived  grow: 0 <= requested, proved at the calls on lines 73
   derived  grow_from: 0 <= start, proved at the calls on lines 73
   derived  grow_n: 0 <= requested, 0 <= n, n <= requested, n < requested, proved at the calls on lines 73

@@ -60,10 +60,10 @@ pub(crate) fn sv_check_test_clause_log(drop_hint: bool) -> SvLog {
     let c1 = log.input(1u32);
     let c2 = log.input(2u32);
     let c3 = log.input(3u32);
-    let p = log.learn(vec![sv_check_test_pos(0u32)], vec![c0, c1]);
+    let p = log.learn(&vec![sv_check_test_pos(0u32)], &vec![c0, c1]);
     log.delete(c0);
     let hints: Vec<u32> = if drop_hint { vec![p, c2] } else { vec![p, c2, c3] };
-    log.learn(vec![], hints);
+    log.learn(&vec![], &hints);
     log
 }
 
@@ -76,7 +76,7 @@ pub(crate) fn sv_check_test_farkas_log(m: i64, den: i64, lits: Vec<u32>) -> SvLo
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(lits, vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], vec![m, m], den);
-    log.learn(vec![], vec![a, b, f]);
+    log.learn(&vec![], &vec![a, b, f]);
     log
 }
 
@@ -91,7 +91,7 @@ pub(crate) fn sv_check_test_lemma_log(query: &SvQuery, m: Vec<i64>, den: i64) ->
     let a = log.input(0u32);
     let b = log.input(1u32);
     let f = log.farkas(vec![sv_check_test_neg(0u32), sv_check_test_neg(1u32)], vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], m, den);
-    log.learn(vec![], vec![a, b, f]);
+    log.learn(&vec![], &vec![a, b, f]);
     log
 }
 
@@ -116,7 +116,7 @@ pub(crate) fn sv_check_test_parity_lits(divisor: i64, m: i64, q: u32, lits: Vec<
     let odd = log.combine(vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(1u32))], vec![1, -1]);
     let none = log.round(odd, divisor);
     let f = log.farkas(lits, vec![SvSrc::Fact(none)], vec![1], 1);
-    log.learn(vec![], vec![a, b, f]);
+    log.learn(&vec![], &vec![a, b, f]);
     log
 }
 
@@ -133,7 +133,7 @@ pub(crate) fn sv_check_test_split_log(ge_constant: i64) -> SvLog {
     let s = log.split(sv_check_test_row(&vec![1], 0), sv_check_test_row(&vec![-1], ge_constant));
     let low = log.farkas(vec![sv_check_test_neg(1u32), sv_check_test_neg(2u32)], vec![SvSrc::Lit(sv_check_test_pos(1u32)), SvSrc::Lit(sv_check_test_pos(2u32))], vec![1, 2], 1);
     let high = log.farkas(vec![sv_check_test_neg(0u32), sv_check_test_neg(3u32)], vec![SvSrc::Lit(sv_check_test_pos(0u32)), SvSrc::Lit(sv_check_test_pos(3u32))], vec![1, 2], 1);
-    log.learn(vec![], vec![a, b, low, high, s]);
+    log.learn(&vec![], &vec![a, b, low, high, s]);
     log
 }
 
@@ -210,7 +210,7 @@ pub(crate) fn sv_check_test_big_log(shift: i64, negated: bool) -> SvLog {
     if negated { p3 = p3.neg_own(); }
     let f = log.big_farkas(lits, srcs, vec![bigint::BigInt::of(1), bigint::BigInt::of(1), p, p2, p3], 1);
     inputs.push(f);
-    log.learn(vec![], inputs);
+    log.learn(&vec![], &inputs);
     log
 }
 
