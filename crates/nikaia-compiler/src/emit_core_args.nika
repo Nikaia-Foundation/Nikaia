@@ -5544,16 +5544,6 @@ impl EmitState {
 		return false
 	}
 
-	/// **Whether an argument a copy's function lends takes the `&`**
-	/// (ADR-views-v5 D2, #1342): a type variable it lends is `&T` there, and a
-	/// text literal is a view already unless the checker lends it as one.
-	fn a_copy_lends(ref self, arg: ref Expr) -> bool {
-		let node = node_key(arg)
-		return self.facts.lent_args.contains(node)
-			&& (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(node))
-					|| self.facts.lent_literals.contains(node))
-	}
-
 	/// Whether an argument is `f.of(v)`, a field of `v` in this turn.
 	fn a_reflected_read(ref self, world: ref EmitWorld, walk: ref EmitWalk, arg: ref Expr) -> bool {
 		return match arg {
@@ -5681,17 +5671,21 @@ impl EmitState {
 			return false
 		}
 		out.push(f"{written}(")
-		let mut at = 0
-		for arg in args {
-			if at > 0 {
-				out.push(", ")
-			}
-			at += 1
-			if self.a_copy_lends(arg) {
-				out.push("&")
-			}
-			self.emit_expr(world, walk, out, host, arg, depth, flow, scope)
-		}
+		// The arguments go as the call without the brackets writes them: one
+		// lent, one changed, one put into an option, a handle's copy (#5303).
+		let takes = self.takes_a_handle_at(world, base)
+		self.emit_core_args(
+			world,
+			walk,
+			out,
+			host,
+			self.emit_call_callee(world, base),
+			args,
+			takes,
+			depth,
+			flow,
+			scope,
+		)
 		out.push(")")
 		return true
 	}

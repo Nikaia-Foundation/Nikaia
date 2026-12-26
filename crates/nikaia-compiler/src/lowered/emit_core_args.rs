@@ -2646,10 +2646,6 @@ impl EmitState {
         for (parameter, one) in check_walk_pairs(&pair.first, &pair.second) { if check_fn_is_key(&one) && !one.ends_with(" throws") && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |param| { param.0 == called && check_fn_is_parameter(&param.1, &parameter) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; } }
         false
     }
-    pub(crate) fn a_copy_lends(&self, arg: &Expr) -> bool {
-        let node = node_key(arg);
-        self.facts.lent_args.contains(&node) && (!(emit_arg_is_text_literal(arg) && !self.facts.owned_texts.contains(&node)) || self.facts.lent_literals.contains(&node))
-    }
     pub(crate) fn a_reflected_read(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, arg: &Expr) -> bool {
         match arg {
             Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; emit_text(world, method) == "of" && match receiver {
@@ -2730,13 +2726,8 @@ impl EmitState {
         let written = self.emit_filled_copy(world, &walk, &callee, base, index);
         if written == "" { return Ok(false); }
         out.push(&format!("{}(", written));
-        let mut at = 0;
-        for arg in args.iter() {
-            if at > 0 { out.push(", "); }
-            at += 1;
-            if self.a_copy_lends(arg) { out.push("&"); }
-            self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
-        }
+        let takes = self.takes_a_handle_at(world, base);
+        self.emit_core_args(world, walk, out, host, &self.emit_call_callee(world, base), args, &takes, depth, flow, scope)?;
         out.push(")");
         Ok(true)
     }

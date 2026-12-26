@@ -1,0 +1,64 @@
+warning[NK1233]: `counted[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:45:2
+    |
+ 45 | 	counted[T](value, into)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `counted(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `lent[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:73:2
+    |
+ 73 | 	println(f"{lent[One](One { a: 1 })}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `lent(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `lent[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:75:2
+    |
+ 75 | 	println(f"{lent[Two](two)} {two.name}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `lent(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `stored[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:78:2
+    |
+ 78 | 	println(f"{stored[Two](all, Two { name: text(), b: 3 })} {all.len()}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `stored(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `counted_twice[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:81:2
+    |
+ 81 | 	counted_twice[Two](two, turns)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `counted_twice(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `optional[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:84:2
+    |
+ 84 | 	println(f"{optional[Two](two, 5)} {optional[Two](two, null)} {optional[Two](two, two.b)}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `optional(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `shared[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:87:2
+    |
+ 87 | 	println(f"{shared[Two](two, held)} {shared[Two](two, held)} {held.b}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `shared(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
+warning[NK1233]: `measured[…]` names a type the arguments of the call already say.
+   --> tests/a_copy_called_with_its_type_in_brackets_takes_its_arguments_as_any_call.nika:89:2
+    |
+ 89 | 	println(f"{measured[Two](two, fn(x) { x.b })}")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `measured(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.
