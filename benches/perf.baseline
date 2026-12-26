@@ -96,6 +96,24 @@ reads check.gate benches/compile/gate.frozen crates/nikaia-std/std.contracts
 row check.chain compile 505379362/25520 2 2054319fd1bdb88a {nikaia} check --bounds benches/sum-chain.nika
 count perf-aarch64 check.chain 522670500/25520
 reads check.chain benches/sum-chain.nika crates/nikaia-std/std.contracts
+# What a project adds to a check (#5435): `check.project` is one program of a
+# project whose `src/` holds seven modules and whose `tests/` holds 300
+# programs, `check.project.all` is `nikaia check` without a file there, which
+# checks the package and the 15 programs with no `.stderr` beside them in one
+# call. Each program reads every module, so a module checked again for each
+# program multiplies the second row. `benches/compile/project` holds the
+# modules and one program, written for these rows (2026-12-26) and frozen as
+# the copies above (rule 1); the build line gives them their names and makes
+# the programs of the one, each with its number. One thread: how two threads
+# meet on a shared module would move the count.
+#
+# Counted on `callgrind-x86_64` only, by the driver's round and the package
+# check (`drive_perf_rows`), until the arm runner records the rows.
+on callgrind-x86_64 for check.project build p={work}/project && rm -rf $p && cp -r {repo}/benches/compile/project $p && mv $p/nikaia.toml.frozen $p/nikaia.toml && for f in $p/src/*.frozen; do mv $f ${f%.frozen}.nika || exit 1; done && for i in $(seq 300); do n=other; [ $i -gt 15 ] || n=program; sed "s/number: 0/number: $i/" $p/tests/program.frozen > $p/tests/${n}_$i.nika || exit 1; [ $n = program ] || : > $p/tests/${n}_$i.stderr; done && rm $p/tests/program.frozen
+on callgrind-x86_64 row check.project compile 633962147/26746 2 eb252c8def64ec5d cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check tests/program_1.nika
+reads check.project {work}/project/src/*.nika {work}/project/tests/program_1.nika crates/nikaia-std/std.contracts
+on callgrind-x86_64 row check.project.all compile 3439443984/28160 2 4fd87ecfdee91649 cd {work}/project && NIKAIA_LOWER_THREADS=1 $PERFGATE_CALLGRIND {nikaia} check
+reads check.project.all {work}/project/src/*.nika {work}/project/tests/program_*.nika crates/nikaia-std/std.contracts
 # check.game is not here (owner, 2026-12-13): `benches/game/game.nika` grows
 # with the benchmark it runs, so its count measured the file, not the checker.
 # Rule 1 above is that decision for every compile row.

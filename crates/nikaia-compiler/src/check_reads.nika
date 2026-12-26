@@ -1210,7 +1210,9 @@ impl CheckState {
 fn check_reads_list_of_runs(on: ref Ty) -> bool {
 	let item: Ty = match on {
 		Ty::Named { name, args, .. } => {
-			if (name == "Vec" || name == ARRAY) && args.len() == 1 { args[0].clone() } else {
+			if (name == "Vec" && args.len() == 1) || (name == ARRAY && args.len() >= 1) {
+				args[0].clone()
+			} else {
 				return false
 			}
 		},

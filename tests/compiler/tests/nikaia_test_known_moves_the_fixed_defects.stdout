@@ -13,7 +13,7 @@ known defects: 3 run, 2 now pass, 1 still fail
 tests: alone.nika alone.stdout fixed.nika fixed.stdout plain.nika plain.stdout
 tests/known: broken.nika broken.stdout
 after: exit 0
-test result: ok. 3 passed; 0 failed
+test result: ok. 3 passed; 0 failed; 1 taken from their last run
 details: exit 0
 failures:
 --- program "broken" (tests/known/broken.nika)
