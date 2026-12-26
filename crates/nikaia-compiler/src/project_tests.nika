@@ -3173,7 +3173,7 @@ pub fn project_tests_run[H: ProjectTestsHost](
 			outcomes.push((setting.clone(), outcome))
 		}
 		if stood {
-			taken += 1
+			taken = taken.saturating_add(1)
 		}
 		let label = f"test \"{title}\" ({shown_path(path, root)}:{line})"
 		if !project_tests_verdict(label, outcomes) {
@@ -3213,7 +3213,7 @@ pub fn project_tests_run[H: ProjectTestsHost](
 			outcomes.push((setting.clone(), outcome))
 		}
 		if stood {
-			taken += 1
+			taken = taken.saturating_add(1)
 		}
 		let label = project_tests_output_label(output)
 		if bless {
