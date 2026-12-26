@@ -11,7 +11,7 @@ use std::text
 /// **A walk as the user cache keeps it**: a line per fact, the questions
 /// it asked of the book (`proofs::recorded`) after the line `recorded`.
 pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> String {
-	let mut out = "walk 2\n"
+	let mut out = "walk 5\n"
 	bf_numbers(out, "i", proven.indices)
 	bf_numbers(out, "a", proven.arithmetic)
 	bf_numbers(out, "n", proven.nonnegative)
@@ -44,6 +44,11 @@ pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> Stri
 		bf_put(out, callee)
 		bf_list(out, "", proved)
 	}
+	for row in proven.refused {
+		out.push_str("r ")
+		bf_put(out, row)
+		out.push_str("\n")
+	}
 	// ADR-367 D4: a fold counter proved below an input length, with it.
 	for (at, length) in proven.below {
 		out.push_str(f"b {at} {length}\n")
@@ -60,7 +65,7 @@ pub fn bounds_proven_text(proven: ref BoundsAllProven, recorded: String) -> Stri
 /// A walk [`bounds_proven_text`] wrote, before its line `recorded`; `null`
 /// where the text is not one.
 pub fn bounds_proven_of_text(facts: String) -> BoundsAllProven? {
-	let kept = facts.strip_prefix("walk 2\n") ?? return null
+	let kept = facts.strip_prefix("walk 5\n") ?? return null
 	let mut out = BoundsAllProven::none()
 	for line in kept.lines() {
 		let (tag, rest) = line.split_once(" ") ?? (line, "")
@@ -76,6 +81,7 @@ pub fn bounds_proven_of_text(facts: String) -> BoundsAllProven? {
 			"d" => bk_derived(rest, out),
 			"f" => bk_gate(rest, out),
 			"x" => bk_across(rest, out),
+			"r" => bk_refused(rest, out),
 			"b" => bk_below(rest, out),
 			"w" => bk_work(rest, out),
 			else => false,
@@ -143,6 +149,12 @@ fn bk_gate(rest: String, mut out: BoundsAllProven) -> bool {
 fn bk_across(rest: String, mut out: BoundsAllProven) -> bool {
 	let (callee, _) = rest.split_once(" ") ?? (rest, "")
 	out.across.insert(bf_unword(callee), bk_words(rest))
+	return true
+}
+
+/// A claim a call did not prove (#5216).
+fn bk_refused(rest: String, mut out: BoundsAllProven) -> bool {
+	out.refused.push(bf_unword(rest))
 	return true
 }
 

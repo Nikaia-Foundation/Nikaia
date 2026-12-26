@@ -286,7 +286,7 @@ impl EmitState {
                             let mut i: i64 = 0;
                             parts.reserve_in(types.iter().size_hint().0, nikaia_std::block::place::Block); for t in types.iter() {
                                 let member = boxed_member(&owner, i, "");
-                                let lowered = self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i));
+                                let lowered = a_list_read_as_a_slice(self.emit_fn_ty(world, walk, host, t, &EmitLifetimes::Named, "<field>", &variant_slot(&enum_name, &owner, i)));
                                 parts.push_in(self.boxed_ty(&enum_name, &member, lowered), nikaia_std::block::place::Block);
                                 i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
                             }
@@ -296,7 +296,7 @@ impl EmitState {
                             let mut parts: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                             parts.reserve_in(fields.iter().size_hint().0, nikaia_std::block::place::Block); for f in fields.iter() {
                                 let member = boxed_member(&owner, -1, &emit_text(world, f.name));
-                                let lowered = self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named);
+                                let lowered = a_list_read_as_a_slice(self.emit_item_ty(world, walk, host, &f.ty, &EmitLifetimes::Named));
                                 parts.push_in(format!("{}: {}", escaped_name(&emit_text(world, f.name)), self.boxed_ty(&enum_name, &member, lowered)), nikaia_std::block::place::Block);
                             }
                             out.push(&format!("    {} {{ {} }},\n", vname, nikaia_std::block::Text::from(parts.join(", "))));
@@ -711,7 +711,7 @@ impl EmitState {
         }
         emit_seeds_leave(&mut walk.place);
         out.push("}\n");
-        for method in copied.iter() { self.emit_item_shape_walk_copies(world, walk, out, host, method, target, &head_parts, lifetimes, borrows, hidden)?; }
+        for method in copied { self.emit_item_shape_walk_copies(world, walk, out, host, &method, target, &head_parts, lifetimes, borrows, hidden)?; }
         Ok(())
     }
     pub(crate) fn emit_item_kept_views(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, method: &Item) -> collections::BTreeSet<String> {
@@ -993,7 +993,7 @@ impl EmitState {
         let list = format!("nikaia_std::block::List<{}>", element);
         let layout = "core::alloc::Layout";
         let refused = "nikaia_std::block::AllocError";
-        let made = format!("Result<core::ptr::NonNull<[u8]>, {}>", refused);
+        let made = format!("::core::result::Result<core::ptr::NonNull<[u8]>, {}>", refused);
         let mut from_nothing = format!("let _ = layout;\n        Err({})", refused);
         let mut grows = format!("Err({})", refused);
         match method.ret_grown {
@@ -1029,7 +1029,7 @@ impl EmitState {
         out.push(&format!("impl core::ops::Deref for {} {{\n    type Target = {};\n    fn deref(&self) -> &{} {{\n        &self.0\n    }}\n}}\n", owner, list, list));
         out.push(&format!("impl core::ops::DerefMut for {} {{\n    fn deref_mut(&mut self) -> &mut {} {{\n        &mut self.0\n    }}\n}}\n", owner, list));
         out.push(&format!("impl ::core::ops::Drop for {} {{\n    fn drop(&mut self) {{\n        if self.0.capacity() != 0 {{\n            // SAFETY: memory of the place, which its release gives back.\n            let ptr = unsafe {{ core::ptr::NonNull::new_unchecked(self.0.as_mut_ptr()) }};\n            let _ = unsafe {{ {}({}) }};\n        }}\n    }}\n}}\n", owner, release, freed));
-        out.push(&format!("impl Default for {} {{\n    fn default() -> {} {{\n        {}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n", owner, owner, owner));
+        out.push(&format!("impl ::core::default::Default for {} {{\n    fn default() -> {} {{\n        {}(core::mem::ManuallyDrop::new(nikaia_std::block::List::new()))\n    }}\n}}\n", owner, owner, owner));
         out.push(&format!("impl core::fmt::Debug for {} {{\n    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {{\n        core::fmt::Debug::fmt(&**self.0, f)\n    }}\n}}\n", owner));
         out.push(&format!("impl ::core::convert::From<Vec<{}>> for {} {{\n    #[track_caller]\n    fn from(items: Vec<{}>) -> {} {{\n        let mut list = {}::default();\n        list.extend_from_slice(&items);\n        list\n    }}\n}}\n", element, owner, element, owner, owner));
         out.push(&format!("#[allow(dead_code)]\nimpl {} {{\n", owner));
@@ -1037,7 +1037,7 @@ impl EmitState {
         out.push(&format!("    #[track_caller]\n    fn insert(&mut self, at: usize, item: {}) {{\n        self.0.insert_in(at, item, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn reserve(&mut self, more: usize) {{\n        self.0.reserve_in(more, {})\n    }}\n", place));
         out.push(&format!("    #[track_caller]\n    fn reserve_exact(&mut self, more: usize) {{\n        self.0.reserve_in(more, {})\n    }}\n", place));
-        out.push(&format!("    #[track_caller]\n    fn extend<I: IntoIterator<Item = {}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n", element));
+        out.push(&format!("    #[track_caller]\n    fn extend<I: ::core::iter::IntoIterator<Item = {}>>(&mut self, items: I) {{\n        for item in items {{\n            self.push(item)\n        }}\n    }}\n", element));
         out.push(&format!("    #[track_caller]\n    fn extend_from_slice(&mut self, run: &[{}]) {{\n        self.0.extend_from_slice_in(run, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn resize(&mut self, len: usize, item: {}) {{\n        self.0.resize_in(len, item, {})\n    }}\n", element, place));
         out.push(&format!("    #[track_caller]\n    fn append(&mut self, other: &mut {}) {{\n        self.extend_from_slice(other);\n        other.clear()\n    }}\n", list));

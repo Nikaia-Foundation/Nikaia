@@ -1,0 +1,61 @@
+// A cut inside the rule `recover` parses commits within that rule: the item
+// broken behind its `=>` is skipped like one broken before it, and the items
+// after it are read (#1216). An action that throws there still ends the parse.
+struct Large {}
+
+impl Error for Large {
+	fn message(self) -> String {
+		return "at most 2"
+	}
+}
+
+grammar Cut {
+	entry rule block -> Vec[i64?] =
+		"{" => xs:recover(stmt, ";")* "}" -> { xs }
+	rule stmt -> i64 = "let" => n:NUM ";" -> { n }
+	rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+grammar Inline {
+	entry rule block -> Vec[i64?] =
+		"{" => xs:recover(stmt, ";")* "}" -> { xs }
+	rule stmt -> i64 = "let" => n:dec[i64](digit+) ";" -> { n }
+}
+
+grammar Throws {
+	entry rule block -> Vec[i64?] =
+		"{" => xs:recover(stmt, ";")* "}" -> { xs }
+	rule stmt -> i64 = "let" => n:NUM ";" -> {
+		if n > 2 {
+			throw Large {}
+		}
+		n
+	}
+	rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+grammar Plain {
+	entry rule block -> Vec[i64?] =
+		"{" => xs:recover(stmt, ";")* "}" -> { xs }
+	rule stmt -> i64 = "let" n:NUM ";" -> { n }
+	rule NUM -> i64 = n:dec[i64](digit+) -> { n }
+}
+
+fn shown(xs: Vec[i64?]) -> String {
+	return xs.iter().map(fn(x) { if x == null { "null" } else { f"{x ?? 0}" } }).join(" ")
+}
+
+fn main() throws {
+	let text = "{ let 1; let x; let 3; }"
+	println(f"cut: {shown(Cut::block(text))}")
+	println(f"inline: {shown(Inline::block(text))}")
+	println(f"plain: {shown(Plain::block(text))}")
+	// Broken before the cut, behind it, and twice in a row.
+	println(f"all: {shown(Cut::block("{ lat 1; let 2 2; let; let 5; }"))}")
+	let refused = Throws::block("{ let 1; let x; let 3; let 2; }") catch {
+		println(f"{error}")
+		[]
+	}
+	println(f"refused: {refused.len()}")
+	println(f"taken: {shown(Throws::block("{ let 1; let x; let 2; }"))}")
+}

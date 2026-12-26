@@ -228,15 +228,16 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let free = walking.iter().map(fn(unit) {
 		compiler::bounds_free_functions(unit.program, unit.interner)
 	}).collect()
-	let sizes = walking.iter().map(fn(unit) { unit.program.items.len() }).collect()
+	let sizes = walking.iter().map(fn(unit) { compiler::bounds_package_weight(unit.program) }).collect()
 	let tall = walking.iter().map(fn(unit) {
 		compiler::bounds_publishes_height(unit.program, unit.interner)
 	}).collect()
+	let offers = compiler::bounds_package_offers(offered)
 	let plan = compiler::bounds_package_plan(offered, besides, free, worth, sizes, tall)
 	let mut founds: Vec[compiler::BoundsFound?] = walking.iter().map(fn(_) { null }).collect()
 	for (at, unit) in walking.iter().enumerate() {
-		let handed = compiler::bounds_package_handed(offered, founds, at)
-		bounds_set_across(unit, panics_across(handed.foreign, null, collections::BTreeMap()))
+		let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
+		bounds_set_across(unit, panics_across(foreign, null, collections::BTreeMap()))
 	}
 	if plan.finding.is_empty() && plan.proved.is_empty() {
 		return PanicsProofs { proofs: collections::BTreeMap(), founds: founds }
@@ -245,7 +246,7 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	// (#4224): it does not change while the package is proved.
 	let hashed = BoundsHashed::of(package.own, package.library, walking)
 	if !plan.finding.is_empty() {
-		panics_find(package, hashed, offered, besides, plan.finding, founds)
+		panics_find(package, hashed, offered, offers, besides, plan.finding, founds)
 	}
 	let proofs = panics_prove(package, hashed, offered, besides, plan)
 	bounds_passes_said(hashed.passes)
@@ -270,6 +271,7 @@ fn panics_find(
 	package: ref PanicsPackage,
 	hashed: ref BoundsHashed,
 	offered: ref Vec[Vec[compiler::DerivedFunction]],
+	offers: ref compiler::BoundsOffers,
 	besides: ref Vec[ref compiler::BoundsBeside],
 	finding: ref Vec[i64],
 	mut founds: Vec[compiler::BoundsFound?],
@@ -291,7 +293,6 @@ fn panics_find(
 	let mut narrowed: Vec[i64] = walking.iter().map(fn(_) { 0 }).collect()
 	while true {
 		let woken = compiler::bounds_package_wake(
-			offered,
 			besides,
 			founds,
 			finding,
@@ -301,10 +302,11 @@ fn panics_find(
 		if woken.is_empty() {
 			break
 		}
+		let said = compiler::bounds_package_said_once(founds)
 		for at in woken {
-			let handed = compiler::bounds_package_handed(offered, founds, at)
-			let reads = compiler::bounds_package_reads(offered, besides, founds, at)
-			bounds_set_across(walking[at], panics_across(handed.foreign, null, reads))
+			let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
+			let reads = compiler::bounds_package_reads(said, besides, founds, at)
+			bounds_set_across(walking[at], panics_across(foreign, null, reads))
 		}
 		let again: Vec[(i64, compiler::BoundsFound)] = proofs::in_parallel(
 			woken,
@@ -318,12 +320,11 @@ fn panics_find(
 			founds[at] = met
 		}
 	}
+	let said = compiler::bounds_package_said_once(founds)
 	for (at, unit) in walking.iter().enumerate() {
-		let handed = compiler::bounds_package_handed(offered, founds, at)
-		bounds_set_across(
-			unit,
-			panics_across(handed.foreign, founds[at]?.clone(), handed.returns),
-		)
+		let foreign = compiler::bounds_package_foreign(offered, offers, besides, at)
+		let reads = compiler::bounds_package_reads(said, besides, founds, at)
+		bounds_set_across(unit, panics_across(foreign, founds[at]?.clone(), reads))
 	}
 }
 
@@ -587,7 +588,7 @@ pub fn panics_preconditions(
 	let empty = compiler::CheckFacts::empty()
 	// A worker's book holds one unit's answers, which are kept with it
 	// (`prove_kept.nika`, ADR-100 D8).
-	let told: BoundsLedgers? = if parallel { bounds_ledgers_told(ledger, library) } else { null }
+	let told = bounds_ledgers_told(ledger, library, parallel)
 	let one_proved = fn(at: i64) {
 		let facts = panics_checked(checked, at, empty)
 		proofs::in_unit(at, fn() {

@@ -442,6 +442,10 @@ pub(crate) fn tr_in_all_into<'a>(all: &'a Vec<Expr>, targets: bool, out: &mut Ve
 pub(crate) fn tr_in_config_into<'a>(config: &'a Vec<ConfigArg>, targets: bool, out: &mut Vec<&'a Expr>) { for option in config.iter() { tr_in_expr_into(&option.value, targets, out); } }
 
 pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&'a Expr>) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &'_ Expr = '__nikaia_again: { return {
     if !targets { out.push(expr); }
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -465,37 +469,37 @@ pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&
         Expr::Binary { lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             tr_in_expr_into(lhs, targets, out);
-            tr_in_expr_into(rhs, targets, out);
+            break '__nikaia_again rhs;
         },
-        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
-        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
-        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
-        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); tr_in_expr_into(inner, targets, out); },
+        Expr::Unary { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Async(inner, _, _, _, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Throw(inner, _) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
+        Expr::Cast { expr: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Expr::Return(value, _) => { let value = nikaia_std::boxed::open(value); tr_in_maybe_into((value).as_ref(), targets, out); },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); tr_in_expr_into(base, targets, out); },
-        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); tr_in_expr_into(base, targets, out); },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
+        Expr::SafeField { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             tr_in_expr_into(base, targets, out);
-            tr_in_expr_into(index, targets, out);
+            break '__nikaia_again index;
         },
         Expr::Range { start, end, .. } => {
             let start = nikaia_std::boxed::open(start); let end = nikaia_std::boxed::open(end);
             tr_in_expr_into(start, targets, out);
-            tr_in_expr_into(end, targets, out);
+            break '__nikaia_again end;
         },
         Expr::Tuple(items, _) => { tr_in_all_into(items, targets, out); },
         Expr::ListLit { items, .. } => { tr_in_all_into(items, targets, out); },
         Expr::ListRepeat { value, count, .. } => {
             let value = nikaia_std::boxed::open(value); let count = nikaia_std::boxed::open(count);
             tr_in_expr_into(value, targets, out);
-            tr_in_expr_into(count, targets, out);
+            break '__nikaia_again count;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             tr_in_expr_into(value, targets, out);
-            tr_in_expr_into(fallback, targets, out);
+            break '__nikaia_again fallback;
         },
         Expr::TryCatch { expr: inner, handler, .. } => {
             let inner = nikaia_std::boxed::open(inner);
@@ -529,8 +533,14 @@ pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&
         Expr::AsyncGroup(block, _, _, _, _) => { tr_in_block_into(block, targets, out); },
         Expr::Unsafe(block, _) => { tr_in_block_into(block, targets, out); },
         Expr::Closure { body, .. } => { tr_in_block_into(body, targets, out); },
-        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); tr_in_expr_into(body, targets, out); },
+        Expr::Spawn { body, .. } => { let body = nikaia_std::boxed::open(body); break '__nikaia_again body; },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

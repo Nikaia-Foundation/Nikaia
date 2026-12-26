@@ -15,14 +15,24 @@ impl nikaia_std::block::DeepSize for BoundsPlan {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct BoundsHanded {
-    pub foreign: Vec<DerivedFunction>,
-    pub returns: collections::BTreeMap<String, BoundsReturns>,
+pub struct BoundsOffers {
+    pub(crate) named: collections::BTreeMap<String, Vec<(i64, i64)>>,
 }
 #[automatically_derived]
-impl nikaia_std::block::DeepSize for BoundsHanded {
+impl nikaia_std::block::DeepSize for BoundsOffers {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.returns)
+        nikaia_std::__nikaia_deep_size!(self.named)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct BoundsSaid {
+    pub(crate) named: collections::BTreeMap<String, Vec<(i64, String)>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsSaid {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.named)
     }
 }
 
@@ -69,8 +79,8 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3310| {
-                let (param, _) = __nikaia_tuple3310;
+            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3500| {
+                let (param, _) = __nikaia_tuple3500;
                 ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let mut held: Vec<String> = vec![];
@@ -84,6 +94,38 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
             contract.height = held;
         }
     }
+}
+
+pub fn bounds_package_weight(program: &Program) -> i64 {
+    let mut out: i64 = 0;
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+            Item::Impl { methods, .. } => {
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { body, .. } => { out = out.saturating_add(bounds_block_weight(body)); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
+pub(crate) fn bounds_block_weight(block: &Block) -> i64 {
+    let mut out: i64 = 0;
+    for stmt in block.stmts.iter() {
+        out = out.saturating_add(1);
+        let dear: i64 = match &stmt.node {
+            Stmt::For { .. } | Stmt::While { .. } => 4,
+            _ => 1,
+        };
+        for inner in check_visit_stmt_blocks(&stmt.node) { out = out.saturating_add(bounds_block_weight(inner).saturating_mul(dear)); }
+    }
+    out
 }
 
 pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64], tall: &[bool]) -> BoundsPlan {
@@ -107,21 +149,55 @@ pub(crate) fn bounds_package_said(free: &[Vec<String>], besides: &[&BoundsBeside
     false
 }
 
-pub fn bounds_package_handed(offered: &[Vec<DerivedFunction>], founds: &[Option<BoundsFound>], at: i64) -> BoundsHanded {
-    let mut foreign: Vec<DerivedFunction> = vec![];
-    for other in 0..offered.len() as i64 { if other != at { foreign.reserve((*unsafe { nikaia_std::proven::read(&offered, (other) as usize) }).iter().size_hint().0); for function in (*unsafe { nikaia_std::proven::read(&offered, (other) as usize) }).iter() { foreign.push(function.clone()); } } }
+pub fn bounds_package_offers(offered: &[Vec<DerivedFunction>]) -> BoundsOffers {
+    let mut named: collections::BTreeMap<String, Vec<(i64, i64)>> = collections::BTreeMap::new();
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match offered.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (file, functions) = __nikaia_item; 
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match functions.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, function) = __nikaia_item; 
+            named.entry(nikaia_std::block::Text::from(function.name.to_string())).or_default().push((file, place));
+        } } } }
+    } } } }
+    BoundsOffers { named }
+}
+
+pub fn bounds_package_foreign(offered: &[Vec<DerivedFunction>], offers: &BoundsOffers, besides: &[&BoundsBeside], at: i64) -> Vec<DerivedFunction> {
+    let mut places: Vec<(i64, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for name in (&besides[nikaia_std::index::at(at)]).names.iter() {
+        let offering = match offers.named.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (file, place) in offering.iter() {
+            let file = *file;let place = *place;
+            if file != at { places.push_in((file, place), nikaia_std::block::place::Block); }
+        }
+    }
+    places.sort();
+    let mut out: Vec<DerivedFunction> = vec![];
+    out.reserve(places.iter().size_hint().0); for (file, place) in places.iter() {
+        let file = *file;let place = *place;
+        out.push((*(&(&offered[nikaia_std::index::at(file)])[nikaia_std::index::at(place)])).clone());
+    }
+    out
+}
+
+pub fn bounds_package_said_once(founds: &[Option<BoundsFound>]) -> BoundsSaid {
     let mut said: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for one in founds.iter() {
         let found = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for (name, _) in found.returns.iter() { said.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(said.get(nikaia_std::index::as_text(&name)), || 0).saturating_add(1)); }
+        for (key, _) in found.returns.iter() { said.insert(nikaia_std::block::Text::from(key.to_string()), nikaia_std::index::or(said.get(nikaia_std::index::as_text(&key)), || 0).saturating_add(1)); }
     }
-    let mut returns: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
-    for other in 0..founds.len() as i64 {
-        if other == at { continue; }
-        let found = match unsafe { nikaia_std::proven::read(&founds, (other) as usize) }.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
-        for (name, one) in found.returns.iter() { if nikaia_std::index::or(said.get(nikaia_std::index::as_text(&name)), || 0) == 1 { returns.insert(nikaia_std::block::Text::from(name.to_string()), one.clone()); } }
-    }
-    BoundsHanded { foreign, returns }
+    let mut named: collections::BTreeMap<String, Vec<(i64, String)>> = collections::BTreeMap::new();
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match founds.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (file, one) = __nikaia_item; 
+        let found = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (key, _) in found.returns.iter() {
+            if nikaia_std::index::or(said.get(nikaia_std::index::as_text(&key)), || 0) == 1 {
+                let function = nikaia_std::index::or(key.split('#').next(), || "");
+                let name = nikaia_std::block::Text::from(nikaia_std::index::or(function.split('.').last(), || "").to_string());
+                named.entry(String::from(name)).or_default().push((file, nikaia_std::block::Text::from(key.to_string())));
+            }
+        }
+    } } } }
+    BoundsSaid { named }
 }
 
 pub fn bounds_package_settle(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], proving: &[bool], proved: &[i64], reports: &[Option<collections::BTreeMap<String, Vec<String>>>], taken: &mut Vec<Option<collections::BTreeMap<String, Vec<String>>>>, narrowed: &mut Vec<i64>) -> Vec<i64> {
@@ -159,24 +235,29 @@ pub fn bounds_package_settle(offered: &[Vec<DerivedFunction>], besides: &[&Bound
 
 pub const BOUNDS_NARROWINGS: i64 = 4;
 
-pub fn bounds_package_reads(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], at: i64) -> collections::BTreeMap<String, BoundsReturns> {
-    let handed = bounds_package_handed(offered, founds, at);
+pub fn bounds_package_reads(said: &BoundsSaid, besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], at: i64) -> collections::BTreeMap<String, BoundsReturns> {
     let mut out: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
-    for (key, one) in handed.returns.iter() {
-        let function = nikaia_std::block::Text::from(nikaia_std::index::or(key.split('#').next(), || "").to_string());
-        let name = nikaia_std::block::Text::from(nikaia_std::index::or(function.split('.').last(), || "").to_string());
-        if (&besides[nikaia_std::index::at(at)]).names.contains(nikaia_std::index::as_text(&name)) { out.insert(nikaia_std::block::Text::from(key.to_string()), one.clone()); }
+    for name in (&besides[nikaia_std::index::at(at)]).names.iter() {
+        let finding = match said.named.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        for (file, key) in finding.iter() {
+            let file = *file;
+            if file == at { continue; }
+            let found = match (&founds[nikaia_std::index::at(file)]).as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let one = match found.returns.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            out.insert(nikaia_std::block::Text::from(key.to_string()), one.clone());
+        }
     }
     out
 }
 
-pub fn bounds_package_wake(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], finding: &[i64], walked_with: &mut Vec<String>, narrowed: &mut Vec<i64>) -> Vec<i64> {
+pub fn bounds_package_wake(besides: &[&BoundsBeside], founds: &[Option<BoundsFound>], finding: &[i64], walked_with: &mut Vec<String>, narrowed: &mut Vec<i64>) -> Vec<i64> {
     let mut woken: Vec<i64> = vec![];
+    let said = bounds_package_said_once(founds);
     for at in finding.iter() {
         let at = *at;
         if at < 0 || at >= walked_with.len() as i64 || at >= narrowed.len() as i64 || at >= besides.len() as i64 { continue; }
         if *unsafe { nikaia_std::proven::read(&narrowed, (at) as usize) } >= BOUNDS_NARROWINGS { continue; }
-        let reads = bounds_package_reads(offered, besides, founds, at);
+        let reads = bounds_package_reads(&said, besides, founds, at);
         let mut text: String = String::from("");
         if !reads.is_empty() {
             let none: collections::BTreeMap<String, Range> = collections::BTreeMap::new();
@@ -270,3 +351,71 @@ pub(crate) fn bounds_returns_met(old: &BoundsReturns, new: &BoundsReturns) -> Bo
 
 pub(crate) fn bounds_set_join<T: Ord + Clone>(into: &mut collections::BTreeSet<T>, more: &collections::BTreeSet<T>) { for one in more.iter() { into.insert(one.clone()); } }
 
+pub(crate) fn plan_found(keys: &[&'static str]) -> Option<BoundsFound> {
+    let mut returns: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+    for key in keys.iter() {
+        let key = *key;
+        returns.insert(nikaia_std::block::Text::from(key.to_string()), bf_returns_empty());
+    }
+    Some(BoundsFound { field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), returns })
+}
+
+pub(crate) fn plan_offered(name: String, position: i64) -> DerivedFunction { DerivedFunction { name, key: 0, position, params: vec![], claims: vec![], sites: vec![], leaves: vec![], across: None } }
+
+pub(crate) fn plan_beside(names: &[&'static str]) -> BoundsBeside {
+    let mut out = wv_beside(false);
+    for name in names.iter() {
+        let name = *name;
+        out.names.insert(nikaia_std::block::Text::from(name.to_string()));
+    }
+    out
+}
+
+pub(crate) fn plan_reads(founds: &[Option<BoundsFound>], besides: &[BoundsBeside], at: i64) -> String {
+    let said = bounds_package_said_once(founds);
+    let views: Vec<&BoundsBeside> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match besides.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut keys: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for (key, _) in bounds_package_reads(&said, &views, founds, at) { keys.push_in(key, nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(keys.join(" "))
+}
+
+pub(crate) fn plan_handed(offered: &[Vec<DerivedFunction>], besides: &[BoundsBeside], at: i64) -> String {
+    let offers = bounds_package_offers(offered);
+    let views: Vec<&BoundsBeside> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match besides.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
+    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+    for function in bounds_package_foreign(offered, &offers, &views, at) { names.push_in(format!("{}{}", function.name, function.position), nikaia_std::block::place::Block); }
+    nikaia_std::block::Text::from(names.join(" "))
+}
+
+pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let founds: Vec<Option<BoundsFound>> = vec![plan_found(&vec!["own", "twice"]), plan_found(&vec!["one", "twice", "Owner.name", "cut#left", "Owner.cut#right", "unsaid"]), None];
+    let besides = vec![plan_beside(&vec!["own", "one", "twice", "name", "cut", "none"]), plan_beside(&vec!["own", "one"]), plan_beside(&vec![])];
+    let first = plan_reads(&founds, &besides, 0);
+    let second = plan_reads(&founds, &besides, 1);
+    let third = plan_reads(&founds, &besides, 2);
+    if !(first == "Owner.cut#right Owner.name cut#left one") { nikaia_std::abort::assertion_failed("assert(first == \"Owner.cut#right Owner.name cut#left one\")", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    if !(second == "own") { nikaia_std::abort::assertion_failed("assert(second == \"own\")", None, &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ]) };
+    if !(third == "") { nikaia_std::abort::assertion_failed("assert(third == \"\")", None, &[("third", (&&nikaia_std::abort::Operand(&(third))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let offered = vec![vec![plan_offered(String::from("own"), 0), plan_offered(String::from("shared"), 1)], vec![plan_offered(String::from("late"), 0), plan_offered(String::from("unsaid"), 1), plan_offered(String::from("early"), 2)], vec![plan_offered(String::from("shared"), 0)]];
+    let besides = vec![plan_beside(&vec!["own", "shared", "early", "late"]), plan_beside(&vec!["shared"]), plan_beside(&vec![])];
+    let first = plan_handed(&offered, &besides, 0);
+    let second = plan_handed(&offered, &besides, 1);
+    let third = plan_handed(&offered, &besides, 2);
+    if !(first == "late0 early2 shared0") { nikaia_std::abort::assertion_failed("assert(first == \"late0 early2 shared0\")", None, &[("first", (&&nikaia_std::abort::Operand(&(first))).shown()), ]) };
+    if !(second == "shared1 shared0") { nikaia_std::abort::assertion_failed("assert(second == \"shared1 shared0\")", None, &[("second", (&&nikaia_std::abort::Operand(&(second))).shown()), ]) };
+    if !(third == "") { nikaia_std::abort::assertion_failed("assert(third == \"\")", None, &[("third", (&&nikaia_std::abort::Operand(&(third))).shown()), ]) };
+    Ok(())
+}
+
+
+/// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
+pub(crate) fn package_plan_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
+    vec![
+        ("package_plan::a_file_reads_the_returns_one_other_file_finds_of_the_names_it_says", __nikaia_test_0),
+        ("package_plan::a_file_is_handed_the_candidates_of_the_names_it_says_in_file_order", __nikaia_test_1),
+    ]
+}

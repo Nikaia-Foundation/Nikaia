@@ -368,6 +368,15 @@ impl CheckState {
 				Expr::LitStr { .. } => (false, true),
 				else => (false, false),
 			}
+			// **A number its own arm binds is a value of the arm**
+			// (#5209): `Var::Two(k) => k` copies `k` out, since `k` ends there.
+			let copied = check_arm_is_a_place(leaf)
+				&& a_copy_by_value(value_of_a_copy(ty))
+				&& !self.names_what_stands_here(world, leaf)
+			if copied {
+				made.push(node_key(leaf))
+				continue
+			}
 			let a_view = named && (ty.is_a_view() || self.a_name_that_is_lent(world, leaf))
 			if a_view {
 				names += 1

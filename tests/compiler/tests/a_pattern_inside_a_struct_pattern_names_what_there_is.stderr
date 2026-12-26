@@ -1,0 +1,33 @@
+error[NK1171]: `E` has no variant called `Nope`.
+   --> tests/a_pattern_inside_a_struct_pattern_names_what_there_is.nika:12:2
+    |
+ 12 | 	return match h {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: `E` is `E::A`, `E::B`, `E::C`.
+    = help: Write one of `E::A`, `E::B`, `E::C`.
+error[NK1253]: The pattern `E::C` names 2 part(s), but the variant carries 1.
+   --> tests/a_pattern_inside_a_struct_pattern_names_what_there_is.nika:12:2
+    |
+ 12 | 	return match h {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A pattern names every part of a positional variant, in order; `_` ignores one.
+    = help: Write `E::C(_)` and bind the parts you need.
+error[NK1253]: `E::C` carries its values by position, so its pattern is `E::C(…)`, not `E::C { … }`.
+   --> tests/a_pattern_inside_a_struct_pattern_names_what_there_is.nika:12:2
+    |
+ 12 | 	return match h {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A variant that carries its values by position is matched by position, in order (Part I 3.4).
+    = help: Write `E::C(_)` and bind the parts you need.
+error[NK1253]: `E::A` names its fields, so its pattern is `E::A { … }`, not `E::A(…)`.
+   --> tests/a_pattern_inside_a_struct_pattern_names_what_there_is.nika:12:2
+    |
+ 12 | 	return match h {
+    |  ^^^^^^^^^^^^^^^^
+    |
+    = note: A struct and a variant with named fields are matched field by field; only a variant that carries its values by position is matched by position (Part I 3.4).
+    = help: Write `E::A { .. }` and name the fields you need; over `error`, `E::A => …` takes the whole error.
+4 type errors

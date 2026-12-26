@@ -369,6 +369,12 @@ sync = true
 throws = []
 signature = "() -> String"
 
+[fn."proofs::placed_here"]
+pub = false
+sync = true
+throws = []
+signature = "() -> (String, String)"
+
 [fn."proofs::units_digests_here"]
 pub = false
 sync = true

@@ -1,0 +1,27 @@
+// A lambda that may pause changes a `mut` parameter only by handing it on as
+// `mut`, and reads it bare after: the change is noted as an assignment's is,
+// so its reference is lent to the lambda's body (Part I 5.4 A).
+
+fn each(xs: Vec[i64], run: fn(i64)) {
+	for x in xs {
+		run(x)
+	}
+}
+
+fn grow(mut s: String) {
+	s.push_str("k")
+}
+
+fn f(mut s: String, mut seen: String) {
+	each([1, 2], fn(x) {
+		grow(s)
+		seen.push_str(f"{s}{x}.")
+	})
+}
+
+fn main() throws {
+	let mut s = String()
+	let mut seen = String()
+	f(s, seen)
+	println(f"{s} {seen}")
+}

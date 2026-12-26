@@ -1,0 +1,102 @@
+// The value a body ends in takes the function's hasher parameter as a
+// `return`'s does (#3750), in each end of an `if`, a `match`, a block, a `??`
+// and a `catch` too; so do names handed back that way (#3815).
+
+use std::collections
+
+pub struct Table {
+	pub ages: collections::HashMap[String, i64],
+}
+
+pub struct Pair {
+	pub table: Table,
+	pub n: i64,
+}
+
+pub struct Missing {
+	pub n: i64,
+}
+
+impl Error for Missing {
+	fn message(ref self) -> String {
+		f"missing {self.n}"
+	}
+}
+
+pub fn filled(n: i64) -> Table {
+	let mut ages: collections::HashMap[String, i64] = collections::HashMap()
+	ages.insert("a", n)
+	Table { ages: ages }
+}
+
+pub fn tail() -> Table {
+	filled(1)
+}
+
+pub fn maybe(n: i64) -> Table? {
+	if n > 0 { filled(n) } else { null }
+}
+
+pub fn chosen(n: i64) -> Table {
+	match n {
+		1 => filled(10),
+		2 => {
+			let m = 20
+			filled(m)
+		},
+		else => if n > 5 { filled(50) } else { filled(30) },
+	}
+}
+
+pub fn named(n: i64) -> Table {
+	let a = filled(3)
+	let b = filled(4)
+	if n > 0 { a } else { b }
+}
+
+pub fn bound(n: i64) -> Table {
+	let a = if n > 0 { filled(5) } else { filled(6) }
+	a
+}
+
+pub fn paired(n: i64) -> Pair {
+	Pair { table: if n > 0 { filled(7) } else { filled(8) }, n: n }
+}
+
+pub fn or_filled(n: i64) -> Table {
+	maybe(n) ?? filled(9)
+}
+
+pub fn failing(n: i64) -> Table throws {
+	if n > 0 {
+		throw Missing { n: n }
+	}
+	filled(11)
+}
+
+pub fn caught(n: i64) -> Table {
+	failing(n) catch { filled(12) }
+}
+
+// A map that stays inside keeps the package's hasher.
+pub fn counted(n: i64) -> i64 {
+	let t = if n > 0 { filled(1) } else { filled(2) }
+	t.ages.len()
+}
+
+pub fn with_a_local(n: i64) -> Table {
+	let inside = if n > 0 { filled(1) } else { filled(2) }
+	filled(inside.ages.len())
+}
+
+fn age(t: ref Table) -> i64 {
+	t.ages["a"] ?? 0
+}
+
+fn main() throws {
+	println(f"{age(tail())} {maybe(0) == null} {age(maybe(2) ?? tail())}")
+	println(f"{age(chosen(1))} {age(chosen(2))} {age(chosen(3))} {age(chosen(6))}")
+	println(f"{age(named(1))} {age(named(0))} {age(bound(1))} {age(bound(0))}")
+	println(f"{age(paired(1).table)} {age(or_filled(0))} {age(caught(1))} {age(caught(0))}")
+	println(f"{counted(1)} {age(with_a_local(1))}")
+}

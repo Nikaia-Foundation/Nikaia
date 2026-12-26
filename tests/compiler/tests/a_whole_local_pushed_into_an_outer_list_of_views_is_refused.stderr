@@ -4,5 +4,5 @@ error[NK1102]: This value is `own`, which this body owns, but `push` keeps a vie
  10 | 		views.push(own)
     |              ^^^
     |
-    = help: Hand over a copy with `.clone()`, or declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4).
+    = help: Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), and hand over the value itself or a copy of it with `.clone()`.
 1 type error

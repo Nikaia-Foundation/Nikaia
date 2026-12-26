@@ -18,6 +18,107 @@ impl nikaia_std::block::DeepSize for ProveLedgered {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProveTold {
+    pub kept: bool,
+    pub library: String,
+    pub(crate) rest: Ledger,
+    pub(crate) rest_told: String,
+    pub(crate) last: collections::BTreeMap<String, Vec<String>>,
+    pub(crate) told: collections::BTreeMap<String, String>,
+    pub(crate) words: collections::BTreeMap<String, collections::BTreeSet<String>>,
+    pub(crate) always: collections::BTreeSet<String>,
+    pub(crate) rules: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveTold {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.rest) + nikaia_std::__nikaia_deep_size!(self.rest_told) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.always) + nikaia_std::__nikaia_deep_size!(self.rules)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProvePart {
+    pub(crate) keys: collections::BTreeSet<String>,
+    pub told: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProvePart {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.told)
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn prove_told(own: &Ledger, library: &Ledger, kept: bool) -> ProveTold {
+    let mut out = ProveTold { kept, library: String::from(""), rest: Ledger::blank(), rest_told: String::from(""), last: collections::BTreeMap::new(), told: collections::BTreeMap::new(), words: collections::BTreeMap::new(), always: collections::BTreeSet::new(), rules: collections::BTreeSet::new() };
+    if !kept { return out; }
+    out.library = facts_digest(&format!("{:?}", library));
+    out.rest = Ledger { functions: collections::BTreeMap::new(), sources: collections::BTreeMap::new(), code_locks: collections::BTreeMap::new(), code_throws: collections::BTreeMap::new(), ..own.clone() };
+    out.rest_told = facts_digest(&format!("{:?}", out.rest));
+    out.rules.insert(String::from("panic"));
+    for (_, contract) in own.types.iter() { for rule in contract.rules.iter() { words_of(rule, &mut out.rules); } }
+    for (key, contract) in own.functions.iter() {
+        out.last.entry(String::from(wv_last(key))).or_insert(vec![]).push(nikaia_std::block::Text::from(key.to_string()));
+        out.told.insert(nikaia_std::block::Text::from(key.to_string()), facts_digest(&format!("{:?}", contract)));
+        let mut words: collections::BTreeSet<String> = collections::BTreeSet::new();
+        for text in contract.requires.iter() { words_of(text, &mut words); }
+        for text in contract.ensures.iter() { words_of(text, &mut words); }
+        for text in contract.ensures_each.iter() { words_of(text, &mut words); }
+        if !words.is_empty() { out.words.insert(nikaia_std::block::Text::from(key.to_string()), words); }
+        let provenance = match contract.provenance { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if provenance == Provenance::Untrusted { out.always.insert(nikaia_std::block::Text::from(key.to_string())); }
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn prove_part(told: &ProveTold, names: &winnow_grammar::InternerContext, count: u32, source: &str, said: &str) -> ProvePart {
+    let mut words: collections::BTreeSet<String> = collections::BTreeSet::new();
+    for word in 0..count { words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), &mut words); }
+    words_of(source, &mut words);
+    words_of(said, &mut words);
+    pk_part(told, &words)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn pk_part(told: &ProveTold, words: &collections::BTreeSet<String>) -> ProvePart {
+    let mut reached = WalkWords { all: collections::BTreeSet::new(), next: vec![] };
+    reached.add_all(words);
+    reached.add_all(&told.rules);
+    let mut keys = told.always.copy_owned();
+    for key in told.always.iter() { reached.add_all(match told.words.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+    loop {
+        let word = match reached.next.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
+        for key in nikaia_std::index::or(match told.last.get(nikaia_std::index::as_text(&word)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || vec![].into()) {
+            keys.insert(nikaia_std::block::Text::from(key.to_string()));
+            reached.add_all(match told.words.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => continue });
+        }
+    }
+    let mut text = format!("rest {}\n", told.rest_told);
+    for key in keys.iter() { { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(told.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }
+    ProvePart { keys, told: facts_digest(&text) }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub fn prove_part_ledger(told: &ProveTold, part: &ProvePart, own: &Ledger) -> Ledger {
+    let mut out = told.rest.clone();
+    for key in part.keys.iter() {
+        out.functions.insert(nikaia_std::block::Text::from(key.to_string()), match match own.functions.get(nikaia_std::index::as_text(&key)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => continue });
+    }
+    out
+}
+
 pub fn prove_reads(tree: String, checked: &str, invariants: &str, rules: &str, own: String, library: String) -> Vec<FactsRead> { vec![FactsRead { name: String::from("tree"), told: Some(tree) }, FactsRead { name: String::from("checked"), told: Some(facts_digest(checked)) }, FactsRead { name: String::from("invariants"), told: Some(facts_digest(invariants)) }, FactsRead { name: String::from("rules"), told: Some(facts_digest(rules)) }, FactsRead { name: String::from("ledger"), told: Some(own) }, FactsRead { name: String::from("library"), told: Some(library) }] }
 
 pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
@@ -194,10 +295,56 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     Ok(())
 }
 
+pub(crate) fn pk_requiring(requires: String) -> FnContract {
+    let mut out = FnContract::empty();
+    if requires != "" { out.requires.push(requires); }
+    out
+}
+
+pub(crate) fn pk_part_of(own: &Ledger, words: &[String]) -> ProvePart {
+    let named: collections::BTreeSet<String> = words.iter().cloned().collect();
+    pk_part(&prove_told(own, &Ledger::blank(), true), &named)
+}
+
+pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut own = Ledger::blank();
+    own.functions.insert(String::from("Type::take"), pk_requiring(String::from("fits(n)")));
+    own.functions.insert(String::from("fits"), pk_requiring(String::from("")));
+    own.functions.insert(String::from("other"), pk_requiring(String::from("")));
+    let before = pk_part_of(&own, &vec![String::from("take"), String::from("n")]);
+    let keys: Vec<String> = before.keys.iter().cloned().collect::<Vec<_>>();
+    match (&(vec!["Type::take", "fits"]), ) { (__nikaia_right, ) => if !(keys == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(keys == [\"Type::take\", \"fits\"])", None, &[("keys", (&&nikaia_std::abort::Operand(&(keys))).shown()), ("[\"Type::take\", \"fits\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    let handed = prove_part_ledger(&prove_told(&own, &Ledger::blank(), true), &before, &own);
+    if !(handed.functions.len() == 2) { nikaia_std::abort::assertion_failed("assert(handed.functions.len() == 2)", None, &[("handed.functions.len()", (&&nikaia_std::abort::Operand(&(handed.functions.len() as i64))).shown()), ]) };
+    own.functions.insert(String::from("unheard"), pk_requiring(String::from("other(n)")));
+    let unheard = pk_part_of(&own, &vec![String::from("take"), String::from("n")]);
+    if !(unheard.told == before.told) { nikaia_std::abort::assertion_failed("assert(unheard.told == before.told)", None, &[("unheard.told", (&&nikaia_std::abort::Operand(&(unheard.told))).shown()), ("before.told", (&&nikaia_std::abort::Operand(&(before.told))).shown()), ]) };
+    own.functions.insert(String::from("Late::take"), pk_requiring(String::from("")));
+    let named = pk_part_of(&own, &vec![String::from("take"), String::from("n")]);
+    if !(named.told != before.told) { nikaia_std::abort::assertion_failed("assert(named.told != before.told)", None, &[("named.told", (&&nikaia_std::abort::Operand(&(named.told))).shown()), ("before.told", (&&nikaia_std::abort::Operand(&(before.told))).shown()), ]) };
+    own.functions.remove("Late::take");
+    own.functions.insert(String::from("fits"), pk_requiring(String::from("n < 3")));
+    let changed = pk_part_of(&own, &vec![String::from("take"), String::from("n")]);
+    if !(changed.told != before.told) { nikaia_std::abort::assertion_failed("assert(changed.told != before.told)", None, &[("changed.told", (&&nikaia_std::abort::Operand(&(changed.told))).shown()), ("before.told", (&&nikaia_std::abort::Operand(&(before.told))).shown()), ]) };
+    Ok(())
+}
+
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut own = Ledger::blank();
+    let before = pk_part_of(&own, &vec![String::from("n")]);
+    own.functions.insert(String::from("asked"), FnContract { provenance: Some(Provenance::Untrusted), ..pk_requiring(String::from("")) });
+    let after = pk_part_of(&own, &vec![String::from("n")]);
+    if !(after.told != before.told) { nikaia_std::abort::assertion_failed("assert(after.told != before.told)", None, &[("after.told", (&&nikaia_std::abort::Operand(&(after.told))).shown()), ("before.told", (&&nikaia_std::abort::Operand(&(before.told))).shown()), ]) };
+    if !(after.keys.contains("asked")) { nikaia_std::abort::assertion_failed("assert(after.keys.contains(\"asked\"))", None, &[]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn prove_kept_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("prove_kept::a_file_s_proof_for_the_ledger_reads_back_as_it_was_written", __nikaia_test_0),
+        ("prove_kept::a_new_function_changes_what_a_file_is_handed_only_where_the_file_can_name_it", __nikaia_test_1),
+        ("prove_kept::a_function_whose_result_is_untrusted_is_handed_to_every_file", __nikaia_test_2),
     ]
 }

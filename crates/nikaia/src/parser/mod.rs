@@ -466,6 +466,7 @@ impl Parsed {
             viewed_arms: self.viewed_arms.clone(),
             given_pushes: self.given_pushes.clone(),
             grown_lets: self.grown_lets.clone(),
+            dropped_views: self.dropped_views.clone(),
             refused_moves: self.refused_moves.clone(),
             holes: Default::default(),
             kept_calls: Default::default(),
@@ -872,6 +873,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         viewed_arms: std::collections::BTreeSet::new(),
         given_pushes: std::collections::BTreeSet::new(),
         grown_lets: std::collections::BTreeSet::new(),
+        dropped_views: std::collections::BTreeSet::new(),
         refused_moves: std::collections::BTreeMap::new(),
         holes: Default::default(),
         kept_calls: Default::default(),
@@ -4060,7 +4062,10 @@ grammar! {
         // **A `-` after the fallback is refused too**: it is the one binary
         // operator that can also begin a statement, so `a ?? 0 - 1` used to be
         // `a ?? 0` and then a statement `-1` that does nothing.
-        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+        rule coalesce_fallback -> Expr # "one value, or an expression in brackets" @=
+            e:coalesce_fallback_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule coalesce_fallback_bare -> Expr =
             head:unary_expr tail:coalesce_tail? not(subtract_minus) -> {
                 match tail {
                     Some(fallback) => Expr::Coalesce {
@@ -4796,7 +4801,10 @@ grammar! {
                  `a ?? panic(\"...\")` if the value must be there."
             ) e:head_coalesce_fallback -> { e }
 
-        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" =
+        rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" @=
+            e:head_coalesce_fallback_bare -> { ast::spanned(e, _state.user().cut(_span)) }
+
+        rule head_coalesce_fallback_bare -> Expr =
             head:head_unary tail:head_coalesce_tail? -> {
                 match tail {
                     Some(fallback) => Expr::Coalesce {

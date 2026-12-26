@@ -991,7 +991,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
             numbers.push_in(k, nikaia_std::block::place::Block);
             out.push(rec_form(String::from("value"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), name));
         } else if !rec_plain_type(&ty) {
-            if ty == "Vec" || ty == "String" || ty == "str" {
+            if ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("Vec")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("String")) || ::core::convert::AsRef::<str>::as_ref(&(ty)) == ::core::convert::AsRef::<str>::as_ref(&("str")) {
                 lists.push_in(k, nikaia_std::block::place::Block);
                 out.push(rec_form(String::from("length"), k, k, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{}.len()", name)));
             }

@@ -8,11 +8,12 @@ pub enum CheckKind {
     Loop,
     Immutable,
     Comptime,
+    Receiver,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckKind {
     fn heap(&self) -> usize {
-        match self { Self::Parameter => 0, Self::Let => 0, Self::Loop => 0, Self::Immutable => 0, Self::Comptime => 0 }
+        match self { Self::Parameter => 0, Self::Let => 0, Self::Loop => 0, Self::Immutable => 0, Self::Comptime => 0, Self::Receiver => 0 }
     }
 }
 
@@ -26,6 +27,23 @@ pub struct CheckImmutable {
 impl nikaia_std::block::DeepSize for CheckImmutable {
     fn heap(&self) -> usize {
         nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.kind) + nikaia_std::__nikaia_deep_size!(self.over)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckReadOnlyView {
+    pub root: String,
+    pub fixed: CheckImmutable,
+    pub name: String,
+    pub place: String,
+    pub copy: String,
+    pub whole: bool,
+    pub part: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckReadOnlyView {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.fixed) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.copy) + nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.part)
     }
 }
 
@@ -524,8 +542,8 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub library: &'a2 Ledger,
     pub own_methods: &'a3 MethodIndex,
     pub library_methods: &'a4 MethodIndex,
-    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
-    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
+    pub here: ParsedView<'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5, 'a5>,
+    pub beside: Vec<ParsedView<'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6, 'a6>>,
     pub here_at: i64,
     pub fields_by_base: &'a7 collections::BTreeMap<String, Vec<Ty>>,
     pub parts_beside: collections::BTreeMap<String, Vec<Ty>>,
@@ -536,7 +554,7 @@ pub struct CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     pub raw_sinks_warn: bool,
     pub races: Vec<String>,
     pub callees: collections::BTreeMap<String, CheckCallee>,
-    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
+    pub package_files: &'a9 [ParsedView<'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9, 'a9>],
 }
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> CheckWorld<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8, 'a9> {
     #[allow(dead_code)]
@@ -742,7 +760,7 @@ pub struct CheckState {
     pub code_args: Vec<CheckCodeArg>,
     pub code_at_once: collections::BTreeSet<String>,
     pub drained: collections::BTreeSet<i64>,
-    pub said_mut: collections::BTreeSet<i64>,
+    pub said_mut: collections::BTreeSet<(bool, i64)>,
     pub facts: CheckFacts,
     pub handed_follow: Option<collections::BTreeMap<String, String>>,
     pub rule_results: collections::BTreeMap<String, Ty>,

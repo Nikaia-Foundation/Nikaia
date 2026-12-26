@@ -1,0 +1,179 @@
+// Known defect: a `catch` on `supervisor::run` with an arm that names a child's fatal error ends in an internal compiler error (#5160)
+//
+// `supervisor::run` can fail with the fatal members of its children's error
+// sets, and a `catch` takes one by naming its type (Part II 12.8, ADR-351 D5):
+// over the call itself, over a function that hands the error on and over a
+// block. One the handler does not name passes it (ADR-345 D2).
+use std::process
+use std::supervisor
+
+enum Doom { Over(i64) }
+
+impl Error for Doom {
+	fn message(ref self) -> String {
+		return "doom"
+	}
+}
+
+impl Fatal for Doom {}
+
+struct Boom {
+	n: i64,
+}
+
+impl Error for Boom {
+	fn message(ref self) -> String {
+		return "boom"
+	}
+}
+
+impl Fatal for Boom {}
+
+struct Never {
+	most: i64,
+}
+
+impl supervisor::Restart for Never {
+	fn decide(mut self, history: supervisor::Failures) -> supervisor::Next sync {
+		if history.consecutive > self.most {
+			return supervisor::Next::Escalate
+		}
+		return supervisor::Next::Immediate
+	}
+}
+
+fn leave() throws {
+	throw process::Exit(3)
+}
+
+fn doomed() throws {
+	throw Doom::Over(4)
+}
+
+fn boom() throws {
+	throw Boom { n: 5 }
+}
+
+fn weak() throws {
+	panic("weak")
+}
+
+fn direct_exit() throws {
+	supervisor::run([supervisor::child(fn { leave() })]) catch {
+		process::Exit(code) => println(f"exit {code}")
+		else => println("wrong")
+	}
+}
+
+fn direct_doom() throws {
+	supervisor::run([supervisor::child(fn { doomed() })]) catch {
+		match error {
+			Doom::Over(n) if n > 9 => println("wrong"),
+			Doom::Over(n) => println(f"doom {n}"),
+			else => println("wrong"),
+		}
+	}
+}
+
+fn direct_struct() throws {
+	supervisor::run([supervisor::child(fn { boom() })]) catch {
+		Boom { n } => println(f"boom {n}")
+		else => println("wrong")
+	}
+}
+
+// The supervisor gives up: no fatal error, so the `else` takes it.
+fn gives_up() throws {
+	supervisor::run([supervisor::child(fn { weak() }; policy: Never { most: 0 })]) catch {
+		process::Exit(_) => println("wrong")
+		supervisor::Escalated { message } => println(f"gave up: {message}")
+		else => println("wrong")
+	}
+}
+
+// `Doom` is not named here, so it passes.
+fn passes() throws {
+	supervisor::run([supervisor::child(fn { doomed() })]) catch {
+		process::Exit(_) => println("wrong")
+		else => println("wrong")
+	}
+}
+
+fn block_passes() throws {
+	{
+		supervisor::run([supervisor::child(fn { doomed() })])
+		println("wrong")
+	} catch {
+		process::Exit(_) => println("wrong")
+		else => println("wrong")
+	}
+}
+
+fn exit_passes_a_block() throws {
+	{
+		leave()
+		println("wrong")
+	} catch {
+		println("wrong")
+	}
+}
+
+fn hands_on() throws {
+	supervisor::run([supervisor::child(fn { leave() })])
+}
+
+// The handler throws what it took on, and it is still the child's error.
+fn throws_on() throws {
+	supervisor::run([supervisor::child(fn { doomed() })]) catch {
+		Doom::Over(n) if n > 9 => println("wrong")
+		else => throw error
+	}
+}
+
+// What passes the inner `catch` is the outer one's to take.
+fn an_outer_catch() throws {
+	{
+		doomed() catch { println("wrong") }
+		println("wrong")
+	} catch {
+		Doom::Over(n) => println(f"outer {n}")
+		else => println("wrong")
+	}
+}
+
+fn main() throws {
+	direct_exit()
+	direct_doom()
+	direct_struct()
+	gives_up()
+	passes() catch {
+		Doom::Over(n) => println(f"passed {n}")
+		else => println("wrong")
+	}
+	block_passes() catch {
+		Doom::Over(n) if n > 3 => println(f"passed the block {n}")
+		else => println("wrong")
+	}
+	exit_passes_a_block() catch {
+		process::Exit(code) => println(f"exit passed the block {code}")
+		else => println("wrong")
+	}
+	hands_on() catch {
+		process::Exit(code) => println(f"handed on {code}")
+		else => println("wrong")
+	}
+	boom() catch {
+		Boom { n } => println(f"struct {n}")
+		else => println("wrong")
+	}
+	throws_on() catch {
+		Doom::Over(n) => println(f"thrown on {n}")
+		else => println("wrong")
+	}
+	an_outer_catch()
+	// A supervisor below another hands the error up through both.
+	supervisor::run([supervisor::child(fn { hands_on() })]) catch {
+		process::Exit(code) => println(f"from below {code}")
+		else => println("wrong")
+	}
+}

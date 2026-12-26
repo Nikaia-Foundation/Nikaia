@@ -29,6 +29,20 @@ pub(crate) fn blocked_index(base: &Expr, index: &Expr, args: &[FnArg], body: &Bl
     found
 }
 
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn blocked_argument(value: &Expr, length: bool, field: bool, args: &[FnArg], body: &Block, sites: &SiteIndex, words: &winnow_grammar::InternerContext, source: &str, gate: &str) -> String {
+    if is_int_literal(value) { return String::from(""); }
+    if !length {
+        let shape = site_shape(value, value);
+        if shape != unbounded() { return shape; }
+    }
+    if is_element(value, words) { return reason_element_from(value, body, words); }
+    let found = reason_of(&names_read(value, words), args, body, sites, id_of(value), words, source, gate, 0);
+    if found != "" || length { return found; }
+    if from_the_end(value, words) { return reason_from_the_end(); }
+    if field || reads_a_field(value, words) { reason_field_index() } else { String::from("") }
+}
+
 pub(crate) fn guarded_above(block: &Block, site: u32, index: &str, list: &str, words: &winnow_grammar::InternerContext) -> bool {
     for stmt in block.stmts.iter() {
         let guarded = match &stmt.node {
@@ -155,13 +169,16 @@ pub(crate) fn binding_named(names: &[String], args: &[FnArg], body: &Block, inde
     for name in names.iter() {
         let found = binding_reason(body, body, name, -1, site, holding(index, site), index, words, source);
         if found != "" {
-            if callers && found.starts_with(::core::convert::AsRef::<str>::as_ref(counter_words())) && counter_to_parameter(body, body, name, args, words) { return not_proved_by_callers(); }
+            if callers && found.starts_with(::core::convert::AsRef::<str>::as_ref(counter_words())) {
+                let bound = counter_to_parameter(body, body, name, args, words);
+                if bound != "" { return not_proved_by_callers(&bound); }
+            }
             return found;
         }
         if !index.bound.contains(nikaia_std::index::as_text(&name)) {
             for arg in args.iter() {
                 if words.resolve(arg.name) == name {
-                    if callers { return not_proved_by_callers(); }
+                    if callers { return not_proved_by_callers(name); }
                     return format!("a parameter no precondition bounds, of {}: an `assert` at the top of the function makes it one (ADR-269 D5)", gate);
                 }
             }
@@ -288,9 +305,9 @@ pub(crate) fn kept_exit(source: &str, at: i64) -> String { format!("the only exi
 
 pub(crate) fn counter_words() -> &'static str { "a counter the loop" }
 
-pub(crate) fn not_proved_by_callers() -> String { String::from("a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)") }
+pub(crate) fn not_proved_by_callers(param: &str) -> String { format!("a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)\t{}", param) }
 
-pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &winnow_grammar::InternerContext) -> bool {
+pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args: &[FnArg], words: &winnow_grammar::InternerContext) -> String {
     for stmt in block.stmts.iter() {
         match &stmt.node {
             Stmt::While { cond, .. } => {
@@ -298,15 +315,18 @@ pub(crate) fn counter_to_parameter(block: &Block, top: &Block, name: &str, args:
                 if nikaia_std::list::contains(&read, &name) {
                     for arg in args.iter() {
                         let param = words.resolve(arg.name);
-                        if nikaia_std::list::contains(&read, &param) && !bound_in(top, param, words) { return true; }
+                        if nikaia_std::list::contains(&read, &param) && !bound_in(top, param, words) { return nikaia_std::block::Text::from(param.to_string()); }
                     }
                 }
             },
             _ => { },
         }
-        for inner in check_visit_stmt_blocks(&stmt.node) { if counter_to_parameter(inner, top, name, args, words) { return true; } }
+        for inner in check_visit_stmt_blocks(&stmt.node) {
+            let found = counter_to_parameter(inner, top, name, args, words);
+            if found != "" { return found; }
+        }
     }
-    false
+    String::from("")
 }
 
 #[allow(clippy::too_many_arguments)]

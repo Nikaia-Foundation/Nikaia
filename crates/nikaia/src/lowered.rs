@@ -134,7 +134,7 @@ pub use trust_lowered::*;
 
 pub mod bounds_run {
     #[allow(unused_imports)]
-    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, bounds_opened, bounds_found_or_kept, bounds_found_walked, BoundsLedgers, bounds_ledgers_told, bounds_required, BoundsPasses, bounds_passes_said, BoundsHashed, BoundsStd};
+    pub use super::{Across, BoundsHeld, bounds_set_across, bounds_add_taken, bounds_found_rows, BoundsAlike, bounds_alike, bounds_walked, bounds_shown, bounds_measured, bounds_for_lowering, bounds_taken, bounds_kept_or_walked, bounds_hand_over, BoundsCallers, bounds_callers_of, bounds_opened, bounds_found_or_kept, bounds_found_walked, BoundsLedgers, bounds_ledgers_told, bounds_required, BoundsPasses, bounds_passes_said, BoundsHashed, BoundsStd};
 }
 pub mod cache {
     #[allow(unused_imports)]
@@ -212,4 +212,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "2aeb6eeb91cbfd460018eb47e3479b45d3be7b64cbc18a8cc96b9b553f912133";
+pub const LOWERED_DIGEST: &str = "d5e8b71fe59756ec3904cfd3b8f093c6ac3c12d8dd01fc1e12e825d8d0cfd7f6";

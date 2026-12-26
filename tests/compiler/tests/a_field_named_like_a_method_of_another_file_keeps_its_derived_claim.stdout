@@ -4,5 +4,5 @@ derived  ahead: 0 <= at, at <= self.letters.len(), at < self.letters.len(), prov
 derived  later: 0 <= by, by <= xs.len(), by < xs.len(), proved at the calls on lines 24
 with a field that hands the function on
 7  self.letters[at]  proved
-19  xs[by]            checked: a parameter no precondition bounds, of a function another file of the package calls, whose calls the derivation does not gather (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
+19  xs[by]            checked: a parameter no precondition bounds, of a function whose name another file of the package writes other than as a call of it, a value the derivation cannot tell from the function (ADR-prover-found-facts-v1 D11): an `assert` at the top of the function makes it one (ADR-269 D5)
 derived  ahead: 0 <= at, at <= self.letters.len(), at < self.letters.len(), proved at the calls on lines 12

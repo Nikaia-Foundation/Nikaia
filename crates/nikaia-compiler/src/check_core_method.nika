@@ -1078,6 +1078,48 @@ fn check_core_method_named_types(
 	return named
 }
 
+/// **A walk `std` hands back reads what it was lent while it is used**
+/// (#4924): the call, where it is one, and each place it was lent. One that
+/// takes its list (`drain`) reads nothing anybody else holds.
+fn check_core_method_walks(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+	on: ref Ty,
+	receiver: ref Expr,
+	args: ref Vec[Expr],
+	value: ref Ty,
+	resolved: ref String?,
+) sync {
+	match value {
+		Ty::Seq { .. } => {},
+		else => return,
+	}
+	let key = resolved ?? return
+	let contract = world.library.functions.get(key) ?? return
+	let signature = contract.signature ?? return
+	if signature.params.len() == 0 {
+		return
+	}
+	let goes_on = match signature.params[0].1 {
+		Ty::Seq { .. } => true,
+		else => false,
+	}
+	let lent = signature.params[0].1.is_a_view()
+	if !goes_on && !lent {
+		return
+	}
+	state.facts.walks.insert(id_of(expr) as i64)
+	if lent {
+		state.a_walk_is_lent(receiver, on)
+	}
+	for (arg, param) in args.iter().zip(signature.params.iter().skip(1)) {
+		if param.1.is_a_view() {
+			state.a_walk_is_lent(arg, Ty::Unknown)
+		}
+	}
+}
+
 /// Whether a contract's result is a view of its `self` (ADR-views-v5 D12).
 fn check_core_method_views_self(contract: ref FnContract?) -> bool sync {
 	let found = contract ?? return false
@@ -1106,6 +1148,18 @@ fn check_core_method_gets_a_view(
 			}
 		}
 		else => false,
+	}
+}
+
+/// The view each entry of a map of views holds, `ref String` for an `entry`
+/// of a `HashMap[K, ref String]`; `null` for another map's.
+fn check_core_method_entry_of_views(on: ref Ty) -> Ty? sync {
+	return match on {
+		Ty::Named { name, args, .. } => {
+			let held = args.first() ?? return null
+			if name == "Entry" && held.is_a_view() { held.clone() } else { null }
+		},
+		else => null,
 	}
 }
 
@@ -1399,7 +1453,10 @@ fn check_core_method_called[H: CheckHost](
 	// integer type (Part I 7.1), and the emitter makes it the `u32` below.
 	let counted = args.len() == 1
 		&& ["rotate_left", "rotate_right", "wrapping_shl", "wrapping_shr"].contains(name)
-	if std_type == "" && (wide || picked || counted) {
+	// **And so does every other method of it** (#5396): what the ledger
+	// ensures of `low.checked_add(w)` is what it ensures of the type's.
+	let numeric = on.is_open()
+	if std_type == "" && (wide || picked || counted || numeric) {
 		let numbers = state.open_numbers_in(world, receiver)
 		if numbers.len() > 0 {
 			state.flow.open_wides.insert(id_of(expr) as i64, numbers[0])
@@ -1594,6 +1651,7 @@ fn check_core_method_called[H: CheckHost](
 	if (resolved ?? "") == "lock::Once::get" {
 		check_core_method_lent_option(state, on, receiver)
 	}
+	check_core_method_walks(state, world, expr, on, receiver, args, value, resolved)
 	state.flow.receiver_name = outer_named
 	state.flow.at_a_write_door = outer_door
 	state.inside_a_door = outer_inside
@@ -1716,16 +1774,25 @@ fn check_core_method_called[H: CheckHost](
 	if key == "Entry::or_insert" || key == "Entry::or_insert_with" || key == "Entry::or_default" {
 		// **One of a value that copies is the value** (#1207), as a `get`'s
 		// is, but where a `let mut` binds the view of the entry.
-		let held = unviewed_type(value)
+		// A view the map holds copies too.
+		let viewed: Ty? = check_core_method_entry_of_views(on)
+		let held = viewed?.clone() ?? unviewed_type(value)
 		if state.flow.changed_let != id_of(expr) as i64
-			&& (a_copy_by_value(held)
+			&& (viewed != null
+					|| a_copy_by_value(held)
 					|| state.a_word_by_its_kind(world, held)
 					|| state.a_tuple_of_copies(world, held)) {
 						state.facts.entry_copies.insert(id_of(expr) as i64)
 						walked = held
 					} else {
 						state.flow.std_entry_views.insert(id_of(expr) as i64)
+						state.facts.entry_views.insert(id_of(expr) as i64)
 					}
+	}
+	if key == "Entry::and_modify"
+		|| key == "collections::HashMap::entry"
+		|| key == "collections::BTreeMap::entry" {
+		state.facts.entry_views.insert(id_of(expr) as i64)
 	}
 	if key == "Entry::or_default" {
 		check_core_method_or_default(state, world, expr, unviewed_type(value), span)
@@ -2940,6 +3007,13 @@ fn check_core_method_walked[H: CheckHost](
 			|| name == "either_keys"
 			|| name == "either_values"
 			|| name == "either_pairs" {
+			// It goes on from the walk it is written after (#4924).
+			match on {
+				Ty::Seq { .. } => {
+					state.facts.walks.insert(id_of(expr) as i64)
+				},
+				else => {},
+			}
 			return check_core_method_either_items(name, on)
 		}
 	}

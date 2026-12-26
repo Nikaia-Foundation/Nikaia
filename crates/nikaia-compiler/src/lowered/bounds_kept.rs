@@ -2,7 +2,7 @@
 // Edit bounds_kept.nika in the directory above, not this file.
 
 pub fn bounds_proven_text(proven: &BoundsAllProven, recorded: &str) -> String {
-    let mut out: String = String::from("walk 2\n");
+    let mut out: String = String::from("walk 5\n");
     bf_numbers(&mut out, "i", &proven.indices);
     bf_numbers(&mut out, "a", &proven.arithmetic);
     bf_numbers(&mut out, "n", &proven.nonnegative);
@@ -37,6 +37,11 @@ pub fn bounds_proven_text(proven: &BoundsAllProven, recorded: &str) -> String {
         bf_put(&mut out, callee);
         bf_list(&mut out, "", proved);
     }
+    for row in proven.refused.iter() {
+        out.push_str("r ");
+        bf_put(&mut out, row);
+        out.push_str("\n");
+    }
     for (at, length) in proven.below.iter() {
         let at = *at;let length = *length;
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("b {} {}\n", at, length)); };
@@ -51,7 +56,7 @@ pub fn bounds_proven_text(proven: &BoundsAllProven, recorded: &str) -> String {
 }
 
 pub fn bounds_proven_of_text(facts: &str) -> Option<BoundsAllProven> {
-    let kept = match facts.strip_prefix("walk 2\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let kept = match facts.strip_prefix("walk 5\n") { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut out = BoundsAllProven::none();
     for line in nikaia_std::text::text_lines(&kept) {
         let (tag, rest) = nikaia_std::index::or(line.split_once(' '), || (line, ""));
@@ -67,6 +72,7 @@ pub fn bounds_proven_of_text(facts: &str) -> Option<BoundsAllProven> {
             "d" => bk_derived(rest, &mut out),
             "f" => bk_gate(rest, &mut out),
             "x" => bk_across(rest, &mut out),
+            "r" => bk_refused(rest, &mut out),
             "b" => bk_below(rest, &mut out),
             "w" => bk_work(rest, &mut out),
             _ => false,
@@ -115,6 +121,11 @@ pub(crate) fn bk_gate(rest: &str, out: &mut BoundsAllProven) -> bool {
 pub(crate) fn bk_across(rest: &str, out: &mut BoundsAllProven) -> bool {
     let (callee, _) = nikaia_std::index::or(rest.split_once(' '), || (rest, ""));
     out.across.insert(bf_unword(callee), bk_words(rest));
+    true
+}
+
+pub(crate) fn bk_refused(rest: &str, out: &mut BoundsAllProven) -> bool {
+    out.refused.push(bf_unword(rest));
     true
 }
 

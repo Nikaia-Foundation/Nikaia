@@ -141,6 +141,21 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_safe_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        if !self.facts.shared_elements.is_empty() {
+            let mut element = EmitOut::empty();
+            let bound = self.emit_core_share_element(world, walk, &mut element, host, &vec![receiver], args, depth, flow, scope)?;
+            if !bound.is_empty() {
+                out.push("({ ");
+                out.append(&element);
+                self.emit_core_safe_method(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
+                out.push(" })");
+                for key in bound.iter() {
+                    let key = *key;
+                    walk.held.remove(&key);
+                }
+                return Ok(());
+            }
+        }
         let flattens = self.facts.flattened_reaches.contains(&node_key(receiver));
         let mut lent: &'static str = "";
         if self.facts.lent_reaches.contains(&node_key(receiver)) && !emit_place_already_lent(world, receiver) { lent = ".as_ref()"; } else if self.facts.changed_reaches.contains(&node_key(receiver)) && !emit_place_a_safe_field(receiver) { lent = ".as_mut()"; }
@@ -382,7 +397,7 @@ impl EmitState {
         match base {
             Expr::Index { base: inner, index: at, .. } => {
                 let inner = nikaia_std::boxed::open(inner); let at = nikaia_std::boxed::open(at);
-                if !flow.in_a_place && !self.slices(at) && self.map_key(at, false).is_none() && !self.reads_through_handle(world, &walk, &scope.function, inner) {
+                if !flow.in_a_place && !walk.held.contains_key(&node_key(base)) && !self.slices(at) && self.map_key(at, false).is_none() && !self.reads_through_handle(world, &walk, &scope.function, inner) {
                     through = true;
                     self.emit_core_index_read(world, walk, out, host, inner, at, false, depth, flow, scope)?;
                 }
@@ -800,9 +815,24 @@ impl EmitState {
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
                 out.push(": ");
                 out.push(&before);
-                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&node_key(value)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if either { self.emit_place_either(world, walk, out, host, value, depth, flow, scope)?; } else if opened != "" {
+                    out.push("(");
+                    self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+                    out.push(&format!("){}", opened));
+                } else { self.emit_core_lent_value(world, walk, out, host, value, depth, flow, scope)?; }
                 out.push(&after);
-            } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
+            } else if either { out.push(&format!(": {}nikaia_std::either_text::either({}){}", before, written, after)); } else {
+                let key = field_key(node, fields, field);
+                let opened: String = nikaia_std::index::or(match self.facts.opened_fields.get(&key) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || "".into());
+                if opened != "" { out.push(&format!(": {}({}){}{}", before, written, opened, after)); } else if self.facts.lent_fields.contains(&key) { out.push(&format!(": {}&{}{}", before, written, after)); } else if before != "" || after != "" { out.push(&format!(": {}{}{}", before, written, after)); }
+            }
             out.push(", ");
         }
         if whole {

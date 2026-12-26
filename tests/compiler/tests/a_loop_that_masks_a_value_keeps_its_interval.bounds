@@ -14,4 +14,4 @@ bounds in tests/a_loop_that_masks_a_value_keeps_its_interval.nika: 1 indexes, 1 
   derived  remainder: 0 <= n, proved at the calls on lines 77
   derived  remainder_by: 0 <= n, n <= m, n < m, 0 <= m, m != 0, proved at the calls on lines 77
   derived  spin: 0 <= n, proved at the calls on lines 77
-  derived  unknown_sign: 0 <= n, proved at the calls on lines 77
+  derived  unknown_sign: 0 <= n, 0 < masks.len(), proved at the calls on lines 77
