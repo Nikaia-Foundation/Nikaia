@@ -1,0 +1,19 @@
+Result: done
+Files: crates/nikaia-compiler/src/emit_core_flow.nika crates/nikaia-compiler/src/emit_sums.nika crates/nikaia-compiler/src/ledger.nika crates/nikaia-compiler/src/ledger_text.nika crates/nikaia-compiler/src/ty.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/emit_core_flow.rs crates/nikaia-compiler/src/lowered/emit_sums.rs crates/nikaia-compiler/src/lowered/ledger.rs crates/nikaia-compiler/src/lowered/ledger_text.rs crates/nikaia-compiler/src/lowered/ty.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-std/src/error.rs crates/nikaia-std/std.contracts tests/compiler/tests/std_sums_are_named_in_the_ledger.nika tests/compiler/tests/std_sums_are_named_in_the_ledger.stdout
+Commit: A std function in Nikaia that fails with two types is called with `?` and caught by its members (throws_sum)
+Body: Cause: emit_sums.nika wrote `From` for one hard-coded std sum only (io_IoError__task_TimedOut, #3828). Now an entry of std.contracts names its sum's members as std's file spells them (`throws_sum = ["ProcessError", "io::IoError"]`), and every program sum holding them opens it; the hard-coded case is the `throws_sum` of `io::bytes(within)`. A name outside the entry's `throws`/`step_throws` is refused when the ledger is read. Found and fixed on the way: a direct `catch` with type arms on such a call ran the first arm whatever the error (emit_core_flow.nika). A new std function of this kind needs its `throws_sum` line and one line in `sum_probes` (error.rs); std_sums_are_named_in_the_ledger is red without either.
+Fixes: #4313
+Pushed: none
+Tests: PENDING
+Gate: green
+Deviation: no tests/known program: develop has no std function in Nikaia that a program calls and that fails with two types (process::Command is only on queue/safety), so no program there shows the defect; the test is a guard over the lowered runtime plus two test blocks in emit_sums.nika
+Found: a tuple of owned text compared with a tuple literal passes the checker and is refused by rustc (NK1343), cause unknown, run on 2c594bf5a. Probe 1: `fn own(a: String) -> String { return a + "!" }` `fn main() throws { let pair: (String, String) = (own("a"), own("b")); println(f"{pair == ("a!", "b!")}") }` (statements on their own lines) gives NK1343 "mismatched types ... convert `&'static str` into `nikaia_std::block::Text`"; probe 2, same `own`, `let mut pairs: Vec[(String, String)] = []`, `pairs.push((own("a"), own("b")))`, `println(f"{pairs == [("a!", "b!")]}")` gives NK1343 "can't compare `(Text, Text)` with `(&str, &str)`". Both should print `true`: the parts are equal text, and NK1343's own help says a program the checker accepts and rustc refuses is a compiler bug.
+Needs: none
+Changelog: A `std` function written in Nikaia may fail with two or more error types: a program's `?` hands its failure on, and a `catch` arm that names one of the types takes it.
+Issue: wrong I7: the cause is the one hard-coded std sum in emit_sums.nika (write_error_sums), not a missing From in general, and emit_core_flow.nika had a second defect of its own (a direct catch took the first arm); broke I5: the probe needs process::command, which develop does not have, and the issue does not say so
+Comment: #4274 `process::Command::text` can throw `io::IoError` and `process::ProcessError` directly once #4313's commit is merged: its std.contracts entry then says `throws_sum = ["ProcessError", "io::IoError"]`, and `sum_probes` in crates/nikaia-std/src/error.rs lists `crate::runtime::__NikaiaThrows_ProcessError__io_IoError`.
+Friction: none
+Disk freed: none
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDu2vdXFhv7n2QcGAcj
