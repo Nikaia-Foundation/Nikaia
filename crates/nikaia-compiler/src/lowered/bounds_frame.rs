@@ -494,6 +494,27 @@ pub(crate) fn bounds_deep_changed(program: &Program, around: &Around, words: &wi
     out
 }
 
+pub(crate) fn bounds_fields_changed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut scan = fields_recording(program, words);
+    scan.tests = true;
+    let mut ignored: collections::BTreeSet<i64> = collections::BTreeSet::new();
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Test { .. } => { },
+            _ => { fields_item(item, words, &mut scan, &mut ignored); },
+        }
+    }
+    for item in program.set_aside.iter() {
+        match &item.node {
+            Item::Test { .. } => { },
+            _ => { fields_item(item, words, &mut scan, &mut ignored); },
+        }
+    }
+    let mut out = scan.changed.copy_owned();
+    out.extend(fields_handed_written(&scan.handed, around));
+    out
+}
+
 pub(crate) fn fields_recording(program: &Program, words: &winnow_grammar::InternerContext) -> FieldsScan { FieldsScan { live: collections::BTreeMap::new(), walked: false, wrote: false, here: false, recording: true, lost: collections::BTreeSet::new(), changed: collections::BTreeSet::new(), handed: collections::BTreeSet::new(), deep: collections::BTreeSet::new(), deep_handed: collections::BTreeSet::new(), self_type: String::from(""), typed: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), items: collections::BTreeMap::new(), each: String::from(""), field_types: fields_types(program, words), tests: false } }
 
 pub(crate) fn bounds_tests_changed(program: &Program, around: &Around, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {

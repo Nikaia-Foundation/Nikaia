@@ -996,6 +996,37 @@ fn bounds_deep_changed(
 	return out
 }
 
+/// **Each field the file's own bodies change**, its `test` blocks aside
+/// ([`bounds_tests_changed`]), named as [`bounds_beside`] names those of a
+/// file beside: a `part` rule over a field of a list's elements holds only
+/// where none writes that field ([`rules_candidates`], #5520). A literal of
+/// a named type changes nothing: the walk asks for what it gives the field
+/// where it goes into the list.
+fn bounds_fields_changed(
+	program: ref Program,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut scan = fields_recording(program, words)
+	scan.tests = true
+	let mut ignored: collections::BTreeSet[i64] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Test { .. } => {},
+			else => fields_item(item, words, scan, ignored),
+		}
+	}
+	for item in program.set_aside {
+		match item.node {
+			Item::Test { .. } => {},
+			else => fields_item(item, words, scan, ignored),
+		}
+	}
+	let mut out = scan.changed.clone()
+	out.extend(fields_handed_written(scan.handed, around))
+	return out
+}
+
 /// A scan that records what a file changes, nothing seen yet.
 fn fields_recording(
 	program: ref Program,

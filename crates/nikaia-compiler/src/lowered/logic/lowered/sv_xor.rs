@@ -865,7 +865,7 @@ impl SvSat {
         let mut i = col0;
         while i < self.gauss.comp_var.len() as i64 {
             let __nikaia_held_0 = *(&self.gauss.comp_var[nikaia_std::index::at(i)]) as i64;
-            { let __nikaia_stored = -1; (self.gauss.col_tmp)[nikaia_std::index::at(__nikaia_held_0)] = __nikaia_stored; }
+            { let __nikaia_stored = -1; unsafe { nikaia_std::proven::write(&mut self.gauss.col_tmp, (__nikaia_held_0) as usize, __nikaia_stored) }; }
             i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         }
         let mut r = row0;
@@ -1281,7 +1281,7 @@ impl SvSat {
             let v = *(&self.gauss.comp_var[nikaia_std::index::at(col0 + col)]) as i64;
             col += 1;
             let mut kept: Vec<i64> = vec![];
-            for key in (*(&self.gauss.var_in[nikaia_std::index::at(v)])).iter() {
+            for key in (*unsafe { nikaia_std::proven::read(&self.gauss.var_in, (v) as usize) }).iter() {
                 let key = *key;
                 if key / 4294967296i64 != c { kept.push(key); }
             }

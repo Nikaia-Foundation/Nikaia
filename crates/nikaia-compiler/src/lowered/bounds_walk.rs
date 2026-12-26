@@ -191,6 +191,7 @@ pub(crate) struct BoundsWalk<__S0: nikaia_std::hash::Seed = nikaia_std::hash::Ke
     pub(crate) rules: Vec<BoundsRule>,
     pub(crate) rule_roots: collections::BTreeMap<String, String>,
     pub(crate) rule_facts: Vec<(String, i64, i64)>,
+    pub(crate) element_parts: collections::BTreeSet<String>,
     pub(crate) capped: Vec<(String, String, String, i64)>,
     pub(crate) ordered: Vec<(String, String, i64, String)>,
     pub(crate) checking: bool,
@@ -604,7 +605,7 @@ pub(crate) fn bounding_new<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             _ => { },
         }
     }
-    let mut walk = BoundsWalk { arena: logic::TermArena::empty(), proven: no_proofs(), axioms: collections::BTreeMap::new(), called: collections::BTreeMap::new(), unsized_names: collections::BTreeSet::new(), floors: collections::BTreeMap::new(), pinned, nonnegative, codes: 0, unnamed: collections::BTreeMap::new(), call_names: collections::BTreeMap::new(), loop_classes: collections::BTreeMap::new(), shape, assumed: context.around.field_bounds.copy_owned(), assumed_read: collections::BTreeSet::new(), self_read: collections::BTreeMap::new(), found_asked: collections::BTreeSet::new(), found_read: collections::BTreeSet::new(), written: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), assumed_ends: collections::BTreeMap::new(), written_ends: collections::BTreeMap::new(), negative: collections::BTreeSet::new(), followed: collections::BTreeMap::new(), steady: bounding_changed(body, context, words), end_roots: collections::BTreeSet::new(), unread: collections::BTreeSet::new(), collecting: false, at: 0, growing: collections::BTreeSet::new(), grow_failed: collections::BTreeSet::new(), falling: collections::BTreeSet::new(), fall_failed: collections::BTreeSet::new(), entries: 0, open: 0, missed: collections::BTreeMap::new(), missed_goals: vec![], through_loops: context.through_loops, turns: vec![], leaving: collections::BTreeSet::new(), settled_loops: collections::BTreeSet::new(), past_trial: 0, past_skipped: 0, passed: vec![], passed_in: -1, pass: 0, past_tried: collections::BTreeMap::new(), trial_settled: collections::BTreeSet::new(), flagged: collections::BTreeMap::new(), typed: collections::BTreeMap::new(), rules: vec![], rule_roots: collections::BTreeMap::new(), rule_facts: vec![], capped: vec![], ordered: vec![], checking: false, checked_results: collections::BTreeSet::new(), rule_failed: collections::BTreeSet::new(), failing_steps: collections::BTreeSet::new(), rule_given: collections::BTreeSet::new(), rule_evicted: false, rule_lost_rows: collections::BTreeMap::new(), rule_open: vec![], rule_open_at: -1, rule_method: String::new(), trace_why: collections::BTreeMap::new(), rule_lost: vec![], rule_locals: collections::BTreeMap::new(), rule_loops: vec![], pair_pending: vec![], pair_extra: vec![], span_pending: vec![], span_moves: collections::BTreeMap::new(), loose: vec![], loose_pending: vec![], rule_built: collections::BTreeSet::new(), rule_built_literal: -1, lists: collections::BTreeSet::new(), return_params: vec![], return_each: false, return_below: None, return_names: collections::BTreeSet::new(), return_seen: collections::BTreeSet::new(), return_arms: collections::BTreeSet::new(), tall: collections::BTreeMap::new(), tall_lost: collections::BTreeSet::new(), return_lost: false, return_ranging: false, return_range: None, return_unranged: false, return_scalars: vec![], return_tops: vec![], return_at_most: None, return_ties: vec![], return_tied: None, return_tie_count: 0, return_tie_goals: collections::BTreeSet::new(), return_lens: vec![], return_at_least: None, return_within: None, return_under: None, return_scale: 0, return_scaled_lens: vec![], return_scaled: None, return_wanted: collections::BTreeMap::new(), return_wanted_alike: collections::BTreeSet::new(), return_wanted_filled: collections::BTreeSet::new(), return_sources: vec![], return_listed: collections::BTreeSet::new(), return_lengths: None, return_reaches: None, return_alike: None, return_filled: None, return_fixed: None, return_measured: collections::BTreeSet::new(), return_assumed: vec![], return_field: String::from(""), found_at: -1, found_field: String::from(""), trace: context.trace.copy_owned(), defining: collections::BTreeMap::new(), comparing: false, element_links: collections::BTreeMap::new(), turn_rows: vec![], answers: collections::HashMap::default(), asked: vec![], decided: vec![], walks: 0, asks: 0, kept: vec![], own_check: false, asked_shape: vec![], asked_fresh: vec![], refuting: vec![] };
+    let mut walk = BoundsWalk { arena: logic::TermArena::empty(), proven: no_proofs(), axioms: collections::BTreeMap::new(), called: collections::BTreeMap::new(), unsized_names: collections::BTreeSet::new(), floors: collections::BTreeMap::new(), pinned, nonnegative, codes: 0, unnamed: collections::BTreeMap::new(), call_names: collections::BTreeMap::new(), loop_classes: collections::BTreeMap::new(), shape, assumed: context.around.field_bounds.copy_owned(), assumed_read: collections::BTreeSet::new(), self_read: collections::BTreeMap::new(), found_asked: collections::BTreeSet::new(), found_read: collections::BTreeSet::new(), written: collections::BTreeMap::new(), poisoned: collections::BTreeSet::new(), assumed_ends: collections::BTreeMap::new(), written_ends: collections::BTreeMap::new(), negative: collections::BTreeSet::new(), followed: collections::BTreeMap::new(), steady: bounding_changed(body, context, words), end_roots: collections::BTreeSet::new(), unread: collections::BTreeSet::new(), collecting: false, at: 0, growing: collections::BTreeSet::new(), grow_failed: collections::BTreeSet::new(), falling: collections::BTreeSet::new(), fall_failed: collections::BTreeSet::new(), entries: 0, open: 0, missed: collections::BTreeMap::new(), missed_goals: vec![], through_loops: context.through_loops, turns: vec![], leaving: collections::BTreeSet::new(), settled_loops: collections::BTreeSet::new(), past_trial: 0, past_skipped: 0, passed: vec![], passed_in: -1, pass: 0, past_tried: collections::BTreeMap::new(), trial_settled: collections::BTreeSet::new(), flagged: collections::BTreeMap::new(), typed: collections::BTreeMap::new(), rules: vec![], rule_roots: collections::BTreeMap::new(), rule_facts: vec![], element_parts: collections::BTreeSet::new(), capped: vec![], ordered: vec![], checking: false, checked_results: collections::BTreeSet::new(), rule_failed: collections::BTreeSet::new(), failing_steps: collections::BTreeSet::new(), rule_given: collections::BTreeSet::new(), rule_evicted: false, rule_lost_rows: collections::BTreeMap::new(), rule_open: vec![], rule_open_at: -1, rule_method: String::new(), trace_why: collections::BTreeMap::new(), rule_lost: vec![], rule_locals: collections::BTreeMap::new(), rule_loops: vec![], pair_pending: vec![], pair_extra: vec![], span_pending: vec![], span_moves: collections::BTreeMap::new(), loose: vec![], loose_pending: vec![], rule_built: collections::BTreeSet::new(), rule_built_literal: -1, lists: collections::BTreeSet::new(), return_params: vec![], return_each: false, return_below: None, return_names: collections::BTreeSet::new(), return_seen: collections::BTreeSet::new(), return_arms: collections::BTreeSet::new(), tall: collections::BTreeMap::new(), tall_lost: collections::BTreeSet::new(), return_lost: false, return_ranging: false, return_range: None, return_unranged: false, return_scalars: vec![], return_tops: vec![], return_at_most: None, return_ties: vec![], return_tied: None, return_tie_count: 0, return_tie_goals: collections::BTreeSet::new(), return_lens: vec![], return_at_least: None, return_within: None, return_under: None, return_scale: 0, return_scaled_lens: vec![], return_scaled: None, return_wanted: collections::BTreeMap::new(), return_wanted_alike: collections::BTreeSet::new(), return_wanted_filled: collections::BTreeSet::new(), return_sources: vec![], return_listed: collections::BTreeSet::new(), return_lengths: None, return_reaches: None, return_alike: None, return_filled: None, return_fixed: None, return_measured: collections::BTreeSet::new(), return_assumed: vec![], return_field: String::from(""), found_at: -1, found_field: String::from(""), trace: context.trace.copy_owned(), defining: collections::BTreeMap::new(), comparing: false, element_links: collections::BTreeMap::new(), turn_rows: vec![], answers: collections::HashMap::default(), asked: vec![], decided: vec![], walks: 0, asks: 0, kept: vec![], own_check: false, asked_shape: vec![], asked_fresh: vec![], refuting: vec![] };
     for arg in args.iter() {
         let name = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
         let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
@@ -5197,15 +5198,17 @@ pub(crate) fn bounding_derived_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
 
 #[inline(always)]
 pub(crate) fn bounding_derived_each<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, params: &[String], param: &str, args: &[Expr], given: &mut Vec<i64>, words: &winnow_grammar::InternerContext) -> Option<i64> {
+    let (listed, part) = nikaia_std::index::or(param.split_once(".each()"), || (std::convert::AsRef::<str>::as_ref(&*param), "".into()));
     let root = path_root(param);
     for k in 0..params.len() as i64 {
         if *unsafe { nikaia_std::proven::read(&params, (k) as usize) } != root { continue; }
         let list = uncut((&args[(k) as usize]));
         let handed = match path_of(list, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
         if walk.pinned.contains(nikaia_std::index::as_text(&(path_root(&handed)))) { return None; }
-        let rest = nikaia_std::index::or(param.strip_prefix(&*root), || "");
+        let rest = nikaia_std::index::or(listed.strip_prefix(&*root), || "");
         let path = format!("{}{}", handed, rest);
-        let element = walk.arena.var(&bounding_element_of(&path));
+        let element = walk.arena.var(&format!("{}{}", bounding_element_of(&path), part));
+        if !part.is_empty() { return Some(element); }
         let mut key = elements_key(&walk.shape, list, words);
         if !rest.is_empty() {
             key = None;
@@ -5275,12 +5278,12 @@ pub(crate) fn bounding_derived_entry<__S0: nikaia_std::hash::Seed, __S1: nikaia_
         } else if claim.left == "" { walk.arena.int(0) } else if claim.measured {
             walk.typed.insert(length_of(&claim.left), String::from("i64"));
             walk.arena.var(&length_of(&claim.left))
-        } else if claim.each { walk.arena.var(&bounding_element_of(&claim.left)) } else { walk.arena.var(&claim.left) };
+        } else if claim.each { ({ let __nikaia_arg0 = &bounding_claimed_element(walk, &claim.left); walk.arena.var(__nikaia_arg0) }) } else { walk.arena.var(&claim.left) };
         let right = if claim.fixed.is_some() { walk.arena.int(nikaia_std::index::or(claim.fixed, || 0)) } else if claim.length {
             walk.typed.insert(length_of(&claim.right), String::from("i64"));
             let length = walk.arena.var(&length_of(&claim.right));
             bounding_scaled(walk, claim, length)
-        } else if claim.each { walk.arena.var(&bounding_element_of(&claim.right)) } else { walk.arena.var(&claim.right) };
+        } else if claim.each { ({ let __nikaia_arg0 = &bounding_claimed_element(walk, &claim.right); walk.arena.var(__nikaia_arg0) }) } else { walk.arena.var(&claim.right) };
         let (left, right) = if claim.flipped { (right, left) } else { (left, right) };
         let side = if claim.apart { walk.arena.unequal(left, right) } else if claim.strict { walk.arena.lt(left, right) } else { walk.arena.le(left, right) };
         let fact = bounding_each_guarded(walk, side);
@@ -5401,6 +5404,40 @@ pub(crate) fn bounding_element_bounds<__S0: nikaia_std::hash::Seed, __S1: nikaia
 }
 
 pub(crate) fn bounding_element_of(name: &str) -> String { format!("{}.each()", name) }
+
+#[inline(always)]
+pub(crate) fn bounding_element_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, list: &str) -> Vec<String> {
+    let __keep_frame = nikaia_std::tether::Keep::new();
+    #[allow(unused_mut)] let mut out: Vec<String> = vec![];
+    if walk.element_parts.is_empty() { return out; }
+    let within = __keep_frame.put(format!("{}.", bounding_element_of(list))); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    out.reserve(walk.element_parts.iter().size_hint().0); for name in walk.element_parts.iter() {
+        let part = match name.strip_prefix(&**within) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        out.push(nikaia_std::block::Text::from(part.to_string()));
+    }
+    out
+}
+
+#[inline(always)]
+pub(crate) fn bounding_element_stated<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, from: &str, to: &str) -> Vec<i64> {
+    let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
+    given.insert(nikaia_std::block::Text::from(from.to_string()), walk.arena.var(to));
+    let mut out: Vec<i64> = vec![];
+    for fact in facts.facts.iter() {
+        let fact = *fact;
+        if walk.arena.mentions(fact, from) { out.push(walk.arena.substitute(fact, &given)); }
+    }
+    for (each, fact, _) in walk.rule_facts.copy_owned() { if each == from && rules_standing(&walk, facts, fact) { out.push(walk.arena.substitute(fact, &given)); } }
+    out
+}
+
+pub(crate) fn bounding_claimed_element<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, side: &str) -> String {
+    if side.contains(".each().") {
+        walk.element_parts.insert(nikaia_std::block::Text::from(side.to_string()));
+        return nikaia_std::block::Text::from(side.to_string());
+    }
+    bounding_element_of(side)
+}
 
 pub(crate) fn bounding_each_guarded<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, fact: i64) -> i64 {
     let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -6494,7 +6531,7 @@ pub(crate) fn bounding_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
         if bounding_proves_goal(walk, facts, goal, &mut *ask) { return true; }
         match index {
             Expr::Index { .. } => { },
-            _ => { return false; },
+            _ => { return rules_element_inside(walk, len, index, facts, words, &mut *ask); },
         }
     }
     if rules_element_inside(walk, len, index, facts, words, &mut *ask) { return true; }
@@ -9894,20 +9931,19 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
         }
         if held.is_some() {
             let element = bounding_element_of(nikaia_std::index::or(held.as_deref(), || ""));
-            let mut given: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
-            given.insert(nikaia_std::block::Text::from(element.to_string()), item);
-            let mut of_every = false;
-            for fact in facts.facts.iter() {
-                let fact = *fact;
-                if walk.arena.mentions(fact, &element) {
-                    stated.push(walk.arena.substitute(fact, &given));
-                    of_every = true;
-                }
-            }
-            for (each, fact, _) in walk.rule_facts.copy_owned() {
-                if each == element && rules_standing(&walk, &facts, fact) {
-                    stated.push(walk.arena.substitute(fact, &given));
-                    of_every = true;
+            let of_binding = bounding_element_stated(walk, &facts, &element, &only);
+            let mut of_every = !of_binding.is_empty();
+            stated.extend(of_binding);
+            for part in bounding_element_parts(&walk, nikaia_std::index::or(held.as_deref(), || "")) {
+                let named = format!("{}.{}", only, part);
+                let of_part = bounding_element_stated(walk, &facts, &format!("{}.{}", element, part), &named);
+                for fact in of_part.iter() {
+                    let fact = *fact;
+                    if bounding_unchanged(&walk, fact, &changed) {
+                        inner.ints.insert(nikaia_std::block::Text::from(named.to_string()));
+                        bounding_push(&walk, &mut inner, fact);
+                        of_every = true;
+                    }
                 }
             }
             if of_every { stated.push(bounding_each_present(walk, nikaia_std::index::or(held.as_deref(), || ""))); }
@@ -9915,7 +9951,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
         for fact in stated.iter() {
             let fact = *fact;
             if bounding_unchanged(&walk, fact, &changed) {
-                inner.ints.insert(nikaia_std::block::Text::from(only.to_string()));
+                if walk.arena.mentions(fact, &only) { inner.ints.insert(nikaia_std::block::Text::from(only.to_string())); }
                 bounding_push(&walk, &mut inner, fact);
             }
         }

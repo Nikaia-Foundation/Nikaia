@@ -3048,7 +3048,9 @@ fn derived_step_functions(
 /// `s[..] < m.len()`. `s` is a parameter the body never changes - not `mut`, never
 /// bound again - or a path of fields from one; `m` a parameter or a path
 /// from one. A cast around the value or the read (`m[atom as i64]`) proposes
-/// the same claims (#5521).
+/// the same claims (#5521), and a whole-number field of the value (`w.blocker`
+/// of a `for w in s`) proposes them of that field of every value,
+/// `s.each().blocker` (#5520).
 fn derived_element_claims(
 	args: ref Vec[FnArg],
 	body: ref Block,
@@ -3096,10 +3098,24 @@ fn derived_element_claims(
 						(read[text] ?? continue).clone()
 					},
 					Expr::Index { base: inner, .. } => path_of(inner, words) ?? continue,
+					Expr::Field { base: of, name, .. } => {
+						match of {
+							Expr::Variable(v, _) => {
+								if (bound[words.resolve(v)] ?? 0) != 1 {
+									continue
+								}
+							},
+							else => {},
+						}
+						derived_element_part(of, words.resolve(name), words, read) ?? continue
+					},
 					else => continue,
 				}
 				let root = path_root(s)
-				if s != m && fixed.contains(root) && (bound[root] ?? 0) == 0 {
+				if s != m
+					&& !s.starts_with(f"{bounding_element_of(m)}.")
+					&& fixed.contains(root)
+					&& (bound[root] ?? 0) == 0 {
 					pairs.insert((s, m))
 				}
 			},
@@ -3146,6 +3162,25 @@ fn derived_element_claims(
 	return out
 }
 
+/// **The field `f` of every value of the list `of` was read out of**, as
+/// `s.each().f` (#5520): `of` is `s[k]` or a name `read` holds.
+fn derived_element_part(
+	of: ref Expr,
+	f: String,
+	words: ref winnow_grammar::InternerContext,
+	read: ref collections::BTreeMap[String, String],
+) -> String? {
+	let list = match of {
+		Expr::Variable(name, _) => (read[words.resolve(name)] ?? return null).clone(),
+		Expr::Index { base, index, .. } => match index {
+			Expr::Range { .. } => return null,
+			else => path_of(base, words) ?? return null,
+		},
+		else => return null,
+	}
+	return if list.contains(".each()") { null } else { f"{bounding_element_of(list)}.{f}" }
+}
+
 /// The names `block` binds by a `let`, in it and in the loops inside it,
 /// how often each is bound, and of those bound to a value read out of a
 /// list (`let atom = s[k]`, or a `for atom in s` over a path), the list's
@@ -3173,6 +3208,12 @@ fn derived_element_lets(
 						Expr::Variable(name, _) => {
 							let list = read[words.resolve(name)]?.clone() ?? continue
 							read.insert(words.resolve(names[0]).clone(), list)
+						},
+						// `let at = w.blocker`, `w` such a value (#5520).
+						Expr::Field { base: of, name, .. } => {
+							let part = derived_element_part(of, words.resolve(name), words, read)
+								?? continue
+							read.insert(words.resolve(names[0]).clone(), part)
 						},
 						else => {},
 					}
@@ -3389,13 +3430,13 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		left = f"{left}.len()"
 	}
 	if claim.each && claim.left != "" {
-		left = f"{left}[..]"
+		left = derived_written_each(left)
 	}
 	let op = if claim.strict { "<" } else { "<=" }
 	let right = if claim.fixed != null {
 		(claim.fixed ?? 0).to_string()
 	} else if claim.length { derived_written_length(claim) } else if claim.each {
-		f"{claim.right}[..]"
+		derived_written_each(claim.right)
 	} else {
 		claim.right.clone()
 	}
@@ -3403,6 +3444,13 @@ fn derived_written(claim: ref DerivedClaim) -> String {
 		return f"{right} {op} {left}"
 	}
 	return f"{left} {op} {right}"
+}
+
+/// A side over every value as `--bounds` writes it: `items[..]`, and
+/// `items[..].blocker` of a field of every one (#5520).
+fn derived_written_each(side: String) -> String {
+	let (list, part) = side.split_once(".each()") ?? return f"{side}[..]"
+	return f"{list}[..]{part}"
 }
 
 /// A length side as `--bounds` writes it: `2 * xs.len() - 2`.

@@ -20,6 +20,12 @@
 //   position of `b`, nothing else adds to or writes into `a`, and nothing
 //   takes from `b`. `b` may be `a` itself (ADR-prover-found-facts-v1 D3, union-find's
 //   `parent`): a push then puts at most the length before it.
+// * `part`: the whole-number field `by` of every element of `a` lies in
+//   `0..b.len()`, where `a` is a list of a struct (`w.blocker` of a `w` in
+//   `items: Vec[W]`, #5520). A candidate where every literal builds `a`
+//   empty and nothing in the package writes the field by itself; it holds
+//   where each element pushed or written by `=` is proved to hold a position
+//   of `b` in it, and otherwise as `index` does.
 // * `result`: the method `a` hands back a position of `b`: what a push to
 //   `a` may put. It holds where each `return` of the method is proved to.
 // * `ascending`: `a[i] <= a[i + 1]` of a list of whole numbers `a` (ADR-prover-found-facts-v1
@@ -51,7 +57,8 @@ pub struct BoundsRule {
 	pub times: i64,
 	/// Of an `index` rule, the constant of its end (D15); 0 else.
 	pub plus: i64,
-	/// Of a `span` rule, the flat list its rows lie in; else a mark of the
+	/// Of a `span` rule, the flat list its rows lie in; of a `part` rule,
+	/// the field of `a`'s elements; else a mark of the
 	/// search (`rules_after`, `rules_beside`), or empty.
 	pub by: String,
 }
@@ -286,6 +293,9 @@ fn rules_candidates(
 	// The program's generic structs: a value written `G[K]` is a `G`, whose
 	// fields are no other type's (`rules_typed`, #3684).
 	let mut generic: collections::BTreeSet[String] = collections::BTreeSet()
+	// The whole-number fields of each struct, what a `part` rule bounds of
+	// the elements of a list of it (#5520).
+	let mut parts: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	// The fields only `opened` makes candidates.
 	let mut open: collections::BTreeSet[String] = collections::BTreeSet()
 	for item in program.items {
@@ -301,6 +311,16 @@ fn rules_candidates(
 				let mut found: Vec[String] = []
 				let mut numbers: Vec[String] = []
 				let mut places: Vec[(String, collections::BTreeSet[String])] = []
+				parts.insert(
+					owner.clone(),
+					fields
+						.iter()
+						.filter fn(f) {
+							f.ty.generics.is_empty() && is_whole_number(words.resolve(f.ty.name))
+						}
+						.map fn(f) { words.resolve(f.name).clone() }
+						.collect(),
+				)
 				for field in fields {
 					let mut types: collections::BTreeSet[String] = collections::BTreeSet()
 					rules_type_places(field.ty, words, types)
@@ -440,6 +460,19 @@ fn rules_candidates(
 				dropped.insert(f"{owner}.{named}{part}")
 			}
 		}
+	}
+	// Every field the package writes by itself, for `part`.
+	let mut written = lost.clone()
+	for name in bounds_fields_changed(program, context.around, words) {
+		written.insert(rules_changed_name(name, returns, types))
+	}
+	for (of, fields) in parts.clone() {
+		let kept: Vec[String] = fields
+			.iter()
+			.filter fn(f) { !rules_part_written(written, of, f, types) }
+			.map fn(f) { f.clone() }
+			.collect()
+		parts.insert(of.clone(), kept)
 	}
 	let mut results: Vec[(String, String)] = []
 	for item in program.items {
@@ -934,6 +967,25 @@ fn rules_candidates(
 						by: "",
 					})
 				}
+				// `part`: a whole-number field of every element of `a` lies in
+				// `0..b.len()`, where every literal builds `a` empty and no
+				// statement writes the field by itself (#5520).
+				if a != b
+					&& !dropped.contains(f"{owner}.{a}[]")
+					&& elements_a.iter().all(fn(s) { s == "n:0" }) {
+					let of = types.get(f"{owner}.{a}[]") ?? ""
+					for by in parts.get(of)?.clone() ?? [] {
+						out.push(BoundsRule {
+							owner: owner.clone(),
+							kind: "part",
+							a: a.clone(),
+							b: b.clone(),
+							times: 1,
+							plus: 0,
+							by: by.clone(),
+						})
+					}
+				}
 				// `pair`: `a` and `b` hold each other's positions, where a
 				// method writes the paired shape and every literal builds
 				// both empty (ADR-prover-array-terms-v1 D3).
@@ -1024,6 +1076,12 @@ fn rules_candidates(
 	let demanded = rules_demanded(program, words)
 	let mut asked: Vec[BoundsRule] = []
 	for rule in out {
+		if rule.kind == "part" {
+			if demanded.contains(f"{rule.a}|{rule.b}") && demanded.contains(f"{rule.by}|{rule.b}") {
+				asked.push(rule.clone())
+			}
+			continue
+		}
 		if (rule.kind != "index" && rule.kind != "result")
 			|| (rule.kind == "index" && rule.a == rule.b)
 			|| demanded.contains(f"{rule.a}|{rule.b}") {
@@ -1057,6 +1115,22 @@ fn rules_candidates(
 					}
 	}
 	return (out, unread, types, open)
+}
+
+/// Does a statement of the package write the field `f` of a value of the
+/// type `of` by itself? `written` names each field written with its type
+/// where the scan could tell it; one it could not, or whose type declares no
+/// such field, may be this one.
+fn rules_part_written(
+	written: ref collections::BTreeSet[String],
+	of: String,
+	f: String,
+	types: ref collections::BTreeMap[String, String],
+) -> bool {
+	return written.iter().any(fn(name) {
+		let last = name.split(".").last() ?? ""
+		last == f && (name == f || name == f"{of}.{f}" || !types.contains_key(name))
+	})
 }
 
 /// **The positions the program reads into its lists, and off what**
@@ -3857,9 +3931,17 @@ fn rules_holding_why(
 	// are many of them, and beside them the others would lose their places.
 	let mut later: Vec[BoundsRule] = []
 	let mut later_ids: Vec[i64] = []
+	// **The `part` rules last of all** (#5520): among the others they would
+	// move the batches below, and an `index` rule would stand in another
+	// batch than the `length` rule it is proved by.
+	let mut parts: Vec[BoundsRule] = []
+	let mut parts_ids: Vec[i64] = []
 	for (k, rule) in context.around.rules.iter().enumerate() {
 		if rule.owner == owner && (seed == null || kept.contains(rules_key(rule))) {
-			if rule.by == rules_after() {
+			if rule.kind == "part" {
+				parts.push(rule.clone())
+				parts_ids.push(k)
+			} else if rule.by == rules_after() {
 				later.push(rule.clone())
 				later_ids.push(k)
 			} else {
@@ -3875,13 +3957,19 @@ fn rules_holding_why(
 	// at the latest with none left.
 	while true {
 		if held.len() == settled {
-			if later.is_empty() {
+			if !later.is_empty() {
+				held.extend(later)
+				ids.extend(later_ids)
+				later = []
+				later_ids = []
+			} else if !parts.is_empty() {
+				held.extend(parts)
+				ids.extend(parts_ids)
+				parts = []
+				parts_ids = []
+			} else {
 				return held
 			}
-			held.extend(later)
-			ids.extend(later_ids)
-			later = []
-			later_ids = []
 		}
 		let mut failed: collections::BTreeSet[i64] = collections::BTreeSet()
 		// **The candidates in batches under the cap** (#2786): a batch whose
@@ -3926,6 +4014,12 @@ fn rules_holding_why(
 				rule_ids.push(ids[at])
 			}
 			for at in settled..<held.len() {
+				if held[at].kind == "part" && !batch.contains(at) {
+					// Never loose, and its `by` names the field (#5520).
+					let id = ids.get(at) ?? continue
+					rules.push(held[at].clone())
+					rule_ids.push((-1 as i64).saturating_sub(id))
+				}
 				if (held[at].kind == "index" || held[at].kind == "inner") && !batch.contains(at) {
 					let id = ids.get(at) ?? continue
 					rules.push(held[at].clone() with { by: rules_beside() })
@@ -4095,6 +4189,7 @@ fn rules_claim(rule: ref BoundsRule) -> String {
 		"result" => f"{rule.a}() hands back a position of {rule.b}",
 		"ascending" => f"{rule.a} ascends: {rule.a}[i] <= {rule.a}[i + 1]",
 		"capped" => f"every element of {rule.a} is in 0..{rule.b}.len()",
+		"part" => f"{rule.by} of every element of {rule.a} is in 0..<{rule.b}.len()",
 		"inner" => f"every value of every inner list of {rule.a} is in 0..<{rule.b}.len()",
 		"pair" => f"{rule.b}[{rule.a}[p]] == p, and {rule.b}[v] >= 0 gives {rule.a}[{rule.b}[v]] == v",
 		"span" => f"{rule.b}[k] <= 0, or 0 <= {rule.a}[k] and {rule.a}[k] + {rule.b}[k] <= {rule.by}.len()",
@@ -4114,6 +4209,7 @@ fn rules_found_by(rule: ref BoundsRule) -> String {
 		"result" => f"each push to a list of positions of `{rule.b}` puts what `{rule.a}` hands back",
 		"ascending" => f"every literal builds `{rule.a}` of at most one item",
 		"capped" => f"a statement of its methods names `{rule.a}` beside `{rule.b}`, and every literal builds `{rule.a}` empty",
+		"part" => f"no statement writes the whole number `{rule.by}` of an element of `{rule.a}`, and every literal builds `{rule.a}` empty",
 		"inner" => f"every literal builds `{rule.a}` of empty inner lists",
 		"pair" => f"a method writes `{rule.a}[i] = u` beside `{rule.b}[u] = i`, and every literal builds both empty",
 		"span" => f"a function reads `{rule.by}` from `{rule.a}[k]` on, `{rule.b}[k]` items, and every literal builds `{rule.a}` and `{rule.b}` empty",
@@ -4852,11 +4948,16 @@ fn rules_give(
 			if floored.insert(rule.b.clone()) {
 				rules_hold(walk, facts, b_floor)
 			}
-		} else if rule.kind == "index" || rule.kind == "inner" {
-			// Of every value of `a`, or of every inner list of it (`a[]`,
-			// ADR-prover-found-facts-v1 D7): nothing where it is empty (#1483). They stand
+		} else if rule.kind == "index" || rule.kind == "inner" || rule.kind == "part" {
+			// Of every value of `a`, of every inner list of it (`a[]`,
+			// ADR-prover-found-facts-v1 D7) or of a field of every element of
+			// it (#5520): nothing where it is empty (#1483). They stand
 			// beside the facts (`rule_facts`), made once.
-			let name = bounding_element_of(rules_values_of(f"{root}.{rule.a}", rule.kind))
+			let every_value = bounding_element_of(rules_values_of(f"{root}.{rule.a}", rule.kind))
+			let name = if rule.kind == "part" { f"{every_value}.{rule.by}" } else { every_value }
+			if rule.kind == "part" {
+				walk.element_parts.insert(name.clone())
+			}
 			if elements && !walk.pinned.contains(path_root(root)) {
 				let each = walk.arena.var(name)
 				let low_each = walk.arena.ge(each, zero)
@@ -5291,7 +5392,8 @@ fn rules_called(
 }
 
 /// **`let name = list[i]`** where facts hold of every element of `list`
-/// (ADR-375 D5, #1330): they hold of `name`.
+/// (ADR-375 D5, #1330): they hold of `name`. What holds of a field of every
+/// element holds of that field of `name` (#5520).
 fn rules_element_facts(
 	mut walk: BoundsWalk,
 	mut facts: BoundsFacts,
@@ -5304,27 +5406,29 @@ fn rules_element_facts(
 	// as `pick`'s found facts hold of a `let o = pick(xs)` (#1758); a
 	// `get` that found nothing says nothing of the map's emptiness.
 	let got = rules_got_base(value, words)
-	let base = rules_read_base(value, words) ?? got ?? return
-	let list = rules_list_named(base, words) ?? return
-	let element = bounding_element_of(list)
-	let n = walk.arena.var(name)
-	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
-	given.insert(element.clone(), n)
+	let (list, element) = if got == null { rules_value_read(value, words) ?? return } else {
+		let of = rules_list_named(got ?? return, words) ?? return
+		(of.clone(), bounding_element_of(of))
+	}
 	let mut stated: Vec[i64] = []
-	for fact in facts.facts {
-		if walk.arena.mentions(fact, element) {
-			stated.push(walk.arena.substitute(fact, given))
+	let mut names = [(element.clone(), name.clone())]
+	// A `get` that may have found nothing hands back no element to read a
+	// field of.
+	if got == null && element.ends_with(".each()") {
+		for part in bounding_element_parts(walk, list) {
+			names.push((f"{element}.{part}", f"{name}.{part}"))
 		}
 	}
-	for (each, fact, _) in walk.rule_facts.clone() {
-		if each == element && rules_standing(walk, facts, fact) {
-			stated.push(walk.arena.substitute(fact, given))
+	for (from, to) in names {
+		let of = bounding_element_stated(walk, facts, from, to)
+		if !of.is_empty() {
+			facts.ints.insert(to)
+			stated.extend(of)
 		}
 	}
 	if stated.is_empty() {
 		return
 	}
-	facts.ints.insert(name.clone())
 	// The read stopped the program where `list` is empty, so the facts of
 	// every element, guarded by its emptiness, hold of `name` (#1483).
 	if got == null {
@@ -5338,7 +5442,8 @@ fn rules_element_facts(
 }
 
 /// **An index read out of a list whose every element facts bound**:
-/// `0 <= list.each() < len` proves `list[i]` inside.
+/// `0 <= list.each() < len` proves `list[i]` inside, and `list[i].f` where
+/// they bound the field `f` of every element (#5520).
 fn rules_element_inside(
 	mut walk: BoundsWalk,
 	len: i64,
@@ -5347,12 +5452,7 @@ fn rules_element_inside(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) -> bool {
-	let base = match index {
-		Expr::Index { base, .. } => base,
-		else => return false,
-	}
-	let list = rules_list_named(base, words) ?? return false
-	let element = bounding_element_of(list)
+	let (_, element) = rules_value_read(index, words) ?? return false
 	if !facts.facts.iter().any(fn(f) { walk.arena.mentions(f, element) })
 		&& !walk.rule_facts.iter().any(fn(r) { r.0 == element }) {
 		return false
@@ -5684,6 +5784,76 @@ fn rules_position(
 	return proved
 }
 
+/// **Whether the field `rule.by` of `value` is a position of `of.b`**: what a
+/// `part` rule asks of each element put into its list (#5520). A literal of
+/// the struct gives the field, by the variable of its name where it writes no
+/// value; a name or a path is asked of its field, an element read out of a
+/// list of what holds of the field of every one.
+fn rules_part_position(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	value: ref Expr,
+	rule: ref BoundsRule,
+	of: String,
+	context: ref BoundsContext,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
+) -> bool {
+	let mut named: String? = null
+	match value {
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				if words.resolve(field.name) != rule.by {
+					continue
+				}
+				if field.value != null {
+					return rules_position(
+						walk,
+						facts,
+						field.value ?? return false,
+						of,
+						rule.b,
+						1,
+						0,
+						context,
+						program,
+						words,
+						ask,
+					)
+				}
+				named = rule.by.clone()
+			}
+		},
+		else => {
+			let path = path_of(value, words)
+			if path != null {
+				named = f"{path ?? ""}.{rule.by}"
+			}
+		},
+	}
+	let mut asked = named?.clone()
+	if asked == null {
+		let (_, element) = rules_value_read(value, words) ?? return false
+		let part = f"{element}.{rule.by}"
+		if !walk.element_parts.contains(part) {
+			return false
+		}
+		asked = part
+	}
+	let v = walk.arena.var(asked ?? return false)
+	let zero = walk.arena.int(0)
+	let length = walk.arena.var(length_of(f"{of}.{rule.b}"))
+	let low = walk.arena.ge(v, zero)
+	let high = walk.arena.lt(v, length)
+	let inside = walk.arena.and([low, high])
+	// An element read stops the program where its list is empty (#1483).
+	let goal = bounding_each_guarded(walk, inside)
+	let proved = bounding_proves(walk, facts, goal, ask)
+	bounding_traced(walk, facts, goal, proved, ask)
+	return proved
+}
+
 /// **`list[i]` where facts hold of every element of `list`**: the term of
 /// its elements, of which those facts speak.
 fn rules_element_read(
@@ -5692,14 +5862,40 @@ fn rules_element_read(
 	facts: ref BoundsFacts,
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
-	let base = rules_read_base(value, words) ?? return null
-	let list = rules_list_named(base, words) ?? return null
-	let element = bounding_element_of(list)
+	let (_, element) = rules_value_read(value, words) ?? return null
 	if !facts.facts.iter().any(fn(f) { walk.arena.mentions(f, element) })
 		&& !walk.rule_facts.iter().any(fn(r) { r.0 == element }) {
 		return null
 	}
 	return walk.arena.var(element)
+}
+
+/// **The list `value` is read out of and the name facts speak of what it
+/// reads by**: `list.each()` of `list[i]`, `list.each().f` of the field `f`
+/// of one (#5520). A cast to a whole number keeps the value or stops the
+/// program (Part III A.2).
+fn rules_value_read(
+	value: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, String)? {
+	return match value {
+		Expr::Cast { expr, ty, .. } => {
+			if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) {
+				return null
+			}
+			rules_value_read(expr, words)
+		},
+		Expr::Field { base, name, .. } => {
+			let list = rules_list_named(rules_read_base(base, words) ?? return null, words)
+				?? return null
+			(list.clone(), f"{bounding_element_of(list)}.{words.resolve(name)}")
+		},
+		else => {
+			let list = rules_list_named(rules_read_base(value, words) ?? return null, words)
+				?? return null
+			(list.clone(), bounding_element_of(list))
+		},
+	}
 }
 
 /// **What an element read reads out of**: `list` of `list[i]`, and of
@@ -5985,6 +6181,24 @@ fn rules_element_write(
 						value,
 						root,
 						rule.b,
+						context,
+						program,
+						words,
+						ask,
+					) {
+						rules_lost(walk, at)
+					}
+				continue
+			}
+			// An element of `a` whose field is a position (#5520).
+			if rule.kind == "part" && (list ?? "") == a {
+				if op != null
+					|| !rules_part_position(
+						walk,
+						facts,
+						value,
+						rule,
+						root,
 						context,
 						program,
 						words,
@@ -6465,6 +6679,30 @@ fn rules_at_call(
 				}
 				continue
 			}
+			if rule.kind == "part" && on == a {
+				// Each element put in holds a position in the field (#5520).
+				let put = if method == "push" && args.len() == 1 { 0 } else if method == "insert"
+					&& args.len() == 2 { 1 } else { -1 }
+				let kept = if put >= 0 {
+					rules_part_position(
+						walk,
+						facts,
+						args[put],
+						rule,
+						root,
+						context,
+						program,
+						words,
+						ask,
+					)
+				} else {
+					rules_takes_away(method) || (keeps_length(method) && method != "fill")
+				}
+				if !kept {
+					rules_lost(walk, at)
+				}
+				continue
+			}
 			if rule.kind == "inner" && (inner ?? "") == a {
 				let kept = if method == "push" && args.len() == 1 {
 					rules_position(
@@ -6510,7 +6748,7 @@ fn rules_at_call(
 				}
 				continue
 			}
-			if (rule.kind == "index" || rule.kind == "inner") && on == b {
+			if (rule.kind == "index" || rule.kind == "inner" || rule.kind == "part") && on == b {
 				if !rules_adds(method) && !keeps_length(method) {
 					rules_lost(walk, at)
 				}
@@ -6588,7 +6826,8 @@ fn rules_at_call(
 			// A write of the root as a whole lies around `a` and `b` both. An
 			// element written of `b` alone keeps its length, which is all an
 			// `index` rule reads of it.
-			let reads_length = rule.kind == "index" || rule.kind == "inner" || rule.kind == "length"
+			let reads_length = rule.kind == "index" || rule.kind == "inner" || rule.kind == "part"
+				|| rule.kind == "length"
 			let written = if rule.kind == "length" {
 				rules_writes_length(changed, a) || rules_writes_length(changed, b)
 			} else if reads_length {

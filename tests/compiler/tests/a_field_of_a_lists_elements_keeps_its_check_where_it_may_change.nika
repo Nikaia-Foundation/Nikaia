@@ -1,0 +1,179 @@
+// The rule over a field of a list's elements (#5520): it holds through a
+// shorthand literal, an element set by `=`, one put in again and one read by
+// a `let`, by itself or under a cast; and it is not found where a push has no
+// guard, a statement writes the field, a call takes an element `mut`, or the
+// list it points into shrinks (ADR-prover-found-facts-v1 D1, D2).
+
+struct Watch { clause: u32, blocker: u32 }
+
+struct Kept { items: Vec[Watch], value: Vec[u8] }
+
+impl Kept {
+	fn add(ref mut self, clause: u32, blocker: u32) {
+		if (blocker as i64) < self.value.len() { self.items.push(Watch { clause, blocker }) }
+	}
+
+	fn put(ref mut self, k: i64, l: u32) {
+		if (l as i64) < self.value.len() { self.items[k] = Watch { clause: 0, blocker: l } }
+	}
+
+	fn twice(ref mut self, k: i64) {
+		self.items.push(self.items[k])
+	}
+
+	fn moved(ref mut self, k: i64) {
+		let w = self.items[k]
+		self.items[0] = w
+		self.items.swap(1, 2)
+	}
+
+	fn direct(ref self, k: i64) -> u8 {
+		return self.value[self.items[k].blocker as i64]
+	}
+
+	fn named(ref self, k: i64) -> u8 {
+		let w = self.items[k]
+		return self.value[w.blocker as i64]
+	}
+
+	fn cast(ref self, k: i64) -> u8 {
+		let at = self.items[k].blocker as i64
+		return self.value[at]
+	}
+
+	fn over(ref self) -> i64 {
+		return lent(self.items, self.value)
+	}
+
+	// Another field, and another value of the binding's name, are none.
+	fn others(ref self, l: u32) -> i64 {
+		let mut n = 0
+		for w in self.items {
+			if self.value[w.clause as i64] == 2 { n += 1 }
+			let w = Watch { clause: 0, blocker: l }
+			if self.value[w.blocker as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+}
+
+fn lent(items: ref Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		let at = w.blocker as i64
+		if value[at] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Unguarded { items: Vec[Watch], value: Vec[u8] }
+
+impl Unguarded {
+	fn add(ref mut self, l: u32) {
+		if (l as i64) < self.value.len() { self.items.push(Watch { clause: 0, blocker: l }) }
+	}
+
+	fn any(ref mut self, l: u32) {
+		self.items.push(Watch { clause: 0, blocker: l })
+	}
+
+	fn read(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items { if self.value[w.blocker as i64] == 2 { n += 1 } }
+		return n
+	}
+}
+
+struct Mark { at: u32 }
+
+struct Written { marks: Vec[Mark], value: Vec[u8] }
+
+impl Written {
+	fn add(ref mut self, l: u32) {
+		if (l as i64) < self.value.len() { self.marks.push(Mark { at: l }) }
+	}
+
+	fn raise(ref mut self, k: i64) {
+		self.marks[k].at = 3
+	}
+
+	fn read(ref self) -> i64 {
+		let mut n = 0
+		for m in self.marks { if self.value[m.at as i64] == 2 { n += 1 } }
+		return n
+	}
+}
+
+struct Row { at: u32 }
+
+struct Lent { rows: Vec[Row], value: Vec[u8] }
+
+impl Lent {
+	fn add(ref mut self, l: u32) {
+		if (l as i64) < self.value.len() { self.rows.push(Row { at: l }) }
+	}
+
+	fn over(ref mut self, k: i64) {
+		reset(self.rows[k])
+	}
+
+	fn read(ref self) -> i64 {
+		let mut n = 0
+		for r in self.rows { if self.value[r.at as i64] == 2 { n += 1 } }
+		return n
+	}
+}
+
+fn reset(mut r: Row) {
+	r = Row { at: 5 }
+}
+
+struct Shrunk { items: Vec[Watch], value: Vec[u8] }
+
+impl Shrunk {
+	fn add(ref mut self, l: u32) {
+		if (l as i64) < self.value.len() { self.items.push(Watch { clause: 0, blocker: l }) }
+	}
+
+	fn less(ref mut self) {
+		self.value.pop()
+	}
+
+	fn read(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items { if self.value[w.blocker as i64] == 2 { n += 1 } }
+		return n
+	}
+}
+
+fn main() throws {
+	let mut kept = Kept { items: [], value: [] }
+	let mut unguarded = Unguarded { items: [], value: [] }
+	let mut written = Written { marks: [], value: [] }
+	let mut lending = Lent { rows: [], value: [] }
+	let mut shrunk = Shrunk { items: [], value: [] }
+	for i in 0..<10 {
+		let v = (i % 3) as u8
+		kept.value.push(v)
+		unguarded.value.push(v)
+		written.value.push(v)
+		lending.value.push(v)
+		shrunk.value.push(v)
+	}
+	for i in 0..<9 {
+		kept.add(i as u32, i as u32)
+		unguarded.add(i as u32)
+		written.add(i as u32)
+		lending.add(i as u32)
+		shrunk.add(i as u32)
+	}
+	kept.put(3, 8)
+	kept.twice(2)
+	kept.moved(4)
+	println(f"{kept.direct(1)} {kept.named(2)} {kept.cast(3)} {kept.others(5)} {kept.over()}")
+	unguarded.any(8)
+	written.raise(2)
+	lending.over(2)
+	shrunk.less()
+	println(f"{unguarded.read()} {written.read()} {lending.read()} {shrunk.read()}")
+}

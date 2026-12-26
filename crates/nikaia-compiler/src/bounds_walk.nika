@@ -561,6 +561,10 @@ struct BoundsWalk {
 	/// facts, not among the newest `most_facts()`, and join a question that
 	/// names that element (`bounding_known`).
 	rule_facts: Vec[(String, i64, i64)],
+	/// **Each field of a list's elements a fact was stated of**, by its name
+	/// `list.each().f` (#5520): what a value read out of the list is asked
+	/// for by its own `x.f` (`bounding_element_parts`).
+	element_parts: collections::BTreeSet[String],
 	/// **The `capped` bounds among `rule_facts`** (ADR-prover-found-facts-v1 D2, #1785): the
 	/// fresh name that stands at most the length while it lasts, the length,
 	/// the element and the bound (`rules_capped_stand`).
@@ -1513,6 +1517,7 @@ fn bounding_new(
 		rules: [],
 		rule_roots: collections::BTreeMap(),
 		rule_facts: [],
+		element_parts: collections::BTreeSet(),
 		capped: [],
 		ordered: [],
 		checking: false,
@@ -8964,7 +8969,8 @@ fn bounding_derived_read(
 /// the argument's path. Where the argument is a list whose every write the
 /// walk sees (D7), its bound on its values goes into `given`. A cut
 /// (`xs[a..<b]`) holds only values of its list, so what holds of every one
-/// of those holds of the cut's (#5521).
+/// of those holds of the cut's (#5521). `param` may name a field of every
+/// element, `items.each().blocker` (#5520).
 fn bounding_derived_each(
 	mut walk: BoundsWalk,
 	params: ref Vec[String],
@@ -8973,6 +8979,7 @@ fn bounding_derived_each(
 	mut given: Vec[i64],
 	words: ref winnow_grammar::InternerContext,
 ) -> i64? {
+	let (listed, part) = param.split_once(".each()") ?? (param.clone(), "")
 	let root = path_root(param)
 	for k in 0..<params.len() {
 		if params[k] != root {
@@ -8983,9 +8990,12 @@ fn bounding_derived_each(
 		if walk.pinned.contains(path_root(handed)) {
 			return null
 		}
-		let rest = param.strip_prefix(root) ?? ""
+		let rest = listed.strip_prefix(root) ?? ""
 		let path = f"{handed}{rest}"
-		let element = walk.arena.var(bounding_element_of(path))
+		let element = walk.arena.var(f"{bounding_element_of(path)}{part}")
+		if !part.is_empty() {
+			return element
+		}
 		let mut key = elements_key(walk.shape, list, words)
 		if !rest.is_empty() {
 			// A field's values, where the walks see every write of it
@@ -9076,7 +9086,7 @@ fn bounding_derived_entry(
 			walk.typed.insert(length_of(claim.left), "i64")
 			walk.arena.var(length_of(claim.left))
 		} else if claim.each {
-			walk.arena.var(bounding_element_of(claim.left))
+			walk.arena.var(bounding_claimed_element(walk, claim.left))
 		} else {
 			walk.arena.var(claim.left)
 		}
@@ -9090,7 +9100,7 @@ fn bounding_derived_entry(
 			let length = walk.arena.var(length_of(claim.right))
 			bounding_scaled(walk, claim, length)
 		} else if claim.each {
-			walk.arena.var(bounding_element_of(claim.right))
+			walk.arena.var(bounding_claimed_element(walk, claim.right))
 		} else {
 			walk.arena.var(claim.right)
 		}
@@ -9327,6 +9337,56 @@ fn bounding_element_bounds(
 /// when `name` changes.
 fn bounding_element_of(name: String) -> String {
 	return f"{name}.each()"
+}
+
+/// **The fields of `list`'s elements a fact was stated of**
+/// (`BoundsWalk.element_parts`, #5520).
+fn bounding_element_parts(walk: ref BoundsWalk, list: String) -> Vec[String] {
+	let mut out: Vec[String] = []
+	if walk.element_parts.is_empty() {
+		return out
+	}
+	let within = f"{bounding_element_of(list)}."
+	for name in walk.element_parts {
+		let part = name.strip_prefix(within) ?? continue
+		out.push(part.clone())
+	}
+	return out
+}
+
+/// **What holds of every element `from` (`list.each()`, or a field of it),
+/// said of `to`**: of the facts, and of those that stand beside them.
+fn bounding_element_stated(
+	mut walk: BoundsWalk,
+	facts: ref BoundsFacts,
+	from: String,
+	to: String,
+) -> Vec[i64] {
+	let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	given.insert(from.clone(), walk.arena.var(to))
+	let mut out: Vec[i64] = []
+	for fact in facts.facts {
+		if walk.arena.mentions(fact, from) {
+			out.push(walk.arena.substitute(fact, given))
+		}
+	}
+	for (each, fact, _) in walk.rule_facts.clone() {
+		if each == from && rules_standing(walk, facts, fact) {
+			out.push(walk.arena.substitute(fact, given))
+		}
+	}
+	return out
+}
+
+/// The name of every value a derived claim's side speaks of: of the list it
+/// names, or, where it names a field of a list's elements
+/// (`items.each().blocker`, #5520), that field of every one.
+fn bounding_claimed_element(mut walk: BoundsWalk, side: String) -> String {
+	if side.contains(".each().") {
+		walk.element_parts.insert(side.clone())
+		return side.clone()
+	}
+	return bounding_element_of(side)
 }
 
 /// **What holds of every element says nothing of an empty list** (ADR-prover-found-facts-v1
@@ -11009,10 +11069,11 @@ fn bounding_inside(
 			return true
 		}
 		// An element as a name (ADR-prover-walk-v1 D5) may still be a position read
-		// out of a list of positions, below.
+		// out of a list of positions, below; and so may one read under a
+		// cast, or a field of one (#5520).
 		match index {
 			Expr::Index { .. } => {},
-			else => return false,
+			else => return rules_element_inside(walk, len, index, facts, words, ask),
 		}
 	}
 	// **A position read out of a list of positions** (ADR-369 D4): what
@@ -17226,19 +17287,25 @@ fn bounding_for(
 		}
 		if held != null {
 			let element = bounding_element_of(held ?? "")
-			let mut given: collections::BTreeMap[String, i64] = collections::BTreeMap()
-			given.insert(element.clone(), item)
-			let mut of_every = false
-			for fact in facts.facts {
-				if walk.arena.mentions(fact, element) {
-					stated.push(walk.arena.substitute(fact, given))
-					of_every = true
-				}
-			}
-			for (each, fact, _) in walk.rule_facts.clone() {
-				if each == element && rules_standing(walk, facts, fact) {
-					stated.push(walk.arena.substitute(fact, given))
-					of_every = true
+			let of_binding = bounding_element_stated(walk, facts, element, only)
+			let mut of_every = !of_binding.is_empty()
+			stated.extend(of_binding)
+			// What holds of a field of every element, of the binding's
+			// (#5520).
+			for part in bounding_element_parts(walk, held ?? "") {
+				let named = f"{only}.{part}"
+				let of_part = bounding_element_stated(
+					walk,
+					facts,
+					f"{element}.{part}",
+					named,
+				)
+				for fact in of_part {
+					if bounding_unchanged(walk, fact, changed) {
+						inner.ints.insert(named.clone())
+						bounding_push(walk, inner, fact)
+						of_every = true
+					}
 				}
 			}
 			// The body runs only where the sequence holds an element, so
@@ -17250,7 +17317,9 @@ fn bounding_for(
 		}
 		for fact in stated {
 			if bounding_unchanged(walk, fact, changed) {
-				inner.ints.insert(only.clone())
+				if walk.arena.mentions(fact, only) {
+					inner.ints.insert(only.clone())
+				}
 				bounding_push(walk, inner, fact)
 			}
 		}

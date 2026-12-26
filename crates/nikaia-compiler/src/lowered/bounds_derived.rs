@@ -1598,10 +1598,21 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
                         nikaia_std::block::Text::from(match *nikaia_std::index::get(&read, text) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string())
                     },
                     Expr::Index { base: inner, .. } => { let inner = nikaia_std::boxed::open(inner); match path_of(inner, words) { Some(__nikaia_value) => __nikaia_value, None => continue } },
+                    Expr::Field { base: of, name, .. } => {
+                        let of = nikaia_std::boxed::open(of); let name = *name;
+                        match of {
+                            Expr::Variable(v, _) => {
+                                let v = *v;
+                                if nikaia_std::index::or(*nikaia_std::index::get(&bound, words.resolve(v)), || 0) != 1 { continue; }
+                            },
+                            _ => { },
+                        }
+                        match derived_element_part(of, words.resolve(name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue }
+                    },
                     _ => continue,
                 };
                 let root = path_root(&s);
-                if s != m && fixed.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
+                if s != m && !::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(s)), ::core::convert::AsRef::<str>::as_ref(&(bounding_element_of(&m))), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) && fixed.contains(nikaia_std::index::as_text(&root)) && nikaia_std::index::or(*nikaia_std::index::get(&bound, &root), || 0) == 0 { pairs.insert((s, m)); }
             },
             _ => { },
         }
@@ -1616,6 +1627,18 @@ pub(crate) fn derived_element_claims(args: &[FnArg], body: &Block, words: &winno
         out.push(DerivedClaim { left: nikaia_std::block::Text::from(s.to_string()), strict: true, right: nikaia_std::block::Text::from(m.to_string()), length: true, each: true, fixed: None, scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: false, measured: false });
     }
     out
+}
+
+pub(crate) fn derived_element_part(of: &Expr, f: &str, words: &winnow_grammar::InternerContext, read: &collections::BTreeMap<String, String>) -> Option<String> {
+    let list = match of {
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(match *nikaia_std::index::get(&read, words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None }.to_string()) },
+        Expr::Index { base, index, .. } => { let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index); match index {
+            Expr::Range { .. } => return None,
+            _ => match path_of(base, words) { Some(__nikaia_value) => __nikaia_value, None => return None },
+        } },
+        _ => return None,
+    };
+    if list.contains(".each()") { None } else { Some(format!("{}.{}", bounding_element_of(&list), f)) }
 }
 
 pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::InternerContext, read: &mut collections::BTreeMap<String, String>, bound: &mut collections::BTreeMap<String, i64>) {
@@ -1641,6 +1664,11 @@ pub(crate) fn derived_element_lets(block: &Block, words: &winnow_grammar::Intern
                                 None => None,
                             } { Some(__nikaia_value) => __nikaia_value, None => continue };
                             read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), list);
+                        },
+                        Expr::Field { base: of, name, .. } => {
+                            let of = nikaia_std::boxed::open(of); let name = *name;
+                            let part = match derived_element_part(of, words.resolve(name), words, &read) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            read.insert(nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string()), part);
                         },
                         _ => { },
                     }
@@ -1791,11 +1819,16 @@ pub(crate) fn derived_written(claim: &DerivedClaim) -> String {
     if claim.apart { return format!("{} != {}", named, nikaia_std::index::or(claim.fixed, || 0)); }
     let mut left = if named == "" { String::from("0") } else { named };
     if claim.measured { left = format!("{}.len()", left); }
-    if claim.each && claim.left != "" { left = format!("{}[..]", left); }
+    if claim.each && claim.left != "" { left = derived_written_each(&left); }
     let op = if claim.strict { "<" } else { "<=" };
-    let right = if claim.fixed.is_some() { nikaia_std::block::Text::from(nikaia_std::index::or(claim.fixed, || 0).to_string()) } else if claim.length { derived_written_length(claim) } else if claim.each { format!("{}[..]", claim.right) } else { nikaia_std::block::Text::from(claim.right.to_string()) };
+    let right = if claim.fixed.is_some() { nikaia_std::block::Text::from(nikaia_std::index::or(claim.fixed, || 0).to_string()) } else if claim.length { derived_written_length(claim) } else if claim.each { derived_written_each(&claim.right) } else { nikaia_std::block::Text::from(claim.right.to_string()) };
     if claim.flipped { return format!("{} {} {}", right, op, left); }
     format!("{} {} {}", left, op, right)
+}
+
+pub(crate) fn derived_written_each(side: &str) -> String {
+    let (list, part) = match side.split_once(".each()") { Some(__nikaia_value) => __nikaia_value, None => return format!("{}[..]", side) };
+    format!("{}[..]{}", list, part)
 }
 
 pub(crate) fn derived_written_length(claim: &DerivedClaim) -> String {
