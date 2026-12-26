@@ -1,0 +1,572 @@
+// crates/nikaia-compiler/src/walk_view.nika
+//
+// **What a file's bounds walk is handed of its package** (ADR-100 D8, #1308):
+// of the files beside it, of the ledgers and of what those files' walks found,
+// only what the file can name. A walk asks by the file's own words and by what
+// the answers name in turn, so every entry those words reach is handed, and
+// nothing else: what is handed is what the walk read, and its digests are the
+// reads an entry of `facts_kept.nika` is taken by. An entry left out changes
+// no walk: a run that keeps nothing hands the same.
+
+use std::collections
+use std::winnow_grammar
+
+/// What an entry of a file beside is, in the order of `BoundsBeside`'s fields.
+enum WalkPart {
+	Name,
+	Called,
+	Declared,
+	Reached,
+	Lost,
+	Changed,
+	Handed,
+	Returns,
+	Constructor,
+	FieldType,
+	Frame,
+	Receiver,
+	Params,
+}
+
+/// One entry of a file beside: which file, what it is, and its name there.
+struct WalkEntry {
+	file: i64,
+	part: WalkPart,
+	key: String,
+}
+
+/// **The files of a package by the words that reach what they say**, worked
+/// out once for all of its walks.
+pub struct WalkIndex {
+	/// What is said of a function, by its name, read where it is declared.
+	defined: collections::BTreeMap[String, Vec[WalkEntry]],
+	/// What is said of a field, by its name, read where a struct declares it.
+	fields: collections::BTreeMap[String, Vec[WalkEntry]],
+	/// What is said of a type, by its name, read where it is declared.
+	owned: collections::BTreeMap[String, Vec[WalkEntry]],
+	/// What is read by whoever names it.
+	named: collections::BTreeMap[String, Vec[WalkEntry]],
+}
+
+/// **A ledger by the words that reach its entries**, each entry with the
+/// digest of what a walk reads of it, worked out once.
+pub struct WalkLedger {
+	/// Its functions by the last name of the key, and by the first.
+	last: collections::BTreeMap[String, Vec[String]],
+	first: collections::BTreeMap[String, Vec[String]],
+	/// Its types by the names of the function fields they hold, and by the
+	/// first name of the key.
+	holders: collections::BTreeMap[String, Vec[String]],
+	types: collections::BTreeMap[String, Vec[String]],
+	/// The digest of each, a type's under `type NAME`.
+	told: collections::BTreeMap[String, String],
+	/// The words of a function's conditions, where it has any.
+	words: collections::BTreeMap[String, collections::BTreeSet[String]],
+}
+
+/// **What a file says of itself**, worked out once before its first walk.
+pub struct WalkOwn {
+	/// Every word of the file, of the checker's facts about it and of what it
+	/// publishes.
+	words: collections::BTreeSet[String],
+	/// The functions, the structs and the structs' fields it declares, and the
+	/// packages it uses.
+	functions: collections::BTreeSet[String],
+	structs: collections::BTreeSet[String],
+	fields: collections::BTreeSet[String],
+	used: collections::BTreeSet[String],
+	/// The reads that are the file's own.
+	reads: Vec[FactsRead],
+}
+
+/// **What one walk of a file is handed**, and what it read by it.
+pub struct WalkView {
+	pub beside: Vec[BoundsBeside],
+	pub foreign: Vec[DerivedFunction],
+	pub returns: collections::BTreeMap[String, BoundsReturns],
+	pub reads: Vec[FactsRead],
+	/// The functions and types handed of each ledger given.
+	keys: Vec[collections::BTreeSet[String]],
+	types: Vec[collections::BTreeSet[String]],
+}
+
+/// The last name of a path (`Type::method`, `Type.method`).
+fn wv_last(key: String) -> String sync {
+	let whole = key.split("#").next() ?? ""
+	let last = whole.rsplit("::").next() ?? ""
+	return (last.rsplit(".").next() ?? "").clone()
+}
+
+test "the last name of a path ends either kind" {
+	assert(wv_last("block_headed_from") == "block_headed_from")
+	assert(wv_last("json::Reader::next") == "next")
+	assert(wv_last("SvSat.var_count") == "var_count")
+	assert(wv_last("json::SvSat.var_count") == "var_count")
+	assert(wv_last("json::SvSat.split#left") == "split")
+}
+
+/// The first name of a path.
+fn wv_first(key: String) -> String sync {
+	return (key.split("::").next() ?? "").clone()
+}
+
+/// The field a written path ends in, without the element or the call taken of
+/// it: `rows` of `Holder.others[].rows[]`.
+fn wv_field(path: String) -> String sync {
+	let last = path.rsplit(".").next() ?? ""
+	let unindexed = last.split("[").next() ?? ""
+	let unkeyed = unindexed.split("{").next() ?? ""
+	return (unkeyed.split("(").next() ?? "").clone()
+}
+
+test "a written path's field stands without what is taken of it" {
+	assert(wv_field("Holder.others[].rows[]") == "rows")
+	assert(wv_field("make().rows{}") == "rows")
+	assert(wv_field("Holder.make()") == "make")
+	assert(wv_field("rows") == "rows")
+}
+
+fn wv_put(
+	mut at: collections::BTreeMap[String, Vec[WalkEntry]],
+	word: String,
+	file: i64,
+	part: WalkPart,
+	key: String,
+) sync {
+	at.entry(word).or_insert([]).push(WalkEntry { file: file, part: part, key: key })
+}
+
+/// [`WalkIndex`] of the files of a package, each by its place among them.
+pub fn walk_index(files: ref Vec[ref BoundsBeside]) -> WalkIndex sync {
+	let mut out = WalkIndex {
+		defined: collections::BTreeMap(),
+		fields: collections::BTreeMap(),
+		owned: collections::BTreeMap(),
+		named: collections::BTreeMap(),
+	}
+	for (at, one) in files.iter().enumerate() {
+		let file = at as i64
+		for name in one.names {
+			wv_put(out.defined, name.clone(), file, WalkPart::Name, name.clone())
+		}
+		for name in one.called {
+			wv_put(out.defined, name.clone(), file, WalkPart::Called, name.clone())
+		}
+		for name in one.declared {
+			wv_put(out.fields, name.clone(), file, WalkPart::Declared, name.clone())
+		}
+		for name in one.reached {
+			wv_put(out.fields, name.clone(), file, WalkPart::Reached, name.clone())
+		}
+		for name in one.lost {
+			wv_put(out.fields, name.clone(), file, WalkPart::Lost, name.clone())
+		}
+		for name in one.changed {
+			// `T.f` is that type's field and no other's (`rules_changed_name`).
+			let root = name.split(".").next() ?? ""
+			if name.split(".").count() == 2 && !root.ends_with("()") {
+				wv_put(out.owned, root.clone(), file, WalkPart::Changed, name.clone())
+			} else {
+				wv_put(out.fields, wv_field(name), file, WalkPart::Changed, name.clone())
+			}
+		}
+		for name in one.handed {
+			wv_put(out.fields, wv_field(name), file, WalkPart::Handed, name.clone())
+		}
+		for (name, _) in one.returns {
+			wv_put(out.named, wv_last(name), file, WalkPart::Returns, name.clone())
+		}
+		for (name, _) in one.constructors {
+			wv_put(out.named, wv_last(name), file, WalkPart::Constructor, name.clone())
+		}
+		for (name, _) in one.field_types {
+			let root = name.split(".").next() ?? ""
+			wv_put(out.named, root.clone(), file, WalkPart::FieldType, name.clone())
+		}
+		for (name, _) in one.frames {
+			wv_put(out.owned, wv_first(name), file, WalkPart::Frame, name.clone())
+			wv_put(out.named, wv_last(name), file, WalkPart::Frame, name.clone())
+		}
+		for name in one.changing_receivers {
+			wv_put(out.named, wv_last(name), file, WalkPart::Receiver, name.clone())
+		}
+		for (name, _) in one.changing_params {
+			wv_put(out.named, wv_last(name), file, WalkPart::Params, name.clone())
+		}
+	}
+	return out
+}
+
+/// **What a walk reads of a function's contract** (`bounds_matched.nika`,
+/// `bounds_height.nika`), and nothing else of it.
+fn wv_contract(contract: ref FnContract) -> FnContract sync {
+	let mut out = FnContract::empty()
+	out.signature = contract.signature?.clone()
+	out.requires = contract.requires.clone()
+	out.ensures = contract.ensures.clone()
+	out.ensures_each = contract.ensures_each.clone()
+	out.lands = contract.lands.clone()
+	out.height = contract.height.clone()
+	return out
+}
+
+/// The digest of [`wv_contract`].
+fn wv_contract_told(contract: ref FnContract) -> String sync {
+	return facts_digest(f"{wv_contract(contract):?}")
+}
+
+/// Whether a field of this type is a function (`bm_changing_fields`).
+fn wv_function(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Fn { .. } => true,
+		Ty::Nullable(inner) => match inner {
+			Ty::Fn { .. } => true,
+			else => false,
+		},
+		else => false,
+	}
+}
+
+/// [`WalkLedger`] of `ledger`.
+pub fn walk_ledger(ledger: ref Ledger) -> WalkLedger sync {
+	let mut out = WalkLedger {
+		last: collections::BTreeMap(),
+		first: collections::BTreeMap(),
+		holders: collections::BTreeMap(),
+		types: collections::BTreeMap(),
+		told: collections::BTreeMap(),
+		words: collections::BTreeMap(),
+	}
+	for (key, contract) in ledger.functions {
+		out.last.entry(wv_last(key)).or_insert([]).push(key.clone())
+		if key.contains("::") {
+			out.first.entry(wv_first(key)).or_insert([]).push(key.clone())
+		}
+		out.told.insert(key.clone(), wv_contract_told(contract))
+		let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+		for text in contract.requires {
+			words_of(text, words)
+		}
+		for text in contract.ensures {
+			words_of(text, words)
+		}
+		for text in contract.ensures_each {
+			words_of(text, words)
+		}
+		if !words.is_empty() {
+			out.words.insert(key.clone(), words)
+		}
+	}
+	for (key, contract) in ledger.types {
+		for field in contract.fields {
+			if wv_function(field.ty) {
+				out.holders.entry(field.name.clone()).or_insert([]).push(key.clone())
+			}
+		}
+		if key.contains("::") {
+			out.types.entry(wv_first(key)).or_insert([]).push(key.clone())
+		}
+		out.told.insert(f"type {key}", facts_digest(f"{contract:?}"))
+	}
+	return out
+}
+
+/// **[`WalkOwn`] of a file**: its text `source`, its tree's digest `tree`
+/// (`Parsed::walk_read`), the checker's facts and what the walk is told of
+/// the rules' search (`rules`).
+pub fn walk_own(
+	program: ref Program,
+	names: ref winnow_grammar::InternerContext,
+	count: u32,
+	source: String,
+	tree: String,
+	facts: ref CheckFacts,
+	rules: String,
+) -> WalkOwn sync {
+	let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+	// The table's names, and the text beside them: a hole of a text is parsed
+	// where it is read, so its names may not be in the table yet.
+	for word in 0..<count {
+		words_of(names.resolve(winnow_grammar::Symbol::from_index(word)), words)
+	}
+	words_of(source, words)
+	let known = bp_facts_text(facts, false)
+	words_of(known, words)
+	let mut structs: collections::BTreeSet[String] = collections::BTreeSet()
+	let mut fields: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Struct { name, fields: declared, .. } => {
+				structs.insert(names.resolve(name).clone())
+				for field in declared {
+					fields.insert(names.resolve(field.name).clone())
+				}
+			},
+			else => {},
+		}
+	}
+	return WalkOwn {
+		words: words,
+		functions: derived_defined(program, names),
+		structs: structs,
+		fields: fields,
+		used: tall_used(program, names),
+		reads: [
+			FactsRead { name: "tree", told: tree },
+			FactsRead { name: "checked", told: facts_digest(known) },
+			FactsRead { name: "rules", told: facts_digest(rules) },
+		],
+	}
+}
+
+/// The words a walk reads by, and those whose entries are still to be read.
+struct WalkWords {
+	all: collections::BTreeSet[String],
+	next: Vec[String],
+}
+
+impl WalkWords {
+	fn add(mut self, word: String) sync {
+		if self.all.insert(word.clone()) {
+			self.next.push(word)
+		}
+	}
+
+	fn add_all(mut self, words: ref collections::BTreeSet[String]) sync {
+		for word in words {
+			self.add(word.clone())
+		}
+	}
+
+	fn add_text(mut self, text: String) sync {
+		let mut words: collections::BTreeSet[String] = collections::BTreeSet()
+		words_of(text, words)
+		self.add_all(words)
+	}
+}
+
+/// An empty [`BoundsBeside`].
+fn wv_beside(has_main: bool) -> BoundsBeside sync {
+	return BoundsBeside {
+		names: collections::BTreeSet(),
+		called: collections::BTreeSet(),
+		declared: collections::BTreeSet(),
+		reached: collections::BTreeSet(),
+		has_main: has_main,
+		lost: collections::BTreeSet(),
+		changed: collections::BTreeSet(),
+		handed: collections::BTreeSet(),
+		returns: collections::BTreeMap(),
+		constructors: collections::BTreeMap(),
+		field_types: collections::BTreeMap(),
+		frames: collections::BTreeMap(),
+		changing_receivers: collections::BTreeSet(),
+		changing_params: collections::BTreeMap(),
+	}
+}
+
+/// `entry` of the file `from` put into `out`, and the words it brings.
+fn wv_pick(
+	entry: ref WalkEntry,
+	from: ref BoundsBeside,
+	mut out: BoundsBeside,
+	mut words: WalkWords,
+) sync {
+	let key = entry.key.clone()
+	match entry.part {
+		WalkPart::Name => { out.names.insert(key) },
+		WalkPart::Called => { out.called.insert(key) },
+		WalkPart::Declared => { out.declared.insert(key) },
+		WalkPart::Reached => { out.reached.insert(key) },
+		WalkPart::Lost => { out.lost.insert(key) },
+		WalkPart::Changed => {
+			words.add_text(key)
+			out.changed.insert(key)
+		},
+		WalkPart::Handed => {
+			words.add_text(key)
+			out.handed.insert(key)
+		},
+		WalkPart::Returns => {
+			let of = from.returns.get(key)?.clone() ?? return
+			words.add_text(of)
+			out.returns.insert(key, of)
+			return
+		},
+		WalkPart::Constructor => {
+			let of = from.constructors.get(key)?.clone() ?? return
+			out.constructors.insert(key, of)
+			return
+		},
+		WalkPart::FieldType => {
+			let of = from.field_types.get(key)?.clone() ?? return
+			words.add_text(of)
+			out.field_types.insert(key, of)
+			return
+		},
+		WalkPart::Frame => {
+			let of = from.frames.get(key)?.clone() ?? return
+			out.frames.insert(key, of)
+			return
+		},
+		WalkPart::Receiver => { out.changing_receivers.insert(key) },
+		WalkPart::Params => {
+			let of = from.changing_params.get(key)?.clone() ?? return
+			out.changing_params.insert(key, of)
+			return
+		},
+	}
+}
+
+/// The entries `word` has in `held`, put into the views of the files they are
+/// of; none of the file `at` itself.
+fn wv_reached(
+	held: ref collections::BTreeMap[String, Vec[WalkEntry]],
+	word: String,
+	files: ref Vec[ref BoundsBeside],
+	at: i64,
+	mut out: collections::BTreeMap[i64, BoundsBeside],
+	mut words: WalkWords,
+) sync {
+	let entries = held.get(word) ?? return
+	for entry in entries {
+		if entry.file == at || entry.file < 0 || entry.file >= files.len() as i64 {
+			continue
+		}
+		let from = files[entry.file]
+		let mut view = out.remove(entry.file) ?? wv_beside(from.has_main)
+		wv_pick(entry, from, view, words)
+		out.insert(entry.file, view)
+	}
+}
+
+/// **What the walk of the file at place `at` is handed** (`own`, [`walk_own`]):
+/// of the package's `files` by `index`, of `ledgers` in their order, and of
+/// what the other files handed it, `foreign`, `taken` and `returns`; `found` is
+/// what its own walks over fields and returns found, written.
+pub fn walk_view(
+	own: ref WalkOwn,
+	index: ref WalkIndex,
+	files: ref Vec[ref BoundsBeside],
+	at: i64,
+	ledgers: ref Vec[ref WalkLedger],
+	foreign: ref Vec[ref DerivedFunction],
+	taken: ref collections::BTreeMap[String, Vec[String]],
+	returns: ref collections::BTreeMap[String, BoundsReturns],
+	found: String,
+) -> WalkView sync {
+	let mut words = WalkWords { all: collections::BTreeSet(), next: [] }
+	words.add_all(own.words)
+	let handed = f"{taken:?}"
+	words.add_text(handed)
+	words.add_text(found)
+	// A file that declares `main` makes the package a program, whatever else
+	// it says.
+	let mut beside: collections::BTreeMap[i64, BoundsBeside] = collections::BTreeMap()
+	for (place, file) in files.iter().enumerate() {
+		if file.has_main && place as i64 != at {
+			beside.insert(place as i64, wv_beside(true))
+		}
+	}
+	for name in own.functions {
+		wv_reached(index.defined, name, files, at, beside, words)
+	}
+	for name in own.fields {
+		wv_reached(index.fields, name, files, at, beside, words)
+	}
+	for name in own.structs {
+		wv_reached(index.owned, name, files, at, beside, words)
+	}
+	let mut keys: Vec[collections::BTreeSet[String]] = []
+	let mut types: Vec[collections::BTreeSet[String]] = []
+	for ledger in ledgers {
+		let mut functions: collections::BTreeSet[String] = collections::BTreeSet()
+		let mut described: collections::BTreeSet[String] = collections::BTreeSet()
+		for package in own.used {
+			for key in ledger.first.get(package)?.clone() ?? [] {
+				functions.insert(key.clone())
+				words.add_all(ledger.words.get(key) ?? continue)
+			}
+			for key in ledger.types.get(package)?.clone() ?? [] {
+				described.insert(key.clone())
+			}
+		}
+		keys.push(functions)
+		types.push(described)
+	}
+	// The other files' candidates, of those the file calls, and what they are
+	// found to return: neither where they stand in their own file.
+	let mut called: Vec[DerivedFunction] = []
+	for one in foreign {
+		if !words.all.contains(one.name) {
+			continue
+		}
+		called.push(one.clone() with { key: -1, position: -1, sites: [], across: null })
+	}
+	let offered = f"{called:?}"
+	words.add_text(offered)
+	// What the words reach, and what the words of that reach in turn.
+	while true {
+		let word = words.next.pop() ?? break
+		wv_reached(index.named, word, files, at, beside, words)
+		for (k, ledger) in ledgers.iter().enumerate() {
+			for key in ledger.last.get(word)?.clone() ?? [] {
+				keys[k].insert(key.clone())
+				words.add_all(ledger.words.get(key) ?? continue)
+			}
+			for key in ledger.holders.get(word)?.clone() ?? [] {
+				types[k].insert(key.clone())
+			}
+		}
+	}
+	let mut read: collections::BTreeMap[String, BoundsReturns] = collections::BTreeMap()
+	for (name, one) in returns {
+		if words.all.contains(wv_last(name)) {
+			read.insert(name.clone(), one.clone())
+		}
+	}
+	let mut reads = own.reads.clone()
+	let mut views: Vec[BoundsBeside] = []
+	for (_, view) in beside {
+		views.push(view.clone())
+	}
+	reads.push(FactsRead { name: "beside", told: facts_digest(f"{views:?}") })
+	for (k, ledger) in ledgers.iter().enumerate() {
+		let mut told: String = ""
+		for key in keys[k] {
+			told.push_str(f"{key} {ledger.told.get(key) ?? "-"}\n")
+		}
+		for key in types[k] {
+			told.push_str(f"type {key} {ledger.told.get(f"type {key}") ?? "-"}\n")
+		}
+		reads.push(FactsRead { name: f"ledger {k}", told: facts_digest(told) })
+	}
+	reads.push(FactsRead { name: "offered", told: facts_digest(offered) })
+	reads.push(FactsRead { name: "taken", told: facts_digest(handed) })
+	reads.push(FactsRead { name: "found", told: facts_digest(found) })
+	reads.push(FactsRead { name: "returns", told: facts_digest(f"{read:?}") })
+	return WalkView {
+		beside: views,
+		foreign: called,
+		returns: read,
+		reads: reads,
+		keys: keys,
+		types: types,
+	}
+}
+
+/// **Of `ledger`, the one at place `at` of those [`walk_view`] was given, what
+/// its walk is handed.**
+pub fn walk_view_ledger(view: ref WalkView, at: i64, ledger: ref Ledger) -> Ledger sync {
+	let mut out = Ledger::blank()
+	if at < 0 || at >= view.keys.len() as i64 || at >= view.types.len() as i64 {
+		return out
+	}
+	for key in view.keys[at] {
+		out.functions.insert(key.clone(), wv_contract(ledger.functions.get(key) ?? continue))
+	}
+	for key in view.types[at] {
+		out.types.insert(key.clone(), ledger.types.get(key)?.clone() ?? continue)
+	}
+	return out
+}
