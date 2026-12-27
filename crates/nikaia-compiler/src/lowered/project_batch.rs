@@ -66,6 +66,12 @@ pub(crate) struct ProjectBatchProgram {
     pub(crate) rust: String,
     pub(crate) sources: Vec<fs::Path>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectBatchProgram {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.sources)
+    }
+}
 
 pub(crate) async fn project_batch_lower<H: ProjectDriveWrapperHost>(host: &H, list: &std::path::Path, no_cache: bool) -> Result<Vec<ProjectBatchProgram>, std::boxed::Box<dyn std::error::Error>> {
     let text = match fs::read_to_string(list, &fs::Root::Anywhere).await {

@@ -137,6 +137,12 @@ pub struct SysrootDeclared {
     pub names: Vec<String>,
     pub text: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.text)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SysrootNames {
@@ -146,6 +152,12 @@ pub struct SysrootNames {
     pub word_ids: collections::BTreeMap<String, i64>,
     pub word_decls: Vec<Vec<i64>>,
     pub decl_words: Vec<Vec<i64>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootNames {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.whole) + nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.digests) + nikaia_std::__nikaia_deep_size!(self.word_ids) + nikaia_std::__nikaia_deep_size!(self.word_decls) + nikaia_std::__nikaia_deep_size!(self.decl_words)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -651,6 +663,12 @@ pub struct SysrootKeptLedger {
     pub provenance: Provenance,
     pub found: Vec<(String, String)>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootKeptLedger {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.found)
+    }
+}
 
 pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(String, String)]) -> Option<String> {
     let mut by_value: String = String::from("");
@@ -660,6 +678,7 @@ pub fn sysroot_ledger_text(ledger: &Ledger, provenance: &Provenance, found: &[(S
         if !contract.held_whole.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("h\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.held_whole.join(",")))); }
         if !contract.rebuilds.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("r\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.rebuilds.join(",")))); }
         if !contract.lands.is_empty() { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("d\t{}\t{}\n", name, nikaia_std::block::Text::from(contract.lands.join(",")))); }
+        if contract.adds_up { by_value += ::core::convert::AsRef::<str>::as_ref(&format!("a\t{}\t\n", name)); }
         if name.contains("::") || name.contains('.') {
             match &contract.signature {
                 None => { },
@@ -748,6 +767,10 @@ pub fn sysroot_ledger_read(text: &str) -> Option<SysrootKeptLedger> {
                 let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 contract.lands = list;
             },
+            "a" => {
+                let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                contract.adds_up = true;
+            },
             "p" => {
                 let contract = match nikaia_std::index::get_mut(&mut ledger.functions, name) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 let mut signature = match match contract.signature.as_ref() {
@@ -779,6 +802,12 @@ pub struct SysrootPhases {
     pub(crate) last: Option<time::Instant>,
     pub(crate) totals: Vec<(String, time::Duration)>,
     pub(crate) files: Vec<(String, String, time::Duration)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SysrootPhases {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.totals) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
 }
 
 pub fn sysroot_phases_from_env() -> SysrootPhases {

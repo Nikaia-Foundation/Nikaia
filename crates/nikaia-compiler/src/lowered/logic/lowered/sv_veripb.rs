@@ -11,6 +11,12 @@ pub struct SvVeriPb {
     pub(crate) done: bool,
     pub refused: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvVeriPb {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.fresh) + nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.twin) + nikaia_std::__nikaia_deep_size!(self.done) + nikaia_std::__nikaia_deep_size!(self.refused)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

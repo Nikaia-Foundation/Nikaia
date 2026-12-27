@@ -9,6 +9,12 @@ pub struct SvSubproblem {
     pub(crate) start: Vec<i64>,
     pub(crate) budget: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSubproblem {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.cols) + nikaia_std::__nikaia_deep_size!(self.lo) + nikaia_std::__nikaia_deep_size!(self.hi) + nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.budget)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvCandidate {
@@ -16,12 +22,24 @@ pub struct SvCandidate {
     pub(crate) phases: Vec<bool>,
     pub(crate) score: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvCandidate {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.values) + nikaia_std::__nikaia_deep_size!(self.phases) + nikaia_std::__nikaia_deep_size!(self.score)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvSampled {
     pub(crate) candidates: Vec<SvCandidate>,
     pub(crate) found: bool,
     pub(crate) steps: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvSampled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.candidates) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.steps)
+    }
 }
 
 pub(crate) fn sv_subproblem_all(query: &SvQuery, moves: i64) -> SvSubproblem {
@@ -49,6 +67,12 @@ pub struct SvHint {
     pub(crate) var: i64,
     pub(crate) bump: bool,
     pub(crate) phase: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvHint {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.restart) + nikaia_std::__nikaia_deep_size!(self.var) + nikaia_std::__nikaia_deep_size!(self.bump) + nikaia_std::__nikaia_deep_size!(self.phase)
+    }
 }
 
 pub(crate) fn sv_hints(query: &SvQuery, sampled: &SvSampled, bumps: bool) -> Vec<SvHint> {

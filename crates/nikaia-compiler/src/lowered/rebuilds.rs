@@ -71,11 +71,21 @@ pub(crate) fn rebuilds_a_bare_name(ty: &Ty) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn rebuilds_plain_type(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, view } => { let view = *view; !view && !name.ends_with("Map") && !name.ends_with("Set") && name != "Shared" && name != "SharedMut" && name != "Locked" && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |arg| { rebuilds_plain_type(arg) }) { __nikaia_found = false; break; } } __nikaia_found } } }) },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { rebuilds_plain_type(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); rebuilds_plain_type(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -315,6 +325,12 @@ pub struct CheckRebuildCall {
     pub again: bool,
     pub tree: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckRebuildCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.one) + nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.plain) + nikaia_std::__nikaia_deep_size!(self.again) + nikaia_std::__nikaia_deep_size!(self.tree)
+    }
+}
 
 impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -406,6 +422,12 @@ impl CheckState {
 pub(crate) struct RebuildUse {
     pub(crate) itself: bool,
     pub(crate) at: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for RebuildUse {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.itself) + nikaia_std::__nikaia_deep_size!(self.at)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

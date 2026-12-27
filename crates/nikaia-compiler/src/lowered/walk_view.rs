@@ -17,12 +17,24 @@ pub(crate) enum WalkPart {
     Receiver,
     Params,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkPart {
+    fn heap(&self) -> usize {
+        match self { Self::Name => 0, Self::Called => 0, Self::Declared => 0, Self::Reached => 0, Self::Lost => 0, Self::Changed => 0, Self::Handed => 0, Self::Returns => 0, Self::Constructor => 0, Self::FieldType => 0, Self::Frame => 0, Self::Receiver => 0, Self::Params => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WalkEntry {
     pub(crate) file: i64,
     pub(crate) part: WalkPart,
     pub(crate) key: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkEntry {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.part) + nikaia_std::__nikaia_deep_size!(self.key)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,6 +43,12 @@ pub struct WalkIndex {
     pub(crate) fields: collections::BTreeMap<String, Vec<WalkEntry>>,
     pub(crate) owned: collections::BTreeMap<String, Vec<WalkEntry>>,
     pub(crate) named: collections::BTreeMap<String, Vec<WalkEntry>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -42,6 +60,12 @@ pub struct WalkLedger {
     pub(crate) told: collections::BTreeMap<String, String>,
     pub(crate) words: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkLedger {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.words)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WalkOwn {
@@ -52,6 +76,12 @@ pub struct WalkOwn {
     pub(crate) used: collections::BTreeSet<String>,
     pub(crate) reads: Vec<FactsRead>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkOwn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WalkView {
@@ -61,6 +91,12 @@ pub struct WalkView {
     pub reads: Vec<FactsRead>,
     pub(crate) keys: Vec<collections::BTreeSet<String>>,
     pub(crate) types: Vec<collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkView {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.types)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -220,6 +256,12 @@ pub fn walk_own(program: &Program, names: &winnow_grammar::InternerContext, coun
 pub(crate) struct WalkWords {
     pub(crate) all: collections::BTreeSet<String>,
     pub(crate) next: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkWords {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.all) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 impl WalkWords {

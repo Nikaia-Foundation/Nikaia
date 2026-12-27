@@ -1,0 +1,31 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_handed_back.nika:12:37
+    |
+ 12 | fn whole(n: i64) -> String { return names(n)[0] }
+    |                                     ^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_handed_back.nika:14:37
+    |
+ 14 | fn field(n: i64) -> String { return mades(n)[0].name }
+    |                                     ^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_handed_back.nika:16:39
+    |
+ 16 | fn through(n: i64) -> String { return mades(n).first()?.name ?? "" }
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+3 type errors

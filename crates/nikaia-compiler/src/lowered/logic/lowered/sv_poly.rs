@@ -6,6 +6,12 @@ pub struct SvPoly {
     pub monos: Vec<Vec<u32>>,
     pub coefs: Vec<bigint::BigInt>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvPoly {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.monos) + nikaia_std::__nikaia_deep_size!(self.coefs)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

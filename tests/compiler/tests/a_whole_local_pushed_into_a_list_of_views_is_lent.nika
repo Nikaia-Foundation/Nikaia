@@ -1,0 +1,55 @@
+// A whole local pushed into a list of views is lent, as an element is
+// (ADR-views-v5 D5, #5294), and stays its owner.
+
+use std::collections
+
+struct P {
+	n: String,
+}
+
+fn made(n: i64) -> P {
+	return P { n: f"p{n}" }
+}
+
+fn names(views: ref Vec[ref P]) -> String {
+	return views.iter().map(fn(v) { v.n.clone() }).collect().join(",")
+}
+
+// A parameter lent to the function is the view already.
+fn lent(p: P, q: ref P) -> i64 {
+	let mut views: Vec[ref P] = []
+	views.push(p)
+	views.push(q)
+	return views.len()
+}
+
+fn of_the_loop(count: i64) -> String {
+	let mut out = ""
+	for at in 0..<count {
+		let one = made(at)
+		let mut views: Vec[ref P] = []
+		views.push(one)
+		views.push(one)
+		out = f"{out}{names(views)};"
+	}
+	return out
+}
+
+fn main() throws {
+	let own = P { n: "a" }
+	let mut views: Vec[ref P] = []
+	views.push(own)
+	println(views[0].n)
+	println(own.n)
+	println(f"{lent(own, own)}")
+	println(of_the_loop(2))
+	let mut by: collections::BTreeMap[String, ref P] = collections::BTreeMap()
+	by.insert("x", own)
+	println(by["x"]?.n ?? "none")
+	let maybe: P? = made(7)
+	match maybe {
+		null => {},
+		each => views.push(each),
+	}
+	println(names(views))
+}

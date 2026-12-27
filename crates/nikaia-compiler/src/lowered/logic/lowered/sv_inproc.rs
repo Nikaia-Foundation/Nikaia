@@ -36,6 +36,12 @@ pub struct SvInproc {
     pub removed: i64,
     pub resolvents: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvInproc {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.on) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.step) + nikaia_std::__nikaia_deep_size!(self.effort) + nikaia_std::__nikaia_deep_size!(self.next) + nikaia_std::__nikaia_deep_size!(self.propagated) + nikaia_std::__nikaia_deep_size!(self.rounds) + nikaia_std::__nikaia_deep_size!(self.satisfied) + nikaia_std::__nikaia_deep_size!(self.elim) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.bound_limit) + nikaia_std::__nikaia_deep_size!(self.occ_limit) + nikaia_std::__nikaia_deep_size!(self.size_limit) + nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.gone) + nikaia_std::__nikaia_deep_size!(self.tried) + nikaia_std::__nikaia_deep_size!(self.occurs) + nikaia_std::__nikaia_deep_size!(self.laid) + nikaia_std::__nikaia_deep_size!(self.marked) + nikaia_std::__nikaia_deep_size!(self.made) + nikaia_std::__nikaia_deep_size!(self.made_of) + nikaia_std::__nikaia_deep_size!(self.side) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.gate) + nikaia_std::__nikaia_deep_size!(self.rest) + nikaia_std::__nikaia_deep_size!(self.number) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.stack_at) + nikaia_std::__nikaia_deep_size!(self.eliminated) + nikaia_std::__nikaia_deep_size!(self.gates) + nikaia_std::__nikaia_deep_size!(self.removed) + nikaia_std::__nikaia_deep_size!(self.resolvents)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvElimLive {
@@ -43,17 +49,35 @@ pub(crate) struct SvElimLive {
     pub(crate) ticks: i64,
     pub(crate) short: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvElimLive {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.kept) + nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.short)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvElimLimits {
     pub(crate) most: i64,
     pub(crate) size: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvElimLimits {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.most) + nikaia_std::__nikaia_deep_size!(self.size)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct SvElimPairs {
     pub(crate) ticks: i64,
     pub(crate) few: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvElimPairs {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.ticks) + nikaia_std::__nikaia_deep_size!(self.few)
+    }
 }
 
 #[inline(always)]

@@ -2,8 +2,7 @@
 // parameter's bound, the row of the checked index names that file, the line
 // and what the call lacks (ADR-prover-found-facts-v1 D14, #5216). A function
 // another file calls and no claim is proposed for says that, not that its
-// calls are missed; one whose name another file gives a field too names that
-// file.
+// calls are missed; one another file names as a value too names that file.
 use std::env
 use std::fs
 use std::process
@@ -33,7 +32,7 @@ fn main() throws {
 	fs::write(
 		"src/caller.nika",
 		tmp,
-		"pub fn use_peek(xs: ref Vec[i64], next: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tfor to in next {\n\t\tsum = sum.wrapping_add(peek(xs, to))\n\t}\n\treturn sum\n}\n\npub fn use_bump() -> i64 {\n\tlet mut count = Count { n: 1 }\n\tbump(count)\n\treturn count.n\n}\n\nstruct Place {\n\tslot: i64,\n}\n\npub fn use_place() -> i64 {\n\tlet place = Place { slot: 1 }\n\treturn place.slot\n}\n",
+		"pub fn use_peek(xs: ref Vec[i64], next: ref Vec[i64]) -> i64 {\n\tlet mut sum = 0\n\tfor to in next {\n\t\tsum = sum.wrapping_add(peek(xs, to))\n\t}\n\treturn sum\n}\n\npub fn use_bump() -> i64 {\n\tlet mut count = Count { n: 1 }\n\tbump(count)\n\treturn count.n\n}\n\npub fn use_value(ys: ref Vec[i64]) -> i64 {\n\tlet read = slot\n\treturn read(ys, 0)\n}\n",
 	)
 	let out = process::command(toolchain(), ["check", "--bounds", "src/main.nika"]).dir(
 		tmp.path().to_text(),

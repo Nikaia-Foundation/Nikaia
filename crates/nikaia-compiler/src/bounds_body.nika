@@ -52,6 +52,9 @@ enum Ask {
 	/// **Every `continue` that ends this loop's turn**, counted: not one
 	/// inside a loop, a lambda or a task within it (#3182).
 	Continues,
+	/// **Every name called**, deferred or not: a function as it is written
+	/// (`fs::write`), and a method's bare name.
+	Called,
 }
 
 struct Tally {
@@ -293,6 +296,21 @@ fn untracked_in(
 	return found.names
 }
 
+/// **The names `program` calls**, a function's as it is written and a
+/// method's bare: all `untracked_in` can ask the readers for.
+fn called_in(
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] sync {
+	let mut found = tally()
+	for item in program.items {
+		for body in tr_item_blocks(item.node) {
+			tally_block(body, Ask::Called, collections::BTreeSet(), false, words, found)
+		}
+	}
+	return found.names
+}
+
 /// The name a `let mut` binds to a `Vec` - its type written `Vec`, or a list
 /// literal as its value.
 fn std_list_bound(stmt: ref Stmt, words: ref winnow_grammar::InternerContext) -> String? sync {
@@ -522,6 +540,7 @@ fn tally_statement(
 			}
 		},
 		Ask::Changes(_) => {},
+		Ask::Called => {},
 		Ask::Assigned => match stmt {
 			Stmt::Assign { target, .. } => {
 				let root = assigned_root(target, words)
@@ -787,6 +806,27 @@ fn tally_here(
 				let callee = body_callee_text(func, words) ?? ""
 				if deferred || !readers.contains(callee) && !extra.contains(callee) {
 					add_variables(args, words, tally.names)
+				}
+			},
+			else => {},
+		},
+		Ask::Called => match expr {
+			Expr::Call { func, .. } => {
+				let callee = body_callee_text(func, words)
+				if callee != null {
+					tally.names.insert(callee ?? "")
+				}
+			},
+			Expr::MethodCall { method, .. } => {
+				let name = words.resolve(method)
+				if !tally.names.contains(name) {
+					tally.names.insert(name.clone())
+				}
+			},
+			Expr::SafeMethod { method, .. } => {
+				let name = words.resolve(method)
+				if !tally.names.contains(name) {
+					tally.names.insert(name.clone())
 				}
 			},
 			else => {},

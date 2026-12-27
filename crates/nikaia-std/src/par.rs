@@ -135,16 +135,22 @@ fn pool_of(workers: usize, stack: Option<usize>) -> Arc<rayon::ThreadPool> {
     if let Some((_, pool)) = pools.iter().find(|(key, _)| *key == (workers, stack)) {
         return pool.clone();
     }
-    let mut builder = rayon::ThreadPoolBuilder::new()
-        .num_threads(workers)
-        .thread_name(|n| format!("nikaia-fold-{n}"));
-    if let Some(bytes) = stack {
-        builder = builder.stack_size(bytes);
-    }
+    let build = |bytes: Option<usize>| {
+        let builder = rayon::ThreadPoolBuilder::new()
+            .num_threads(workers)
+            .thread_name(|n| format!("nikaia-fold-{n}"));
+        match bytes {
+            Some(bytes) => builder.stack_size(bytes).build(),
+            None => builder.build(),
+        }
+    };
+    // A stack the program wrote is the one it gets.
     let pool = Arc::new(
-        builder
-            .build()
-            .unwrap_or_else(|why| crate::abort::panic(format!("no threads for a fold: {why}"))),
+        match stack {
+            Some(_) => build(stack),
+            None => build(crate::rt::stack::for_threads()).or_else(|_| build(None)),
+        }
+        .unwrap_or_else(|why| crate::abort::panic(format!("no threads for a fold: {why}"))),
     );
     pools.push(((workers, stack), pool.clone()));
     pool
@@ -160,9 +166,16 @@ fn pool_of(workers: usize, stack: Option<usize>) -> Arc<rayon::ThreadPool> {
 pub(crate) fn user_pool() -> &'static rayon::ThreadPool {
     static POOL: std::sync::OnceLock<rayon::ThreadPool> = std::sync::OnceLock::new();
     POOL.get_or_init(|| {
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(usize::try_from(crate::task::cores()).unwrap_or(1).max(1))
-            .build()
+        let threads = usize::try_from(crate::task::cores()).unwrap_or(1).max(1);
+        let build = |bytes: Option<usize>| {
+            let builder = rayon::ThreadPoolBuilder::new().num_threads(threads);
+            match bytes {
+                Some(bytes) => builder.stack_size(bytes).build(),
+                None => builder.build(),
+            }
+        };
+        build(crate::rt::stack::for_threads())
+            .or_else(|_| build(None))
             .unwrap_or_else(|why| crate::abort::panic(format!("no threads for a walk: {why}")))
     })
 }
@@ -177,6 +190,14 @@ fn threads_here() -> usize {
     }
 }
 
+/// `body` on `pool`, whose threads then give back what a deep call took of
+/// their stacks (`rt::stack`).
+fn installed<R: Send>(pool: &rayon::ThreadPool, body: impl FnOnce() -> R + Send) -> R {
+    let value = pool.install(body);
+    crate::rt::stack::rest_of(pool);
+    value
+}
+
 /// `body` on the pool it is asked from: on a worker's own (a walk inside a
 /// fold's lambda stays under that fold's `limit:`, ADR-async-v7 D15), from
 /// any other thread on [`user_pool`].
@@ -184,7 +205,7 @@ fn on_pool_here<R: Send>(body: impl FnOnce() -> R + Send) -> R {
     if rayon::current_thread_index().is_some() {
         body()
     } else {
-        user_pool().install(body)
+        installed(user_pool(), body)
     }
 }
 
@@ -201,7 +222,7 @@ pub(crate) fn on_workers<R: Send>(workers: Option<usize>, body: impl FnOnce() ->
     if workers == here {
         return on_pool_here(body);
     }
-    pool_of(workers, None).install(body)
+    installed(&pool_of(workers, None), body)
 }
 
 /// `body` on a pool of `workers` threads (every core where `None`), each with
@@ -209,7 +230,7 @@ pub(crate) fn on_workers<R: Send>(workers: Option<usize>, body: impl FnOnce() ->
 fn on_stacked<R: Send>(workers: Option<usize>, stack: usize, body: impl FnOnce() -> R + Send) -> R {
     let most = threads_here().max(usize::try_from(crate::task::cores()).unwrap_or(1));
     let workers = workers.unwrap_or(most).min(most);
-    pool_of(workers, Some(stack)).install(body)
+    installed(&pool_of(workers, Some(stack)), body)
 }
 
 /// **A step or merge that changes its accumulator in place** (ADR-372 D9):

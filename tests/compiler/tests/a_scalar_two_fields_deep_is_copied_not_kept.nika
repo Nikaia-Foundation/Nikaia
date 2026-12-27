@@ -1,0 +1,50 @@
+// A number, a truth value or a character read out of a lent parameter is
+// copied, however many fields deep it stands: the parameter is not kept and
+// asks for no `keep`, in a list, a tuple, a struct and a push alike.
+struct Sum {
+	plain: u64,
+	full: bool,
+}
+
+struct Asked {
+	read: Sum,
+	names: Vec[String],
+}
+
+struct Around {
+	inner: Asked,
+}
+
+struct Names {
+	names: Vec[String],
+}
+
+fn listed(asked: ref Asked) -> Vec[u64] {
+	return [asked.read.plain, 2]
+}
+
+fn paired(around: ref Around) -> (u64, bool) {
+	return (around.inner.read.plain, around.inner.read.full)
+}
+
+fn built(asked: ref Asked) -> Sum {
+	return Sum { plain: asked.read.plain, full: false }
+}
+
+fn pushed(asked: ref Asked) -> Vec[u64] {
+	let mut all: Vec[u64] = []
+	all.push(asked.read.plain)
+	return all
+}
+
+fn named(keep names: Vec[String]) -> Names {
+	return Names { names }
+}
+
+fn main() throws {
+	let asked = Asked { read: Sum { plain: 7, full: true }, names: ["a"] }
+	println(f"{listed(asked):?} {pushed(asked):?} {built(asked).plain}")
+	let around = Around { inner: asked }
+	let (plain, full) = paired(around)
+	println(f"{plain} {full} {named(around.inner.names.clone()).names:?}")
+}

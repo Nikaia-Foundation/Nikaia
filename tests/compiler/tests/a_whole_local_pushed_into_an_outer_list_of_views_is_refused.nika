@@ -1,0 +1,13 @@
+// A local ends with its block, so a list declared outside keeps no view of it
+// (ADR-views-v5 D5, #5294): refused, as a part of it is.
+
+struct P { n: String }
+
+fn main() throws {
+	let mut views: Vec[ref P] = []
+	for at in 0..<3 {
+		let own = P { n: f"b{at}" }
+		views.push(own)
+	}
+	println(f"{views.len()}")
+}

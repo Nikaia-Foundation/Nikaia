@@ -1,0 +1,32 @@
+// A list of views takes a choice of what the function was lent (#5213). A
+// value the arm makes has no place to look at, and is refused.
+
+struct Part { n: Vec[i64] }
+
+fn made(k: i64) -> Part {
+	return Part { n: [k, k + 1] }
+}
+
+fn a_made_one(c: bool, a: Part) -> i64 {
+	let q: Vec[ref Part] = [if c { a } else { made(3) }]
+	return q[0].n[0]
+}
+
+fn a_value_of_the_arm(c: bool, a: Part) -> i64 {
+	let q: Vec[ref Part] = [if c { a } else {
+		let z = made(5)
+		z
+	}]
+	return q[0].n[0]
+}
+
+fn beside_a_made_one(c: bool, a: Part, b: Part) -> i64 {
+	let q: Vec[ref Part] = [if c { a } else { b }, made(3)]
+	return q[0].n[0]
+}
+
+fn main() throws {
+	println(beside_a_made_one(true, made(1), made(2)))
+	println(a_made_one(true, made(1)))
+	println(a_value_of_the_arm(true, made(1)))
+}

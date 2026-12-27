@@ -11,6 +11,12 @@ pub struct Finding {
     pub warning: bool,
     pub labels: Vec<CheckLabel>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Finding {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.code) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.help) + nikaia_std::__nikaia_deep_size!(self.warning) + nikaia_std::__nikaia_deep_size!(self.labels)
+    }
+}
 
 pub fn refusal(code: &str, span: Span, message: String, notes: Vec<String>, help: String) -> Finding { Finding { code: nikaia_std::block::Text::from(code.to_string()), span, message, notes, help: Some(help), warning: false, labels: vec![] } }
 
