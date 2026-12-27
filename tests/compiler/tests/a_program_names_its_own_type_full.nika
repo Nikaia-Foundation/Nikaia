@@ -1,0 +1,7 @@
+// A program has a type of its own named `Full`.
+struct Full {
+	n: i64,
+}
+fn main() throws {
+	println(f"{Full { n: 7 }.n}")
+}

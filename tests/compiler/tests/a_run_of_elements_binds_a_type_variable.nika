@@ -1,0 +1,61 @@
+// #5288: a run of elements (ADR-179 D1) has no size of its own, so a type
+// variable holds the view of it, and what stands beside it is lent as one.
+
+struct Box { id: i64 }
+
+impl Box {
+	fn same[T](ref self, x: T) -> T {
+		let _ = self.id
+		return x
+	}
+}
+
+fn keep[T](x: T) -> i64 {
+	let _ = x
+	return 1
+}
+
+fn same[T](x: T) -> T {
+	return x
+}
+
+fn first[T](x: T, y: T) -> T {
+	let _ = y
+	return x
+}
+
+fn handed_on(xs: Array[i64]) -> i64 {
+	return keep(xs) + same(xs).len()
+}
+
+fn changed(mut xs: Array[i64]) -> i64 {
+	xs[0] = 9
+	return same(xs)[0]
+}
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	println(keep(ref xs[1..]))
+	println(same(ref xs[1..<3])[0])
+	println(same(same(ref xs[0..<2])).len())
+	println(handed_on(xs))
+	let mut own = [4, 5]
+	println(changed(own))
+
+	// Beside a list, a literal and another cut.
+	println(first(xs, ref xs[0..<1]).len())
+	println(first([7, 8], ref xs[0..<1])[1])
+	println(first(ref xs[1..<3], ref xs[0..<2])[0])
+
+	// A choice of cuts is a view already.
+	println(keep(if xs.len() > 2 { ref xs[0..<1] } else { ref xs[0..<2] }))
+	println(first(if xs.len() > 2 { ref xs[0..<1] } else { ref xs[0..<2] }, xs).len())
+
+	// A method, and the bytes of a text.
+	let b = Box { id: 6 }
+	println(b.same(ref xs[2..<3])[0])
+	let raw = "abc".bytes
+	println(same(ref raw[1..<3])[0])
+	println(first(ref raw[0..<2], raw).len())
+	println(xs.len())
+}

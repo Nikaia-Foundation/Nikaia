@@ -1,0 +1,9 @@
+// A `let mut` that shadows the part an arm binds draws no warning.
+struct Blk { t: String, n: i64 }
+enum E { If { a: Blk }, No }
+fn p(e: E) -> i64 {
+	return match e { E::If { a } => { let mut a = a.clone()
+		a.n += 5
+		a.n }, else => 0 }
+}
+fn main() throws { println(p(E::If { a: Blk { t: "x", n: 0 } }) + p(E::No)) }

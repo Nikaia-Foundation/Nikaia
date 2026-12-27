@@ -1,0 +1,47 @@
+// A `let` over a lambda bound by a `let` names the same lambda (#5290): called,
+// handed on and kept by either name.
+use std::time
+
+struct Held { g: fn(i64) -> i64 }
+
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn make() -> fn(i64) -> i64 {
+	let h = fn(n: i64) { n + 1 }
+	let g = h
+	return g
+}
+
+fn main() throws {
+	let untyped = fn(n) { n + 1 }
+	let second = untyped
+	println(apply(second))
+
+	let typed = fn(n: i64) { n + 1 }
+	let other = typed
+	println(apply(other))
+	println(f"{other(4)} {typed(1)}")
+
+	let used = fn(n) { n + 1 }
+	println(apply(used))
+	let later = used
+	println(apply(later))
+	println(later(4))
+
+	let whole = fn(n: i64) { n + 1 }
+	let part = whole
+	let held = Held { g: part }
+	println(held.g(1) + part(2) + whole(3))
+	let g = whole
+	let short = Held { g }
+	println(short.g(1) + g(2) + whole(3))
+	let made = make()
+	println(made(1))
+
+	let slow = fn(n: i64) {
+		time::sleep(1.millis())
+		n * 2
+	}
+	let paused = slow
+	println(paused(3) + apply(paused))
+}

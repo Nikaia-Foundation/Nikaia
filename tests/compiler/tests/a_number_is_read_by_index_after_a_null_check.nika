@@ -1,0 +1,10 @@
+// A number is read by index out of a field of an element that was checked for null.
+struct S { t: Vec[i64] }
+fn a(all: ref Vec[S?]) -> i64 {
+	let f = all[0]
+	if f != null { return f.t[0] }
+	return 0
+}
+fn main() throws {
+	println(a([S { t: [1] }]))
+}

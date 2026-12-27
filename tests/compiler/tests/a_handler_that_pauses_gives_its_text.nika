@@ -1,0 +1,41 @@
+// **A handler that pauses gives its text the type of the guarded value**
+// (#5286): a string literal beside an owned text, plain and in a tuple.
+use std::time
+struct Boom { code: i64 }
+impl Error for Boom { fn message(ref self) -> String { return "boom" } }
+fn load(name: String) -> String throws {
+	if name == "b" { throw Boom { code: 1 } }
+	if name.bytes.len() > 3 { return name }
+	return name + "!"
+}
+fn one(name: String) -> String {
+	return load(name) catch {
+		time::sleep(1.millis())
+		"fallback"
+	}
+}
+
+fn both(name: String) throws {
+	let pair = async { (async load("a"), async load(name)) } catch {
+		time::sleep(1.millis())
+		("x", "y")
+	}
+	println(f"{pair.0} {pair.1}")
+}
+
+fn main() throws {
+	let kept = load("long") catch {
+		time::sleep(1.millis())
+		"fallback"
+	}
+	println(kept)
+	let lost = load("b") catch {
+		time::sleep(1.millis())
+		"fallback"
+	}
+	println(lost)
+	println(one("long"))
+	println(one("b"))
+	both("long")
+	both("b")
+}

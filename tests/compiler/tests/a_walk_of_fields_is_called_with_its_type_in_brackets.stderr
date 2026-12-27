@@ -1,0 +1,8 @@
+warning[NK1233]: `count[…]` names a type the arguments of the call already say.
+   --> tests/a_walk_of_fields_is_called_with_its_type_in_brackets.nika:15:2
+    |
+ 15 | 	println(count[P](P { a: 1 }))
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Brackets after a function's name are allowed while their uses are collected; here the arguments already say the type.
+    = help: Leave the brackets out, `count(…)`, or add your use case to https://github.com/Nikaia-Foundation/Nikaia/issues/514.

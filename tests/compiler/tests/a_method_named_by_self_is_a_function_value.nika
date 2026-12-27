@@ -1,0 +1,9 @@
+// Known defect: Self::method named as a function value is refused (#4679)
+
+struct O { n: i64 }
+fn call(f: fn(O, i64) -> i64) -> i64 { return f(O { n: 1 }, 2) }
+impl O {
+	pub fn plus(self, id: i64) -> i64 sync { return self.n + id }
+	pub fn go(self) -> i64 { return call(Self::plus) }
+}
+fn main() throws { println(O { n: 1 }.go()) }

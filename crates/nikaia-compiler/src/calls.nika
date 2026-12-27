@@ -164,6 +164,138 @@ fn a_stop(name: String?, code: ref collections::BTreeMap[String, bool]) -> bool 
 	return called == "panic" && !code.contains_key(called)
 }
 
+/// **A local bound once to a lambda or to a function is that code under another
+/// name** (ADR-288): `let f = fn(x: i64) { slow(x) }` runs nothing its body does
+/// not say, and the walk has met that body already, so a call of `f` adds
+/// nothing; `let f = slow` makes `f(1)` the call `slow(1)`. What `seen` holds,
+/// with those calls taken so. A name the body binds in any other way as well - a
+/// parameter, a second `let`, an assignment, a pattern - stays as written,
+/// because the walk does not say which binding a call stands under.
+fn seen_through(
+	seen: Vec[Seen],
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: ref winnow_grammar::InternerContext,
+) -> Vec[Seen] {
+	let steps = steps_bound(args, body, names)
+	if steps.is_empty() {
+		return seen
+	}
+	let mut kept: Vec[Seen] = []
+	for one in seen {
+		match one {
+			Seen::Call { name, wrote, span, literals, bindings, root_dir } => {
+				let called = steps.get(name)?.clone() ?? name.clone()
+				if called != "" {
+					kept.push(Seen::Call {
+						name: called,
+						wrote: wrote?.clone(),
+						span: span.clone(),
+						literals: literals.clone(),
+						bindings: bindings.clone(),
+						root_dir: root_dir?.clone(),
+					})
+				}
+			},
+			else => kept.push(one.clone()),
+		}
+	}
+	return kept
+}
+
+// The locals `seen_through` sees through: the function each stands for, and
+// the empty text for a lambda.
+fn steps_bound(
+	args: ref Vec[FnArg],
+	body: ref Block,
+	names: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
+	let mut steps: collections::BTreeMap[String, String] = collections::BTreeMap()
+	let mut others: Vec[String] = []
+	for arg in args {
+		others.push(names.resolve(arg.name).clone())
+	}
+	for block in check_visit_blocks_within(body) {
+		for stmt in block.stmts {
+			match stmt.node {
+				Stmt::Let { names: bound, mutable, ty, value, .. } => {
+					let step = if bound.len() == 1 && !mutable && ty == null {
+						step_named(names, value)
+					} else {
+						null
+					}
+					for symbol in bound {
+						let name = names.resolve(symbol).clone()
+						if step == null || steps.contains_key(name) {
+							others.push(name)
+						} else {
+							steps.insert(name, step?.clone() ?? "")
+						}
+					}
+				},
+				Stmt::Comptime { name, .. } => others.push(names.resolve(name).clone()),
+				Stmt::Assign { target, .. } => match target {
+					Expr::Variable(name, _) => others.push(names.resolve(name).clone()),
+					else => {},
+				},
+				Stmt::For { bindings, caught, .. } => {
+					for symbol in bindings {
+						others.push(names.resolve(symbol).clone())
+					}
+					for symbol in caught_names(caught) {
+						others.push(names.resolve(symbol).clone())
+					}
+				},
+				else => {},
+			}
+			for expr in check_visit_stmt(stmt.node) {
+				match expr {
+					Expr::Closure { params, .. } => {
+						for symbol in params {
+							others.push(names.resolve(symbol).clone())
+						}
+					},
+					Expr::Match { arms, .. } => {
+						for arm in arms {
+							frame_pattern_names(arm.pattern, names, others)
+						}
+					},
+					else => {},
+				}
+			}
+		}
+	}
+	for name in others {
+		steps.remove(name)
+	}
+	// `let g = f` of such an `f` is what `f` is, and of any other local it is
+	// no function's name.
+	let mut known: collections::BTreeMap[String, String] = collections::BTreeMap()
+	for (name, first) in steps {
+		let mut step = first.clone()
+		let mut left = steps.len()
+		while left > 0 && steps.contains_key(step) {
+			step = steps.get(step)?.clone() ?? ""
+			left = left - 1
+		}
+		if !others.contains(step) && !steps.contains_key(step) {
+			known.insert(name.clone(), step)
+		}
+	}
+	return known
+}
+
+// The function a `let`'s value names, the empty text for a lambda, and null
+// for any other value.
+fn step_named(names: ref winnow_grammar::InternerContext, value: ref Expr) -> String? {
+	return match value {
+		Expr::Closure { .. } => "",
+		Expr::Variable(symbol, _) => names.resolve(symbol).clone(),
+		Expr::Path(segments, _) => written_path(names, segments),
+		else => null,
+	}
+}
+
 /// The name a call's target is written as, where it is a name.
 fn called_name(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String? {
 	return match func {

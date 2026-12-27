@@ -227,7 +227,7 @@ pub(crate) fn sv_scan_binaries(f: u32, level: u32, list: &[SvWatch], value: &mut
     let base = sv_two_reason(f, 0u32);
     for w in list.iter() {
         let w = *w;
-        let held = *(&(*value)[nikaia_std::index::at(w.blocker as i64)]);
+        let held = *(&value[nikaia_std::index::at(w.blocker as i64)]);
         if held == 2 { continue; }
         if held == 0 { return sv_two_reason(w.blocker, w.clause); }
         sv_scan_imply(w.blocker, level, base + w.clause as i64, value, vars, trail);
@@ -244,16 +244,16 @@ pub(crate) fn sv_scan(f: u32, level: u32, list: &mut [SvWatch], arena: &mut [u32
     while ((i) as usize) < list.len() {
         let w = *unsafe { nikaia_std::proven::read(&list, (i) as usize) };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        if *(&(*value)[nikaia_std::index::at(w.blocker as i64)]) == 2 {
+        if *(&value[nikaia_std::index::at(w.blocker as i64)]) == 2 {
             { let __nikaia_stored = w; unsafe { nikaia_std::proven::write(&mut *list, (j) as usize, __nikaia_stored) }; }
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
             continue;
         }
         let c = w.clause as i64;
-        let size = *(&(*arena)[nikaia_std::index::at(c)]) as i64;
+        let size = *(&arena[nikaia_std::index::at(c)]) as i64;
         let lits = &mut arena[nikaia_std::index::part(c + 3..c + 3 + size)];
         let other = *(&lits[0]) ^ *(&lits[1]) ^ f;
-        let held = *(&(*value)[nikaia_std::index::at(other as i64)]);
+        let held = *(&value[nikaia_std::index::at(other as i64)]);
         if held == 2 {
             { let __nikaia_stored = SvWatch { clause: w.clause, blocker: other }; unsafe { nikaia_std::proven::write(&mut *list, (j) as usize, __nikaia_stored) }; }
             j = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
@@ -264,7 +264,7 @@ pub(crate) fn sv_scan(f: u32, level: u32, list: &mut [SvWatch], arena: &mut [u32
         let mut truth: u8 = 0;
         while ((k) as usize) < lits.len() {
             found = *unsafe { nikaia_std::proven::read(&lits, (k) as usize) };
-            truth = *(&(*value)[nikaia_std::index::at(found as i64)]);
+            truth = *(&value[nikaia_std::index::at(found as i64)]);
             if truth != 0 { break; }
             k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
         }
@@ -339,7 +339,7 @@ pub(crate) fn sv_resolve(lits: &[u32], p: u32, current: u32, vars: &[SvVar], see
     met.reserve(lits.iter().size_hint().0); for q in lits.iter() {
         let q = *q;
         let v = sv_sat_var(q);
-        if *(&(*seen)[nikaia_std::index::at(v)]) || q == p { continue; }
+        if *(&seen[nikaia_std::index::at(v)]) || q == p { continue; }
         { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *seen, (v) as usize, __nikaia_stored) }; }
         let level = (&vars[nikaia_std::index::at(v)]).level;
         if level == 0u32 {
@@ -362,20 +362,20 @@ pub(crate) fn sv_redundant(v: i64, arena: &mut [u32], vars: &[SvVar], low: &[u32
     let mut end: i64 = 5;
     if first >= sv_two_base() { { let __nikaia_stored = sv_two_other(first); (arena)[4usize] = __nikaia_stored; } } else {
         at = unsafe { nikaia_std::proven::add::<i64>(first, 3) };
-        end = unsafe { nikaia_std::proven::add::<i64>(at, *(&(*arena)[nikaia_std::index::at(first)]) as i64) };
+        end = unsafe { nikaia_std::proven::add::<i64>(at, *(&arena[nikaia_std::index::at(first)]) as i64) };
     }
     loop {
         while at < end {
-            let w = sv_sat_var(*(&(*arena)[nikaia_std::index::at(at)]));
+            let w = sv_sat_var(*(&arena[nikaia_std::index::at(at)]));
             at += 1;
-            if *(&(*seen)[nikaia_std::index::at(w)]) || w == u { continue; }
+            if *(&seen[nikaia_std::index::at(w)]) || w == u { continue; }
             let how = *(&vars[nikaia_std::index::at(w)]);
             if how.level == 0u32 {
                 { let __nikaia_stored = true; unsafe { nikaia_std::proven::write(&mut *seen, (w) as usize, __nikaia_stored) }; }
                 zero.push(w);
                 continue;
             }
-            if how.reason < 0 || how.place < *(&low[nikaia_std::index::at(how.level as i64)]) || *(&(*poison)[nikaia_std::index::at(w)]) || unsafe { nikaia_std::proven::add::<i64>(path.len() as i64, 1) } >= sv_sat_minimize_depth() {
+            if how.reason < 0 || how.place < *(&low[nikaia_std::index::at(how.level as i64)]) || *(&poison[nikaia_std::index::at(w)]) || unsafe { nikaia_std::proven::add::<i64>(path.len() as i64, 1) } >= sv_sat_minimize_depth() {
                 { let __nikaia_stored = true; (poison)[nikaia_std::index::at(u)] = __nikaia_stored; }
                 poisoned.push(u);
                 poisoned.reserve(path.iter().size_hint().0); for a in path.iter() {
@@ -393,7 +393,7 @@ pub(crate) fn sv_redundant(v: i64, arena: &mut [u32], vars: &[SvVar], low: &[u32
                 end = 5;
             } else {
                 at = unsafe { nikaia_std::proven::add::<i64>(how.reason, 3) };
-                end = unsafe { nikaia_std::proven::add::<i64>(at, *(&(*arena)[nikaia_std::index::at(how.reason)]) as i64) };
+                end = unsafe { nikaia_std::proven::add::<i64>(at, *(&arena[nikaia_std::index::at(how.reason)]) as i64) };
             }
         }
         let back = match path.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
