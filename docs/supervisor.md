@@ -871,42 +871,43 @@ weigh a decision, they do not settle it alone.
 
 ## Reported defects are filed (owner, 2026-10-31)
 
-The driver files each `Found:` of a report with the label of the lane that
-found it (*The lane that finds judges*). A defect no driver filed (one the
-session met itself) the supervisor files the same way: a GitHub issue in
-brief form (`ready`, the lane's label, the probe, *To build*). An open issue
+The driver files each `Found:` of a report as an issue labelled `bugs`,
+whatever lane found it (*Every Found goes to `bugs`*). A defect no driver filed
+(one the session met itself) the supervisor files the same way: a GitHub issue
+in brief form (`ready`, `bugs`, the probe, *To build*). An open issue
 that already holds the defect gets the new probe as a comment instead.
 
-### The lane that finds judges (owner, 2026-12-23)
+### Every Found goes to `bugs` (owner, 2026-12-27)
 
-**Distributing the issues a lane's runs create is the task of that lane's
-session.** Before, every Found went to the bug lane, which got more than it
-could build, and nobody weighed them. Whenever the driver prints
-`FILED #N <brief>`, and at the latest when the session reads that report, the
-session reads the new issue and does one of these:
+An agent does not weigh, sort or assign what it finds, and the lane that found
+it does not keep it: two lanes then worked in the same files. A thin or unclear
+Found is filed like any other; its builder starts by reproducing it. A defect
+that blocks the running work is still fixed at once (`CLAUDE.md`, *Fix, do not
+work around*).
 
-1. **Build it here**, when it blocks work of this lane or fits what the lane
-   is doing: leave the label. The driver queues it before the lane's other
-   issues, behind the Founds already waiting.
-2. **Give it to its lane**, when it is another lane's topic and blocks
-   nothing here: swap the lane label (one lane label per issue). The driver
-   then takes it out of this lane's batch (`DROPPED #N relabelled`).
-3. **Close it**, when an open issue already holds the defect (its probe goes
+**The bug lane's session distributes from there.** For each new Found it does
+one of these:
+
+1. **Give it to its lane**, when it is another lane's topic: swap the lane
+   label (one lane label per issue). The driver then takes it out of the bug
+   lane's batch (`DROPPED #N relabelled`).
+2. **Close it**, when an open issue already holds the defect (its probe goes
    there as a comment; `## Possibly the same` in the body names the nearest
-   ones), or when it is no defect (an ADR refuses it on purpose, or it is an
-   observation without anything to build), with a comment that says which.
+   ones), or when it is no defect (an ADR refuses it on purpose, or there is
+   nothing to build), with a comment that says which.
+3. **Leave it**: the bug lane builds it.
 
-An issue nobody judged is built here, so nothing is lost by waiting; but the
-lane pays for it. The driver itself drops only a Found an open issue holds
-word for word (`DUP #N <brief>`, a comment on that issue): likeness of words
-does not tell a duplicate from another defect of the same family.
+A Found nobody looked at is built in the bug lane, so none is lost. The driver
+itself drops only one an open issue holds word for word (`DUP #N <brief>`, a
+comment on that issue): likeness of words does not tell a duplicate from
+another defect of the same family.
 
 Before a bug issue gets `ready`, the supervisor runs
 `nikaia run scripts/drive.nika -- --cause-check N` (or a draft `FILE.md`;
 owner, 2026-11-16): it refuses a cause that does not say traced, suspected
 or unknown, and a suspected one that names no check that settles it
-(`docs/issues.md` I7). The driver marks the same in the issues it files
-from a `Found:` (`## Cause not marked`, `## Check missing`).
+(`docs/issues.md` I7). A Found is not held to that: whoever builds it traces
+the cause.
 
 ## The checked mark (owner, 2026-12-24)
 
@@ -1034,8 +1035,8 @@ own driver run:
   books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
   and its caches, the driver, `fmt` and the tools. Views, ownership, lending
   and copying, and the lowering of text and lists stay the bug lane's. The
-  label says whose an issue is; a lane that finds one of these defects and
-  does not build it itself relabels it (*The lane that finds judges*). No version raise (`--no-bump`).
+  label says whose an issue is; the bug lane's session gives it these defects
+  (*Every Found goes to `bugs`*). No version raise (`--no-bump`).
 * **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
   labelled `library`: grammars and their scans (`until`, `recover`, typed
   reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
@@ -1265,9 +1266,8 @@ own driver run:
   one of them first.
 * **The supervisor puts an issue in its lane and sets its label itself**
   (owner, 2026-11-15): it does not ask the owner first; the owner overrules
-  where they disagree. That holds for the issues its own runs create too: it
-  has them built in its lane or gives them to theirs (owner, 2026-12-23,
-  *The lane that finds judges*).
+  where they disagree. What the runs find goes to `bugs` first
+  (*Every Found goes to `bugs`*).
 * **Other lanes** claim their issues with `wip` (the `yaml` lane,
   `docs/briefs/yaml/`, #928). An issue labelled `wip` is another lane's.
 
@@ -1465,9 +1465,7 @@ or `PUSH REJECTED <sha>, report <path>`, plus `NEEDS: <short>` when `Needs`
 is not `none`.
 
 The driver files issues from the report itself (owner, 2026-11-15): each
-`Found:` as an issue with the label of the lane that ran it (owner,
-2026-12-23; `bugs` for `docs/briefs/` itself), which that lane's session
-judges (*The lane that finds judges*). The points of `Issue:`,
+`Found:` as an issue labelled `bugs` (*Every Found goes to `bugs`*). The points of `Issue:`,
 `Needs:` and `Friction:` it no longer files (owner, 2026-11-20: one issue per
 report buried the lane); the supervisor reads them and, when one recurs or
 earns a general fix, files it with `--improve-issue` (`--improve-plan` shows

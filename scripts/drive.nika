@@ -8435,30 +8435,20 @@ fn drive_wip_end(dry: bool, brief: String) throws {
 	drive_label_add(issue, if what == "block" { "blocked" } else { "ready" })
 }
 
-// The label of the lane that made a Found in DIR (owner, 2026-12-23): the
-// lane's own name (drive_queue_lane), `bugs` for docs/briefs itself, which has
-// no label.
-fn drive_found_lane(dir: String) -> String {
-	let lane = drive_queue_lane(dir)
-	if lane == "main" { return "bugs" }
-	return lane
-}
-
-// The labels of an issue filed from a report's `Found:`: `ready` and LANE, the
-// lane whose run found it (drive_found_lane; owner, 2026-12-23: that lane's
-// session judges it and relabels what is another lane's; before, every Found
-// went to `bugs`, which got more than it could build), `decision` instead of
-// `ready` when `Needs:` asks for something or the Found itself says `no
-// decision yet` (the words docs/issues.md I6 asks of an issue without its
-// governing decision; #1745: #1731 was filed `ready` from a Found that asked
-// for a decision beside a `Needs: none`). Never a second lane label: one lane
-// label per issue says which lane builds it (owner, 2026-11-15); the body
-// names the run it came from.
-fn drive_found_labels(lane: String, found: String, needs: String) -> Vec[String] {
+// The labels of an issue filed from a report's `Found:`: `ready` and `bugs`,
+// whatever lane's run found it (owner, 2026-12-27: the finding lane kept what
+// was another lane's, and two lanes met in the same files); the session of the
+// bug lane gives it on. `decision` instead of `ready` when `Needs:` asks for
+// something or the Found itself says `no decision yet` (the words
+// docs/issues.md I6 asks of an issue without its governing decision; #1745:
+// #1731 was filed `ready` from a Found that asked for a decision beside a
+// `Needs: none`). One lane label per issue says which lane builds it (owner,
+// 2026-11-15); the body names the run it came from.
+fn drive_found_labels(found: String, needs: String) -> Vec[String] {
 	let mut status: String = "decision"
 	if (needs == "" || drive_word(needs) == "none")
 		&& !found.to_lowercase().contains("no decision yet") { status = "ready" }
-	return [status, lane]
+	return [status, "bugs"]
 }
 
 // How the body of every issue filed from a `Found:` starts.
@@ -8577,10 +8567,10 @@ fn drive_found_title(found: String) -> String {
 }
 
 // The body of an issue filed from a report's `Found:`: where it came from (the
-// brief, its issue) and the LANE it is filed for (drive_found_moved reads it),
+// brief, its issue) and the lane it is filed for (drive_found_moved reads it),
 // the Found, `Needs:` when it asks for something, the open issues ALIKE it
-// (drive_found_alike) for the lane's session and the builder to compare, a *To
-// build* and a *Done when* for the builder that takes it (docs/issues.md),
+// (drive_found_alike) for the bug lane's session and the builder to compare, a
+// *To build* and a *Done when* for the builder that takes it (docs/issues.md),
 // then the footer. The fix item names where a non-compiler Found is fixed
 // (#1769: a stale guide example read as a compiler defect to fix). Its first
 // item runs the probe on today's `develop`, since the run may have used an
@@ -8590,7 +8580,7 @@ fn drive_found_title(found: String) -> String {
 // "" when the text says it is traced or unknown, or says suspected and names
 // the check that settles it; "unmarked" when it says none of the three;
 // "unchecked" when it says suspected and names no check. Used by
-// drive_found_body and `--cause-check`.
+// `--cause-check`.
 fn drive_cause_marking(text: String) -> String {
 	let low = text.to_lowercase()
 	if low.contains("traced") || low.contains("unknown") { return "" }
@@ -8601,16 +8591,16 @@ fn drive_cause_marking(text: String) -> String {
 	return "unchecked"
 }
 
-fn drive_found_body(lane: String, name: String, issue: String, found: String, needs: String, alike: Vec[String]) -> String {
+fn drive_found_body(name: String, issue: String, found: String, needs: String, alike: Vec[String]) -> String {
 	let from = if issue == "" { f"the run of `{name}`" } else { f"the run of `{name}` (#{issue})" }
-	let mut body = f"{drive_found_prefix()}{from} for the lane `{lane}` (owner, 2026-12-23).\n\n## Found\n\n{found.trim()}\n"
+	let mut body = f"{drive_found_prefix()}{from} for the lane `bugs` (owner, 2026-12-27).\n\n## Found\n\n{found.trim()}\n"
 	if needs != ""
 		&& drive_word(needs) != "none" { body = body + f"\n## Needs\n\n{needs.trim()}\n" }
 	if alike.len() > 0 {
 		let mut tags: Vec[String] = []
 		for m in alike { tags.push(f"#{m}") }
 		body = body
-			+ f"\n## Possibly the same\n\nThese open issues share words with the Found: {tags.join(", ")}. The lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.\n"
+			+ f"\n## Possibly the same\n\nThese open issues share words with the Found: {tags.join(", ")}. The bug lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.\n"
 	}
 	// A probe named by a path in the run's scratchpad is gone when the
 	// issue is built (#1824: #1751's Found named one): the issue says so,
@@ -8618,14 +8608,6 @@ fn drive_found_body(lane: String, name: String, issue: String, found: String, ne
 	if found.contains("/scratchpad/") {
 		body = body
 			+ "\n## Probe missing\n\nThe Found names a file in the run's scratchpad, which is gone when this issue is built (docs/issues.md I5, #1824): take the probe from the run's commit message if it holds one, else write it again from the Found and its ADR before the first item.\n"
-	}
-	let marking = drive_cause_marking(found.clone())
-	if marking == "unmarked" {
-		body = body
-			+ "\n## Cause not marked\n\nThe Found does not say how sure its cause is (docs/issues.md I7): a cause it names is a hypothesis, unknown until checked. The second item checks it (`nikaia run scripts/where.nika`, a probe, callgrind) before anything is built on it; a cause shown false is answered `wrong I7: ...` in the report.\n"
-	} else if marking == "unchecked" {
-		body = body
-			+ "\n## Check missing\n\nThe Found suspects a cause but names no check that settles it (docs/issues.md I7). The second item runs one (`nikaia run scripts/where.nika`, a probe, callgrind) before anything is built on it; a cause shown false is answered `wrong I7: ...` in the report.\n"
 	}
 	body = body
 		+ "\n## To build\n\n- [ ] Run the Found's probe on today's `develop` first: the run that wrote it may have used a binary older than the tip, so it may be fixed already (#1822: #1788 was filed from a probe a fix under #1754 had already made pass). A probe that passes there names the commit that fixed it (`git log -400 --grep` by topic, since a fix often lands under another issue's number), and the run builds only a `tests/compiler/tests/` test that pins it (docs/issues.md I13).
@@ -8660,22 +8642,21 @@ fn drive_found_file(dir: String, brief: String) throws {
 	let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 	let name = drive_stem(brief)
 	let issue = drive_issue(brief)
-	let lane = drive_found_lane(dir)
 	if founds.len() == 0 { return }
 	let mut open = drive_open_founds()
 	for found in founds {
 		let (alike, same) = drive_found_alike(found, open)
 		if same {
-			drive_comment(alike[0], f"Found again by the run of `{name}` in the lane `{lane}`, word for word; not filed a second time." + drive_footer())
+			drive_comment(alike[0], f"Found again by the run of `{name}` in the lane `{drive_queue_lane(dir)}`, word for word; not filed a second time." + drive_footer())
 			drive_append(f"{dir}/found.txt", f"{name}: filed #{alike[0]}")
 			drive_log(f"DUP #{alike[0]} {name}")
 			continue
 		}
-		let body = drive_found_body(lane, name, issue, found, needs, alike)
+		let body = drive_found_body(name, issue, found, needs, alike)
 		let number = drive_issue_new(
 			drive_found_title(found),
 			body,
-			drive_found_labels(lane, found, needs),
+			drive_found_labels(found, needs),
 		)
 		if number == "" {
 			drive_log(f"file failed for {name}")
@@ -9601,8 +9582,8 @@ fn drive_queue_add(batch: String, numbers: Vec[String]) -> String {
 
 // BATCH with each of NUMBERS not yet in it added: those in FOUNDS (issues
 // filed from a `Found:`) before the first `#N` line of PENDING (the issues
-// still waiting for their run) that is no Found, so a lane builds what its
-// runs found before its other issues (owner, 2026-12-23), the others at the
+// still waiting for their run) that is no Found, so what the runs found is
+// built before the lane's other issues (owner, 2026-12-23), the others at the
 // end (drive_queue_add).
 fn drive_queue_first(batch: String, numbers: Vec[String], founds: Vec[String], pending: Vec[String]) -> String {
 	let mut ahead: Vec[String] = []
@@ -9673,7 +9654,7 @@ fn drive_queue_drop(batch: String, closed: Vec[String]) -> String {
 // whose report ended `Result: blocked` on an open issue it names or the
 // driver filed from its Founds (drive_report_waits), its report moved aside
 // (drive_report_aside), instead of a CUT a Supervisor line cannot clear
-// (#1857). So does a Found of this lane its session gave to another lane
+// (#1857). So does a Found the lane's session gave to another lane
 // since (`DROPPED #N relabelled`, drive_found_moved; owner, 2026-12-23).
 fn drive_queue_prune(dir: String) throws {
 	let repo = drive_repo()
@@ -11379,10 +11360,9 @@ fn main() throws {
 		return
 	}
 	if args.len() == 7 && args[1] == "--found-issue" {
-		let lane = drive_found_lane(args[2])
 		println(drive_found_title(args[5]))
-		println(drive_found_labels(lane, args[5].clone(), args[6].clone()).join(","))
-		print(drive_found_body(lane, args[3].clone(), args[4].clone(), args[5].clone(), args[6].clone(), []))
+		println(drive_found_labels(args[5].clone(), args[6].clone()).join(","))
+		print(drive_found_body(args[3].clone(), args[4].clone(), args[5].clone(), args[6].clone(), []))
 		return
 	}
 	// What drive_found_file does with FOUND beside the open issues on stdin
@@ -11396,7 +11376,7 @@ fn main() throws {
 		let (alike, same) = drive_found_alike(args[2], open)
 		if same { println(f"DUP #{alike[0]}") } else {
 			println("FILED")
-			print(drive_found_body("bugs", "issue-1", "1", args[2], "none", alike))
+			print(drive_found_body("issue-1", "1", args[2], "none", alike))
 		}
 		return
 	}
@@ -11421,13 +11401,12 @@ fn main() throws {
 	// Each issue drive_found_file would file from the report (on stdin) of run
 	// NAME (issue ISSUE) in lane DIR: labels, then body (#1769).
 	if args.len() == 5 && args[1] == "--found-issues" {
-		let lane = drive_found_lane(args[2])
 		let text = drive_stdin()
 		let founds = drive_founds(text)
 		let needs = drive_found_needs(founds.len(), drive_field(text, "Needs"))
 		for found in founds {
-			println(drive_found_labels(lane, found, needs).join(","))
-			print(drive_found_body(lane, args[3].clone(), args[4].clone(), found, needs, []))
+			println(drive_found_labels(found, needs).join(","))
+			print(drive_found_body(args[3].clone(), args[4].clone(), found, needs, []))
 		}
 		return
 	}
