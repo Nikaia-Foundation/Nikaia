@@ -1,0 +1,9 @@
+// A field's default is a `T?` that a call computes.
+fn maybe(n: i64) -> i64? sync { if n > 1 { n } else { null } }
+
+struct Held { n: i64? = maybe(3) }
+
+fn main() throws {
+	let h = Held {}
+	println(f"{h.n ?? 0}")
+}

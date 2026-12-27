@@ -1,0 +1,8 @@
+// Code that may pause is run by the lambda of a `par_iter()`.
+fn each(
+	xs: Vec[i64],
+	f: fn(i64) -> i64,
+) -> Vec[i64] { return xs.par_iter().map(fn(x) { f(x) }).collect() }
+fn main() throws {
+	println(each([1, 2], fn(x) { x + 1 })[1])
+}

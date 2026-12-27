@@ -1,0 +1,35 @@
+// A `??` calls a function parameter for its fallback, whose failure and pause
+// are the function's (#5286).
+enum Refused { Large }
+
+impl Error for Refused {
+	fn message(ref self) -> String { return "too large" }
+}
+
+fn small(n: i64) -> i64 throws {
+	if n > 5 {
+		throw Refused::Large
+	}
+	return n
+}
+
+struct Keeper { f: fn(i64) -> i64 throws }
+
+fn known(n: i64) -> i64? { return if n == 0 { null } else { n } }
+
+fn number(n: i64, f: fn(i64) -> i64 throws) -> i64 throws { return (known(n) ?? f(1)) + f(2) }
+
+fn deeper(n: i64, f: fn(i64) -> i64 throws) -> i64 throws { return known(n) ?? (f(1) + 1) }
+
+fn field(k: ref Keeper) -> i64 throws { return known(0) ?? k.f(4) }
+
+fn main() throws {
+	let f: fn(i64) -> i64 throws = small
+	println(number(0, f))
+	println(number(5, f))
+	println(number(0, fn(n) { n + 10 }))
+	println(deeper(0, f))
+	println(field(Keeper { f: small }))
+	println(known(0) ?? f(3))
+	println(known(0) ?? f(9)) catch { println(error.message()) }
+}
