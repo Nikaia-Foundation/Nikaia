@@ -73,13 +73,13 @@ pub(crate) fn column_moved(key: &str, old: &FnContract, new: &FnContract, by_par
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        let mut who = String::from("an impl in this package keeps it"); #[allow(clippy::redundant_locals)] let impls = impls;
+        let mut who = String::from("its signature marks it `keep`"); #[allow(clippy::redundant_locals)] let impls = impls;
         if !impls.is_empty() { who = format!("{} keeps it", nikaia_std::block::Text::from(impls.join(", "))); }
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1265]: the trait method `{}` keeps `{}` now, and the committed ledger says it runs it.\n   = note: {}.\n   = note: a caller that lends into `{}` through the trait is refused now.\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter, who, parameter)); };
     }
     for parameter in old.keeps.iter() {
         if nikaia_std::list::contains(&new.keeps, &parameter) { continue; }
-        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1265]: the trait method `{}` runs `{}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter)); };
+        { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("warning[NK1265]: the trait method `{}` runs `{}` now, and the committed ledger says it keeps it.\n   = note: its signature does not mark it `keep`, and no impl in this package keeps it.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n", key, parameter)); };
     }
     out
 }

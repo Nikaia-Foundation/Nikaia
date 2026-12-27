@@ -1,0 +1,76 @@
+// Known defect: a trait method that lends a struct takes it from the caller when one impl moves it into a local value that stays in its body (#5651)
+//
+// ADR-views-v5 D2: an unmarked parameter is lent. D5: "A struct literal, a
+// variant's value, a tuple or a list built in a function takes a local or a
+// parameter as a call argument does: it lends it while the value stays in the
+// function, and building it is not keeping." So `H::ask` keeps nothing though
+// `A::ask` builds a `Pair`, nor does whoever only hands its parameter on to a
+// function that does so, and each caller reads its argument again.
+struct E { name: String }
+struct Pair { a: E, n: i64 }
+struct Bag { xs: Vec[String] }
+
+trait H {
+	fn ask(self, e: E) -> i64 sync
+	fn count(self, xs: Vec[String]) -> i64
+}
+struct A { n: i64 }
+struct B { n: i64 }
+struct C { n: i64 }
+
+impl H for A {
+	fn ask(self, e: E) -> i64 sync {
+		let p = Pair { a: e, n: self.n }
+		return p.a.name.bytes.len() + p.n
+	}
+	fn count(self, xs: Vec[String]) -> i64 {
+		let b = Bag { xs: xs }
+		return b.xs.len() + self.n
+	}
+}
+impl H for B {
+	fn ask(self, e: E) -> i64 sync { return e.name.bytes.len() + self.n - 1 }
+	fn count(self, xs: Vec[String]) -> i64 { return xs.len() + self.n }
+}
+impl H for C {
+	fn ask(self, e: E) -> i64 sync { return held(e, self.n) }
+	fn count(self, xs: Vec[String]) -> i64 { return xs.len() * self.n }
+}
+
+fn held(e: E, n: i64) -> i64 sync {
+	let p = Pair { a: e, n: n }
+	return p.a.name.bytes.len() + p.n
+}
+
+fn passed(e: E, n: i64) -> i64 sync { return held(e, n) }
+
+fn through[T: H](h: T, e: E) -> i64 { return h.ask(e) }
+
+fn made(text: String) -> E {
+	let mut name = String()
+	name.push_str(text)
+	return E { name: name }
+}
+
+fn go[T: H](h: T) -> i64 throws {
+	let e = made("abc")
+	let n = h.ask(e)
+	println(e.name)
+	let mut xs: Vec[String] = []
+	xs.push(f"a{n}")
+	println(h.count(xs))
+	println(xs.len())
+	return n
+}
+
+fn main() throws {
+	println(go(A { n: 1 }))
+	println(go(B { n: 1 }))
+	println(go(C { n: 5 }))
+	let e = made("four")
+	println(A { n: 1 }.ask(e))
+	println(B { n: 1 }.ask(e))
+	println(passed(e, 10))
+	println(through(A { n: 2 }, e))
+	println(e.name)
+}

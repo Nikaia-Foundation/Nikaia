@@ -376,7 +376,12 @@ pub fn vc_analyse(ask: ref VcAsk, holes_of: fn(ref Expr) -> Vec[Expr] sync) -> V
 /// its fallback (`view_fallbacks`). A `let` bound to one lends the place it reads.
 fn vc_coalesced(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
-	ids.extend(facts.lent_coalesces.keys())
+	for (id, opened) in facts.lent_coalesces {
+		// Code is shared by a count, so the answer views nothing (#1117).
+		if opened != ".clone()" {
+			ids.insert(id)
+		}
+	}
 	ids.extend(facts.view_coalesces.clone())
 	ids.extend(facts.text_view_fallbacks.clone())
 	ids.extend(facts.lent_list_reads.clone())
@@ -2896,6 +2901,50 @@ fn vc_handed_view(
 	}
 }
 
+/// The view a lent `??` is where its left side is `null` (#4627): of the place
+/// it falls back to, or what the `??` it falls back to views.
+/// `let q = o ?? b` over a `ref` changes with `b` as it does with `o` (#5212).
+fn vc_fallback_view(
+	at: ref Span,
+	name: String,
+	fallback: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	return match fallback {
+		Expr::Coalesce { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
+		else => if vc_is_a_place(fallback) || ask.lent_fields.contains(node_key(fallback)) {
+			vc_place_view(at, name, fallback, outer, ask)
+		} else {
+			null
+		},
+	}
+}
+
+/// What a view made by a `??` that lends both its sides is said to be.
+fn vc_from_either(
+	name: String,
+	left: ref Expr,
+	fallback: ref Expr,
+	lends_both: bool,
+	ask: ref VcAsk,
+) -> String? {
+	if !lends_both {
+		return null
+	}
+	// `m.get(k)` reads `m`.
+	let read: ref Expr = match left {
+		Expr::MethodCall { receiver, .. } => receiver,
+		else => left,
+	}
+	let one = root_of(ask.names, read) ?? return null
+	let other = root_of(ask.names, fallback) ?? return null
+	if one == other {
+		return null
+	}
+	return f"`{name}` is a view into `{one}` or `{other}`"
+}
+
 /// A view that is known to point into its roots.
 fn vc_sure(view: VcView?) -> VcView? {
 	let one = view ?? return null
@@ -2911,26 +2960,6 @@ fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
 		return null
 	}
 	return views[held].clone()
-}
-
-/// The view the fallback of a `??` is where the answer looks at it (#5212):
-/// `let q = o ?? b` over a `ref` changes with `b` as it does with `o`.
-fn vc_fallback_view(
-	at: ref Span,
-	name: String,
-	fallback: ref Expr,
-	views: ref Vec[VcView],
-	ask: ref VcAsk,
-) -> VcView? {
-	return match fallback {
-		Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
-		else => {
-			if !ask.lent_fields.contains(node_key(fallback)) {
-				return null
-			}
-			vc_place_view(at, name, fallback, views, ask)
-		},
-	}
 }
 
 /// The view a value is that is one of two: it points into what either does.
@@ -3377,6 +3406,15 @@ fn vc_view_of(
 			if ask.mut_viewed.contains(id_of(value) as i64) {
 				return vc_mut_view(at, name, left, outer, ask)
 			}
+			// **And into the place it falls back to** (ADR-279 D7, #4627): `m[k]
+			// ?? other` lends `other` where it stands, for as long as the answer.
+			let beside = if ask.coalesced.contains(id_of(value) as i64)
+				|| ask.coalesced.contains(id_of(fallback) as i64) {
+				vc_fallback_view(at, name, fallback, outer, ask)
+			} else {
+				null
+			}
+			let both = beside != null
 			// `m.get(k) ?? return` points into `m` (#1300), and
 			// `a.strip_suffix(";") ?? b.trim()` into `a` or `b`.
 			match left {
@@ -3385,9 +3423,12 @@ fn vc_view_of(
 						Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(
 							vc_view_of(at, name, fallback, outer, ask),
 						),
-						else => null,
+						else => beside,
 					}
-					return vc_either_view(vc_got_view(at, name, left, outer, ask), other)
+					let mut view = vc_either_view(vc_got_view(at, name, left, outer, ask), other)
+						?? return null
+					view.from = vc_from_either(name, left, fallback, both, ask) ?? view.from
+					return view
 				}
 				// **Memory a handle owns, or the fallback** (ADR-c-boundary-v2
 				// D19): `unsafe { sqlite3_column_blob(stmt, 0) } ?? []` is a
@@ -3399,10 +3440,10 @@ fn vc_view_of(
 				&& !ask.coalesced.contains(id_of(fallback) as i64) {
 				return null
 			}
-			return vc_either_view(
-				vc_place_view(at, name, left, outer, ask),
-				vc_fallback_view(at, name, fallback, outer, ask),
-			)
+			let mut view = vc_either_view(vc_place_view(at, name, left, outer, ask), beside)
+				?? return null
+			view.from = vc_from_either(name, left, fallback, both, ask) ?? view.from
+			return view
 		}
 		Expr::Call { func, args, .. } => {
 			let callee = vc_callee(func, ask) ?? return null

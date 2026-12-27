@@ -6577,10 +6577,24 @@ fn held_receiver(
 		Expr::Field { base, .. } => held_receiver(base, whole, viewed, ask, out),
 		Expr::Index { base, .. } => held_receiver(base, whole, viewed, ask, out),
 		else => {
-			if viewed && node_key(at) != whole && emit_read_a_call(at) {
+			if viewed && node_key(at) != whole && (emit_read_a_call(at) || makes_text_here(at)) {
 				out.insert(node_key(at))
 			}
 		},
+	}
+}
+
+// **An `f"…"` and a `+` make a text for the statement**, as a call's result
+// is made (the emitter's `emit_core_a_concatenation`): only text is added and
+// then viewed by a method.
+fn makes_text_here(at: ref Expr) -> bool {
+	return match at {
+		Expr::LitInterpolated { .. } => true,
+		Expr::Binary { op, .. } => match op {
+			BinaryOp::Add => true,
+			else => false,
+		},
+		else => false,
 	}
 }
 

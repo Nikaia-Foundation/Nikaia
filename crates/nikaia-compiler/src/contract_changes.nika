@@ -148,7 +148,7 @@ fn column_moved(
 			continue
 		}
 		let impls: Vec[String] = by_parameter.get(parameter)?.clone() ?? []
-		let mut who = "an impl in this package keeps it"
+		let mut who = "its signature marks it `keep`"
 		if impls.len() > 0 {
 			who = f"{impls.join(", ")} keeps it"
 		}
@@ -158,7 +158,7 @@ fn column_moved(
 		if new.keeps.contains(parameter) {
 			continue
 		}
-		out.push_str(f"warning[NK1265]: the trait method `{key}` runs `{parameter}` now, and the committed ledger says it keeps it.\n   = note: no impl in this package keeps it any longer.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
+		out.push_str(f"warning[NK1265]: the trait method `{key}` runs `{parameter}` now, and the committed ledger says it keeps it.\n   = note: its signature does not mark it `keep`, and no impl in this package keeps it.\n   = note: an impl in another package that keeps it is refused now (NK1264).\n   = help: if that is meant, commit `nikaia.contracts`, and this is not said again.\n")
 	}
 	return out
 }

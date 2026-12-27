@@ -3,6 +3,21 @@
 
 pub(crate) fn emit_list_rule() -> &'static str { "__nikaia_list" }
 
+pub(crate) fn emit_typed_list_rule() -> String { String::from("__nikaia_typed_list") }
+
+pub(crate) fn emit_first_marker() -> String { String::from("NIKAIA_FIRST__") }
+
+pub(crate) fn emit_item_marker() -> String { String::from("NIKAIA_ITEM__") }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn emit_field_marker(at: i64, name: &str) -> String {
+    let mut written = format!("NIKAIA_FIELD_{}__", at);
+    for c in name.chars() { if c.is_ascii_alphanumeric() { written.push(c); } else { { use ::core::fmt::Write as _; let _ = written.write_fmt(format_args!("_{}_", c as u32)); }; } }
+    written
+}
+
 pub(crate) fn emit_members_tuple(parts: &[String]) -> String {
     if parts.is_empty() { return String::from("()"); }
     format!("({},)", nikaia_std::block::Text::from(parts.join(", ")))
@@ -39,7 +54,6 @@ pub(crate) fn emit_span_rule() -> String { String::from("__nikaia_span") }
 
 pub(crate) fn emit_grammar_plain_bytes(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool { emit_text(world, ty.name) == "Bytes" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_slice }
 
-#[inline(always)]
 pub(crate) fn emit_grammar_input_lifetime(written: &str) -> String {
     let mut out = String::new();
     let mut rest: &str = written;
@@ -450,6 +464,10 @@ impl EmitState {
             }
         }
         walk.grammar_rule_types = types;
+        let mut typed: collections::BTreeMap<String, GrammarRule> = collections::BTreeMap::new();
+        for rule in def.rules.iter() { if !rule.copied_for.is_empty() && rule.ret_type.is_some() { typed.insert(emit_text(world, rule.name), rule.clone()); } }
+        walk.grammar_typed = typed;
+        walk.grammar_items = collections::BTreeSet::new();
         let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
         for rule in def.rules.iter() { names.insert(emit_text(world, rule.name)); }
         walk.grammar_rules = names;
@@ -572,6 +590,7 @@ impl EmitState {
             out.push(&format!("\n        rule {}_more<T>(item: Rule<T>, sep) -> T =\n", list));
             out.push("          sep x:item\n");
             out.push("            -> { x }\n");
+            self.emit_item_rules(world, walk, out, host)?;
         }
         for i in 0..walk.grammar_scan_conds.len() as i64 {
             out.push(&format!("\n        use super::__nikaia_scan_{}_{} as __nikaia_scan_{};\n", name, i, i));
@@ -588,6 +607,72 @@ impl EmitState {
         walk.grammar_scan_conds = vec![];
         walk.grammar_lexical = false;
         Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn emit_item_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+        if walk.grammar_items.is_empty() { return Ok(()); }
+        let list = emit_typed_list_rule();
+        out.push(&format!("\n        rule {}<T>(first: Rule<T>, item: Rule<T>, sep) -> Vec<T> =\n", list));
+        out.push(&format!("          head:first rest:{}_more<T>(item = item, sep = sep)*\n", emit_list_rule()));
+        out.push("            -> { let mut all = vec![head]; all.extend(rest); all }\n");
+        out.push("        | \"\"\n");
+        out.push("            -> { Vec::new() }\n");
+        let items = walk.grammar_items.copy_owned();
+        for name in items.iter() {
+            let _nikaia_turn = nikaia_std::block::Turn::start();
+            let found: Option<GrammarRule> = match walk.grammar_typed.get(nikaia_std::index::as_text(&name)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            };
+            let rule = match found { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut ret: String = String::from("");
+            match rule.ret_type {
+                Some(ref ty) => { ret = emit_grammar_input_lifetime(&host.ty_named(walk, ty)?); },
+                None => { },
+            }
+            let values = self.emit_rule_values(world, walk, host, &rule)?;
+            let mut taken = String::from(""); #[allow(clippy::redundant_locals)] let values = values;
+            let mut handed = String::from(""); #[allow(clippy::redundant_locals)] let values = values;
+            if !values.is_empty() {
+                let mut passed: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+                passed.reserve_in(rule.args.iter().size_hint().0, nikaia_std::block::place::Block); for arg in rule.args.iter() {
+                    let one = emit_text(world, arg.name);
+                    passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
+                }
+                passed.reserve_in(rule.config.iter().size_hint().0, nikaia_std::block::place::Block); for option in rule.config.iter() {
+                    let one = emit_text(world, option.name);
+                    passed.push_in(format!("{} = {}", one, one), nikaia_std::block::place::Block);
+                }
+                taken = format!("({})", nikaia_std::block::Text::from(values.join(", ")));
+                handed = format!("({})", nikaia_std::block::Text::from(passed.join(", ")));
+            }
+            for marker in [emit_first_marker(), emit_item_marker()] {
+                out.push(&format!("\n        rule {}{}{} -> {} =\n", marker, name, taken, ret));
+                out.push(&format!("          v:{}{}\n", name, handed));
+                out.push("            -> { v }\n");
+            }
+        }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[inline(always)]
+    pub(crate) fn emit_rule_values<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, host: &H, rule: &GrammarRule) -> Result<Vec<String>, std::boxed::Box<dyn std::error::Error>> {
+        let mut values: Vec<String> = vec![];
+        let taken: GrammarRule = nikaia_std::index::or(match walk.grammar_values.get(nikaia_std::index::as_text(&(emit_text(world, rule.name)))) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        }, || rule.clone().into());
+        values.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() {
+            let mut owned = arg.ty.clone();
+            owned.is_view = false;
+            let mut written = host.ty_named(walk, &owned)?;
+            if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
+            values.push(format!("{}: {}", emit_text(world, arg.name), written));
+        }
+        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
+        Ok(values)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -608,19 +693,11 @@ impl EmitState {
             Some(text) => { label = format!(" # {}", rust_string(text)); },
             None => { },
         }
-        #[allow(unused_mut)] let mut values: Vec<String> = vec![];
+        let values = self.emit_rule_values(world, walk, host, rule)?;
         let taken: GrammarRule = nikaia_std::index::or(match walk.grammar_values.get(nikaia_std::index::as_text(&(emit_text(world, rule.name)))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        }, || rule.clone().into()); #[allow(unused_mut, clippy::redundant_locals)] let mut values = values;
-        values.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() {
-            let mut owned = arg.ty.clone();
-            owned.is_view = false;
-            let mut written = host.ty_named(walk, &owned)?;
-            if arg.ty.is_view && written == "String" { written = String::from("&str"); } else if arg.ty.is_view && emit_grammar_plain_bytes(world, &arg.ty) { written = String::from("&[u8]"); } else if arg.ty.is_view { written = format!("&{}", written); }
-            values.push(format!("{}: {}", emit_text(world, arg.name), written));
-        }
-        values.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { values.push(format!("{}: {}", emit_text(world, option.name), host.ty_named(walk, &option.ty)?)); }
+        }, || rule.clone().into());
         let mut value_names: Vec<String> = vec![];
         value_names.reserve(taken.args.iter().size_hint().0); for arg in taken.args.iter() { value_names.push(emit_text(world, arg.name)); }
         value_names.reserve(rule.config.iter().size_hint().0); for option in rule.config.iter() { value_names.push(emit_text(world, option.name)); }
@@ -1176,7 +1253,7 @@ impl EmitState {
     pub(crate) fn emit_members_rules<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, at: i64, pattern: &Spanned<Pattern>) -> Result<(), std::boxed::Box<dyn std::error::Error>> {
         match &pattern.node {
             Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
-                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown;
+                let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
                 let rule = format!("__nikaia_members_{}", at);
                 let built = host.ty_named(walk, ty)?;
                 let owner = emit_text(world, ty.name);
@@ -1263,8 +1340,9 @@ impl EmitState {
                 if (read.len() as i64) != fields.len() as i64 { index = format!("[{}usize][{}]", nikaia_std::block::Text::from(slot_of.join("usize, ")), index); }
                 out.push(&format!(" @ __wg_at => p:{}_value(i = {})\n", rule, index));
                 out.push(&format!("            -> {{ match p {{ Some(p) => (__wg_at.start, p), None => {}::nikaia_std::grammar::member_unknown(&k)))) }} }}\n", fail));
+                #[allow(unused_mut)] let mut markers: Vec<(String, String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;
                 out.push(&format!("\n        rule {}_value(i: usize) -> {}<{}> =\n", rule, self.rust_option(), piece));
-                let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing;
+                let mut separator = "  "; #[allow(unused_mut, clippy::redundant_locals)] let mut nothing = nothing; #[allow(unused_mut, clippy::redundant_locals)] let mut markers = markers;
                 for i in 0..fields.len() as i64 {
                     match on_null {
                         Some(named) => {
@@ -1282,7 +1360,29 @@ impl EmitState {
                         None => None,
                     }, || false);
                     { let __nikaia_stored = format!("Some(Some({}))", self.member_into(world, walk, host, &unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.ty, "v", from_either)?); unsafe { nikaia_std::proven::write(&mut one, (i) as usize, __nikaia_stored) }; }
-                    out.push(&format!("        {}not(if(i != {})) v:{}\n", separator, i, emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value)));
+                    let value = emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.value);
+                    let mut read_by = nikaia_std::block::Text::from(value.to_string());
+                    match match walk.grammar_rule_types.get(nikaia_std::index::as_text(&value)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    } {
+                        Some(ref ty) => {
+                            let mut member: String = emit_text(world, unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name);
+                            match wires {
+                                Some(ref given) => {
+                                    member = nikaia_std::index::or(match nikaia_std::index::flat(given.get::<usize>(nikaia_std::count::of(i))) {
+                                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                                        None => None,
+                                    }, || member.into());
+                                },
+                                None => { },
+                            }
+                            read_by = emit_field_marker(at, &member);
+                            markers.push_in((nikaia_std::block::Text::from(read_by.to_string()), emit_grammar_input_lifetime(ty), value), nikaia_std::block::place::Block);
+                        },
+                        None => { },
+                    }
+                    out.push(&format!("        {}not(if(i != {})) v:{}\n", separator, i, read_by));
                     out.push(&format!("            -> {{ Some({}) }}\n", emit_members_tuple(&one)));
                     separator = "| ";
                 }
@@ -1295,6 +1395,11 @@ impl EmitState {
                         out.push(&format!("        {}not(if(i != {})) \"\"\n", separator, fields.len() as i64));
                         out.push("            -> { None }\n");
                     },
+                }
+                for (marker, ty, value) in markers.iter() {
+                    out.push(&format!("\n        rule {} -> {} =\n", marker, ty));
+                    out.push(&format!("          v:{}\n", value));
+                    out.push("            -> { v }\n");
                 }
             },
             _ => { },

@@ -9,12 +9,13 @@ pub struct EngineFailure {
     pub also: Vec<String>,
     pub found: Option<String>,
     pub message: Option<String>,
+    pub stack: Vec<String>,
     pub not_text: Option<String>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EngineFailure {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.not_text)
+        nikaia_std::__nikaia_deep_size!(self.said) + nikaia_std::__nikaia_deep_size!(self.offset) + nikaia_std::__nikaia_deep_size!(self.expected) + nikaia_std::__nikaia_deep_size!(self.also) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.message) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.not_text)
     }
 }
 
@@ -80,7 +81,63 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { nikaia_std::block::Tex
     }
 }
 
-pub fn parse_failed(failure: EngineFailure) -> ParseError { ParseError { failure: std::sync::Arc::new(failure) } }
+pub fn parse_failed(failure: EngineFailure) -> ParseError {
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match failure.stack.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |frame| { compilers_rule(frame) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+        let told = said_of_the_value(&failure.said, &failure.stack);
+        return ParseError { failure: std::sync::Arc::new(EngineFailure { said: told, ..failure }) };
+    }
+    ParseError { failure: std::sync::Arc::new(failure) }
+}
+
+pub(crate) fn said_of_the_value(said: &str, stack: &[String]) -> String {
+    let mut listed = String::from("");
+    let mut kept = String::from("");
+    let mut inside_ours = false;
+    for frame in stack.iter() {
+        listed = format!("{}\nin {}", listed, frame);
+        let ours = compilers_rule(frame);
+        if !ours && !(inside_ours && frame.starts_with("item ")) { kept = format!("{}\nin {}", kept, frame); }
+        inside_ours = ours;
+    }
+    let before = match said.strip_suffix(&*listed) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(said.to_string()) };
+    format!("{}{}{}", before, value_path(stack), kept)
+}
+
+pub(crate) fn compilers_rule(frame: &str) -> bool { frame.starts_with("__nikaia_") || frame.starts_with("NIKAIA_") }
+
+pub(crate) fn value_path(stack: &[String]) -> String {
+    let mut path = String::from("");
+    let mut around = "";
+    for frame in stack.iter().rev() {
+        if path == "" && a_step(frame) { path = String::from("\nat $"); }
+        if frame.starts_with("NIKAIA_FIRST__") { path = format!("{}[0]", path); } else if frame.starts_with("NIKAIA_ITEM__") {
+            let number = match around.strip_prefix("item ") { Some(__nikaia_value) => __nikaia_value, None => return path };
+            path = format!("{}[{}]", path, number);
+        } else if frame.starts_with("NIKAIA_FIELD_") { path = format!("{}.{}", path, member_named(frame)); }
+        around = frame;
+    }
+    path
+}
+
+pub(crate) fn a_step(frame: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vec!["__nikaia_members_", "NIKAIA_FIRST__", "NIKAIA_ITEM__", "NIKAIA_FIELD_"].iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ours| { frame.starts_with(::core::convert::AsRef::<str>::as_ref(ours)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+
+#[inline(always)]
+pub(crate) fn member_named(frame: &str) -> String {
+    let mark = match nikaia_std::text::find_first(&frame, &"__") { Some(__nikaia_value) => __nikaia_value, None => return String::from("") };
+    let mut name: String = String::from("");
+    let mut number: String = String::from("");
+    let mut in_number = false;
+    for c in { let __nikaia_at = (mark.end).byte(); unsafe { nikaia_std::proven::text_from(&frame, __nikaia_at) } }.chars() {
+        if c != '_' { if in_number { number.push(c); } else { name.push(c); } } else {
+            if in_number {
+                name.push(numbered(&number));
+                number = String::from("");
+            }
+            in_number = !in_number;
+        }
+    }
+    name
+}
 
 pub(crate) fn expected_parts(texts: &[String]) -> Vec<Expected> {
     let mut sorted = texts.copy_owned();
@@ -94,5 +151,11 @@ pub(crate) fn expected_part(text: &str) -> Expected {
     let literal = match opened.strip_suffix('`') { Some(__nikaia_value) => __nikaia_value, None => return Expected::Rule(nikaia_std::block::Text::from(text.to_string())) };
     if literal.is_empty() { return Expected::Rule(nikaia_std::block::Text::from(text.to_string())); }
     Expected::Literal(nikaia_std::block::Text::from(literal.to_string()))
+}
+
+pub(crate) fn numbered(digits: &str) -> scalar {
+    let code = match text::parse_i64(digits) { Some(__nikaia_value) => __nikaia_value, None => return '?' };
+    if code >= 0 && code <= 1114111 && (code < 55296 || code > 57343) { return nikaia_std::num::scalar_from(code); }
+    '?'
 }
 

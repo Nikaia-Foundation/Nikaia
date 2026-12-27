@@ -1,0 +1,91 @@
+// #5489: what a lambda hands back may read a value the lambda made, as long as
+// it does not point into it: a copy, a value of its own, a view of what the
+// lambda captures or is handed, or a value nobody takes.
+
+struct Person {
+	name: String,
+	age: i64,
+}
+
+struct Pair {
+	left: String,
+	right: String,
+}
+
+fn text(n: i64) -> String {
+	return f"a b{n}"
+}
+
+fn names(n: i64) -> Vec[String] {
+	return [text(n), text(n + 1)]
+}
+
+fn person(n: i64) -> Person {
+	return Person { name: text(n), age: n }
+}
+
+fn at(all: Vec[Person], n: i64) -> Person {
+	return all[n]
+}
+
+fn pair(a: String, b: String) -> Pair {
+	return Pair { left: a, right: b }
+}
+
+fn cut(s: String) -> String {
+	return s.trim()
+}
+
+fn run(f: fn(i64)) {
+	f(1)
+}
+
+fn main() throws {
+	let outer = text(7)
+	let people = [person(1), person(2)]
+	// Copies, and values of their own.
+	let copied = fn(k: i64) { return text(k).trim().clone() }
+	println(copied(2))
+	let maybe = fn(k: i64) { text(k).strip_prefix("a ")?.clone() }
+	println(maybe(2) ?? "none")
+	let whole = fn(k: i64) {
+		let t = text(k)
+		t
+	}
+	println(whole(2))
+	let popped = fn(k: i64) { names(k).pop() ?? "" }
+	println(popped(2))
+	let name = fn(k: i64) { person(k).name }
+	println(name(2))
+	let number = fn(k: i64) { person(k).age }
+	println(number(2))
+	let words = fn(k: i64) { text(k).split(" ").map(fn(w) { w.clone() }).collect() }
+	println(words(2).join("-"))
+	// Views of what is captured.
+	let captured = fn(k: i64) {
+		let parts = outer.split(" ").collect()
+		parts.get(k) ?? "none"
+	}
+	println(captured(1))
+	let found = fn(k: i64) { at(people, k).name.trim() }
+	println(found(1))
+	let left = fn(k: i64) {
+		let p = pair(outer, text(k))
+		p.left
+	}
+	println(left(1))
+	let walked = fn(k: i64) { text(k).split(" ").map(fn(_w) { outer.trim() }).collect() }
+	println(walked(1).join("-"))
+	// An inner lambda's view of the outer one's local ends before it.
+	let counts = [1, 2].iter().map(fn(k) {
+		let t = text(k)
+		[1, 2, 3].iter().map(fn(_x) { t.trim() }).count()
+	}).collect()
+	println(counts.len())
+	// Views of what the lambda is handed.
+	let firsts = ["b a", "c d"].iter().map(fn(s) { s.split(" ").next() ?? "" }).collect()
+	println(firsts.join("-"))
+	// A value nobody takes.
+	run(fn(k) { cut(text(k)) })
+	[1, 2].iter().for_each(fn(k) { cut(text(k)) })
+}
