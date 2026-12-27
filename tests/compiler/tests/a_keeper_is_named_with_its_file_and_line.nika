@@ -27,9 +27,10 @@ fn main() throws {
     process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
     fs::write("nikaia.toml", tmp, "[package]\nname = \"keepline\"\nversion = \"0.1.0\"\n")
     let main = "pub trait H {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync\n}\nstruct Run { base: i64 }\nimpl H for Run {\n    fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync { return known(self.base) }\n}\nfn main() throws {\n    let mut r = Run { base: 1 }\n    println(r.ask(fn(n) { n + 1 }))\n}\n"
-    let keeper = "struct Keep { held: Vec[fn(i64) -> i64 sync] }\nimpl H for Keep { fn ask(ref mut self, known: fn(i64) -> i64 sync) -> i64 sync {\n        self.held.push(known)\n        return 0\n} }\n"
+    let keeper = "struct Keep { held: Vec[fn(i64) -> i64 sync] }\nimpl H for Keep { fn ask(ref mut self, keep known: fn(i64) -> i64 sync) -> i64 sync {\n        self.held.push(known)\n        return 0\n} }\n"
     fs::write("src/main.nika", tmp, main)
     build(nikaia, tmp, "first build, the ledger written")
+    fs::write("src/main.nika", tmp, main.replace("known: fn", "keep known: fn"))
     fs::write("src/keep.nika", tmp, keeper)
-    build(nikaia, tmp, "a keeping impl added in a second file")
+    build(nikaia, tmp, "the method marked `keep`, a keeping impl added in a second file")
 }

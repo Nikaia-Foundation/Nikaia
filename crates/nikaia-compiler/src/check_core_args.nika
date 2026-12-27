@@ -2252,6 +2252,20 @@ fn check_core_args_a_sure_call(
 	state.methods.insert(current.clone(), calls)
 }
 
+/// Record that the function being walked calls the code `name` holds, and
+/// whether its type lets it pause.
+fn check_core_args_code_called(
+	mut state: CheckState,
+	current: String,
+	name: String,
+	pauses: bool,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	let before = calls.code_called.get(name) ?? false
+	calls.code_called.insert(name.clone(), before || pauses)
+	state.methods.insert(current.clone(), calls)
+}
+
 /// Record whether the field's code pauses or fails for the function walked.
 fn check_core_args_code_said(
 	mut state: CheckState,

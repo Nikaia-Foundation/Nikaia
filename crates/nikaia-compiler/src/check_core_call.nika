@@ -417,6 +417,7 @@ fn check_core_call_kept[H: CheckHost](
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
 		let a_param = check_core_call_a_param_of(world, current, name)
+		check_core_args_code_called(state, current, name, !is_sync)
 		if !fails {
 			check_core_args_a_sure_call(state, current, key)
 		}
@@ -1131,6 +1132,12 @@ fn check_core_call_unresolved[H: CheckHost](
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""
 				let key = f"{current}::{name}"
+				// A binding that shadows such a parameter is met here too, so
+				// its own type is what is said (#5660); a lambda a `let` bound
+				// is met by its body.
+				if state.current != null && !state.facts.let_lambdas.contains_key(id) {
+					check_core_args_code_called(state, current, name, !is_sync)
+				}
 				// The call is the parameter's place in the throws graph.
 				if can_throw && state.current != null {
 					check_core_args_a_field_called(state, current, key)
@@ -2292,6 +2299,14 @@ fn check_core_call_named_call[H: CheckHost](
 	// **A parameter of code is handed kept code** (#1120): its type keeps
 	// its own function parameters.
 	let mut found: Vec[Ty] = []
+	// **An element of an empty list or set, printed**, says nothing of what
+	// that holds, as in a hole of an `f"…"` (ADR-135 D2, #4614).
+	let mut printed: Vec[(i64, (String, Span))] = []
+	if check_arguments_a_print(key) {
+		for arg in args {
+			printed.push(check_core_holes_an_empty_element(state, world, arg))
+		}
+	}
 	if !have && is_variable && state.run_code.contains(name) {
 		found = check_core_arguments_to_code(state, world, host, args, code_params, name, span)
 	} else {
@@ -2306,6 +2321,11 @@ fn check_core_call_named_call[H: CheckHost](
 			filled ?? collections::BTreeMap(),
 			span,
 		)
+	}
+	for mark in printed {
+		if mark.0 >= 0 {
+			state.flow.empty_lists.insert(mark.0, mark.1.clone())
+		}
 	}
 	// **A grammar of another file of the package, entered** (#4977): what it
 	// is handed decides its copy, as in its own file.

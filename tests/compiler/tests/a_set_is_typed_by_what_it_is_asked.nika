@@ -1,0 +1,71 @@
+// Known defect: A set nothing types reaches rustc (#4614)
+use std::collections
+
+// `contains` and `remove` type a set as an `insert` does (ADR-285 D43): by a
+// number its uses decide, text, a value of a declared type or a tuple, alone,
+// in a hull and in a tuple.
+struct Place {
+	row: i64,
+	name: String,
+}
+
+fn held(s: collections::HashSet[u8]) -> i64 {
+	return s.len()
+}
+
+fn main() throws {
+	let small = collections::HashSet()
+	println(small.contains(3))
+
+	let mut gone = collections::BTreeSet()
+	println(gone.remove(3))
+	println(gone.contains(5000000000))
+
+	let words = collections::HashSet()
+	println(words.contains("a"))
+
+	let n = 3
+	let wide = collections::BTreeSet()
+	println(wide.contains(n))
+	let m: i64 = n
+	println(m)
+
+	let bytes = collections::HashSet()
+	println(bytes.contains(3))
+	println(held(bytes))
+
+	let places = collections::HashSet()
+	println(places.contains(Place { row: 1, name: "a" }))
+
+	let pairs = collections::BTreeSet()
+	println(pairs.contains((m, true)))
+
+	let shared = Shared(collections::HashSet())
+	println(shared.contains(3))
+	let texts = Shared(collections::BTreeSet())
+	println(texts.contains("a"))
+
+	let p = (1, collections::HashSet())
+	println(p.1.contains(3))
+	println(p.0)
+	let (taken, one) = (collections::BTreeSet(), 1)
+	println(taken.contains("a"))
+	println(one)
+
+	// A set of views stays one, whatever it was asked first.
+	let line = f"a b {1 + 2}"
+	let parts: Vec[ref String] = line.split(" ").collect()
+	let mut seen = collections::HashSet()
+	println(seen.contains("a"))
+	for part in parts {
+		seen.insert(part)
+	}
+	println(seen.contains("a"))
+
+	let walked = collections::HashSet()
+	for x in walked {
+		let y: i64 = x
+		println(y)
+	}
+	println(walked.len())
+}
