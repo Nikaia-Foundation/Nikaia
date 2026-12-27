@@ -52,6 +52,26 @@ pub fn bounds_free_functions(program: &Program, words: &winnow_grammar::Interner
     out
 }
 
+pub fn bounds_methods(program: &Program, words: &winnow_grammar::InternerContext) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for item in program.items.iter() {
+        match &item.node {
+            Item::Impl { trait_name, methods, .. } => {
+                let trait_name = *trait_name;
+                if trait_name.is_some() { continue; }
+                for method in methods.iter() {
+                    match &method.node {
+                        Item::Fn { name, .. } => { let name = *name; out.push(nikaia_std::block::Text::from(words.resolve(match name { Some(__nikaia_value) => __nikaia_value, None => continue }).to_string())); },
+                        _ => { },
+                    }
+                }
+            },
+            _ => { },
+        }
+    }
+    out
+}
+
 pub fn bounds_publishes_height(program: &Program, words: &winnow_grammar::InternerContext) -> bool {
     let given = tall_types(program, &vec![], words).gives;
     if given.is_empty() { return false; }
@@ -79,8 +99,8 @@ pub fn bounds_package_heights(ledger: &mut Ledger, founds: &[Option<BoundsFound>
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             } { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple3500| {
-                let (param, _) = __nikaia_tuple3500;
+            if !contract.public || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match signature.params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple4123| {
+                let (param, _) = __nikaia_tuple4123;
                 ::core::convert::AsRef::<str>::as_ref(&(param)) == ::core::convert::AsRef::<str>::as_ref(&("self"))
             }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
             let mut held: Vec<String> = vec![];
@@ -128,13 +148,15 @@ pub(crate) fn bounds_block_weight(block: &Block) -> i64 {
     out
 }
 
-pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64], tall: &[bool]) -> BoundsPlan {
+#[allow(clippy::too_many_arguments)]
+pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsBeside], free: &[Vec<String>], worth: &[i64], sizes: &[i64], tall: &[bool], open: &[bool], methods: &[Vec<String>]) -> BoundsPlan {
     let n = besides.len() as i64;
     let mut proving: Vec<bool> = vec![];
     for at in 0..n { proving.push(worth.contains(&at) || derived_asks(offered, *unsafe { nikaia_std::proven::read(&besides, (at) as usize) }, at)); }
+    let none: Vec<String> = vec![];
     let mut finding: Vec<i64> = vec![];
     for at in 0..n {
-        let read = n > 1 && (*unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(free, besides, at));
+        let read = n > 1 && (*unsafe { nikaia_std::proven::read(&proving, (at) as usize) } || bounds_package_said(nikaia_std::index::or(free.get::<usize>(nikaia_std::count::of(at)), || &none), besides, at, &vec![]) || bounds_package_said(nikaia_std::index::or(methods.get::<usize>(nikaia_std::count::of(at)), || &none), besides, at, open));
         if read || nikaia_std::index::or(tall.get::<usize>(nikaia_std::count::of(at)).copied(), || false) { finding.push(at); }
     }
     finding.sort_by_key(|&at| { (0 as i64).wrapping_sub(*(&sizes[nikaia_std::index::at(at)])) });
@@ -144,8 +166,14 @@ pub fn bounds_package_plan(offered: &[Vec<DerivedFunction>], besides: &[&BoundsB
     BoundsPlan { proving, finding, proved }
 }
 
-pub(crate) fn bounds_package_said(free: &[Vec<String>], besides: &[&BoundsBeside], at: i64) -> bool {
-    for name in (*(&free[(at) as usize])).iter() { for other in 0..besides.len() as i64 { if other != at && (unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.called.contains(nikaia_std::index::as_text(&name)) || unsafe { nikaia_std::proven::read(&besides, (other) as usize) }.names.contains(nikaia_std::index::as_text(&name))) { return true; } } }
+#[inline(always)]
+pub(crate) fn bounds_package_said(names: &[String], besides: &[&BoundsBeside], at: i64, among: &[bool]) -> bool {
+    if names.is_empty() { return false; }
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match besides.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (other, beside) = __nikaia_item; 
+        if other == at || !(among.is_empty() || nikaia_std::index::or(among.get::<usize>(nikaia_std::count::of(other)).copied(), || false)) { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |name| { beside.called.contains(nikaia_std::index::as_text(&name)) || beside.names.contains(nikaia_std::index::as_text(&name)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return true; }
+    } } } }
     false
 }
 
