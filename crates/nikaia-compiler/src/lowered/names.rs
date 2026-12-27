@@ -219,12 +219,12 @@ pub(crate) fn names_in_pattern(pattern: &Pattern, words: &winnow_grammar::Intern
             for arm in arms.iter() { names_in_alternatives(&arm.alts, words, out); }
         },
         Pattern::Members { key, value, sep, on_null, on_unknown, on_name, fields, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
             names_in_pattern(&key.node, words, out);
-            out.insert(nikaia_std::block::Text::from(words.resolve(value).to_string()));
+            names_in_pattern(&value.node, words, out);
             names_in_pattern(&sep.node, words, out);
-            a_symbol(on_null, words, out);
-            a_symbol(on_unknown, words, out);
+            maybe_names_in_pattern((on_null).as_ref(), words, out);
+            maybe_names_in_pattern((on_unknown).as_ref(), words, out);
             a_symbol(on_name, words, out);
             for field in fields.iter() { out.insert(nikaia_std::block::Text::from(words.resolve(field.value).to_string())); }
         },
@@ -362,6 +362,11 @@ pub fn names_in_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, 
 pub(crate) fn maybe_names_in(expr: Option<&Expr>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { names_in(match expr { Some(__nikaia_value) => __nikaia_value, None => return }, words, out); }
 
 pub(crate) fn maybe_names_in_block(block: Option<&Block>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) { names_in_block(match block { Some(__nikaia_value) => __nikaia_value, None => return }, words, out); }
+
+pub(crate) fn maybe_names_in_pattern(pattern: Option<&Spanned<Pattern>>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
+    let inner = match pattern { Some(__nikaia_value) => __nikaia_value, None => return };
+    names_in_pattern(&inner.node, words, out);
+}
 
 pub(crate) fn a_symbol(name: Option<winnow_grammar::Symbol>, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     let named = match name { Some(__nikaia_value) => __nikaia_value, None => return };

@@ -73,3 +73,8 @@ Die Seite wird mit [Jekyll](https://jekyllrb.com/) und dem Theme
 [AnchorJS](https://www.bryanbraun.com/anchorjs/), und das 3D-Modell auf der
 Startseite zeigt [three.js](https://threejs.org/). Alle fünf stehen unter der
 MIT-Lizenz.
+
+Die Geräusche am Kamin sind zum Teil aus freien Aufnahmen von
+[OpenGameArt](https://opengameart.org/) und
+[Freesound](https://freesound.org/) geschnitten, die unter CC0 stehen; Feuer und
+Lachen sind berechnet.

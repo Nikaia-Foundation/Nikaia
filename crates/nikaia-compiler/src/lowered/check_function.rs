@@ -1730,7 +1730,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.concatenated_names_read_again();
     state.handles_read_again();
     state.needless_place_clones_said();
-    state.data_handed_over_is_used_again();
+    state.data_handed_over_is_used_again(world);
     state.replaces_at_last_use_said();
     state.rebuilding_calls_said(world.here.words, body);
     check_function_shrunk_leaves(state, world.here.words, body);
@@ -1738,6 +1738,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
+    state.flow.keepers.clear();
+    state.flow.code_calls.clear();
     state.flow.parts_given_out.clear();
     state.flow.parts_assigned.clear();
     state.flow.part_within.clear();
@@ -1751,7 +1753,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.landed_ends.clear();
     state.lent_lets.clear();
     state.got_past_a_jump.clear();
-    state.a_task_took_what_is_used_again();
+    state.a_task_took_what_is_used_again(world);
     state.expected = outer;
     state.flow.expected_either = outer_either;
     state.flow.throwing = outer_throwing;

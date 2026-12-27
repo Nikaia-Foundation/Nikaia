@@ -1,0 +1,120 @@
+error[NK2105]: You're using `f` again, but it was passed to `hold`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:27:2
+    |
+ 27 | 	f.flush()
+    |  ^
+    |
+    = note: `f` is a `fs::File`, so it's handed over itself.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Use `f` before it's handed over, or have the function that takes it hand it back.
+error[NK2105]: You're using `h.f`, but `h` was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:33:2
+    |
+ 33 | 	h.f.flush()
+    |  ^
+    |
+    = note: `h` is a `Holds`, so it's handed over itself.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Use `h.f` before `h` is handed over, or have the function that takes it hand it back.
+error[NK2105]: You're using `f` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:39:2
+    |
+ 39 | 	all.push(f)
+    |  ^
+    |
+    = note: `f` is a `fs::File?`, so it's handed over itself.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Use `f` before it's handed over, or have the function that takes it hand it back.
+error[NK2105]: You're using `tx` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:45:2
+    |
+ 45 | 	all.push(tx)
+    |  ^
+    |
+    = note: `tx` is a `channel::Sender[i64]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `tx.clone()`.
+error[NK2105]: `f` is passed to `push`, which keeps it inside a loop, but it was declared outside it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:51:3
+    |
+ 51 | 		all.push(f)
+    |   ^^^^^^^^^^^
+    |
+    = note: `f` is a `fs::File`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Make a new one inside the loop each time, or hand `f` over once, outside the loop.
+error[NK1131]: You can't give away `h.f` here: `h` is only borrowed.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:57:3
+    |
+ 57 | 		all.push(h.f)
+    |   ^^^^^^^^^^^^^
+    |
+    = note: `h` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `h.f` is a `fs::File`. Giving it away would take a piece out of something this function doesn't own.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Take the parameter without `keep` if the function called only reads it.
+error[NK2106]: `h.f` is passed to `push`, which keeps it, but `h` is only borrowed here.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:57:3
+    |
+ 57 | 		all.push(h.f)
+    |   ^^^^^^^^^^^^^
+    |
+    = note: `h` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Where `h` is a parameter, take it as `keep h`, which makes it yours to give away; where a `for` binds it, walk what the list's `drain()` hands out.
+error[NK1331]: `f` is passed to `push`, which keeps it here, but `f` is `immutable`, so nothing is moved out of it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:64:2
+    |
+ 64 | 	all.push(f)
+    |  ^^^^^^^^^^^
+    |
+    = note: An `immutable` binding is read through views only: a move would leave the name without its value, and the value changes owner (ADR-389).
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Hand over a view, or bind `f` with `let` inside the function that hands it over.
+error[NK2101]: You're using `f` after a detached task took it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:70:2
+    |
+ 70 | 	f.flush()
+    |  ^
+    |
+    = note: A task started with `async(detached)` may outlive this function, so it takes the variables it uses with it. `f` is a `fs::File`, so it went to the task.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Use `f` before a detached task takes it, or only inside.
+error[NK2105]: You're using `x` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:75:2
+    |
+ 75 | 	all.push(x)
+    |  ^
+    |
+    = note: `x` is a `T`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `x.clone()`, with the bound `[T: Clone]`.
+error[NK2105]: You're using `xs` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:80:2
+    |
+ 80 | 	all.push(xs)
+    |  ^
+    |
+    = note: `xs` is a `Vec[T]`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `xs.clone()`, with the bound `[T: Clone]`.
+error[NK2105]: You're using `x` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:85:2
+    |
+ 85 | 	all.push(x)
+    |  ^
+    |
+    = note: `x` is a `T`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `x.clone()`.
+error[NK2105]: You're using `x` again, but it was passed to `push`, which keeps it.
+   --> tests/a_value_with_no_copy_is_offered_none.nika:90:2
+    |
+ 90 | 	all.push(x)
+    |  ^
+    |
+    = note: `x` is a `Named`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `x.clone()`.
+2 type errors, 1 value a task took with it

@@ -313,10 +313,10 @@ fn names_in_pattern(
 		}
 		Pattern::Members { key, value, sep, on_null, on_unknown, on_name, fields, .. } => {
 			names_in_pattern(key.node, words, out)
-			out.insert(words.resolve(value).clone())
+			names_in_pattern(value.node, words, out)
 			names_in_pattern(sep.node, words, out)
-			a_symbol(on_null, words, out)
-			a_symbol(on_unknown, words, out)
+			maybe_names_in_pattern(on_null, words, out)
+			maybe_names_in_pattern(on_unknown, words, out)
 			a_symbol(on_name, words, out)
 			for field in fields {
 				out.insert(words.resolve(field.value).clone())
@@ -502,6 +502,15 @@ fn maybe_names_in_block(
 	mut out: collections::BTreeSet[String],
 ) {
 	names_in_block(block ?? return, words, out)
+}
+
+fn maybe_names_in_pattern(
+	pattern: ref Spanned[Pattern]?,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let inner = pattern ?? return
+	names_in_pattern(inner.node, words, out)
 }
 
 fn a_symbol(

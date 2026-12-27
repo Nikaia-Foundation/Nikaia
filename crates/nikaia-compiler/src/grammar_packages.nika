@@ -481,7 +481,20 @@ fn grammar_packages_pattern(
 		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
 			grammar_packages_type(ty, words, intern, walk)
 			grammar_packages_pattern(key.node, words, intern, walk)
+			grammar_packages_pattern(value.node, words, intern, walk)
 			grammar_packages_pattern(sep.node, words, intern, walk)
+			let mut on_null2: Spanned[Pattern]? = null
+			if on_null != null {
+				let mut one = on_null?.clone() ?? value.clone()
+				grammar_packages_pattern(one.node, words, intern, walk)
+				on_null2 = one
+			}
+			let mut on_unknown2: Spanned[Pattern]? = null
+			if on_unknown != null {
+				let mut one = on_unknown?.clone() ?? value.clone()
+				grammar_packages_pattern(one.node, words, intern, walk)
+				on_unknown2 = one
+			}
 			let mut named: winnow_grammar::Symbol? = null
 			if on_name != null {
 				named = grammar_packages_symbol(on_name, words, intern, walk)
@@ -491,8 +504,8 @@ fn grammar_packages_pattern(
 				key: key,
 				value: value,
 				sep: sep,
-				on_null: on_null,
-				on_unknown: on_unknown,
+				on_null: on_null2,
+				on_unknown: on_unknown2,
 				on_name: named,
 				fields: fields,
 			}

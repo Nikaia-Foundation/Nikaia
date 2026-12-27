@@ -1,0 +1,107 @@
+// A list literal of lambdas handed to a function is kept as the type its place
+// declares (Part I 5.3): a view of a list or of a run, an array, a tuple or an
+// option in the list, a method's parameter and one of code (#5661).
+
+struct Base { b: i64 }
+
+trait Asked {
+	fn asked(ref self, fs: ref Array[fn(i64) -> i64 sync]) -> i64
+}
+
+impl Asked for Base {
+	fn asked(ref self, fs: ref Array[fn(i64) -> i64 sync]) -> i64 {
+		let mut sum = self.b
+		for f in fs { sum += f(1) }
+		return sum
+	}
+}
+
+fn add(x: i64) -> i64 { x + 1 }
+
+fn list(n: i64, fs: ref Vec[fn(i64) -> i64 sync]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn run(n: i64, fs: ref Array[fn(i64) -> i64 sync]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn plain(n: i64, fs: Array[fn(i64) -> i64 sync]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn pausing(n: i64, fs: ref Array[fn(i64) -> i64]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn two(n: i64, fs: ref Array[fn(i64) -> i64 sync, 2]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn listed_pairs(n: i64, fs: ref Vec[(i64, fn(i64) -> i64 sync)]) -> i64 {
+	let mut sum = 0
+	for (k, f) in fs { sum += f(n) + k }
+	return sum
+}
+
+fn pairs(n: i64, fs: ref Array[(i64, fn(i64) -> i64 sync)]) -> i64 {
+	let mut sum = 0
+	for (k, f) in fs { sum += f(n) + k }
+	return sum
+}
+
+fn nested(n: i64, fs: ref Array[Vec[fn(i64) -> i64 sync]]) -> i64 {
+	let mut sum = 0
+	for inner in fs {
+		for f in inner { sum += f(n) }
+	}
+	return sum
+}
+
+fn some(n: i64, fs: ref Vec[(fn(i64) -> i64 sync)?]) -> i64 {
+	let mut sum = 0
+	for f in fs {
+		if f != null { sum += f(n) }
+	}
+	return sum
+}
+
+fn maybe(n: i64, fs: ref Array[fn(i64) -> i64 sync]?) -> i64 {
+	let given = fs ?? return 0
+	let mut sum = 0
+	for f in given { sum += f(n) }
+	return sum
+}
+
+fn through[X: Asked](x: ref X) -> i64 { x.asked([fn(x) { x + 1 }]) }
+
+fn main() throws {
+	let k = 3
+	println(f"list {list(1, [fn(x) { x + 1 }])}")
+	println(f"run {run(1, [fn(x) { x + 1 }])}")
+	println(f"named {run(1, [add, fn(x) { x + k }])}")
+	println(f"plain {plain(1, [fn(x) { x + 1 }])}")
+	println(f"pausing {pausing(1, [fn(x) { x + 1 }])}")
+	println(f"two {two(1, [fn(x) { x + 1 }, fn(x) { x + 2 }])}")
+	println(f"listed pairs {listed_pairs(1, [(2, fn(x) { x + 1 })])}")
+	println(f"pairs {pairs(1, [(2, fn(x) { x + 1 })])}")
+	println(f"nested {nested(1, [[fn(x) { x + 1 }], [fn(x) { x + 2 }]])}")
+	println(f"some {some(1, [fn(x) { x + 1 }, null])}")
+	println(f"maybe {maybe(1, [fn(x) { x + 1 }])} {maybe(1, null)}")
+	println(f"method {Base { b: 1 }.asked([fn(x) { x + 1 }])}")
+	println(f"trait {through(Base { b: 2 })}")
+	let code = fn(fs: ref Array[fn(i64) -> i64 sync]) { run(1, fs) }
+	println(f"code {code([fn(x) { x + 1 }])}")
+	let listing = fn(fs: ref Vec[fn(i64) -> i64 sync]) { list(2, fs) }
+	println(f"code of a list {listing([fn(x) { x + 1 }])}")
+}

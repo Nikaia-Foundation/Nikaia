@@ -348,13 +348,19 @@ impl CheckHost for Host<'_> {
         crate::contracts::impl_parameters(self.parsed, target, &declared)
     }
 
-    fn instantiations_beside(&self, at: i64, modules: &BTreeSet<String>) -> CheckFacts {
+    fn instantiations_beside(
+        &self,
+        at: i64,
+        modules: &BTreeSet<String>,
+        copies: &Copies,
+    ) -> CheckFacts {
         instantiations_in(
             self.beside[at as usize],
             self.beside,
             self.own,
             self.library,
             modules,
+            copies,
             self.reads,
         )
     }
@@ -493,6 +499,7 @@ impl CheckWalkedPasses for Host<'_> {
         copied_views: &BTreeSet<i64>,
         handed_as: &crate::view_changes::Handed,
         copied: &BTreeSet<i64>,
+        taking: &BTreeSet<i64>,
     ) -> Vec<Finding> {
         crate::view_changes::analyse(
             self.parsed,
@@ -517,6 +524,7 @@ impl CheckWalkedPasses for Host<'_> {
             copied_views,
             handed_as,
             copied,
+            taking,
         )
         .0
     }

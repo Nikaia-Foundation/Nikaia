@@ -33,6 +33,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+use nikaia_compiler::grammar_inside::{
+    grammar_inside_gone, grammar_inside_refusal, grammar_inside_without,
+};
 use nikaia_compiler::grammar_run::{GrammarRunHost, grammar_run_compile_and_run};
 use nikaia_std::rt::exec::block_on;
 
@@ -159,7 +162,7 @@ impl BuildTimeDir {
         // the grammar checks it with a directory of its own, and two files
         // whose `dsl` blocks run each other's grammars would nest for ever.
         if let Some(outer) = running().into_iter().next() {
-            return Err(Wall::InsideAnother { outer });
+            return Err(Wall::InsideAnother { outer, inner: None });
         }
         let host = Host {
             parsed,
@@ -332,7 +335,24 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
     for (unit, kept) in all.iter_mut().zip(&kept) {
         tree::comptime_items_kept(&mut unit.program.items, kept);
     }
-    let others = all.split_off(in_package);
+    let mut others = all.split_off(in_package);
+    // **And without what runs a grammar** (#5434), which `grammar_inside_gone`
+    // chooses.
+    let gone = running_gone(&all, &others, parsed.package.as_deref());
+    if let Some(wall) = grammar_inside_refusal(&gone, ask.grammar, ask.rule) {
+        return Err(wall);
+    }
+    if !gone.is_empty() {
+        let own = all.iter_mut().map(|unit| (unit, None));
+        let theirs = others.iter_mut().map(|unit| {
+            let package = unit.package.clone();
+            (unit, package)
+        });
+        for (unit, package) in own.chain(theirs) {
+            let items = &mut unit.program.items;
+            grammar_inside_without(items, &unit.interner, package.as_deref(), &gone);
+        }
+    }
     let beside = all.split_off(1);
     let items = all.pop().expect("the grammar's own file");
     let host = Driver {
@@ -355,6 +375,29 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
     )
     // **Every refusal the driver throws is a `Wall`**, handed back as it was.
     .map_err(|thrown| thrown.split().0)
+}
+
+/// What `grammar_inside_gone` says of the package's files `own` and the
+/// dependencies' `others`, with the method calls the checker resolved.
+fn running_gone(
+    own: &[Parsed],
+    others: &[Parsed],
+    home: Option<&str>,
+) -> std::collections::BTreeMap<String, String> {
+    let units: Vec<&Parsed> = own.iter().chain(others).collect();
+    let views: Vec<_> = units.iter().map(|unit| unit.view()).collect();
+    grammar_inside_gone(&views, home, &mut |package: &str| {
+        let theirs: Vec<&Parsed> = if package.is_empty() {
+            own.iter().collect()
+        } else {
+            let of = |unit: &&Parsed| unit.package.as_deref() == Some(package);
+            others.iter().filter(of).collect()
+        };
+        let packages = crate::comptime_run::by_package(&others.iter().collect::<Vec<_>>());
+        let library = crate::comptime_run::with_packages(crate::contracts::std_ledger(), &packages);
+        let (_, checked) = crate::contracts::infer_package_checked(&theirs, &library);
+        checked.into_iter().flat_map(|file| file.methods).collect()
+    })
 }
 
 /// The files a grammar run's driver lowers: the grammar's own without its

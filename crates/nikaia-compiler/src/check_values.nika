@@ -601,6 +601,7 @@ impl CheckState {
 	/// `p.name` which is behind a shared reference*, about a file nobody wrote.
 	fn a_part_of_a_loan_handed_over(
 		ref mut self,
+		world: ref CheckWorld,
 		path: String,
 		root: String,
 		ty: ref Ty,
@@ -609,7 +610,15 @@ impl CheckState {
 	) sync {
 		// An optional part is copied as `p.b?.clone()`: `.clone()` on a `T?`
 		// is NK1125's (#2598).
-		let copy = a_copy_said(path, ty)
+		let mut otherwise: String = f"Where `{root}` is a parameter, take it as `keep {root}`, which makes it yours to give away; where a `for` binds it, walk what the list's `drain()` hands out."
+		if root == "self" {
+			otherwise = "Take `keep self` if the method is meant to use up its value."
+		}
+		let help = self.a_copy_or(world, "Hand over a copy", path, ty, otherwise)
+		let mut never: String = "Nikaia never makes a copy behind your back."
+		if self.never_copies(world, ty) {
+			never = NO_COPY_NOTE.clone()
+		}
 		// **`mut self` is changed in place, not only borrowed** (ADR-views-v5
 		// D3, #1208): a part reaching here could not be taken out and given
 		// back (inside a lambda, or a type with no stand-in).
@@ -620,9 +629,9 @@ impl CheckState {
 				f"`{path}` is {to}, but this method takes `mut self`: it changes `self` in place and doesn't own it.",
 				[
 					"`self` belongs to the caller. A part handed to something that keeps it is taken out and given back by assigning it, but not inside a lambda, and not where its type has no empty value or stand-in.",
-					"Nikaia never makes a copy behind your back.",
+					never,
 				],
-				f"Hand over a copy: `{copy}`.",
+				help,
 			))
 			return
 		}
@@ -632,9 +641,9 @@ impl CheckState {
 			f"`{path}` is {to}, but `{root}` is only borrowed here.",
 			[
 				f"`{root}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), so you can't give a part of it away.",
-				"Nikaia never makes a copy behind your back.",
+				never,
 			],
-			f"Hand over a copy: `{copy}`.",
+			help,
 		))
 	}
 }

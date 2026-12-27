@@ -10,7 +10,7 @@ const WORLDS = {
     name: "3D mountains",
   },
   evening: {
-    parts: ["evening", "acts", "cast", "figures", "light", "nik-parts", "plates", "shapes", "things"],
+    parts: ["evening", "acts", "cast", "figures", "light", "nik-parts", "noises", "plates", "shapes", "things"],
     wait: "Lighting the fire",
     name: "3D room",
   },
