@@ -194,6 +194,14 @@ panics = true
 touches = []
 signature = "(file: IndexFile)"
 
+[fn."index_link"]
+sync = "inferred"
+throws = ["Refused", "html::HtmlError"]
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> html::Raw"
+
 [fn."index_path"]
 sync = "inferred"
 panics = false
@@ -451,6 +459,7 @@ throws = ["io::IoError", "process::Exit"]
 locks = true
 panics = true
 places = true
+reaches = ["readiness", "tasks", "timers"]
 signature = "()"
 
 [fn."manifest_of"]
@@ -481,6 +490,21 @@ keeps = ["needed"]
 panics = true
 views = ["what: borrowed", "needed: borrowed"]
 signature = "(what: String, keep needed: ref String)"
+
+[fn."newest"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["file: borrowed", "<result>: borrowed"]
+signature = "(file: ref IndexFile) -> Version from file"
+
+[fn."newest_offered"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["file: borrowed", "<result>: borrowed"]
+signature = "(file: ref IndexFile) -> Version? from file"
 
 [fn."nkpkg::Refused::message"]
 sync = "inferred"
@@ -547,6 +571,13 @@ touches = []
 views = ["text: borrowed"]
 signature = "(text: String) -> bool"
 
+[fn."offered_text"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["file: borrowed"]
+signature = "(file: ref IndexFile) -> String"
+
 [fn."one_file"]
 throws = ["Refused", "io::IoError"]
 panics = false
@@ -568,6 +599,45 @@ panics = true
 touches = []
 views = ["name: borrowed", "version: borrowed"]
 signature = "(name: String, keep version: ref String) -> Semver"
+
+[fn."package_link"]
+sync = "inferred"
+throws = ["Refused", "html::HtmlError"]
+panics = false
+touches = []
+views = ["name: borrowed"]
+signature = "(name: String) -> html::Raw"
+
+[fn."package_page"]
+throws = ["?", "Refused", "html::HtmlError"]
+reaches = ["readiness", "tasks", "timers"]
+views = ["file: borrowed", "packages: borrowed"]
+signature = "(file: ref IndexFile, packages: ref Vec[IndexFile]) -> String"
+
+[fn."packages_in"]
+throws = ["Refused", "io::IoError"]
+keeps = ["index"]
+panics = true
+provenance = "untrusted"
+signature = "(keep index: String) -> Vec[IndexFile]"
+
+[fn."page_end"]
+sync = "inferred"
+panics = false
+touches = []
+signature = "() -> ref String"
+
+[fn."page_top"]
+reaches = ["readiness", "tasks", "timers"]
+views = ["title: borrowed", "description: borrowed"]
+signature = "(title: String, description: String, head: html::Raw) -> String"
+
+[fn."pages"]
+throws = ["?", "Refused", "html::HtmlError", "io::IoError"]
+keeps = ["index", "out"]
+panics = true
+reaches = ["readiness", "tasks", "timers"]
+signature = "(keep index: String, keep out: String)"
 
 [fn."publish"]
 throws = ["?", "Refused", "io::IoError", "nkpkg::Refused"]
@@ -607,6 +677,14 @@ panics = false
 provenance = "untrusted"
 views = ["dir: borrowed", "repository: borrowed"]
 signature = "(dir: String, repository: String) -> String"
+
+[fn."repository_link"]
+sync = "inferred"
+throws = ["html::HtmlError"]
+panics = false
+touches = []
+views = ["address: borrowed"]
+signature = "(address: String) -> html::Raw?"
 
 [fn."request"]
 sync = "inferred"
@@ -663,6 +741,14 @@ touches = []
 views = ["what: borrowed", "field: borrowed", "said: borrowed", "is: borrowed"]
 signature = "(what: String, field: String, said: String, is: String)"
 
+[fn."search"]
+throws = ["Refused", "io::IoError"]
+keeps = ["index"]
+panics = true
+provenance = "untrusted"
+views = ["word: borrowed"]
+signature = "(word: String, keep index: String) -> Vec[String]"
+
 [fn."semver"]
 sync = true
 keeps = ["text"]
@@ -670,6 +756,14 @@ panics = true
 touches = []
 views = ["text: borrowed"]
 signature = "(keep text: ref String) -> Semver?"
+
+[fn."shown"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["file: borrowed", "<result>: borrowed"]
+signature = "(file: ref IndexFile) -> Version from file"
 
 [fn."signed_by_author"]
 throws = ["Refused", "io::IoError"]
@@ -696,6 +790,19 @@ throws = ["Refused", "io::IoError"]
 panics = false
 views = ["dir: borrowed"]
 signature = "(dir: String)"
+
+[fn."start_page"]
+throws = ["?", "Refused", "html::HtmlError"]
+reaches = ["readiness", "tasks", "timers"]
+views = ["packages: borrowed"]
+signature = "(packages: ref Vec[IndexFile]) -> String"
+
+[fn."state_text"]
+sync = "inferred"
+panics = false
+touches = []
+views = ["state: borrowed"]
+signature = "(state: ref State?) -> String"
 
 [fn."tag_there"]
 throws = ["Refused", "io::IoError"]
@@ -1122,11 +1229,20 @@ compares = true
 equates = true
 hashes = true
 
+[type."Listed"]
+fields = ["version: String", "nikaia: String", "state: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."Manifest"]
 fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?", "build: collections::BTreeMap[String, String]?"]
 compares = true
 equates = true
 hashes = true
+
+[type."Needed"]
+fields = ["link: html::Raw", "name: String", "range: String", "public: ref String"]
 
 [type."Place"]
 fields = ["dir: String", "subdir: String?", "commit: ref String"]
@@ -1146,6 +1262,9 @@ fields = ["reviewers: Vec[String]"]
 compares = true
 equates = true
 hashes = true
+
+[type."Row"]
+fields = ["link: html::Raw", "version: String", "description: String"]
 
 [type."Semver"]
 fields = ["major: i64", "minor: i64", "patch: i64", "pre: Vec[String]"]

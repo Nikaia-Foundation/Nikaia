@@ -1,7 +1,7 @@
 # ADR-grammar-typed-read-v2: A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk
 
 **Status:** Accepted
-**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527); D12 and D13 rewritten, D16 and D17 added December 22, 2026 (owner, November 3 and 4, 2026, #1020, #1219)
+**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527); D12 and D13 rewritten, D16 and D17 added December 22, 2026 (owner, November 3 and 4, 2026, #1020, #1219); D1's count of types and D3's rules called with values December 27, 2026 (#5679, #5678)
 **Answers:** how an official package offers a typed read, `json::read[T](text)`,
 so that it is a parser specialised for `T` built from the package's grammar,
 rather than a library function that walks `T::fields` and needs a way to build
@@ -115,6 +115,12 @@ take no type parameter (`Value__Contact`), so the engine needs no generics. The
 input is `String` or `Bytes` (ADR-grammar-input-v1); a read of an `asset` in a `comptime`
 works as any build-time call does (Part II 10.2).
 
+**A rule and an entry are given as many types as they declare.** One too many
+or too few is `NK1101` at that call, naming the rule and how many types it
+takes, as a wrong count of values is (ADR-grammar-syntax-v1 D12); a type that
+is dropped without a word would leave the author with a parser other than the
+one written.
+
 ### D2 — In a rule body, a `match` on a kind chooses the pattern, and only the arm the type takes is emitted.
 
 Each arm is a pattern with its own actions, checked under the kind its pattern
@@ -137,6 +143,16 @@ Part II and shared with ADR-database-v2 D16-D18:
   takes the field's default, else it is an error (ADR-344 D4);
 * a member given twice is an error;
 * an unknown member is an error unless `unknown:` names a rule that skips it.
+
+**The rules `members` names are called with values, as a rule is anywhere
+else** (ADR-grammar-syntax-v1 D12): `members[S](Key, Value[_](lax), ",";
+null: Null(lax), unknown: Skip(lax))`. A choice made at the entry thus reaches
+the structs inside the struct, and a format writes its rules once for two
+entries that differ in it. The arguments are expressions over the values in
+scope at the `members`, the same for every field; a wrong count or type is
+the `NK` code it is at any other call of a rule. `_` stays the one type: a
+second type parameter handed on would build a copy of the parser for a choice
+that a value makes.
 
 Refused while building, at the call: two fields with one wire name
 (`NK1311`); a field that `name:` leaves unread, with no default and not a `T?`

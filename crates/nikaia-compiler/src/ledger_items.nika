@@ -448,12 +448,17 @@ fn grammar_pattern_interns(
 					|| grammar_action_interns(words, alt.action)
 			})
 		}),
-		Pattern::Members { key, value, sep, fields, .. } => {
-			todo.push(words.resolve(value).clone())
+		Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
 			for field in fields {
 				todo.push(words.resolve(field.value).clone())
 			}
-			return grammar_pattern_interns(words, key.node, rules, todo)
+			let mut interns = grammar_pattern_interns(words, value.node, rules, todo)
+			for one in [on_null, on_unknown] {
+				let rule = one ?? continue
+				interns = grammar_pattern_interns(words, rule.node, rules, todo) || interns
+			}
+			return interns
+				|| grammar_pattern_interns(words, key.node, rules, todo)
 				|| grammar_pattern_interns(words, sep.node, rules, todo)
 		},
 		else => return false,

@@ -47,7 +47,7 @@ pub fn callee_of(
 		Expr::MethodCall { .. } => return Callee::Method,
 		Expr::SafeMethod { .. } => return Callee::Method,
 		Expr::Spawn { .. } => return Callee::Opaque(null),
-		Expr::Dsl { .. } => return Callee::Opaque(null),
+		Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => return Callee::Opaque(null),
 		else => return null,
 	}
 	return callee_named(names, name, own, library, items)

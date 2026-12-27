@@ -1,0 +1,17 @@
+// **A lambda a name keeps hands on its own parameter** (Part I 6.5, #5724):
+// `node` is the parameter of `made`, fresh at each call, and nothing `made` finds
+// gone at the next.
+
+struct Boxed {
+	node: Vec[i64],
+	at: i64,
+}
+
+fn main() throws {
+	let made: fn(keep Vec[i64]) -> Boxed sync = fn(node) {
+		Boxed { node: node, at: 1 }
+	}
+	let one = made([1, 2, 3])
+	let two = made([4])
+	println(f"{one.node.len()} {two.node.len()} {one.at}")
+}

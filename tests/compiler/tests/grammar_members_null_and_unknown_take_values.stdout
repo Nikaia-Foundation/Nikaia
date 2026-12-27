@@ -1,0 +1,6 @@
+1 0
+1 0
+1 0
+expected one of: `lax`, `null`, a digit; found unexpected token `nil` at line 1, column 22
+1 4
+expected `lax`; found unexpected token `3` at line 1, column 21

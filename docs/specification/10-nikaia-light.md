@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1852 (Draft)
+**Version:** 0.0.1853 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -3503,7 +3503,11 @@ handed to a `keep` parameter, a key or a value written into a container, a
 field, an element, a `let` that renames it, an assignment, and, inside a loop
 or a lambda, the next turn's hand-over of what is already gone; a lambda that
 runs at most once has no next turn (5.4 D). A second use in the **same**
-statement is refused too. A **part** is tracked on its own: after
+statement is refused too. **A use of a name that keeps a lambda is a use of what
+the lambda borrows** (6.6): `held` may not be handed over by `let u = held`
+between `let f = fn(x: i64) { held.len() + x }` and a later `f(1)`, and the
+refusal stands at the hand-over. A `Shared` handle is duplicated there instead,
+as at any hand-over that is not its last use. A **part** is tracked on its own: after
 `xs.push(p.name)`, `p.x` is still there and `p.name` and `p` are not. A part of
 something only lent is refused where it is handed over, with `NK2106`. A
 parameter whose part is handed over is kept, so it says `keep` and its caller
@@ -3728,6 +3732,15 @@ let r = longest(x, y)
 y.push_str("er")            // NK2305: `r` may point into `y` (`longest`: `return b`)
 println(r)
 ```
+
+**A name that keeps a lambda is such a view of what the lambda reads**: a lazy
+step (`let read = xs.iter().map(fn(x) { held.len() + x })`) and a lambda bound
+by a `let` run it later, so until the last use of the name, what the lambda
+borrows (5.4 A) is not changed, given a new value or handed to a new owner, and
+what the lambda changes is not read either (`NK2305`). A `let`, an assignment or
+a literal that takes it is `NK2105` (6.5). Use the name first, or
+read what the lambda needs into a name of its own before the change. What a kept
+lambda takes with it (5.4 C) is free.
 
 **What a map's `or_insert` hands back holds the map while it is used**
 ([ADR-views-v5](adr/adr-views-v5.md) D38): with `let id = m.entry(k).or_insert(v)`
