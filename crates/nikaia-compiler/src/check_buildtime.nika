@@ -157,16 +157,27 @@ impl CheckState {
 		// **What a hull holds** (#3774): the type to write names the hull.
 		let hull: String = self.flow.empty_hulls[span.start as i64]?.clone() ?? ""
 		let is_one = if hull == "" { "is" } else { "holds" }
-		let what = if is_map { "a map" } else { "an empty list" }
-		let short = if is_map { "map" } else { "list" }
-		let bare = if is_map { "collections::HashMap[String, i64]" } else { "Vec[i64]" }
-		let empty = if is_map { "collections::HashMap()" } else { "[]" }
+		// **So is a set** nothing gives an element (D43, #4614).
+		let made_as: String = self.flow.empty_types[span.start as i64]?.clone() ?? ""
+		let is_set = a_set_type(made_as)
+		let what = if is_map { "a map" } else if is_set { "a set" } else { "an empty list" }
+		let short = if is_map { "map" } else if is_set { "set" } else { "list" }
+		let bare = if is_map {
+			f"collections::{made_as}[String, i64]"
+		} else if is_set {
+			f"collections::{made_as}[i64]"
+		} else {
+			"Vec[i64]"
+		}
+		let empty = if is_map || is_set { f"collections::{made_as}()" } else { "[]" }
 		let listed = if hull == "" { bare } else { f"{hull}[{bare}]" }
 		let made = if hull == "" { empty } else { f"{hull}({empty})" }
 		let meant = if is_map { "the types you mean" } else { "the element type you mean" }
 		let first = if is_map { "entry" } else { "element" }
 		let note = if is_map {
 			"A map gets its key and value types from what is written into it, and nothing is written into it here."
+		} else if is_set {
+			"A set gets its element type from what is put into it or looked up in it, and nothing here says one."
 		} else {
 			"An empty list gets its element type from how it's used, and it isn't used here."
 		}

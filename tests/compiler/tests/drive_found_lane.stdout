@@ -1,7 +1,27 @@
+a stray backtick is accepted
+ready,bugs
+Filed by the driver from the `Found:` of the run of `issue-9` (#9) for the lane `bugs` (owner, 2026-12-27).
+
+## Found
+
+a stray backtick is accepted
+==
+a stray backtick is accepted
+decision,bugs
+Filed by the driver from the `Found:` of the run of `issue-9` (#9) for the lane `bugs` (owner, 2026-12-27).
+
+## Found
+
+a stray backtick is accepted
+
+## Needs
+
+owner decision
+==
 DUP #11
 ==
 FILED
-Filed by the driver from the `Found:` of the run of `issue-1` (#1) for the lane `bugs` (owner, 2026-12-23).
+Filed by the driver from the `Found:` of the run of `issue-1` (#1) for the lane `bugs` (owner, 2026-12-27).
 
 ## Found
 
@@ -9,22 +29,14 @@ NK1131 refuses a lent field inside a closure of map and fold
 
 ## Possibly the same
 
-These open issues share words with the Found: #11, #12, #15. The lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.
-
-## Cause not marked
-
-The Found does not say how sure its cause is (docs/issues.md I7): a cause it names is a hypothesis, unknown until checked. The second item checks it (`nikaia run scripts/where.nika`, a probe, callgrind) before anything is built on it; a cause shown false is answered `wrong I7: ...` in the report.
+These open issues share words with the Found: #11, #12, #15. The bug lane's session compares them first and closes this issue when one already holds the defect, its probe added there as a comment.
 ==
 FILED
-Filed by the driver from the `Found:` of the run of `issue-1` (#1) for the lane `bugs` (owner, 2026-12-23).
+Filed by the driver from the `Found:` of the run of `issue-1` (#1) for the lane `bugs` (owner, 2026-12-27).
 
 ## Found
 
 NK1131 refuses a lent parameter
-
-## Cause not marked
-
-The Found does not say how sure its cause is (docs/issues.md I7): a cause it names is a hypothesis, unknown until checked. The second item checks it (`nikaia run scripts/where.nika`, a probe, callgrind) before anything is built on it; a cause shown false is answered `wrong I7: ...` in the report.
 ==
 v43-a.md
 #1
@@ -41,6 +53,15 @@ v43-a.md
 ==
 #3
 #4
+==
+#2 retry
+v43-a.md
+#1
+#20
+#3
+==
+#3
+#1
 ==
 relabelled
 ==

@@ -1,0 +1,64 @@
+// scripts/commit.nika with a message and files as arguments (owner,
+// 2026-12-27): the message is committed as written, only the named files go in,
+// no report is needed, and the sha is added to the file NIKAIA_COMMITS names.
+// One file that is unchanged, or an empty message, is refused.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+    return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn git(dir: String, args: Vec[String]) -> String throws {
+    let mut all: Vec[String] = ["-c", "user.name=T", "-c", "user.email=t@example.com"]
+    for a in args { all.push(a.clone()) }
+    return process::command("git", all).dir(dir).run().stdout.trim().clone()
+}
+
+fn commit(dir: String, args: Vec[String]) throws {
+    let repo = root()
+    let mut all: Vec[String] = ["run", f"{repo}/scripts/commit.nika", "--"]
+    for a in args { all.push(a.clone()) }
+    let out = process::command(toolchain(repo), all).dir(dir).env("NIKAIA_COMMITS", f"{dir}/list.commits").env("GIT_AUTHOR_NAME", "T").env("GIT_AUTHOR_EMAIL", "t@example.com").env("GIT_COMMITTER_NAME", "T").env("GIT_COMMITTER_EMAIL", "t@example.com").run()
+    let short = git(dir, ["rev-parse", "--short=8", "HEAD"])
+    let said = if short == "" { out.stdout.trim().clone() } else { out.stdout.trim().replace(short, "SHA8") }
+    println(f"exit {out.code}: {said}")
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let dir = tmp.path().to_text()
+    git(dir, ["init", "-q", "-b", "develop"])
+    fs::write("a.txt", tmp, "x\n")
+    fs::write("b.txt", tmp, "x\n")
+    fs::write("other.txt", tmp, "x\n")
+    commit(dir, ["--dry-run", "a subject (#7)", "a.txt"])
+    commit(dir, ["a subject (#7)\n\nWhy it is so.\n\nCo-Authored-By: Test <t@example.com>", "a.txt", "b.txt"])
+    println(git(dir, ["log", "-1", "--format=%B", "--name-only"]))
+    println("again:")
+    commit(dir, ["a subject (#7)", "a.txt", "b.txt"])
+    commit(dir, ["another subject", "a.txt"])
+    commit(dir, ["", "other.txt"])
+    println("options:")
+    commit(dir, ["--push", "a push", "other.txt"])
+    commit(dir, ["--partial"])
+    println("partial:")
+    fs::write("a.txt", tmp, "x\nmine\n")
+    git(dir, ["add", "a.txt"])
+    fs::write("a.txt", tmp, "x\nmine\ntheirs\n")
+    commit(dir, ["--partial", "a.txt", "only my hunk"])
+    println(git(dir, ["show", "HEAD:a.txt"]))
+    let mut listed: Vec[String] = []
+    for l in fs::read_to_string("list.commits", tmp).trim().split("\n") {
+        if !process::is_operand(l) { continue }
+        listed.push(git(dir, ["log", "-1", "--format=%s", l.clone()]))
+    }
+    println(f"recorded: {listed.join(", ")}")
+}

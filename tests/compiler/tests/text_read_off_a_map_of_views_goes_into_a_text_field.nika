@@ -1,0 +1,149 @@
+// A `String?` field takes what a `ref String?` one does (#4608).
+//
+// An empty map or list a name holds (`collections::BTreeMap()`, `Vec()`) is no
+// temporary: text read out of it into a field, a payload or a result is the
+// view it is, as out of a list begun with `[]` (ADR-text-representation-v2 D2).
+use std::collections
+
+struct Lent {
+	s: String?,
+}
+
+struct Plain {
+	s: String,
+}
+
+enum Word {
+	Said(String?),
+}
+
+fn made(n: i64) -> String {
+	return f"a{n} b "
+}
+
+// The issue's program, with the field written as its warning asks.
+fn read_in_place() -> String {
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "v")
+	let l = Lent { s: names.get("k") }
+	return (l.s ?? "-").clone()
+}
+
+fn by_a_name() -> String {
+	let mut names: collections::HashMap[i64, ref String] = collections::HashMap()
+	names.insert(3, "w")
+	let g = names.get(3)
+	let l = Lent { s: g }
+	return (l.s ?? "-").clone()
+}
+
+fn with_a_fallback() -> String {
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "x")
+	let p = Plain { s: names.get("k") ?? "-" }
+	let q = Plain { s: names.get("none") ?? "-" }
+	return p.s + q.s
+}
+
+fn taken_out() -> String {
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "y")
+	let l = Lent { s: names.remove("k") }
+	return (l.s ?? "-") + f"{names.len()}"
+}
+
+fn in_a_payload() -> String {
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", "z")
+	let w = Word::Said(names.get("k"))
+	return match w {
+		Word::Said(x) => (x ?? "-").clone(),
+	}
+}
+
+// The text is made here and kept for the caller, not static.
+fn of_a_map() -> Plain {
+	let t = made(1)
+	let mut m: collections::BTreeMap[i64, ref String] = collections::BTreeMap()
+	m.insert(0, t.trim())
+	return Plain { s: m.get(0) ?? "-" }
+}
+
+fn of_a_list() -> Plain {
+	let t = made(2)
+	let mut xs: Vec[ref String] = Vec()
+	xs.push(t.trim())
+	return Plain { s: xs.first() ?? "-" }
+}
+
+fn as_a_result() -> String {
+	let t = made(3)
+	let mut m: collections::BTreeMap[i64, ref String] = collections::BTreeMap()
+	m.insert(0, t.trim())
+	return m.get(0) ?? "-"
+}
+
+fn per_turn() -> Vec[Plain] {
+	let mut out: Vec[Plain] = []
+	for i in 4..5 { // the end included
+		let t = made(i)
+		let mut m: collections::BTreeMap[i64, ref String] = collections::BTreeMap()
+		m.insert(0, t.trim())
+		out.push(Plain { s: m.get(0) ?? "-" })
+	}
+	return out
+}
+
+// A list or a map lent whole, whose elements are views.
+fn of_a_lent_map(names: ref collections::BTreeMap[String, ref String]) -> Lent {
+	return Lent { s: names.get("k") }
+}
+
+fn of_a_lent_list(names: ref Vec[ref String]) -> Plain {
+	return Plain { s: names[0] }
+}
+
+fn of_a_lent_run(names: ref Array[ref String]) -> Plain {
+	let last = names[1]
+	return Plain { s: last }
+}
+
+fn a_result_of_a_lent_list(names: ref Vec[ref String]) -> String {
+	return names[1]
+}
+
+// A read of a lent list or map with a literal behind it.
+fn or_a_literal(names: ref Vec[String]) -> Plain {
+	return Plain { s: names.first() ?? "-" }
+}
+
+fn mapped_or_a_literal(names: ref collections::BTreeMap[i64, String], at: i64) -> Plain {
+	return Plain { s: names.get(at) ?? "-" }
+}
+
+fn main() throws {
+	println(read_in_place())
+	println(by_a_name())
+	println(with_a_fallback())
+	println(taken_out())
+	println(in_a_payload())
+	println(of_a_map().s)
+	println(of_a_list().s)
+	println(as_a_result())
+	for p in per_turn() {
+		println(p.s)
+	}
+
+	let text = made(6)
+	let mut names: collections::BTreeMap[String, ref String] = collections::BTreeMap()
+	names.insert("k", text.trim())
+	println(of_a_lent_map(names).s ?? "-")
+	let words: Vec[ref String] = [text.trim(), "end"]
+	println(of_a_lent_list(words).s)
+	println(of_a_lent_run(words).s)
+	println(a_result_of_a_lent_list(words))
+	println(or_a_literal([made(7), made(8)]).s)
+	let mut held: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	held.insert(1, made(9))
+	println(mapped_or_a_literal(held, 1).s + mapped_or_a_literal(held, 2).s)
+}

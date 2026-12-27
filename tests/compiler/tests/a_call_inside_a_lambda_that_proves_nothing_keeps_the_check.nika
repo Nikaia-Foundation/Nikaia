@@ -1,0 +1,76 @@
+/// What a call inside a lambda does not prove stays checked
+/// (ADR-prover-found-facts-v1 D11, #5218): the lambda's own `x` over places
+/// nothing bounds, a list emptied before the lambda is made, a number and a
+/// list the lambda changes itself, and a parameter that hides a bounded name.
+fn handed(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn emptied(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn moved(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn shrunk(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn hidden(marks: ref Vec[i64], at: i64) -> i64 {
+	return marks[at]
+}
+
+fn over(places: ref Vec[i64]) -> i64 {
+	let held = [4, 5, 6]
+	let read: Vec[i64] = places.iter().map(fn(x) { handed(held, x) }).collect()
+	return read.len()
+}
+
+fn cleared(more: ref Vec[i64]) -> i64 {
+	let mut held = [4, 5, 6]
+	held.clear()
+	for one in more {
+		if one > 0 {
+			held.push(one)
+		}
+	}
+	let read: Vec[i64] = [0, 1].iter().map(fn(x) { emptied(held, 1) + x }).collect()
+	return read.len()
+}
+
+fn stepped() -> i64 {
+	let held = [4, 5, 6]
+	let mut at = 0
+	let read: Vec[i64] = [0, 1].iter().map(fn(x) {
+		let found = moved(held, at)
+		at = at + 1
+		return found + x
+	}).collect()
+	return read.len()
+}
+
+fn popped() -> i64 {
+	let mut held = [4, 5, 6]
+	let read: Vec[i64] = [0, 1].iter().map(fn(x) {
+		let found = shrunk(held, 0)
+		held.pop()
+		return found + x
+	}).collect()
+	return read.len()
+}
+
+fn renamed(places: ref Vec[i64]) -> i64 {
+	let held = [4, 5, 6]
+	let mut read = 0
+	for i in 0..<3 {
+		let found: Vec[i64] = places.iter().map(fn(i) { hidden(held, i) }).collect()
+		read = read + found.len() + i
+	}
+	return read
+}
+
+fn main() throws {
+	println(f"{over([0, 2])} {cleared([7, 0, 8])} {stepped()} {popped()} {renamed([1])}")
+}

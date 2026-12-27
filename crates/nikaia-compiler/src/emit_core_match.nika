@@ -298,7 +298,7 @@ fn emit_match_subject[H: EmitHost](
 		out.push(reference)
 	} else {
 		let start = out.mark()
-		state.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		state.emit_core_head(world, walk, out, host, value, depth, flow, scope)
 		out.unwrap_deref_from(start)
 	}
 	if list {
@@ -1835,16 +1835,63 @@ impl EmitState {
 		// **No catch-all where the checker proved the arms cover the set**
 		// (ADR-351 D2): the box holds one of the named members, and nothing
 		// else can arrive.
-		let pad = "    ".repeat(depth + 1)
+		let deeper = depth + 1
+		let pad = "    ".repeat(deeper)
 		let inner = "    ".repeat(depth + 2)
 		let count = members.len()
 		let mut blocks = count + 1
 		if catch_all == 0 {
 			blocks = count
 		}
+		// **A box that lies in `__nikaia_caught` is taken out to be asked**
+		// (#5333), and put back whole for the next: an arm that pauses holds
+		// none of it.
+		let slotted = scope.caught_slot == 1
 		for m in 0..<blocks {
 			let mut inside = flow
-			let mut inside_scope = scope.clone()
+			let mut inside_scope = scope.clone() with { caught_slot: 0 }
+			if slotted && m == count {
+				let mut left: Vec[ref MatchArm] = []
+				for (arm, at) in arms.iter().zip(home.iter()) {
+					if at < 0 {
+						left.push(arm)
+					}
+				}
+				if count > 0 {
+					out.push(" else ")
+				}
+				if left.len() == 1 {
+					let only = left[0]
+					let rest = self.emit_caught_rest(world, only)
+					if rest != null {
+						let (takes, name, slot) = rest ?? return
+						let mut names = scope.caught_boxed.clone()
+						names.push(name.clone())
+						let rest_scope = scope.clone() with {
+							caught_boxed: names,
+							caught_slot: slot,
+							caught_name: name,
+						}
+						out.push(f"{{ {takes}")
+						self.emit_core_arm_body_led(
+							world,
+							walk,
+							out,
+							host,
+							only.pattern,
+							0,
+							only.body,
+							deeper,
+							inside,
+							rest_scope,
+							"",
+						)
+						out.push(" }")
+						continue
+					}
+				}
+				out.push("{ let error = __nikaia_caught; ")
+			}
 			if m < count {
 				let member = members[m].clone()
 				let own = self.name_of_error(world, member) != 0
@@ -1856,12 +1903,23 @@ impl EmitState {
 				}
 				inside = flow with { caught_named: own }
 				let named_member: String? = member.clone()
-				inside_scope = scope.clone() with { caught_member: named_member, caught_boxed: [] }
-				let ask = if m == 0 { "if" } else { " else if" }
-				out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ let error = nikaia_std::error::opened::<{bare}>(error); ")
+				inside_scope = scope.clone() with {
+					caught_member: named_member,
+					caught_boxed: [],
+					caught_slot: 0,
+				}
+				if slotted {
+					let next = if m == 0 { "" } else { " else " }
+					out.push(f"{next}{{ let (__nikaia_held, __nikaia_caught) = {{ let error = __nikaia_caught; let __nikaia_held = nikaia_std::error::holds::<{bare}>(&*error); (__nikaia_held, error) }}; if __nikaia_held {{ let error = nikaia_std::error::opened::<{bare}>(__nikaia_caught); ")
+				} else {
+					let ask = if m == 0 { "if" } else { " else if" }
+					out.push(f"{ask} nikaia_std::error::holds::<{bare}>(&*error) {{ let error = nikaia_std::error::opened::<{bare}>(error); ")
+				}
 				if own {
 					out.push("let (error, __nikaia_site) = nikaia_std::error::Thrown::from(error).split(); ")
 				}
+				out.push("match error {\n")
+			} else if slotted {
 				out.push("match error {\n")
 			} else if count == 0 {
 				out.push("{ match error {\n")
@@ -1937,6 +1995,9 @@ impl EmitState {
 			out.push("{ unreachable!(\"the set a function value carries is closed (ADR-351)\") }")
 		} else if catch_all == 0 {
 			out.push(" else { unreachable!(\"the set a function value carries is closed (ADR-351)\") }")
+		}
+		if slotted {
+			out.push(" }".repeat(count))
 		}
 	}
 

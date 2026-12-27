@@ -220,6 +220,33 @@ fn check_core_args_a_run_parameter(
 	}
 }
 
+/// The node of the lambda an untyped `let` bound that `arg` names (#1043).
+fn check_core_args_let_lambda(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+) -> i64? {
+	return match arg {
+		Expr::Variable(name, _) => {
+			let local = state.binding(world.words.resolve(name)) ?? return null
+			let closure = state.facts.let_lambdas.get(local.id) ?? return null
+			node_key(closure)
+		},
+		else => null,
+	}
+}
+
+impl CheckState {
+	/// A kept value handed to a parameter that only runs it, by the argument,
+	/// with the closure between where its own call is not the parameter's.
+	fn a_kept_value_run(mut self, arg: i64, between: FactKeptRun?) sync {
+		self.facts.kept_args.insert(arg)
+		if between != null {
+			self.facts.kept_runs.insert(arg, between ?? return)
+		}
+	}
+}
+
 /// Whether `arg` is a place that holds a kept function value: a field, or a
 /// name that is neither code its function only runs nor a lambda an untyped
 /// `let` bound, which is a closure below (#1043).
@@ -414,6 +441,7 @@ fn check_core_args_lambda[H: CheckHost](
 						state,
 						world,
 						host,
+						id,
 						params,
 						mutable,
 						body,
@@ -448,6 +476,9 @@ fn check_core_args_lambda[H: CheckHost](
 					// **Code of this program whose result owns its text**
 					// takes none the lambda does not own (#1264); `std`'s
 					// callees run theirs in place.
+					if result != null {
+						state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
+					}
 					if declared_here || keeps {
 						state.a_lambda_hands_back_text_it_does_not_own(
 							world,
@@ -682,6 +713,10 @@ fn check_core_args_other[H: CheckHost](
 		state.discarded.insert(id_of(arg) as i64)
 		state.discarded.insert(id_of(check_peeled(arg)) as i64)
 	}
+	// A variant's part that holds a view (#5214), as a struct's field.
+	if at < expected.len() as i64 && callee == null {
+		state.parts_a_view_keeps(world, expected[at], arg)
+	}
 	// **A choice between lambdas the callee keeps is of its type** (#5056), as
 	// in a variant's part, which no contract describes.
 	if at < expected.len() as i64
@@ -769,13 +804,13 @@ fn check_core_args_other[H: CheckHost](
 	let mut copies_out = false
 	// **A kept value handed to a parameter that only runs it** is lent as the
 	// closure it holds; a declared function named here is passed as it is.
-	if declared_here
-		&& wants_fn
-		&& found_fn
-		&& runs
-		&& !check_core_args_a_run_parameter(state, world, arg)
-		&& !named {
-		state.facts.kept_args.insert(id_of(arg) as i64)
+	// A lambda an untyped `let` bound is such a value too, once a later use
+	// keeps it (#5663): what this argument then needs waits for that use.
+	let is_run = check_core_args_a_run_parameter(state, world, arg)
+	let let_lambda: i64? = if is_run { check_core_args_let_lambda(state, world, arg) } else {
+		null
+	}
+	if declared_here && wants_fn && found_fn && runs && (!is_run || let_lambda != null) && !named {
 		// **One run by a parameter that may pause** (#832): the
 		// value is a `dyn Fn` returning a boxed future and the parameter an
 		// `AsyncFn`, so an `async` closure awaits it.
@@ -791,17 +826,22 @@ fn check_core_args_other[H: CheckHost](
 		}
 		copies_out = copies.contains(true)
 		let wraps = wants_throwing_fn && !found_throws
-		if wants_pausing_fn || wraps || any_generic {
-			state.facts.kept_runs.insert(
+		let between: FactKeptRun? = if wants_pausing_fn || wraps || any_generic {
+			FactKeptRun {
+				arity: arity,
+				pauses: wants_pausing_fn,
+				awaits: !found_sync,
+				wraps: wraps,
+				copies: copies,
+			}
+		} else { null }
+		if let_lambda == null {
+			state.a_kept_value_run(id_of(arg) as i64, between)
+		} else {
+			state.flow.lambda_runs.entry(let_lambda ?? 0).or_insert([]).push((
 				id_of(arg) as i64,
-				FactKeptRun {
-					arity: arity,
-					pauses: wants_pausing_fn,
-					awaits: !found_sync,
-					wraps: wraps,
-					copies: copies,
-				},
-			)
+				between,
+			))
 		}
 	}
 	// **A kept value a library function only runs** (`xs.iter().map(f)` over
@@ -890,6 +930,7 @@ fn check_core_arguments_given[H: CheckHost](
 	expected: ref Vec[Ty],
 	declared_here: bool,
 	callee: ref FnContract?,
+	brackets: ref collections::BTreeMap[String, Ty],
 	span: ref Span,
 ) -> Vec[Ty] sync {
 	let mut out: Vec[Ty] = []
@@ -903,8 +944,10 @@ fn check_core_arguments_given[H: CheckHost](
 			// **A lambda handed to an own generic function is handed what
 			// the arguments before it bound** (#1504): `twice(row, fn(v) {
 			// v.name })` reads `v` as the `ref Row` its `fn(T)` lends.
-			let wanted = if declared_here && !bound.is_empty() {
-				substitute(expected[at], bound)
+			// **The types in the call's brackets say it too** (#5568), a text
+			// as the arguments before it hold it.
+			let wanted = if declared_here && !(bound.is_empty() && brackets.is_empty()) {
+				substitute(expected[at], check_core_call_bound_by_brackets(bound, brackets))
 			} else {
 				expected[at].clone()
 			}
@@ -1026,7 +1069,8 @@ fn check_core_arguments_to_code[H: CheckHost](
 				let lacks_mut = lent_mut(params[at]) != null
 					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
 				if !lacks_mut {
-					check_core_argument_to_code_fits(
+					state.constant_fits(world, arg, expected[at], span)
+					check_core_argument_fits(
 						state,
 						world,
 						host,
@@ -1034,7 +1078,8 @@ fn check_core_arguments_to_code[H: CheckHost](
 						found,
 						expected[at],
 						name,
-						at + 1,
+						f"argument {at + 1}",
+						null,
 						span,
 					)
 				}
@@ -1070,7 +1115,10 @@ fn check_core_argument_written_out(
 /// fit is `NK1102`, as at a named call, and a plain value where the type asks
 /// for its `T?` is wrapped (Part I 2.3). Whether it is lent or kept is
 /// `check_core_call_lent`'s; a function handed to code is the lambda walk's.
-fn check_core_argument_to_code_fits[H: CheckHost](
+/// An argument of a call that names its types in brackets is held to them the
+/// same way (#5568). `slot` names the parameter, and `declared` is the note
+/// that says where its type stands.
+fn check_core_argument_fits[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
@@ -1078,10 +1126,10 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 	given_type: ref Ty,
 	want: ref Ty,
 	name: String,
-	nth: i64,
+	slot: String,
+	declared: String?,
 	span: ref Span,
 ) sync {
-	state.constant_fits(world, arg, want, span)
 	if want.is_unknown()
 		|| state.an_open_number_where_none_fits(
 			world,
@@ -1091,7 +1139,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			span,
 			"argument",
 			fn(found_text, want_text) {
-				f"`{name}` expects argument {nth} to be `{want_text}`, but you're passing `{found_text}`."
+				f"`{name}` expects {slot} to be `{want_text}`, but you're passing `{found_text}`."
 			},
 		) {
 			return
@@ -1112,11 +1160,18 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			return
 		}
 	}
-	if found.is_open()
-		|| check_steps_fits(state, found, want)
-		|| check_steps_fits(state, unviewed_type(found), unviewed_type(want)) {
-		return
+	// **A place widened only inside** (Part I 2.3, #3518) is refused, a
+	// `Vec[C]` for a `Vec[C?]`; a list written out holds the `T?`s (#700).
+	let inside = check_overflow_widened_inside(world, arg, found, want)
+	if !inside {
+		check_overflow_list_into_nullables(state, arg, found, want)
 	}
+	if !inside
+		&& (found.is_open()
+				|| check_steps_fits(state, found, want)
+				|| check_steps_fits(state, unviewed_type(found), unviewed_type(want))) {
+					return
+				}
 	let both_code = match found {
 		Ty::Fn { .. } => match want {
 			Ty::Fn { .. } => true,
@@ -1133,7 +1188,9 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 		state.facts.nullable_args.insert(id_of(arg) as i64, wrap)
 		return
 	}
-	if state.fits_through_deref(world, found, want) {
+	// Said here, not at the call around this one.
+	state.flow.widened_inside.remove(span.start as i64)
+	if !inside && state.fits_through_deref(world, found, want) {
 		return
 	}
 	let mut handed = found
@@ -1151,11 +1208,12 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 		"NK1102",
 		check_span_at(world, arg, span),
 		spoken_in(
-			f"`{name}` expects argument {nth} to be `{wanted.text()}`, but you're passing `{handed.text()}`.",
+			f"`{name}` expects {slot} to be `{wanted.text()}`, but you're passing `{handed.text()}`.",
 			wanted,
 			handed,
 		),
-		[f"Its type takes a `{wanted.shown()}` there: a function type's parameters are typed as a signature's (Part I 5.4)."],
+		[declared
+				?? f"Its type takes a `{wanted.shown()}` there: a function type's parameters are typed as a signature's (Part I 5.4)."],
 		shown_in(way_out_of_a_mismatch(handed, wanted), wanted, handed),
 	))
 }
@@ -1383,13 +1441,15 @@ fn check_core_args_no_door(
 }
 
 /// The door's block, once the locks are typed: walked as a lambda handed what
-/// the locks hold, with the lock held open (ADR-281 D17, D6).
+/// the locks hold, with the lock held open (ADR-281 D17, D6). `id` is the
+/// block's node.
 fn check_core_args_door_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	writing: bool,
 	args: ref Vec[Expr],
+	id: i64,
 	params: ref Vec[winnow_grammar::Symbol],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -1487,6 +1547,7 @@ fn check_core_args_door_block[H: CheckHost](
 		state,
 		world,
 		host,
+		id,
 		params,
 		mutable,
 		body,
@@ -1499,6 +1560,7 @@ fn check_core_args_door_block[H: CheckHost](
 	if writing {
 		return Ty::Tuple([])
 	}
+	state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
 	// What a lambda hands back is not written down (ADR-288 D13), but that it
 	// came out of a lock is (ADR-281 D22): `Seen[?]`.
 	return Ty::Named { name: SEEN.clone(), args: [Ty::Unknown], view: false }
@@ -1634,6 +1696,7 @@ fn check_core_locks[H: CheckHost](
 				host,
 				writing,
 				args,
+				id_of(last) as i64,
 				params,
 				mutable,
 				body,
@@ -1865,7 +1928,8 @@ fn check_core_args_lent_item(
 	if state.a_lent_parameter(world, item) || state.an_either_parameter(world, item) {
 		return true
 	}
-	if !check_core_places_a_local_lent(state, world, item) && !check_core_stmt_a_place(state, item) {
+	if !check_core_places_a_local_lent(state, world, item)
+		&& !check_core_stmt_a_place(state, item) {
 		return false
 	}
 	state.facts.lent_fields.insert(node_key(item))
@@ -2004,10 +2068,8 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	if a_null {
 		let mut arms: Vec[CheckArm] = []
-		let mut i = 0
-		for item in items {
-			arms.push(CheckArm { tail: item, ty: walked[i].clone() })
-			i += 1
+		for (item, found) in items.iter().zip(walked.iter()) {
+			arms.push(CheckArm { tail: item, ty: found.clone() })
 		}
 		let met = state.arms_meet_at_null(world, arms)
 		if met != null {
@@ -2295,6 +2357,20 @@ fn check_core_args_a_sure_call(
 ) sync {
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
 	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
+/// Record that the function being walked calls the code `name` holds, and
+/// whether its type lets it pause.
+fn check_core_args_code_called(
+	mut state: CheckState,
+	current: String,
+	name: String,
+	pauses: bool,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	let before = calls.code_called.get(name) ?? false
+	calls.code_called.insert(name.clone(), before || pauses)
 	state.methods.insert(current.clone(), calls)
 }
 

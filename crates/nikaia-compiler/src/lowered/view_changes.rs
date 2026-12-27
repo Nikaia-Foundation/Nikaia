@@ -247,7 +247,10 @@ pub fn vc_analyse(ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_
 
 pub(crate) fn vc_coalesced(facts: &CheckFacts) -> collections::BTreeSet<i64> {
     let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
-    ids.extend(facts.lent_coalesces.keys().copied());
+    for (id, opened) in facts.lent_coalesces.iter() {
+        let id = *id;
+        if opened != ".clone()" { ids.insert(id); }
+    }
     ids.extend(facts.view_coalesces.iter().cloned());
     ids.extend(facts.text_view_fallbacks.iter().cloned());
     ids.extend(facts.lent_list_reads.iter().cloned());
@@ -689,7 +692,7 @@ pub(crate) fn vc_shared_mut(at: i64, callee: &str, method: &str, j: i64, ask: &V
 
 pub(crate) fn vc_mut_param(contract: &FnContract, index: i64) -> bool {
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-    index >= 0 && index < signature.params.len() as i64 && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
+    index >= 0 && ((index) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (index) as usize) }.0)
 }
 
 #[inline(always)]
@@ -1718,6 +1721,25 @@ pub(crate) fn vc_handed_view(at: &Span, arg: &Expr, views: &[VcView], ask: &VcAs
     }
 }
 
+pub(crate) fn vc_fallback_view(at: &Span, name: &str, fallback: &Expr, outer: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    match fallback {
+        Expr::Coalesce { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
+        _ => if vc_is_a_place(fallback) || ask.lent_fields.contains(&node_key(fallback)) { vc_place_view(at, name, fallback, outer, ask) } else { None },
+    }
+}
+
+pub(crate) fn vc_from_either(name: &str, left: &Expr, fallback: &Expr, lends_both: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    if !lends_both { return None; }
+    let read: &Expr = match left {
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver },
+        _ => left,
+    };
+    let one = match root_of(ask.names, read) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let other = match root_of(ask.names, fallback) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if one == other { return None; }
+    Some(format!("`{}` is a view into `{}` or `{}`", name, one, other))
+}
+
 pub(crate) fn vc_sure(view: Option<VcView>) -> Option<VcView> {
     let one = match view { Some(__nikaia_value) => __nikaia_value, None => return None };
     if one.unsure { return None; }
@@ -1979,19 +2001,25 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
             if ask.mut_viewed.contains(&(id_of(value) as i64)) { return vc_mut_view(at, name, left, outer, ask); }
+            let beside = if ask.coalesced.contains(&(id_of(value) as i64)) || ask.coalesced.contains(&(id_of(fallback) as i64)) { vc_fallback_view(at, name, fallback, outer, ask) } else { None };
+            let both = beside.is_some();
             match left {
                 Expr::MethodCall { .. } | Expr::SafeMethod { .. } => {
                     let other = match fallback {
                         Expr::MethodCall { .. } | Expr::SafeMethod { .. } => vc_sure(vc_view_of(at, name, fallback, outer, ask)),
-                        _ => None,
+                        _ => beside,
                     };
-                    return vc_either_view(vc_got_view(at, name, left, outer, ask), other);
+                    let mut view = match vc_either_view(vc_got_view(at, name, left, outer, ask), other) { Some(__nikaia_value) => __nikaia_value, None => return None };
+                    view.from = nikaia_std::index::or(vc_from_either(name, left, fallback, both, ask), || view.from.into());
+                    return Some(view);
                 },
                 Expr::Unsafe(_, _) => { return break '__nikaia_again left; },
                 _ => { },
             }
             if !ask.coalesced.contains(&(id_of(value) as i64)) && !ask.coalesced.contains(&(id_of(fallback) as i64)) { return None; }
-            return vc_place_view(at, name, left, outer, ask);
+            let mut view = match vc_either_view(vc_place_view(at, name, left, outer, ask), beside) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            view.from = nikaia_std::index::or(vc_from_either(name, left, fallback, both, ask), || view.from.into());
+            return Some(view);
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -2859,6 +2887,14 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 whole = true;
                 vc_lent_parts(value, ask, &mut parts);
+                match value {
+                    Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+                        let mut ways: Vec<Expr> = vec![];
+                        vc_lent_ways(value, ask, &mut ways);
+                        for way in ways { parts.push((String::from(""), way)); }
+                    },
+                    _ => { },
+                }
             }
             if !top {
                 for name in names.iter() {
@@ -2870,7 +2906,13 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         Stmt::Assign { target, value, .. } => {
             holder = nikaia_std::block::Text::from(nikaia_std::index::or(root_of(ask.names, target), || "".into()).to_string());
             whole = vc_variable(target, ask).is_some();
-            if whole && !ask.lent_fields.contains(&node_key(value)) { vc_lent_parts(value, ask, &mut parts); } else { vc_lent_in_part("", value, ask, &mut parts); }
+            match value {
+                Expr::MethodCall { receiver, .. } if ask.lent_fields.contains(&node_key(value)) => {
+                    let receiver = nikaia_std::boxed::open(receiver);
+                    parts.push((String::from(""), receiver.clone()));
+                },
+                _ => { if whole && !ask.lent_fields.contains(&node_key(value)) { vc_lent_parts(value, ask, &mut parts); } else { vc_lent_in_part("", value, ask, &mut parts); } },
+            }
         },
         Stmt::Expr(expr) => {
             match expr {
@@ -3102,15 +3144,39 @@ pub(crate) fn vc_lent_outside(parts: &[(String, Expr)], bound: &[String], ask: &
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    let mut given = given;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match given {
         Expr::If { then_branch, else_branch, .. } => {
             vc_lent_tail(then_branch, ask, out);
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
             vc_lent_tail(otherwise, ask, out);
         },
-        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            for arm in arms.iter() {
+                let mut bound: Vec<String> = vec![];
+                frame_pattern_names(&arm.pattern, ask.names, &mut bound);
+                let mut ways: Vec<Expr> = vec![];
+                vc_lent_ways(&arm.body, ask, &mut ways);
+                for way in ways.iter() { if nikaia_std::list::contains(&bound, &nikaia_std::index::or(root_of(ask.names, way), || "".into())) { out.push(value.clone()); } else { out.push(way.clone()); } }
+            }
+        },
         Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
+        Expr::Coalesce { value: left, fallback, .. } => {
+            let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+            vc_lent_ways(left, ask, out);
+            break '__nikaia_again fallback;
+        },
         _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            given = __nikaia_next;
+        }
     }
 }
 

@@ -2156,10 +2156,11 @@ pub(crate) fn views_a_temporary(value: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, 
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Call { func, .. } => {
+        Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let callee = match tier_callee(func, ask) { Some(__nikaia_value) => __nikaia_value, None => return false };
             if walk.declared.fns.contains_key(nikaia_std::index::as_text(&callee)) { return only_own_text(&result_kinds(&callee, ask, walk)); }
+            if args.is_empty() && is_a_container_name(&callee) { return false; }
             only_own_text(&std_result(&callee, ask))
         },
         Expr::MethodCall { receiver, method, .. } => {
@@ -2781,7 +2782,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_145703 = nikaia_std::tether::Keep::new();
+                let __keep_145888 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -3403,11 +3404,23 @@ pub(crate) fn kinds_of_declared(declared: &Declaring, ask: &TierAsk<'_, '_, '_, 
 
 pub(crate) fn element_kinds(declared: &Declaring, keys: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
     let ty = declared.ty.clone();
-    if !a_container(ask.names, &ty) { return kinds_of_declared(declared, ask, walk); }
+    if !a_container(ask.names, &ty) {
+        if a_lent_list_of_views(ask.names, &ty, keys) { return view_kinds(); }
+        return kinds_of_declared(declared, ask, walk);
+    }
     let mut at: i64 = 0;
     if a_map(ask.names, &ty) && !keys { at = 1; }
     if ty.generics.len() <= ((at) as usize) { return owned_kinds(); }
     kinds_of(&declared.owner, unsafe { nikaia_std::proven::read(&ty.generics, (at) as usize) }, &mut vec![at], ask, walk)
+}
+
+pub(crate) fn a_lent_list_of_views(names: &winnow_grammar::InternerContext, ty: &Type, keys: bool) -> bool {
+    if !ty.is_view || ty.is_tuple || (*ty.code).is_some() { return false; }
+    let name = last_segment(names.resolve(ty.name));
+    if !is_a_container_name(&name) { return false; }
+    let at: i64 = if is_a_map_name(&name) && !keys { 1 } else { 0 };
+    let element = match ty.generics.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    element.is_view && names.resolve(element.name) == "String"
 }
 
 pub(crate) fn place_of(expr: &Expr, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Option<Declaring> {
@@ -6786,12 +6799,20 @@ pub(crate) fn tier_struct_field(owner: &str, field: &FieldInit, back: bool, ask:
             if views_dropped_text(value, ask, walk) { mark_dropped_views(value, ask, walk); }
         }
     }
-    flow_value(&going_into(&into, &found.ty, vec![], false), (field.value).as_ref(), &kinds, ask, walk);
-    if field.value.is_none() { kept_literal(&shorthand, &into, &no_path(), &found.ty, ask, walk); }
+    let going = going_into(&into, &found.ty, vec![], false);
+    match &field.value {
+        None => { flow_value(&going, Some(&shorthand), &kinds, ask, walk); },
+        Some(given) => { flow_value(&going, Some(given), &kinds, ask, walk); },
+    }
 }
 
 pub(crate) fn part_read_in_place(value: Option<&Expr>, shorthand: &Expr, ty: &Type, kinds: &Kinds, back: bool, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds {
-    if !plain_string(ask.names, ty) || ty.is_nullable || !same_kinds(kinds, &owned_kinds()) { return kinds.clone(); }
+    if !plain_string(ask.names, ty) || ty.is_nullable { return kinds.clone(); }
+    if back && value.is_some() {
+        let given = match value { Some(__nikaia_value) => __nikaia_value, None => return kinds.clone() };
+        if lent_read_with_fallback(given, ask, walk) { return view_kinds(); }
+    }
+    if !same_kinds(kinds, &owned_kinds()) { return kinds.clone(); }
     if back {
         let made = match value {
             None => made_element(shorthand, ask, walk),
@@ -10663,7 +10684,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_540969 = nikaia_std::tether::Keep::new();
+    let __keep_542468 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,
@@ -10675,7 +10696,7 @@ pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::I
 
 pub(crate) fn hb_tuple_item(way: &Expr, at: i64, width: i64) -> Option<&Expr> {
     match way {
-        Expr::Tuple(items, _) => if (items.len() as i64) == width && at >= 0 && at < width { Some(unsafe { nikaia_std::proven::read(&items, (at) as usize) }) } else { None },
+        Expr::Tuple(items, _) => if items.len() == ((width) as usize) && at >= 0 && at < width { Some(&&*unsafe { nikaia_std::proven::read(&items, (at) as usize) }) } else { None },
         _ => None,
     }
 }

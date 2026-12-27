@@ -372,6 +372,13 @@ impl EmitState {
 			&& self.facts.text_copies.contains(node_key(receiver))
 			&& args.len() == 0
 			&& world.words.resolve(method) == "clone"
+		// **A failure under a `catch` leaves to its handler** (Part I 7.1,
+		// #5063), out of the option the call is inside of here.
+		let leaves = self.emit_expr_breaks_out(world, node, flow)
+		let boxed = leaves && self.emit_call_holds_a_box(world, walk, host, node)
+		if leaves {
+			out.push("match ")
+		}
 		let mut done = false
 		// **A copy of a tuple with view parts reached** is owned part by
 		// part, as the plain call's is (ADR-collections-v4 D34, #1184).
@@ -427,6 +434,9 @@ impl EmitState {
 				flow,
 				scope,
 			)
+		}
+		if leaves {
+			self.emit_expr_break_close(out, flow, boxed)
 		}
 		walk.reached_copy = held_copy
 		if !flattens {

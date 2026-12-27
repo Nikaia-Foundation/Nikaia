@@ -225,15 +225,13 @@ fn emit_flow_a_simd_call(world: ref EmitWorld, node: ref Expr) -> bool {
 	}
 }
 
-/// Whether a struct literal stands at the head of `node` (D39): Rust refuses one
-/// unbracketed in a `match` scrutinee, so the guarded half of a `catch` is then
-/// written in brackets.
-fn emit_flow_struct_headed(node: ref Expr) -> bool {
+/// Whether `node` is a struct literal (D39): Rust refuses one unbracketed in a
+/// `match` scrutinee. One further in, at the start of a call or a field read,
+/// is bracketed where it is written (`emit_core_postfix_base`).
+fn emit_flow_a_struct_literal(node: ref Expr) -> bool {
 	return match node {
 		Expr::StructLit { .. } => true,
 		Expr::With { .. } => true,
-		Expr::MethodCall { receiver, .. } => emit_flow_struct_headed(receiver),
-		Expr::Field { base, .. } => emit_flow_struct_headed(base),
 		else => false,
 	}
 }
@@ -244,11 +242,6 @@ fn emit_flow_new_slot(mut walk: EmitWalk) -> String {
 	walk.slot_count += 1
 	walk.slots.push(slot.clone())
 	return slot
-}
-
-/// The same of a receiver that may not be there.
-fn emit_flow_struct_headed_on(node: ref Expr?) -> bool {
-	return emit_flow_struct_headed(node ?? return false)
 }
 
 fn emit_flow_a_lit_str(node: ref Expr) -> bool {
@@ -1605,6 +1598,16 @@ impl EmitState {
 		}
 	}
 
+	/// Whether a lent fallback needs no `&` here: it writes its own
+	/// (`lent_reads`), or it is a reference already, a parameter the function
+	/// lends or a `??` lent itself (#5212).
+	fn emit_flow_a_view_below(ref self, fallback: ref Expr) -> bool {
+		let key = node_key(fallback)
+		return self.facts.lent_reads.contains(key)
+			|| self.facts.view_fallbacks.contains(key)
+			|| self.facts.lent_coalesces.contains_key(key)
+	}
+
 	fn emit_flow_opened(ref self, node: ref Expr) -> String {
 		let found = self.facts.lent_coalesces.get(node_key(node)) ?? return ""
 		return found.clone()
@@ -1716,17 +1719,19 @@ impl EmitState {
 		// else { return 100 }` left the closure, and 100 became the value. **And
 		// one that calls code handed in** (#5286), whose `.await?` is the
 		// function's as well.
+		let jumps = jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback)
+		// A chain that ends in a jump needs its slot only where its left side
+		// is lent here (#4627): a map's read is a view on every way.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))
 			&& walk.statements_open > 0
-			&& !flow.in_lambda
+			&& !self.facts.mut_view_reads.contains_key(node_key(node))
+			&& (!jumps || self.emit_flow_opened(node) != "")
 		let fails = !slotted
 			&& (self.branch_can_fail(world, node_key(node), fallback)
 					|| self.task_pauses(world, fallback)
 					|| self.emit_flow_runs_given_code(world, fallback, scope)
 					|| leaves_expr(fallback, fn(e) { false }, prover_no_holes, true))
-		if jumps_at_the_end(fallback)
-			|| emit_flow_never_returns(world, self.facts, fallback)
-			|| fails {
+		if (jumps || fails) && !slotted {
 			// **A `let mut` of a `mut` place is a mutable view of the entry**
 			// (#816): `get_mut`, and the answer is the `&mut` itself.
 			if self.facts.mut_view_reads.contains_key(node_key(node)) {
@@ -1850,12 +1855,60 @@ impl EmitState {
 			out.push(" }")
 			return
 		}
+		// **One a test proved is never made** (#4761): what the left side
+		// holds may then outlive this pass. A left side the `??` lends is
+		// opened as for the slot (#4627).
+		if self.facts.unmade_fallbacks.contains(node_key(node))
+			&& (slotted || !self.facts.lent_coalesces.contains_key(node_key(node))) {
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(self.emit_flow_opened(node))
+			out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }")
+			return
+		}
+		// **A value made here beside a view goes into a slot** (#1256): the
+		// slot is declared before the statement and filled only on `None`, so
+		// the fallback runs only then, is not copied, and outlives the `??`.
+		// Text answers `&str` whether the left holds `&str` or `&String`. A
+		// left side the `??` lends is opened first (#4627). A lambda's
+		// statement declares its slot inside the lambda.
+		if slotted {
+			let slot = emit_flow_new_slot(walk)
+			let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
+			out.push("match ")
+			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			out.push(self.emit_flow_opened(node))
+			if text {
+				out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(").as_str() }")
+			} else {
+				out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(") }")
+			}
+			return
+		}
 		// **A `??` whose answer is only read lends its left side** (ADR-279 D5): the
 		// option is opened (`.as_deref()` for text, `.as_ref()` for the rest) and
 		// the fallback is a view of what it names.
 		if self.facts.lent_coalesces.contains_key(node_key(node)) {
 			let opened = self.emit_flow_opened(node)
-			out.push("nikaia_std::index::or(")
+			// A fallback that may be `null` is opened as the left side is (#5212).
+			let maybe = self.facts.optional_fallbacks.contains(node_key(node))
+			// **Beside another `??` lent with it** (#4627), a view already,
+			// whose slot no closure borrows.
+			if !maybe && opened != ".clone()"
+				&& self.facts.lent_coalesces.contains_key(node_key(fallback)) {
+				out.push("match ")
+				self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+				out.push(opened)
+				out.push(" { Some(__nikaia_value) => __nikaia_value, None => ")
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(" }")
+				return
+			}
+			out.push(if maybe { "nikaia_std::index::or_maybe(" } else { "nikaia_std::index::or(" })
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
 			out.push(opened)
 			out.push(", || ")
@@ -1877,8 +1930,11 @@ impl EmitState {
 				},
 				else => {},
 			}
-			if emit_flow_a_lit_str(fallback) {
+			if emit_flow_a_lit_str(fallback) || self.emit_flow_a_view_below(fallback) {
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+			} else if maybe {
+				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
+				out.push(opened)
 			} else if a_name && opened == ".as_deref()" {
 				out.push("std::convert::AsRef::<str>::as_ref(&")
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
@@ -1888,36 +1944,6 @@ impl EmitState {
 				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			}
 			out.push(")")
-			return
-		}
-		// **One a test proved is never made** (#4761): what the left side
-		// holds may then outlive this pass.
-		if self.facts.unmade_fallbacks.contains(node_key(node)) {
-			out.push("match ")
-			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-			out.push(" { Some(__nikaia_value) => __nikaia_value, None => unreachable!() }")
-			return
-		}
-		// **A value made here beside a view goes into a slot** (#1256): the
-		// slot is declared before the statement and filled only on `None`, so
-		// the fallback runs only then, is not copied, and outlives the `??`.
-		// Text answers `&str` whether the left holds `&str` or `&String`.
-		if self.facts.slot_fallbacks.contains_key(node_key(node))
-			&& walk.statements_open > 0
-			&& !flow.in_lambda {
-			let slot = emit_flow_new_slot(walk)
-			let text = self.facts.slot_fallbacks.get(node_key(node)) ?? false
-			out.push("match ")
-			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
-			if text {
-				out.push(f" {{ Some(__nikaia_value) => std::convert::AsRef::<str>::as_ref(__nikaia_value), None => {slot}.insert(")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(").as_str() }")
-			} else {
-				out.push(f" {{ Some(__nikaia_value) => __nikaia_value, None => &*{slot}.insert(")
-				self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
-				out.push(") }")
-			}
 			return
 		}
 		// Kap 3.5. `into()` because the fallback is written as the value it stands
@@ -2024,7 +2050,9 @@ impl EmitState {
 		// **A name lent beside what a map holds**: the answer is a view, and so is
 		// the fallback.
 		if self.facts.lent_map_fallbacks.contains(node_key(node)) {
-			out.push("&")
+			if !self.emit_flow_a_view_below(fallback) {
+				out.push("&")
+			}
 			self.emit_expr(world, walk, out, host, fallback, depth, flow, scope)
 			out.push(")")
 			return
@@ -2183,6 +2211,7 @@ impl EmitState {
 					&& self.emit_catch_nests_a_failure(world, guarded_expr))
 		let an_else = unread && hold == "" && (boxed_here || self.block_pauses(world, handler))
 		let ends_here = boxed_here && !an_else && hold == ""
+		let begun = out.mark()
 		if an_else && dropped {
 			out.push("if let Ok(_) = ")
 		} else if an_else {
@@ -2342,7 +2371,7 @@ impl EmitState {
 		} else {
 			guarded = guarded with { breaks_to: -1 }
 		}
-		let bracketed = emit_flow_struct_headed(guarded_expr)
+		let bracketed = emit_flow_a_struct_literal(guarded_expr)
 		if bracketed && !wrapped {
 			out.push("(")
 		}
@@ -2362,6 +2391,7 @@ impl EmitState {
 		} else if nested && !wrapped {
 			out.push(") }")
 		}
+		let guarded_to = out.mark()
 		if ends_here {
 			out.push(" { __nikaia_result => match __nikaia_result")
 		}
@@ -2534,7 +2564,20 @@ impl EmitState {
 		if boxed {
 			boxed_names.push("error")
 		}
-		let inside_scope = scope.clone() with { caught_sum: sum, caught_boxed: boxed_names }
+		// **A box a pausing handler reads leaves the `match`** (#5333): the
+		// arms hand it on, and the handler is an `else` beside the value. One
+		// the handler opens to its one error leaves it too, and is opened there.
+		let pausing = hold == ""
+			&& (boxed || opened_as != "")
+			&& self.emit_caught_pauses(world, walk, host, handler)
+		let slotted = pausing && boxed && !emit_caught_is_its_own(world, "error", handler)
+		let leaves = slotted || (pausing && opened_as != "")
+		let inside_scope = scope.clone() with {
+			caught_sum: sum,
+			caught_boxed: boxed_names,
+			caught_slot: if slotted { 1 } else { 0 },
+			caught_name: if slotted { "error" } else { "" },
+		}
 		// **The envelope is opened as the handler's first statement** (ADR-292
 		// D20), and not as a block wrapped around it.
 		let mut opening: String? = null
@@ -2568,6 +2611,18 @@ impl EmitState {
 			out.push(f" {{ let {held} = value; {given} }} else ")
 		} else if an_else {
 			out.push(f" {{ {given} }} else ")
+		} else if leaves {
+			// What the guarded call lent its arguments from lives on to the end
+			// of the statement, for a value that is a view of it; its `Result`
+			// ends before the handler.
+			if !ends_here {
+				out.insert_at(guarded_to, " { __nikaia_result => match __nikaia_result")
+			}
+			out.insert_at(begun, "match ")
+			let arm = if dropped { "Ok(_) => (Some(()), None)" } else {
+				f"Ok({held}) => (Some({given}), None)"
+			}
+			out.push(f" {{\n{pad}{arm},\n")
 		} else if dropped {
 			out.push(f" {{\n{pad}Ok(_) => {{}},\n")
 		} else {
@@ -2646,7 +2701,24 @@ impl EmitState {
 				}
 			}
 		}
-		if !an_else {
+		if leaves {
+			let boxes = if fallback || fell_here {
+				"nikaia_std::task::handed(error.into())"
+			} else {
+				"error.into()"
+			}
+			let value = if dropped {
+				"if let Some(_) = __nikaia_value { }"
+			} else {
+				"if let Some(value) = __nikaia_value { value }"
+			}
+			out.push(f"{pad}{handler_takes}(None, Some({boxes})),\n{close}}} }} {{ __nikaia_result => {{ let (__nikaia_value, __nikaia_caught): (_, ::core::option::Option<std::boxed::Box<dyn std::error::Error>>) = {{ __nikaia_result }}; {value} else ")
+			opening = if slotted {
+				"let __nikaia_caught = __nikaia_caught.unwrap();"
+			} else {
+				f"let error = __nikaia_caught.unwrap(); {opening ?? ""}"
+			}
+		} else if !an_else {
 			out.push(f"{pad}{handler_takes}")
 		}
 		// Kap 7.1 and ADR-292: the handler's last statement is the value of the
@@ -2658,7 +2730,7 @@ impl EmitState {
 		}
 		// An `else` stands where the `match` did, so its block is not indented
 		// as an arm.
-		let handler_depth = if an_else { depth } else { depth + 1 }
+		let handler_depth = if an_else || leaves { depth } else { depth + 1 }
 		self.emit_stmt_block_opening_with(
 			world,
 			walk,
@@ -2671,6 +2743,10 @@ impl EmitState {
 			handler_tail,
 			opening,
 		)
+		if leaves {
+			out.push(" } }")
+			return
+		}
 		if !an_else {
 			out.push(f",\n{close}}}")
 		}

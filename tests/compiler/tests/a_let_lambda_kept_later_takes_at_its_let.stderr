@@ -1,0 +1,46 @@
+error[NK2101]: You're using `s` after a function kept for later took it.
+  --> tests/a_let_lambda_kept_later_takes_at_its_let.nika:9:2
+   |
+ 9 | 	println(s.len())
+   |  ^
+   |
+   = note: A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `s` is a `Vec[i64]`, so it went to the function.
+   = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+   = help: Make a copy before and hand over the copy: `let copy = s.clone()`, then use `copy` inside.
+error[NK2101]: You're using `s` after a function kept for later took it.
+   --> tests/a_let_lambda_kept_later_takes_at_its_let.nika:17:2
+    |
+ 17 | 	println(s.len())
+    |  ^
+    |
+    = note: A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `s` is a `Vec[i64]`, so it went to the function.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = s.clone()`, then use `copy` inside.
+error[NK2101]: You're using `s` after a function kept for later took it.
+   --> tests/a_let_lambda_kept_later_takes_at_its_let.nika:25:2
+    |
+ 25 | 	println(s.len())
+    |  ^
+    |
+    = note: A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `s` is a `Vec[i64]`, so it went to the function.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = s.clone()`, then use `copy` inside.
+error[NK2101]: You're using `s` after a function kept for later took it.
+   --> tests/a_let_lambda_kept_later_takes_at_its_let.nika:35:2
+    |
+ 35 | 	println(s.len())
+    |  ^
+    |
+    = note: A function kept to be called later - a supervisor's child, a handler - is called after this function has moved on, so it takes the variables it uses with it. `s` is a `Vec[i64]`, so it went to the function.
+    = note: Numbers, `bool`s, views and `Shared[T]` handles aren't taken: they're copied.
+    = help: Make a copy before and hand over the copy: `let copy = s.clone()`, then use `copy` inside.
+error[NK2105]: `s` is taken by a function kept for later inside a loop, but it was declared outside it.
+   --> tests/a_let_lambda_kept_later_takes_at_its_let.nika:43:3
+    |
+ 43 | 		let g = fn(x: i64) { x + s.len() }
+    |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `s` is a `Vec[i64]`, so it's handed over itself, not a copy - the next time round the loop it would be handed over again, but it's already gone.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: Hand over a copy each time: `s.clone()`.
+4 values a task took with it

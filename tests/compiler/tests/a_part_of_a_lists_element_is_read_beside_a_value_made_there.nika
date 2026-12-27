@@ -1,0 +1,125 @@
+// `list[i].field ?? made()` lends what the list keeps wherever the answer is
+// only read (ADR-279 D5, D7, #4627): a name is viewed where it stands, a value
+// made there gets a place of its own, filled only on `null`. It was an
+// internal compiler error (NK1343).
+use std::collections
+
+struct Tag {
+	text: String,
+}
+
+struct Row {
+	cells: Vec[i64]?,
+	name: String?,
+	tag: Tag?,
+}
+
+struct Table {
+	rows: Vec[Row],
+}
+
+enum LoadError {
+	Nothing,
+}
+
+impl Error for LoadError {
+	fn message(ref self) -> String {
+		return "nothing there"
+	}
+}
+
+impl Table {
+	fn width(ref self, at: i64) -> i64 {
+		let cells = self.rows[at].cells ?? spare(at)
+		return cells.len()
+	}
+}
+
+fn spare(n: i64) -> Vec[i64] {
+	return [n, n, n]
+}
+
+fn load(n: i64) -> Vec[i64] throws {
+	if n == 0 {
+		throw LoadError::Nothing
+	}
+	return [n, n]
+}
+
+fn perhaps(n: i64) -> Vec[i64]? {
+	return if n > 0 { [n] } else { null }
+}
+
+fn said(text: String) -> String {
+	return text + "!"
+}
+
+fn count(cells: ref Vec[i64]) -> i64 {
+	return cells.len()
+}
+
+fn table() -> Table {
+	return Table {
+		rows: [
+			Row { cells: [1], name: said("a"), tag: Tag { text: said("t") } },
+			Row { cells: null, name: null, tag: null },
+		],
+	}
+}
+
+fn jumped(rows: ref Vec[Row], n: i64) -> i64 {
+	let cells = rows[1].cells ?? perhaps(n) ?? return -1
+	return cells.len()
+}
+
+fn whispered(n: i64) -> String? {
+	return if n > 0 { said(f"{n}") } else { null }
+}
+
+fn called(row: ref Row, n: i64) -> String {
+	let name = row.name ?? whispered(n) ?? return "nobody"
+	return name.clone()
+}
+
+fn main() throws {
+	let one = table()
+	let rows = one.rows
+	let other = spare(7)
+	for k in 0..<rows.len() {
+		let cells = rows[k].cells ?? spare(k)
+		let named = rows[k].cells ?? other
+		let listed = rows[k].cells ?? [k, k]
+		println(f"{cells.len()} {named.len()} {listed.len()}")
+		println(f"{count(rows[k].cells ?? spare(k))} {(rows[k].cells ?? []).len()}")
+		println(f"{count(rows[k].cells ?? load(k + 1))}")
+	}
+	let loaded = rows[1].cells ?? load(rows.len())
+	println(loaded.len())
+	let tag = rows[1].tag ?? Tag { text: said("made") }
+	println(tag.text)
+	let name = rows[1].name ?? said("none")
+	println(f"{name} {rows[0].name ?? said("hole")}")
+	println((rows[1].name ?? said("x")) == "x!")
+	println(count(rows[1].cells ?? rows[1].cells ?? spare(0)))
+	let last = rows[1].cells ?? rows[0].cells ?? spare(0)
+	println(last.len())
+	println(f"{jumped(rows, 1)} {jumped(rows, 0)}")
+	println(f"{called(rows[0], 0)} {called(rows[1], 5)} {called(rows[1], 0)}")
+	println(rows.len() + other.len() + table().width(1))
+	let turns = [0, 1]
+	println(turns.iter().map(fn(k) { count(rows[k].cells ?? spare(k)) }).sum())
+	println(turns.iter()
+			.map(fn(k) {
+				let cells = rows[k].cells ?? spare(k)
+				cells.len()
+			})
+			.sum())
+	let mut held: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	held.insert(0, said("held"))
+	println(turns.iter()
+			.map(fn(k) {
+				let text = held.get(k) ?? said(f"{k}")
+				text.bytes.len()
+			})
+			.sum())
+}

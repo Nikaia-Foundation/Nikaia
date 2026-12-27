@@ -183,6 +183,9 @@ impl EmitState {
         let held_copy = walk.reached_copy;
         walk.reached_copy = copy;
         let text_copy = copy && self.facts.text_copies.contains(&node_key(receiver)) && args.is_empty() && world.words.resolve(method) == "clone";
+        let leaves = self.emit_expr_breaks_out(world, node, &flow);
+        let boxed = leaves && self.emit_call_holds_a_box(world, &walk, host, node);
+        if leaves { out.push("match "); }
         let mut done = false;
         let parts: Vec<String> = nikaia_std::index::or(match *nikaia_std::index::get(&self.facts.tuple_copies, &(node_key(receiver))) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -198,6 +201,7 @@ impl EmitState {
             done = true;
         } else { done = self.emit_core_a_field_call(world, walk, out, host, receiver, true, method, args, depth + 1, flow, scope)?; }
         if !done { self.emit_core_method_call(world, walk, out, host, None, node_key(receiver), method, args, config, depth + 1, flow, scope)?; }
+        if leaves { self.emit_expr_break_close(out, &flow, boxed); }
         walk.reached_copy = held_copy;
         if !flattens { out.push(")"); }
         out.push(&format!(",\n{}None => None,\n{}}}", inner, outer));

@@ -2658,7 +2658,13 @@ fn check_function_fn[H: CheckHost](
 	// gives an empty list its element type stands after the `let`.
 	let lists = state.flow.empty_lists.clone()
 	state.flow.empty_lists = outer_lists
-	for (_, held) in lists {
+	for (at, held) in lists {
+		// **A set only asked for text holds text** (ADR-285 D43, #4614).
+		let of_text: String? = state.flow.text_sets[at]?.clone()
+		if of_text != null {
+			state.facts.number_lets.insert(at, of_text ?? "")
+			continue
+		}
 		state.an_empty_list_with_no_element_type(held.0, held.1)
 	}
 	// A channel made without its item type, once the body is walked: the
