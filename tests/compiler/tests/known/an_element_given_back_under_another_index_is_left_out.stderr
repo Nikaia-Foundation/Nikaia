@@ -1,0 +1,17 @@
+error[NK2108]: `w` is left without `w[q]`: it was taken out and never given back.
+   --> tests/an_element_given_back_under_another_index_is_left_out.nika:11:8
+    |
+ 11 | 	store(w[q], all)
+    |        ^^^^ taken out here and not given back
+    |
+    = note: `w` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `w[q]` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `w` (or the part) before the function is left, or build the value by value with `fn f(w: T) -> T`.
+error[NK2108]: `w` is left without `w[q]`: it was taken out and never given back.
+   --> tests/an_element_given_back_under_another_index_is_left_out.nika:18:8
+    |
+ 18 | 	store(w[q], all)
+    |        ^^^^ taken out here and not given back
+    |
+    = note: `w` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `w[q]` was passed to `store`, which keeps it, and nothing has put it back.
+    = help: Assign `w` (or the part) before the function is left, or build the value by value with `fn f(w: T) -> T`.
+
