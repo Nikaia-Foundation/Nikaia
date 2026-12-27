@@ -215,7 +215,7 @@ pub(crate) fn check_narrow_proved_from_here(state: &mut CheckState, world: &Chec
     if state.scope.is_empty() { return; }
     let frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
     let markers = check_narrow_proofs_for(state, &names, frame);
-    for marker in markers.iter() { state.scope[nikaia_std::index::at(frame)].push(marker.clone()); }
+    for marker in markers.iter() { (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) }).push(marker.clone()); }
 }
 
 pub(crate) fn check_narrow_ends(path: &str, written: &str) -> bool { path == written || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }
