@@ -1,0 +1,2 @@
+Fact: Core | A new test program without `.stdout` and `.stderr` files passes as `ok` whatever it prints, so record them with `nikaia test --bless` before taking a pass or a fail as evidence (2026-12-27, `ed016979`).
+Fact: Core | After an edit to a package's or tool's `.nika` source, run `nikaia build` in its directory and stage its `nikaia.*` ledgers, or pre-push reports `derived red` (2026-12-27, `826f2df5`).
