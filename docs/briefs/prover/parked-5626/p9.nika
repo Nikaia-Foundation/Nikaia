@@ -1,0 +1,7 @@
+struct Box { items: Vec[i64], n: i64 }
+fn main() throws {
+	let mut b = Box { items: [1, 2], n: 3 }
+	let read = [0, 1].iter().map(fn(x) { b.items.len() + x })
+	b.items.clear()
+	println(f"{read.sum()}")
+}
