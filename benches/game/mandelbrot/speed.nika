@@ -8,7 +8,9 @@
 // byte's highest bit, and the image is printed as a binary PBM. The lanes
 // hold the pixels backwards, the row's first in the last lane, so lane `k`
 // is bit `k`: the byte is then one compare of all lanes and one move of
-// their sign bits, where the order of the row would reverse the bits.
+// their sign bits, where the order of the row would reverse the bits. The
+// rows are shared out among the cores with `par_iter`, as the Rust and C
+// entries share theirs among threads.
 //
 //     nikaia run speed.nika -- 200 | md5sum
 //
@@ -52,6 +54,17 @@ fn mand8(cr: simd::Fixed[f64, 8], ci: f64, last: u8) -> u8 sync {
 	return byte
 }
 
+// The bytes of the row at `ci`, `xloc` its pixels eight at a time.
+fn row(xloc: Vec[simd::Fixed[f64, 8]], ci: f64) -> Vec[u8] sync {
+	let mut bytes: Vec[u8] = []
+	let mut last: u8 = 0
+	for cr in xloc {
+		last = mand8(cr, ci, last)
+		bytes.push(last)
+	}
+	return bytes
+}
+
 fn main() throws {
 	let n = text::parse_i64(cli::args().nth(1) ?? "200") ?? 200
 	let size = n / 8 * 8
@@ -71,14 +84,11 @@ fn main() throws {
 		])
 		xloc.push(lanes * simd::splat(inv) - simd::splat(1.5))
 	}
+	let ys: Vec[i64] = (0..<size).collect()
+	let rows: Vec[Vec[u8]] = ys.par_iter().map(fn(y) { row(xloc, y as f64 * inv - 1.0) }).collect()
 	let mut image: Vec[u8] = []
-	for y in 0..<size {
-		let ci = y as f64 * inv - 1.0
-		let mut last: u8 = 0
-		for cr in xloc {
-			last = mand8(cr, ci, last)
-			image.push(last)
-		}
+	for r in rows {
+		image.extend(r)
 	}
 	print(f"P4\n{size} {size}\n")
 	print(Bytes(image))
