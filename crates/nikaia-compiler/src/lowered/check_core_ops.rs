@@ -563,7 +563,8 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         walked_right = check_core_ops_proved_expr(state, world, host, lhs, check_core_ops_and(&op), rhs, span);
         state.flow.short_circuited -= 1;
     } else {
-        let wanted_right: Option<Ty> = check_simd_wanted(world, rhs, Some(&value_of_a_copy(&walked_left.unseen())));
+        let beside = value_of_a_copy(&walked_left.unseen());
+        let wanted_right: Option<Ty> = if check_simd_holds_views(&beside) { None } else { check_simd_wanted(world, rhs, Some(&beside)) };
         let made_right = wanted_right.is_some();
         if made_right { state.flow.lambda_expected = wanted_right; }
         walked_right = check_core_expr(state, world, host, rhs, span);
