@@ -617,7 +617,7 @@ impl EmitState {
         out.push(&format!("          head:first rest:{}_more<T>(item = item, sep = sep)*\n", emit_list_rule()));
         out.push("            -> { let mut all = vec![head]; all.extend(rest); all }\n");
         out.push("        | \"\"\n");
-        out.push("            -> { Vec::new() }\n");
+        out.push(&nikaia_std::block::Text::from("            -> { Vec::new() }\n"));
         let items = walk.grammar_items.copy_owned();
         for name in items.iter() {
             let _nikaia_turn = nikaia_std::block::Turn::start();
@@ -1327,7 +1327,7 @@ impl EmitState {
                 out.push(&format!("          first:{}_one{} rest:{}_more{}*\n", rule, passed, rule, passed));
                 out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n");
                 out.push("        | \"\"\n");
-                out.push("            -> { Vec::new() }\n");
+                out.push(&nikaia_std::block::Text::from("            -> { Vec::new() }\n"));
                 out.push(&format!("\n        rule {}_more{} -> {} =\n", rule, params, placed));
                 out.push("          ");
                 self.emit_members_part(world, walk, out, host, sep, "__wg_sep")?;

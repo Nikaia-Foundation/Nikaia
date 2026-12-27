@@ -1818,8 +1818,8 @@ pub(crate) fn check_core_call_brackets_fit<H: CheckHost>(state: &mut CheckState,
         let want = substitute(&ty, brackets);
         let lends = if own { lends_in_own(contract, at, &vec![world.library]) } else { lends_in(contract, at, &vec![world.library]) };
         let owned = check_core_call_goes_in_as(&want, value);
-        if bare && !lends && state.a_view_of_what_does_not_copy(world, value, &owned) {
-            state.a_view_kept_whole(key, &name, value, &owned, &check_span_at(world, arg, span));
+        if bare && !lends && state.a_view_of_what_does_not_copy(world, value, owned) {
+            state.a_view_kept_whole(key, &name, value, owned, &check_span_at(world, arg, span));
             continue;
         }
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
@@ -1842,10 +1842,10 @@ pub(crate) fn check_core_call_brackets_fit<H: CheckHost>(state: &mut CheckState,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_call_goes_in_as(want: &Ty, value: &Ty) -> Ty {
+pub(crate) fn check_core_call_goes_in_as<'r>(want: &'r Ty, value: &Ty) -> &'r Ty {
     match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if check_arguments_nullable(value) { want.clone() } else { inner.clone() } },
-        _ => want.clone(),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if check_arguments_nullable(value) { want } else { inner } },
+        _ => want,
     }
 }
 

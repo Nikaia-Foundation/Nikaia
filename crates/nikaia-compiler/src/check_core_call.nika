@@ -3243,12 +3243,12 @@ fn check_core_call_brackets_fit[H: CheckHost](
 
 /// What a value is held to: what the option holds, where a plain one goes
 /// inside a `T?`.
-fn check_core_call_goes_in_as(want: ref Ty, value: ref Ty) -> Ty sync {
+fn check_core_call_goes_in_as(want: Ty, value: ref Ty) -> Ty sync {
 	return match want {
-		Ty::Nullable(inner) => if check_arguments_nullable(value) { want.clone() } else {
-			inner.clone()
+		Ty::Nullable(inner) => if check_arguments_nullable(value) { want } else {
+			inner
 		},
-		else => want.clone(),
+		else => want,
 	}
 }
 

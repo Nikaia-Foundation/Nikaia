@@ -1114,7 +1114,7 @@ impl EmitState {
 		out.push(f"          head:first rest:{emit_list_rule()}_more<T>(item = item, sep = sep)*\n")
 		out.push("            -> { let mut all = vec![head]; all.extend(rest); all }\n")
 		out.push("        | \"\"\n")
-		out.push("            -> { Vec::new() }\n")
+		out.push(f"            -> {{ Vec::new() }}\n")
 		let items = walk.grammar_items.clone()
 		for name in items {
 			let found: GrammarRule? = walk.grammar_typed.get(name)?.clone()
@@ -2412,7 +2412,7 @@ impl EmitState {
 				out.push(f"          first:{rule}_one{passed} rest:{rule}_more{passed}*\n")
 				out.push("            -> { let mut all = vec![first]; all.extend(rest); all }\n")
 				out.push("        | \"\"\n")
-				out.push("            -> { Vec::new() }\n")
+				out.push(f"            -> {{ Vec::new() }}\n")
 				out.push(f"\n        rule {rule}_more{params} -> {placed} =\n")
 				out.push("          ")
 				self.emit_members_part(world, walk, out, host, sep, "__wg_sep")
