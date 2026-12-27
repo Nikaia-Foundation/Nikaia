@@ -1767,8 +1767,8 @@ pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &Che
     let mut found: Vec<Ty> = vec![];
     found.reserve(parts.iter().size_hint().0); for part in parts.iter() {
         let read = check_core_expr(state, world, host, part, span);
-        let kept = check_core_code_as_kept(&state, world, part, read);
-        found.push(check_core_stmt_put_in(&state, world, part, &kept));
+        let put = check_core_stmt_put_in(&state, world, part, &read);
+        found.push(check_core_code_as_kept(&state, world, part, put));
     }
     let mut i: i64 = 0;
     for part in parts.iter() {

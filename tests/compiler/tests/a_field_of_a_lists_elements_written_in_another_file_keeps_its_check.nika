@@ -1,0 +1,36 @@
+// A field of a list's elements that another file of the package writes keeps
+// the check of the index it is (#5520, #5048): `Mark.at` is written in
+// `src/main.nika`, so `src/kept.nika` may not take the guard of its `push` for
+// a fact of every element. Before the fix the build left the check out there,
+// and the read went past the end of the list. Where the other file only reads
+// the field, the check is still left out.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let root = tmp.path().to_text()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"part_beside\"\nversion = \"0.1.0\"\n")
+	fs::create_dir("src", tmp)
+	fs::write("src/kept.nika", tmp, "struct Mark { at: u32 }\n\nstruct Marks { marks: Vec[Mark], value: Vec[u8] }\n\nimpl Marks {\n\tfn of(n: i64) -> Marks {\n\t\tlet mut out = Marks { marks: [], value: [] }\n\t\tfor i in 0..<n { out.value.push(i as u8) }\n\t\treturn out\n\t}\n\n\tfn add(ref mut self, l: u32) {\n\t\tif (l as i64) < self.value.len() { self.marks.push(Mark { at: l }) }\n\t}\n\n\tfn far(ref mut self, k: i64) {\n\t\tself.marks[k].raise()\n\t}\n\n\tfn sum(ref self) -> i64 {\n\t\tlet mut n = 0\n\t\tfor m in self.marks { n += self.value[m.at as i64] as i64 }\n\t\treturn n\n\t}\n}\n")
+	for (what, line) in [("read", "let _ = self.at"), ("written", "self.at = 4000000")] {
+		fs::write("src/main.nika", tmp, "fn main() throws {\n\tlet mut held = Marks::of(4)\n\tfor i in 0..<4 { held.add(i as u32) }\n\tprintln(f\"{held.sum()}\")\n\theld.far(1)\n\tprintln(f\"{held.sum()}\")\n}\n\nimpl Mark {\n\tfn raise(ref mut self) {\n\t\tLINE\n\t}\n}\n".replace("LINE", line))
+		let told = process::command(nikaia, ["build", "--bounds", "--project", root.clone()]).run()
+		for row in told.stdout.lines() {
+			if row.contains("self.value[") { println(f"{what}: {row.trim()}") }
+		}
+		let ran = process::command(nikaia, ["run", "--project", root.clone()]).run()
+		println(f"{what}: exit {ran.code} {ran.stdout.trim().replace("\n", " ")}")
+		for row in ran.stderr.lines() {
+			if row.contains("the program stopped") { println(f"{what}: {row.split("src/").last() ?? row}") }
+		}
+	}
+}

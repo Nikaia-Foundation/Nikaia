@@ -736,7 +736,7 @@ impl EmitState {
             out.push(&after);
             return Ok(());
         }
-        let lend_run = lend && self.facts.lent_var_runs.contains(&node);
+        let lend_run = lend && self.facts.lent_slot_runs.contains(&node);
         if lend_run { out.push("&"); }
         let mut kept_here = false;
         let mut slotted = String::new();

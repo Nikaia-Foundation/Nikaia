@@ -3148,9 +3148,9 @@ fn check_core_tuple[H: CheckHost](
 	let mut found: Vec[Ty] = []
 	for part in parts {
 		let read = check_core_expr(state, world, host, part, span)
+		let put = check_core_stmt_put_in(state, world, part, read)
 		// A function named lends its text, as one bound by a `let` does (#4910).
-		let kept = check_core_code_as_kept(state, world, part, read)
-		found.push(check_core_stmt_put_in(state, world, part, kept))
+		found.push(check_core_code_as_kept(state, world, part, put))
 	}
 	let mut i = 0
 	for part in parts {

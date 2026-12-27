@@ -1093,7 +1093,7 @@ fn check_arguments[H: CheckHost](
 				&& !nullable
 				&& !nullable_vars.contains(var)
 				&& !check_arguments_a_cut(value) {
-				state.facts.lent_var_runs.insert(id_of(value) as i64)
+				state.facts.lent_slot_runs.insert(id_of(value) as i64)
 				if check_arguments_a_run(found_here, given_here) {
 					state.facts.lent_run_views.insert(id_of(value) as i64)
 				}
