@@ -146,8 +146,11 @@ pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWor
             return Ok(());
         }
     }
-    let a_call = matches!(value, Expr::MethodCall { .. });
-    let copied = !list && copied_view && !a_call;
+    let by_itself = match value {
+        Expr::MethodCall { .. } => true,
+        _ => state.facts.copied_reads.contains(&node_key(value)),
+    };
+    let copied = !list && copied_view && !by_itself;
     if list { out.push("&("); } else if copied {
         out.push("(");
         out.push(deref);

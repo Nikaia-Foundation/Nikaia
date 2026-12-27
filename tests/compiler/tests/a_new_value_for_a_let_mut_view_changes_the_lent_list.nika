@@ -1,0 +1,13 @@
+// `let mut cur = xs[0]` is a view of the place (ADR-views-v5 D18), so a new
+// value for `cur` is written into `xs`, which this function was only lent
+// (#4509).
+fn walk(xs: ref Vec[Vec[String]]) -> i64 {
+	let mut cur = xs[0]
+	cur = xs[1]
+	return cur.len()
+}
+
+fn main() throws {
+	let s = [["a"], ["b", "c"]]
+	println(walk(s))
+}

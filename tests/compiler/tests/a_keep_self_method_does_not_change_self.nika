@@ -1,0 +1,20 @@
+// `keep self` hands the value over under a name that is not changed, whole or
+// in part, as a `keep` parameter is (#5459).
+struct P { a: i64, s: String }
+
+impl P {
+	fn whole(keep self) -> P {
+		self = P { a: 2, s: "y" }
+		return self
+	}
+
+	fn part(keep self) -> P {
+		self.a = 2
+		return self
+	}
+}
+
+fn main() throws {
+	let p = P { a: 1, s: "x" }
+	println(p.whole().part().a)
+}

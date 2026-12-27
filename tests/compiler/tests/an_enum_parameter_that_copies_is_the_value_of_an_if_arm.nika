@@ -1,0 +1,25 @@
+// An enum whose variants hold nothing reaches a method by reference in the
+// lowered code; as the value of an `if` arm it is the enum itself (#3000).
+enum Tail { Statement, Value }
+
+struct Leaf { n: i64 }
+
+impl Leaf {
+	fn walk(ref self, other: bool, tail: Tail) -> i64 {
+		let then_tail = if other { Tail::Statement } else { tail }
+		let first = self.block(then_tail)
+		return first * 10 + self.block(tail)
+	}
+
+	fn block(ref self, tail: Tail) -> i64 {
+		return match tail {
+			Tail::Statement => self.n,
+			Tail::Value => self.n + 1,
+		}
+	}
+}
+
+fn main() throws {
+	let l = Leaf { n: 1 }
+	println(f"{l.walk(true, Tail::Value)} {l.walk(false, Tail::Value)}")
+}

@@ -109,6 +109,37 @@ fn check_core_stmt_a_view_read(state: ref CheckState, value: ref Expr) -> bool s
 	}
 }
 
+/// **An end of a list or of a sorted set that is not copied out** (#4604):
+/// `first()` and `last()` hand back the view of an element that `get` does.
+fn check_core_stmt_a_lent_end(state: ref CheckState, value: ref Expr) -> bool sync {
+	let node = id_of(value) as i64
+	return (state.flow.list_ends.contains(node) || state.flow.lent_ends.contains(node))
+		&& !state.facts.copied_reads.contains(node)
+		&& !state.facts.copied_walks.contains(node)
+}
+
+/// **A read with `null` behind its `??`** (Part I 3.5), by the read's id: the
+/// value is the option of a view the read alone is (#4604). `-1` where the
+/// value is anything else, or the read is copied out.
+fn check_core_stmt_a_read_or_null(state: ref CheckState, value: ref Expr) -> i64 sync {
+	return match value {
+		Expr::Coalesce { value: read, fallback, .. } => match fallback {
+			Expr::LitNull(_) => {
+				let node = id_of(read) as i64
+				if check_core_stmt_a_view_read(state, read)
+					&& !state.facts.copied_reads.contains(node)
+					&& !state.facts.copied_walks.contains(node) {
+					node
+				} else {
+					-1
+				}
+			},
+			else => -1,
+		},
+		else => -1,
+	}
+}
+
 /// Whether a value is a map's or a list's `get` reached through `?.` (#2845).
 fn check_core_stmt_a_safe_get(state: ref CheckState, value: ref Expr) -> bool sync {
 	return match value {
@@ -169,9 +200,10 @@ fn check_core_stmt_reads_in_arms(state: ref CheckState, value: ref Expr) -> i64 
 		return 0
 	}
 	let node = id_of(value) as i64
-	if state.flow.map_read_sites.contains(node)
+	let a_read = state.flow.map_read_sites.contains(node)
 		&& !state.facts.copied_reads.contains(node)
-		&& !state.facts.copied_walks.contains(node) {
+		&& !state.facts.copied_walks.contains(node)
+	if a_read || check_core_stmt_a_lent_end(state, value) {
 		return 1
 	}
 	return -1
@@ -2706,11 +2738,13 @@ fn check_core_stmt_let[H: CheckHost](
 	// **A name bound to a map read is a view of the map** (#297).
 	let was_read = state.flow.read_a_map
 	state.flow.read_a_map = outer_read
-	let of_a_map = was_read
-		&& (check_core_stmt_a_map_read(state, value) || check_core_stmt_arms_all_reads(
-			state,
-			value,
-		))
+	// **So is one bound to a list's or a sorted set's `first()` or `last()`,
+	// or to a read with `null` behind its `??`** (#4604).
+	let read_or_null = check_core_stmt_a_read_or_null(state, value)
+	let of_a_map = (was_read && check_core_stmt_a_map_read(state, value))
+		|| check_core_stmt_a_lent_end(state, value)
+		|| check_core_stmt_arms_all_reads(state, value)
+		|| read_or_null >= 0
 	let element_read = check_core_stmt_element_read(state, world, value)
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
@@ -3305,7 +3339,7 @@ fn check_core_stmt_let[H: CheckHost](
 			// **A name of a `T?` that holds an open number holds that number**
 			// (#4986): `let c = s.checked_add(4)`.
 			open = state.open_numbers_in(world, value).first()?.clone()
-		}
+	}
 	// **A name a call or a choice of an open number binds** is a whole number
 	// of the prover, as a typed number's is (#781, #1571), once the uses
 	// decide the type (#5396).
@@ -3855,30 +3889,10 @@ fn check_core_stmt_let[H: CheckHost](
 		}
 		bound = kept
 		state.flow.map_views.insert(id)
-		state.facts.held_reads.insert(id, id_of(value) as i64)
-	}
-	// **A list's end is the option of a view that its `get` is.**
-	let read: String = match value {
-		Expr::MethodCall { receiver, .. } => {
-			(state.facts.method_callees.get(id_of(receiver) as i64) ?? "").clone()
-		},
-		else => "",
-	}
-	if ty == null && (read == "Vec::first" || read == "Vec::last") {
-		state.facts.held_reads.insert(id, id_of(value) as i64)
-	}
-	// **Behind `?? null` a read stays that option of a view** (Part I 3.5):
-	// `let one = v.first() ?? null` is handed on as `let one = v.first()` is.
-	if ty == null {
-		match value {
-			Expr::Coalesce { value: read, fallback, .. } => match fallback {
-				Expr::LitNull(_) => if check_core_stmt_a_view_read(state, read) {
-					state.facts.held_reads.insert(id, id_of(read) as i64)
-				},
-				else => {},
-			},
-			else => {},
-		}
+		// **Behind `?? null` a read stays that option of a view** (Part I 3.5):
+		// `let one = v.first() ?? null` is handed on as `let one = v.first()` is.
+		let held = if read_or_null >= 0 { read_or_null } else { id_of(value) as i64 }
+		state.facts.held_reads.insert(id, held)
 	}
 	// **A read through the brackets that jumps where nothing is there binds
 	// what the container holds**, unless it reads a number, a `bool` or a
@@ -5261,8 +5275,8 @@ fn check_core_stmt_assign[H: CheckHost](
 				state.number_asked(world, target, found, span, true)
 			} else if state.number_shaped(world, value)
 				|| state.open_numbers_in(world, value).len() > 0 {
-					state.open_number_given(world, open ?? 0, value, span)
-				}
+				state.open_number_given(world, open ?? 0, value, span)
+			}
 		} else if op == null {
 			check_core_stmt_open_tuple_assigned(state, world, target, value, found, span)
 		}

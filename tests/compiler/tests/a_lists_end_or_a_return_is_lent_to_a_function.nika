@@ -1,0 +1,19 @@
+// `first()` and `last()` of a lent list with `?? return` behind them are
+// handed straight to a function, as `get(0)` is (#5565).
+struct W { name: String }
+
+fn read(w: ref W) -> i64 { return w.name.bytes.len() }
+
+fn go(ws: ref Vec[W]) throws {
+	let first = read(ws.first() ?? return)
+	let last = read(ws.last() ?? return)
+	let got = read(ws.get(0) ?? return)
+	println(f"{first} {last} {got}")
+}
+
+fn main() throws {
+	let mut a = String()
+	a.push_str("abc")
+	go([W { name: a }, W { name: "de" }])
+	go([])
+}

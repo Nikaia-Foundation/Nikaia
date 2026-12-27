@@ -3705,7 +3705,8 @@ the anchor of whatever holds the view, to be freed with the last such view. The
 place it moved into holds a view of that buffer, so a field, element or
 variant's value is a view wherever such moves flow in, and holds either where
 text of its own flows in too (2.2). A variable or place it moved into is held
-to the same rule as the argument. Nothing is copied:
+to the same rule as the argument. A new value for a `mut` parameter is a change,
+not a giving up, since the parameter is the caller's variable. Nothing is copied:
 
 ```nika
 let mut y = "short".clone()
