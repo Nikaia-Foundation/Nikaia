@@ -116,8 +116,8 @@ pub(crate) fn check_core_expr<H: CheckHost>(state: &mut CheckState, world: &Chec
     if check_core_expr_makes_a_value(expr) { check_crossings_a_value_with_a_cleanup_made(state, world, expr, &ty, span); }
     state.a_member_of_an_unknown_lambda_parameter(world, expr, span);
     if ty.is_unknown() && !said_inside { state.a_value_of_no_known_type(world, expr, span); }
-    state.a_made_value_noted(world, expr, &ty);
     if state.flow.tails.on { tail_walked(state, expr, &ty); }
+    state.a_made_value_noted(world, expr, &ty);
     if step >= 0 { check_steps_leave(state, step, &ty); }
     ty
 }

@@ -1,0 +1,99 @@
+// A part an arm binds and a view keeps looks at the place its `match` is over
+// (ADR-views-v5 D5, #5214), so a change of that place while the view is used is
+// refused, under a `let` that declares a view as under a field; a place that
+// is made for the `match`, or ends within the choice, lends nothing.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+enum Own {
+	One(Part),
+	Two(i64),
+}
+
+struct Bag {
+	o: Own,
+}
+
+fn changed(a: Part) -> i64 {
+	let mut b = Bag { o: Own::One(Part { n: [1, 2] }) }
+	let h = Holds {
+		p: match b.o {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: 1,
+	}
+	b.o = Own::Two(3)
+	return h.p.n.len()
+}
+
+fn changed_list(a: Part) -> i64 {
+	let mut all = [Own::One(Part { n: [1, 2] })]
+	let h = Holds {
+		p: match all[0] {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: 1,
+	}
+	all.push(Own::Two(3))
+	return h.p.n.len()
+}
+
+fn under_a_let(a: Part) -> i64 {
+	let mut all = [Own::One(Part { n: [1, 2] })]
+	let p: ref Part = match all[0] {
+		Own::One(x) => x,
+		else => a,
+	}
+	all.push(Own::Two(3))
+	return p.n.len()
+}
+
+fn under_an_optional_let() -> i64 {
+	let mut all = [Part { n: [1, 2] }]
+	let p: ref Part? = if all.len() == 1 { all[0] } else { null }
+	all.push(Part { n: [1] })
+	let q = p ?? return 0
+	return q.n.len()
+}
+
+fn made_for_the_match(a: Part) -> i64 {
+	let h = Holds {
+		p: match Own::One(Part { n: [1, 2] }) {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: 1,
+	}
+	return h.p.n.len()
+}
+
+fn ends_within(c: bool, a: Part) -> i64 {
+	let h = Holds {
+		p: if c {
+			let o = Own::One(Part { n: [1, 2] })
+			match o {
+				Own::One(x) => x,
+				else => a,
+			}
+		} else {
+			a
+		},
+		k: 1,
+	}
+	return h.p.n.len()
+}
+
+fn main() throws {
+	let a = Part { n: [1] }
+	println(changed(a) + changed_list(a) + under_a_let(a) + under_an_optional_let())
+	println(made_for_the_match(a) + ends_within(true, a))
+}

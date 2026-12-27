@@ -1,0 +1,14 @@
+// Known defect: A view is read out of a list of views that a call makes as an argument: NK1343 (#5624)
+struct Leaf { name: String }
+fn all(leaves: ref Vec[Leaf]) -> Vec[ref Leaf] {
+	return leaves.iter().collect()
+}
+fn first(leaves: Vec[ref Leaf]) -> ref Leaf? {
+	for leaf in leaves { return leaf }
+	return null
+}
+fn main() throws {
+	let leaves = [Leaf { name: "a" }]
+	let one = first(all(leaves))
+	println(one?.name ?? "none")
+}

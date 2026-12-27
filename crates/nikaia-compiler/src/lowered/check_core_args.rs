@@ -249,7 +249,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
-                    let (came_to, paused) = check_core_lambda(state, world, host, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
+                    let (came_to, paused) = check_core_lambda(state, world, host, id, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
                     state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
@@ -387,6 +387,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
+    if at < expected.len() as i64 && callee.is_none() { state.parts_a_view_keeps(world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
     if at < expected.len() as i64 && (!runs || callee.is_none()) && check_core_code_a_choice(arg) && !state.flow.code_wanted.contains_key(&(id_of(arg) as i64)) { check_core_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut found = check_core_expr(state, world, host, arg, span);
     if wants_fn {
@@ -686,7 +687,7 @@ pub(crate) fn check_core_args_no_door(state: &mut CheckState, writing: bool, wan
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, writing: bool, args: &[Expr], params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, span: &Span) -> Ty {
+pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, writing: bool, args: &[Expr], id: i64, params: &[winnow_grammar::Symbol], mutable: &[winnow_grammar::Symbol], body: &Block, span: &Span) -> Ty {
     let count = unsafe { nikaia_std::proven::sub::<i64>(args.len() as i64, 1) };
     if count < 2 {
         check_core_args_no_door(state, writing, "It's for several locks, so pass at least two.", span);
@@ -726,7 +727,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
@@ -806,7 +807,7 @@ pub(crate) fn check_core_locks<H: CheckHost>(state: &mut CheckState, world: &Che
     }
     let last = unsafe { nikaia_std::proven::read(&args, (nikaia_std::proven::sub::<i64>(args.len() as i64, 1)) as usize) };
     match last {
-        Expr::Closure { params, mutable, body, .. } => { return check_core_args_door_block(state, world, host, writing, args, params, mutable, body, span); },
+        Expr::Closure { params, mutable, body, .. } => { return check_core_args_door_block(state, world, host, writing, args, id_of(last) as i64, params, mutable, body, span); },
         _ => { },
     }
     check_core_args_no_door(state, writing, "The block comes last: `fn(a, b) { … }`.", span);
@@ -994,14 +995,12 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     check_core_args_lent_elements(state, world, (declared).as_ref(), items, &mut walked);
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
-    let mut at: i64 = 0;
-    for item in items.iter() {
-        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+    for (item, found) in items.iter().zip(walked.iter()) {
+        let handed = check_core_stmt_lent_in(&state, world, item, found);
         state.hands_over(world, item, &handed, "put into a list", span);
-        check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        check_core_places_store_handle(state, world, item, found);
+        check_core_places_store_run(state, item, found);
+        if check_core_places_a_handle(found) { state.a_handle_handed_on(world, item, found, span); }
     }
     let mut a_null = false;
     for item in items.iter() {
@@ -1012,11 +1011,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     if a_null {
         let mut arms: Vec<CheckArm<'_>> = vec![];
-        let mut i: i64 = 0;
-        arms.reserve(items.iter().size_hint().0); for item in items.iter() {
-            arms.push(CheckArm { tail: Some(item), ty: (*unsafe { nikaia_std::proven::read(&walked, (i) as usize) }).clone() });
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        }
+        for (item, found) in items.iter().zip(walked.iter()) { arms.push(CheckArm { tail: Some(item), ty: found.clone() }); }
         let met = state.arms_meet_at_null(world, &arms);
         if met.is_some() {
             let element_ty: Ty = nikaia_std::index::or(met, || Ty::Unknown);

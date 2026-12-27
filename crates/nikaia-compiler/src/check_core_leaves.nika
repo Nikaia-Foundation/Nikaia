@@ -1627,7 +1627,7 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 	let local = state.binding(named) ?? return false
 	let closure: Expr = (state.facts.let_lambdas.get(local.id) ?? return false).clone()
 	if !state.facts.kept_lambdas.contains_key(node_key(closure)) {
-		check_core_a_kept_lambda(state, world, host, want, closure, span)
+		check_core_a_lambda_kept_at_its_let(state, world, host, want, closure, span)
 		state.facts.let_kept_lambdas.insert(node_key(closure))
 		state.code_is_kept_as(want, closure)
 		if !state.facts.lambda_params_by_use.contains_key(node_key(closure)) {
@@ -1647,6 +1647,62 @@ fn check_core_a_kept_let_lambda[H: CheckHost](
 		let removed = state.run_code.remove(name)
 	}
 	return was_run
+}
+
+/// **What such a lambda takes, it takes at its `let`** (#5545): the lowered
+/// `let` moves the captures, whichever later use keeps it. So it is kept as
+/// the `let` stands, with the names, the loops and the branch around that one.
+fn check_core_a_lambda_kept_at_its_let[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	want: ref Ty,
+	closure: ref Expr,
+	span: ref Span,
+) sync {
+	let bound: CheckLambdaLet? = state.flow.lambda_lets.get(node_key(closure))?.clone()
+	let made = bound ?? {
+		check_core_a_kept_lambda(state, world, host, want, closure, span)
+		return
+	}
+	// The scope up to the `let`'s own name, the outermost of its binding.
+	let mut depth = 0
+	let mut before: i64? = null
+	for frame in state.scope {
+		depth += 1
+		before = frame.iter().position(fn(local) { local.id == made.binding }) ?? continue
+		break
+	}
+	let mut frames: Vec[Vec[CheckLocal]] = []
+	while state.scope.len() > depth {
+		frames.push(state.scope.pop() ?? break)
+	}
+	let mut last = state.scope.pop() ?? []
+	let mut locals: Vec[CheckLocal] = []
+	let floor = before ?? (last.len() as i64)
+	while last.len() as i64 > floor {
+		locals.push(last.pop() ?? break)
+	}
+	state.scope.push(last)
+	let mut repeats: Vec[CheckRepeats] = []
+	while state.repeats.len() as i64 > made.repeats {
+		repeats.push(state.repeats.pop() ?? break)
+	}
+	let branch = state.branch.clone()
+	state.branch = made.branch.clone()
+	check_core_a_kept_lambda(state, world, host, want, closure, made.span)
+	state.branch = branch
+	while repeats.len() > 0 {
+		state.repeats.push(repeats.pop() ?? break)
+	}
+	let mut whole = state.scope.pop() ?? []
+	while locals.len() > 0 {
+		whole.push(locals.pop() ?? break)
+	}
+	state.scope.push(whole)
+	while frames.len() > 0 {
+		state.scope.push(frames.pop() ?? break)
+	}
 }
 
 /// **A field's shorthand that names a lambda an untyped `let` bound**, in
@@ -1907,14 +1963,49 @@ fn check_core_holes[H: CheckHost](
 	}
 }
 
+/// **The parameters of the lambda `id` that are whole numbers of the bounds
+/// walk** (#5218), as an arm's names are (#3309): an open number once its
+/// type is decided. A name that is none, or has two types in two readings of
+/// the lambda, has the empty type.
+fn check_core_lambda_wholes(mut state: CheckState, id: i64, frame: ref Vec[CheckLocal]) sync {
+	let key = lambda_wholes_key(id)
+	let mut wholes = state.facts.whole_arms.get(key)?.clone() ?? collections::BTreeMap()
+	for local in frame {
+		let number = local.open_number
+		if number != null && local.ty.is_open() {
+			state.open_number_arm(number ?? 0, key, local.name.clone())
+			continue
+		}
+		let of = match local.ty {
+			Ty::Named { name, args, .. } => if args.is_empty() && is_whole_number(name) {
+				name.clone()
+			} else {
+				""
+			},
+			Ty::Unknown => continue,
+			else => "",
+		}
+		let was = wholes.get(local.name)?.clone()
+		if was != null && (was ?? "") != of {
+			wholes.insert(local.name.clone(), "")
+		} else if was == null {
+			wholes.insert(local.name.clone(), of)
+		}
+	}
+	if !wholes.is_empty() {
+		state.facts.whole_arms.insert(key, wholes)
+	}
+}
+
 /// **A lambda whose parameters have types, because the callee said so**: the
 /// names are bound in order to what the signature hands the lambda. What it
 /// comes to is what its body comes to (ADR-collections-v4 D16), beside whether it paused
-/// (ADR-233 D1).
+/// (ADR-233 D1). `id` is the lambda's node.
 fn check_core_lambda[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
+	id: i64,
 	params: ref Vec[winnow_grammar::Symbol],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -1939,6 +2030,7 @@ fn check_core_lambda[H: CheckHost](
 		frame.push(local)
 		at += 1
 	}
+	check_core_lambda_wholes(state, id, frame)
 	// A lambda in its body is asked again where it is handed (#3335).
 	state.flow.at_a_std_lambda = false
 	let first = if frame.len() > 0 { frame[0].id } else { -1 }

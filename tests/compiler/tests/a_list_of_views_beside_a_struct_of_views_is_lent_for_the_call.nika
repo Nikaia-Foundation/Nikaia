@@ -1,0 +1,52 @@
+// The elements of a list of views outlive the list, also where a struct that
+// holds a view stands beside it (#5333): the list may be a temporary.
+
+struct Leaf { name: String }
+struct World { word: ref Leaf }
+
+fn all(leaves: ref Vec[Leaf]) -> Vec[ref Leaf] {
+	return leaves.iter().collect()
+}
+
+// Beside a world.
+fn others(world: ref World, leaves: Vec[ref Leaf]) -> Vec[ref Leaf] {
+	let mut out: Vec[ref Leaf] = []
+	for leaf in leaves {
+		if leaf.name != world.word.name {
+			out.push(leaf)
+		}
+	}
+	return out
+}
+
+// One of them, not a list.
+fn first(world: ref World, leaves: Vec[ref Leaf]) -> ref Leaf? {
+	for leaf in leaves {
+		if leaf.name != world.word.name {
+			return leaf
+		}
+	}
+	return null
+}
+
+// The world is beside the list and handed on.
+fn twice(world: ref World, leaves: Vec[ref Leaf]) -> Vec[ref Leaf] {
+	let mut out: Vec[ref Leaf] = []
+	out.extend(others(world, others(world, leaves)))
+	return out
+}
+
+fn main() throws {
+	let leaves = [Leaf { name: "a" }, Leaf { name: "b" }, Leaf { name: "c" }]
+	let a = Leaf { name: "a" }
+	let world = World { word: a }
+	let mut found: Vec[ref Leaf] = []
+	found.extend(others(world, all(leaves)))
+	found.extend(twice(world, all(leaves)))
+	let every = all(leaves)
+	let one = first(world, every)
+	for leaf in found {
+		println(leaf.name)
+	}
+	println(one?.name ?? "none")
+}
