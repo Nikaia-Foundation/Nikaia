@@ -141,9 +141,9 @@ fn a_hole_takes_ids_the_file_has_not_given() {
         .into_iter()
         .collect();
 
-    let hole = parsed.hole(7, "total + 1").expect("a hole");
-    let again = parsed.hole(7, "total + 1").expect("a hole");
-    let other = parsed.hole(7, "total * 2").expect("a hole");
+    let hole = parsed.parsed_hole(7, "total + 1").expect("a hole");
+    let again = parsed.parsed_hole(7, "total + 1").expect("a hole");
+    let other = parsed.parsed_hole(7, "total * 2").expect("a hole");
     let ids = ids_in(&format!("{hole:#?}"));
     assert!(!ids.is_empty());
     assert!(
@@ -163,7 +163,7 @@ fn a_hole_takes_ids_the_file_has_not_given() {
 
     // The same text in another template is another hole: what is recorded
     // about one is not read at the other.
-    let elsewhere = parsed.hole(8, "total + 1").expect("a hole");
+    let elsewhere = parsed.parsed_hole(8, "total + 1").expect("a hole");
     let apart = ids_in(&format!("{elsewhere:#?}"));
     assert!(
         apart.iter().all(|id| !ids.contains(id)),

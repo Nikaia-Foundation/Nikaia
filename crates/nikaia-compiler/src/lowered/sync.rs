@@ -350,13 +350,14 @@ pub(crate) fn code_called_of(resolved: &collections::BTreeMap<String, CheckMetho
 pub(crate) fn code_bound_in(block: &Block, names: &winnow_grammar::InternerContext, code: &mut collections::BTreeMap<String, bool>) {
     for stmt in block.stmts.iter() {
         match &stmt.node {
-            Stmt::Let { names: bound, ty, value, .. } => {
+            Stmt::Let { names: bound, mutable, ty, value, .. } => {
+                let mutable = *mutable;
                 if bound.len() == 1 {
                     let name = nikaia_std::block::Text::from(names.resolve(*unsafe { nikaia_std::proven::read(&bound, (0) as usize) }).to_string());
                     let written = code_written((ty).as_ref());
                     if written.is_some() { code.insert(name, nikaia_std::index::or(written, || false)); } else {
                         let from = code_source(value, names, &code);
-                        if from.is_some() { code.insert(name, nikaia_std::index::or(from, || false)); }
+                        if from.is_some() { code.insert(name, nikaia_std::index::or(from, || false)); } else if !mutable && a_lambda(value) && !code.contains_key(nikaia_std::index::as_text(&name)) { code.insert(name, false); }
                     }
                 }
             },

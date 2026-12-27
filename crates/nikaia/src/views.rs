@@ -19,20 +19,11 @@ use std::collections::{HashMap, HashSet};
 use winnow_grammar::Symbol as Ident;
 
 use crate::ast::Expr;
-use crate::check::Finding;
-use crate::contracts::Ledger;
 use crate::parser::Parsed;
+use nikaia_compiler::check_state::CheckFinding as Finding;
+use nikaia_compiler::ty::Ledger;
 
 pub use nikaia_compiler::views::{Destination, Stored};
-
-/// Every naked view parameter in this unit whose view is stored.
-pub fn analyse(parsed: &Parsed, own: &Ledger, library: &Ledger) -> Vec<Stored> {
-    nikaia_compiler::views::views_stored(
-        &asked(parsed, own, library),
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
 
 /// The refusals: every stored naked view whose destination names no buffer.
 pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger, lets: &LetTypes) -> Vec<Finding> {
@@ -43,75 +34,8 @@ pub fn check(parsed: &Parsed, own: &Ledger, library: &Ledger, lets: &LetTypes) -
         &mut |value: &Expr| own_buffer(parsed, value, own, library),
     )
     .into_iter()
-    .map(crate::traits::from_nikaia)
+    .map(crate::ledger_columns::finding_of)
     .collect()
-}
-
-/// `check` with the package's `ResultPackage` made once by the caller (#2685).
-pub fn check_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<Finding> {
-    nikaia_compiler::views::views_checked_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-    .into_iter()
-    .map(crate::traits::from_nikaia)
-    .collect()
-}
-
-/// What each function's result points into (ADR-tether-v1 D25, `tools/views.nika`),
-/// by ledger key: the ledger's `ref(..)`.
-pub fn result_sources(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-) -> Vec<nikaia_compiler::views::ResultSource> {
-    nikaia_compiler::views::result_sources(
-        &asked(parsed, own, library),
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
-/// What each body's result points into whatever its `from` says
-/// (ADR-views-v5 D8, `tools/views.nika`): what `check_result_from` holds a
-/// written `from` against.
-pub fn result_sources_inferred(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-) -> Vec<nikaia_compiler::views::ResultSource> {
-    nikaia_compiler::views::result_sources_inferred(
-        &asked(parsed, own, library),
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
-/// `result_sources_inferred` with the package's part made once by the caller
-/// (#2685).
-pub fn result_sources_inferred_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<nikaia_compiler::views::ResultSource> {
-    nikaia_compiler::views::result_sources_inferred_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
 }
 
 /// What every unit of the package reads alike in the rounds that write the
@@ -124,54 +48,6 @@ pub fn result_package(
     nikaia_compiler::views::result_package(&asked(parsed, own, library))
 }
 
-/// `result_sources` with the package's part made once by the caller.
-pub fn result_sources_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<nikaia_compiler::views::ResultSource> {
-    nikaia_compiler::views::result_sources_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
-/// `places_stored` with the package's part made once by the caller.
-pub fn places_stored_in(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-    package: &nikaia_compiler::views::ResultPackage,
-    lets: &LetTypes,
-) -> Vec<nikaia_compiler::views::PlacesStored> {
-    nikaia_compiler::views::places_stored_in(
-        &asked(parsed, own, library),
-        package,
-        lets,
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
-/// What each function keeps in a `mut` parameter's place (ADR-tether-v1 D27,
-/// `tools/views.nika`), by ledger key: `v:s`.
-pub fn places_stored(
-    parsed: &Parsed,
-    own: &Ledger,
-    library: &Ledger,
-) -> Vec<nikaia_compiler::views::PlacesStored> {
-    nikaia_compiler::views::places_stored(
-        &asked(parsed, own, library),
-        &parsed.program.items,
-        &mut |value: &Expr| own_buffer(parsed, value, own, library),
-    )
-}
-
 /// The parameters the emitter writes as views of the subject's buffer, by the
 /// byte the method they belong to starts at. `package` is the package's
 /// `ResultPackage` where it was made once for its files (#2685).
@@ -182,7 +58,11 @@ pub fn carried(
     package: Option<&nikaia_compiler::views::ResultPackage>,
 ) -> HashMap<usize, HashSet<Ident>> {
     let stored = match package {
-        None => analyse(parsed, own, library),
+        None => nikaia_compiler::views::views_stored(
+            &asked(parsed, own, library),
+            &parsed.program.items,
+            &mut |value: &Expr| own_buffer(parsed, value, own, library),
+        ),
         Some(package) => nikaia_compiler::views::views_stored_in(
             &asked(parsed, own, library),
             package,

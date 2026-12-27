@@ -339,6 +339,7 @@ impl EmitState {
         match iter {
             Expr::Field { base, name: member, .. } => { let base = nikaia_std::boxed::open(base); let member = *member; nikaia_std::index::or(self.listed_params(world, walk, base, member), || nikaia_std::index::or(self.reflected_field_type(world, walk, base, member, "ty::fields"), || "".into()).into()) },
             Expr::Path(segments, _) if segments.len() == 2 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "functions" => format!("{}::functions", nikaia_std::index::or(walk.specialised_for(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })), || nikaia_std::block::Text::from(on.to_string()).into())),
+            Expr::Path(segments, _) if segments.len() == 3 => self.type_asked(world, walk, segments),
             Expr::Path(segments, _) if !segments.is_empty() => nikaia_std::index::or(match walk.type_names.get(nikaia_std::index::as_text(&(world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) })))) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -370,6 +371,13 @@ impl EmitState {
                 };
             },
             Expr::Path(segments, _) => {
+                if segments.len() == 3 && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) }) == "result" && world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (2) as usize) }) == "fields" {
+                    let ty = self.type_asked(world, walk, segments);
+                    return match self.facts.type_fields.get(nikaia_std::index::as_text(&ty)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    };
+                }
                 if segments.len() != 2 { return None; }
                 let parameter = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (0) as usize) });
                 let member = world.words.resolve(*unsafe { nikaia_std::proven::read(&segments, (1) as usize) });

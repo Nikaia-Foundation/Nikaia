@@ -1,0 +1,38 @@
+// **`dir?.text()` on a `Shared[Dir]?` lends the handle** (#4183): `Dir::text`
+// reads, and another type's changing `text` does not decide it, so `dir` is
+// still there afterwards.
+struct Dir { path: String }
+
+impl Dir {
+	fn text(ref self) -> String sync {
+		return self.path
+	}
+}
+
+struct Counted { n: i64 }
+
+impl Counted {
+	fn text(mut self) -> i64 sync {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn made(n: i64) -> Shared[Dir]? sync {
+	return if n > 0 { Shared(Dir { path: "a" }) } else { null }
+}
+
+fn said(n: i64) -> String sync {
+	let dir = made(n)
+	let text = match dir?.text() {
+		null => "none",
+		text => f"in {text}",
+	}
+	let within = dir ?? return text
+	return f"{text}, {within.path}"
+}
+
+fn main() throws {
+	let mut counted = Counted { n: 1 }
+	println(f"{said(0)}; {said(1)}; {counted.text()}")
+}

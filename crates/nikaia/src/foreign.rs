@@ -35,8 +35,9 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::ast::{Expr, Span};
-use crate::check::{Finding, Severity};
 use crate::parser::Parsed;
+use nikaia_compiler::check_state::CheckFinding as Finding;
+use nikaia_compiler::check_state::CheckSeverity as Severity;
 pub(crate) use nikaia_compiler::foreign::Seen;
 
 /// The crate word in front of a qualified name: `hyper_shim` of

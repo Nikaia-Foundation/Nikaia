@@ -275,7 +275,7 @@ pub async fn comptime_bundle_bundle<H: ComptimeBundleHost>(host: &H) -> Result<C
 pub fn comptime_bundle_wanted(items: &[Spanned<Item>]) -> bool {
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| {
         match &item.node {
-            Item::Comptime { value, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { comptime_bundle_calls_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Item::Comptime { value, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_preorder(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |part| { comptime_bundle_calls_code(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             _ => false,
         }
     }) { __nikaia_found = true; break; } } __nikaia_found } } })

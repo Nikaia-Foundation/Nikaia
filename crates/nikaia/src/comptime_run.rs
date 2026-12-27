@@ -36,10 +36,6 @@ use nikaia_compiler::build_values::BuildValue as Value;
 use nikaia_compiler::ty::Ty;
 
 use nikaia_compiler::comptime_tree as tree;
-/// The name the sub-program hands the value back under. **The sub-program's
-/// tree work is Nikaia's** (`tools/comptime_tree.nika`, K1 and K2); what
-/// stays here holds the `Parsed` files and hands their items over.
-pub(crate) use nikaia_compiler::comptime_tree::VALUE_FN;
 
 /// **The sub-program for one initialiser** (`comptime_sub_program`), or
 /// nothing where this stage does not build one: a type with no written form,
@@ -126,7 +122,7 @@ pub(crate) fn constants_of<'a>(files: impl IntoIterator<Item = &'a Parsed>) -> B
 struct LowerHost<'a> {
     units: &'a [&'a Parsed],
     build: crate::emit::Build,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
     map: RefCell<crate::emit::SourceMap>,
     /// What the emitter said where it refused a unit (#2294), the unit by
     /// its place among `units`.
@@ -137,7 +133,7 @@ impl<'a> LowerHost<'a> {
     fn new(
         units: &'a [&'a Parsed],
         build: crate::emit::Build,
-        provenance: crate::contracts::Provenance,
+        provenance: nikaia_compiler::ty::Provenance,
     ) -> Self {
         LowerHost {
             units,
@@ -177,7 +173,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
         &self,
         at: i64,
         beside: &[i64],
-        contracts: &crate::contracts::Ledger,
+        contracts: &nikaia_compiler::ty::Ledger,
         entry: bool,
         placed_at: Option<i64>,
     ) -> Option<String> {
@@ -196,7 +192,7 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
             build,
             self.provenance,
             &std::sync::Arc::new(contracts.clone()),
-            &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
             entry,
             // The run's own sub-program computes nothing itself (#2153).
             &crate::assets::Reads::none().building_nowhere(),
@@ -214,8 +210,8 @@ impl tree::ComptimeLowerHost for LowerHost<'_> {
         Some(body.rust)
     }
 
-    fn infer_package(&self, at: &[i64]) -> crate::contracts::Ledger {
-        crate::contracts::infer_package(&self.those(at), crate::contracts::std_ledger())
+    fn infer_package(&self, at: &[i64]) -> nikaia_compiler::ty::Ledger {
+        crate::contracts::infer_package(&self.those(at), crate::build_state::std_ledger())
     }
 }
 
@@ -226,9 +222,9 @@ pub(crate) fn lowered_units(
     units: &[&Parsed],
     entry: usize,
     build: crate::emit::Build,
-    contracts: &crate::contracts::Ledger,
-    packages: &BTreeMap<String, crate::contracts::Ledger>,
-    library: &crate::contracts::Ledger,
+    contracts: &nikaia_compiler::ty::Ledger,
+    packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
+    library: &nikaia_compiler::ty::Ledger,
     // The checked units of the ledger's pass over the entry's package
     // against `library`, where the caller ran it (#2150).
     checked: Option<&[crate::check::Checked]>,
@@ -264,9 +260,9 @@ pub(crate) fn lowered_units(
 /// not reach was left out of them (#3715), and a program imports each trait
 /// its ledger names.
 fn with_the_traits_of(
-    packages: &BTreeMap<String, crate::contracts::Ledger>,
+    packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
     units: &[&Parsed],
-) -> BTreeMap<String, crate::contracts::Ledger> {
+) -> BTreeMap<String, nikaia_compiler::ty::Ledger> {
     let mut packages = packages.clone();
     for (package, ledger) in &mut packages {
         let declared: BTreeSet<&str> = units
@@ -291,9 +287,9 @@ fn with_the_traits_of(
 
 /// `ledger`, and each of `packages` under its name.
 pub(crate) fn with_packages(
-    ledger: &crate::contracts::Ledger,
-    packages: &BTreeMap<String, crate::contracts::Ledger>,
-) -> crate::contracts::Ledger {
+    ledger: &nikaia_compiler::ty::Ledger,
+    packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
+) -> nikaia_compiler::ty::Ledger {
     let mut whole = ledger.clone();
     for (name, package) in packages {
         nikaia_compiler::ledger_ops::absorb_into(
@@ -309,7 +305,7 @@ pub(crate) fn with_packages(
 /// **A file without its foreign parts** (ADR-321 D14,
 /// `comptime_without_foreign`): what `ledger` says may not run while the
 /// program is built (`bt_may_not_run`) goes.
-pub(crate) fn without_foreign(parsed: &Parsed, ledger: &crate::contracts::Ledger) -> Parsed {
+pub(crate) fn without_foreign(parsed: &Parsed, ledger: &nikaia_compiler::ty::Ledger) -> Parsed {
     let runs = |key: &str| {
         ledger
             .functions
@@ -325,20 +321,20 @@ pub(crate) fn without_foreign(parsed: &Parsed, ledger: &crate::contracts::Ledger
 /// `comptime_dependency_modules`).
 pub(crate) fn dependency_modules(
     units: &[&Parsed],
-    packages: &BTreeMap<String, crate::contracts::Ledger>,
+    packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
     build: crate::emit::Build,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
 ) -> Option<String> {
     tree::comptime_dependency_modules(&LowerHost::new(units, build, provenance), packages)
 }
 
 /// **Each dependency's units, derived as the package they are** (ADR-321
 /// D13, `comptime_by_package`), by the name the program reaches it by.
-pub(crate) fn by_package(units: &[&Parsed]) -> BTreeMap<String, crate::contracts::Ledger> {
+pub(crate) fn by_package(units: &[&Parsed]) -> BTreeMap<String, nikaia_compiler::ty::Ledger> {
     let host = LowerHost::new(
         units,
         crate::emit::Build::default(),
-        crate::contracts::Provenance::Trusted,
+        nikaia_compiler::ty::Provenance::Trusted,
     );
     tree::comptime_by_package(&host)
 }
@@ -346,10 +342,6 @@ pub(crate) fn by_package(units: &[&Parsed]) -> BTreeMap<String, crate::contracts
 /// **What a compiled build-time run came to**: the checker's own
 /// `CheckComputed` (`tools/check_host.nika`).
 pub(crate) use nikaia_compiler::check_host::CheckComputed as Computed;
-
-/// A default's type as its run builds it: Nikaia's
-/// (`tools/comptime_tree.nika`).
-pub(crate) use nikaia_compiler::comptime_tree::comptime_as_built as as_built;
 
 /// **Compile and run an initialiser** (ADR-321 D1): `value`, standing in
 /// `files[here]`, of type `ty`, with every file of the program around it and
@@ -359,16 +351,16 @@ pub(crate) use nikaia_compiler::comptime_tree::comptime_as_built as as_built;
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn compute(
     files: &[&Parsed],
-    here: usize,
+    here: i64,
     bound: &str,
     value: &Expr,
     ty: &Ty,
-    known: &dyn Fn(&str) -> Option<Value>,
-    typed: &dyn Fn(&str) -> Option<Ty>,
-    library: &crate::contracts::Ledger,
+    known: impl Fn(&str) -> Option<Value>,
+    typed: impl Fn(&str) -> Option<Ty>,
+    library: &nikaia_compiler::ty::Ledger,
     build_time_dir: &crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
-    outer: &crate::contracts::Ledger,
+    outer: &nikaia_compiler::ty::Ledger,
     keys: &ProgramKeys,
 ) -> Computed {
     // **The sub-program's own inference and lowering compute no default
@@ -379,7 +371,7 @@ pub(crate) fn compute(
     // where the user cache does not hold it, so the questions its walk
     // asks are kept in no book (`proofs::apart`), or the build's
     // `nikaia.proofs` would depend on that cache.
-    let recorded = recorded_defaults(outer, library, files[here], files);
+    let recorded = recorded_defaults(outer, library, files[here as usize], files);
     crate::proofs::apart(|| {
         defaults_known_from(recorded, || {
             defaults_compiled_in(None, || {
@@ -395,7 +387,7 @@ pub(crate) fn compute(
                 };
                 block_on(tree::comptime_value_computed(
                     &host,
-                    here as i64,
+                    here,
                     bound,
                     value,
                     ty,
@@ -415,7 +407,7 @@ pub(crate) fn compute(
 /// first question and shared by every value computed over the same files: a
 /// file's check computes each of its `comptime`s with the same program, and
 /// printing it whole once per value cost a second each.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub(crate) struct ProgramKeys {
     /// The program's files as one number.
     program: std::cell::OnceCell<u64>,
@@ -427,7 +419,7 @@ pub(crate) struct ProgramKeys {
 struct ComputeHost<'a> {
     files: &'a [&'a Parsed],
     units: RefCell<Vec<Parsed>>,
-    library: &'a crate::contracts::Ledger,
+    library: &'a nikaia_compiler::ty::Ledger,
     build_time_dir: &'a crate::grammar_run::BuildTimeDir,
     bounds: Bounds,
     /// The program's two digests, shared by every value of the same files.
@@ -588,7 +580,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         &self.files[at as usize].program.items
     }
 
-    fn library(&self) -> &crate::contracts::Ledger {
+    fn library(&self) -> &nikaia_compiler::ty::Ledger {
         self.library
     }
 
@@ -628,7 +620,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         self.units.borrow()[unit as usize].package.clone()
     }
 
-    fn by_package(&self, units: &[i64]) -> BTreeMap<String, crate::contracts::Ledger> {
+    fn by_package(&self, units: &[i64]) -> BTreeMap<String, nikaia_compiler::ty::Ledger> {
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
         by_package(&refs)
@@ -651,8 +643,8 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     fn derived(
         &self,
         units: &[i64],
-        packages: &BTreeMap<String, crate::contracts::Ledger>,
-    ) -> crate::contracts::Ledger {
+        packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
+    ) -> nikaia_compiler::ty::Ledger {
         let with_packages = with_packages(self.library, packages);
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
@@ -668,14 +660,14 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
     fn lowered_alone(
         &self,
         unit: i64,
-        derived: &crate::contracts::Ledger,
+        derived: &nikaia_compiler::ty::Ledger,
     ) -> Option<tree::ComptimeLowered> {
         let held = self.units.borrow();
         let parsed = &held[unit as usize];
         // **The ledger `derived` made is the emitter's own** where it was
         // inferred over this unit against `std` alone: `emit_program` infers
         // exactly that, twice (#2150).
-        let std = crate::contracts::std_ledger();
+        let std = crate::build_state::std_ledger();
         let against_std = std::ptr::eq(self.library, std) || self.library == std;
         let checked = self
             .derived_checked
@@ -697,8 +689,8 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
         &self,
         units: &[i64],
         here: i64,
-        derived: &crate::contracts::Ledger,
-        packages: &BTreeMap<String, crate::contracts::Ledger>,
+        derived: &nikaia_compiler::ty::Ledger,
+        packages: &BTreeMap<String, nikaia_compiler::ty::Ledger>,
     ) -> Option<tree::ComptimeLowered> {
         let held = self.units.borrow();
         let refs: Vec<&Parsed> = units.iter().map(|&at| &held[at as usize]).collect();
@@ -750,7 +742,7 @@ impl tree::ComptimeComputeHost for ComputeHost<'_> {
             &unit.interner,
             &unit.aliases,
             &unit.program,
-            crate::contracts::std_ledger(),
+            crate::build_state::std_ledger(),
         );
         let mut packages = BTreeMap::new();
         for file in self.files {
@@ -987,7 +979,7 @@ thread_local! {
     /// **The defaults the program's ledger recorded**, while a run's
     /// sub-program is inferred (#468): the same functions, so the same
     /// values, read rather than computed a second time.
-    static KNOWN: std::cell::RefCell<Option<crate::contracts::Ledger>> =
+    static KNOWN: std::cell::RefCell<Option<nikaia_compiler::ty::Ledger>> =
         const { std::cell::RefCell::new(None) };
 }
 
@@ -995,7 +987,7 @@ thread_local! {
 /// compiled again, as in [`compute`], and what `recorded` holds is read;
 /// without it, what the run around it already reads.
 pub(crate) fn defaults_of_a_grammar_run<R>(
-    recorded: Option<crate::contracts::Ledger>,
+    recorded: Option<nikaia_compiler::ty::Ledger>,
     run: impl FnOnce() -> R,
 ) -> R {
     defaults_compiled_in(None, || match recorded {
@@ -1008,11 +1000,11 @@ pub(crate) fn defaults_of_a_grammar_run<R>(
 /// `own`, the ledger of the package `file` stands in, and those `library`
 /// holds of the other packages.
 pub(crate) fn recorded_defaults(
-    own: &crate::contracts::Ledger,
-    library: &crate::contracts::Ledger,
+    own: &nikaia_compiler::ty::Ledger,
+    library: &nikaia_compiler::ty::Ledger,
     file: &Parsed,
     files: &[&Parsed],
-) -> crate::contracts::Ledger {
+) -> nikaia_compiler::ty::Ledger {
     let packages: BTreeSet<String> = files
         .iter()
         .filter(|other| other.package != file.package)
@@ -1022,7 +1014,7 @@ pub(crate) fn recorded_defaults(
 }
 
 /// Read with the defaults `recorded` holds as the ones the inference takes.
-fn defaults_known_from<R>(recorded: crate::contracts::Ledger, read: impl FnOnce() -> R) -> R {
+fn defaults_known_from<R>(recorded: nikaia_compiler::ty::Ledger, read: impl FnOnce() -> R) -> R {
     let before = KNOWN.with(|held| held.borrow_mut().replace(recorded));
     let out = read();
     KNOWN.with(|held| *held.borrow_mut() = before);
@@ -1037,7 +1029,7 @@ fn defaults_known_from<R>(recorded: crate::contracts::Ledger, read: impl FnOnce(
 /// that started it.
 pub(crate) struct Carried {
     defaults: Option<std::sync::Arc<crate::grammar_run::BuildTimeDir>>,
-    known: Option<crate::contracts::Ledger>,
+    known: Option<nikaia_compiler::ty::Ledger>,
     ahead: BTreeSet<String>,
     running: Vec<String>,
 }
@@ -1077,12 +1069,12 @@ impl Carried {
 pub(crate) fn known_default(
     package: Option<&str>,
     key: &str,
-    at: usize,
+    at: i64,
     field: bool,
 ) -> Option<String> {
     KNOWN.with(|held| {
         held.borrow().as_ref().and_then(|ledger| {
-            nikaia_compiler::build_eval::bt_known_default(ledger, package, key, at as i64, field)
+            nikaia_compiler::build_eval::bt_known_default(ledger, package, key, at, field)
         })
     })
 }

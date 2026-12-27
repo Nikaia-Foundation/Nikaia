@@ -1,0 +1,3 @@
+45 47
+error[NK1264]: `Holds::see` keeps `e`, which `lendlib::Lent::see` lends.
+--> src/more.nika:6:22
