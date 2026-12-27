@@ -126,11 +126,11 @@ CHECK green
 LOCAL GREEN cargo clippy --all-targets
 LOCAL GREEN nikaia run scripts/unproved.nika -- --check
 LOCAL cargo clippy --all-targets
+LOCAL cargo clippy --all-targets
 LOCAL cargo clippy --all-targets killed by the kernel beside the other steps: runs again alone
-LOCAL clippy
+LOCAL nikaia run scripts/unproved.nika -- --check
 LOCAL nikaia run scripts/unproved.nika -- --check
 LOCAL nikaia run scripts/unproved.nika -- --check killed by the kernel beside the other steps: runs again alone
-LOCAL unproved checks
 exit 0, steps run: 17
 == notes.nika: check-adr-refs
 == tests/samples/a.nika: check-adr-refs interpret
