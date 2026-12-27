@@ -864,6 +864,7 @@ pub(crate) fn points_into(contract: &FnContract, parameter: &str) -> bool {
 
 pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerContext, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>, context: &KeepsBody<'_, '_, '_>, own: &Ledger, library: &Ledger, walk: &mut KeepsWalk) {
     classify(expr, interner, &mut &mut *holes_of, context, own, library, walk);
+    keeps_chosen_code(expr, interner, context, walk);
     for hole in holes_of(expr) { if a_read_option(&hole, interner, context) { keeps_read_option(&hole, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(&hole, interner, &mut &mut *holes_of, context, own, library, walk); } }
     match expr {
         Expr::Call { func, args, config, .. } => {
@@ -972,6 +973,35 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
         },
         Expr::Select(arms, _, _, _, _, _) => { for arm in arms.iter() { keeps_expression(&arm.value, interner, &mut &mut *holes_of, context, own, library, walk); } },
         _ => { },
+    }
+}
+
+#[inline(always)]
+pub(crate) fn keeps_chosen_code(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
+    match expr {
+        Expr::If { then_branch, else_branch, .. } => {
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+            for block in [then_branch, otherwise] { keeps_code_named(match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => continue }, interner, context, walk); }
+        },
+        Expr::Match { arms, .. } => {
+            for arm in arms.iter() {
+                let hidden = keeps_hidden_of(&keeps_arm_binds(arm, interner), context);
+                if hidden.is_empty() { keeps_code_named(&arm.body, interner, context, walk); } else { keeps_code_named(&arm.body, interner, &keeps_without(context, &hidden), walk); }
+            }
+        },
+        _ => { },
+    }
+}
+
+pub(crate) fn keeps_code_named(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
+    match expr {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = interner.resolve(name);
+            if context.code_lends.contains_key(nikaia_std::index::as_text(&named)) && !context.lent.contains(nikaia_std::index::as_text(&named)) { walk.uses.kept.insert(nikaia_std::block::Text::from(named.to_string())); }
+        },
+        Expr::Block(block, _) => { keeps_code_named(match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }, interner, context, walk); },
+        _ => { keeps_chosen_code(expr, interner, context, walk); },
     }
 }
 
@@ -2661,15 +2691,13 @@ pub(crate) fn keeps_connect(graph: &collections::BTreeMap<String, Uses>, name: &
 }
 
 pub(crate) fn keeps_by_value(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger) {
-    let folded = keeps_named_in_grammars(units, &ledger);
-    let mut named = keeps_named_as_values(units, &ledger);
-    named.extend(folded.iter().cloned());
+    let named = keeps_named_in_grammars(units, &ledger);
     let mut found: collections::BTreeMap<String, Vec<String>> = collections::BTreeMap::new();
     for (key, contract) in ledger.functions.iter() {
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !signature.takes_a_receiver() { continue; }
         let mut by_value: Vec<String> = vec![];
-        for (name, ty) in signature.params.iter() { if name != "self" && (folded.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
+        for (name, ty) in signature.params.iter() { if name != "self" && (named.contains(nikaia_std::index::as_text(&key)) || keeps_a_held_view(ty, &ledger, library)) { by_value.push(nikaia_std::block::Text::from(name.to_string())); } }
         if named.contains(nikaia_std::index::as_text(&key)) { by_value.reserve(signature.config.iter().size_hint().0); for option in signature.config.iter() { by_value.push(nikaia_std::block::Text::from(option.name.to_string())); } }
         found.insert(nikaia_std::block::Text::from(key.to_string()), by_value);
     }
@@ -2821,28 +2849,6 @@ pub(crate) fn keeps_a_tethered_type(name: &str, ledger: &Ledger) -> bool {
     !described.tethered.is_empty()
 }
 
-pub(crate) fn keeps_named_as_values(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &Ledger) -> collections::BTreeSet<String> {
-    let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for view in units.iter() {
-        for item in view.items.iter() {
-            match &item.node {
-                Item::Fn { body, .. } => { keeps_named_in(view, body, "", ledger, &mut named); },
-                Item::Impl { target, methods, .. } => {
-                    let owner = view.text(target.name);
-                    for method in methods.iter() {
-                        match &method.node {
-                            Item::Fn { body, .. } => { keeps_named_in(view, body, &owner, ledger, &mut named); },
-                            _ => { },
-                        }
-                    }
-                },
-                _ => { },
-            }
-        }
-    }
-    named
-}
-
 pub(crate) fn keeps_named_in_grammars(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ledger: &Ledger) -> collections::BTreeSet<String> {
     let mut named: collections::BTreeSet<String> = collections::BTreeSet::new();
     for view in units.iter() {
@@ -2885,10 +2891,8 @@ pub(crate) fn keeps_fold_exprs(pattern: &Pattern) -> Vec<&Expr> {
     out
 }
 
-pub(crate) fn keeps_named_in(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, owner: &str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) { keeps_named_among(view, &visited_in_block(body), owner, ledger, named); }
-
 #[inline(always)]
-pub(crate) fn keeps_named_among(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], owner: &str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) {
+pub(crate) fn keeps_named_among(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, exprs: &[&Expr], owner: &'static str, ledger: &Ledger, named: &mut collections::BTreeSet<String>) {
     let mut seen: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     for expr in exprs.iter() {
         let expr = *expr;

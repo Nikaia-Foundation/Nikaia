@@ -1,0 +1,19 @@
+error[NK2202]: `held` is `sync`, but it calls `slow`, which can pause.
+   --> tests/a_function_held_in_a_local_that_waits_is_refused_in_a_sync_function.nika:11:2
+    |
+ 11 | 	step(n)
+    |  ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `slow` isn't declared `sync` in this program.
+    = help: Remove `sync` from `held`, or move the call out of it.
+error[NK2202]: `rebound` is `sync`, but it calls `step`, which can pause.
+   --> tests/a_function_held_in_a_local_that_waits_is_refused_in_a_sync_function.nika:16:2
+    |
+ 16 | 	step(n)
+    |  ^^^^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `step` isn't declared `sync` in this program.
+    = help: Remove `sync` from `rebound`, or move the call out of it.
+2 calls a `sync` function may not make

@@ -1,0 +1,16 @@
+// A function that walks a type's fields is called with its type in brackets.
+struct P {
+	a: i64,
+}
+
+fn count[T: Struct](_value: ref T) -> i64 {
+	let mut n = 0
+	for _f in T::fields {
+		n += 1
+	}
+	return n
+}
+
+fn main() throws {
+	println(count[P](P { a: 1 }))
+}

@@ -162,10 +162,14 @@ pub fn walk_index(files: ref Vec[ref BoundsBeside]) -> WalkIndex sync {
 			wv_put(out.fields, name.clone(), file, WalkPart::Lost, name.clone())
 		}
 		for name in one.changed {
-			// `T.f` is that type's field and no other's (`rules_changed_name`).
+			// `T.f` is that type's field and no other's (`rules_changed_name`),
+			// but a `part` rule over a field `f` counts one of a type that
+			// declares none (`rules_part_written`): a file with such a field is
+			// handed it too, and with it what `T` declares.
 			let root = name.split(".").next() ?? ""
 			if name.split(".").count() == 2 && !root.ends_with("()") {
 				wv_put(out.owned, root.clone(), file, WalkPart::Changed, name.clone())
+				wv_put(out.fields, wv_field(name), file, WalkPart::Changed, name.clone())
 			} else {
 				wv_put(out.fields, wv_field(name), file, WalkPart::Changed, name.clone())
 			}
@@ -576,4 +580,13 @@ pub fn walk_view_ledger(view: ref WalkView, at: i64, ledger: ref Ledger) -> Ledg
 		out.types.insert(key.clone(), ledger.types.get(key)?.clone() ?? continue)
 	}
 	return out
+}
+
+test "a field of another type is told by its name too" {
+	let mut one = wv_beside(false)
+	one.changed.insert("Other.at")
+	let files = [one]
+	let index = walk_index(files.iter().collect())
+	assert(index.owned.contains_key("Other"))
+	assert(index.fields.contains_key("at"))
 }

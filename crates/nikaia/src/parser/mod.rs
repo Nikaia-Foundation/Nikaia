@@ -835,6 +835,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
+    let self_word = interner.intern_string("Self");
     let plan = nikaia_compiler::spread::spread_plan(
         &mut |text| interner.intern_string(text),
         spreads.clone(),
@@ -843,6 +844,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         program.items,
         0,
         weight_words,
+        Some(self_word),
         Some(plan),
     );
     let weights = numbered.weights.into_iter().collect();
