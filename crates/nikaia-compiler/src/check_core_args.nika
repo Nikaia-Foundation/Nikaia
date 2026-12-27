@@ -686,12 +686,18 @@ fn check_core_args_other[H: CheckHost](
 	if !lends && state.changing_self && changes {
 		lends = true
 	}
+	// **A handle on a shared value read from a field is duplicated** (ADR-312
+	// D1), as where it is stored: the field keeps its own.
+	let duplicated = at < expected.len() as i64
+		&& check_core_places_a_handle(expected[at])
+		&& check_core_args_a_field(arg)
 	// **A field of `mut self` handed to a keeper is taken out**, to be given
 	// back (ADR-views-v5 D3, ADR-views-v5 D18, #1208): `NK2108` asks that it is.
 	let taken = !lends
+		&& !duplicated
 		&& state.changing_self
 		&& check_core_args_taken_from_self(state, world, host, arg, span)
-	if !lends && !taken {
+	if !lends && !duplicated && !taken {
 		check_core_a_field_of_a_borrowed_subject_given(
 			state,
 			world,
@@ -2660,4 +2666,12 @@ fn check_core_fold_option(
 		["`order:` says how the pieces' results are merged; `limit:` and `piece:` tune how many fold at once and how large a piece is."],
 		f"Hand `{written}:` a `{wanted}`.".clone(),
 	))
+}
+
+/// Whether an argument is a field path, `h.own`.
+fn check_core_args_a_field(arg: ref Expr) -> bool sync {
+	return match arg {
+		Expr::Field { .. } => true,
+		else => false,
+	}
 }

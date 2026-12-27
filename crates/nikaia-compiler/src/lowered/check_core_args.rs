@@ -406,8 +406,9 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         }
     }
     if !lends && state.changing_self && changes { lends = true; }
-    let taken = !lends && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
-    if !lends && !taken {
+    let duplicated = at < expected.len() as i64 && check_core_places_a_handle(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }) && check_core_args_a_field(arg);
+    let taken = !lends && !duplicated && state.changing_self && check_core_args_taken_from_self(state, world, host, arg, span);
+    if !lends && !duplicated && !taken {
         check_core_a_field_of_a_borrowed_subject_given(state, world, host, arg, span, "passed", check_core_args_reads(callee, at));
         if at < expected.len() as i64 && !wants_fn && !(*unsafe { nikaia_std::proven::read(&expected, (at) as usize) }).is_open() && !changes { check_core_a_lent_place_passed(state, world, host, arg, !check_core_args_runs(callee, at), span); }
     }
@@ -1465,4 +1466,8 @@ pub(crate) fn check_core_fold_option(state: &mut CheckState, world: &CheckWorld<
     if have == "" { have = written_ty; }
     state.findings.push(check_refusal("NK1102", &at, format!("`par_fold`'s option `{}:` expects `{}`, but it is handed `{}`.", written, wanted, have), vec![String::from("`order:` says how the pieces' results are merged; `limit:` and `piece:` tune how many fold at once and how large a piece is.")], Some(nikaia_std::block::Text::from(format!("Hand `{}:` a `{}`.", written, wanted).to_string()))));
 }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_a_field(arg: &Expr) -> bool { matches!(arg, Expr::Field { .. }) }
 
