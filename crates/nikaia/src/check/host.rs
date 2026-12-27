@@ -348,13 +348,19 @@ impl CheckHost for Host<'_> {
         crate::contracts::impl_parameters(self.parsed, target, &declared)
     }
 
-    fn instantiations_beside(&self, at: i64, modules: &BTreeSet<String>) -> CheckFacts {
+    fn instantiations_beside(
+        &self,
+        at: i64,
+        modules: &BTreeSet<String>,
+        copies: &Copies,
+    ) -> CheckFacts {
         instantiations_in(
             self.beside[at as usize],
             self.beside,
             self.own,
             self.library,
             modules,
+            copies,
             self.reads,
         )
     }

@@ -343,8 +343,8 @@ fn grammar_stream_paths(
 		Pattern::Repeat { pat, rep } => {
 			if rep != Repeat::Optional
 				&& grammar_stream_item(world, pat.node, wanted, results, rules) {
-					return 1
-				}
+				return 1
+			}
 			return 0
 		},
 		Pattern::Counted { pat, .. } => {
@@ -360,8 +360,8 @@ fn grammar_stream_paths(
 				&& generics.len() == 0
 				&& args.len() == 2
 				&& grammar_stream_item(world, args[0].node, wanted, results, rules) {
-					return 1
-				}
+				return 1
+			}
 			return 0
 		},
 		else => return 0,
@@ -454,8 +454,8 @@ impl CheckState {
 		let called = bare_reference(pat, world)
 		if (called == "digit" || called == "hex_digit" || called == "any")
 			&& !rules.contains(called) {
-				return pattern_text()
-			}
+			return pattern_text()
+		}
 		return list_of_known(self.pattern_type(world, pat, rules))
 	}
 
@@ -507,15 +507,15 @@ impl CheckState {
 					|| called == "hex_digit"
 					|| called == "any"
 					|| called == "char" {
-						return pattern_scalar()
-					}
+					return pattern_scalar()
+				}
 				if called == "raw_ident"
 					|| called == "string"
 					|| called == "alpha1"
 					|| called == "multispace0"
 					|| called == "multispace1" {
-						return pattern_text()
-					}
+					return pattern_text()
+				}
 			}
 			if (called == "until" || called == "text") && args.len() >= 1 {
 				return pattern_text()
@@ -638,8 +638,8 @@ fn grammar_position_written(
 			let built_in = !rules.contains(called) && generics.len() == 0
 			if built_in
 				&& ((called == "span" && args.len() == 1) || (called == "here" && args.len() == 0)) {
-					return called
-				}
+				return called
+			}
 			grammar_position_in_any(view, args, rules)
 		},
 		Pattern::Seq(parts) => grammar_position_in_any(view, parts, rules),
@@ -732,6 +732,17 @@ fn grammar_positions_over_both(
 	)
 }
 
+/// A rule's name in a message: the copy of `Value[T]` for `i64` is called
+/// `Value__i64` (`grammar_types.nika`), a name the program doesn't write.
+fn grammar_rule_as_written(world: ref CheckWorld, rule: ref GrammarRule) -> String sync {
+	let name = world.words.resolve(rule.name)
+	if rule.copied_for.is_empty() {
+		return name
+	}
+	let cut = name.find("__")?.start ?? return name
+	return name.before(cut)
+}
+
 /// **The `members[S](..; name: f)` calls a pattern holds** (#3607), each
 /// one whose copy knows its fields, in the order they are written.
 fn grammar_member_calls(pattern: ref Pattern) -> Vec[Pattern] sync {
@@ -806,11 +817,11 @@ fn grammar_wire_names(value: ref BuildValue, count: i64) -> Vec[String?]? sync {
 			BuildValue::Text(one) => names.push(one.clone()),
 			BuildValue::Variant { variant, payload, .. } if variant == "Some"
 				&& payload.len() == 1 => {
-					match payload[0] {
-						BuildValue::Text(one) => names.push(one.clone()),
-						else => return null,
-					}
-				},
+				match payload[0] {
+					BuildValue::Text(one) => names.push(one.clone()),
+					else => return null,
+				}
+			},
 			else => names.push(null),
 		}
 	}
@@ -1077,7 +1088,12 @@ impl CheckState {
 			Pattern::Bind { name, pat } => {
 				let mut out = scope.clone()
 				match pat.node {
-					Pattern::Ref { name: called, args, config, .. } if grammar_a_text_call(world, pat.node, rules) => {
+					Pattern::Ref {
+						name: called,
+						args,
+						config,
+						..
+					} if grammar_a_text_call(world, pat.node, rules) => {
 						self.grammar_until_bound(world, host, called, config, scope, pat.span)
 						for arg in args {
 							out = self.grammar_values(world, host, gram, arg, rules, out)
@@ -1128,7 +1144,12 @@ impl CheckState {
 			},
 			// an unbound `text(..)` hands on what its pattern binds, as a
 			// bound one does (#1039)
-			Pattern::Ref { name, args, config, .. } if grammar_a_text_call(world, pattern.node, rules) => {
+			Pattern::Ref {
+				name,
+				args,
+				config,
+				..
+			} if grammar_a_text_call(world, pattern.node, rules) => {
 				self.grammar_until_bound(world, host, name, config, scope, pattern.span)
 				let mut out = scope
 				for arg in args {
@@ -1151,36 +1172,37 @@ impl CheckState {
 					&& generics.len() == 0
 					&& !rules.contains(called)
 					&& !a_grammar_built_in(called) {
-						let grammar_name = world.words.resolve(gram.name).clone()
-						let mut known: Vec[String] = []
-						for rule in gram.rules {
-							known.push(world.words.resolve(rule.name).clone())
-						}
-						for built_in in grammar_built_ins() {
-							known.push(built_in)
-						}
-						let near = nearest_name(called, known)
-						let help: String = if near != null { let one = near ?? ""
-							f"Did you mean `{one}`?" } else {
-								"Declare the rule, or use a built-in of Part II 10.8."
-							}
-						self.findings.push(check_refusal(
-							"NK1171",
-							pattern.span,
-							f"Grammar `{grammar_name}` has no rule called `{called}`.",
-							["A name in a pattern is a rule of the grammar or a built-in of Part II 10.8."],
-							help,
-						))
+					let grammar_name = world.words.resolve(gram.name).clone()
+					let mut known: Vec[String] = []
+					for rule in gram.rules {
+						known.push(world.words.resolve(rule.name).clone())
 					}
+					for built_in in grammar_built_ins() {
+						known.push(built_in)
+					}
+					let near = nearest_name(called, known)
+					let help: String = if near != null { let one = near ?? ""
+						f"Did you mean `{one}`?" } else {
+							"Declare the rule, or use a built-in of Part II 10.8."
+						}
+					self.findings.push(check_refusal(
+						"NK1171",
+						pattern.span,
+						f"Grammar `{grammar_name}` has no rule called `{called}`.",
+						["A name in a pattern is a rule of the grammar or a built-in of Part II 10.8."],
+						help,
+					))
+				}
 				if args.len() == 0 && rules.contains(called) {
 					for rule in gram.rules {
 						if rule.name == name && rule.args.len() > 0 {
+							let shown = grammar_rule_as_written(world, rule)
 							self.findings.push(check_refusal(
 								"NK1101",
 								pattern.span,
-								f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but none is given.",
+								f"`{shown}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but none is given.",
 								["A rule declared with values is called with them, as a function is (ADR-grammar-syntax-v1 D12)."],
-								f"Write `{called}(…)` with a value for each.",
+								f"Write `{shown}(…)` with a value for each.",
 							))
 						}
 					}
@@ -1219,9 +1241,14 @@ impl CheckState {
 			Pattern::Choose { .. } => {
 				return scope
 			},
-			Pattern::Members { key, sep, .. } => {
+			Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
 				self.grammar_values(world, host, gram, key, rules, scope.clone())
+				self.grammar_members_value(world, host, gram, value, fields, rules, scope)
 				self.grammar_values(world, host, gram, sep, rules, scope.clone())
+				for one in [on_null, on_unknown] {
+					let rule = one ?? continue
+					self.grammar_values(world, host, gram, rule, rules, scope.clone())
+				}
 				self.grammar_member_names(world, host, pattern)
 				return scope
 			},
@@ -1258,6 +1285,40 @@ impl CheckState {
 				return scope
 			},
 			else => return scope,
+		}
+	}
+
+	/// **The value rule of a `members[S]`, called with values as any rule is**
+	/// (ADR-grammar-typed-read-v2 D3, ADR-grammar-syntax-v1 D12): each field
+	/// calls the copy for its type, all with the same values, so a copy whose
+	/// parameters are those of one already checked says nothing new.
+	fn grammar_members_value[H: CheckHost](
+		ref mut self,
+		world: ref CheckWorld,
+		host: ref H,
+		gram: ref GrammarDef,
+		value: ref Spanned[Pattern],
+		fields: ref Vec[GrammarMember],
+		rules: ref collections::BTreeSet[String],
+		scope: ref Vec[CheckLocal],
+	) sync {
+		let mut checked: collections::BTreeSet[String] = collections::BTreeSet()
+		for field in fields {
+			let mut takes: Vec[String] = []
+			for rule in gram.rules {
+				if rule.name == field.value {
+					for arg in rule.args {
+						takes.push(host.type_of(arg.ty).text())
+					}
+					for option in rule.config {
+						takes.push(host.type_of(option.ty).text())
+					}
+				}
+			}
+			if checked.insert(takes.join(", ")) {
+				let called = members_value_as(value, field.value)
+				self.grammar_values(world, host, gram, called, rules, scope.clone())
+			}
 		}
 	}
 
@@ -1465,11 +1526,12 @@ impl CheckState {
 			if rule.name != name {
 				continue
 			}
+			let shown = grammar_rule_as_written(world, rule)
 			if args.len() != rule.args.len() {
 				self.findings.push(check_refusal(
 					"NK1101",
 					span,
-					f"`{called}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but you passed {args.len()}.",
+					f"`{shown}` takes {counted(rule.args.len() as i64, "value")} before the `;`, but you passed {args.len()}.",
 					["A rule takes its values as a function takes its arguments (ADR-grammar-syntax-v1 D12)."],
 					"Give one value for each, by position; an option goes after the `;` by name.",
 				))
@@ -1505,7 +1567,7 @@ impl CheckState {
 					self.findings.push(check_refusal(
 						"NK1109",
 						span,
-						f"`{called}` has no option called `{option}`.",
+						f"`{shown}` has no option called `{option}`.",
 						[f"It is a rule of grammar `{grammar_name}`; its options are what it declares after its `;`."],
 						"Name an option the rule declares, or declare it.",
 					))
@@ -1604,15 +1666,15 @@ impl CheckState {
 							if found == null
 								&& read.contains(name)
 								&& grammar_ty_views(ty, borrowing) {
-									found = grammar_viewing_label_refusal(
-										name,
-										ty,
-										book,
-										entry,
-										called,
-										span,
-									)
-								}
+								found = grammar_viewing_label_refusal(
+									name,
+									ty,
+									book,
+									entry,
+									called,
+									span,
+								)
+							}
 						}
 					}
 					for local in self.bindings_of(world, element.node, rules) {

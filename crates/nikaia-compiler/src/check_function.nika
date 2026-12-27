@@ -2729,7 +2729,7 @@ fn check_function_fn[H: CheckHost](
 	state.handles_read_again()
 	// Before `handed` is cleared: a place clone handed over is no copy only read.
 	state.needless_place_clones_said()
-	state.data_handed_over_is_used_again()
+	state.data_handed_over_is_used_again(world)
 	// Before `needless_clones_said`, which clears the loans it reads.
 	state.replaces_at_last_use_said()
 	state.rebuilding_calls_said(world.here.words, body)
@@ -2753,7 +2753,7 @@ fn check_function_fn[H: CheckHost](
 	state.flow.landed_ends.clear()
 	state.lent_lets.clear()
 	state.got_past_a_jump.clear()
-	state.a_task_took_what_is_used_again()
+	state.a_task_took_what_is_used_again(world)
 
 	state.expected = outer
 	state.flow.expected_either = outer_either

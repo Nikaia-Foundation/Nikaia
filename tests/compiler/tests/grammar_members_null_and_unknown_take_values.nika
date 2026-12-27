@@ -1,0 +1,41 @@
+// The rules of `null:` and `unknown:` take values, as the fields' rule does
+// (ADR-grammar-typed-read-v2 D3, ADR-grammar-syntax-v1 D12; #5678).
+struct Inner {
+	a: i64,
+}
+
+struct Outer {
+	inner: Inner,
+	x: i64 = 0,
+}
+
+grammar J {
+	rule WS = "" -> { }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	entry rule read[T](lax: bool) -> T = v:Value[T](lax) eof -> { v }
+	rule Null(lax: bool) = "null" -> { } | if(lax) "nil" -> { }
+	rule Skip(lax: bool) = if(lax) digit+ -> { }
+	rule Value[T](lax: bool) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Struct(_) => v:Object[T](lax) -> { v }
+	}
+	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_](lax), ","; null: Null(lax), unknown: Skip(lax)) "}" -> {
+		m
+	}
+}
+
+fn show(doc: String, lax: bool) throws {
+	let read = J::read[Outer](doc, lax) catch {
+		println(f"{error}".lines().next() ?? "")
+		return
+	}
+	println(f"{read.inner.a} {read.x}")
+}
+
+fn main() throws {
+	for doc in ["{\"inner\":{\"a\":1},\"x\":null}", "{\"inner\":{\"a\":1},\"x\":nil}", "{\"inner\":{\"a\":1,\"q\":3},\"x\":4}"] {
+		show(doc, true)
+		show(doc, false)
+	}
+}

@@ -1816,6 +1816,7 @@ fn vc_keeping(
 		name: name.clone(),
 		roots: collections::BTreeSet(),
 		parts: collections::BTreeSet(),
+		held: [],
 		made: at.clone(),
 		from: f"`{name}` keeps a lambda that reads it",
 		way_out: collections::BTreeMap(),
@@ -1832,7 +1833,6 @@ fn vc_keeping(
 		pointer: false,
 		into_a_part: false,
 		writes: false,
-		held: [],
 		walk: if emit_arg_is_closure(value) { "" } else { vc_walk_ending(value, ask) },
 		reference: false,
 		captures: collections::BTreeMap(),
@@ -1845,9 +1845,9 @@ fn vc_keeping(
 		view.roots.insert(one.root.clone())
 		view.parts.insert(path.clone())
 		view.captures.insert(path.clone(), one.clone())
-		// What a lambda reads belongs to no field, so no `with` drops it.
-		view.held = []
 	}
+	// What a lambda reads is not known by field.
+	view.held = []
 	if view.roots.len() == 0 {
 		return null
 	}

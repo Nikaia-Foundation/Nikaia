@@ -1,0 +1,4 @@
+<h1 title="&lt;a&gt; &amp; b">&lt;a&gt; &amp; b</h1>
+		<p>one: &lt;script&gt;</p><p>two: plain</p>
+		<i>&quot;q&quot;</i><i>w</i>
+		<b>x &amp; &lt;y&gt;</b>

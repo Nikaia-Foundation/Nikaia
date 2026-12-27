@@ -377,7 +377,7 @@ impl CheckState {
                     continue;
                 }
                 owned.push(nikaia_std::block::Text::from(name.to_string()));
-                self.taken_by_a_task_in_a_loop(name, &ty, who, span);
+                self.taken_by_a_task_in_a_loop(world, name, &ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), ty, span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
@@ -448,7 +448,7 @@ impl CheckState {
                     self.a_lent_place_kept(&local, who, span);
                     continue;
                 }
-                self.taken_by_a_task_in_a_loop(name, &local.ty, who, span);
+                self.taken_by_a_task_in_a_loop(world, name, &local.ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }

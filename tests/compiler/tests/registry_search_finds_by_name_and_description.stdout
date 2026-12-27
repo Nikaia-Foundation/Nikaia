@@ -1,0 +1,14 @@
+search text:
+base85n 1.0.0: Text for bytes
+tempo 1.0.0: Durations as TEXT
+textwrap 1.0.0: Lines of a width
+exit 0
+search BASE85:
+base85n 1.0.0: Text for bytes
+exit 0
+search red:
+bars 1.0.0: A \u{1b}[31mred\u{1b}[0m bar
+exit 0
+search nowhere:
+no package's name or description holds `nowhere`
+exit 1
