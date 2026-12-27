@@ -337,12 +337,14 @@ pub(crate) fn numbers_pattern(pattern: Pattern, st: &mut NodeNumbersState) -> Pa
 
 pub(crate) fn numbers_block(block: Block, st: &mut NodeNumbersState) -> Block {
     let mut out: Vec<Spanned<Stmt>> = vec![];
-    for s in block.stmts.into_iter() {
-        let attributes = numbers_attributes(s.attributes, st);
-        let node = numbers_stmt(s.node, st);
-        out.push(Spanned { node, span: s.span, doc: s.doc, attributes });
-    }
+    for s in block.stmts.into_iter() { if assigns_a_tuple(&s.node) { for part in tuple_assignment(s).into_iter() { out.push(numbers_spanned(part, st)); } } else { out.push(numbers_spanned(s, st)); } }
     Block { stmts: out }
+}
+
+pub(crate) fn numbers_spanned(s: Spanned<Stmt>, st: &mut NodeNumbersState) -> Spanned<Stmt> {
+    let attributes = numbers_attributes(s.attributes, st);
+    let node = numbers_stmt(s.node, st);
+    Spanned { node, span: s.span, doc: s.doc, attributes }
 }
 
 pub(crate) fn numbers_maybe_block(block: Option<Block>, st: &mut NodeNumbersState) -> Option<Block> {

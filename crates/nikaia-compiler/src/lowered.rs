@@ -3534,6 +3534,17 @@ mod trust_lowered {
 pub use trust_lowered::*;
 
 #[allow(unsafe_code)]
+mod tuple_assign_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/tuple_assign.rs");
+}
+#[allow(unused_imports)]
+pub use tuple_assign_lowered::*;
+
+#[allow(unsafe_code)]
 mod ty_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4637,6 +4648,10 @@ pub mod trust {
     #[allow(unused_imports)]
     pub use super::{Wrote, spelled, Reason, covered_by, root_dir, root_position, covered_call, trust_key_of, trusted_help, trust_sources, trust_lines, read_by_operator, first_literal, SourceCall, source_calls, mark_trusted, main_parameters_source, takes_the_command_line, Place, render, render_allowed, render_trust, MapPlan, trusted_maps, EscapePlan, EscapedCall, no_escapes, escaped_sinks, render_escapes};
 }
+pub mod tuple_assign {
+    #[allow(unused_imports)]
+    pub use super::{tuple_part_name, tuple_part, assigns_a_tuple, tuple_assignment};
+}
 pub mod ty {
     #[allow(unused_imports)]
     pub use super::{Ty, CodeNames, Shape, ENDS, SIZED, REPLAYS, SEQ, PAR, PAUSES, ARRAY, TEXT, TEXT_VIEW, text, HANDLE_SET, a_handle_name, handle_carrying, handle_set, handle_said_set, spoken, parse, split_args, Provenance, Sync, Lock, Panics, Crosses, Threads, Touch, State, Held, Count, Class, FieldContract, VariantContract, ConfigContract, Signature, FnContract, TypeContract, Ledger, Notes, SEEN, a_named_ty, a_view_ty, a_seen_ty, bind, substitute, qualify, renamed, after_last_path, MethodIndex, method_index};
@@ -4764,4 +4779,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "07d900d7d9b6cceba7d21d462e0ee3cb38103158828e9d8abbbf077cf1bfaa69";
+pub const LOWERED_DIGEST: &str = "020ac1efa86b7155182c6a3aefc54ab9658f956601bbd9c460528559de8243cf";

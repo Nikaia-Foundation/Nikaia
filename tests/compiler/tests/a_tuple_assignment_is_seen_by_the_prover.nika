@@ -1,4 +1,4 @@
-// Known defect: An index assigned through a tuple reads past the end of a list unchecked (#5642)
+// An index assigned through a tuple is seen by the bounds prover (#5642):
 // `(i, b) = pick(2)` gives `i` the 100 `pick` returned, so the proof that
 // `v[i]` lies inside, made while `i` was 0, no longer holds and the read is
 // checked (ADR-tuple-assignment-v1 D5).
