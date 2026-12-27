@@ -1,0 +1,247 @@
+// Known defect: The bounds prover drops what it knows of a list's elements when the list is lent `mut` (#5682)
+// A function a list is lent to `mut` knows of its elements what one it is
+// lent to `ref` does, and a write that only moves the list's own values
+// (`items[j] = w` of a `let w = items[i]`, a `swap`) keeps it, in the function
+// and in the type the list is of (ADR-prover-found-facts-v1 D2, D11, D12). A
+// value from elsewhere does not. One type for each shape, with its own field
+// names, so that none finds the rule of another.
+struct Watch { clause: u32, blocker: u32 }
+
+struct Reads { reads_items: Vec[Watch], reads_value: Vec[u8] }
+
+impl Reads {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.reads_value.len() {
+			self.reads_items.push(Watch { clause: 0, blocker: l })
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.reads_items {
+			if self.reads_value[w.blocker as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return reads(self.reads_items[0..<self.reads_items.len()], self.reads_value)
+	}
+}
+
+fn reads(mut items: Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w.blocker as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Words { words_items: Vec[u32], words_value: Vec[u8] }
+
+impl Words {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.words_value.len() {
+			self.words_items.push(l)
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.words_items {
+			if self.words_value[w as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return words(self.words_items, self.words_value)
+	}
+}
+
+fn words(mut items: Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+struct Moves { moves_items: Vec[Watch], moves_value: Vec[u8] }
+
+impl Moves {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.moves_value.len() {
+			self.moves_items.push(Watch { clause: 0, blocker: l })
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.moves_items {
+			if self.moves_value[w.blocker as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return moves(self.moves_items[0..<self.moves_items.len()], self.moves_value)
+	}
+}
+
+fn moves(mut items: Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	let mut j = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w.blocker as i64] == 2 { n += 1 }
+		items[j] = w
+		j += 1
+	}
+	return n
+}
+
+struct Shifts { shifts_items: Vec[u32], shifts_value: Vec[u8] }
+
+impl Shifts {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.shifts_value.len() {
+			self.shifts_items.push(l)
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.shifts_items {
+			if self.shifts_value[w as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return shifts(self.shifts_items, self.shifts_value)
+	}
+}
+
+fn shifts(mut items: Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	let mut j = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w as i64] == 2 { n += 1 }
+		if w > 3 { items[j] = w }
+		j += 1
+	}
+	return n
+}
+
+struct Swaps { swaps_items: Vec[u32], swaps_value: Vec[u8] }
+
+impl Swaps {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.swaps_value.len() {
+			self.swaps_items.push(l)
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.swaps_items {
+			if self.swaps_value[w as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return swaps(self.swaps_items[0..<self.swaps_items.len()], self.swaps_value)
+	}
+}
+
+fn swaps(mut items: Array[u32], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	let mut j = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w as i64] == 2 { n += 1 }
+		items.swap(j, i - 1)
+		j += 1
+	}
+	return n
+}
+
+// The value is not one of the list: the checks stay.
+
+struct Foreign { foreign_items: Vec[Watch], foreign_value: Vec[u8] }
+
+impl Foreign {
+	fn add(ref mut self, l: u32) {
+		if l as i64 < self.foreign_value.len() {
+			self.foreign_items.push(Watch { clause: 0, blocker: l })
+		}
+	}
+
+	fn own(ref self) -> i64 {
+		let mut n = 0
+		for w in self.foreign_items {
+			if self.foreign_value[w.blocker as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref mut self) -> i64 {
+		return foreign(self.foreign_items[0..<self.foreign_items.len()], self.foreign_value)
+	}
+}
+
+fn foreign(mut items: Array[Watch], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	let mut i = 0
+	let mut j = 0
+	while i < items.len() {
+		let w = items[i]
+		i += 1
+		if value[w.blocker as i64] == 2 { n += 1 }
+		items[j] = Watch { clause: 0, blocker: value[0] as u32 }
+		j += 1
+	}
+	return n
+}
+
+fn main() throws {
+	let mut reads = Reads { reads_items: [], reads_value: [] }
+	for i in 0..<10 { reads.reads_value.push((i % 3) as u8) }
+	for i in 0..<10 { reads.add(i as u32) }
+	println(f"Reads {reads.lent()} {reads.own()}")
+	let mut words = Words { words_items: [], words_value: [] }
+	for i in 0..<10 { words.words_value.push((i % 3) as u8) }
+	for i in 0..<10 { words.add(i as u32) }
+	println(f"Words {words.lent()} {words.own()}")
+	let mut moves = Moves { moves_items: [], moves_value: [] }
+	for i in 0..<10 { moves.moves_value.push((i % 3) as u8) }
+	for i in 0..<10 { moves.add(i as u32) }
+	println(f"Moves {moves.lent()} {moves.own()}")
+	let mut shifts = Shifts { shifts_items: [], shifts_value: [] }
+	for i in 0..<10 { shifts.shifts_value.push((i % 3) as u8) }
+	for i in 0..<10 { shifts.add(i as u32) }
+	println(f"Shifts {shifts.lent()} {shifts.own()}")
+	let mut swaps = Swaps { swaps_items: [], swaps_value: [] }
+	for i in 0..<10 { swaps.swaps_value.push((i % 3) as u8) }
+	for i in 0..<10 { swaps.add(i as u32) }
+	println(f"Swaps {swaps.lent()} {swaps.own()}")
+	let mut foreign = Foreign { foreign_items: [], foreign_value: [] }
+	for i in 0..<10 { foreign.foreign_value.push((i % 3) as u8) }
+	for i in 0..<10 { foreign.add(i as u32) }
+	println(f"Foreign {foreign.lent()} {foreign.own()}")
+}
