@@ -1,0 +1,22 @@
+Result: done
+Files: tests/compiler/tests/registry_workflows_match.nika tests/compiler/tests/registry_workflows_match.stdout tools/registry/workflows/README.md tools/registry/workflows/check.yml tools/registry/workflows/merge.yml
+Commit: The registry's merge workflow names a package's owners with `@`
+Body: `decide` reads the line `owners:` of `registry check` and `tell` writes those accounts with `@`, outside the indented reasons, where a new key waits or the owners are to change; still one comment for a verdict and a head commit. A `review` without owners gets the label only. The comment says how an owner objects: who did not open the pull request cannot close it and so says it there. Both workflows build the toolchain from a491f7c9, the commit whose `check` prints the owners.
+Fixes: #5525
+Changelog: The index's merge workflow notifies a package's owners of a new key and of a change of owners.
+Gate: green
+Tests: `registry_` 11 passed (`--both-settings`), `publish_` 5 passed, `temporary` 14, `view_of` 83 and `held` 37 passed (compiler fix), warnings and pre-push green; the shell of `decide` and `tell` ran here against stand-ins for `gh`, `curl` and the tool. The compiler fix's shapes failed with NK1343 on the unfixed compiler as single probes; the finished test file was not run there. Not run: anything on GitHub Actions. Only GitHub shows: the toolchain build at the pin, that the job's token reads reviews and keys, that a mention by github-actions[bot] notifies, and a real approval that ends in a signed merge.
+Deviation: five commits: a98be2f8 (item 1), dc5c6ec6 (item 2), a491f7c9 (item 3, the tool), this one (item 3, the workflow), and b8a8c551, a compiler fix (a view of an `f"…"` kept in a `let` was NK1343) that item 1's code needed. The pin ends at a491f7c9, not at item 1's commit, since item 3 needs the tool that prints the owners.
+Found: a view of made text assigned to a variable of an outer block is refused, NK1343 "`__nikaia_held_0` does not live long enough". Probe: `fn text(n: i64) -> String {\n\treturn f"a{n}\nb"\n}\nfn main() throws {\n\tlet mut kept = "nothing"\n\tfor i in 0..<3 {\n\t\tif i != 1 {\n\t\t\tkept = text(i).lines().next() ?? ""\n\t\t}\n\t}\n\tprintln(kept)\n}`, run with `nikaia run scripts/probe.nika`; also with `text(i).trim()`, `f" a{i} ".trim()`, `f"a{i}\nb".lines().next() ?? ""`, and in a plain `if i > 1 { … }` without a loop. It should print `a2`: the same view kept in a `let` compiles, and NK1343 is the compiler's own word for Rust it wrote wrongly. Cause suspected: `held_receiver` in `buffers.nika` and the keep in `emit_core_hold_base`; check: trace `held_keep` for the assignment.
+Found: a `?.` method on a view of made text is refused, NK1343 "temporary value dropped while borrowed". Probe: `fn text(n: i64) -> String {\n\treturn f"a{n}\nb"\n}\nfn main() throws {\n\tlet two = text(3).lines().next()?.trim() ?? ""\n\tprintln(two)\n}`, run with `nikaia run scripts/probe.nika`; also with `f"a{n}\nb"` in place of `text(3)`. It should print `a3`, as `text(3).lines().next() ?? ""` does. Cause suspected: `emit_core_hold_chain_base` in `emit_core_reads.nika` has no arm for the safe method call; check: trace it for this `let`.
+Needs: none; the driver has to bring a491f7c9 to the public repository with this very sha (no rebase, no squash), since both workflows check it out.
+Issue: rules-gap (built): a workflow cannot be pinned to a tool that a later item of the same issue changes, so item 3 needed two commits and moved item 2's pin.
+Comment: #5431 the index needs a `reviewers.toml` on `main` beside the workflows (template in `tools/registry/workflows/`); until it names an account, no approval is accepted.
+Friction: `nikaia fmt crates/nikaia-compiler/src/emit_core_reads.nika` rewrites about 280 lines nobody touched, since the committed text is not canonical for today's formatter (`emit_core_calls.nika` and `views.nika` neither); the hunks had to be put back by hand.
+Reviewed: 14acdd19e4983f175169b40940e628bf76b4b12cf7652a0194f5a76fef8417b8
+Pushed: local 744df1d8cc78374a0185c06e82ec2e3c782bf835
+Disk: tests cache 2.2G, 29G free, no new cache entry over 100 MB.
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDw69QkeTyDqdYwvAE5
+Supervisor: 2026-12-26: accepted, the extra commits carry a compiler fix the issue needed; the pin ends at a491f7c9.
