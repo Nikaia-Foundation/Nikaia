@@ -5294,17 +5294,20 @@ pub fn keeps_infer(
 	keeps_copies_run(ledger, units)
 	keeps_rebuilds(ledger, units)
 	keeps_lands(ledger, units)
-	keeps_held_whole(ledger, units, library, indexes, resolved, holes_of, graph)
+	keeps_held_whole(ledger, units, library, indexes, resolved, holes_of, graph, counted)
 	return column
 }
 
 /// **The kept parameters only a value built in the body holds while it
 /// stays there** (`held_whole`, ADR-views-v5 D5, #3940): the column keeps
 /// such a parameter, since the Rust takes it whole, but the walk the `keep`
-/// marks are judged by (`keep_marks_body_keeps`) does not, so a caller that
-/// reads its argument again hands over a copy. Asked only of a parameter
-/// the body keeps on its own evidence, a free function's or an inherent
-/// method's: a trait's entry keeps what any impl keeps.
+/// marks are judged by (`keeps_uses_lending`) does not, so a caller that
+/// reads its argument again hands over a copy.
+///
+/// Settled over the whole package as the column is, callees first: a
+/// function that only hands its parameter to one that holds it so holds it
+/// so too, and a trait's method does where every impl does and its signature
+/// does not mark it `keep`, as does each impl of it (#5651).
 fn keeps_held_whole(
 	mut ledger: Ledger,
 	units: ref Vec[ParsedView],
@@ -5313,56 +5316,47 @@ fn keeps_held_whole(
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(i64, ref Expr) -> Vec[Expr] sync,
 	graph: ref collections::BTreeMap[String, Uses],
+	counted: ref collections::BTreeMap[String, Vec[String]],
 ) {
-	let mut found: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+	let mut lending: collections::BTreeMap[String, Uses] = collections::BTreeMap()
 	let mut unit = 0
 	for view in units {
 		for item in view.items {
 			match item.node {
-				Item::Fn { name, .. } => {
-					let key = view.text(name ?? continue)
-					let held = keeps_held_whole_of(
+				Item::Fn { .. } => {
+					keeps_lending_uses(
 						view,
-						item,
+						item.node,
 						null,
-						key,
+						null,
 						ledger,
 						library,
 						indexes,
 						resolved,
 						fn(e) { holes_of(unit, e) },
 						graph,
+						lending,
 					)
-					if !held.is_empty() {
-						found.insert(key, held)
-					}
 				},
 				Item::Impl { trait_name, target, methods, .. } => {
-					if trait_name != null {
-						continue
+					let implemented = match trait_name {
+						null => null,
+						t => view.text(t),
 					}
-					let owner = view.text(target.name)
 					for method in methods {
-						let named = match method.node {
-							Item::Fn { name, .. } => view.text(name ?? continue),
-							else => continue,
-						}
-						let key = f"{owner}::{named}"
-						let held = keeps_held_whole_of(
+						keeps_lending_uses(
 							view,
-							method,
-							owner,
-							key,
+							method.node,
+							view.text(target.name),
+							implemented,
 							ledger,
 							library,
 							indexes,
 							resolved,
 							fn(e) { holes_of(unit, e) },
 							graph,
+							lending,
 						)
-						if !held.is_empty() {
-							found.insert(key, held)
-						}
 					}
 				},
 				else => {},
@@ -5370,46 +5364,95 @@ fn keeps_held_whole(
 		}
 		unit += 1
 	}
-	for (key, held) in found {
+	// Whoever keeps nothing on its own evidence, a trait's method among them,
+	// is what the column's graph says; one with an empty column keeps nothing.
+	for (key, uses) in graph {
+		if lending.contains_key(key) {
+			continue
+		}
+		let contract = ledger.functions[key] ?? continue
+		if contract.keeps.is_empty() {
+			continue
+		}
+		let mut kept = uses.kept.clone()
+		match counted.get(key) {
+			null => {},
+			names => {
+				for parameter in names {
+					kept.insert(parameter.clone())
+				}
+			},
+		}
+		lending.insert(key.clone(), Uses { kept: kept, passed: uses.passed.clone() })
+	}
+	let past_the_call = keeps_callees_first(lending, ledger, library)
+	for (key, kept) in past_the_call {
 		let mut contract = ledger.functions[key] ?? continue
-		contract.held_whole = held.clone()
+		let mut held: Vec[String] = []
+		for parameter in contract.keeps {
+			if parameter != "self" && !kept.contains(parameter) {
+				held.push(parameter.clone())
+			}
+		}
+		contract.held_whole = held
 	}
 }
 
-fn keeps_held_whole_of(
+/// **What a body that keeps a parameter on its own evidence keeps past the
+/// call**, put into `lending`: a literal that stays in it lends what is moved
+/// into it. An impl's method hands each parameter to its trait's `implemented`
+/// too, as in the column's graph.
+fn keeps_lending_uses(
 	view: ref ParsedView,
-	item: ref Spanned[Item],
+	item: ref Item,
 	target: String?,
-	key: String,
+	implemented: String?,
 	ledger: ref Ledger,
 	library: ref Ledger,
 	indexes: KeepsIndexes,
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	graph: ref collections::BTreeMap[String, Uses],
-) -> Vec[String] {
-	let mut held: Vec[String] = []
-	let contract = ledger.functions[key] ?? return held
-	let uses = graph[key] ?? return held
-	for parameter in contract.keeps {
-		if parameter == "self" || !uses.kept.contains(parameter) {
-			continue
-		}
-		if !keep_marks_body_keeps(
-			view,
-			item,
-			target?.clone(),
-			parameter,
-			ledger,
-			library,
-			indexes,
-			resolved,
-			holes_of,
-		) {
-			held.push(parameter.clone())
-		}
+	mut lending: collections::BTreeMap[String, Uses],
+) {
+	let named = match item {
+		Item::Fn { name, .. } => view.text(name ?? return),
+		else => return,
 	}
-	return held
+	let key = match target {
+		null => named,
+		owner => f"{owner}::{named}",
+	}
+	let contract = ledger.functions[key] ?? return
+	let own = graph[key] ?? return
+	if !contract.keeps.iter().any(fn(one) { one != "self" && own.kept.contains(one) }) {
+		return
+	}
+	let mut found = keeps_uses_lending(
+		view,
+		item,
+		target?.clone(),
+		ledger,
+		library,
+		indexes,
+		resolved,
+		holes_of,
+	)
+		?? return
+	if implemented != null {
+		hand_to_the_trait(view, item, implemented ?? return, found.uses)
+	}
+	for parameter in found.counted {
+		found.uses.kept.insert(parameter.clone())
+	}
+	// Two traits' methods of one name on one type share the ledger's entry.
+	if lending.contains_key(key) {
+		let mut both = lending[key] ?? return
+		both.kept.extend(found.uses.kept)
+		both.passed.extend(found.uses.passed)
+		return
+	}
+	lending.insert(key, found.uses)
 }
 
 /// **One function's final `keeps`, or its recursive group's** (ADR-100 D7):

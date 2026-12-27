@@ -546,7 +546,7 @@ pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
     if !keeps_its(callee, at, &settling, own, library) { return false; }
     let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let parameter = match parameter_at(contract, at) { Some(__nikaia_value) => __nikaia_value, None => return true };
-    let (item, target) = match keep_marks_declared(view, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let (item, target) = match keep_marks_declared(view, callee) { Some(__nikaia_value) => __nikaia_value, None => return !nikaia_std::list::contains(&contract.held_whole, &parameter) };
     match item.node {
         Item::Fn { ref args, .. } => { for arg in args.iter() { if view.text(arg.name) == parameter && arg.keep { return true; } } },
         _ => { return true; },

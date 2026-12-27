@@ -1,8 +1,0 @@
-error[NK1148]: `main` is declared twice in this package: in tests/known/a_value_without_a_copy_or_marked_keep_is_not_read_again.nika and in tests/known/a_bound_of_a_result_is_found_through_a_recursion.nika.
-   --> tests/a_bound_of_a_result_is_found_through_a_recursion.nika:24:1
-    |
- 24 | fn main() throws {
-    | ^^^^^^^^^^^^^^^^^^
-    |
-    = note: All files of a package share their names.
-    = help: Rename one of the two, or keep one declaration and use it from the other file.

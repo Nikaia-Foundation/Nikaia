@@ -968,8 +968,20 @@ fn check_arguments[H: CheckHost](
 			)
 			// **Only a value the callee builds that stays holds it**
 			// (`held_whole`, ADR-views-v5 D5, #3940): a name read again
-			// after the call is handed a copy, not refused.
-			if own && contract.held_whole.contains(name) {
+			// after the call is handed a copy, not refused, where its type has
+			// one: a `File` has none (Part I 4.7).
+			if own
+				&& contract.held_whole.contains(name)
+				&& check_core_call_on_clones(
+					world.parts_beside,
+					state.structs,
+					state.enums,
+					state.enum_payloads,
+					state.struct_parameters,
+					state.type_parameters,
+					world,
+					found_here,
+				) {
 				check_arguments_held_copy(state, value, before)
 			}
 		}

@@ -1297,7 +1297,9 @@ fn keep_marks_callee_keeps(
 	}
 	let contract = own.functions[callee] ?? return true
 	let parameter = parameter_at(contract, at) ?? return true
-	let (item, target) = keep_marks_declared(view, callee) ?? return true
+	// A trait's method, or a function of another file: its column's answer.
+	let (item, target) = keep_marks_declared(view, callee)
+		?? return !contract.held_whole.contains(parameter)
 	match item.node {
 		Item::Fn { args, .. } => {
 			for arg in args {

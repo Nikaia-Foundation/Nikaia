@@ -602,7 +602,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before = state.handed.len() as i64;
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
-            if own && nikaia_std::list::contains(&contract.held_whole, &name) { check_arguments_held_copy(state, value, before); }
+            if own && nikaia_std::list::contains(&contract.held_whole, &name) && check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &found_here) { check_arguments_held_copy(state, value, before); }
         }
         if kept && !want.is_a_view() && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
