@@ -30,11 +30,12 @@ pub struct ProverWalk {
     pub chosen: Vec<ProverArm>,
     pub past_exit: collections::BTreeSet<i64>,
     pub related: collections::BTreeMap<String, Vec<PostClaim>>,
+    pub related_params: collections::BTreeMap<String, Vec<String>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProverWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.raw_sites) + nikaia_std::__nikaia_deep_size!(self.raw_calls) + nikaia_std::__nikaia_deep_size!(self.raw_relays) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.free_functions) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.reshaped) + nikaia_std::__nikaia_deep_size!(self.ordered) + nikaia_std::__nikaia_deep_size!(self.changed_inside) + nikaia_std::__nikaia_deep_size!(self.choosing) + nikaia_std::__nikaia_deep_size!(self.choosing_at) + nikaia_std::__nikaia_deep_size!(self.chosen) + nikaia_std::__nikaia_deep_size!(self.past_exit) + nikaia_std::__nikaia_deep_size!(self.related)
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.raw_sites) + nikaia_std::__nikaia_deep_size!(self.raw_calls) + nikaia_std::__nikaia_deep_size!(self.raw_relays) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.free_functions) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.reshaped) + nikaia_std::__nikaia_deep_size!(self.ordered) + nikaia_std::__nikaia_deep_size!(self.changed_inside) + nikaia_std::__nikaia_deep_size!(self.choosing) + nikaia_std::__nikaia_deep_size!(self.choosing_at) + nikaia_std::__nikaia_deep_size!(self.chosen) + nikaia_std::__nikaia_deep_size!(self.past_exit) + nikaia_std::__nikaia_deep_size!(self.related) + nikaia_std::__nikaia_deep_size!(self.related_params)
     }
 }
 
@@ -1440,10 +1441,10 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
                 let callee = nikaia_std::index::or_maybe(prover_own_method_callee(receiver, method, nested, words), || prover_method_callee(&walk, receiver));
                 if callee.is_some() {
                     let c = nikaia_std::index::or(callee, || "".into());
-                    let target = prover_summed_function(program, words, &c);
-                    if target.is_some() {
+                    let whole = prover_method_whole(&walk, &c, program, words);
+                    if whole.is_some() {
                         let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-                        called_whole = nikaia_std::index::or(target.as_ref().map(|__nikaia_it| __nikaia_it.whole_result), || false);
+                        called_whole = nikaia_std::index::or(whole, || false);
                         called_facts = prover_related_of(walk, &c, args, config, &bound, &scope, program, words);
                         called_summed = prover_summed(walk, &c, args, config, &bound, &scope, program, words, &written_of(value));
                         called = true;
@@ -6993,9 +6994,16 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
         out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words));
         return out;
     }
-    if walk.related.contains_key(nikaia_std::index::as_text(&callee)) { return prover_related_of(walk, callee, args, config, bound, scope, program, words); }
-    let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned)
+    let mut out = prover_related_of(walk, callee, args, config, bound, scope, program, words);
+    if walk.related.contains_key(nikaia_std::index::as_text(&callee)) && !walk.related_params.contains_key(nikaia_std::index::as_text(&callee)) { return out; }
+    let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    out.extend(postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned));
+    out
+}
+
+pub(crate) fn prover_method_whole(walk: &ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext) -> Option<bool> {
+    if walk.related_params.contains_key(nikaia_std::index::as_text(&callee)) { return Some(true); }
+    prover_summed_function(program, words, callee).as_ref().map(|__nikaia_it| __nikaia_it.whole_result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7004,6 +7012,13 @@ pub(crate) fn prover_related_of(walk: &mut ProverWalk, callee: &str, args: &[Exp
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    match match walk.related_params.get(nikaia_std::index::as_text(&callee)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } {
+        None => { },
+        Some(ref params) => { return postconditions_for(&mut walk.arena, &posts, params, args, bound, scope, words, &walk.state.pinned); },
+    }
     let function = match prover_summed_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let all = arguments_in_order(&function, args, config, words);
     postconditions_for(&mut walk.arena, &posts, &function.params, &all, bound, scope, words, &walk.state.pinned)

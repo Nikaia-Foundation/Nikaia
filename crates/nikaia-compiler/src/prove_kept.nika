@@ -11,11 +11,13 @@ use std::winnow_grammar
 use logic
 
 /// **A file's proof as the ledger asks it**: what it publishes, the keys it
-/// read a contract of, and each function's result summary.
+/// read a contract of, each function's result summary, and whether it left a
+/// claim `open` (#4985).
 pub struct ProveLedgered {
 	pub published: collections::BTreeMap[String, Published],
 	pub asked: collections::BTreeSet[String],
 	pub summaries: collections::BTreeMap[String, Ensured],
+	pub open: bool,
 }
 
 /// **The package's ledger by the words that reach its functions** (ADR-100 D8,
@@ -181,7 +183,7 @@ pub fn prove_reads(
 
 /// The answer written: a line per word of it, each word escaped (`bf_word`).
 pub fn prove_ledgered_text(found: ref ProveLedgered) -> String {
-	let mut out = "requires 1\n"
+	let mut out = f"requires 2\nopen {found.open}\n"
 	for (name, p) in found.published {
 		bf_list(out, "publish", [name.clone()])
 		bf_list(out, "requires", p.requires)
@@ -218,6 +220,7 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 		published: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
+		open: false,
 	}
 	let mut published: String = ""
 	let mut p = Published::nothing()
@@ -229,7 +232,7 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 	let mut first = true
 	for line in text.lines() {
 		if first {
-			if line != "requires 1" {
+			if line != "requires 2" {
 				return null
 			}
 			first = false
@@ -248,7 +251,9 @@ pub fn prove_ledgered_of_text(text: String) -> ProveLedgered? {
 			condition = []
 			in_condition = false
 		}
-		if tag == "publish" && words.len() == 2 {
+		if tag == "open" && words.len() == 2 {
+			out.open = words[1] == "true"
+		} else if tag == "publish" && words.len() == 2 {
 			if published != "" {
 				out.published.insert(published.clone(), p.clone())
 			}
@@ -402,6 +407,7 @@ test "a file's proof for the ledger reads back as it was written" {
 		published: collections::BTreeMap(),
 		asked: collections::BTreeSet(),
 		summaries: collections::BTreeMap(),
+		open: true,
 	}
 	let mut stated = Published::nothing()
 	stated.requires.push("i < xs.len()")
@@ -449,7 +455,7 @@ test "a file's proof for the ledger reads back as it was written" {
 		}
 	}
 	assert(prove_ledgered_of_text("found 1\n") == null)
-	assert(prove_ledgered_of_text("requires 1\n") == null)
+	assert(prove_ledgered_of_text("requires 2\n") == null)
 }
 
 /// A function that states `requires` and nothing else.

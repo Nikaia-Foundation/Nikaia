@@ -99,8 +99,8 @@ pub(crate) fn prove_whole(below: &str) -> bool { nikaia_std::list::contains(&vec
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, run: &Option<nikaia_std::func::Kept<dyn ::core::ops::Fn(&Expr, &str, &[i64]) -> ProveClaimRun + '_>>, asked_so_far: &mut impl ::core::ops::FnMut() -> ProofsSoFar, invariants_here: &mut impl ::core::ops::FnMut() -> collections::BTreeMap<i64, String>, ask_again_from: &mut impl ::core::ops::FnMut(&ProofsSoFar), record: &mut impl ::core::ops::FnMut(&collections::BTreeMap<i64, String>), searched: &mut impl ::core::ops::FnMut(&ProverState), counted: &mut impl ::core::ops::FnMut(&ProverState), ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, related_of: &mut impl ::core::ops::FnMut() -> collections::BTreeMap<String, BoundsReturns>) -> ProveWalked {
-    let mut related: collections::BTreeMap<String, BoundsReturns> = collections::BTreeMap::new();
+pub fn prove_rounds(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, comptimes: &ProveComptimes, run: &Option<nikaia_std::func::Kept<dyn ::core::ops::Fn(&Expr, &str, &[i64]) -> ProveClaimRun + '_>>, asked_so_far: &mut impl ::core::ops::FnMut() -> ProofsSoFar, invariants_here: &mut impl ::core::ops::FnMut() -> collections::BTreeMap<i64, String>, ask_again_from: &mut impl ::core::ops::FnMut(&ProofsSoFar), record: &mut impl ::core::ops::FnMut(&collections::BTreeMap<i64, String>), searched: &mut impl ::core::ops::FnMut(&ProverState), counted: &mut impl ::core::ops::FnMut(&ProverState), ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, related_of: &mut impl ::core::ops::FnMut() -> ProveRelated) -> ProveWalked {
+    let mut related = ProveRelated { here: collections::BTreeMap::new(), beside: collections::BTreeMap::new() };
     let mut searched_related = false;
     let mut pinned = comptimes.by_name.copy_owned();
     let mut not_run: collections::BTreeMap<String, String> = collections::BTreeMap::new();
@@ -133,7 +133,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |call| { nikaia_std::block::Te
             ::core::mem::drop(wanted); if !searched_related && prove_left_open(&walked.walk) {
                 searched_related = true;
                 related = related_of();
-                if !related.is_empty() { continue; }
+                if !related.here.is_empty() || !related.beside.is_empty() { continue; }
             }
             walked.summaries = prove_summaries(&walked.walk, program, words);
             return walked;
@@ -184,26 +184,36 @@ pub(crate) fn prove_state(pinned: &collections::BTreeMap<String, i64>, comptimes
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, related: &collections::BTreeMap<String, BoundsReturns>, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
-    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new(), ordered: collections::BTreeMap::new(), changed_inside: vec![], choosing: -1, choosing_at: 0, chosen: vec![], past_exit: collections::BTreeSet::new(), related: collections::BTreeMap::new() };
-    prove_related(&mut walk, related, program, words);
+pub(crate) fn prove_walked(program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, claims: &collections::BTreeSet<(i64, i64)>, state: ProverState, related: &ProveRelated, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer, model: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> Option<collections::BTreeMap<String, i64>>, escape: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>) -> ProveWalked {
+    let mut walk = ProverWalk { state, arena: logic::TermArena::empty(), held: collections::BTreeMap::new(), reaches: collections::BTreeMap::new(), findings: vec![], claims: claims.copy_owned(), std_claims: collections::BTreeMap::new(), outside: collections::BTreeMap::new(), raw_paths: collections::BTreeMap::new(), raw_sites: vec![], raw_calls: vec![], raw_relays: vec![], leaving: ProverLeaving::of(program, own, words), free_functions: prove_free_functions(program, words), rule_loops: collections::BTreeMap::new(), reshaped: collections::BTreeSet::new(), ordered: collections::BTreeMap::new(), changed_inside: vec![], choosing: -1, choosing_at: 0, chosen: vec![], past_exit: collections::BTreeSet::new(), related: collections::BTreeMap::new(), related_params: collections::BTreeMap::new() };
+    prove_related(&mut walk, related, program, words, own);
     prover_pin_cases(&mut walk.state.pinned, program, words);
     let answers = prover_passes(&mut walk, program, words, own, library, &mut *ask, &mut *model, &mut *escape, &mut *holes_of, &mut *unaliased, &mut *written_of, &mut *condition);
     ProveWalked { walk, answers, summaries: collections::BTreeMap::new() }
 }
 
-pub(crate) fn prove_left_open(walk: &ProverWalk) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple15998| {
-        let (_, how) = __nikaia_tuple15998;
+pub fn prove_left_open(walk: &ProverWalk) -> bool {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match walk.held.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple16037| {
+        let (_, how) = __nikaia_tuple16037;
         matches!(how, ClaimHeld::AtRunTime(_))
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProveRelated {
+    pub here: collections::BTreeMap<String, BoundsReturns>,
+    pub beside: collections::BTreeMap<String, BoundsReturns>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProveRelated {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.beside)
+    }
+}
+
 #[inline(always)]
-pub(crate) fn prove_related(walk: &mut ProverWalk, related: &collections::BTreeMap<String, BoundsReturns>, program: &Program, words: &winnow_grammar::InternerContext) {
-    for (name, found) in related.iter() {
-        let _nikaia_turn = nikaia_std::block::Turn::start();
-        if found.each || found.pending || !found.plain || !found.projected.is_empty() { continue; }
+pub(crate) fn prove_related(walk: &mut ProverWalk, related: &ProveRelated, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger) {
+    for (name, found) in related.here.iter() {
         let key = nikaia_std::block::Text::from(name.replace('.', "::"));
         let function = match prover_summed_function(program, words, &key) { Some(__nikaia_value) => __nikaia_value, None => continue };
         if !function.whole_result { continue; }
@@ -238,8 +248,13 @@ pub(crate) fn prove_related(walk: &mut ProverWalk, related: &collections::BTreeM
             let term = *term;
             posts.push(PostClaim { term, written: walk.arena.text(term) });
         }
-        walk.related.insert(key, posts);
+    } } } }
+    let mut posts: Vec<PostClaim> = vec![];
+    posts.reserve(terms.iter().size_hint().0); for term in terms.iter() {
+        let term = *term;
+        posts.push(PostClaim { term, written: walk.arena.text(term) });
     }
+    posts
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
