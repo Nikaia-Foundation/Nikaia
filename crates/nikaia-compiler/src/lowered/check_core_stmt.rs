@@ -62,6 +62,28 @@ pub(crate) fn check_core_stmt_a_view_read(state: &CheckState, value: &Expr) -> b
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_lent_end(state: &CheckState, value: &Expr) -> bool {
+    let node = id_of(value) as i64;
+    (state.flow.list_ends.contains(&node) || state.flow.lent_ends.contains(&node)) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_a_read_or_null(state: &CheckState, value: &Expr) -> i64 {
+    match value {
+        Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); match fallback {
+            Expr::LitNull(_) => {
+                let node = id_of(read) as i64;
+                if check_core_stmt_a_view_read(state, read) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node) { node } else { -1 }
+            },
+            _ => -1,
+        } },
+        _ => -1,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_a_safe_get(state: &CheckState, value: &Expr) -> bool {
     match value {
         Expr::SafeMethod { .. } => state.facts.map_gets.contains(&(id_of(value) as i64)),
@@ -108,7 +130,8 @@ pub(crate) fn check_core_stmt_reads_in_arms(state: &CheckState, value: &Expr) ->
     }
     if ends_in_null(value) { return 0; }
     let node = id_of(value) as i64;
-    if state.flow.map_read_sites.contains(&node) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node) { return 1; }
+    let a_read = state.flow.map_read_sites.contains(&node) && !state.facts.copied_reads.contains(&node) && !state.facts.copied_walks.contains(&node);
+    if a_read || check_core_stmt_a_lent_end(state, value) { return 1; }
     -1
 }
 
@@ -1732,7 +1755,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     if !ignored_place { state.a_narrowed_read_given_up(value); }
     let was_read = state.flow.read_a_map;
     state.flow.read_a_map = outer_read;
-    let of_a_map = was_read && (check_core_stmt_a_map_read(&state, value) || check_core_stmt_arms_all_reads(&state, value));
+    let read_or_null = check_core_stmt_a_read_or_null(&state, value);
+    let of_a_map = was_read && check_core_stmt_a_map_read(&state, value) || check_core_stmt_a_lent_end(&state, value) || check_core_stmt_arms_all_reads(&state, value) || read_or_null >= 0;
     let element_read = check_core_stmt_element_read(&state, world, value);
     let got = check_core_stmt_got(&state, world, value);
     let got_by_a_match = !got && (check_core_stmt_got_by_a_match(&state, world, value) || check_core_stmt_got_in_arms(&state, world, value) > 0);
@@ -2244,24 +2268,8 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
         };
         bound = kept;
         state.flow.map_views.insert(id);
-        state.facts.held_reads.insert(id, id_of(value) as i64);
-    }
-    let read: String = match value {
-        Expr::MethodCall { receiver, .. } => {
-            let receiver = nikaia_std::boxed::open(receiver);
-            nikaia_std::block::Text::from(nikaia_std::index::or(state.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
-        },
-        _ => String::from(""),
-    };
-    if ty.is_none() && (read == "Vec::first" || read == "Vec::last") { state.facts.held_reads.insert(id, id_of(value) as i64); }
-    if ty.is_none() {
-        match value {
-            Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); match fallback {
-                Expr::LitNull(_) => { if check_core_stmt_a_view_read(&state, read) { state.facts.held_reads.insert(id, id_of(read) as i64); } },
-                _ => { },
-            }; },
-            _ => { },
-        }
+        let held = if read_or_null >= 0 { read_or_null } else { id_of(value) as i64 };
+        state.facts.held_reads.insert(id, held);
     }
     let jumped = check_core_stmt_read_through_a_jump(&state, world, value) || mutable && check_core_stmt_a_block_jump(&state, world, value);
     let copied_read = a_copy_by_value(&bound) && check_core_stmt_a_read_that_leaves(&state, world, value);

@@ -330,7 +330,7 @@ pub(crate) fn check_narrow_read_as_proved(state: &mut CheckState, expr: &Expr, n
         CheckProved::Yes(ref inner) => {
             let local: CheckLocal = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return check_narrow_as_proved(state, node, ty, inner, false, 0) };
             let mut held: i64 = 0;
-            if local.lent || state.narrowing.option_refs.contains(&local.id) { held = 2; } else if check_narrow_a_parameter(&local) { held = 1; }
+            if local.lent || state.narrowing.option_refs.contains(&local.id) { held = 2; } else if check_narrow_a_parameter(&local) || state.flow.map_views.contains(&local.id) { held = 1; }
             return check_narrow_as_proved(state, node, ty, inner, local.lent, held);
         },
         CheckProved::Lost(lost) => {

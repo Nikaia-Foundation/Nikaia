@@ -92,7 +92,7 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(value) as i64;
-        if self.flow.list_ends.contains(&node) {
+        if self.flow.list_ends.contains(&node) || self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node) {
             let inner = match want {
                 Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
                 _ => return,
@@ -102,7 +102,7 @@ impl CheckState {
                 let added = self.facts.copied_reads.insert(node);
                 return;
             }
-            self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `first` or `last` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
+            self.an_end_kept(want, value, span);
             return;
         }
         if !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) { return; }
@@ -123,11 +123,32 @@ impl CheckState {
             let added = self.facts.copied_reads.insert(node);
             return;
         }
+        if a_read_of_an_end(world, value) {
+            self.an_end_kept(want, value, span);
+            return;
+        }
         if self.flow.list_gets.contains(&node) {
             self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `get` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.get(i)?.clone()`."))));
             return;
         }
         self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_end_kept(&mut self, want: &Ty, value: &Expr, span: &Span) {
+        let callee: String = match value {
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
+            },
+            Expr::SafeMethod { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
+            },
+            _ => String::from(""),
+        };
+        let holder = if callee.contains("BTreeSet") { "set" } else { "list" };
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a {}'s `first` or `last` is a view of what the {} keeps.", want.shown(), holder, holder), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -603,6 +624,19 @@ impl CheckState {
         let checked = check_numeric(&from_name) && check_numeric(&into_name) && !always_fits;
         let at = operand;
         if !checked { let added = self.flow.widening_casts.insert(at); } else if from_a_float { self.facts.narrowing_casts.insert(at, FactNarrowing::FromFloat); } else { self.facts.narrowing_casts.insert(at, FactNarrowing::Integer); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_read_of_an_end(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::MethodCall { method, args, .. } | Expr::SafeMethod { method, args, .. } => {
+            let method = *method;
+            let name = world.words.resolve(method);
+            args.is_empty() && (name == "first" || name == "last")
+        },
+        _ => false,
     }
 }
 

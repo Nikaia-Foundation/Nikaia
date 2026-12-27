@@ -276,7 +276,11 @@ pub(crate) fn check_core_expr_a_map_read(world: &CheckWorld<'_, '_, '_, '_, '_, 
     match expr {
         Expr::Index { .. } => true,
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
-        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => {
+            let method = *method;
+            let name = world.words.resolve(method);
+            name == "get" || name == "first" || name == "last"
+        },
         _ => false,
     }
 }
@@ -1026,8 +1030,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_59702 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_59702);
+        let __keep_59832 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_59832);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);

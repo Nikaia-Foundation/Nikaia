@@ -634,6 +634,7 @@ pub(crate) fn check_core_ops_from_a_map(state: &CheckState, world: &CheckWorld<'
     match value {
         Expr::Index { .. } => read_now,
         Expr::MethodCall { .. } => read_now,
+        Expr::SafeMethod { .. } => state.flow.map_read_sites.contains(&(id_of(value) as i64)),
         Expr::Variable(name, _) => { let name = *name; check_core_ops_a_map_view(state, world.words.resolve(name)) },
         _ => false,
     }
@@ -1262,7 +1263,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable {
         if from_a_map {
             let held = check_core_ops_held(&inner);
-            if !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) { state.a_fallback_beside_what_a_map_holds(world, value, &held, &other, span); }
+            if !check_core_ops_null(fallback) && !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) { state.a_fallback_beside_what_a_map_holds(world, value, &held, &other, span); }
             if held == check_core_ops_named(TEXT) { state.a_fallback_that_owns_what_the_left_side_views(world, &inner, &other, fallback, span); }
         } else { state.a_fallback_that_owns_what_the_left_side_views(world, &inner, &other, fallback, span); }
     }
@@ -1309,7 +1310,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         let refused = state.findings.len() as i64;
         state.a_map_read_kept(world, &other, &left, fallback, span);
         if (state.findings.len() as i64) == refused && !check_core_ops_inside(&other).is_unknown() { state.a_map_read_kept(world, &left, &other, value, span); }
-        if !from_a_map && check_core_ops_inside(&other).is_unknown() { return left; }
+        if check_core_ops_inside(&other).is_unknown() { return left; }
         return other;
     }
     if !nullable { return Ty::Unknown; }
