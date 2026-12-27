@@ -3360,17 +3360,19 @@ pub(crate) fn struct_made_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
     }
 }
 
-pub(crate) fn struct_answered_by(named: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+pub(crate) fn struct_answered_by(named: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> { struct_answered(named, false, ask) }
+
+pub(crate) fn struct_answered(named: &str, lent: bool, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
     let contract = match *nikaia_std::index::get(&ask.own.functions, named) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&ask.library.functions, named) { Some(__nikaia_value) => __nikaia_value, None => return None } };
     if takes_a_keep(contract) { return None; }
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     if a_struct_of_views(result, ask) { return None; }
     let name = match result {
-        Ty::Named { name, args, .. } => match args.is_empty() {
+        Ty::Named { name, args, view } => { let view = *view; match view == lent && args.is_empty() {
             true => nikaia_std::block::Text::from(name.to_string()),
             false => return None,
-        },
+        } },
         _ => return None,
     };
     if ask.own.types.contains_key(nikaia_std::index::as_text(&name)) || ask.library.types.contains_key(nikaia_std::index::as_text(&name)) { return Some(name); }
@@ -3419,25 +3421,45 @@ pub(crate) fn struct_made(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, 
     match value {
         Expr::MethodCall { receiver, method, .. } => {
             let receiver = nikaia_std::boxed::open(receiver); let method = *method;
-            let of = match receiver {
-                Expr::Variable(name, _) => {
-                    let name = *name;
-                    let named = ask.names.resolve(name);
-                    let holds = match local_of(named, walk) {
-                        None => None,
-                        Some(ref local) => match *nikaia_std::index::get(&walk.holders, &local.at) {
-                            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                            None => None,
-                        },
-                    };
-                    match holds { Some(__nikaia_value) => __nikaia_value, None => match written_type_of(named, ask, walk) { Some(__nikaia_value) => __nikaia_value, None => return None } }
-                },
-                _ => match struct_made(receiver, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None },
-            };
+            let of = match struct_called_on(receiver, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
             struct_answered_by(&format!("{}::{}", of, ask.names.resolve(method)), ask)
         },
         _ => None,
     }
+}
+
+pub(crate) fn struct_called_on(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
+    match receiver {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let named = ask.names.resolve(name);
+            let holds = match local_of(named, walk) {
+                None => None,
+                Some(ref local) => nikaia_std::index::or_maybe(match *nikaia_std::index::get(&walk.holders, &local.at) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || match *nikaia_std::index::get(&walk.structs, &local.at) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }),
+            };
+            nikaia_std::index::or_maybe(holds, || written_type_of(named, ask, walk))
+        },
+        _ => nikaia_std::index::or_maybe(struct_made(receiver, ask, &mut &mut *unaliased, walk), || struct_lent(receiver, ask, &mut &mut *unaliased, walk)),
+    }
+}
+
+pub(crate) fn struct_lent(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
+    let named = match value {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); match written_callee(ask.names, func, &mut &mut *unaliased) { Some(__nikaia_value) => __nikaia_value, None => return None } },
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let of = match struct_called_on(receiver, ask, &mut &mut *unaliased, walk) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            format!("{}::{}", of, ask.names.resolve(method))
+        },
+        _ => return None,
+    };
+    struct_answered(&named, true, ask)
 }
 
 pub(crate) fn structs_listed(value: &Expr, ty: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> Option<String> {
@@ -4735,6 +4757,7 @@ pub(crate) fn struct_named_by(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, 
                 _ => None,
             }
         },
+        Expr::MethodCall { .. } => struct_lent(value, ask, &mut &mut *unaliased, walk),
         _ => None,
     }
 } };
@@ -5843,7 +5866,7 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
         },
         Source::Receiver { at, node, .. } => {
             let at = *at; let node = *node;
-            plan.calls.insert((at, format!("self@{}", node)), keep);
+            if !plan.calls.contains_key(&(at, format!("held@{}", node))) { plan.calls.insert((at, format!("self@{}", node)), keep); }
         },
         Source::Copy { at, .. } => {
             let at = *at;

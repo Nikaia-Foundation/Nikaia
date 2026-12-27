@@ -5304,6 +5304,13 @@ fn struct_made_by(
 
 // The struct of its own, holding text of its own, that `named` hands back.
 fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
+	return struct_answered(named, false, ask)
+}
+
+// The struct holding text of its own that `named` answers: handed back as a
+// value, or `lent` as `ref Tree`, a view of a struct another holds and none
+// of its own (#5604).
+fn struct_answered(named: String, lent: bool, ask: ref BufferAsk) -> String? {
 	let contract = ask.own.functions[named] ?? ask.library.functions[named] ?? return null
 	if takes_a_keep(contract) {
 		return null
@@ -5314,7 +5321,7 @@ fn struct_answered_by(named: String, ask: ref BufferAsk) -> String? {
 		return null
 	}
 	let name = match result {
-		Ty::Named { name, args, .. } => match args.is_empty() {
+		Ty::Named { name, args, view } => match view == lent && args.is_empty() {
 			true => name.clone(),
 			false => return null,
 		},
@@ -5397,21 +5404,53 @@ fn struct_made(
 	}
 	return match value {
 		Expr::MethodCall { receiver, method, .. } => {
-			let of = match receiver {
-				Expr::Variable(name, _) => {
-					let named = ask.names.resolve(name)
-					let holds = match local_of(named, walk) {
-						null => null,
-						local => walk.holders[local.at]?.clone(),
-					}
-					holds ?? written_type_of(named, ask, walk) ?? return null
-				},
-				else => struct_made(receiver, ask, unaliased, walk) ?? return null,
-			}
+			let of = struct_called_on(receiver, ask, unaliased, walk) ?? return null
 			struct_answered_by(f"{of}::{ask.names.resolve(method)}", ask)
 		},
 		else => null,
 	}
+}
+
+// The struct a method is called on: one a name holds or views, one made in the
+// call, or one a call lends (#5604), `t.me().copy()`.
+fn struct_called_on(
+	receiver: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	return match receiver {
+		Expr::Variable(name, _) => {
+			let named = ask.names.resolve(name)
+			let holds = match local_of(named, walk) {
+				null => null,
+				local => walk.holders[local.at]?.clone() ?? walk.structs[local.at]?.clone(),
+			}
+			holds ?? written_type_of(named, ask, walk)
+		},
+		else => struct_made(receiver, ask, unaliased, walk)
+			?? struct_lent(receiver, ask, unaliased, walk),
+	}
+}
+
+// The struct a call hands on as a view, `same(t)` or `t.me()` declared
+// `-> ref Tree` (#5604): it says which methods the result has, and is no
+// struct a keep could take.
+fn struct_lent(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> String? {
+	let named = match value {
+		Expr::Call { func, .. } => written_callee(ask.names, func, unaliased) ?? return null,
+		Expr::MethodCall { receiver, method, .. } => {
+			let of = struct_called_on(receiver, ask, unaliased, walk) ?? return null
+			f"{of}::{ask.names.resolve(method)}"
+		},
+		else => return null,
+	}
+	return struct_answered(named, true, ask)
 }
 
 // **A list this frame makes of structs that hold text of their own** (#3891):
@@ -7206,6 +7245,7 @@ fn struct_named_by(
 				else => null,
 			}
 		}
+		Expr::MethodCall { .. } => struct_lent(value, ask, unaliased, walk),
 		else => null,
 	}
 }
@@ -8969,8 +9009,13 @@ fn decide_source(
 		Source::Argument { at, callee, index, .. } => {
 			plan.calls.insert((at, f"{callee}#{index}"), keep)
 		}
+		// A receiver bound first for the views cut from it (`held@<node>`,
+		// decided before it, as the sources are in order) is in the keep by
+		// then, and is not put there again (#5604).
 		Source::Receiver { at, node, .. } => {
-			plan.calls.insert((at, f"self@{node}"), keep)
+			if !plan.calls.contains_key((at, f"held@{node}")) {
+				plan.calls.insert((at, f"self@{node}"), keep)
+			}
 		}
 		// Filed as it was found: `clone@<node>` for a copy, `held@<node>`
 		// for a call bound first (#1922).

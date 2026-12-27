@@ -45,53 +45,53 @@ fn main() throws {
 	if cut == "x" {
 		cut = made(" cut ").label().trim()
 	}
-	print(cut)
+	println(cut)
 	let mut kept = "x"
 	for i in 0..<2 {
 		kept = made(f"me {i}").me().label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		kept = made(f" both {i} ").me().label().trim()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		kept = same(made(f"same {i}")).label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		let t = made(f"local {i}")
 		let v = t.me()
 		kept = v.label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		let v = same(made(f"view {i}"))
 		kept = v.label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		kept = made(f"copy {i}").me().copy().label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		let t = made(f"named {i}")
 		let v = t.me()
 		kept = v.copy().label()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<2 {
 		let t = made(f"bound {i}")
 		let v = same(t)
 		let c = v.copy()
 		kept = c.label()
 	}
-	print(kept)
+	println(kept)
 	let mut all: Vec[ref String] = []
 	for i in 0..<3 {
 		all.push(made(f"p{i}").me().label())
 	}
-	print(all.join(","))
-	print(f"[{returned(1)}]")
-	print(f"[{returned_cut(2)}]")
+	println(all.join(","))
+	println(f"[{returned(1)}]")
+	println(f"[{returned_cut(2)}]")
 }
