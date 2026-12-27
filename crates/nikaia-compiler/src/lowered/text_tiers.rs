@@ -317,7 +317,7 @@ pub fn tier_beneath_views(files: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_
     out
 }
 
-pub(crate) fn a_text_view(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { ty.is_view && names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
+pub(crate) fn a_text_view(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { ty.is_view && written_as_text(names, ty) && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 pub fn tier_ledger_views(ledger: &Ledger) -> collections::BTreeMap<String, bool> {
     let mut out: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
@@ -2785,7 +2785,7 @@ pub(crate) fn ends_in_made_text(block: &Block, ask: &TierAsk<'_, '_, '_, '_, '_,
         let made = match end {
             Expr::Variable(name, _) => {
                 let name = *name;
-                let __keep_145538 = nikaia_std::tether::Keep::new();
+                let __keep_145530 = nikaia_std::tether::Keep::new();
                 let bound = match hb_let_value(block, ask.names.resolve(name), ask.names) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 let mut values: Vec<&Expr> = vec![];
                 choice_ends(bound, &mut values);
@@ -3383,7 +3383,7 @@ pub(crate) fn kinds_of(owner: &TextOwner, ty: &Type, path: &mut Vec<i64>, ask: &
             Tier::Lasting => still_kinds(),
         };
     }
-    if ty.is_view && ask.names.resolve(ty.name) == "String" { return view_kinds(); }
+    if ty.is_view && written_as_text(ask.names, ty) { return view_kinds(); }
     if a_container(ask.names, ty) || a_followed_tuple(ask.names, ty) {
         let tuple = a_followed_tuple(ask.names, ty);
         let mut out = no_kinds();
@@ -3401,7 +3401,7 @@ pub(crate) fn kinds_of(owner: &TextOwner, ty: &Type, path: &mut Vec<i64>, ask: &
     owned_kinds()
 }
 
-pub(crate) fn tuple_part_holds_text(names: &winnow_grammar::InternerContext, part: &Type) -> bool { holds_text(names, part) || part.is_view && names.resolve(part.name) == "String" }
+pub(crate) fn tuple_part_holds_text(names: &winnow_grammar::InternerContext, part: &Type) -> bool { holds_text(names, part) || part.is_view && written_as_text(names, part) }
 
 pub(crate) fn kinds_of_declared(declared: &Declaring, ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) -> Kinds { kinds_of(&declared.owner, &declared.ty, &mut vec![], ask, walk) }
 
@@ -5059,9 +5059,9 @@ pub(crate) fn struct_of_local(name: &str, walk: &TierWalk) -> Option<String> {
     }
 }
 
-pub(crate) fn a_text_parameter(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_nullable && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
+pub(crate) fn a_text_parameter(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { written_as_text(names, ty) && ty.generics.is_empty() && !ty.is_nullable && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
-pub(crate) fn a_text_or_maybe(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
+pub(crate) fn a_text_or_maybe(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { written_as_text(names, ty) && ty.generics.is_empty() && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 #[inline(always)]
 pub(crate) fn flow_args(key: &str, args: &[Expr], given: &[Kinds], ask: &TierAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut TierWalk) {
@@ -5824,7 +5824,7 @@ pub(crate) fn late_makes_its_text(item: &Item, ask: &TierAsk<'_, '_, '_, '_, '_,
         _ => return false,
     };
     let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if is_extern || !ret_from.is_empty() || names.resolve(result.name) != "String" || !result.generics.is_empty() || result.is_view || result.is_slice || (*result.code).is_some() { return false; }
+    if is_extern || !ret_from.is_empty() || !written_as_text(names, result) || !result.generics.is_empty() || result.is_view || result.is_slice || (*result.code).is_some() { return false; }
     let ways = hb_ways_out(body);
     if ways.is_empty() { return false; }
     for way in ways { for arm in hb_text_arms(way) { if !late_made_here(arm, ask) { return false; } } }
@@ -9924,7 +9924,7 @@ pub(crate) fn hb_traits_fed(items: &[Spanned<Item>], words: &winnow_grammar::Int
     out
 }
 
-pub(crate) fn hb_plain_text(t: &Type, words: &winnow_grammar::InternerContext) -> bool { words.resolve(t.name) == "String" && t.generics.is_empty() && !t.is_view && !t.is_nullable && !t.is_mut && !t.is_slice && (*t.code).is_none() }
+pub(crate) fn hb_plain_text(t: &Type, words: &winnow_grammar::InternerContext) -> bool { written_as_text(words, t) && t.generics.is_empty() && !t.is_view && !t.is_nullable && !t.is_mut && !t.is_slice && (*t.code).is_none() }
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
@@ -9989,7 +9989,7 @@ pub(crate) fn hb_text_field_roots(item: &Item, words: &winnow_grammar::InternerC
     if is_extern { return out; }
     let text = match ret_type {
         None => false,
-        Some(t) => words.resolve(t.name) == "String" && t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none(),
+        Some(t) => written_as_text(words, t) && t.generics.is_empty() && !t.is_view && !t.is_mut && !t.is_slice && (*t.code).is_none(),
     };
     let result = match ret_type {
         None => "",
@@ -10632,7 +10632,7 @@ pub(crate) fn hb_tuple_views(ty: Option<&Type>, body: &Block, args: &[FnArg], pl
 }
 
 pub(crate) fn hb_whole_name(item: &Expr, body: &Block, words: &winnow_grammar::InternerContext, depth: i64) -> bool {
-    let __keep_540303 = nikaia_std::tether::Keep::new();
+    let __keep_540240 = nikaia_std::tether::Keep::new();
     match item {
         Expr::Variable(name, _) => { let name = *name; match hb_let_value(body, words.resolve(name), words) {
             None => true,

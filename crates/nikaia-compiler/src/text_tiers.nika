@@ -435,7 +435,7 @@ pub fn tier_beneath_views(files: ref Vec[ParsedView]) -> collections::BTreeMap[S
 /// A view of text as the pass writes it: `ref String`, a nullable one too.
 fn a_text_view(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
 	return ty.is_view
-		&& names.resolve(ty.name) == "String"
+		&& written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_tuple
 		&& !ty.is_slice
@@ -5159,7 +5159,7 @@ fn kinds_of(
 			Tier::Lasting => still_kinds(),
 		}
 	}
-	if ty.is_view && ask.names.resolve(ty.name) == "String" {
+	if ty.is_view && written_as_text(ask.names, ty) {
 		return view_kinds()
 	}
 	if a_container(ask.names, ty) || a_followed_tuple(ask.names, ty) {
@@ -5186,7 +5186,7 @@ fn kinds_of(
 /// Whether a tuple's part holds text: `String`, a view of it, or a container
 /// or tuple declaring one inside it.
 fn tuple_part_holds_text(names: ref winnow_grammar::InternerContext, part: ref Type) -> bool {
-	return holds_text(names, part) || (part.is_view && names.resolve(part.name) == "String")
+	return holds_text(names, part) || (part.is_view && written_as_text(names, part))
 }
 
 fn kinds_of_declared(declared: ref Declaring, ask: ref TierAsk, mut walk: TierWalk) -> Kinds {
@@ -7737,7 +7737,7 @@ fn struct_of_local(name: String, walk: ref TierWalk) -> String? {
 
 /// A `String` or `ref String` parameter, not `String?`.
 fn a_text_parameter(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
-	return names.resolve(ty.name) == "String"
+	return written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_nullable
 		&& !ty.is_tuple
@@ -7749,7 +7749,7 @@ fn a_text_parameter(names: ref winnow_grammar::InternerContext, ty: ref Type) ->
 /// result may view of its caller's text through it. A `String?` takes both
 /// kinds as a `String` does (ADR-text-representation-v2 D14, `IntoEitherMaybe`).
 fn a_text_or_maybe(names: ref winnow_grammar::InternerContext, ty: ref Type) -> bool {
-	return names.resolve(ty.name) == "String"
+	return written_as_text(names, ty)
 		&& ty.generics.len() == 0
 		&& !ty.is_tuple
 		&& !ty.is_slice
@@ -8882,7 +8882,7 @@ fn late_makes_its_text(item: ref Item, ask: ref TierAsk) -> bool {
 	let result = ret_type ?? return false
 	if is_extern
 		|| !ret_from.is_empty()
-		|| names.resolve(result.name) != "String"
+		|| !written_as_text(names, result)
 		|| !result.generics.is_empty()
 		|| result.is_view
 		|| result.is_slice
@@ -15184,7 +15184,7 @@ fn hb_traits_fed(
 
 /// A `String` written plain: no view yet, no option, no code, no slice.
 fn hb_plain_text(t: ref Type, words: ref winnow_grammar::InternerContext) -> bool {
-	return words.resolve(t.name) == "String"
+	return written_as_text(words, t)
 		&& t.generics.is_empty()
 		&& !t.is_view
 		&& !t.is_nullable
@@ -15376,7 +15376,7 @@ fn hb_text_field_roots(
 	}
 	let text = match ret_type {
 		null => false,
-		t => words.resolve(t.name) == "String"
+		t => written_as_text(words, t)
 			&& t.generics.is_empty()
 			&& !t.is_view
 			&& !t.is_mut

@@ -231,7 +231,7 @@ impl EmitState {
 										lasting: false,
 									},
 								)
-								out.push(f"|mut a: {owner_type}, b| {{ a.{emit_text(world, name)}({by_view}b); a }}")
+								out.push(f"|mut a: {owner_type}, b| {{ a.{escaped_name(emit_text(world, name))}({by_view}b); a }}")
 								return
 							}
 						},

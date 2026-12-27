@@ -20620,7 +20620,7 @@ fn prover_mutable_path(
 // written value does not name, so the help never reads `root.join(root)`
 // (#2762).
 fn joined_root_name(written: String) -> String {
-	let words: Vec[String] = written.split(fn(c: char) {
+	let words: Vec[String] = written.split(fn(c: scalar) {
 		!(c.is_alphanumeric() || c == '_')
 	}).map(fn(w) {
 		w.clone()

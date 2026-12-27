@@ -59,7 +59,8 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     }
     let written_name = unaliased_in(aliases, names.resolve(ty.name));
     let named = if written_name == "char" { String::from("scalar") } else { written_name };
-    let name = if named == "int" { String::from("i64") } else { named };
+    let whole = if named == "int" { String::from("i64") } else { named };
+    let name = if whole == TEXT_VIEW { nikaia_std::block::Text::from(TEXT.to_string()) } else { whole };
     if ty.either { return Ty::Named { name: nikaia_std::block::Text::from(TEXT.to_string()), args: vec![], view: false }; }
     if ty.is_view && name == TEXT { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: written_all(names, aliases, &ty.generics), view: true }; }
     Ty::Named { name, args: written_all(names, aliases, &ty.generics), view: ty.is_view }

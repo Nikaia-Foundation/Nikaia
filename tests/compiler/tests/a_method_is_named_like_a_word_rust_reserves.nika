@@ -1,0 +1,101 @@
+// Known defect: A method named `gen` does not compile (#5493)
+// A method may be named like a word Rust reserves and Nikaia does not
+// (ADR-298 D9): called on a name, a field, an element, a chain and a type
+// parameter, inside and outside a text, as a value and as a fold's merge.
+struct Log { calls: i64 }
+
+struct Outer { log: Log }
+
+trait Tried {
+	fn try(ref self) -> i64
+}
+
+impl Tried for Log {
+	fn try(ref self) -> i64 {
+		return self.calls
+	}
+}
+
+impl Log {
+	fn gen(ref self) -> i64 {
+		return self.calls
+	}
+
+	fn become(ref self, by: i64) -> i64 {
+		return self.gen() + by
+	}
+
+	fn abstract(mut self) {
+		self.calls = self.calls + 1
+	}
+
+	fn move(mut self, by: i64) -> i64 {
+		self.calls = self.calls + by
+		return self.calls
+	}
+
+	fn yield(ref self, by: i64) -> i64 throws {
+		return self.calls + by
+	}
+
+	fn loop(self) -> Log {
+		return self
+	}
+
+	fn do[T](ref self, x: T) -> T {
+		return x
+	}
+
+	fn box() -> i64 {
+		return 7
+	}
+}
+
+grammar Rows {
+	rule NAME -> ref Bytes = s:bytes(until(";" | frame_end)) -> { s }
+	@frame(boundary: "\n")
+	rule ROW -> Row = name:NAME ";" frame_end -> { Row { name } }
+	entry rule file -> Count = par_fold(ROW, Count, fn(acc, row) { acc.add(row) }, Count::final)
+}
+
+struct Row { name: ref Bytes }
+
+struct Count { rows: i64 }
+
+impl Count {
+	fn() -> Count {
+		return Count { rows: 0 }
+	}
+
+	fn add(mut self, row: Row) {
+		self.rows += row.name.len()
+	}
+
+	fn final(mut self, other: Count) {
+		self.rows += other.rows
+	}
+}
+
+fn total[T: Tried](x: ref T) -> i64 {
+	return x.try()
+}
+
+fn main() throws {
+	let mut log = Log { calls: 3 }
+	println(f"{log.gen()} {1}")
+	let a = log.gen()
+	log.abstract()
+	println(f"{a} {log.become(2)} {log.try()} {total(log)}")
+	println(f"{Log::box()} {log.do(5)} {log.do("t")} {log.yield(1)}")
+	let n = log.move(log.calls)
+	println(f"{n}")
+	let xs = [Log { calls: 1 }, Log { calls: 2 }]
+	println(f"{xs[0].gen()} {xs.iter().map(fn(x) { x.gen() }).sum()} {xs.iter().map(Log::gen).sum()}")
+	let o = Outer { log: log.loop().loop() }
+	println(f"{o.log.gen()} {o.log.become(o.log.gen())}")
+	let none: Log? = null
+	println(f"{none?.gen() ?? 9}")
+	let input = "a;\nbc;\na;\n"
+	let bytes: Bytes = input.bytes.clone()
+	println(f"{Rows::file(bytes).rows}")
+}

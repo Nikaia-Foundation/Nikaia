@@ -1196,7 +1196,7 @@ fn project_tests_line_difference(
 /// **What a stream written in any order got wrong**, in words: the lines it
 /// lacks and those it holds beyond its expectation (ADR-races-v1 D8).
 fn project_tests_unordered_said(
-	stream: ref str,
+	stream: String,
 	missing: ref Vec[String],
 	extra: ref Vec[String],
 ) -> String {

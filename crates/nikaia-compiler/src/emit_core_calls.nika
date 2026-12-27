@@ -5560,7 +5560,7 @@ impl EmitState {
 					written = emit_copy_own_name(copy ?? "")
 				}
 			}
-			out.push(f".{written}")
+			out.push(f".{escaped_name(written)}")
 			// **The copy for a build-time receiver** (ADR-specialization-1
 			// D1, #4115): inside a copy, the one for that copy's values.
 			let value_copy: String? = self.emit_call_method_copy(walk, on_node)
