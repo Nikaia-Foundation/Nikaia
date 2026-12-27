@@ -1,0 +1,94 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/bugs/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+cargo test --test it
+warning: Unused rule: 'ident_tail'
+warning: Unused rule: 'literal_expr'
+
+running 2828 tests
+i...................................................................................... 87/2828
+....................................................................................... 174/2828
+...............test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test build_time_dependencies::the_build_time_program_links_no_c_library has been running for over 60 seconds
+........................................................................ 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+......................................................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+. 1305/2828
+....................................................................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+..............test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+......................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+...................................... 1952/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2040/2828
+....................................................................................... 2127/2828
+....................................................................................... 2214/2828
+..................................test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+..................................................... 2301/2828
+....................................................................................... 2388/2828
+....................................................................................... 2475/2828
+....................................................................................... 2562/2828
+....................................................................................... 2649/2828
+....................................................................................... 2736/2828
+....................................................................................... 2823/2828
+.....
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (19514) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../tests/compiler/tests/a_read_of_a_map_of_untyped_numbers_is_the_number.nika:89: for i in 0..2 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 407.82s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+04979002ed Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+421c5bc61c Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+b5b3d477e3 What a map or a list of untyped numbers hands back is that number: `m.get(k) ?? return` builds (was NK1343)
+62d890bad1 Known defect: a read of a map nothing types ends in NK1343 where the number is read past a jump, in a `match` or after a test (#4630)
+ef2082cce8 `f(xs.last() ?? return)` hands the view on to a parameter that only reads it (was NK1343)
+ceaf9bff7e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+7ec1bef7f7 Merge origin/develop 7281d784f6 (0.0.1851) into the bug lane
+1bfeb41b93 known: a_tuple_of_literals_bound_by_let_is_handed_to_a_comparing_parameter.nika passes, moved into tests/
+08c705ec7c Merge origin/develop 159752b450 (0.0.1850) into the bug lane
+f1b55668f1 Merge origin/develop 5532301481 into the bug lane
+6383570a5a A text literal handed to the maker of an iterator leaves its view field a view
+c107937d9e builder facts: the build trap stands below its section's paths
+d9b03178fa builder facts: a compiler build that hangs in one LLVM unit
+f8cee280d3 drive: a new Found is queued at the end, not before the lane's other issues
+758979b394 supervisor: which bug lane gets a defect
+7425975da1 Merge origin/develop a24ab48bca into the bug lane
+70e3a51872 A name bound to a list's first() or last() is the view its get is, and a kept one is refused
+e2e678096d known defect: a name bound to a list's first() or last() and kept as a T? of its own
+
+Briefs and reports of this batch (docs/briefs/bugs/unpushed.txt, untracked working files):
+docs/briefs/bugs/qa/qa-task.md
+docs/briefs/bugs/qa/qa-task.report.md
+/home/user/Nikaia/docs/briefs/bugs/issue-4630.md
+/home/user/Nikaia/docs/briefs/bugs/issue-4630.md.report.md
