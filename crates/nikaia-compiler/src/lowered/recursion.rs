@@ -167,8 +167,8 @@ pub fn recursion_graph(programs: &[&Program], words: &[&winnow_grammar::Interner
             }
         }
     }
-    for key in around.bodies.copy_owned() {
-        let owner = rec_owner(&key);
+    for key in around.bodies.iter() {
+        let owner = rec_owner(key);
         if !owner.is_empty() {
             let method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix(&*format!("{}::", owner)), || "").to_string());
             rec_listed(&mut around.named, method, nikaia_std::block::Text::from(key.to_string()));
@@ -1022,7 +1022,7 @@ pub(crate) fn rec_forms(function: &RecFunction, own: &Ledger, limits: &[i64]) ->
     }
     for low in numbers.iter() {
         let low = *low;
-        let name = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&function.params, (low) as usize) }).to_string());
+        let name = unsafe { nikaia_std::proven::read(&function.params, (low) as usize) };
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match limits.iter() { __nikaia_cursor => { let mut __nikaia_count_1: usize = nikaia_std::count::of(REC_LIMITS_MOST); for __nikaia_item in __nikaia_cursor {
             if __nikaia_count_1 == 0 { break; } let __nikaia_item = *__nikaia_item; __nikaia_count_1 -= 1; let limit = __nikaia_item; 
             if (out.len() as i64) < REC_FORMS_MOST { out.push(rec_form(String::from("up"), low, limit, nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(name.to_string()), format!("{} - {}", limit, name))); }

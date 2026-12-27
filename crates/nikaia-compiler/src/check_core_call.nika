@@ -2943,8 +2943,8 @@ fn check_core_call_filled[H: CheckHost](
 	// result's too, one an argument names as well: `both[u8, u8](3).0`.
 	// **Text an argument names is the text it is** (#5305): `String` written
 	// there is a view or text of its own, as in the call without brackets.
-	let bound = state.flow.filled_bound.clone()
-	let values = state.flow.filled_given.clone()
+	let bound = state.flow.filled_bound
+	let values = state.flow.filled_given
 	at = 0
 	for parameter in parameters {
 		if at < filled.len() as i64 {

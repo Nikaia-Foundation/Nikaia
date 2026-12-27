@@ -13,7 +13,7 @@ fn maybe(at: i64) -> Bytes? {
 	return if at < 2 { "de".bytes.clone() } else { null }
 }
 
-fn kept(keep b: Bytes, mut out: Vec[u8]) {
+fn kept(b: Bytes, mut out: Vec[u8]) {
 	out.extend(b)
 }
 

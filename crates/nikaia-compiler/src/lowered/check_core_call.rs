@@ -1678,8 +1678,8 @@ pub(crate) fn check_core_call_filled<H: CheckHost>(state: &mut CheckState, world
     let got: Ty = check_core_call_named_call(state, world, host, base, &name, args, config, span, true);
     if !needed && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.findings.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(warned); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |found| { found.code == "NK1110" }) { __nikaia_found = true; break; } } __nikaia_found } } }) { state.findings.remove(nikaia_std::count::of(warned)); }
     if !needed { return Some(got); }
-    let bound = state.flow.filled_bound.copy_owned();
-    let values = state.flow.filled_given.copy_owned();
+    let bound = &state.flow.filled_bound;
+    let values = &state.flow.filled_given;
     at = 0;
     for parameter in parameters.iter() {
         if at < filled.len() as i64 {

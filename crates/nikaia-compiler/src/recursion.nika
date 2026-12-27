@@ -187,7 +187,7 @@ pub fn recursion_graph(
 			}
 		}
 	}
-	for key in around.bodies.clone() {
+	for key in around.bodies {
 		let owner = rec_owner(key)
 		if !owner.is_empty() {
 			let method: String = (key.strip_prefix(f"{owner}::") ?? "").clone()
@@ -1884,7 +1884,7 @@ fn rec_forms(
 		}
 	}
 	for low in numbers {
-		let name = function.params[low].clone()
+		let name = function.params[low]
 		for limit in limits.iter().take(REC_LIMITS_MOST) {
 			if out.len() < REC_FORMS_MOST {
 				out.push(rec_form(
