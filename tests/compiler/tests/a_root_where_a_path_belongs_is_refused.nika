@@ -1,0 +1,8 @@
+// `fs::Root::Dir` holds a path: a root handed to it is refused at the
+// argument (#5005).
+use std::fs
+
+fn main() throws {
+	fs::write("a.txt", fs::Root::Dir(fs::scratch()), "a")
+	println("written")
+}
