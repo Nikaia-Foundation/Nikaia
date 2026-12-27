@@ -560,6 +560,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if value.is_some() {
         let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.a_map_read_kept(world, &found, &want, read, span);
+        state.a_jump_read_kept(world, &want, read, span);
     }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);
     if how.is_some() {
@@ -870,6 +871,7 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     if init.value.is_some() {
         let read: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
         state.a_map_read_kept(world, &given, &want, read, &said);
+        state.a_jump_read_kept(world, &want, read, &said);
     }
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &given, &want, (init.value).as_ref(), span);
     if how.is_some() {

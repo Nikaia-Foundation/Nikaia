@@ -939,6 +939,7 @@ fn check_core_call_variant_parts[H: CheckHost](
 		// **A read of a container kept in a `T?` part** is copied out, or
 		// refused with the copy to write (ADR-collections-v4 D26).
 		state.a_map_read_kept(world, given, parts[i], arg, span)
+		state.a_jump_read_kept(world, parts[i], arg, span)
 		// **A part that holds a `T?` takes a plain value as `Some`.**
 		let how = check_widened_slot(state, world, host, given, parts[i], arg, span)
 		if how != null {

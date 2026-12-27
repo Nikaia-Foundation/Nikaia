@@ -666,6 +666,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             state.a_map_read_kept(world, &found_here, &want, value, span);
+            if !lent { state.a_jump_read_kept(world, &want, value, span); }
         }
         if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };

@@ -2147,6 +2147,70 @@ fn check_core_stmt_element_read(
 	}
 }
 
+/// **And one read in the arms of a choice, a block or a chain of `??`**
+/// (#5109): the first such read as written, where every end that hands back a
+/// value is one (`check_core_stmt_elements_read`).
+fn check_core_stmt_chosen_read(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+) -> String? sync {
+	let mut tails: Vec[ref Expr] = []
+	match value {
+		Expr::Coalesce { value: read, .. } => return check_core_stmt_kept_read_shown(
+			state,
+			world,
+			read,
+		),
+		Expr::Match { value: read, arms, .. } => {
+			if check_core_stmt_jumps_or_hands_back(state, world, arms) {
+				return check_core_stmt_kept_read_shown(state, world, read)
+			}
+			for arm in arms {
+				tails.push(arm.body)
+			}
+		},
+		Expr::If { then_branch, else_branch, .. } => {
+			tails.extend(block_tail(then_branch))
+			tails.extend(block_tail(else_branch ?? return null))
+		},
+		Expr::Block(block, _) => tails.extend(block_tail(block)),
+		else => return null,
+	}
+	for tail in tails {
+		let shown = check_core_stmt_chosen_read(state, world, tail)
+		if shown != null {
+			return shown
+		}
+	}
+	return null
+}
+
+/// A read of what a container keeps (`check_core_stmt_a_kept_read`), as a
+/// name's `view_of` holds it; `null` where the container has no name.
+fn check_core_stmt_kept_read_shown(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	read: ref Expr,
+) -> String? sync {
+	if !check_core_stmt_a_kept_read(state, read) {
+		return null
+	}
+	return match read {
+		Expr::MethodCall { receiver, method, args, .. } => {
+			let held = dotted_path(world, receiver) ?? return null
+			let name = world.words.resolve(method)
+			let key = args.first() ?? return f"{held}.{name}()"
+			f"{held}.{name}({check_core_stmt_key_shown(world, key)})"
+		},
+		Expr::Index { base, index, .. } => {
+			let held = dotted_path(world, base) ?? return null
+			f"{held}[{check_core_stmt_key_shown(world, index)}]"
+		},
+		else => null,
+	}
+}
+
 /// **An element read past a jump, whatever it holds** (#1107): `m[k] ??
 /// return`, `xs.get(i) ?? continue`, `path.last() ?? break` over a place.
 /// What the element is (a view of it or a copy) is the caller's question.
@@ -2579,7 +2643,14 @@ fn check_core_stmt_let[H: CheckHost](
 			state,
 			value,
 		))
-	let element_read = check_core_stmt_element_read(state, world, value)
+	let mut element_read = check_core_stmt_element_read(state, world, value)
+	// **Whichever way the read is spelled** (#5109): in the arms of an `if` or
+	// a `match`, in a block or in a chain of `??` it is the same element.
+	let reads_elements = check_core_stmt_elements_read(state, world, value) > 0
+	let chosen_read = element_read == null && reads_elements
+	if chosen_read {
+		element_read = check_core_stmt_chosen_read(state, world, value)
+	}
 	// **A value `get` hands back past a jump is a reference** (D30).
 	let got = check_core_stmt_got(state, world, value)
 	let got_by_a_match = !got
@@ -3711,7 +3782,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& !mutable
 		&& names.len() == 1
 		&& shape.len() == 0
-		&& check_core_stmt_an_element_past_a_jump(state, world, value)
+		&& (reads_elements || check_core_stmt_an_element_past_a_jump(state, world, value))
 		&& check_core_stmt_a_lent_struct(state, bound) {
 		bound = view_of_type(bound)
 		viewed_past_a_jump = true
@@ -3723,7 +3794,7 @@ fn check_core_stmt_let[H: CheckHost](
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& is_text_type(bound)
-		&& check_core_stmt_elements_read(state, world, value) > 0 {
+		&& reads_elements {
 		bound = view_of_type(bound)
 		viewed_past_a_jump = true
 	}
@@ -3872,6 +3943,9 @@ fn check_core_stmt_let[H: CheckHost](
 		&& element_read != null
 		&& (state.does_not_copy(world, local.ty) || viewed_past_a_jump) {
 		local.view_of = (element_read ?? "").clone()
+		if chosen_read {
+			state.flow.chosen_elements.insert(id)
+		}
 	}
 	// **A name bound to what a read hands back past a jump is a reference**
 	// (#4965), whichever way the read is spelled: beside a value it is read

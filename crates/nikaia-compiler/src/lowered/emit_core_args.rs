@@ -340,7 +340,7 @@ impl EmitState {
         let key = nikaia_std::index::or(method_callee, || std::convert::AsRef::<str>::as_ref(callee));
         let contract = match self.own_contracts.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
         let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
-        let at = if method_callee.is_some() && emit_takes_self(&contract) { i + 1 } else { i };
+        let at = if method_callee.is_some() && emit_takes_self(contract) { i + 1 } else { i };
         if at < 0 || at >= signature.params.len() as i64 { return false; }
         match &unsafe { nikaia_std::proven::read(&signature.params, (at) as usize) }.1 {
             Ty::Named { name, args, .. } => name == "Vec" && args.len() == 1 && names_u8(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),

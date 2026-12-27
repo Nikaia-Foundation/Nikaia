@@ -984,7 +984,10 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
         let have = unsafe { nikaia_std::proven::read(&found, (i) as usize) };
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
         let lent_here = own && lends_in_own(contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, &vec![world.library]);
-        if !lent_here { state.a_map_read_kept(world, have, want, given, span); }
+        if !lent_here {
+            state.a_map_read_kept(world, have, want, given, span);
+            if !check_core_call_on_lends(world, contract, unsafe { nikaia_std::proven::add::<i64>(nikaia_std::proven::sub::<i64>(i, 1), offset) }, own) { state.a_jump_read_kept(world, want, given, span); }
+        }
         if check_overflow_a_nullable(want) && !check_overflow_a_nullable(have) && check_core_stmt_element_view(&state, world, given, have, want) == 1 {
             state.facts.lent_reads.insert(node_key(given));
             state.facts.nullable_args.insert(id_of(given) as i64, FactWrap::Constructor);

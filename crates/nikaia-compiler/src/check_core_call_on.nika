@@ -1695,6 +1695,9 @@ fn check_core_call_on_given[H: CheckHost](
 		let lent_here = own && lends_in_own(contract, i - 1 + offset, [world.library])
 		if !lent_here {
 			state.a_map_read_kept(world, have, want, given, span)
+			if !check_core_call_on_lends(world, contract, i - 1 + offset, own) {
+				state.a_jump_read_kept(world, want, given, span)
+			}
 		}
 		// **An element or a field read off a place, handed to a `ref T?`
 		// slot, is lent and goes inside the option** (ADR-views-v5 D5, #655):
