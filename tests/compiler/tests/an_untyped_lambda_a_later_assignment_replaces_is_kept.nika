@@ -21,7 +21,7 @@ fn main() throws {
 	println(g(4))
 
 	let mut h = fn(x) { x + 10 }
-	for i in 1..2 {
+	for i in 1..<3 {
 		println(go(h))
 		h = fn(x) { x + i }
 	}
