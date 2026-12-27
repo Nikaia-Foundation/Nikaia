@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-compiler/src/throws.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/throws.rs tests/compiler/tests/code_that_cannot_fail_places.nika tests/compiler/tests/code_that_cannot_fail_places.stdout tests/compiler/tests/known/code_that_cannot_fail_places.nika tests/compiler/tests/known/code_that_cannot_fail_places.stdout
+Commit: A call through code whose type cannot fail does not fail, whoever filled the place
+Body: `throws_places` (throws.nika) settles a function field or a code parameter whose type has no `throws` to the empty set (`throws_never_fails`), since the checker refuses failing code there (NK1102, NK1106). Before, such a place took `from(F::p)` where not every caller of `F` is seen (a method that answers a trait, a `pub` function, a function used as a value), and `?` where the field is published or was given a call's result; a call through the field then drew NK2605, and NK1343 under a `catch`. With `catch { 0 }` the issue's probe is now NK1134 (nothing here can fail), as in a plain `impl`.
+Fixes: #5650
+Tests: code_that_cannot_fail_places drew five NK2605 on the unfixed compiler and passes now, in both settings (moved by `nikaia test --known`); the issue's probe prints 3 and 4; `nikaia test --filter` code 52, throws 42, catch 91, function_value 17 green, fail 155 green and 1 red: a_failing_call_in_another_file_is_named (a `--bounds` text), red with HEAD's binary too; `--test it` throws/error_set/function_field/stored/fallib 60 green; pre-push green (expectations 1301), unproved current, clippy, lower-std fixpoint
+Gate: green
+Deviation: none
+Found: a `sync` function that calls code read out of a list of `sync` code is refused with a false NK2202 "it calls `f`, which can pause", present before this change as after it. Program: `fn ask(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync { ⏎     let mut sum = 0 ⏎     for f in fs { sum += f(n) } ⏎     return sum ⏎ } ⏎ fn main() throws { ⏎     let mut fs: Vec[fn(i64) -> i64 sync] = [] ⏎     fs.push(fn(x) { x + 1 }) ⏎     println(ask(1, fs)) ⏎ }`. Today `nikaia run` gives NK2202 at `f(n)`; the body `let f = fs.get(0) ?? return 0 ⏎ return f(n)` gives it too. Expected: it prints 2, as it does without the `sync` of `ask`, since the element's type `fn(i64) -> i64 sync` says it never pauses. Cause unknown
+Found: a list literal of lambdas handed to a parameter `ref Vec[fn(i64) -> i64 sync]` or `ref Array[fn(i64) -> i64 sync]` ends in NK1343, present before this change as after it. Program: `fn ask(n: i64, fs: ref Vec[fn(i64) -> i64 sync]) -> i64 { ⏎     let mut sum = 0 ⏎     for f in fs { sum += f(n) } ⏎     return sum ⏎ } ⏎ fn main() throws { ⏎     println(ask(1, [fn(x) { x + 1 }])) ⏎ }`. Today rustc says "mismatched types", expected `&[Kept<dyn Fn(i64) -> i64 + Send + Sync>]`, found `&List<{closure}>`. Expected: it prints 2, as it does with `fs: Vec[fn(i64) -> i64 sync]`. Cause unknown
+Needs: none
+Changelog: Code that cannot fail never makes its caller fail | A call through a function field whose type has no `throws` no longer draws `NK2605` (or an internal error under a `catch`) when the field was filled from a trait method's, a `pub` function's or a passed-on function's parameter, or from a call's result, or when the field is published (ADR-351 D3, #5650).
+Issue: wrong I7: the suspected trait origin is one of five shapes, a `pub` function's parameter, one of a function used as a value, a published field and a field given a call's result fail without any trait
+Comment: #5427 Same defect with a `pub` function's parameter stored in a `throws` field: `struct Box2 { f: fn(i64) -> i64 throws }`, `pub fn ask(n: i64, keep known: fn(i64) -> i64) -> i64 throws { let b = Box2 { f: known } ⏎ return b.f(n) }` is NK1343 at `Box2 { f: known }`; the fix for #5650 does not change it.
+Friction: none
+Disk freed: none; target/nikaia-project-tests 3.8G, / 11G free (85 % used); no new cache entry over 100 MB
+Reviewed: a6190176ed98ce7cfdcb9f6b2250956f9274570c3350b464c2da75019310dba7
+Pushed: local 53c8ef3a34485549c97a3b1a6d8d60d6fda9d72f
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDtCfjdQ7ryV9M7YSUa
