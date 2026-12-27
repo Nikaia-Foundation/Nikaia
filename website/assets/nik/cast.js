@@ -298,7 +298,7 @@ function claw(f, sides, x, y, z, rx, rz, open) {
 function crabs(f, name, t, time) {
   const breath = wave(2.6), go = name === "scuttle";
   if (name === "act") {
-    const c = f.act, j = max(0, c.laugh) * wave(.27);
+    const c = f.act, j = max(0, c.laugh) * c.shake;
     f.move("body", 0, breath * .004 + j * .008, -.04 * c.away);
     f.turn("body", (c.nod + 3 * j) * .012 - .1 * c.away - .05 * c.laugh, c.yaw * .3, -c.lean * .13);
     f.pair("stalk", -.22 * c.away, 0, wave(5.2) * .03 - .06 * c.wide);
@@ -390,7 +390,7 @@ function dragon() {
     const wag = (every, k) => { f.turn("tail1", 0, wave(every) * .12 * k); f.turn("tail2", 0, wave(every, -.2) * .2 * k); };
     wag(3.6, 1);
     if (name === "act") {
-      const c = f.act, j = max(0, c.laugh) * wave(.31);
+      const c = f.act, j = max(0, c.laugh) * c.shake;
       f.size("body", 1 + breath * .004, 1 + breath * .005, 1 + breath * .005);
       f.turn("body", c.nod * .004 - .07 * c.away - .05 * c.laugh, 0, -c.lean * .13);
       f.turn("head", c.nod * .0175 - c.pitch * .45 + j * .05 - .06 * c.laugh, c.yaw * .6, c.yaw * -.06);
