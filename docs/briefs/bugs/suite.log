@@ -1,0 +1,8 @@
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 2 more than the census in 357 files counted
+  tests/compiler/tests/a_struct_of_text_views_is_made_anew_each_turn.nika NK1261: 1, the census says 0
+    tests/compiler/tests/a_struct_of_text_views_is_made_anew_each_turn.nika:6  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+  tests/compiler/tests/an_element_assigned_to_a_view_field_is_lent.nika NK1261: 1, the census says 0
+    tests/compiler/tests/an_element_assigned_to_a_view_field_is_lent.nika:3  NK1261  `ref` is redundant here: a field written `ref String` says what `String` already says.
+fix each new warning; never add it to the census
