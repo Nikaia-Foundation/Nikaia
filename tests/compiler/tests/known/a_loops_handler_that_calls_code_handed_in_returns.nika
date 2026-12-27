@@ -1,0 +1,43 @@
+// Known defect: The handler of a `for` loop calls code handed in and ends in `return`: NK1343 (#5624)
+use std::io
+enum E { Bad, Worse(i64) }
+impl Error for E {
+	fn message(ref self) -> String {
+		return match self {
+			E::Bad => "bad",
+			E::Worse(n) => f"worse {n}",
+		}
+	}
+}
+fn t(n: i64) -> i64 throws {
+	if n == 6 { throw E::Bad }
+	if n > 6 { throw E::Worse(n) }
+	return n
+}
+enum Late { Once }
+impl Error for Late { fn message(ref self) -> String { return "late" } }
+struct Steps { at: i64 }
+impl Iterator for Steps {
+	fn next(mut self) -> i64? throws {
+		self.at += 1
+		if self.at == 2 { throw Late::Once }
+		if self.at == 5 { throw E::Bad }
+		return self.at
+	}
+}
+fn run(f: fn(i64) -> i64 throws) -> i64 throws {
+	let mut n = 0
+	let steps = Steps { at: 0 }
+	for line in steps {
+		n += line
+	} catch {
+		n = f(2)
+		return 5
+	}
+	return n
+}
+fn main() throws {
+	let f: fn(i64) -> i64 throws = t
+	let r = run(f) catch { -1 }
+	println(r)
+}

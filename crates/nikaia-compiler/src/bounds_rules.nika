@@ -503,6 +503,7 @@ fn rules_candidates(
 	for (key, frame) in context.around.frames {
 		quiet.around.frames.insert(key.clone(), rules_frame_whole(frame))
 	}
+	quiet.around.shared_whole = true
 	// **A method of such a type in a file beside** (#4466): what it writes
 	// of its receiver's fields is in that file's `changed`, and drops them
 	// above (`lost`), so a call of it here changes only what it takes `mut`
@@ -5716,6 +5717,10 @@ fn rules_exit(
 	words: ref winnow_grammar::InternerContext,
 	ask: fn(ref logic::TermArena, ref Vec[i64], i64) -> ProofsAsked sync,
 ) {
+	// Control leaves a lambda, not the body.
+	if walk.lambdas > 0 {
+		return
+	}
 	// What the function is found to return (ADR-prover-found-facts-v1 D4).
 	bounding_returned(walk, facts, returned, throwing, context, program, words, ask)
 	// What a builder hands back (`rules_builder`).

@@ -119,7 +119,7 @@ impl TermArena {
         self.pending(a, stack);
         self.pending(b, stack);
     }
-    pub(crate) fn keep_read(&self, id: i64) { (*(&self.reads[(id) as usize])).get(|| { self.read_by((&self.nodes[nikaia_std::index::at(id)])) }); }
+    pub(crate) fn keep_read(&self, id: i64) { (*unsafe { nikaia_std::proven::read(&self.reads, (id) as usize) }).get(|| { self.read_by(unsafe { nikaia_std::proven::read(&self.nodes, (id) as usize) }) }); }
     pub(crate) fn numbered(&mut self, name: &str, at: i64) -> i64 {
         let known = self.var_ids.get(nikaia_std::index::as_text(&name));
         if known.is_some() { return nikaia_std::index::or(known, || 0); }
@@ -135,7 +135,7 @@ impl TermArena {
     // this was written - see `contracts::sync`.
     pub(crate) fn kept(&self, id: i64) -> &[i64] {
         if (*(&self.reads[nikaia_std::index::at(id)])).peek().is_none() { self.fill_reads(id); }
-        (*(&self.reads[nikaia_std::index::at(id)])).get(|| { self.read_by((&self.nodes[nikaia_std::index::at(id)])) })
+        (*unsafe { nikaia_std::proven::read(&self.reads, (id) as usize) }).get(|| { self.read_by((&self.nodes[nikaia_std::index::at(id)])) })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

@@ -265,6 +265,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, move |f| { nikaia_std::block::
     }
     let mut quiet = frame_context(context.around.clone(), &context.std_receivers, &context.simd_loads);
     for (key, frame) in context.around.frames.iter() { quiet.around.frames.insert(nikaia_std::block::Text::from(key.to_string()), rules_frame_whole(frame)); }
+    quiet.around.shared_whole = true;
     if at >= 0 {
         for (owner, _) in lists.iter() {
             let methods = match shared.methods.get(nikaia_std::index::as_text(&owner)) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -3233,6 +3234,7 @@ pub(crate) fn rules_element_inside<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn rules_exit<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, returned: Option<&Expr>, throwing: bool, context: &BoundsContext, program: &Program, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) {
+    if walk.lambdas > 0 { return; }
     bounding_returned(walk, facts, returned, throwing, context, program, words, &mut *ask);
     for built in walk.rule_built.copy_owned() { if walk.checking && (built.contains('.') || rules_handed_back(returned, &built, words) > 0) { rules_lengths_hold(walk, facts, &built, &mut *ask); } }
     if !walk.checking || !walk.rule_roots.contains_key("self") { return; }

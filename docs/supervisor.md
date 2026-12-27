@@ -200,15 +200,13 @@ reports under *Briefs and reports*.
   the integrator only brings the next one up to `develop` and pushes it to
   `ci/integrator`. Each has one command, which pushes only after every step
   ended green on exactly the commit it pushes (a step that did not finish is
-  red), never by force, and refuses to start while another runs. Both take up
-  to hours: start them in the background, output in a log. `--no-push` does
+  red), never by force, and refuses to start while another runs. Start them in
+  the background, output in a log. `--no-push` does
   all but the push. Exit 0 done, 1 red, 2 refused, 3 call it again later.
   * **The helper**: `nikaia run scripts/drive.nika -- --package NAME LANE...`
     (`LANE@checked` for a marked state; none: HEAD alone, a repair) merges
-    `develop` and the lanes into HEAD, regenerates, runs the whole package
-    check whatever files changed (every test program goes through
-    `nikaia check`, every program the `it` tests accept through `rustc`, what
-    they print is CI's), and pushes `queue/NAME` with its
+    `develop` and the lanes into HEAD, regenerates, runs the package's
+    check (below) and pushes `queue/NAME` with its
     mark of the kind `package`. A `develop` that moved during the check does
     not hold it back: the mark names the one it was tested on. A source
     conflict stops it: merge by hand, call it again.
@@ -217,8 +215,16 @@ reports under *Briefs and reports*.
     (`release.nika -- --prepare`) and pushes `ci/integrator` once `develop` is
     green (a priority package also while it is red: it may be the repair) and
     no run is there. The version alone gets the short check, a
-    repair or a moved `develop` the whole one. Exit 4: `ci/integrator` stands
+    repair or a moved `develop` the package's. Exit 4: `ci/integrator` stands
     on another package's commit; the integrator decides.
+  * **The package's check** follows from what HEAD changed since `develop`
+    (owner, 2026-12-27). Helper scripts, their tests, `.md` files of `docs/`
+    and `scripts/` and badges alone: the tests of the changed scripts and
+    changed tests, the gate, the ADR citations and, for `guide/` or
+    `website/`, the page examples; minutes. One other path, a deleted one
+    too: the whole check, where every test program goes through `nikaia
+    check` and every program the `it` tests accept through `rustc`; what they
+    print is CI's.
   * **Names by date**: `queue/<day.month>` of the day the building starts,
     `queue/24.12`, then `queue/24.12-2`; or with the hour, 0 to 23,
     `queue/<day.month>-<hour>h` (`queue/24.12-11h`). A package holds at most
@@ -778,8 +784,7 @@ What the owner expects from such a round:
 * **Cost watch.** A builder past about 120 turns or 200k context is told to push what is verified and end; the
   next one starts fresh, never resumed (SendMessage) for a second slice. Its
   state is in the repository.
-* **What the main session reads.** Only the one-line answers (builder: `done
-  <sha>, report <path>`) and, when writing the next briefs, the reports'
+* **What the main session reads.** When writing the next briefs, only the reports'
   fields (`Result`, `Found`, `Deviation`, `Needs`, `Changelog`), not their
   prose. `batch.txt`, the
   briefs and the run files are untracked working files (#1252): nobody commits
@@ -798,7 +803,7 @@ What the owner expects from such a round:
 | :--- | :--- | :--- |
 | Owner | the person | Sets goals, stages and priorities; decides what is theirs |
 | Main session (supervisor) | the session the owner started, all tools | Talks to the owner; decides what is built next and how; writes ADR and specification text, briefs and issues; runs `scripts/drive.nika`; raises versions; watches CI and cost; improves the process |
-| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and pushes |
+| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, ends; the driver runs the short checks and pushes |
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 | Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
 | Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
@@ -892,42 +897,43 @@ weigh a decision, they do not settle it alone.
 
 ## Reported defects are filed (owner, 2026-10-31)
 
-The driver files each `Found:` of a report with the label of the lane that
-found it (*The lane that finds judges*). A defect no driver filed (one the
-session met itself) the supervisor files the same way: a GitHub issue in
-brief form (`ready`, the lane's label, the probe, *To build*). An open issue
+The driver files each `Found:` of a report as an issue labelled `bugs`,
+whatever lane found it (*Every Found goes to `bugs`*). A defect no driver filed
+(one the session met itself) the supervisor files the same way: a GitHub issue
+in brief form (`ready`, `bugs`, the probe, *To build*). An open issue
 that already holds the defect gets the new probe as a comment instead.
 
-### The lane that finds judges (owner, 2026-12-23)
+### Every Found goes to `bugs` (owner, 2026-12-27)
 
-**Distributing the issues a lane's runs create is the task of that lane's
-session.** Before, every Found went to the bug lane, which got more than it
-could build, and nobody weighed them. Whenever the driver prints
-`FILED #N <brief>`, and at the latest when the session reads that report, the
-session reads the new issue and does one of these:
+An agent does not weigh, sort or assign what it finds, and the lane that found
+it does not keep it: two lanes then worked in the same files. A thin or unclear
+Found is filed like any other; its builder starts by reproducing it. A defect
+that blocks the running work is still fixed at once (`CLAUDE.md`, *Fix, do not
+work around*).
 
-1. **Build it here**, when it blocks work of this lane or fits what the lane
-   is doing: leave the label. The driver queues it before the lane's other
-   issues, behind the Founds already waiting.
-2. **Give it to its lane**, when it is another lane's topic and blocks
-   nothing here: swap the lane label (one lane label per issue). The driver
-   then takes it out of this lane's batch (`DROPPED #N relabelled`).
-3. **Close it**, when an open issue already holds the defect (its probe goes
+**The bug lane's session distributes from there.** For each new Found it does
+one of these:
+
+1. **Give it to its lane**, when it is another lane's topic: swap the lane
+   label (one lane label per issue). The driver then takes it out of the bug
+   lane's batch (`DROPPED #N relabelled`).
+2. **Close it**, when an open issue already holds the defect (its probe goes
    there as a comment; `## Possibly the same` in the body names the nearest
-   ones), or when it is no defect (an ADR refuses it on purpose, or it is an
-   observation without anything to build), with a comment that says which.
+   ones), or when it is no defect (an ADR refuses it on purpose, or there is
+   nothing to build), with a comment that says which.
+3. **Leave it**: the bug lane builds it.
 
-An issue nobody judged is built here, so nothing is lost by waiting; but the
-lane pays for it. The driver itself drops only a Found an open issue holds
-word for word (`DUP #N <brief>`, a comment on that issue): likeness of words
-does not tell a duplicate from another defect of the same family.
+A Found nobody looked at is built in the bug lane, so none is lost. The driver
+itself drops only one an open issue holds word for word (`DUP #N <brief>`, a
+comment on that issue): likeness of words does not tell a duplicate from
+another defect of the same family.
 
 Before a bug issue gets `ready`, the supervisor runs
 `nikaia run scripts/drive.nika -- --cause-check N` (or a draft `FILE.md`;
 owner, 2026-11-16): it refuses a cause that does not say traced, suspected
 or unknown, and a suspected one that names no check that settles it
-(`docs/issues.md` I7). The driver marks the same in the issues it files
-from a `Found:` (`## Cause not marked`, `## Check missing`).
+(`docs/issues.md` I7). A Found is not held to that: whoever builds it traces
+the cause.
 
 ## The checked mark (owner, 2026-12-24)
 
@@ -1055,8 +1061,8 @@ own driver run:
   books, Kani, `throws`/`catch`, tasks, `comptime`, `use ... as`, `lower-std`
   and its caches, the driver, `fmt` and the tools. Views, ownership, lending
   and copying, and the lowering of text and lists stay the bug lane's. The
-  label says whose an issue is; a lane that finds one of these defects and
-  does not build it itself relabels it (*The lane that finds judges*). No version raise (`--no-bump`).
+  label says whose an issue is; the bug lane's session gives it these defects
+  (*Every Found goes to `bugs`*). No version raise (`--no-bump`).
 * **Library lane, `docs/briefs/library/`** (owner, 2026-12-22): the issues
   labelled `library`: grammars and their scans (`until`, `recover`, typed
   reads, `@stream`), the `json` package and `yaml`'s remaining parts, `std`
@@ -1286,9 +1292,8 @@ own driver run:
   one of them first.
 * **The supervisor puts an issue in its lane and sets its label itself**
   (owner, 2026-11-15): it does not ask the owner first; the owner overrules
-  where they disagree. That holds for the issues its own runs create too: it
-  has them built in its lane or gives them to theirs (owner, 2026-12-23,
-  *The lane that finds judges*).
+  where they disagree. What the runs find goes to `bugs` first
+  (*Every Found goes to `bugs`*).
 * **Other lanes** claim their issues with `wip` (the `yaml` lane,
   `docs/briefs/yaml/`, #928). An issue labelled `wip` is another lane's.
 
@@ -1306,8 +1311,8 @@ below on *Locations* and *To build* apply to issues, not to briefs.
 
 **Issue briefs** (2026-11-06): a batch line `#N [suffix]` names issue N; `scripts/batch.nika`
 writes `issue-N[-suffix].md` from `scripts/issue-brief.md` and the issue is the
-work order (`docs/issues.md`). The builder plans its own steps and reports
-`Issue:`, its judgement of the issue; the debrief asks what the issue lacked.
+work order (`docs/issues.md`). The builder plans its own steps; what the issue lacked
+(`Issue:`) `agent.nika` asks after the run.
 The supervisor counts the `broke` / `rules-gap` / `wrong` answers per rule and
 fixes the issue or the rule. Briefs written by hand remain for work with no issue.
 
@@ -1422,15 +1427,14 @@ paid for the rule):
 * **No optional step.** Every step is what `done` means; split into two briefs
   instead (b867).
 * **Time box** (owner, 2026-10-31). A builder that has found no cause after
-  about 40 turns, or goes in circles, stops and reports `Result: partial` with
+  about 40 turns, or goes in circles, stops and says
   what it ruled out, the probe, and where it suspects the fault
   (`.claude/agents/builder.md`). The supervisor then narrows the probe or
   re-traces; it does not re-queue the same brief. A long brief tells the
   builder to stop about 15 turns before `max_turns`, commit what is finished
-  and report `partial` (y4).
-* **The fixed block** `docs/briefs/common.part` (rules, disk, report form)
-  ends every brief, also a fix-forward, with `<full brief
-  path>` filled in: without the report path `batch.nika` never sees it done.
+  and say what is left (y4).
+* **The fixed block** `docs/briefs/common.part` (rules, disk) ends
+  every brief, also a fix-forward; it names no report form.
 
 **A move brief** (owner, 2026-10-28) hands over its draft: one `Cut:
 crates/<crate>/src/<file>.rs:A-B` line per range (400-600 lines a brief), one
@@ -1457,7 +1461,11 @@ between steps, and the callers of what moves including
 
 ### The report
 
-The builder writes exactly `<full brief path>.report.md`, these fields only:
+`agent.nika` writes `<full brief path>.report.md`, not the builder, whose
+instructions name no field (owner, 2026-12-27: agents keep to their task).
+`Files:`, `Commit:`, `Pushed:` and `Fixes:` come from the commits
+`commit.nika` recorded during the run, the others from one question asked
+after it; a report an agent wrote itself is kept. The fields:
 
     Result: done | noop | partial | blocked   (noop: nothing to change; batch.nika counts it done)
     Files: <paths of the commit, space-separated>   (for scripts/commit.nika)
@@ -1477,18 +1485,12 @@ The builder writes exactly `<full brief path>.report.md`, these fields only:
     Cache: none | <large entries newly created, MB>
     Disk freed: <GB>
     Measure: <builds=.. clippy_with_tests=.. ...>   (never under Found)
-    Attribution:   (last, the builder's trailer lines below it)
 
-The builder ends its report with `Attribution:` and its own commit trailer
-lines; a brief carries none. The builder's final answer
-is one line: `done <sha>, report <path>`, `BLOCKED: <reason>, report <path>`
-or `PUSH REJECTED <sha>, report <path>`, plus `NEEDS: <short>` when `Needs`
-is not `none`.
+The builder's commit trailers go into its commit messages; its last message
+is free and is quoted at the report's end.
 
 The driver files issues from the report itself (owner, 2026-11-15): each
-`Found:` as an issue with the label of the lane that ran it (owner,
-2026-12-23; `bugs` for `docs/briefs/` itself), which that lane's session
-judges (*The lane that finds judges*). The points of `Issue:`,
+`Found:` as an issue labelled `bugs` (*Every Found goes to `bugs`*). The points of `Issue:`,
 `Needs:` and `Friction:` it no longer files (owner, 2026-11-20: one issue per
 report buried the lane); the supervisor reads them and, when one recurs or
 earns a general fix, files it with `--improve-issue` (`--improve-plan` shows

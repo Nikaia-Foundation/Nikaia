@@ -1,0 +1,30 @@
+// `x ?? other` lends `other` too (ADR-279 D7, #4627), so a change of it, as a
+// change of the list or the map, is NK2305 while the answer is still read. It
+// was an internal compiler error (NK1343).
+use std::collections
+
+struct Row {
+	cells: Vec[i64]?,
+}
+
+fn spare(n: i64) -> Vec[i64] {
+	return [n, n]
+}
+
+fn main() throws {
+	let mut rows = [Row { cells: null }]
+	let mut other = spare(1)
+	let of_a_list = rows[0].cells ?? other
+	other.push(4)
+	println(of_a_list.len())
+	let made = rows[0].cells ?? spare(2)
+	rows.clear()
+	println(made.len())
+	let mut held: collections::BTreeMap[i64, Vec[i64]] = collections::BTreeMap()
+	held.insert(1, spare(3))
+	let of_a_map = held.get(2) ?? other
+	other.push(5)
+	println(of_a_map.len())
+	other.push(6)
+	println(other.len())
+}

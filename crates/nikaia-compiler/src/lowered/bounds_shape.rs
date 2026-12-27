@@ -44,6 +44,8 @@ impl nikaia_std::block::DeepSize for RulesChecked {
 pub struct Around {
     pub shared: std::sync::Arc<BoundsShared>,
     pub shared_at: i64,
+    pub shared_whole: bool,
+    pub shadowed: collections::BTreeSet<String>,
     pub functions: collections::BTreeMap<String, Vec<bool>>,
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
@@ -71,7 +73,7 @@ pub struct Around {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Around {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.shared) + nikaia_std::__nikaia_deep_size!(self.shared_at) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.rule_fields) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
+        nikaia_std::__nikaia_deep_size!(self.shared) + nikaia_std::__nikaia_deep_size!(self.shared_at) + nikaia_std::__nikaia_deep_size!(self.shared_whole) + nikaia_std::__nikaia_deep_size!(self.shadowed) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.changing_methods) + nikaia_std::__nikaia_deep_size!(self.changing_params) + nikaia_std::__nikaia_deep_size!(self.changing_receivers) + nikaia_std::__nikaia_deep_size!(self.lands) + nikaia_std::__nikaia_deep_size!(self.frames) + nikaia_std::__nikaia_deep_size!(self.rules) + nikaia_std::__nikaia_deep_size!(self.rules_unread) + nikaia_std::__nikaia_deep_size!(self.rules_open) + nikaia_std::__nikaia_deep_size!(self.rule_types) + nikaia_std::__nikaia_deep_size!(self.rule_fields) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.held_reads) + nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.field_writers) + nikaia_std::__nikaia_deep_size!(self.field_bounds) + nikaia_std::__nikaia_deep_size!(self.returning) + nikaia_std::__nikaia_deep_size!(self.rule_seeds) + nikaia_std::__nikaia_deep_size!(self.rule_phase) + nikaia_std::__nikaia_deep_size!(self.rule_seen) + nikaia_std::__nikaia_deep_size!(self.rule_unseeded)
     }
 }
 
@@ -433,6 +435,7 @@ pub(crate) fn changes_argument(around: &Around, method: &str, at: i64) -> bool {
 }
 
 pub(crate) fn around_function(around: &Around, name: &str) -> Option<Vec<bool>> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&name)) { return None; }
     let own = around.functions.get(nikaia_std::index::as_text(&name));
     if own.is_some() {
         return match own {
@@ -451,6 +454,7 @@ pub(crate) fn around_changes(around: &Around, name: &str) -> bool { around.chang
 pub(crate) fn around_receiver(around: &Around, name: &str) -> bool { around.changing_receivers.contains(nikaia_std::index::as_text(&name)) || around.shared.changing_receivers.contains(nikaia_std::index::as_text(&name)) }
 
 pub(crate) fn around_lands(around: &Around, key: &str) -> Option<Vec<i64>> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&key)) { return None; }
     let own = around.lands.get(nikaia_std::index::as_text(&key));
     if own.is_some() {
         return match own {
@@ -465,6 +469,7 @@ pub(crate) fn around_lands(around: &Around, key: &str) -> Option<Vec<i64>> {
 }
 
 pub(crate) fn around_frame(around: &Around, key: &str) -> Option<BoundsChanged> {
+    if around.shadowed.contains(nikaia_std::index::as_text(&key)) { return None; }
     let own = around.frames.get(nikaia_std::index::as_text(&key));
     if own.is_some() {
         return match own {
@@ -472,10 +477,8 @@ pub(crate) fn around_frame(around: &Around, key: &str) -> Option<BoundsChanged> 
             None => None,
         };
     }
-    match around.shared.frames.get(nikaia_std::index::as_text(&key)) {
-        Some(__nikaia_it) => Some(__nikaia_it.clone()),
-        None => None,
-    }
+    let beside = match around.shared.frames.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    Some(if around.shared_whole { rules_frame_whole(beside) } else { beside.clone() })
 }
 
 pub(crate) fn around_types(around: &Around) -> &collections::BTreeMap<String, String> {

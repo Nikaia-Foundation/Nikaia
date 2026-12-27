@@ -291,6 +291,7 @@ fn main() throws {
 		"issue-1.md",
 		"issue-1.md.posted",
 		"issue-1.md.run.json",
+		"issue-1.md.commits",
 		"issue-1.md.report.md",
 		"issue-1.md.run2.report.md",
 		"issue-1.debrief.md",
@@ -304,6 +305,7 @@ fn main() throws {
 	]
 	for name in lane_files { fs::write(f"docs/briefs/lane/{name}", git, "x\n") }
 	fs::write("docs/briefs/lane/issue-1.md.run.json", git, "{\"session_id\":\"ab-12\",\"x\":1}\n")
+	fs::write("docs/briefs/lane/issue-1.md.commits", git, "abc\n")
 	process::command("mkdir", ["-p", f"{g}/{base}/ab-12", f"{g}/{base}/cd-34"]).run()
 	let path = env::var("PATH") ?? "/usr/local/bin:/usr/bin:/bin"
 	let genv: Vec[(String, String)] = [
