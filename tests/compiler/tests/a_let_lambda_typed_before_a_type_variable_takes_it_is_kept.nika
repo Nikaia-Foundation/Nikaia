@@ -1,0 +1,33 @@
+// #5713: a lambda bound by an untyped `let` goes to a parameter declared as a
+// type variable where another place says its type (Part I 5.3, ADR-lambdas-v2
+// D5): a field, before or after that use, or a place that kept it already. One
+// whose body types its argument may go where nothing asks for code.
+struct H { f: fn(i64) -> i64 }
+
+fn show[T](_: T, n: i64) -> i64 { n }
+
+fn inc(x: i64) -> i64 { x + 1 }
+
+fn main() throws {
+    let mut hs: Vec[fn(i64) -> i64] = []
+    let field_after = fn(x) { x + 10 }
+    hs.push(field_after)
+    let h = H { f: field_after }
+    println(h.f(1))
+
+    let field_before = fn(x) { x + 20 }
+    let i = H { f: field_before }
+    hs.push(field_before)
+    println(i.f(1))
+
+    let kept_before = fn(x) { x + 30 }
+    let k: fn(i64) -> i64 = kept_before
+    hs.push(kept_before)
+    hs.push(k)
+
+    hs.push(fn(x) { x + 40 })
+    for f in hs { println(f(1)) }
+
+    let by_its_body = fn(x) { inc(x) }
+    println(show(by_its_body, 7))
+}

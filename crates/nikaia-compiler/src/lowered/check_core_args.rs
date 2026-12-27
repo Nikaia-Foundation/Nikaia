@@ -530,6 +530,58 @@ pub(crate) fn check_core_args_slot(callee: Option<&FnContract>, at: i64) -> bool
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
+pub(crate) fn check_core_args_lambda_untold(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, callee: Option<&FnContract>, at: i64, arg: &Expr, wanted: &Ty, bound: &collections::BTreeMap<String, Ty>, span: &Span) {
+    if check_core_code_a_choice(arg) {
+        for tail in check_core_code_arms(arg) { check_core_args_lambda_untold(state, world, callee, at, tail, wanted, bound, span); }
+        return;
+    }
+    let declared: Vec<Ty> = expected_arguments(match callee { Some(__nikaia_value) => __nikaia_value, None => return });
+    let written = match declared.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let want = substitute(wanted, bound);
+    if a_function_type(&written) || !a_function_type(&want) { return; }
+    let name: String = match arg {
+        Expr::Variable(n, _) => { let n = *n; nikaia_std::block::Text::from(world.words.resolve(n).to_string()) },
+        _ => return,
+    };
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let told = match local.ty {
+        Ty::Fn { ref params, .. } => !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |p| { p.holds_unknown() }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => false,
+    };
+    let closure: &Expr = match state.facts.let_lambdas.get(&local.id) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if told || state.facts.kept_lambdas.contains_key(&node_key(closure)) { return; }
+    let first: String = match check_core_args_untold_param(world, closure) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let there: Span = nikaia_std::index::or(match state.flow.lambda_lets.get(&node_key(closure)).map(|__nikaia_it| &__nikaia_it.span) {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || span.clone());
+    state.flow.unknown_said = state.flow.unknown_said.saturating_add(1);
+    if state.an_error_stands_at(&there) { return; }
+    let code = if check_core_code_told(&want) { want.shown() } else { String::from("fn(i64) -> i64") };
+    state.findings.push(check_refusal("NK1245", &there, format!("The compiler can't tell what type `{}` is.", first), vec![format!("`{}` is an argument of the lambda `{}`, and no use of `{}` says its type: it is handed to a parameter that takes any type, not to one written as a function type (Part I 5.3).", first, name, name), String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(format!("Write the type of `{}`, such as `let {}: {} = …`.", name, name, code))));
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_args_untold_param(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, closure: &Expr) -> Option<String> {
+    let (params, types) = match closure {
+        Expr::Closure { params, types, .. } => (&(params)[..], &(types)[..]),
+        _ => return None,
+    };
+    let written: Vec<Option<Ty>> = check_core_ops_written(world, types, params.len() as i64);
+    for (param, own) in params.iter().zip(written.iter()) {
+        if own.is_none() {
+            let name: String = nikaia_std::block::Text::from(world.words.resolve(*param).to_string());
+            return Some(if name.starts_with("__nikaia_tuple") { String::from("(…)") } else { name });
+        }
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, args: &[Expr], expected: &[Ty], declared_here: bool, callee: Option<&FnContract>, brackets: &collections::BTreeMap<String, Ty>, span: &Span) -> Vec<Ty> {
     let mut out: Vec<Ty> = vec![];
     let mut bound: collections::BTreeMap<String, Ty> = collections::BTreeMap::new();
@@ -544,7 +596,10 @@ pub(crate) fn check_core_arguments_given<H: CheckHost>(state: &mut CheckState, w
             if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
+            if ((at) as usize) < expected.len() {
+                code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+                check_core_args_lambda_untold(state, world, callee, at, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+            }
         }
         if declared_here && ((at) as usize) < expected.len() { bind(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, unsafe { nikaia_std::proven::read(&out, (at) as usize) }, &mut bound); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
@@ -639,7 +694,10 @@ pub(crate) fn check_core_arguments_bound<H: CheckHost>(state: &mut CheckState, w
             if ((at) as usize) < expected.len() { check_core_args_tuple_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound); }
             out.push(check_core_args_other(state, world, host, arg, &expected, declared_here, callee, at, false, check_core_args_changes(callee, at), span));
             state.flow.lambda_expected = None;
-            if ((at) as usize) < expected.len() { code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span); }
+            if ((at) as usize) < expected.len() {
+                code_in_an_argument_handed(state, world, host, arg, &out, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+                check_core_args_lambda_untold(state, world, callee, at, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, &bound, span);
+            }
         }
         if ((at) as usize) < patterns.len() {
             let before = bound.len() as i64;
