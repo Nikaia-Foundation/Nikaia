@@ -1,0 +1,17 @@
+error[NK1264]: `Keep::ask` keeps `known`, which `H::ask` lends.
+   --> tests/an_impl_that_keeps_code_its_trait_lends_is_refused.nika:12:19
+    |
+ 12 | 	fn ask(mut self, known: fn(i64) -> i64 sync) -> i64 sync {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait still has the value after the call.
+    = help: Write `keep known` in `H::ask` and here, or run it here.
+error[NK1264]: `Hand::put` keeps `known`, which `Into::put` lends.
+   --> tests/an_impl_that_keeps_code_its_trait_lends_is_refused.nika:27:15
+    |
+ 27 | 	fn put(self, known: fn(i64) -> i64 sync, mut out: Vec[fn(i64) -> i64 sync]) sync {
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait still has the value after the call.
+    = help: Write `keep known` in `Into::put` and here, or run it here.
+2 type errors
