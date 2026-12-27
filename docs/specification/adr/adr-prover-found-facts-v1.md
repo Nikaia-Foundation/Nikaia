@@ -556,6 +556,14 @@ whichever side the constant stands on: `1 + from` asks what `from + 1` asks, as
 an integer step, in an index and at a counter's or a loop's start. Obvious on
 the same grounds.
 
+*Widened (#5956):* a position a constant is taken from a parameter for, `p - k`
+with `k` above zero, proposes `k <= p`, where it is an index (`items[from -
+1]`), a cut's start, the start of a range a `for` walks whose binding an index
+reads (`for k in from - 1..<items.len()`), or the start of a counter an index
+reads (`let mut at = from - 1`). A parameter of an unsigned type proposes it
+too. At most four such claims are asked of one function. Obvious on the same
+grounds.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write

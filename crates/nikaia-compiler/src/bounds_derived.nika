@@ -1241,9 +1241,13 @@ fn derived_claims(
 	// (#3626), and one a loop over an index starts at (#5220).
 	let mut floored: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A range from a parameter** (#5220), `from..<xs.len()` or `from +
-	// 1..<xs.len()`: its node and the parameter; and the names an index reads.
-	let mut started: Vec[(u32, String)] = []
+	// 1..<xs.len()`: its node, the parameter and what is taken from it; and
+	// the names an index reads.
+	let mut started: Vec[(u32, String, i64)] = []
 	let mut positions: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A parameter a number is taken from to make a position** (#5956), and
+	// that number: `xs[from - 1]` asks `1 <= from`.
+	let mut lowered: collections::BTreeSet[(String, i64)] = collections::BTreeSet()
 	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
 	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
 	// **Two list parameters a literal gives fields by name** (#3262): `Row {
@@ -1323,26 +1327,39 @@ fn derived_claims(
 				if list != "" && lists.contains(list) {
 					derived_scaled(scaled, list, index, ints, lets, steps, words)
 				}
+				// A cut's position is where it starts.
+				let at = match index {
+					Expr::Range { start, .. } => start,
+					else => index,
+				}
+				let (p, taken) = derived_started(at, words) ?? continue
+				if taken > 0 && ints.contains(p) {
+					lowered.insert((p, taken))
+				}
 			},
 			Expr::Range { start, .. } => {
-				let p = derived_started(start, words) ?? continue
+				let (p, taken) = derived_started(start, words) ?? continue
 				if ints.contains(p) {
-					started.push((id_of(e), p))
+					started.push((id_of(e), p, taken))
 				}
 			},
 			else => {},
 		}
 	}
 	// **A loop's start** (#5220): a `for` over such a range, whose binding an
-	// index reads, asks `0 <= p`.
+	// index reads, asks `0 <= p`, and one that starts at `p - k` `k <= p`
+	// (#5956).
 	if !started.is_empty() && !positions.is_empty() {
 		for (walked, binding) in loops_in_block(body) {
 			if !positions.contains(words.resolve(binding)) {
 				continue
 			}
-			for (range, p) in started {
+			for (range, p, taken) in started {
 				if range == walked {
 					floored.insert(p.clone())
+					if taken > 0 {
+						lowered.insert((p.clone(), taken))
+					}
 				}
 			}
 		}
@@ -1386,6 +1403,13 @@ fn derived_claims(
 							}
 						},
 						else => {},
+					}
+				}
+				// Started at `p - k` and read by an index (#5956).
+				if names.len() == 1 && positions.contains(words.resolve(names[0])) {
+					let (p, taken) = derived_started(value, words) ?? continue
+					if taken > 0 && ints.contains(p) {
+						lowered.insert((p, taken))
 					}
 				}
 			},
@@ -1660,7 +1684,36 @@ fn derived_claims(
 			claims.push(floor)
 		}
 	}
+	// **`k <= p` of a position `p - k`** (#5956), on a budget of its own. An
+	// unsigned parameter asks it too: `p - k` is no position below zero there.
+	let mut asked = 0
+	for (p, taken) in lowered {
+		if asked >= most_lowered() {
+			break
+		}
+		claims.push(DerivedClaim {
+			left: p.clone(),
+			strict: false,
+			right: "",
+			length: false,
+			each: false,
+			fixed: taken,
+			scale: 1,
+			offset: 0,
+			apart: false,
+			room: false,
+			at: "",
+			flipped: true,
+			measured: false,
+		})
+		asked += 1
+	}
 	return claims
+}
+
+/// The most claims `k <= p` one function is asked about (#5956).
+fn most_lowered() -> i64 {
+	return 4
 }
 
 /// The most claims between two lists' lengths one function is asked
@@ -1690,21 +1743,24 @@ fn derived_measured_in(
 	}
 }
 
-/// **The name a range starts at** (#5220): `p`, or `p` with a number not
-/// below zero added on either side, which `0 <= p` keeps at or above zero.
-fn derived_started(start: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+/// **The name a position starts at** (#5220), and the number taken from it:
+/// `p`, or `p` with a number not below zero added on either side, takes 0,
+/// since `0 <= p` keeps it at or above zero; `p - k` takes `k` (#5956).
+fn derived_started(
+	start: ref Expr,
+	words: ref winnow_grammar::InternerContext,
+) -> (String, i64)? {
 	match start {
-		Expr::Variable(name, _) => return words.resolve(name).clone(),
+		Expr::Variable(name, _) => return (words.resolve(name).clone(), 0),
 		Expr::Binary { op, lhs, rhs, .. } => {
-			if op != BinaryOp::Add {
+			if op != BinaryOp::Add && op != BinaryOp::Sub {
 				return null
 			}
-			match (lhs, rhs) {
-				(Expr::Variable(name, _), Expr::LitInt { negative, .. }) => {
-					return if negative { null } else { words.resolve(name).clone() }
-				},
-				(Expr::LitInt { negative, .. }, Expr::Variable(name, _)) => {
-					return if negative { null } else { words.resolve(name).clone() }
+			let (term, number) = derived_sum(op, lhs, rhs)
+			let k = derived_number(number) ?? return null
+			match term {
+				Expr::Variable(name, _) => {
+					return (words.resolve(name).clone(), if op == BinaryOp::Sub { k } else { 0 })
 				},
 				else => return null,
 			}

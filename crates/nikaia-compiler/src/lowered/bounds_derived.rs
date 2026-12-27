@@ -716,8 +716,9 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     let mut indexed: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut first: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut floored: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
-    #[allow(unused_mut)] let mut started: Vec<(u32, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
+    #[allow(unused_mut)] let mut started: Vec<(u32, String, i64)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists;
     let mut positions: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists; #[allow(unused_mut, clippy::redundant_locals)] let mut started = started;
+    let mut lowered: collections::BTreeSet<(String, i64)> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists; #[allow(unused_mut, clippy::redundant_locals)] let mut started = started;
     let mut measured: collections::BTreeSet<String> = collections::BTreeSet::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists; #[allow(unused_mut, clippy::redundant_locals)] let mut started = started;
     let mut given: Vec<(String, String)> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut ints = ints; #[allow(unused_mut, clippy::redundant_locals)] let mut lists = lists; #[allow(unused_mut, clippy::redundant_locals)] let mut started = started;
     for e in visited_in_block(body) {
@@ -777,11 +778,17 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                     _ => String::from(""),
                 };
                 if list != "" && nikaia_std::list::contains(&lists, &list) { derived_scaled(&mut scaled, &list, index, &ints, &lets, steps, words); }
+                let at = match index {
+                    Expr::Range { start, .. } => { let start = nikaia_std::boxed::open(start); start },
+                    _ => index,
+                };
+                let (p, taken) = match derived_started(at, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if taken > 0 && nikaia_std::list::contains(&ints, &p) { lowered.insert((p, taken)); }
             },
             Expr::Range { start, .. } => {
                 let start = nikaia_std::boxed::open(start);
-                let p = match derived_started(start, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if nikaia_std::list::contains(&ints, &p) { started.push_in((id_of(e), p), nikaia_std::block::place::Block); }
+                let (p, taken) = match derived_started(start, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                if nikaia_std::list::contains(&ints, &p) { started.push_in((id_of(e), p, taken), nikaia_std::block::place::Block); }
             },
             _ => { },
         }
@@ -789,9 +796,12 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
     if !started.is_empty() && !positions.is_empty() {
         for (walked, binding) in loops_in_block(body) {
             if !positions.contains(nikaia_std::index::as_text(&(words.resolve(binding)))) { continue; }
-            for (range, p) in started.iter() {
-                let range = *range;
-                if range == walked { floored.insert(nikaia_std::block::Text::from(p.to_string())); }
+            for (range, p, taken) in started.iter() {
+                let range = *range;let taken = *taken;
+                if range == walked {
+                    floored.insert(nikaia_std::block::Text::from(p.to_string()));
+                    if taken > 0 { lowered.insert((nikaia_std::block::Text::from(p.to_string()), taken)); }
+                }
             }
         }
     }
@@ -835,6 +845,10 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
                         },
                         _ => { },
                     }
+                }
+                if names.len() == 1 && positions.contains(nikaia_std::index::as_text(&(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) })))) {
+                    let (p, taken) = match derived_started(value, words) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    if taken > 0 && nikaia_std::list::contains(&ints, &p) { lowered.insert((p, taken)); }
                 }
             },
             _ => { },
@@ -910,8 +924,17 @@ pub(crate) fn derived_claims(args: &[FnArg], body: &Block, method: bool, steps: 
         let written = derived_written(&floor);
         if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match claims.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |was| { derived_written(was) == written }) { __nikaia_found = true; break; } } __nikaia_found } } }) { claims.push(floor); }
     }
+    let mut asked: i64 = 0;
+    claims.reserve(lowered.iter().size_hint().0); for (p, taken) in lowered.iter() {
+        let taken = *taken;
+        if asked >= most_lowered() { break; }
+        claims.push(DerivedClaim { left: nikaia_std::block::Text::from(p.to_string()), strict: false, right: String::from(""), length: false, each: false, fixed: Some(taken), scale: 1, offset: 0, apart: false, room: false, at: String::from(""), flipped: true, measured: false });
+        asked = unsafe { nikaia_std::proven::add::<i64>(asked, 1) };
+    }
     claims
 }
+
+pub(crate) fn most_lowered() -> i64 { 4 }
 
 pub(crate) fn most_pairs() -> i64 { 4 }
 
@@ -933,20 +956,18 @@ pub(crate) fn derived_measured_in(expr: &Expr, words: &winnow_grammar::InternerC
     }
 }
 
-pub(crate) fn derived_started(start: &Expr, words: &winnow_grammar::InternerContext) -> Option<String> {
+pub(crate) fn derived_started(start: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, i64)> {
     match start {
-        Expr::Variable(name, _) => { let name = *name; return Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) },
+        Expr::Variable(name, _) => { let name = *name; return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), 0)) },
         Expr::Binary { op, lhs, rhs, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
-            if *op != BinaryOp::Add { return None; }
-            match (lhs, rhs) {
-                (Expr::Variable(name, _), Expr::LitInt { negative, .. }) => {
-                    let name = *name; let negative = *negative;
-                    return if negative { None } else { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) };
-                },
-                (Expr::LitInt { negative, .. }, Expr::Variable(name, _)) => {
-                    let name = *name; let negative = *negative;
-                    return if negative { None } else { Some(nikaia_std::block::Text::from(words.resolve(name).to_string())) };
+            if *op != BinaryOp::Add && *op != BinaryOp::Sub { return None; }
+            let (term, number) = derived_sum(op, lhs, rhs);
+            let k = match derived_number(number) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            match term {
+                Expr::Variable(name, _) => {
+                    let name = *name;
+                    return Some((nikaia_std::block::Text::from(words.resolve(name).to_string()), if *op == BinaryOp::Sub { k } else { 0 }));
                 },
                 _ => return None,
             }
