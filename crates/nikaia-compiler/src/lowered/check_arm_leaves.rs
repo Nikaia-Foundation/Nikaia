@@ -120,8 +120,130 @@ impl CheckState {
             lent.push(node_key(leaf));
         }
         if nulls == 0 || lent.is_empty() { return false; }
+        self.facts.lent_fields.extend(lent.iter().cloned());
         self.facts.lent_reads.extend(lent);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn parts_a_view_keeps(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, want: &Ty, value: &Expr) {
+        let wanted: &Ty = match want {
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+            _ => want,
+        };
+        if !wanted.is_a_view() || is_text_type(wanted) { return; }
+        self.parts_handed_on(world, value, &collections::BTreeMap::new(), &vec![]);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn parts_handed_on(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, standing: &collections::BTreeMap<String, Vec<(i64, i64, String)>>, gone: &[String]) {
+        match value {
+            Expr::If { then_branch, else_branch, .. } => {
+                let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
+                self.parts_of_a_block(world, then_branch, standing, gone);
+                self.parts_of_a_block(world, otherwise, standing, gone);
+            },
+            Expr::Block(block, _) => { self.parts_of_a_block(world, block, standing, gone); },
+            Expr::Match { value: over, arms, .. } => {
+                let over = nikaia_std::boxed::open(over);
+                let root = nikaia_std::index::or(place_root_of(world, over), || "".into());
+                let through: Vec<(i64, i64, String)> = nikaia_std::index::or(match standing.get(nikaia_std::index::as_text(&root)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let stands = root != "" && (!through.is_empty() || !nikaia_std::list::contains(&gone, &root) && (root == "self" || self.binding(&root).is_some()));
+                for arm in arms.iter() {
+                    let mut bound: Vec<String> = vec![];
+                    frame_pattern_names(&arm.pattern, world.words, &mut bound);
+                    let mut within = standing.copy_owned();
+                    let mut ended = gone.copy_owned();
+                    for name in bound.iter() {
+                        within.remove(nikaia_std::index::as_text(&name));
+                        if stands {
+                            let mut chain = through.copy_owned();
+                            chain.push((node_key(over), node_key(&arm.body), nikaia_std::block::Text::from(name.to_string())));
+                            within.insert(nikaia_std::block::Text::from(name.to_string()), chain);
+                        } else { ended.push(nikaia_std::block::Text::from(name.to_string())); }
+                    }
+                    self.parts_handed_on(world, &arm.body, &within, &ended);
+                }
+            },
+            _ => {
+                let root = match place_root_of(world, value) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let chain = match standing.get(nikaia_std::index::as_text(&root)) { Some(__nikaia_value) => __nikaia_value, None => return };
+                let leaf = node_key(value);
+                self.flow.place_parts.insert(leaf);
+                for (over, body, name) in chain.iter() {
+                    let over = *over;let body = *body;
+                    let mut held: Vec<(i64, i64, String)> = nikaia_std::index::or(match self.flow.part_matches.get(&over) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into());
+                    held.push((leaf, body, nikaia_std::block::Text::from(name.to_string())));
+                    self.flow.part_matches.insert(over, held);
+                }
+            },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn parts_of_a_block(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, block: &Block, standing: &collections::BTreeMap<String, Vec<(i64, i64, String)>>, gone: &[String]) {
+        let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return };
+        let mut within = standing.copy_owned();
+        let mut ended = gone.copy_owned();
+        for stmt in block.stmts.iter() {
+            match &stmt.node {
+                Stmt::Let { names, .. } => {
+                    ended.reserve(names.iter().size_hint().0); for symbol in names.iter() {
+                        let symbol = *symbol;
+                        let name = world.words.resolve(symbol);
+                        within.remove(nikaia_std::index::as_text(&name));
+                        ended.push(nikaia_std::block::Text::from(name.to_string()));
+                    }
+                },
+                _ => { },
+            }
+        }
+        self.parts_handed_on(world, tail, &within, &ended);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_match_a_view_keeps(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Expr, typed: &Ty, arms: &[MatchArm]) -> bool {
+        let handed: Vec<(i64, i64, String)> = match match self.flow.part_matches.get(&node_key(over)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut kept = false;
+        for arm in arms.iter() {
+            let body = node_key(&arm.body);
+            let parts = check_core_flow_arm_pattern_parts(self, world, &arm.pattern, typed, &arm.body);
+            for (leaf, of, name) in handed.iter() {
+                let leaf = *leaf;let of = *of;
+                if of != body || !self.flow.place_parts.contains(&leaf) { continue; }
+                let a_view = match parts.get(nikaia_std::index::as_text(&name)) {
+                    Some(Ty::Nullable(inner)) => { let inner = nikaia_std::boxed::open(inner); inner.is_a_view() },
+                    None => false,
+                    Some(part) => part.is_a_view(),
+                };
+                if a_view { self.flow.place_parts.remove(&leaf); } else {
+                    self.flow.viewed_parts.insert((body, nikaia_std::block::Text::from(name.to_string())));
+                    kept = true;
+                }
+            }
+        }
+        kept
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_match_lends_nothing(&mut self, over: &Expr) {
+        let handed: Vec<(i64, i64, String)> = match match self.flow.part_matches.get(&node_key(over)) {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        } { Some(__nikaia_value) => __nikaia_value, None => return };
+        for (leaf, body, name) in handed {
+            self.flow.place_parts.remove(&leaf);
+            self.flow.viewed_parts.remove(&(body, nikaia_std::block::Text::from(name.to_string())));
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -135,6 +257,7 @@ impl CheckState {
         };
         if !wanted.is_a_view() || is_text_type(&wanted) { return None; }
         let mut lent: Vec<i64> = vec![];
+        let mut parts: Vec<i64> = vec![];
         let mut nulls = 0;
         let mut whole: Option<Ty> = None;
         #[allow(unused_mut)] let mut coalesces: Vec<&Expr> = vec![];
@@ -161,13 +284,17 @@ impl CheckState {
             let viewed = match a_view_of_type(&ty) { Some(__nikaia_value) => __nikaia_value, None => return None };
             if is_text_type(&viewed) || !viewed.fits(&wanted) { return None; }
             whole = Some(viewed);
-            if ty.is_a_view() { continue; }
+            let a_part = self.flow.place_parts.contains(&node_key(leaf));
+            if ty.is_a_view() {
+                if a_part && dotted_path(world, leaf) == place_root_of(world, leaf) { parts.push(node_key(leaf)); }
+                continue;
+            }
             if !opened.is_empty() {
                 coalesces.push(leaf);
                 continue;
             } ::core::mem::drop(opened);
             let placed = check_core_places_a_local_lent(self, world, leaf) || check_core_stmt_element_view(self, world, leaf, &ty, want) == 1;
-            if !placed || !self.names_what_stands_here(world, leaf) { return None; }
+            if !a_part && (!placed || !self.names_what_stands_here(world, leaf)) { return None; }
             if !self.a_lent_parameter(world, leaf) || !self.takes_away(world, &ty) { lent.push(node_key(leaf)); }
         } ::core::mem::drop(leaves);
         let view = match whole { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -177,6 +304,7 @@ impl CheckState {
             self.a_coalesce_is_viewed(world, one);
         }
         self.facts.lent_fields.extend(lent.iter().cloned());
+        self.facts.lent_fields.extend(parts);
         self.facts.lent_reads.extend(lent);
         for node in self.choice_nodes(world, value) { self.arm_disagreements.remove(&node); }
         Some(if nulls > 0 { Ty::Nullable(nikaia_std::block::Boxed::new(view)) } else { view })
@@ -1109,6 +1237,17 @@ impl CheckState {
 }
 
 pub(crate) fn arm_leaves_a_text_literal(leaf: &Expr) -> bool { matches!(check_peeled(leaf), Expr::LitStr { .. }) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn place_root_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    match value {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); place_root_of(world, base) },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); place_root_of(world, base) },
+        _ => None,
+    }
+}
 
 pub(crate) fn check_arm_is_a_place(leaf: &Expr) -> bool { matches!(leaf, Expr::Variable(_, _) | Expr::Field { .. } | Expr::Index { .. }) }
 

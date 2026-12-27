@@ -2542,6 +2542,10 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if top && names.len() == 1 {
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 vc_lent_parts(value, ask, &mut parts);
+                match value {
+                    Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => { vc_lent_ways(value, ask, &mut parts); },
+                    _ => { },
+                }
             }
             if !top {
                 for name in names.iter() {
@@ -2719,7 +2723,16 @@ pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_,
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
             vc_lent_tail(otherwise, ask, out);
         },
-        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            for arm in arms.iter() {
+                let mut bound: Vec<String> = vec![];
+                frame_pattern_names(&arm.pattern, ask.names, &mut bound);
+                let mut ways: Vec<Expr> = vec![];
+                vc_lent_ways(&arm.body, ask, &mut ways);
+                for way in ways.iter() { if nikaia_std::list::contains(&bound, &nikaia_std::index::or(root_of(ask.names, way), || "".into())) { out.push(value.clone()); } else { out.push(way.clone()); } }
+            }
+        },
         Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
         Expr::Coalesce { value: left, fallback, .. } => {
             let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);

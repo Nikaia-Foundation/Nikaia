@@ -1684,8 +1684,8 @@ fn vc_method_call_at(
 						made.push((j, args[j].clone()))
 					}
 				} else if (safe
-					|| !(ask.read_ahead.contains(id_of(args[j]) as i64)
-						|| vc_cut_of_a_kept_view(args[j], ask)))
+						|| !(ask.read_ahead.contains(id_of(args[j]) as i64)
+								|| vc_cut_of_a_kept_view(args[j], ask)))
 				&& vc_reads_path(args[j], path, ask.names, holes_of) {
 					receiver_read.push(j)
 					// `q.scalars` is a place by its form, and a walk.
@@ -4711,6 +4711,16 @@ fn vc_stored_in(
 			if top && names.len() == 1 {
 				holder = ask.names.resolve(names[0]).clone()
 				vc_lent_parts(value, ask, parts)
+				// **A `let` that declares a view looks at what each way of a
+				// choice is lent from** (#5214), as a field does.
+				match value {
+					Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => vc_lent_ways(
+						value,
+						ask,
+						parts,
+					),
+					else => {},
+				}
 			}
 			if !top {
 				for name in names {
@@ -4952,9 +4962,20 @@ fn vc_lent_ways(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 			let otherwise = else_branch ?? return
 			vc_lent_tail(otherwise, ask, out)
 		}
-		Expr::Match { arms, .. } => {
+		// What an arm binds is a part of the place the `match` is over (#5214).
+		Expr::Match { value, arms, .. } => {
 			for arm in arms {
-				vc_lent_ways(arm.body, ask, out)
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				let mut ways: Vec[Expr] = []
+				vc_lent_ways(arm.body, ask, ways)
+				for way in ways {
+					if bound.contains(root_of(ask.names, way) ?? "") {
+						out.push(value.clone())
+					} else {
+						out.push(way.clone())
+					}
+				}
 			}
 		}
 		Expr::Block(block, _) => vc_lent_tail(block, ask, out),

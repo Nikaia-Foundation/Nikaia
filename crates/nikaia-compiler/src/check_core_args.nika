@@ -597,6 +597,10 @@ fn check_core_args_other[H: CheckHost](
 	// takes a closure alone.
 	if at < expected.len() as i64 && (!runs || callee == null) {
 		check_core_kept_choice(state, world, expected[at], arg, span)
+		// A variant's part that holds a view (#5214), as a struct's field.
+		if callee == null {
+			state.parts_a_view_keeps(world, expected[at], arg)
+		}
 	}
 	let found = check_core_expr(state, world, host, arg, span)
 	if a_child_handle(found) {

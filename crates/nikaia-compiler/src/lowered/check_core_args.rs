@@ -326,7 +326,10 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
-    if at < expected.len() as i64 && (!runs || callee.is_none()) { check_core_kept_choice(state, world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span); }
+    if at < expected.len() as i64 && (!runs || callee.is_none()) {
+        check_core_kept_choice(state, world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg, span);
+        if callee.is_none() { state.parts_a_view_keeps(world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
+    }
     let found = check_core_expr(state, world, host, arg, span);
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is handed to a call, which may keep it past its group"); }
     state.flow.lending_let = false;

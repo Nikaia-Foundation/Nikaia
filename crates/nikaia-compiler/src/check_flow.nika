@@ -677,6 +677,15 @@ pub struct CheckFlow {
 	/// **The values a choice comes to where code is kept** (#5056), by their
 	/// nodes: the type of the place, and the statement the choice stands in.
 	pub kept_leaves: collections::BTreeMap[i64, (Ty, Span)],
+	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
+	/// by the node of what the `match` is over: the value's node, and the
+	/// arm's body with the name it binds there.
+	pub part_matches: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
+	/// Those values, by their nodes: each is a part of a place that stands
+	/// where the choice does.
+	pub place_parts: collections::BTreeSet[i64],
+	/// The names an arm binds for them, by the arm's body.
+	pub viewed_parts: collections::BTreeSet[(i64, String)],
 	/// **The text a position the function hands back belongs to** (ADR-text-positions-v3
 	/// D5, #743): its one text parameter, where it hands back a `text::Pos`
 	/// or a `text::Match`; every `return` and the tail are held to it.
@@ -1137,6 +1146,9 @@ impl CheckFlow {
 			walk_lent: false,
 			lambda_expected: null,
 			kept_leaves: collections::BTreeMap(),
+			part_matches: collections::BTreeMap(),
+			place_parts: collections::BTreeSet(),
+			viewed_parts: collections::BTreeSet(),
 			pos_result: null,
 			pos_result_tail: -1,
 			tail_value: -1,
