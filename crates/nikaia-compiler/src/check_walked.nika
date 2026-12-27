@@ -815,7 +815,7 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
 	let taking = vc_taking_lambdas(state.facts)
-	state.findings.extend(passes.view_change_findings(
+	let changes = passes.view_change_findings(
 		state.facts.lent_lets,
 		coalesced,
 		mut_viewed,
@@ -833,7 +833,20 @@ fn check_walked_views[P: CheckWalkedPasses](mut state: CheckState, passes: ref P
 		state.facts.handed_as,
 		state.facts.copied_apart,
 		taking,
-	))
+	)
+	// **A value handed over while a kept lambda still reads it** (`NK2105`,
+	// #5724), once: a hand-over to a callee is `NK2305` above (Part I 6.6).
+	for (from, end, finding) in state.flow.kept_moves {
+		let said = changes.iter().any(fn(one) {
+			one.code == "NK2305"
+				&& (one.span.start as i64) < end
+				&& (one.span.end as i64) > from
+		})
+		if !said {
+			state.findings.push(finding.clone())
+		}
+	}
+	state.findings.extend(changes)
 	// A view handed back that points into a buffer the body owns (`NK2303`).
 	let (plans, refused) = passes.tethered()
 	if plans != null {
