@@ -1,0 +1,21 @@
+Result: done
+Files: crates/nikaia-compiler/src/describe.nika crates/nikaia-compiler/src/ledger_text.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/describe.rs crates/nikaia-compiler/src/lowered/ledger_text.rs crates/nikaia-compiler/src/lowered/rust.rs crates/nikaia-compiler/src/lowered/surface.rs crates/nikaia-compiler/src/lowered/ty.rs crates/nikaia-compiler/src/nikaia.proofs crates/nikaia-compiler/src/rust.nika crates/nikaia-compiler/src/surface.nika crates/nikaia-compiler/src/ty.nika crates/nikaia-compiler/tests/rust_signatures.rs crates/nikaia/src/describe.rs tests/compiler/tests/describe_drafts_a_rust_trait.nika tests/compiler/tests/describe_drafts_a_rust_trait.stdout tests/compiler/tests/describe_drafts_an_opaque_trait_method.nika tests/compiler/tests/describe_drafts_an_opaque_trait_method.stdout
+Commit: describe drafts the traits a program writes, their methods and their impls (ADR-rust-traits-v1 D8)
+Body: rust.nika reads a trait's generics, supertraits, `type` items and whether a method has a body; surface.nika collects `pub trait`s (resolved through `pub use`) and `impl Trait for Type`; describe.nika drafts `[trait]` (params, supertraits), a `fn` entry per method (receiver first, `rust`, `default`), `[impl]` per non-generic impl for a public crate type, opaque `?` plus a note for an untranslated type (D6), and notes for associated types, generic methods and generic impls; new `Notes.about_a_trait` is rendered as comments without counting as a Send question; Rust added: none, describe.rs now calls Nikaia `describe_into` instead of assigning fields, rust_signatures.rs matches the new `RustItem::Assoc`.
+Fixes: #4111
+Tests: new describe_drafts_a_rust_trait and describe_drafts_an_opaque_trait_method pass both settings and failed on the old binary (no trait table, check exit 1 NK2504); filters describe (8), rust_trait (7), own_rust (2), surface (1) green; it described_entries:: 11 ok; rust_signatures 5 ok; clippy and fmt clean; pre-push adr-refs red already on HEAD (88 lines with this change, every ADR-rust-traits-v1 and ADR-associated-types-v1 citation incl. ledger.nika and emit_item.nika at HEAD)
+Gate: green
+Deviation: drafts the traits the program writes plus their crate supertraits, not every public trait of the crate, the same scope rust-boundary-1 D1 gives functions; an impl is drafted only for a drafted trait, a public crate type, without generics or trait/type arguments, else a note on the trait
+Found: scripts/check-adr-refs.nika finds no decision in docs/specification/adr/adr-rust-traits-v1.md or adr-associated-types-v1.md: both write `* **D1 — ...**` bullets, the checker reads only `^#{2,4}\s+(D\d+)` headings (refs_headings), so `nikaia run scripts/pre-push.nika` with any file citing `ADR-rust-traits-v1 D1` staged prints `adr-refs red` / `ADR-rust-traits-v1 D1 — no such decision` at HEAD (ledger.nika, emit_item.nika); it should be green since D1-D8 exist (ADR line 87-135); fix either the ADRs' headings or the checker, no decision yet on which form is canonical (ADR-decision-records-v2)
+Needs:
+Changelog: `nikaia describe` drafts a Rust crate's traits: a `[trait]` table with params and supertraits, a `fn` entry per method with its Rust signature and `default`, an `[impl]` per impl for a crate type; a type that does not translate is opaque `?` with a note
+Issue: meets I1-I13; the "per public trait" in To build conflicts with rust-boundary D1's "what the program writes" scope, drafted per written trait
+Supervisor: 2026-12-19: accepted the deviation: ADR-rust-traits-v1 D8 drafts traits "as it drafts functions", i.e. in rust-boundary-1 D1 scope (what the program writes); the Found (bullet decisions) is fixed by turning both ADRs' decisions into `### Dn` headings
+Owner:
+Comment:
+Friction: summary of an earlier context claimed `Fun.body` was added when it was not, cost one lower-std round
+Disk freed: none needed; target/nikaia-project-tests 578M, / 42G free, no new cache entry over 100 MB
+Reviewed: 8c0957b79fbe760cef366802e7576d2347a156b7f6df5b5c8c548fa126f20a55
+Pushed: local 4faa84f38af1ae8016d8f9ae2f15239232ef8b0f
+Attribution: Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01EPffhgjRw4muv7VDzhwED8
