@@ -1,0 +1,23 @@
+exit 0: hunks of the listed sources (each must be yours: a file with another agent's hunk goes under Partial: with only yours staged):
+  a.txt new file
+git add a.txt
+a subject (#7)
+exit 0: committed SHA8 local
+a subject (#7)
+
+Why it is so.
+
+Co-Authored-By: Test <t@example.com>
+
+
+a.txt
+b.txt
+again:
+exit 0: already committed SHA8 local
+exit 1: REFUSED: a.txt is unchanged
+exit 1: REFUSED: the commit message is empty
+partial:
+exit 0: committed SHA8 local
+x
+mine
+recorded: a subject (#7), only my hunk
