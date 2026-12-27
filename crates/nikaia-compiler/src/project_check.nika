@@ -1080,7 +1080,7 @@ fn project_check_json(text: String) -> String {
 
 /// **The per-unit reports a run asked for** (`Explain`'s switches), in the
 /// order they are printed in: overlaps, sharing, tethers, asserts, bounds,
-/// trust, order-free, constructs (#3666), terminates and stack
+/// trust, order-free, constructs (#3666), reuse (#4762), terminates and stack
 /// (ADR-termination-v1), and the races last (`races`:
 /// what `--races` keeps, `null` where it is not asked).
 pub fn project_check_explain_kinds(
@@ -1092,6 +1092,7 @@ pub fn project_check_explain_kinds(
 	trust: bool,
 	order_free: bool,
 	constructs: bool,
+	reuse: bool,
 	terminates: bool,
 	stack: bool,
 	races: String?,
@@ -1105,6 +1106,7 @@ pub fn project_check_explain_kinds(
 		("trust", trust),
 		("order-free", order_free),
 		("constructs", constructs),
+		("reuse", reuse),
 		("terminates", terminates),
 		("stack", stack),
 	]

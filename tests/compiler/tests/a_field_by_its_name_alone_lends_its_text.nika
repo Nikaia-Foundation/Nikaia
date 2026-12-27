@@ -1,0 +1,48 @@
+// **A text put into a field by its name alone is lent where it is read
+// again** (#4862, ADR-text-representation-v2 D12), as with the written-out
+// field; read no more, it moves in.
+
+struct Two {
+	left: String,
+	right: String,
+}
+
+fn both_by_name() throws {
+	let left = f"a{1}"
+	let right = f"b{1}"
+	let two = Two { left, right }
+	println(f"{two.left}{two.right}")
+	println(f"{left}{right}")
+}
+
+fn one_by_name() throws {
+	let left = f"c{1}"
+	let right = f"d{1}"
+	let two = Two { left, right: right }
+	println(f"{two.left}{two.right}")
+	println(f"{left}{right}")
+}
+
+fn in_a_block() throws {
+	for i in 0..<2 {
+		let left = f"e{i}"
+		if i == 1 {
+			let two = Two { left, right: "r" }
+			println(f"{two.left}{two.right}")
+		}
+		println(left)
+	}
+}
+
+fn read_no_more() throws {
+	let left = f"f{1}"
+	let two = Two { left, right: "r" }
+	println(f"{two.left}{two.right}")
+}
+
+fn main() throws {
+	both_by_name()
+	one_by_name()
+	in_a_block()
+	read_no_more()
+}

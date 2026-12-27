@@ -463,6 +463,21 @@ fn check_core_field_walked[H: CheckHost](
 		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
 		state.a_pending_coalesce_is_lent(base)
 	}
+	// **`text.bytes` is a view of `text`** (ADR-views-v5 D9, #4866), as
+	// `text.trim()` is; read off a view field, of what the field views
+	// (D5, #3529).
+	if !safe
+		&& check_core_method_text_receiver(unviewed_type(on))
+		&& (field == "bytes" || field == "scalars" || field == "graphemes") {
+		state.facts.receiver_views.insert(id_of(expr) as i64)
+		let of_a_field = match base {
+			Expr::Field { .. } => true,
+			else => false,
+		}
+		if of_a_field && on.is_a_view() {
+			state.facts.receiver_views.insert(id_of(base) as i64)
+		}
+	}
 	// **A field of a call's owned result is moved out, not lent** (#1191).
 	let owned_result = match on {
 		Ty::Named { view, .. } => !view,
@@ -837,7 +852,7 @@ fn check_core_places_tail_into[H: CheckHost](
 	}
 }
 
-/// **One field of a struct literal against its declaration**: what it binds,
+/// **One field of a struct literal or a `with` against its declaration**: what it binds,
 /// what it hands over, and the type it must have. `false` where the
 /// declaration has no such field.
 fn check_core_places_a_declared_field[H: CheckHost](
@@ -1092,7 +1107,10 @@ fn check_core_places_lent_to(
 		// **A `T?` of its own read off a place into a `ref T?` field is lent
 		// inside its option** (Part I 2.3, ADR-views-v5 D5, #4290), as a `T`
 		// is into a `ref T` field: `V { p: o.p }` is `V { p: o.p.as_deref() }`.
-		let opening = check_core_places_opening(found, want)
+		let opening = match value {
+			null => check_core_places_opening_of(state, state.binding_id(field), found, want),
+			v => check_core_places_opening_at(state, world, v, found, want),
+		}
 		let placed = match value {
 			null => local,
 			v => local || check_core_stmt_a_place(state, v),
@@ -1100,6 +1118,12 @@ fn check_core_places_lent_to(
 		if !opening.is_empty() && placed {
 			state.facts.lent_fields.insert(key)
 			state.facts.opened_fields.insert(key, opening)
+			// **A shorthand is a use of the local it names**, noted as one so
+			// a name bound again inside is told from it (#4871).
+			let shorthand = if value == null { state.binding_id(field) } else { null }
+			if shorthand != null {
+				state.facts.declared.insert(key, CheckDeclared::Binding(shorthand ?? -1))
+			}
 			found = want.clone()
 		}
 	}
@@ -1230,8 +1254,90 @@ fn check_core_places_a_view_into_an_option(
 	}
 }
 
-/// **One field of a struct literal**: written twice, code put into it, its
-/// value, and what its declaration asks. `false` where it is misspelled.
+/// The type `field` is declared with, `null` where it is misspelled.
+fn check_core_places_field_type(declared: ref Vec[FieldContract], field: String) -> Ty? {
+	for f in declared {
+		if f.name == field {
+			return f.ty.clone()
+		}
+	}
+	return null
+}
+
+/// **What one field of a struct literal or a `with` is given**: written
+/// twice, code put into it, and its value, lent where the field is a view.
+/// `expected` is the type the field is declared with, if it is declared.
+fn check_core_places_a_field_given[H: CheckHost](
+	mut state: CheckState,
+	world: ref CheckWorld,
+	host: ref H,
+	name: String,
+	expected: Ty?,
+	init: ref FieldInit,
+	key: i64,
+	mut seen: collections::BTreeSet[String],
+	span: ref Span,
+) -> Ty sync {
+	let field: String = f"{world.words.resolve(init.name)}"
+	if seen.contains(field) {
+		state.a_field_written_twice(name, field, span)
+	} else {
+		seen.insert(field.clone())
+	}
+	// **Code put into a function field is remembered with the field**
+	// (ADR-230 D1).
+	let field_ty: Ty = expected?.clone() ?? Ty::Unknown
+	// A list or a map of code is a place too (ADR-351 D3).
+	let code_field = check_core_stmt_holds_code(field_ty)
+	if code_field {
+		state.stored_frames.push(CheckStoredCode::empty())
+	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return Ty::Unknown
+		check_core_a_mut_parameter_given_away(state, world, host, v, span, "put into a field")
+	}
+	// **A vector made for a field is of the field's type** (ADR-377 D3).
+	let mut made_here = false
+	if init.value != null {
+		let made: ref Expr = init.value ?? return Ty::Unknown
+		made_here = check_simd_wanted(world, made, expected) != null
+	}
+	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
+		state.flow.lambda_expected = expected
+	} else if init.value != null {
+		let made: ref Expr = init.value ?? return Ty::Unknown
+		check_core_code_wanted(state, world, made, field_ty)
+	}
+	if init.value != null {
+		let v: ref Expr = init.value ?? return Ty::Unknown
+		state.parts_a_view_keeps(world, field_ty, v)
+	}
+	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
+	state.flow.lambda_expected = null
+	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
+	if init.value != null {
+		let v: ref Expr = init.value ?? return Ty::Unknown
+		given = state.lent_choice_viewed(world, v, given, field_ty) ?? given
+	}
+	if init.value != null && check_arguments_names_a_var(field_ty) {
+		let v: ref Expr = init.value ?? return Ty::Unknown
+		check_core_places_store_run(state, v, given)
+	}
+	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
+	if check_core_places_lent_field(field_ty, given) {
+		state.facts.lent_fields.insert(key)
+	}
+	if check_core_places_held_view(field_ty, given) {
+		state.facts.held_views.insert(key)
+	}
+	if code_field {
+		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
+	}
+	return given
+}
+
+/// **One field of a struct literal**: its value, and what its declaration
+/// asks. `false` where it is misspelled.
 fn check_core_places_a_literal_field[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1246,72 +1352,22 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	span: ref Span,
 ) -> bool sync {
 	let field: String = f"{world.words.resolve(init.name)}"
-	if seen.contains(field) {
-		state.a_field_written_twice(name, field, span)
-	} else {
-		seen.insert(field.clone())
-	}
-	// **Code put into a function field is remembered with the field**
-	// (ADR-230 D1).
-	let mut code_field = false
 	let mut expected: Ty? = null
 	if declared != null {
-		let d: ref Vec[FieldContract] = declared ?? return true
-		for f in d {
-			// A list or a map of code is a place too (ADR-351 D3).
-			if f.name == field && check_core_stmt_holds_code(f.ty) {
-				code_field = true
-			}
-		}
-		for f in d {
-			if f.name == field {
-				expected = f.ty.clone()
-				break
-			}
-		}
+		let all: ref Vec[FieldContract] = declared ?? return true
+		expected = check_core_places_field_type(all, field)
 	}
-	if code_field {
-		state.stored_frames.push(CheckStoredCode::empty())
-	}
-	if init.value != null {
-		let v: ref Expr = init.value ?? return true
-		check_core_a_mut_parameter_given_away(state, world, host, v, span, "put into a field")
-	}
-	let field_ty: Ty = expected?.clone() ?? Ty::Unknown
-	// **A vector made for a field is of the field's type** (ADR-377 D3).
-	let mut made_here = false
-	if init.value != null {
-		let made: ref Expr = init.value ?? return true
-		made_here = check_simd_wanted(world, made, expected) != null
-	}
-	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
-		state.flow.lambda_expected = expected
-	} else if init.value != null {
-		let made: ref Expr = init.value ?? return true
-		check_core_code_wanted(state, world, made, field_ty)
-	}
-	if init.value != null {
-		let v: ref Expr = init.value ?? return true
-		state.parts_a_view_keeps(world, field_ty, v)
-	}
-	let mut given = check_core_places_given(state, world, host, init.value, key, field, span)
-	state.flow.lambda_expected = null
-	// **A choice is lent arm by arm** (ADR-views-v5 D5, #5055).
-	if init.value != null {
-		let v: ref Expr = init.value ?? return true
-		given = state.lent_choice_viewed(world, v, given, field_ty) ?? given
-	}
-	if init.value != null && check_arguments_names_a_var(field_ty) {
-		let v: ref Expr = init.value ?? return true
-		check_core_places_store_run(state, v, given)
-	}
-	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
-	if check_core_places_lent_field(field_ty, given) {
-		state.facts.lent_fields.insert(key)
-	}
-	if code_field {
-		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
-	}
+	let given = check_core_places_a_field_given(
+		state,
+		world,
+		host,
+		name,
+		expected,
+		init,
+		key,
+		seen,
+		span,
+	)
 	if declared == null {
 		return true
 	}
@@ -1620,7 +1676,9 @@ fn check_core_with[H: CheckHost](
 	return found
 }
 
-/// **One field of a `with`**: the literal's rules for naming it, and its type.
+/// **One field of a `with`**: what a struct literal's field asks, against the
+/// same declaration (ADR-118 D1, #4864, #4865): D4, a field may be named only
+/// where a literal could name it, is one of its rules.
 fn check_core_places_a_with_field[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
@@ -1634,118 +1692,48 @@ fn check_core_places_a_with_field[H: CheckHost](
 	span: ref Span,
 ) sync {
 	let field: String = f"{world.words.resolve(init.name)}"
-	if seen.contains(field) {
-		state.a_field_written_twice(name, field, span)
-	} else {
-		seen.insert(field.clone())
-	}
-	// `user with { name }` - the shorthand is the literal's.
-	// **Code put into a function field by a `with` meets what the field
-	// holds** (ADR-351 D3).
-	let code_field = state.a_field_holds_code(world, name, field)
-	if code_field {
-		state.stored_frames.push(CheckStoredCode::empty())
-	}
-	// **A lambda in a `with` is of the field's type, as in a literal**: one
-	// that can fail is refused where the type does not say `throws` (Part I
-	// 7.1, #5157).
-	if check_core_places_of_the_fields_type(init.value, code_field) {
-		for one in declared {
-			if one.name == field {
-				state.flow.lambda_expected = one.ty.clone()
-				break
-			}
-		}
-	}
-	if init.value != null {
-		let v: ref Expr = init.value ?? return
-		for held in declared {
-			if held.name == field {
-				check_core_code_wanted(state, world, v, held.ty)
-				state.parts_a_view_keeps(world, held.ty, v)
-			}
-		}
-	}
-	let mut given: Ty = check_core_places_given(state, world, host, init.value, key, field, span)
-	state.flow.lambda_expected = null
-	if code_field {
-		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
-	}
-	let mut at = -1
-	let mut i = 0
-	while i < declared.len() as i64 {
-		if declared[i].name == field {
-			at = i
-			break
-		}
-		i += 1
-	}
-	if at < 0 {
+	let expected: Ty? = check_core_places_field_type(declared, field)
+	let known = expected != null
+	let given = check_core_places_a_field_given(
+		state,
+		world,
+		host,
+		name,
+		expected,
+		init,
+		key,
+		seen,
+		span,
+	)
+	if !known {
 		state.no_such_field(name, field, declared, span)
 		return
 	}
-	let held = declared[at]
-	// **D4: a field may be named only where a literal could name it.**
-	state.field_is_reachable(name, held, span)
-	let want: Ty = held.ty.clone()
+	// What the declaration refuses is said at the value (#107).
 	let mut said: Span = span.clone()
-	// **A field a `with` names is a use, as a literal's is** (ADR-152 D4,
-	// #732): a function of this program put into a field of code is the
-	// closure that calls it, kept.
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		said = check_span_at(world, v, span)
-		state.constant_fits(world, v, want, said)
-		given = check_core_literal_by_use(state, world, host, given, want, v, span) ?? given
-	}
-	// **What a `ref` field takes is lent to it** (D37), as in a literal: text
-	// of its own given to a `ref String` field is a view of it (#5180), and so
-	// is a place, or each arm of a choice of them (ADR-views-v5 D5, #5208).
-	if init.value != null {
-		let v: ref Expr = init.value ?? return
-		given = state.lent_choice_viewed(world, v, given, want) ?? given
-	}
-	if check_core_places_lent_field(want, given) {
-		state.facts.lent_fields.insert(key)
-	}
-	given = check_core_places_lent_to(state, world, init.value, field, key, given, want)
-	// A place lent into a `ref T?` field is the view the option holds.
-	match want {
-		Ty::Nullable(inner) => {
-			let local = match init.value {
-				null => state.binding(field) != null,
-				v => check_core_places_a_local_lent(state, world, v),
-			}
-			if local && check_core_places_viewed_as(given, inner) {
-				given = inner.clone()
-			}
-		},
-		else => {},
 	}
 	let pushed = state.findings.len() as i64
 	let waiting = state.slots_waiting(span)
-	state.expect_type(
+	// The base's own type arguments are not looked for in what a field takes.
+	let mut bound: collections::BTreeMap[String, Ty] = collections::BTreeMap()
+	check_core_places_a_declared_field(
+		state,
 		world,
+		host,
+		expr,
+		name,
+		declared,
+		init.value,
+		key,
+		field,
 		given,
-		want,
+		bound,
 		span,
-		"field",
-		fn(was, wanted) { f"`{name}.{field}` holds `{wanted}`, but you're giving it `{was}`." },
 	)
 	state.findings_moved(span, said, pushed, waiting)
-	// **A read kept in the copy's field is judged as in a literal's** (#4586).
-	if init.value != null {
-		let read: ref Expr = init.value ?? return
-		state.a_map_read_kept(world, given, want, read, said)
-	}
-	// Part I 2.3: a plain value in a field the struct declares nullable, as
-	// in a literal, by the `with`'s id (#1515).
-	state.a_proved_list_lent(want, init.value)
-	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)
-	if how != null {
-		let wrap: FactWrap = how ?? return
-		state.facts.nullable_fields.insert((id_of(expr) as i64, field), wrap)
-	}
 }
 
 /// Whether a field that holds a view (or a view's `T?`) is given a value of
@@ -1760,6 +1748,16 @@ fn check_core_places_lent_field(want: ref Ty, given: ref Ty) -> bool sync {
 		else => false,
 	}
 	return viewed && owned
+}
+
+/// Whether a field, or a list's element, that holds a view (or a view's `T?`)
+/// is given one that is a view already.
+fn check_core_places_held_view(want: ref Ty, given: ref Ty) -> bool sync {
+	let viewed = match want {
+		Ty::Nullable(inner) => inner.is_a_view(),
+		else => want.is_a_view(),
+	}
+	return viewed && given.is_a_view()
 }
 
 /// Whether a field's value is a local of this body, or a field read off one
@@ -1823,6 +1821,44 @@ fn check_core_places_opening(found: ref Ty, want: ref Ty) -> String sync {
 		return ".as_deref()"
 	}
 	return ".as_ref()"
+}
+
+/// The same for the value `value`: a name an arm bound out of a lent value is
+/// a reference to the option (#898), opened as an option of its own is.
+fn check_core_places_opening_at(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	value: ref Expr,
+	found: ref Ty,
+	want: ref Ty,
+) -> String sync {
+	let bound = match value {
+		Expr::Variable(name, _) => state.binding_id(world.words.resolve(name)),
+		else => null,
+	}
+	return check_core_places_opening_of(state, bound, found, want)
+}
+
+fn check_core_places_opening_of(
+	state: ref CheckState,
+	bound: i64?,
+	found: ref Ty,
+	want: ref Ty,
+) -> String sync {
+	if !state.narrowing.option_refs.contains(bound ?? -1) {
+		return check_core_places_opening(found, want)
+	}
+	return match found {
+		Ty::Nullable(inner) => match inner {
+			Ty::Named { name, args, .. } => {
+				let named = if name == TEXT_VIEW { "String" } else { name.clone() }
+				let own = Ty::Named { name: named, args: args.clone(), view: false }
+				check_core_places_opening(Ty::Nullable(own), want)
+			}
+			else => "",
+		},
+		else => "",
+	}
 }
 
 /// Whether `want` is a view of exactly what `found` owns (#1152).

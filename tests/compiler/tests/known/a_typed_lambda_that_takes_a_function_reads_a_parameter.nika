@@ -1,0 +1,10 @@
+// Known defect: A lambda that takes a function or hands back a view of its parameter cannot read a parameter of the function around it when its `let` writes the type (NK1343) (#5185)
+
+fn longest(text: String) -> i64 {
+	let count: fn(fn(i64) -> i64) -> i64 = fn(g) { g(text.bytes.len()) }
+	return count(fn(n) { n + 1 })
+}
+
+fn main() throws {
+	println(longest("long"))
+}

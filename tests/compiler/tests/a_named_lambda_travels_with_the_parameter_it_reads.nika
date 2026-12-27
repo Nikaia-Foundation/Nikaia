@@ -1,0 +1,53 @@
+// A lambda bound to a name goes where it is handed, with the parameter it reads (#4870).
+
+struct Tree { n: i64 }
+
+struct F { code: fn(i64) -> i64 }
+
+fn through(tree: Tree) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	let h = code
+	return h(1)
+}
+
+fn made(tree: Tree) -> fn(i64) -> i64 {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	return code
+}
+
+fn text(name: String) -> fn(i64) -> String {
+	let code: fn(i64) -> String = fn(x) { f"{name}{x}" }
+	return code
+}
+
+fn field(tree: Tree) -> F {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	return F { code: code }
+}
+
+fn untyped(tree: Tree) -> F {
+	let code = fn(x) { x + tree.n }
+	return F { code: code }
+}
+
+fn list(tree: Tree) -> Vec[fn(i64) -> i64] {
+	let code: fn(i64) -> i64 = fn(x) { x + tree.n }
+	return [code]
+}
+
+fn main() throws {
+	println(f"{through(Tree { n: 2 })}")
+	let tree = Tree { n: 5 }
+	let m = made(tree)
+	println(f"{m(1)} {tree.n}")
+	let t = text("a")
+	println(t(1))
+	let f = field(Tree { n: 2 })
+	let h = f.code
+	println(f"{h(1)}")
+	let g = untyped(Tree { n: 3 }).code
+	println(f"{g(1)}")
+	for each in list(Tree { n: 4 }) {
+		println(f"{each(1)}")
+	}
+}
