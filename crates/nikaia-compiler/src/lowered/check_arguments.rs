@@ -440,7 +440,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
             if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && check_steps_fits(state, found_option, &option.ty.owned()) {
-                let value = *unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) };
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.lent_options.insert(value);
                 continue;
             }

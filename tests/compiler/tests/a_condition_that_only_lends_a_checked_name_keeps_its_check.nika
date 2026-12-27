@@ -1,0 +1,66 @@
+// **A condition's or a loop head's call that only lends a name leaves what a
+// guard said of it** (#5417, #3159): a function of `std` or of the program
+// that takes it without `mut`, and any call of a `for`'s name bound without
+// `mut`. Only `wrong`, handed to a `mut` parameter after its check in the same
+// condition, is `NK1308`. No branch here runs a program.
+use std::cli
+use std::fs
+use std::process
+
+fn lent(dir: String) -> bool {
+	return dir.bytes.len() > 3
+}
+
+fn grown(mut dir: String) -> bool {
+	dir.push_str("-x")
+	return true
+}
+
+fn std_lends() throws {
+	let mut dir: String = "x"
+	if lent(dir) { dir = cli::args().nth(1) ?? "" }
+	if process::is_operand(dir) && fs::exists(dir) {
+		process::command("ls", ["x", dir]).run()
+	}
+}
+
+fn own_lends() throws {
+	let mut dir: String = "x"
+	if lent(dir) { dir = cli::args().nth(1) ?? "" }
+	if process::is_operand(dir) && lent(dir) {
+		process::command("ls", ["x", dir]).run()
+	}
+}
+
+fn head_lends() throws {
+	let mut dir: String = "x"
+	if lent(dir) { dir = cli::args().nth(1) ?? "" }
+	if !process::is_operand(dir) { return }
+	while lent(dir) {
+		process::command("ls", ["x", dir]).run()
+	}
+}
+
+fn binding() throws {
+	let mut args: Vec[String] = ["x"]
+	for a in cli::args() {
+		if process::is_operand(a) && fs::exists(a) { args.push(a.clone()) }
+	}
+	process::command("ls", args).run()
+}
+
+fn changed() throws {
+	let mut wrong: String = "x"
+	if lent(wrong) { wrong = cli::args().nth(1) ?? "" }
+	if process::is_operand(wrong) && grown(wrong) {
+		process::command("ls", ["x", wrong]).run()
+	}
+}
+
+fn main() throws {
+	std_lends()
+	own_lends()
+	head_lends()
+	binding()
+	changed()
+}
