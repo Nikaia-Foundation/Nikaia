@@ -1,0 +1,6 @@
+fn main() throws {
+	let mut n = 1
+	let f = fn(x: i64) { n + x }
+	n += 1
+	println(f"{f(1)} {n}")
+}
