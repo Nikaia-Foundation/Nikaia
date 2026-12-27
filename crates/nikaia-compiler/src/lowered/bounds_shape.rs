@@ -30,6 +30,8 @@ pub struct RulesChecked {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Around {
+    pub shared: std::sync::Arc<BoundsShared>,
+    pub shared_at: i64,
     pub functions: collections::BTreeMap<String, Vec<bool>>,
     pub changing_methods: collections::BTreeSet<String>,
     pub changing_params: collections::BTreeMap<String, Vec<bool>>,
@@ -357,7 +359,7 @@ pub(crate) fn lose(expr: &Expr, words: &winnow_grammar::InternerContext, seen: &
 pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
     let writes = writes_a_value(method, args.len() as i64).is_some();
     if !writes && !only_removes(method) && !keeps_length(method) { lose(receiver, words, seen); }
-    if around.changing_methods.contains(nikaia_std::index::as_text(&method)) {
+    if around_changes(around, method) {
         let mut at: i64 = 0;
         for arg in args.iter() {
             if changes_argument(around, method, at) { lose(arg, words, seen); }
@@ -367,9 +369,72 @@ pub(crate) fn lose_by_method(receiver: &Expr, method: &str, args: &[Expr], aroun
 }
 
 pub(crate) fn changes_argument(around: &Around, method: &str, at: i64) -> bool {
-    let params = match around.changing_params.get(nikaia_std::index::as_text(&method)) { Some(__nikaia_value) => __nikaia_value, None => return true };
-    if at >= 0 && at < params.len() as i64 { return *unsafe { nikaia_std::proven::read(&params, (at) as usize) }; }
-    true
+    let own = around.changing_params.get(nikaia_std::index::as_text(&method));
+    let shared = around.shared.changing_params.get(nikaia_std::index::as_text(&method));
+    if own.is_none() || shared.is_none() {
+        let params = match own { Some(__nikaia_value) => __nikaia_value, None => match shared { Some(__nikaia_value) => __nikaia_value, None => return true } };
+        return at < 0 || at >= params.len() as i64 || *unsafe { nikaia_std::proven::read(&params, (at) as usize) };
+    }
+    let known = match own { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let beneath = match shared { Some(__nikaia_value) => __nikaia_value, None => return true };
+    if at < 0 || at >= known.len() as i64 && at >= beneath.len() as i64 { return true; }
+    at < known.len() as i64 && *unsafe { nikaia_std::proven::read(&known, (at) as usize) } || at < beneath.len() as i64 && *unsafe { nikaia_std::proven::read(&beneath, (at) as usize) }
+}
+
+pub(crate) fn around_function(around: &Around, name: &str) -> Option<Vec<bool>> {
+    let own = around.functions.get(nikaia_std::index::as_text(&name));
+    if own.is_some() {
+        return match own {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        };
+    }
+    match around.shared.functions.get(nikaia_std::index::as_text(&name)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }
+}
+
+pub(crate) fn around_changes(around: &Around, name: &str) -> bool { around.changing_methods.contains(nikaia_std::index::as_text(&name)) || around.shared.changing_methods.contains(nikaia_std::index::as_text(&name)) }
+
+pub(crate) fn around_receiver(around: &Around, name: &str) -> bool { around.changing_receivers.contains(nikaia_std::index::as_text(&name)) || around.shared.changing_receivers.contains(nikaia_std::index::as_text(&name)) }
+
+pub(crate) fn around_lands(around: &Around, key: &str) -> Option<Vec<i64>> {
+    let own = around.lands.get(nikaia_std::index::as_text(&key));
+    if own.is_some() {
+        return match own {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        };
+    }
+    match around.shared.lands.get(nikaia_std::index::as_text(&key)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }
+}
+
+pub(crate) fn around_frame(around: &Around, key: &str) -> Option<BoundsChanged> {
+    let own = around.frames.get(nikaia_std::index::as_text(&key));
+    if own.is_some() {
+        return match own {
+            Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+            None => None,
+        };
+    }
+    match around.shared.frames.get(nikaia_std::index::as_text(&key)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }
+}
+
+pub(crate) fn around_types(around: &Around) -> &collections::BTreeMap<String, String> {
+    if around.shared_at >= 0 { return &around.shared.types; }
+    &around.rule_types
+}
+
+pub(crate) fn around_fields(around: &Around) -> &collections::BTreeMap<String, Vec<(String, String)>> {
+    if around.shared_at >= 0 { return &around.shared.fields; }
+    &around.rule_fields
 }
 
 pub(crate) fn lose_by_call(func: &Expr, args: &[Expr], around: &Around, words: &winnow_grammar::InternerContext, seen: &mut ShapeSeen) {
@@ -385,8 +450,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
-            let params = match around.functions.get(nikaia_std::index::as_text(&(words.resolve(name)))) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(params.copy_owned())
+            around_function(around, words.resolve(name))
         },
         Expr::Path(segments, _) => {
             let mut joined: String = String::from("");
@@ -395,8 +459,7 @@ pub(crate) fn callee_params(func: &Expr, around: &Around, words: &winnow_grammar
                 if !joined.is_empty() { joined.push_str("::"); }
                 joined.push_str(words.resolve(segment));
             }
-            let params = match around.functions.get(nikaia_std::index::as_text(&joined)) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(params.copy_owned())
+            around_function(around, &joined)
         },
         _ => None,
     }

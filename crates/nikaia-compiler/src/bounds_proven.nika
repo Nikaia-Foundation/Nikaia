@@ -48,7 +48,7 @@ use logic
 /// again; `y` by a change that only proves more, after which a kept walk
 /// still holds and walking again is optional. A change to the walk's files
 /// raises one of them (`scripts/pre-push.nika`, `walk-version`); in doubt, `x`.
-pub comptime WALK_VERSION: ref String = "64.0"
+pub comptime WALK_VERSION: ref String = "65.0"
 
 /// **A kept walk's record, marked with the walker that asked it** (#4401,
 /// D19): the line `v x.y` before what the book was asked. A kept walk is
@@ -148,6 +148,9 @@ pub struct BoundsAllProven {
 	/// (ADR-prover-found-facts-v1 D11, #1402), by the callee's name: the
 	/// claims every call proved, for `derived_standing`.
 	pub across: collections::BTreeMap[String, Vec[String]],
+	/// **Each claim a call did not prove, with that call** (#5216), for
+	/// `--bounds`: `derived_refused`.
+	pub refused: Vec[String],
 	/// What `--bounds-trace` shows (#1495), each goal's rows once.
 	pub trace: Vec[String],
 	/// **The rules the walk looked for**, found or not, with why (ADR-369
@@ -171,7 +174,9 @@ pub struct BoundsAllProven {
 /// does with them (ADR-prover-checks-v2 D9). `facts` are the checker's: what may be read
 /// and proved. `ledgers` answer what a callee ensures (ADR-prover-stated-facts-v1 D3);
 /// `nonnegative` are the signed values asked `>= 0` (ADR-285 D32); `beside`
-/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11):
+/// is what the package's other files say (`bounds_beside`, ADR-prover-found-facts-v1 D11),
+/// `shared` what every walk of the package reads alike, this file's place in
+/// it `at` (`bounds_shared`, -1 where it has none):
 /// `foreign` their candidates, asked at this file's calls, and `taken` what
 /// their calls proved of this file's (`derived_standing`, #1402, #4043). `found`,
 /// where `handed`, is what [`bounds_found`] found of this file before any
@@ -182,6 +187,8 @@ pub fn bounds_proven(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	handed: bool,
@@ -215,6 +222,8 @@ pub fn bounds_proven(
 		program,
 		words,
 		beside,
+		shared,
+		at,
 		foreign,
 		taken,
 		handed,
@@ -245,6 +254,8 @@ pub fn bounds_proven(
 			program,
 			words,
 			beside,
+			shared,
+			at,
 			foreign,
 			taken,
 			handed,
@@ -292,6 +303,8 @@ fn bp_proven_run(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	handed: bool,
@@ -326,6 +339,7 @@ fn bp_proven_run(
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),
@@ -342,6 +356,8 @@ fn bp_proven_run(
 		program,
 		words,
 		beside,
+		shared,
+		at,
 		foreign,
 		taken,
 		bp_facts(facts, false),
@@ -571,6 +587,7 @@ fn bp_proven_run(
 	}
 	out.gates = derived_gates(context.around.derived)
 	out.across = derived_across(context.around)
+	out.refused = derived_refused(context.around)
 	// **Each type's rules, found or not, and why** (ADR-369 D5): only where
 	// `--asserts` asks, since it walks each type's methods once more.
 	if rules_asked {
@@ -951,6 +968,8 @@ pub fn bounds_found(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	returned: ref collections::BTreeMap[String, BoundsReturns],
@@ -968,6 +987,8 @@ pub fn bounds_found(
 		program,
 		words,
 		beside,
+		shared,
+		at,
 		foreign,
 		taken,
 		bp_facts(facts, false),
@@ -1179,6 +1200,8 @@ fn bp_context(
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
 	beside: ref Vec[ref BoundsBeside],
+	shared: Shared[BoundsShared],
+	at: i64,
 	foreign: ref Vec[ref DerivedFunction],
 	taken: ref collections::BTreeMap[String, Vec[String]],
 	facts: BpFacts,
@@ -1195,6 +1218,8 @@ fn bp_context(
 	let around = bounds_around(
 		program,
 		beside,
+		shared,
+		at,
 		foreign,
 		taken,
 		ledgers,
@@ -1850,6 +1875,7 @@ fn bp_none() -> BoundsAllProven {
 		derived: [],
 		gates: collections::BTreeMap(),
 		across: collections::BTreeMap(),
+		refused: [],
 		trace: [],
 		rules: [],
 		opened: collections::BTreeMap(),

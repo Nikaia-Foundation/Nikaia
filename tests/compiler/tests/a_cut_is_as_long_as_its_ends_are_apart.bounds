@@ -3,7 +3,7 @@ bounds in tests/a_cut_is_as_long_as_its_ends_are_apart.nika: 9 indexes, 8 proved
     22  v[0..<n][i]                  proved
     30  v[n - 2]                     proved
     30  n - 2                        proved
-    38  v[n - 1]                     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11)
+    38  v[n - 1]                     checked: a parameter whose callers do not prove a bound (ADR-prover-found-facts-v1 D11): they prove `0 <= n`, `n <= v.len()`, `n < v.len()`, and no claim on `n` that would do here is proposed for them
     38  n - 1                        proved
     46  c[n]                         proved
     54  run[3] += 1                  checked: a value read out of a list, of which the walk knows no fact (#797, #798): an element of a named list (ADR-prover-found-facts-v1 D1, D2)
