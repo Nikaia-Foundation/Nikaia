@@ -5420,7 +5420,7 @@ fn check_core_stmt_while[H: CheckHost](
 	state.flow.loops -= 1
 	state.scope.pop()
 	check_narrow_turn_ends(state)
-	state.a_loop_ends()
+	state.a_loop_ends(world)
 	state.repeats.pop()
 	return check_core_stmt_unit()
 }
@@ -6949,7 +6949,7 @@ fn check_core_stmt_for[H: CheckHost](
 		state.scope.pop()
 	}
 	check_narrow_turn_ends(state)
-	state.a_loop_ends()
+	state.a_loop_ends(world)
 	state.repeats.pop()
 	return check_core_stmt_unit()
 }

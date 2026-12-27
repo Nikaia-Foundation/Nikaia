@@ -117,3 +117,4 @@ error[NK2105]: You're using `x` again, but it was passed to `push`, which keeps 
     = note: `x` is a `Named`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
     = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
     = help: If both need it, hand over a copy: `x.clone()`.
+2 type errors, 1 value a task took with it

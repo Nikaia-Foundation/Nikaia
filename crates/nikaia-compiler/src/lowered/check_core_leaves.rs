@@ -27,10 +27,15 @@ pub(crate) fn check_core_a_field_of_a_borrowed_subject_given<H: CheckHost>(state
     };
     if ty.is_unknown() || state.copied(world, &ty) || in_package { return; }
     if read && is_text_type(&ty) { return; }
-    let notes: Vec<String> = vec![format!("`self` and `mut self` borrow the value, and `{}` is a `{}`. Giving it away would take a piece out of something this method doesn't own.", field, ty.shown())];
-    let mut help: String = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value.", field); #[allow(clippy::redundant_locals)] let notes = notes;
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`self` and `mut self` borrow the value, and `{}` is a `{}`. Giving it away would take a piece out of something this method doesn't own.", field, ty.shown())];
+    let mut help: String = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value.", field); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if what == "handed back" { help = format!("Write `self.{}.clone()` for a copy, or take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark.", field); }
-    let mut message: String = format!("You can't give away `self.{}` here: this method only borrows `self`.", field); #[allow(clippy::redundant_locals)] let notes = notes;
+    if state.never_copies(world, &ty) {
+        notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
+        help = String::from("Take `keep self` if the method is meant to use up its value.");
+        if what == "handed back" { help = String::from("Take `keep self` if the method is meant to use up its value. A result that is a view of `self` on every way out is handed back as it is, with no mark."); }
+    }
+    let mut message: String = format!("You can't give away `self.{}` here: this method only borrows `self`.", field); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if state.changing_self { message = format!("You can't give away `self.{}` here: this method takes `mut self`, which changes `self` in place but doesn't own it.", field); }
     state.findings.push(check_refusal("NK1131", span, message, notes, Some(help)));
 }
@@ -276,8 +281,12 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             }
             if a_let_view {
                 let place = state.a_view_described(&written);
-                let notes: Vec<String> = vec![format!("`{}` is {}, and the place belongs to its owner: a change through `{}` reaches it. Giving it away whole would take it out of something this function doesn't own.", written, place, written)];
-                let help: String = format!("Write `{}.clone()` for a copy, or take the value out of its owner (`remove`).", written); #[allow(clippy::redundant_locals)] let notes = notes;
+                #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is {}, and the place belongs to its owner: a change through `{}` reaches it. Giving it away whole would take it out of something this function doesn't own.", written, place, written)];
+                let mut help: String = format!("Write `{}.clone()` for a copy, or take the value out of its owner (`remove`).", written); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+                if state.never_copies(world, &ty) {
+                    notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
+                    help = String::from("Take the value out of its owner (`remove`).");
+                }
                 state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is {}, which is only borrowed.", written, place), notes, Some(help)));
                 return;
             }
@@ -287,8 +296,12 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
                 check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &format!("{}?", list), false, None, span);
                 return;
             }
-            let notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];
-            let help: String = format!("Write `{}.clone()` for a copy, or take the elements out of `{}` with `{}.drain()`.", written, list, list); #[allow(clippy::redundant_locals)] let notes = notes;
+            #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];
+            let mut help: String = format!("Write `{}.clone()` for a copy, or take the elements out of `{}` with `{}.drain()`.", written, list, list); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
+            if state.never_copies(world, &ty) {
+                notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
+                help = format!("Take the elements out of `{}` with `{}.drain()`.", list, list);
+            }
             state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: it is an element of `{}`, which is only borrowed.", written, list), notes, Some(help)));
             return;
         },
@@ -417,11 +430,15 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
     }
     if state.a_text_bytes_view(world, value) { return; }
     if !handed_back && state.facts.bytes_cuts.contains(&node_key(value)) { return; }
-    let notes: Vec<String> = vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, path, ty.shown())];
+    #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` belongs to whoever lent it (a parameter without `keep`, a `for` over a list, a `let` over a place), and `{}` is a `{}`. Giving it away would take a piece out of something this function doesn't own.", root, path, ty.shown())];
     let copy = check_core_clone_word(&ty);
-    let mut help: String = format!("Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", path, copy); #[allow(clippy::redundant_locals)] let notes = notes;
+    let mut help: String = format!("Write `{}{}` for a copy. A result that is a view of a parameter on every way out is handed back as it is, with no mark.", path, copy); #[allow(unused_mut, clippy::redundant_locals)] let mut notes = notes;
     if handed_back && !state.flow.lambda_returns.is_empty() { help = format!("Write `{}{}` for a copy: a lambda hands back a value of its own.", path, copy); }
     if !handed_back { help = format!("Write `{}{}` to pass a copy, or take the parameter without `keep` if the function called only reads it.", path, copy); }
+    if state.never_copies(world, &ty) {
+        notes.push(nikaia_std::block::Text::from(NO_COPY_NOTE.to_string()));
+        if !handed_back { help = String::from("Take the parameter without `keep` if the function called only reads it."); } else if !state.flow.lambda_returns.is_empty() { help = format!("Hand back what the lambda reads of `{}`, or make the value inside it: a lambda hands back a value of its own.", path); } else { help = String::from("A result that is a view of a parameter on every way out is handed back as it is, with no mark."); }
+    }
     state.findings.push(check_refusal("NK1131", span, format!("You can't give away `{}` here: `{}` is only borrowed.", path, root), notes, Some(help)));
 }
 
