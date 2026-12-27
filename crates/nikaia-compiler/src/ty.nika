@@ -877,6 +877,62 @@ fn parts_said_as_views(ty: ref Ty, parts: String) -> String {
 	return f"whose {parts} are views"
 }
 
+/// **Which parts of a tuple are views, by their place**: `whose first part is
+/// a view`, against a tuple written the same that holds its views at other
+/// places, where `whose parts are views` would say the two alike (#5110).
+/// `null` where no place tells them apart, or a tuple has more parts than
+/// there are words here.
+fn places_said_as_views(ty: ref Ty, other: ref Ty?) -> String? {
+	let against = other ?? return null
+	if ty_shown(against) != ty_shown(ty) {
+		return null
+	}
+	let parts = match ty {
+		Ty::Tuple(parts) => parts,
+		else => return null,
+	}
+	let others = match against {
+		Ty::Tuple(others) => others,
+		else => return null,
+	}
+	let ordinals = [
+		"first",
+		"second",
+		"third",
+		"fourth",
+		"fifth",
+		"sixth",
+		"seventh",
+		"eighth",
+		"ninth",
+		"tenth",
+		"eleventh",
+		"twelfth",
+	]
+	if parts.len() > ordinals.len() {
+		return null
+	}
+	let mut places: Vec[String] = []
+	let mut apart = false
+	for ((part, beside), place) in parts.iter().zip(others.iter()).zip(ordinals.iter()) {
+		let viewed = holds_a_view(part)
+		if viewed != holds_a_view(beside) {
+			apart = true
+		}
+		if viewed {
+			places.push(place.clone())
+		}
+	}
+	if !apart || !holds_a_view(against) {
+		return null
+	}
+	let last = places.pop() ?? return null
+	if places.is_empty() {
+		return f"whose {last} part is a view"
+	}
+	return f"whose {places.join(", ")} and {last} parts are views"
+}
+
 /// The same parts, said of a type that owns them: `whose items are their own`.
 fn parts_said_as_own(parts: String) -> String {
 	if parts == "content" || parts == "result" {
@@ -889,7 +945,8 @@ fn parts_said_as_own(parts: String) -> String {
 /// `` `T` `` where no part of it is a view; a view in words, ``a view of a
 /// `String` ``, ``a `Vec[String]` whose items are views``. Against `other`,
 /// where the two differ only in what is a view, the side that owns its
-/// value says so: ``a `String` of its own``.
+/// value says so: ``a `String` of its own``, and two tuples with views at
+/// different places say the places.
 pub fn spoken(ty: ref Ty, other: ref Ty?) -> String {
 	let written = ty_shown(ty)
 	// **Code that writes its `from` says the view itself** (#2007).
@@ -909,7 +966,8 @@ pub fn spoken(ty: ref Ty, other: ref Ty?) -> String {
 		}
 		let parts = viewed_parts(ty)
 		if parts != null {
-			out.push_str(ref f" {parts_said_as_views(ty, parts ?? "")}")
+			let said = places_said_as_views(ty, other) ?? parts_said_as_views(ty, parts ?? "")
+			out.push_str(ref f" {said}")
 		}
 		return out
 	}

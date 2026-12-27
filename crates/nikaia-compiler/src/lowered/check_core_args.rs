@@ -914,7 +914,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     let mut agreed: Ty = Ty::Unknown;
     let mut has_kind = false;
     let mut first_kind: String = String::from("");
-    let mut first_written: String = String::from("");
+    let mut first_known: Ty = Ty::Unknown;
     let mut said = false;
     let declared: Option<Ty> = match state.flow.lambda_expected.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -1033,10 +1033,10 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             if !has_kind {
                 has_kind = true;
                 first_kind = kind;
-                first_written = if found.is_open() { String::from("") } else { found.shown() };
+                first_known = if found.is_open() { Ty::Unknown } else { found.clone() };
             } else if first_kind != kind && !said {
                 said = true;
-                state.a_list_whose_elements_disagree(&first_kind, &first_written, &kind, &found, span);
+                state.a_list_whose_elements_disagree(&first_kind, &first_known, &kind, &found, span);
             }
         }
         if found.is_open() {
@@ -1061,7 +1061,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
             said = true;
             let first = agreed.clone();
             let kind: String = nikaia_std::block::Text::from(nikaia_std::index::or(element_kind(item, &first), || "a value".into()).to_string());
-            state.a_list_whose_elements_disagree(&kind, &first.shown(), "a value", &found, span);
+            state.a_list_whose_elements_disagree(&kind, &first, "a value", &found, span);
         }
         agreed = check_core_args_known_parts(&agreed, &found);
     }
@@ -1078,7 +1078,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         if float.is_some() && an_integer {
             said = true;
             let first: Ty = nikaia_std::index::or(float, || Ty::Unknown);
-            state.a_list_whose_elements_disagree("a float", &first.shown(), "an integer", &Ty::Unknown, span);
+            state.a_list_whose_elements_disagree("a float", &first, "an integer", &Ty::Unknown, span);
         }
     }
     let common = check_core_args_plain_name(&agreed); #[allow(unused_mut, clippy::redundant_locals)] let mut integers = integers;

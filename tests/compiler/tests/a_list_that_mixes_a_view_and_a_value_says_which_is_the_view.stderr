@@ -38,7 +38,7 @@ error[NK1154]: This list mixes a `(S, S)` whose first part is a view and a `(S, 
     |
     = note: The first element with a known type sets the type for the rest.
     = help: Convert the element that doesn't fit, or use two lists.
-error[NK1154]: This list mixes a view of an `S` and `i64`, but a list holds one type.
+error[NK1154]: This list mixes `S` and `i64`, but a list holds one type.
    --> tests/a_list_that_mixes_a_view_and_a_value_says_which_is_the_view.nika:34:2
     |
  34 | 	return [v, all.len()].len()
