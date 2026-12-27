@@ -493,6 +493,9 @@ impl<K: DeepSize, S> DeepSize for std::collections::HashSet<K, S> {
 }
 
 impl<K: DeepSize, V: DeepSize> DeepSize for std::collections::BTreeMap<K, V> {
+    /// A function of its own: a struct of hundreds of trees sums their walks,
+    /// and inlined into one another they cost LLVM time without end (#5263).
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.iter()
             .map(|(k, v)| std::mem::size_of::<(K, V)>() + k.heap() + v.heap())
@@ -501,6 +504,8 @@ impl<K: DeepSize, V: DeepSize> DeepSize for std::collections::BTreeMap<K, V> {
 }
 
 impl<K: DeepSize> DeepSize for std::collections::BTreeSet<K> {
+    /// A function of its own, as the map's is.
+    #[inline(never)]
     fn heap(&self) -> usize {
         self.iter()
             .map(|k| std::mem::size_of::<K>() + k.heap())
