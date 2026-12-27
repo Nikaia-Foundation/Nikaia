@@ -983,9 +983,15 @@ impl EmitState {
 			walk.in_a_pausing_kept_lambda += 1
 		}
 		let views = copies.iter().map(fn(name) { f"let {name} = &{name};" }).collect().join(" ")
+		// **One that never comes to its end still has its type's value**
+		// (ADR-never-v1, #5909): an `async` block that only leaves is `!`, and
+		// no future of the type it is kept as.
+		let ends = !leaves || pauses
 		if fails {
 			out.push(f"{{ {views}")
-			out.push(if leaves { " " } else { " let __nikaia_done = " })
+			out.push(if !ends { " " } else if leaves { " let _ = " } else {
+				" let __nikaia_done = "
+			})
 			self.emit_core_block(
 				world,
 				walk,
@@ -997,9 +1003,16 @@ impl EmitState {
 				inside_scope,
 				if valueless { EmitTail::Statement } else { EmitTail::Value },
 			)
-			out.push(if leaves { " }" } else { "; Ok(__nikaia_done) }" })
+			out.push(if !ends { " }" } else if leaves {
+				"; #[allow(unreachable_code)] Err::<_, std::boxed::Box<dyn std::error::Error>>(unreachable!()) }"
+			} else {
+				"; Ok(__nikaia_done) }"
+			})
 		} else {
 			let tail = if valueless { EmitTail::Statement } else { EmitTail::Return }
+			if leaves && ends {
+				out.push("{ let _ = ")
+			}
 			self.emit_flow_block_opened(
 				world,
 				walk,
@@ -1012,6 +1025,9 @@ impl EmitState {
 				tail,
 				views,
 			)
+			if leaves && ends {
+				out.push("; #[allow(unreachable_code)] Err::<_, ()>(unreachable!()).unwrap() }")
+			}
 		}
 		if pauses {
 			walk.in_a_pausing_kept_lambda -= 1

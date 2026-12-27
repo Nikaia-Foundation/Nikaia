@@ -546,14 +546,17 @@ impl EmitState {
         let leaves = emit_a_body_that_leaves(world, &self.facts, body);
         if pauses { walk.in_a_pausing_kept_lambda += 1; }
         let views = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match copies.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("let {} = &{};", name, name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(" "));
+        let ends = !leaves || pauses;
         if fails {
             out.push(&format!("{{ {}", views));
-            out.push(&if leaves { String::from(" ") } else { String::from(" let __nikaia_done = ") });
+            out.push(&if !ends { String::from(" ") } else if leaves { String::from(" let _ = ") } else { String::from(" let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
-            out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
+            out.push(&if !ends { String::from(" }") } else if leaves { String::from("; #[allow(unreachable_code)] Err::<_, std::boxed::Box<dyn std::error::Error>>(unreachable!()) }") } else { String::from("; Ok(__nikaia_done) }") });
         } else {
             let tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
+            if leaves && ends { out.push("{ let _ = "); }
             self.emit_flow_block_opened(world, walk, out, host, body, depth, inside, &inside_scope, &tail, views)?;
+            if leaves && ends { out.push("; #[allow(unreachable_code)] Err::<_, ()>(unreachable!()).unwrap() }"); }
         }
         if pauses { walk.in_a_pausing_kept_lambda -= 1; }
         if pauses {
@@ -1832,8 +1835,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple131228| {
-        let (name, spelled) = __nikaia_tuple131228;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple131778| {
+        let (name, spelled) = __nikaia_tuple131778;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

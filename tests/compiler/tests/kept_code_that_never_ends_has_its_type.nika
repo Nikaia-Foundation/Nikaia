@@ -1,0 +1,49 @@
+// `Job { run: fn { process::exit(3) } }` drew NK1343 (#5909): the future of
+// kept code that only leaves was `!`, and not of the type it is kept as.
+use std::process
+
+struct Bad {
+	n: i64,
+}
+
+impl Error for Bad {
+	fn message(ref self) -> String {
+		return "bad"
+	}
+}
+
+struct Job {
+	run: fn() throws,
+}
+
+struct Text {
+	run: fn() -> String throws,
+}
+
+struct Plain {
+	run: fn(),
+}
+
+fn gone() -> never throws {
+	throw Bad { n: 1 }
+}
+
+fn main() throws {
+	let js = [Job { run: fn { process::exit(3) } }, Job { run: fn { gone() } }]
+	println(js.len())
+	js[0].run() catch {
+		process::Exit => println("exit")
+		else => println("wrong")
+	}
+	js[1].run() catch { println(error.message()) }
+	let t = Text { run: fn { process::exit(4) } }
+	println(t.run() catch {
+		process::Exit => "text"
+		else => "wrong"
+	})
+	let u = Text { run: fn { throw Bad { n: 1 } } }
+	println(u.run() catch { error.message() })
+	let p = Plain { run: fn { panic("never run") } }
+	let ps = [p]
+	println(ps.len())
+}
