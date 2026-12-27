@@ -8,6 +8,12 @@ pub(crate) struct EndingList {
     pub(crate) sources: collections::BTreeSet<String>,
     pub(crate) moves: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EndingList {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.readers) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.moves)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ListEnds {
@@ -15,6 +21,12 @@ pub(crate) struct ListEnds {
     pub(crate) before: Vec<i64>,
     pub(crate) at: Vec<i64>,
     pub(crate) failed: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ListEnds {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.after) + nikaia_std::__nikaia_deep_size!(self.before) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -362,10 +374,15 @@ pub(crate) fn view_ends_in_stmt(state: &CheckState, world: &CheckWorld<'_, '_, '
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, list: &EndingList, expr: &Expr, needed: bool, in_loop: bool, valued: bool, ends: &mut ListEnds) -> bool {
+    let mut expr = expr;
+    let mut valued = valued;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: (&Expr, bool) = '__nikaia_again: { return {
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
-            if list.moves && check_core_value_hands_on(state, world, cond, &list.name) { return view_ends_in_expr(state, world, list, cond, needed, in_loop, true, ends); }
+            if list.moves && check_core_value_hands_on(state, world, cond, &list.name) { return break '__nikaia_again (cond, true); }
             view_ends_exits_in_expr(state, world, list, cond, in_loop, ends);
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_block(then_branch, world.words, &mut read);
@@ -387,7 +404,7 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
-            if list.moves && check_core_value_hands_on(state, world, value, &list.name) { return view_ends_in_expr(state, world, list, value, needed, in_loop, true, ends); }
+            if list.moves && check_core_value_hands_on(state, world, value, &list.name) { return break '__nikaia_again (value, true); }
             view_ends_exits_in_expr(state, world, list, value, in_loop, ends);
             if !list.moves && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { view_ends_expr_reads(state, world, &arm.body, &list.sources) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
             for arm in arms.iter() { view_ends_in_arm(state, world, list, &arm.body, needed, in_loop, valued, ends); }
@@ -405,6 +422,13 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
             view_ends_exits_in_expr(state, world, list, expr, in_loop, ends);
             return false;
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next.0;
+            valued = __nikaia_next.1;
+        }
     }
 }
 

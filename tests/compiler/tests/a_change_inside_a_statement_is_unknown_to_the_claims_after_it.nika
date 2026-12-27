@@ -1,0 +1,293 @@
+// Known defect: A false `assert` is proved after a block inside another statement changed the local, and nothing checks it at run time (#5417)
+//
+// Each claim is false where it stands, or of a value read before the change.
+struct Bad { at: i64 }
+
+impl Error for Bad {
+	fn message(self) -> String {
+		return "bad"
+	}
+}
+
+struct Cursor { at: i64, end: i64 }
+
+impl Cursor {
+	fn step(ref mut self) -> bool {
+		self.at = self.at - 5
+		return self.at > -20
+	}
+}
+
+fn fail(x: i64) -> i64 throws {
+	if x > 1 {
+		throw Bad { at: x }
+	}
+	return x
+}
+
+fn two(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn need(a: i64, b: i64) -> i64 {
+	assert(b >= 0; message: "need")
+	return a + b
+}
+
+fn drop_one(mut xs: Vec[i64]) -> bool {
+	xs.pop()
+	return xs.len() > 0
+}
+
+fn assign_if(c: bool) throws {
+	let mut n = 1
+	let mut y = 0
+	y = if c {
+		n = -1
+		3
+	} else {
+		0
+	}
+	assert(n >= 0; message: "assign_if")
+	println(f"{y} {n}")
+}
+
+fn let_catch() throws {
+	let mut n = 1
+	let y = fail(2) catch {
+		else => {
+			n = -1
+			3
+		},
+	}
+	assert(n >= 0; message: "let_catch")
+	println(f"{y} {n}")
+}
+
+fn match_head(c: bool) throws {
+	let mut n = 1
+	match two(if c {
+		n = -1
+		3
+	} else {
+		0
+	}, 1) {
+		1 => println("one"),
+		else => {
+			assert(n >= 0; message: "match_head in")
+			println("else")
+		},
+	}
+	assert(n >= 0; message: "match_head after")
+	println(n)
+}
+
+fn if_head(c: bool) throws {
+	let mut n = 1
+	if n >= 1 && two(if c {
+		n = -1
+		3
+	} else {
+		0
+	}, 1) > 0 {
+		assert(n >= 0; message: "if_head in")
+	}
+	assert(n >= 0; message: "if_head after")
+	println(n)
+}
+
+fn while_head(c: bool) throws {
+	let mut n = 1
+	let mut k = 0
+	while two(if c {
+		n = -1
+		3
+	} else {
+		0
+	}, k) < 5 {
+		assert(n >= 0; message: "while_head in")
+		k += 1
+	}
+	assert(n >= 0; message: "while_head after")
+	println(n)
+}
+
+fn for_head(c: bool) throws {
+	let mut n = 1
+	for i in 0..<two(if c {
+		n = -1
+		3
+	} else {
+		0
+	}, 1) {
+		assert(n >= 0; message: "for_head in")
+		println(i)
+	}
+	assert(n >= 0; message: "for_head after")
+	println(n)
+}
+
+fn argument(c: bool) throws {
+	let mut n = 1
+	println(need(if c {
+		n = -1
+		3
+	} else {
+		0
+	}, n))
+}
+
+fn guard(c: bool, k: i64) throws {
+	let mut n = 1
+	match k {
+		1 if (if c {
+			n = -1
+			true
+		} else {
+			false
+		}) => {
+			assert(n >= 0; message: "guard in")
+		},
+		else => {},
+	}
+	assert(n >= 0; message: "guard after")
+}
+
+fn literal(c: bool) throws {
+	let mut n = 1
+	let r = Cursor { at: if c {
+		n = -1
+		1
+	} else {
+		0
+	}, end: n }
+	assert(r.end >= 0; message: "literal")
+	println(r.end)
+}
+
+fn list_bound_again(c: bool) throws {
+	let mut xs = [1, 2, 3]
+	let y = if c {
+		xs = [1]
+		3
+	} else {
+		0
+	}
+	assert(xs.len() == 3; message: "list_bound_again")
+	println(y)
+}
+
+fn field(c: bool) throws {
+	let mut r = Cursor { at: 1, end: 2 }
+	let y = if c {
+		r.at = -1
+		3
+	} else {
+		0
+	}
+	assert(r.at >= 0; message: "field")
+	println(y)
+}
+
+fn text(c: bool) throws {
+	let mut s = "a"
+	let y = if c {
+		s = "b"
+		3
+	} else {
+		0
+	}
+	assert(s == "a"; message: "text")
+	println(f"{y} {s}")
+}
+
+fn turns(c: bool) throws {
+	let mut n = 1
+	let mut y = 0
+	let mut k = 0
+	while k < 3 {
+		y = if c {
+			n = -1
+			3
+		} else {
+			0
+		}
+		k += 1
+	}
+	assert(n >= 0; message: "turns")
+	println(y)
+}
+
+fn if_method() throws {
+	let mut r = Cursor { at: 1, end: 2 }
+	if r.at == 1 && r.step() {
+		assert(r.at == 1; message: "if_method")
+	}
+}
+
+fn match_method() throws {
+	let mut r = Cursor { at: 1, end: 2 }
+	match r.step() {
+		true => {
+			assert(r.at == 1; message: "match_method")
+		},
+		else => {},
+	}
+}
+
+fn while_method() throws {
+	let mut r = Cursor { at: 1, end: 2 }
+	while r.step() {
+		assert(r.at == 1; message: "while_method")
+	}
+}
+
+fn if_list() throws {
+	let mut xs = [1, 2, 3]
+	if xs.len() == 3 && drop_one(xs) {
+		assert(xs.len() == 3; message: "if_list")
+	}
+}
+
+fn while_list() throws {
+	let mut xs = [1, 2, 3]
+	while drop_one(xs) {
+		assert(xs.len() == 3; message: "while_list in")
+	}
+	assert(xs.len() == 3; message: "while_list after")
+}
+
+fn small(k: i64) -> bool {
+	assert(k >= 0; message: "small")
+	return k < 5
+}
+
+fn condition_again() throws {
+	let mut n = 1
+	while small(n) {
+		n = n - 1
+	}
+	println(n)
+}
+
+fn main() throws {
+	assign_if(true)
+	let_catch()
+	match_head(true)
+	if_head(true)
+	while_head(true)
+	for_head(true)
+	argument(true)
+	guard(true, 1)
+	literal(true)
+	list_bound_again(true)
+	field(true)
+	text(true)
+	turns(true)
+	if_method()
+	match_method()
+	while_method()
+	if_list()
+	while_list()
+	condition_again()
+}

@@ -1,0 +1,32 @@
+test --deny-warnings: exit 0
+  test "own" (src/main.nika:9) ... ok
+  program "pinned" (tests/pinned.nika) ... ok
+  program "plain" (tests/plain.nika) ... ok
+  test result: ok. 3 passed; 0 failed
+  the ledger is unchanged: true
+test --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  the ledger is unchanged: true
+test --deny-warnings: exit 1
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  the ledger is unchanged: true
+test --deny-warnings: exit 1
+  program "pinned" (tests/pinned.nika) ... FAILED
+  program "plain" (tests/plain.nika) ... FAILED
+  test result: FAILED. 0 passed; 2 failed
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  the ledger is unchanged: true
+test --deny-warnings: exit 1
+  program "pinned" (tests/pinned.nika) ... FAILED
+  program "plain" (tests/plain.nika) ... FAILED
+  test result: FAILED. 0 passed; 2 failed
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  error[NK1208]: `add` asks more of its callers than the committed ledger says.
+  = note: `--deny-warnings` makes this warning an error.
+  the ledger is unchanged: true

@@ -1,0 +1,37 @@
+// A tuple's part or a list's element that views text dropped at the `return`
+// is refused beside a real view (#5467, #5559), through a choice as well; the
+// call's own text moved in whole is not
+// (`a_view_and_text_of_its_own_leave_in_one_tuple`).
+fn text(n: i64) -> String {
+	return f" a {n} "
+}
+
+fn names(n: i64) -> Vec[String] {
+	return [text(n)]
+}
+
+fn pair(arg: String, n: i64) -> (String, String) {
+	return (arg.trim(), text(n).trim())
+}
+
+fn chosen(arg: String, n: i64) -> (String, String) {
+	return (arg.trim(), names(n).first() ?? "")
+}
+
+fn upper(arg: String) -> (String, String) {
+	return (arg.trim(), arg.to_uppercase().trim())
+}
+
+fn listed(arg: String, n: i64) -> Vec[String] {
+	return [arg.trim(), text(n).trim()]
+}
+
+fn main() throws {
+	let (a, b) = pair(" x ", 2)
+	println(f"{a}|{b}")
+	let (c, d) = chosen(" x ", 2)
+	println(f"{c}|{d}")
+	let (e, f) = upper(" x ")
+	println(f"{e}|{f}")
+	println(listed(" x ", 2).len())
+}

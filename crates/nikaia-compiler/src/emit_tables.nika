@@ -458,6 +458,88 @@ fn emit_tables_tethered(
 	return out
 }
 
+/// **The traits that keep a view they are handed** (ADR-views-v5 D2, #5050):
+/// one method marks `keep` on a parameter whose type holds a view, so what
+/// the implementor stores lives as long as the trait's own lifetime. Read off
+/// `own`, which holds this package's traits under their name and its
+/// dependencies' under their path. A trait whose brackets or whose associated
+/// type are bounded by such a trait names its lifetime, and so takes one too.
+fn emit_tables_keeping_traits(
+	units: ref Vec[ParsedView],
+	own: ref Ledger,
+	borrowing: ref collections::BTreeSet[String],
+	tethered: ref collections::BTreeSet[String],
+) -> collections::BTreeSet[String] {
+	let mut found: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, methods) in own.traits {
+		if methods.iter().any(fn(method) {
+			emit_tables_keeps_a_view(own, f"{name}::{method}", borrowing, tethered)
+		}) {
+			found.insert(name.clone())
+		}
+	}
+	if found.is_empty() {
+		return found
+	}
+	let mut grew = true
+	while grew {
+		let before = found.len()
+		for unit in units {
+			for item in unit.items {
+				match item.node {
+					Item::Trait { name, generics, types, .. } => {
+						if generics.iter().chain(types.iter()).any(fn(param) {
+							param.bounds.iter().any(fn(one) { found.contains(unit.text(one)) })
+						}) {
+							found.insert(unit.text(name))
+						}
+					},
+					else => {},
+				}
+			}
+		}
+		grew = found.len() != before
+	}
+	return found
+}
+
+/// Whether the trait method `key` marks `keep` on a parameter that holds a view.
+fn emit_tables_keeps_a_view(
+	own: ref Ledger,
+	key: String,
+	borrowing: ref collections::BTreeSet[String],
+	tethered: ref collections::BTreeSet[String],
+) -> bool {
+	let contract = own.functions[key] ?? return false
+	let signature = contract.signature ?? return false
+	for (param, ty) in signature.params {
+		if param != "self"
+			&& contract.keeps.contains(param)
+			&& emit_tables_holds_a_view(ty, borrowing, tethered) {
+			return true
+		}
+	}
+	return false
+}
+
+fn emit_tables_holds_a_view(
+	ty: ref Ty,
+	borrowing: ref collections::BTreeSet[String],
+	tethered: ref collections::BTreeSet[String],
+) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => view
+			|| borrowing.contains(name)
+			|| tethered.contains(name)
+			|| args.iter().any(fn(one) { emit_tables_holds_a_view(one, borrowing, tethered) }),
+		Ty::Nullable(inner) => emit_tables_holds_a_view(inner, borrowing, tethered),
+		Ty::Tuple(parts) => parts.iter().any(fn(one) {
+			emit_tables_holds_a_view(one, borrowing, tethered)
+		}),
+		else => ty.is_a_view(),
+	}
+}
+
 /// **The places of each type another package declares** (ADR-views-v5 D10): the
 /// ledger's `tethered` lists its view fields in the order written, one
 /// lifetime each where there are two or more. An enum, and a type a function

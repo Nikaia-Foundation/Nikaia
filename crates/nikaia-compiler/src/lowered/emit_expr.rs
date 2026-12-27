@@ -36,6 +36,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_expr<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
+        if walk.tail.open && self.emit_tail_again(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let run: String = nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.run_views.get(&at), || "").to_string());
         if run != "" {
             self.emit_run_view(world, walk, out, host, node, &run, depth, flow, scope)?;
@@ -224,7 +225,8 @@ impl EmitState {
             return;
         }
         let option = self.rust_option();
-        let lent = if copied || other { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
+        let a_run = how / 512 % 2 == 1;
+        let lent = if (copied || other) && !a_run { format!("{}::as_ref(&", option) } else { format!("{}::as_deref(&", option) };
         let base = out.begins_a_postfix();
         if !operand && !base {
             if out.buf.ends_with("Some(&") {
@@ -235,7 +237,7 @@ impl EmitState {
             }
             if out.buf.ends_with("Some(") {
                 out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string());
-                if text_reference && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
+                if (text_reference || a_reference && a_run) && !out.buf.ends_with('&') { out.push(&format!("{}::as_deref(", option)); } else if a_reference { out.push(&format!("{}::as_ref(", option)); } else { out.push("std::convert::identity("); }
                 out.append(&name);
                 return;
             }
@@ -351,6 +353,13 @@ impl EmitState {
             out.push("(");
             self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
             out.push(&format!("){}", emit_run_whole()));
+            return Ok(());
+        }
+        if self.facts.list_views_slotted.contains(&node_key(node)) {
+            out.take_lend();
+            out.push("&(");
+            self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")[..]");
             return Ok(());
         }
         self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
@@ -853,6 +862,10 @@ impl EmitState {
         }
         if self.facts.copied_views.contains(&at) && !self.facts.copied_args.contains(&at) {
             out.push(&format!("*{}", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
+        if self.facts.owned_texts.contains(&at) && self.facts.comptime_names.contains(nikaia_std::index::as_text(&text)) {
+            out.push(&format!("String::from({})", self.emit_expr_read_name(world, name, node)));
             return Ok(());
         }
         out.push(&self.emit_expr_read_name(world, name, node));
