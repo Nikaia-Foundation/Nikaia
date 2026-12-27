@@ -68,11 +68,10 @@ pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledg
     let mut reasons: Vec<TrustReason> = vec![];
     let mut roots: Vec<TrustRoot> = vec![];
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match package.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, file) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, file) = __nikaia_item; 
         let own_file = own < 0 || own == at;
         let seen = compiler::written_in(&file.program, &file.interner, &mut |name| { file.unaliased(name) }, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(file, expr)) }, &mut |name| { trust_root_at(library, name) });
         for one in seen.iter() {
-            let _nikaia_turn = nikaia_std::block::Turn::start();
             match one {
                 compiler::Seen::Call { name, wrote, span, root_dir, literals, .. } => {
                     let span = *span;
@@ -96,7 +95,7 @@ pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledg
             }
         }
     } } } }
-    for (file, unit) in package.iter().copied().zip(checked.iter()) {
+    for (file, unit) in package.iter().zip(checked.iter()) {
         let calls = compiler::source_calls(&file.program, &file.interner, library, &unit.facts.method_callees, &mut |expr| { nikaia_std::block::List::from(emit::literal_expressions(file, expr)) });
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match calls.iter() { __nikaia_cursor => { for __nikaia_item in __nikaia_cursor {
             if !__nikaia_apply(&__nikaia_item, |&call| { call.method }) { continue; } let call = __nikaia_item; 
@@ -122,7 +121,7 @@ pub(crate) fn trust_join(package: &[&Parsed], own: i64, library: &compiler::Ledg
             if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match reasons.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |r| { r.source == *key }) { __nikaia_found = true; break; } } __nikaia_found } } }) { reasons.push(TrustReason { source: nikaia_std::block::Text::from(key.to_string()), provenance: provenance.clone(), covered: None }); }
         }
     }
-    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match package.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |file| { compiler::takes_the_command_line(&file.program, &file.interner) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+    if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match package.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |file| { compiler::takes_the_command_line(&file.program, &file.interner) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let covered = trust_args_covered(library);
         let provenance = if covered.is_some() { compiler::Provenance::Trusted } else { compiler::Provenance::Untrusted };
         reasons.push(TrustReason { source: compiler::main_parameters_source(), provenance, covered });

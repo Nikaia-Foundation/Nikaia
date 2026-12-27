@@ -2790,7 +2790,7 @@ pub(crate) fn check_core_stmt_collection_made(world: &CheckWorld<'_, '_, '_, '_,
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_only_null(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     let leaves = state.value_leaves(world, value);
-    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |leaf| { check_core_ops_null(leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_ops_null(leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -5185,7 +5185,7 @@ pub(crate) fn check_core_stmt_binds_again(world: &CheckWorld<'_, '_, '_, '_, '_,
             _ => { },
         }
     }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_stmt_blocks(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |inner| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match inner.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { check_core_stmt_binds_again(world, &each.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_visit_stmt_blocks(stmt).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |inner| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match inner.stmts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { check_core_stmt_binds_again(world, &each.node, name) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -6888,7 +6888,7 @@ pub(crate) fn check_core_list_filled_from(world: &CheckWorld<'_, '_, '_, '_, '_,
             _ => { },
         }; },
         Stmt::For { iter, body, .. } => {
-            let fills = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| {
+            let fills = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| {
                 match expr {
                     Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_is_the_name(world, receiver, name) },
                     _ => false,
@@ -7633,7 +7633,7 @@ pub(crate) fn check_core_give_back_early(state: &mut CheckState, world: &CheckWo
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_lives_in(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, args: &[FnArg], body: &Block, owner: &str, constants: &collections::BTreeSet<String>, life: &mut CheckGivenBack) {
     let exprs = visited_in_block(body);
-    let unwalked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { state.facts.unwalked_in_turn.contains(&node_key(expr)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
+    let unwalked = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match exprs.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { state.facts.unwalked_in_turn.contains(&node_key(expr)) }) { __nikaia_found = true; break; } } __nikaia_found } } });
     if !unwalked { return; }
     let blocks = check_core_life_blocks(body);
     life.scalars.clear();
@@ -7762,7 +7762,7 @@ pub(crate) fn check_core_regions_of(state: &mut CheckState, world: &CheckWorld<'
         let mut allowed = true;
         for inside in at..count { if inside <= last { allowed = allowed && check_core_life_stmt(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (inside) as usize) }.node, life); } }
         if !allowed { continue; }
-        for after in at..count { if after > last && !spares { spares = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { state.facts.unwalked_in_turn.contains(&node_key(expr)) }) { __nikaia_found = true; break; } } __nikaia_found } } }); } }
+        for after in at..count { if after > last && !spares { spares = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&unsafe { nikaia_std::proven::read(&block.stmts, (after) as usize) }.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { state.facts.unwalked_in_turn.contains(&node_key(expr)) }) { __nikaia_found = true; break; } } __nikaia_found } } }); } }
         lives.push_in((at, last, key, name), nikaia_std::block::place::Block);
     }
     if !spares { return; }
@@ -8531,7 +8531,7 @@ pub(crate) fn check_core_returned_passed_over(expr: &Expr) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_returned_within(block: &Block) -> bool { check_core_returned_among(block) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { check_core_returned_passed_over(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn check_core_returned_within(block: &Block) -> bool { check_core_returned_among(block) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(block).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { check_core_returned_passed_over(one) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

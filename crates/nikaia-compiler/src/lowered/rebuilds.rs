@@ -256,7 +256,7 @@ pub(crate) fn rebuilds_only_measured(words: &winnow_grammar::InternerContext, bo
     for at in 0..end {
         if ((at) as usize) >= body.stmts.len() { break; }
         let seen = visited_in_stmt(&unsafe { nikaia_std::proven::read(&body.stmts, (at) as usize) }.node);
-        let measured = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match seen.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| { rebuilds_measures(words, expr, list) }) as i64; } __nikaia_count } } });
+        let measured = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match seen.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, move |&expr| { rebuilds_measures(words, expr, list) }) as i64; } __nikaia_count } } });
         if rebuilds_mentions_in(words, &seen, list) != measured { return false; }
     }
     true
@@ -553,10 +553,10 @@ pub(crate) fn rebuilds_last_use(words: &winnow_grammar::InternerContext, block: 
     for at in 0..count {
         let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (at) as usize) }.node;
         let seen = visited_in_stmt(stmt);
-        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match seen.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { (id_of(expr) as i64) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match seen.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { (id_of(expr) as i64) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) { continue; }
         let mut within = false;
         for inner in check_visit_stmt_blocks(stmt) {
-            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(inner).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |expr| { (id_of(expr) as i64) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
+            if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_block(inner).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |expr| { (id_of(expr) as i64) == node }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
                 within = true;
                 if !rebuilds_last_use(words, inner, node, name, used) { return false; }
             }

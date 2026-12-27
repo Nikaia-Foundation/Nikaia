@@ -109,7 +109,7 @@ pub(crate) fn frame_named_after_call(block: &Block, name: &str, words: &winnow_g
         match &stmt.node {
             Stmt::Let { names, .. } => {
                 let binds = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match names.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |n| { words.resolve(*n) == name }) { __nikaia_found = true; break; } } __nikaia_found } } });
-                let calls = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&stmt.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |e| {
+                let calls = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_stmt(&stmt.node).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |e| {
                     match e {
                         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); nikaia_std::index::or(bounding_variable(func, words), || "".into()) == name },
                         _ => false,
@@ -251,7 +251,7 @@ pub fn bounds_shared(ledgers: &[&Ledger], files: &[&BoundsBeside]) -> BoundsShar
     let mut by_returns: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     let mut by_type: collections::BTreeMap<String, i64> = collections::BTreeMap::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
         let at = place as i64;
         out.apart.push(false);
         out.has_main = out.has_main || file.has_main;
@@ -289,7 +289,7 @@ pub fn bounds_shared(ledgers: &[&Ledger], files: &[&BoundsBeside]) -> BoundsShar
         }
     }
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
         let at = place as i64;
         for name in file.lost.iter() { shared_say(&mut out.fields_lost, nikaia_std::block::Text::from(name.to_string()), at); }
         for name in fields_handed_written(&file.handed, &around) { shared_say(&mut out.fields_lost, fields_last(&name), at); }

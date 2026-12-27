@@ -146,7 +146,7 @@ pub(crate) fn wv_put(at: &mut collections::BTreeMap<String, Vec<WalkEntry>>, wor
 pub fn walk_index(files: &[&BoundsBeside]) -> WalkIndex {
     let mut out = WalkIndex { defined: collections::BTreeMap::new(), fields: collections::BTreeMap::new(), owned: collections::BTreeMap::new(), named: collections::BTreeMap::new() };
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, one) = __nikaia_item; 
         let file = at as i64;
         for name in one.names.iter() { wv_put(&mut out.defined, nikaia_std::block::Text::from(name.to_string()), file, WalkPart::Name, nikaia_std::block::Text::from(name.to_string())); }
         for name in one.called.iter() { wv_put(&mut out.defined, nikaia_std::block::Text::from(name.to_string()), file, WalkPart::Called, nikaia_std::block::Text::from(name.to_string())); }
@@ -381,7 +381,7 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
     words.add_text(found);
     let mut beside: collections::BTreeMap<i64, BoundsBeside> = collections::BTreeMap::new();
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
         if file.has_main && (place as i64) != at { beside.insert(place as i64, wv_beside(true)); }
     } } } }
     for name in own.functions.iter() { wv_reached(&index.defined, name, files, at, &mut beside, &mut words); }
@@ -421,7 +421,7 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
         let word = match words.next.pop() { Some(__nikaia_value) => __nikaia_value, None => break };
         wv_reached(&index.named, &word, files, at, &mut beside, &mut words);
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledgers.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-            let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
             if k < 0 || k >= keys.len() as i64 || k >= types.len() as i64 { break; }
             for key in nikaia_std::index::or(match ledger.last.get(nikaia_std::index::as_text(&word)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -443,7 +443,7 @@ pub fn walk_view(own: &WalkOwn, index: &WalkIndex, files: &[&BoundsBeside], at: 
     views.reserve(beside.iter().size_hint().0); for (_, view) in beside.iter() { views.push(view.clone()); }
     reads.push(FactsRead { name: String::from("beside"), told: Some(facts_digest(&format!("{:?}", views))) });
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ledgers.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (k, ledger) = __nikaia_item; 
         if k < 0 || k >= keys.len() as i64 || k >= types.len() as i64 { break; }
         let mut told: String = String::from("");
         for key in (*unsafe { nikaia_std::proven::read(&keys, (k) as usize) }).iter() { { use ::core::fmt::Write as _; let _ = told.write_fmt(format_args!("{} {}\n", key, nikaia_std::index::or(ledger.told.get(nikaia_std::index::as_text(&key)), || "-"))); }; }

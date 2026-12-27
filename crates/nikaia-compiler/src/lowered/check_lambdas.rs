@@ -718,7 +718,7 @@ impl CheckState {
         }, || 2) == 1 { return true; }
         let step = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
         match step {
-            Expr::Closure { params, body, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block_tail(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |value| { made_rooted_at(world, value, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            Expr::Closure { params, body, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block_tail(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |value| { made_rooted_at(world, value, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
             _ => false,
         }
     }
@@ -871,7 +871,7 @@ pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, 
         Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) != "clone" && made_rooted_at(world, receiver, params) },
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
-        _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match made_sides(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |side| { made_rooted_at(world, side, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+        _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match made_sides(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |side| { made_rooted_at(world, side, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
     }
 } };
         #[allow(unused_assignments)]

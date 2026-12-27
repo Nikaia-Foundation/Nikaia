@@ -798,7 +798,7 @@ pub(crate) fn check_core_code_named(state: &CheckState, world: &CheckWorld<'_, '
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_code_keepable(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, want: &Ty) -> bool {
-    if check_core_code_a_choice(value) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_core_code_arms(value).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |tail| { check_core_code_keepable(state, world, tail, want) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
+    if check_core_code_a_choice(value) { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match check_core_code_arms(value).iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |tail| { check_core_code_keepable(state, world, tail, want) }) { __nikaia_found = false; break; } } __nikaia_found } } }); }
     match value {
         Expr::Path(_, _) => check_core_code_named(state, world, value).is_some(),
         Expr::Variable(name, _) => {
