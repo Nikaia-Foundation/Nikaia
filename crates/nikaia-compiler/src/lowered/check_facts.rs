@@ -710,6 +710,8 @@ pub struct CheckFacts {
     pub nullable_catches: collections::BTreeSet<i64>,
     pub dropped_catches: collections::BTreeSet<i64>,
     pub fatal_passing: collections::BTreeMap<i64, Vec<String>>,
+    pub parallel_lambdas: collections::BTreeSet<i64>,
+    pub library_error_words: collections::BTreeSet<i64>,
     pub text_bytes: collections::BTreeSet<i64>,
     pub given_cuts: collections::BTreeSet<i64>,
     pub grown_views: collections::BTreeSet<i64>,

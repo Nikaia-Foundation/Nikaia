@@ -1,0 +1,118 @@
+// An arm of two variants in a `catch` over several error types was an
+// internal compiler error (#5516).
+//
+// `|` joins patterns in an arm over `error` as in any `match` (Part I 3.4,
+// 7.1): variants of one error, with what they bind and a guard, and of
+// several errors, in a sum and in the box of code handed in. A fatal error
+// named beside another is named.
+use std::process
+
+enum Two { A, B }
+
+impl Error for Two {
+	fn message(ref self) -> String {
+		return "two"
+	}
+}
+
+enum Num { X(i64), Y(i64), Z }
+
+impl Error for Num {
+	fn message(ref self) -> String {
+		return "num"
+	}
+}
+
+struct Soft {
+	n: i64,
+}
+
+impl Error for Soft {
+	fn message(ref self) -> String {
+		return f"soft {self.n}"
+	}
+}
+
+enum Doom { Over, Under }
+
+impl Error for Doom {
+	fn message(ref self) -> String {
+		return "doom"
+	}
+}
+
+impl Fatal for Doom {}
+
+fn two() throws {
+	println("-")
+	throw Two::A
+}
+
+fn fails(k: i64) throws {
+	print(f"{k} ")
+	if k == 0 {
+		throw Two::A
+	}
+	if k == 1 {
+		throw Num::Y(9)
+	}
+	if k == 2 {
+		throw Num::Z
+	}
+	if k == 3 {
+		throw Two::B
+	}
+	throw Soft { n: k }
+}
+
+fn call(f: fn(i64) throws, k: i64) throws {
+	f(k)
+}
+
+fn doomed(k: i64) throws {
+	if k == 0 {
+		throw Doom::Over
+	}
+	if k == 1 {
+		throw Doom::Under
+	}
+	if k == 2 {
+		throw Two::B
+	}
+	process::exit(3)
+}
+
+fn main() throws {
+	two() catch {
+		Two::A | Two::B => println("both")
+		else => println("wrong")
+	}
+	for k in 0..<5 {
+		fails(k) catch {
+			Num::X(n) | Num::Y(n) if n > 3 => println(f"num {n}")
+			Two::A | Two::B => println("two")
+			else => println("else")
+		}
+	}
+	for k in 0..<5 {
+		fails(k) catch {
+			Two::A | Num::Y(_) => println("either")
+			Two::B | Num::Z | Soft { .. } => println(error.message())
+			else => println("else")
+		}
+	}
+	for k in 0..<5 {
+		call(fails, k) catch {
+			Two::A | Num::Y(_) => println("either")
+			Two::B | Num::Z | Soft { .. } => println(error.message())
+			else => println("else")
+		}
+	}
+	for k in 0..<4 {
+		doomed(k) catch {
+			Doom::Over | Doom::Under => println("doom")
+			Two::B | process::Exit(_) => println("taken")
+			else => println("else")
+		}
+	}
+}

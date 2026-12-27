@@ -1,0 +1,24 @@
+//! Each branch's value and each `return` of a lambda is one open number
+//! (ADR-285 D1), and a literal an operation of it meets is of its type
+//! (Part I 2.4, #5116).
+fn main() throws {
+	let xs = [1, 2]
+	println(xs.iter().map(fn(x) { return x * 2 }).sum())
+	println(xs.iter().map(fn(x) {
+		if x > 1 {
+			return 3000000000
+		}
+		3
+	}).sum())
+	let seven: i64 = 7
+	println(xs.iter().map(fn(x) {
+		if x > 1 {
+			return seven
+		}
+		3
+	}).sum())
+	let four = 4
+	println(xs.iter().map(fn(x) { if x > 1 { four } else { 3000000000 } }).sum())
+	let n: u64 = [1, 2].iter().map(fn(x) { x * 3000000000 }).sum()
+	println(n)
+}

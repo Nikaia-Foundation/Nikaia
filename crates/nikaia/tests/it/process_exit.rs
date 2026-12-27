@@ -281,9 +281,8 @@ fn a_detached_error_reaches_the_log_at_the_end() {
     }
 }
 
-/// ADR-346 D7: a supervisor does not restart a child's fatal `Exit`; it hands
-/// it on as `supervisor::Handed`, which is fatal, so a plain `catch` does not
-/// take it, and `main` ends with its code.
+/// ADR-346 D7: a supervisor does not restart a child's fatal `Exit`; it throws
+/// it itself (ADR-351 D5), so a plain `catch` does not take it, and `main` ends with its code.
 #[test]
 fn a_supervisor_hands_a_fatal_error_on() {
     let source = "use std::process\nuse std::supervisor\n\nfn stop(tries: SharedMut[i64]) throws {\n    tries.update fn(mut v) { v += 1 }\n    process::exit(6)\n}\n\nfn main() throws {\n    let tries = SharedMut(0)\n    let seen = tries.clone()\n    supervisor::run([\n        supervisor::child(fn { stop(tries) }; restart: supervisor::Kind::Permanent),\n    ]) catch {\n        let n = seen.get()\n        println(f\"tries {n}\")\n        throw error\n    }\n}\n";

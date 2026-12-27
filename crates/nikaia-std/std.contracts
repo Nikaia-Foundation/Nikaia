@@ -9501,17 +9501,6 @@ crosses = true
 compares = true
 fields = ["pub message: String"]
 
-# **A child's fatal error, handed on** (ADR-346 D7): fatal itself, so only a
-# `catch` arm that names it takes it; it says what the child's error said and
-# ends the program as that error would have.
-[type."supervisor::Handed"]
-pub = true
-crosses = true
-compares = true
-fields = ["pub message: String"]
-
-[impl."Fatal for supervisor::Handed"]
-
 # **`body` is kept**: the supervisor calls it again for every attempt.
 # A task for a supervisor to run, and which of its ends restart it.
 [fn."supervisor::child"]
@@ -9527,12 +9516,13 @@ signature = "[P: supervisor::Restart](body: fn() throws; restart: supervisor::Ki
 #
 # They start in list order and stop in reverse. It returns only when it gives
 # up, after stopping every child, and throws `supervisor::Escalated` then. A
-# child's fatal error is not restarted: it stops every child and is thrown as
-# `supervisor::Handed`.
+# child's fatal error is not restarted: it stops every child and is thrown
+# itself (ADR-351 D5), so a call fails with the fatal members of its children's
+# sets besides, which the package that makes the children decides.
 [fn."supervisor::run"]
 reaches = ["tasks", "timers"]
 pub = true
-throws = ["supervisor::Escalated", "supervisor::Handed"]
+throws = ["supervisor::Escalated"]
 # No `touches` line (ADR-touch-kinds-v2 D6): it runs children whose bodies are the program's, so it reaches what they do.
 signature = "(children: Vec[supervisor::Child]; strategy: supervisor::Strategy = supervisor::Strategy::OneForOne)"
 

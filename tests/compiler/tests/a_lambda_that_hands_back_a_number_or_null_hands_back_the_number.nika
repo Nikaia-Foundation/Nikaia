@@ -1,0 +1,30 @@
+//! An end that is an open number beside one that is `null` is `Some` of it
+//! (Part I 2.3, ADR-collections-v4 D14, #5116).
+fn main() throws {
+	let xs = [1, 2, 3]
+	let ys: Vec[i64] = xs.iter().filter_map(fn(x) {
+		if x > 1 {
+			return x
+		}
+		return null
+	}).collect()
+	println(ys.len())
+	let zs: Vec[i64] = xs.iter().filter_map(fn(x) {
+		if x > 1 { return x } else { return null }
+	}).collect()
+	println(zs.len())
+	let fives: Vec[u64] = xs.iter().filter_map(fn(x) {
+		if x > 1 {
+			return 5
+		}
+		null
+	}).collect()
+	println(fives.len())
+	println(xs.iter().filter_map(fn(x) { if x > 1 { 5 } else { null } }).sum())
+	println(xs.iter().find_map(fn(x) {
+		if x > 1 {
+			return x * 2
+		}
+		return null
+	}) ?? 0)
+}

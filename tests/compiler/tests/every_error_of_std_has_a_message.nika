@@ -1,0 +1,41 @@
+// `error.message()` in a plain `catch` over `supervisor::run` was an internal
+// compiler error (#5517), and on `process::Exit` it was no method.
+//
+// Every error has `message()` and `full()` (Part I 7.1).
+use std::process
+use std::supervisor
+
+struct Never {
+	n: i64,
+}
+
+impl supervisor::Restart for Never {
+	fn decide(mut self, _: supervisor::Failures) -> supervisor::Next sync {
+		return supervisor::Next::Escalate
+	}
+}
+
+fn weak() throws {
+	panic("weak")
+}
+
+fn leave() throws {
+	process::exit(4)
+}
+
+fn gives_up() throws {
+	supervisor::run([supervisor::child(fn { weak() }; policy: Never { n: 1 })])
+}
+
+fn main() throws {
+	supervisor::run([supervisor::child(fn { weak() }; policy: Never { n: 1 })]) catch {
+		println(error.message())
+	}
+	supervisor::run([supervisor::child(fn { weak() }; policy: Never { n: 1 })]) catch {
+		supervisor::Escalated => println(error.message())
+		else => println("wrong")
+	}
+	gives_up() catch { println(error.message()) }
+	gives_up() catch { println(error.full().starts_with("the supervisor gave up: weak")) }
+	leave() catch { process::Exit => println(error.message()) }
+}

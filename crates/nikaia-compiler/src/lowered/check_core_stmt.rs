@@ -1099,7 +1099,7 @@ pub(crate) fn check_core_stmt_a_view_copies(state: &CheckState, world: &CheckWor
 pub(crate) fn check_core_stmt_unknown_list_levels(ty: &Ty) -> i64 {
     match ty {
         Ty::Named { name, args, .. } => {
-            if name != "Vec" || args.len() != 1 { return 0; }
+            if name != "Vec" && name != ARRAY || args.len() != 1 { return 0; }
             if (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).is_open() { return 1; }
             let inner = check_core_stmt_unknown_list_levels(unsafe { nikaia_std::proven::read(&args, (0) as usize) });
             if inner > 0 { return inner + 1; }
@@ -2310,6 +2310,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
                         state.flow.open_numbers.insert(at, check_core_stmt_open_number(&named, false, &Span { start: span.start + u32::try_from(i).unwrap_or_else(|_| panic!("the value does not fit in an `u32`")) + 1u32, end: span.end }));
                         state.open_number_given(world, at, part, span);
                         any = true;
+                    } else if a_tuple(&open_part_type(&bound, i, parts.len() as i64)) {
+                        let mut inner = state.open_tuple_of(world, part);
+                        if inner.is_empty() { inner = state.open_tuples_in(world, vec![part], &format!("{}.{}", name, i), span); }
+                        at = state.open_nested(inner);
+                        any = any || at != -1;
                     } else {
                         let number = state.open_numbers_in(world, part).first().copied();
                         if number.is_some() && check_core_stmt_an_open_option(&bound, i) {
@@ -4225,8 +4230,8 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             if list.1 > 2 { state.flow.open_levels.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, unsafe { nikaia_std::proven::sub::<i64>(list.1, 1) }); }
         }
     }
-    if bindings.len() == 1 && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() && walked.is_none() {
-        let stepped = *nikaia_std::index::get(&state.flow.open_walks, &(state.walk_node(world, iter)));
+    if bindings.len() == 1 && !frame.is_empty() && number_option_inside(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty).is_open() && walked.is_none() {
+        let stepped = nikaia_std::index::or_maybe((*nikaia_std::index::get(&state.flow.open_walks, &(state.walk_node(world, iter)))).copied(), || state.open_options_of(world, iter));
         if stepped.is_some() { (*unsafe { nikaia_std::proven::slot(&mut frame, (0) as usize) }).open_number = Some(state.open_root(nikaia_std::index::or(stepped, || 0))); }
     }
     if bindings.len() == 1 && !frame.is_empty() && unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.is_open() {
@@ -4245,12 +4250,13 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             _ => { },
         }
     }
-    if shape.is_empty() {
+    if !frame.is_empty() {
         let mut tuples = state.open_pairs_of(world, iter);
         match iter {
             Expr::ListLit { items, .. } => { tuples = state.open_tuples_written(world, items, "[…]", span); },
             _ => { },
         }
+        tuples = state.open_shape_parts(&tuples, shape);
         if bindings.len() == 1 && frame.len() == 1 && !tuples.is_empty() { if a_tuple(&unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.ty.unseen()) { state.flow.open_parts.insert(unsafe { nikaia_std::proven::read(&frame, (0) as usize) }.id, tuples); } } else if (tuples.len() as i64) == frame.len() as i64 {
             for part in 0..tuples.len() as i64 {
                 let number: i64 = match tuples.get::<usize>(nikaia_std::count::of(part)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };

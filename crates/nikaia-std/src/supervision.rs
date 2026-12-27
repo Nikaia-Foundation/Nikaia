@@ -72,11 +72,10 @@ impl crate::process::Ending for Escalated {
     }
 }
 
-/// **A child's fatal error, handed on** (ADR-346 D7): it is not restarted, every
-/// child stops, and `run` throws this, which is fatal itself, so only a `catch`
-/// arm that names it takes it, or one that names the child's own error type,
-/// which it carries. It says what the child's error said, and ends the program
-/// as that error would have (an `Exit`'s code, or `1`).
+/// **A child's fatal error on its way out** (ADR-346 D7): it is not restarted
+/// and every child stops. `run` throws the error itself (ADR-351 D5); this
+/// stands for it only where its type cannot cross threads, and says what it
+/// said and ends the program as it would have (an `Exit`'s code, or `1`).
 #[derive(Debug)]
 pub struct Handed {
     /// What the child's error said.
@@ -85,34 +84,6 @@ pub struct Handed {
     code: i32,
     /// The child's error itself, where its type can cross threads.
     itself: Option<Box<dyn std::error::Error + Send>>,
-}
-
-impl Handed {
-    /// The child's error itself, if it was carried.
-    pub(crate) fn itself(&self) -> Option<&(dyn std::error::Error + 'static)> {
-        self.itself
-            .as_deref()
-            .map(|e| e as &(dyn std::error::Error + 'static))
-    }
-
-    /// The child's error itself, taken out.
-    pub(crate) fn into_itself(self) -> Option<Box<dyn std::error::Error>> {
-        self.itself.map(|e| e as Box<dyn std::error::Error>)
-    }
-}
-
-/// **A child's fatal error thrown on by the handler that took it** (`throw
-/// error`), handed on again: the function's own set says [`Handed`], not the
-/// child's type (#5160).
-pub fn handed_on(error: impl Into<Box<dyn std::error::Error>>) -> Handed {
-    use crate::process::Ending;
-    let error = error.into();
-    Handed {
-        message: error.to_string(),
-        exit: error.exit_code(),
-        code: error.fatal_code().unwrap_or(1),
-        itself: crate::task::crossed(error),
-    }
 }
 
 impl PartialEq for Handed {
@@ -139,39 +110,26 @@ impl std::fmt::Display for Handed {
 
 impl std::error::Error for Handed {}
 
-/// How `run` ends: it gave up, or it handed a fatal error on.
+/// How `run` ends: it gave up, or a child ended with a fatal error.
 #[derive(Debug, PartialEq)]
 pub enum Stopped {
     Escalated(Escalated),
     Handed(Handed),
 }
 
-impl crate::process::Ending for Stopped {
-    fn exit_code(&self) -> Option<i32> {
+impl Stopped {
+    /// **The error `run` throws** (ADR-351 D5): [`Escalated`], or the child's
+    /// own error.
+    pub fn itself(self) -> Box<dyn std::error::Error> {
         match self {
-            Stopped::Escalated(_) => None,
-            Stopped::Handed(handed) => handed.exit,
-        }
-    }
-
-    fn fatal_code(&self) -> Option<i32> {
-        match self {
-            Stopped::Escalated(_) => None,
-            Stopped::Handed(handed) => Some(handed.code),
-        }
-    }
-}
-
-impl std::fmt::Display for Stopped {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Stopped::Escalated(e) => e.fmt(f),
-            Stopped::Handed(e) => e.fmt(f),
+            Stopped::Escalated(error) => Box::new(error),
+            Stopped::Handed(mut handed) => match handed.itself.take() {
+                Some(error) => error,
+                None => Box::new(handed),
+            },
         }
     }
 }
-
-impl std::error::Error for Stopped {}
 
 impl std::fmt::Display for Escalated {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

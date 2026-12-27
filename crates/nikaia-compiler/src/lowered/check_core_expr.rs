@@ -227,6 +227,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
         }, || CheckGuarded::nothing());
         escaped.fallible = escaped.fallible || found.fallible;
         escaped.unanswered = escaped.unanswered || found.unanswered;
+        escaped.unnamed_fatal = escaped.unnamed_fatal || found.unnamed_fatal;
         escaped.thrown.extend(found.thrown);
         state.flow.escaped = Some(escaped);
         return ty;
@@ -236,6 +237,7 @@ pub(crate) fn check_core_task_walked<H: CheckHost>(state: &mut CheckState, world
             let mut merged = outer.clone();
             merged.fallible = merged.fallible || found.fallible;
             merged.unanswered = merged.unanswered || found.unanswered;
+            merged.unnamed_fatal = merged.unnamed_fatal || found.unnamed_fatal;
             merged.thrown.extend(found.thrown);
             state.flow.guarded = Some(merged);
         },
