@@ -1,0 +1,1 @@
+Fact: Tests and the gate | A `nikaia test --project tests/compiler` run with an older binary from `target/bins/` can rewrite the tracked `tests/compiler/nikaia.contracts` (4dd836d5bc8f did on 2026-12-27, at 3f1e4bbd77); run the test once more with `target/fast/nikaia`, which writes it back, and look at `git status` before the commit.
