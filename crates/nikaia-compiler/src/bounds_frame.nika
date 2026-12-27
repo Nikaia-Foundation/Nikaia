@@ -93,6 +93,8 @@ fn bounds_around(
 	} else {
 		around_whole(around, program, beside, ledgers, words)
 	}
+	let shadowed = frame_shadowed(program, around, words)
+	around.shadowed = shadowed.clone()
 	let mut context = frame_context(around, std_receivers, simd_loads)
 	// The search starts from every function writing nothing: a call to one
 	// not found yet would write what it wrote before, and a recursion
@@ -100,9 +102,11 @@ fn bounds_around(
 	for (key, _) in frames_round(program, context, words) {
 		context.around.frames.insert(key.clone(), nothing_changed())
 	}
-	if !fast {
-		frames_beside(context.around.frames, beside)
+	// The shared frames are settled already.
+	let settled = if fast { collections::BTreeMap() } else {
+		frames_settled(context.around, beside)
 	}
+	frames_beside(context.around.frames, settled)
 	// **Settled by removal** (ADR-prover-graph-v1 D4): a frame is the claim
 	// that its function writes no path outside it, assumed while it stands; a
 	// round that finds a write outside removes that claim, joining the path
@@ -110,9 +114,7 @@ fn bounds_around(
 	// frame only grows: the search settles without a cap on its rounds.
 	while true {
 		let mut next = frames_round(program, context, words)
-		if !fast {
-			frames_beside(next, beside)
-		}
+		frames_beside(next, settled)
 		for (key, before) in context.around.frames {
 			frame_join(next, key.clone(), before.clone())
 		}
@@ -135,13 +137,124 @@ fn bounds_around(
 	// those of the files beside it asked at its calls, and its own taken
 	// with what their calls there proved (#1402).
 	let met = derived_met(program, beside, context.around, words)
-	context.around.derived = derived_of(program, met, foreign, taken, ledgers, words)
+	let mut derived = derived_of(program, met, foreign, taken, ledgers, words)
+	for name in shadowed {
+		let mut function = derived.functions.remove(name) ?? continue
+		function.leaves = []
+		derived.functions.insert(name.clone(), function)
+	}
+	context.around.derived = derived
 	// **The list fields whose every write the walks see** (ADR-prover-found-facts-v1 D2):
 	// their bounds are found by `bounds_fields`, before the bodies' walks.
 	let seen = fields_seen(program, beside, context.around, words)
 	context.around.fields = seen.keys
 	context.around.field_writers = seen.writers
 	return context.around
+}
+
+/// **The functions a body of the file calls a name of its own by**: in `fn
+/// run(least: fn(ref Vec[i64]) -> i64 sync)`, `least(xs)` runs what `run` was
+/// handed, not the function `least`. A call is resolved by its name alone,
+/// so nothing is known in this file of a function so named: a call of it may
+/// write everything it is handed.
+fn frame_shadowed(
+	program: ref Program,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for item in program.items {
+		match item.node {
+			Item::Fn { args, config, body, .. } => {
+				frame_shadowed_in(args, config, body, around, words, out)
+			},
+			Item::Impl { methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { args, config, body, .. } => {
+							frame_shadowed_in(args, config, body, around, words, out)
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return out
+}
+
+/// [`frame_shadowed`] of one body.
+fn frame_shadowed_in(
+	args: ref Vec[FnArg],
+	config: ref Vec[ConfigParam],
+	body: ref Block,
+	around: ref Around,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut called: collections::BTreeMap[String, i64] = collections::BTreeMap()
+	for expr in visited_in_block(body) {
+		match expr {
+			Expr::Call { func, .. } => {
+				let name = bounding_variable(func, words) ?? continue
+				if around_function(around, name) != null {
+					let before = called.get(name) ?? 0
+					called.insert(name, before.saturating_add(1))
+				}
+			},
+			else => {},
+		}
+	}
+	if called.is_empty() {
+		return
+	}
+	for param in config {
+		if called.contains_key(words.resolve(param.name)) {
+			out.insert(words.resolve(param.name).clone())
+		}
+	}
+	let bound = shape_bound_counts(args, body, around, words)
+	for (name, calls) in called {
+		let binds = bound.get(name) ?? continue
+		// `let least = least(xs)` runs the function, before the name is
+		// bound; any other call beside it may run what the name holds.
+		let after = frame_named_after_call(body, name, words)
+		if binds != after || calls != after {
+			out.insert(name.clone())
+		}
+	}
+}
+
+/// How many `let`s of `block` name what they bind after the one function
+/// their value calls by that name.
+fn frame_named_after_call(
+	block: ref Block,
+	name: String,
+	words: ref winnow_grammar::InternerContext,
+) -> i64 {
+	let mut count: i64 = 0
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Let { names, .. } => {
+				let binds = names.iter().any(fn(n) { words.resolve(n) == name })
+				let calls = visited_in_stmt(stmt.node).iter().any(fn(e) {
+					match e {
+						Expr::Call { func, .. } => (bounding_variable(func, words) ?? "") == name,
+						else => false,
+					}
+				})
+				if binds && calls {
+					count = count.saturating_add(1)
+				}
+			},
+			else => {},
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			count = count.saturating_add(frame_named_after_call(inner, name, words))
+		}
+	}
+	return count
 }
 
 /// The tables of `bounds_around` over `shared`, this walk's own empty.
@@ -172,6 +285,7 @@ fn around_blank(shared: Shared[BoundsShared], shared_at: i64) -> Around {
 		rule_phase: "found",
 		rule_seen: collections::BTreeMap(),
 		rule_unseeded: false,
+		shadowed: collections::BTreeSet(),
 	}
 }
 
@@ -215,6 +329,34 @@ fn around_whole(
 	around.changing_methods = bm_changing_methods(ledgers)
 	around.changing_params = bm_changing_params(ledgers)
 	around.lands = bm_lands(ledgers)
+	around_own(around, program, words)
+	// **A variant's constructor changes none of its arguments** (#3371): a
+	// counter handed to `Owner::Variant(name, at)` keeps its bound, the
+	// file's own enums and those of the files beside it alike.
+	bounds_constructors(program, words, around.functions)
+	for other in beside {
+		for (name, params) in other.constructors {
+			around.functions.insert(name.clone(), params.clone())
+		}
+		// **A method of a file beside changes what it takes `mut`**, and only
+		// that (#3543): its receiver, its `mut` parameters.
+		for name in other.changing_receivers {
+			around.changing_receivers.insert(name.clone())
+		}
+		for (name, params) in other.changing_params {
+			around.changing_methods.insert(name.clone())
+			changing_params_join(around.changing_params, name.clone(), params.clone())
+		}
+	}
+}
+
+/// **What `program`'s own functions and methods may change**, by their names,
+/// added to `around`.
+fn around_own(
+	mut around: Around,
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) {
 	for (name, params) in changing_fields(program, words) {
 		around.changing_methods.insert(name.clone())
 		changing_params_join(around.changing_params, name.clone(), params.clone())
@@ -254,24 +396,6 @@ fn around_whole(
 			else => {},
 		}
 	}
-	// **A variant's constructor changes none of its arguments** (#3371): a
-	// counter handed to `Owner::Variant(name, at)` keeps its bound, the
-	// file's own enums and those of the files beside it alike.
-	bounds_constructors(program, words, around.functions)
-	for other in beside {
-		for (name, params) in other.constructors {
-			around.functions.insert(name.clone(), params.clone())
-		}
-		// **A method of a file beside changes what it takes `mut`**, and only
-		// that (#3543): its receiver, its `mut` parameters.
-		for name in other.changing_receivers {
-			around.changing_receivers.insert(name.clone())
-		}
-		for (name, params) in other.changing_params {
-			around.changing_methods.insert(name.clone())
-			changing_params_join(around.changing_params, name.clone(), params.clone())
-		}
-	}
 }
 
 /// **What the walks of a package share** (#5048): what the package's ledger,
@@ -285,7 +409,8 @@ pub struct BoundsShared {
 	changing_params: collections::BTreeMap[String, Vec[bool]],
 	changing_receivers: collections::BTreeSet[String],
 	lands: collections::BTreeMap[String, Vec[i64]],
-	/// Each method's frame, the first file's that has it.
+	/// The frame of each function that takes something `mut`, the first
+	/// file's that has it, settled over all files ([`frames_settled`]).
 	frames: collections::BTreeMap[String, BoundsChanged],
 	/// The methods of each type, file by file.
 	methods: collections::BTreeMap[String, Vec[BoundsSharedMethod]],
@@ -383,9 +508,6 @@ pub fn bounds_shared(
 			changing_params_join(around.changing_params, name.clone(), params.clone())
 		}
 		for (key, frame) in file.frames {
-			if !out.frames.contains_key(key) {
-				out.frames.insert(key.clone(), frame.clone())
-			}
 			let cut = key.find("::") ?? continue
 			out.methods.entry(key.before(cut.start).clone()).or_insert([]).push(BoundsSharedMethod {
 				at,
@@ -424,6 +546,8 @@ pub fn bounds_shared(
 			shared_say(out.rules_lost, name.clone(), at)
 		}
 	}
+	around.changing_receivers = out.changing_receivers.clone()
+	out.frames = frames_settled(around, files)
 	out.functions = around.functions
 	out.changing_methods = around.changing_methods
 	out.changing_params = around.changing_params
@@ -491,6 +615,7 @@ fn frame_context(
 	simd_loads: ref collections::BTreeMap[i64, i64],
 ) -> BoundsContext {
 	return BoundsContext {
+		alone: null,
 		lengths: collections::BTreeSet(),
 		sized: collections::BTreeSet(),
 		arithmetic: collections::BTreeMap(),
@@ -603,7 +728,20 @@ fn frame_of_body(
 	context: ref BoundsContext,
 	words: ref winnow_grammar::InternerContext,
 ) -> BoundsChanged {
-	let mut out = nothing_changed()
+	let roots = frame_roots(receiver, args, words)
+	if roots.is_empty() {
+		return nothing_changed()
+	}
+	let changed = bounding_changed(body, context, words)
+	return frame_mapped(changed, roots, frame_aliases(body, roots, words))
+}
+
+/// What a function is handed `mut`, by its name, each as the frame writes it.
+fn frame_roots(
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
 	let mut roots: collections::BTreeMap[String, String] = collections::BTreeMap()
 	if receiver?.is_mut ?? false {
 		roots.insert("self", "#self")
@@ -613,14 +751,30 @@ fn frame_of_body(
 			roots.insert(words.resolve(arg.name).clone(), f"#{at}")
 		}
 	}
-	if roots.is_empty() {
-		return out
-	}
-	let changed = bounding_changed(body, context, words)
+	return roots
+}
+
+/// The names `body` binds to a part of a root (`frame_aliases_block`).
+fn frame_aliases(
+	body: ref Block,
+	roots: ref collections::BTreeMap[String, String],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, String] {
 	let mut aliases: collections::BTreeMap[String, String] = collections::BTreeMap()
 	// Two rounds: one alias may be bound to a part of another.
 	frame_aliases_block(body, roots, aliases, words)
 	frame_aliases_block(body, roots, aliases, words)
+	return aliases
+}
+
+/// What a body changes, `changed`, kept for the paths from its `roots`.
+fn frame_mapped(
+	changed: ref BoundsChanged,
+	roots: ref collections::BTreeMap[String, String],
+	aliases: ref collections::BTreeMap[String, String],
+) -> BoundsChanged {
+	let mut out = nothing_changed()
+	out.rests = changed.rests.clone()
 	for path in changed.values {
 		frame_put(out, path, 0, roots, aliases)
 	}
@@ -895,6 +1049,7 @@ fn frame_at_call(
 		let list = frame_onto(pieces[0], receiver, handed) ?? continue
 		out.elements.insert(f"{list}|{pieces[1]}|{pieces[2]}")
 	}
+	out.rests = frame.rests.clone()
 	return out
 }
 
@@ -1044,9 +1199,13 @@ pub struct BoundsBeside {
 	/// (`Holder.others[].rows`) is named with its type (#1924).
 	pub field_types: collections::BTreeMap[String, String],
 	/// Each method's frame, as `Type::method` (ADR-prover-found-facts-v1
-	/// D12, #3543): what it takes `mut`, its receiver and its parameters,
+	/// D12, #3543), and that of each free function that takes a parameter
+	/// `mut` (#5217): what it takes `mut`, its receiver and its parameters,
 	/// written whole; one that takes nothing `mut` writes nothing.
 	pub frames: collections::BTreeMap[String, BoundsChanged],
+	/// Of `frames`, those of the functions that take something `mut`, as
+	/// their bodies write it ([`frames_alone`], #5217).
+	pub derived: collections::BTreeMap[String, BoundsChanged],
 	/// The methods that take their receiver `mut` under a name
 	/// `keeps_length` keeps (ADR-prover-walk-v1 D3, #3543): a call of one
 	/// whose type the checker left unnamed forgets its receiver's parts.
@@ -1086,19 +1245,150 @@ fn beside_methods(
 									args.iter().map(fn(a) { a.mutable }).collect(),
 								)
 							}
-							let mut frame = nothing_changed()
-							if changes_receiver {
-								frame.values.insert("#self")
-								if keeps_length(method_name) {
-									receivers.insert(method_name.clone())
-								}
+							if changes_receiver && keeps_length(method_name) {
+								receivers.insert(method_name.clone())
 							}
-							for (at, arg) in args.iter().enumerate() {
-								if arg.mutable {
-									frame.values.insert(f"#{at}")
-								}
-							}
-							frame_join(frames, f"{owner}::{method_name}", frame)
+							let whole = frame_whole(receiver, args)
+							frame_join(frames, f"{owner}::{method_name}", whole)
+						},
+						else => {},
+					}
+				}
+			},
+			Item::Fn { name, receiver, args, .. } => {
+				let written = name ?? continue
+				if args.iter().any(fn(a) { a.mutable }) {
+					frame_join(frames, words.resolve(written).clone(), frame_whole(receiver, args))
+				}
+			},
+			else => {},
+		}
+	}
+}
+
+/// All a function takes `mut`, written whole.
+fn frame_whole(receiver: ref Receiver?, args: ref Vec[FnArg]) -> BoundsChanged {
+	let mut frame = nothing_changed()
+	if receiver?.is_mut ?? false {
+		frame.values.insert("#self")
+	}
+	for (at, arg) in args.iter().enumerate() {
+		if arg.mutable {
+			frame.values.insert(f"#{at}")
+		}
+	}
+	return frame
+}
+
+/// **The frames of the functions of the files beside** (#3543, #5217): a
+/// call of one in this file forgets only what its body writes, a method's
+/// found by its type, so a method of the same name on another type is not
+/// taken for it. One of this file's own frames under the same key is kept.
+fn frames_beside(
+	mut frames: collections::BTreeMap[String, BoundsChanged],
+	settled: ref collections::BTreeMap[String, BoundsChanged],
+) {
+	for (key, frame) in settled {
+		if !frames.contains_key(key) {
+			frames.insert(key.clone(), frame.clone())
+		}
+	}
+}
+
+/// **What each function of the files beside writes** (ADR-prover-found-facts-v1
+/// D12): the frame its file derives (`BoundsBeside.derived`) where the
+/// methods it takes by their names (`BoundsChanged.rests`) are none the
+/// package or a ledger declares to change more, else all it takes `mut`.
+fn frames_settled(
+	around: ref Around,
+	beside: ref Vec[ref BoundsBeside],
+) -> collections::BTreeMap[String, BoundsChanged] {
+	// A trait's method on a number changes the number itself, which no
+	// list's method of its name does.
+	let mut numbers: collections::BTreeSet[String] = collections::BTreeSet()
+	frame_number_methods(around.frames, numbers)
+	for other in beside {
+		frame_number_methods(other.frames, numbers)
+	}
+	let mut out: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	for other in beside {
+		for (key, whole) in other.frames {
+			if out.contains_key(key) {
+				continue
+			}
+			let mut frame = other.derived.get(key)?.clone() ?? whole.clone()
+			if frame.rests.iter().any(fn(name) {
+				numbers.contains(name) || frame_rest_changes(name, around, other)
+			}) {
+				frame = whole.clone()
+			}
+			frame.rests.clear()
+			out.insert(key.clone(), frame)
+		}
+	}
+	return out
+}
+
+/// The names of the methods `frames` holds of a number or a `char`.
+fn frame_number_methods(
+	frames: ref collections::BTreeMap[String, BoundsChanged],
+	mut out: collections::BTreeSet[String],
+) {
+	for (key, _) in frames {
+		let at = key.find("::") ?? continue
+		let owner = key.before(at.start)
+		if is_whole_number(owner) || owner == "char" {
+			out.insert(key.after(at.end).clone())
+		}
+	}
+}
+
+/// Whether a method `name` may change more than the file `other` knew when it
+/// derived its frames: one declared elsewhere takes its receiver `mut`, or
+/// other parameters.
+fn frame_rest_changes(name: String, around: ref Around, other: ref BoundsBeside) -> bool {
+	if keeps_length(name)
+		&& around.changing_receivers.contains(name)
+		&& !other.changing_receivers.contains(name) {
+		return true
+	}
+	return around.changing_methods.contains(name)
+		&& around.changing_params.get(name) != other.changing_params.get(name)
+}
+
+/// **The frames of `program`'s functions that take something `mut`, from the
+/// file alone** (ADR-prover-found-facts-v1 D12, #5217), read once for every
+/// other file of the package: without the checker's types and the files
+/// beside, so a call the file does not resolve writes everything it is
+/// handed, and a method taken by its name is named (`BoundsChanged.rests`).
+fn frames_alone(
+	program: ref Program,
+	functions: ref collections::BTreeMap[String, Vec[bool]],
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeMap[String, BoundsChanged] {
+	let mut around = around_blank(Shared(bounds_unshared()), -1)
+	around_own(around, program, words)
+	for (name, params) in functions {
+		around.functions.insert(name.clone(), params.clone())
+	}
+	let shadowed = frame_shadowed(program, around, words)
+	for name in shadowed {
+		around.functions.remove(name)
+	}
+	let mut bodies: Vec[FrameBody] = []
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, receiver, args, body, .. } => {
+				let named = words.resolve(name ?? continue).clone()
+				frame_body_add(bodies, "", named, receiver, args, body, words)
+			},
+			Item::Impl { target, methods, .. } => {
+				let owner = words.resolve(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name, receiver, args, body, .. } => {
+							let named = f"{owner}::{words.resolve(name ?? continue)}"
+							frame_body_add(bodies, owner, named, receiver, args, body, words)
 						},
 						else => {},
 					}
@@ -1107,23 +1397,69 @@ fn beside_methods(
 			else => {},
 		}
 	}
-}
-
-/// **The frames of the methods of the files beside** (#3543): a call of
-/// one in this file forgets only what it takes `mut`, found by its type, so
-/// a method of the same name on another type is not taken for it. One of
-/// this file's own frames under the same key is kept.
-fn frames_beside(
-	mut frames: collections::BTreeMap[String, BoundsChanged],
-	beside: ref Vec[ref BoundsBeside],
-) {
-	for other in beside {
-		for (key, frame) in other.frames {
-			if !frames.contains_key(key) {
-				frames.insert(key.clone(), frame.clone())
+	let none: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	let loads: collections::BTreeMap[i64, i64] = collections::BTreeMap()
+	let mut context = frame_context(around, none, loads)
+	for one in bodies {
+		if !shadowed.contains(one.key) {
+			context.around.frames.insert(one.key.clone(), nothing_changed())
+		}
+	}
+	// Settled as [`bounds_around`]'s frames are: a frame only grows.
+	let mut out: collections::BTreeMap[String, BoundsChanged] = collections::BTreeMap()
+	while true {
+		let mut next = out.clone()
+		for one in bodies {
+			context.owner = one.owner.clone()
+			context.alone = one.names.clone()
+			let changed = bounding_changed(one.body, context, words)
+			frame_join(next, one.key.clone(), frame_mapped(changed, one.roots, one.aliases))
+		}
+		if next == out {
+			break
+		}
+		out = next
+		for (key, frame) in out {
+			if !shadowed.contains(key) {
+				context.around.frames.insert(key.clone(), frame.clone())
 			}
 		}
 	}
+	return out
+}
+
+/// A body [`frames_alone`] reads, with its names once found.
+struct FrameBody {
+	/// The type of its `impl`, `""` for a free function.
+	owner: String,
+	key: String,
+	body: ref Block,
+	roots: collections::BTreeMap[String, String],
+	aliases: collections::BTreeMap[String, String],
+	/// `roots` and `aliases` together.
+	names: collections::BTreeMap[String, String],
+}
+
+/// `body` put into `bodies`, where the function takes something `mut`.
+fn frame_body_add(
+	mut bodies: Vec[FrameBody],
+	owner: String,
+	key: String,
+	receiver: ref Receiver?,
+	args: ref Vec[FnArg],
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+) {
+	let roots = frame_roots(receiver, args, words)
+	if roots.is_empty() {
+		return
+	}
+	let aliases = frame_aliases(body, roots, words)
+	let mut names = aliases.clone()
+	for (name, root) in roots {
+		names.insert(name.clone(), root.clone())
+	}
+	bodies.push(FrameBody { owner: owner.clone(), key: key.clone(), body, roots, aliases, names })
 }
 
 /// **The constructors of `program`'s enums**, as [`Around`]'s functions
@@ -1232,6 +1568,7 @@ pub fn bounds_beside(
 	for (name, params) in changing_fields(program, words) {
 		changing_params_join(changing_params, name.clone(), params.clone())
 	}
+	let derived = frames_alone(program, constructors, words)
 	return BoundsBeside {
 		names,
 		called,
@@ -1240,11 +1577,12 @@ pub fn bounds_beside(
 		has_main,
 		lost: scan.lost,
 		changed: scan.changed,
-		handed: scan.handed,
+		handed: handed_beside(scan.handed, program, words),
 		returns: fields_returns(program, words),
 		constructors,
 		field_types: scan.field_types,
 		frames,
+		derived,
 		changing_receivers,
 		changing_params,
 	}
@@ -2282,6 +2620,35 @@ fn fields_handed_written(
 	return out
 }
 
+/// `handed` as the files beside read it: a callee that is a name of a body's
+/// own ([`frame_shadowed`]) is left empty, so no function of that name, here
+/// or in another file, answers for it and the field counts as written.
+fn handed_beside(
+	handed: ref collections::BTreeSet[String],
+	program: ref Program,
+	words: ref winnow_grammar::InternerContext,
+) -> collections::BTreeSet[String] {
+	let mut around = around_blank(Shared(bounds_unshared()), -1)
+	for entry in handed {
+		let cut = entry.find("|") ?? continue
+		let callee = entry.before(cut.start)
+		if !callee.starts_with(".") {
+			around.functions.insert(callee.clone(), [])
+		}
+	}
+	let shadowed = frame_shadowed(program, around, words)
+	let mut out: collections::BTreeSet[String] = collections::BTreeSet()
+	for entry in handed {
+		let cut = entry.find("|") ?? continue
+		if shadowed.contains(entry.before(cut.start)) {
+			out.insert(f"|{entry.after(cut.end)}")
+		} else {
+			out.insert(entry.clone())
+		}
+	}
+	return out
+}
+
 /// Recording, each field handed to a call as it is: a `mut` parameter
 /// may change it there.
 fn fields_handed(
@@ -2769,6 +3136,7 @@ fn shared_test_file() -> BoundsBeside {
 		constructors: collections::BTreeMap(),
 		field_types: collections::BTreeMap(),
 		frames: collections::BTreeMap(),
+		derived: collections::BTreeMap(),
 		changing_receivers: collections::BTreeSet(),
 		changing_params: collections::BTreeMap(),
 	}
@@ -2829,7 +3197,8 @@ fn shared_test_alike(
 	let light = around_blank(shared, at)
 	let mut whole = around_blank(Shared(bounds_unshared()), -1)
 	around_whole(whole, program, beside, ledgers, words)
-	frames_beside(whole.frames, beside)
+	let settled = frames_settled(whole, beside)
+	frames_beside(whole.frames, settled)
 	for name in ["f", "g", "h", "m", "n", "E::V", "T::m", "T::n", "none"] {
 		if around_function(light, name) != around_function(whole, name)
 			|| around_changes(light, name) != around_changes(whole, name)

@@ -2833,6 +2833,7 @@ fn check_core_ops_closure[H: CheckHost](
 	for name in names {
 		state.nameable(name, span, "a lambda's argument")
 	}
+	check_core_lambda_wholes(state, id, frame)
 	let depth = state.scope.len() as i64
 	state.repeats.push(CheckRepeats::a_lambda(depth))
 	state.scope.push(frame)

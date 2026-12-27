@@ -6437,7 +6437,7 @@ pub(crate) fn check_core_ty_may_lend(state: &CheckState, ty: &Ty, depth: i64) ->
             for field in nikaia_std::index::or(match state.structs.get(nikaia_std::index::as_text(&name)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
-            }, || vec![].into()) { if check_core_ty_may_lend(state, &field.ty, depth - 1) { return true; } }
+            }, || vec![].into()) { if check_core_ty_may_lend(state, &field.ty, unsafe { nikaia_std::proven::sub::<i64>(depth, 1) }) { return true; } }
             return false;
         },
         Ty::Tuple(parts) => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { check_core_ty_may_lend(state, part, depth) }) { __nikaia_found = true; break; } } __nikaia_found } } }),

@@ -70,7 +70,7 @@ ys[k - 1]: asked true, all proved, fewer put to the solver
 the proof file stays as it is: true
 nodes as in the checker's walks: 20, entered by the prover alone: 2
 == more.nika: exit 0
-nodes as in the checker's walks: 25, entered by the prover alone: 4
+nodes as in the checker's walks: 28, entered by the prover alone: 4
 == table: exit 0
 	ledger
 	prove, searched, through loops x3
