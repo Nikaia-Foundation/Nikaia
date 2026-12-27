@@ -473,11 +473,11 @@ impl SvSat {
         let mut to = self.inproc.stack.len() as i64;
         while at > 0 {
             at = unsafe { nikaia_std::proven::sub::<i64>(at, 1) };
-            let from = *(&self.inproc.stack_at[nikaia_std::index::at(at)]);
+            let from = *unsafe { nikaia_std::proven::read(&self.inproc.stack_at, (at) as usize) };
             let mut holds = false;
             let mut k = from;
             while k < to && !holds {
-                holds = self.lit_value(*(&self.inproc.stack[nikaia_std::index::at(k)])) > 0;
+                holds = self.lit_value(*unsafe { nikaia_std::proven::read(&self.inproc.stack, (k) as usize) }) > 0;
                 k = unsafe { nikaia_std::proven::add::<i64>(k, 1) };
             }
             if !holds {
