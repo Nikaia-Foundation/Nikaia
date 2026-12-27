@@ -6144,7 +6144,7 @@ fn vc_block_from(
 		for v in 0..<views.len() {
 			let name = views[v].name
 			if !views[v].lent_only {
-				let around = if v < own_from && !leaves { outer[v].used?.clone() } else { null }
+				let around = if v < own_from && !leaves { outer.get(v)?.used?.clone() } else { null }
 				let whole = !views[v].exclusive && !views[v].pointer
 				let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
 				let mut used = if replaced { null } else { read ?? around }
@@ -6303,7 +6303,7 @@ fn vc_block_from(
 								lent.roots.insert(landed.clone())
 							}
 						}
-						lent.next = at.clone()
+						lent.next = at
 						inner_views.push(lent)
 					},
 				}
@@ -6407,7 +6407,7 @@ fn vc_jump_read(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> Span? {
 	for k in from..<block.stmts.len() {
-		let stmt = block.stmts[k]
+		let stmt = block.stmts.get(k) ?? break
 		let read = vc_jump_in(stmt.node, view, whole, ask, holes_of)
 		if read != null {
 			return read

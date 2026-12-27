@@ -3640,8 +3640,8 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
             let name = &unsafe { nikaia_std::proven::read(&views, (v) as usize) }.name;
             if !unsafe { nikaia_std::proven::read(&views, (v) as usize) }.lent_only {
                 let around = if v < own_from && !leaves {
-                    match (&outer[(v) as usize]).used.as_ref() {
-                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    match outer.get::<usize>(nikaia_std::count::of(v)).and_then(|__nikaia_it| __nikaia_it.used.as_ref()) {
+                        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
                     }
                 } else { None };
@@ -3759,7 +3759,7 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
                         let mut lent = lent;
                         let (roots, _) = vc_through(&nikaia_std::index::or(root_of(ask.names, iter), || "".into()), String::from(""), &views);
                         for landed in roots.iter() { if vc_last_landed(&views, landed) { lent.roots.insert(nikaia_std::block::Text::from(landed.to_string())); } }
-                        lent.next = Some(at.clone());
+                        lent.next = Some(at);
                         inner_views.push(lent);
                     },
                 }
@@ -3836,7 +3836,7 @@ pub(crate) fn vc_jumps_of(stmt: &Stmt) -> (bool, bool) {
 
 pub(crate) fn vc_jump_read(block: &Block, from: i64, view: &VcView, whole: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut dyn ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Option<Span> {
     for k in from..block.stmts.len() as i64 {
-        let stmt = (&block.stmts[nikaia_std::index::at(k)]);
+        let stmt = match block.stmts.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break };
         let read = vc_jump_in(&stmt.node, view, whole, ask, &mut &mut *holes_of);
         if read.is_some() { return std::convert::identity(read); }
         if whole {
@@ -4061,7 +4061,7 @@ pub(crate) fn vc_arm_view(at: &Span, pattern: &MatchPattern, value: &Expr, outer
     match value {
         Expr::Variable(other, _) => {
             let other = *other;
-            let __keep_214795 = nikaia_std::tether::Keep::new();
+            let __keep_214805 = nikaia_std::tether::Keep::new();
             let mut view = match match vc_named_view(ask.names.resolve(other), outer) {
                 Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                 None => None,

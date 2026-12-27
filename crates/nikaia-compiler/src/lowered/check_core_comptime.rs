@@ -399,7 +399,7 @@ pub(crate) fn check_core_comptime_binding<H: CheckHost>(state: &mut CheckState, 
             state.findings.push(check_refusal("NK1127", span, format!("`{}` can't be computed while the program is built.", bound), vec![format!("It reads the parameter `{}` of a function written where it's handed over, and a function without a name can't be named in the program that computes it.", named)], Some(format!("Give the function a name (`fn …` beside the others) and hand that over, or write `let {} = …` to compute it while the program runs.", bound))));
             waits_for_a_turn = true;
         } else if local.is_some() {
-            read = comptime_turn_marked(&here.on, &here.field.name, nikaia_std::index::or(local.as_deref(), || ""), &read);
+            read = comptime_turn_marked(here.on, here.field.name, nikaia_std::index::or(local, || "".into()), &read);
             marked = true;
         }
     }

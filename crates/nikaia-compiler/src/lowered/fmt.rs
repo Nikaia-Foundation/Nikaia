@@ -948,8 +948,8 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
     let mut item: Vec<FmtToken> = vec![];
     let mut listed = false;
     for k in unsafe { nikaia_std::proven::add::<i64>(open, 1) }..close {
-        let t = (*(&toks[nikaia_std::index::at(k)])).clone();
-        let level = t.kind == FmtKind::Punct && *unsafe { nikaia_std::proven::read(&shape.depth, (k) as usize) } == inside;
+        let t = match toks.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => break }.clone();
+        let level = t.kind == FmtKind::Punct && *(&shape.depth[nikaia_std::index::at(k)]) == inside;
         if level && t.text == "," {
             item.push(t);
             items.push_in(item, nikaia_std::block::place::Block);
@@ -963,8 +963,8 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
     if !item.is_empty() { items.push_in(item, nikaia_std::block::place::Block); }
     pieces.reserve(items.iter().size_hint().0); for each in items.iter() {
         let mut toks_of = each.copy_owned();
-        let end = (&toks_of[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(toks_of.len() as i64, 1) })]);
-        if listed && end.text != "," && unsafe { nikaia_std::proven::read(&toks_of, (0) as usize) }.text != ".." { toks_of.push(fmt_comma()); }
+        let end = match toks_of.last() { Some(__nikaia_value) => __nikaia_value, None => continue };
+        if listed && end.text != "," && (&toks_of[0]).text != ".." { toks_of.push(fmt_comma()); }
         pieces.push(FmtLine { toks: toks_of, blank: false });
     }
     pieces.push(FmtLine { toks: fmt_slice(toks, close, toks.len() as i64), blank: false });

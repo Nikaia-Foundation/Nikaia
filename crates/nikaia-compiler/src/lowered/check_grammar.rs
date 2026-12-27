@@ -512,7 +512,7 @@ pub(crate) fn grammar_member_calls(pattern: &Pattern) -> Vec<Pattern> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn grammar_member_turn(owner: &str, function: winnow_grammar::Symbol) -> Expr { comptime_turn_marked(owner, "", "__nikaia_field", &Expr::Variable(function, fresh_id())) }
+pub(crate) fn grammar_member_turn(owner: String, function: winnow_grammar::Symbol) -> Expr { comptime_turn_marked(owner, String::from(""), String::from("__nikaia_field"), &Expr::Variable(function, fresh_id())) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -611,7 +611,7 @@ impl CheckState {
         }
         let names: Vec<Option<String>> = match batched {
             None => {
-                let all = grammar_member_turn(&owner, function);
+                let all = grammar_member_turn(owner.clone(), function);
                 let found = grammar_member_names_type();
                 let compiled = self.compiled_build_time_value(world, host, &all, &found, &bound, &pattern.span);
                 match grammar_wire_names(&match compiled.value { Some(__nikaia_value) => __nikaia_value, None => return }, fields.len() as i64) { Some(__nikaia_value) => __nikaia_value, None => return }
@@ -666,7 +666,7 @@ impl CheckState {
                                             seen.insert(nikaia_std::block::Text::from(key.to_string()));
                                             keys.push_in(key, nikaia_std::block::place::Block);
                                             counts.push_in(fields.len() as i64, nikaia_std::block::place::Block);
-                                            turns.push(grammar_member_turn(&owner, function));
+                                            turns.push(grammar_member_turn(owner, function));
                                         }
                                     },
                                     _ => { },

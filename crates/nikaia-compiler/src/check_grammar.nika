@@ -791,7 +791,7 @@ fn grammar_member_calls(pattern: ref Pattern) -> Vec[Pattern] sync {
 
 /// The build-time value whose wire names `members[owner](..; name: f)`
 /// reads: `f` over each field of `owner` (ADR-grammar-typed-read-v2 D4).
-fn grammar_member_turn(owner: ref String, function: winnow_grammar::Symbol) -> Expr sync {
+fn grammar_member_turn(owner: String, function: winnow_grammar::Symbol) -> Expr sync {
 	return comptime_turn_marked(owner, "", "__nikaia_field", Expr::Variable(function, fresh_id()))
 }
 

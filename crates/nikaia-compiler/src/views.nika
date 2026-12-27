@@ -3352,7 +3352,7 @@ fn a_lambda_answer_kept(asked: ref Asked, arg: ref Expr, callee: String, at: i64
 	}
 }
 
-fn names_the_var(ty: ref Ty, wanted: ref String) -> bool {
+fn names_the_var(ty: ref Ty, wanted: String) -> bool {
 	return match ty {
 		Ty::Var { name, .. } => name == wanted,
 		Ty::Named { args, .. } => args.iter().any(fn(each) { names_the_var(each, wanted) }),
@@ -3574,7 +3574,7 @@ fn a_variable_root(
 }
 
 // What the local in scope under this name is a part of.
-fn a_part(here: ref Here, name: ref String) -> PartOf {
+fn a_part(here: ref Here, name: String) -> PartOf {
 	for (local, _, part) in here.made.iter().rev() {
 		if local == name {
 			return part.clone()
