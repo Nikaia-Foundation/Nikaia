@@ -1,0 +1,15 @@
+1. **Most cost:** building and verifying a fix before checking it against ADR-270 and the neighbouring tests. Two `lower-std` cycles (one re-proving std after a comment edit in `bounds_proven.nika`), the probe over every entry, and the new test were all done before I found that D19 (amended by the owner on 2026-11-30) and the tests of #2991 and #3444 call the behaviour intended. Backing out then cost another re-proving cycle.
+2. **Looked up:** the text of ADR-270 D19-D22 (`docs/specification/adr/adr-270.md`); `proofs_trace_adopted`, `proofs_trail_proved` and `proofs_ask_normal` in `proofs_answers.nika`; that `bp_walked_kept` no longer exists; and the existing tests on traces and books in `tests/compiler/tests/`.
+3. **Checks run:** the probe on every book line (old and new binary), the new test on both binaries, and 8 neighbouring tests. The neighbouring tests decided the outcome and should have come first. Wasted: the comment-only edit to `bounds_proven.nika`, which forced a re-prove each way, and writing the test before the design check.
+4. **One change:** in builder.md, before building a fix to proof or book behaviour, read the ADR decision the issue cites in full and run the existing tests named after the behaviour (`--filter trace`, `--filter book`) on the old binary's design. A test that asserts the opposite stops the run as a decision.
+5. **What the issue lacked:**
+   - `wrong I7`: it suspected `bp_walked_kept`, which is gone; the cause is `proofs_trace_adopted`.
+   - `rules-gap`: the supervisor's comment cited D20/D21 but not the owner's amendment to D19 of 2026-11-30, which contradicts it, nor the tests of #2991 and #3444.
+   - `knowledge: Ledger and bounds proofs | an entry missing under a held trace is adopted unproved by design (D19 amended 2026-11-30); only --search-unproved searches it.`
+6. Facts for the next builder:
+   - `Fact: Ledger and bounds proofs | a comment edit to any bounds_*.nika re-proves std in lower-std (10+ min), twice if backed out; keep doc edits out of those files until the fix is settled.`
+   - `Fact: Ledger and bounds proofs | a book line that a build does not write back is not necessarily lost: proofs_trail_proved keeps proved answers of rejected guesses, and their loss changes no contract.`
+7. Facts for the same work area:
+   - `Fact: Ledger and bounds proofs | trace adoption: bounds_proven.nika bp_walk_adopted -> proofs_walked(how 6) -> proofs_answers.nika proofs_trace_adopted; tests a_stale_trace_is_searched_again_under_search_unproved and a_cached_lowering_is_lowered_again_once_the_book_proves_its_check pin the current D19 behaviour.`
+   - `Fact: Ledger and bounds proofs | 2026-12-14 at 65c4bf335: requiring an entry for every kept question gives std's book 3 more proved entries and 4 more traces (lower-std), so std holds lost entries today.`
+   - `Fact: Ledger and bounds proofs | 2026-12-14 at 65c4bf335: the binary-search probe (149-line book) takes about 33 s for one build per line; taking out its whole-invariant line turns find's panics from false to true.`
