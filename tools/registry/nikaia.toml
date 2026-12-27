@@ -8,6 +8,8 @@
 #         --package NAME --author LOGIN --keys FILE [--since SECONDS]
 #         [--reviews FILE --head COMMIT] [--out FILE] [--static]
 #     nikaia run --project tools/registry -- workflows --index CHECKOUT
+#     nikaia run --project tools/registry -- pages --index CHECKOUT --out DIR
+#     nikaia run --project tools/registry -- search WORD --index CHECKOUT
 [package]
 name = "registry"
 version = "0.1.0"
@@ -17,8 +19,8 @@ json = { path = "../../packages/json" }
 nkpkg = { path = "../../packages/nkpkg" }
 toml = { path = "../../packages/toml" }
 
-# The index files, the keys, the reviews and the verdict's file are named on its
-# command line.
+# The index files, the keys, the reviews, the verdict's file and the pages'
+# directory are named on its command line.
 [allow]
 untrusted-paths-read = ["args"]
 untrusted-paths-write = ["args"]

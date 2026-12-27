@@ -3,7 +3,9 @@
 // missing, or is not written there. And what the workflows there have to be
 // (ADR-registry-1 D3, D5): none runs on `pull_request_target`, the check names
 // no secret, only the job `merge` names the registry's key, every action is
-// pinned to a whole commit, and both build the same toolchain. #5525: the
+// pinned to a whole commit, and all build the same toolchain. #4613: the index's
+// `wrangler.jsonc` is compared too, only the job `deploy` names Cloudflare's
+// secrets, and `merge.yml` starts `pages.yml`. #5525: the
 // index's `reviewers.toml` is compared in its form and not in its names, and no
 // review starts a run, which would be of the pull request's own workflow. The
 // owners `check` names are read from its output.
@@ -24,7 +26,7 @@ fn root() -> String throws {
 }
 
 /// The tool in a scratch package of its own, with the packages it uses and
-/// two workflows of its own.
+/// two workflows and a `wrangler.jsonc` of its own.
 fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 	let tool = fs::Root::Dir(f"{repo}/tools/registry")
 	fs::create_dir("tool/src", tmp; recursive: true)
@@ -36,12 +38,15 @@ fn copy_tool(repo: String, tmp: ref fs::Root) throws {
 		"src/publish.nika",
 		"src/check.nika",
 		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
 	] {
 		fs::write(f"tool/{name}", tmp, fs::read_to_string(name, tool))
 	}
 	fs::create_dir("tool/workflows", tmp)
 	fs::write("tool/workflows/check.yml", tmp, "name: check\n")
 	fs::write("tool/workflows/merge.yml", tmp, "name: merge\n")
+	fs::write("tool/workflows/wrangler.jsonc", tmp, "{}\n")
 	fs::write("tool/workflows/README.md", tmp, "The index\n")
 }
 
@@ -75,6 +80,7 @@ fn described(workflows: ref fs::Root, name: String) throws {
 	println(f"  pull_request_target: {text.contains("pull_request_target")}")
 	println(f"  pull_request_review: {text.contains("pull_request_review")}")
 	println(f"  reads the reviews: {text.contains("--reviews")}")
+	println(f"  starts the pages: {text.contains("gh workflow run pages.yml")}")
 	println(f"  tells the owners: {text.contains("^owners: ")}")
 	let mut job = "none"
 	let mut in_jobs = false
@@ -123,6 +129,7 @@ fn main() throws {
 	)
 	fs::write("index/reviewers.toml", tmp, template)
 	compared(dir, nikaia, "no workflows")
+	fs::write("index/wrangler.jsonc", tmp, "{}\n")
 	fs::create_dir("index/.github/workflows", tmp; recursive: true)
 	fs::write("index/.github/workflows/check.yml", tmp, "name: check\n")
 	fs::write("index/.github/workflows/merge.yml", tmp, "name: merge\n")
@@ -144,10 +151,25 @@ fn main() throws {
 	compared(dir, nikaia, "no reviewers named")
 	fs::remove("index/reviewers.toml", tmp)
 	compared(dir, nikaia, "no reviewers.toml")
+	fs::write("index/reviewers.toml", tmp, "reviewers = []\n")
+	fs::write("index/wrangler.jsonc", tmp, "{ }\n")
+	compared(dir, nikaia, "another wrangler.jsonc")
 
 	let workflows = fs::Root::Dir(f"{repo}/tools/registry/workflows")
 	described(workflows, "check.yml")
 	described(workflows, "merge.yml")
-	let same = toolchain_commit(workflows, "check.yml") == toolchain_commit(workflows, "merge.yml")
+	described(workflows, "pages.yml")
+	let commit = toolchain_commit(workflows, "check.yml")
+	let same = commit == toolchain_commit(workflows, "merge.yml")
+		&& commit == toolchain_commit(workflows, "pages.yml")
 	println(f"the same toolchain: {same}")
+	let wrangler = fs::read_to_string("wrangler.jsonc", workflows)
+	for line in wrangler.lines() {
+		if line.contains("\"name\"")
+			|| line.contains("\"pattern\"")
+			|| line.contains("\"html_handling\"") {
+			println(line.trim())
+		}
+	}
+	println(f"a script: {wrangler.contains("\"main\"")}")
 }

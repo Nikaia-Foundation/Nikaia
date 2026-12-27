@@ -852,15 +852,15 @@ pub(crate) fn grammar_types_calls_in(pattern: &Pattern, words: &winnow_grammar::
         },
         Pattern::Choose { arms, .. } => { for arm in arms.iter() { for alt in arm.alts.iter() { grammar_types_calls_in(&alt.pattern.node, words, out); } } },
         Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
-            out.insert(format!("{}", words.resolve(value)));
-            for one in [on_null, on_unknown] {
-                let named = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
-                out.insert(format!("{}", words.resolve(named)));
-            }
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             for field in fields.iter() { out.insert(format!("{}", words.resolve(field.value))); }
             grammar_types_calls_in(&key.node, words, out);
-            break '__nikaia_again &sep.node;
+            grammar_types_calls_in(&value.node, words, out);
+            grammar_types_calls_in(&sep.node, words, out);
+            for one in [on_null, on_unknown] {
+                let named = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                grammar_types_calls_in(&named.node, words, out);
+            }
         },
         _ => { },
     }
@@ -1100,6 +1100,23 @@ pub(crate) fn grammar_types_put_exprs(exprs: &[Expr], bound: &collections::BTree
     out
 }
 
+pub fn members_rule_name(pattern: &Pattern) -> Option<winnow_grammar::Symbol> {
+    match pattern {
+        Pattern::Ref { name, .. } => { let name = *name; Some(name) },
+        Pattern::Call { name, .. } => { let name = *name; Some(name) },
+        _ => None,
+    }
+}
+
+pub fn members_value_as(value: &Spanned<Pattern>, name: winnow_grammar::Symbol) -> Spanned<Pattern> {
+    let mut copy = value.clone();
+    match &value.node {
+        Pattern::Call { generics, args, config, .. } => { copy.node = Pattern::Call { name, generics: generics.copy_owned(), args: args.copy_owned(), config: config.copy_owned() }; },
+        _ => { copy.node = Pattern::Ref { name, generics: vec![], args: vec![], config: vec![] }; },
+    }
+    copy
+}
+
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
 pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol, span: &Span, generic: &collections::BTreeMap<String, GrammarRule>, owner: winnow_grammar::Symbol, words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, work: &mut GrammarTypesWork) -> Vec<GrammarMember> {
@@ -1215,12 +1232,23 @@ pub(crate) fn grammar_types_pattern(pattern: &Spanned<Pattern>, bound: &collecti
         },
         Pattern::Choose { .. } => { grammar_types_refuse(work, "NK1310", Some(pattern.span.clone()), String::from("A `match` on a kind stands as a rule's whole body or a whole alternative, not inside a pattern."), String::from("A rule body chooses its pattern by the kind of a type the rule takes (ADR-grammar-typed-read-v2 D2)."), String::from("Give the `match` a rule of its own, and call that rule here.")); },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
             let built = grammar_types_put(ty, bound, words);
             let key2 = grammar_types_pattern(key, bound, generic, owner, words, &mut &mut *intern, work);
+            let value2 = grammar_types_pattern(value, bound, generic, owner, words, &mut &mut *intern, work);
             let sep2 = grammar_types_pattern(sep, bound, generic, owner, words, &mut &mut *intern, work);
-            let members = grammar_types_members(&built, value, &pattern.span, generic, owner, words, &mut &mut *intern, work);
-            copy.node = Pattern::Members { ty: built, key: nikaia_std::block::Boxed::new(key2), value, sep: nikaia_std::block::Boxed::new(sep2), on_null, on_unknown, on_name, fields: members };
+            let mut on_null2: Option<Spanned<Pattern>> = None;
+            match on_null {
+                Some(one) => { on_null2 = Some(grammar_types_pattern(one, bound, generic, owner, words, &mut &mut *intern, work)); },
+                None => { },
+            }
+            let mut on_unknown2: Option<Spanned<Pattern>> = None;
+            match on_unknown {
+                Some(one) => { on_unknown2 = Some(grammar_types_pattern(one, bound, generic, owner, words, &mut &mut *intern, work)); },
+                None => { },
+            }
+            let members = grammar_types_members(&built, nikaia_std::index::or(members_rule_name(&value.node), || owner), &pattern.span, generic, owner, words, &mut &mut *intern, work);
+            copy.node = Pattern::Members { ty: built, key: nikaia_std::block::Boxed::new(key2), value: nikaia_std::block::Boxed::new(value2), sep: nikaia_std::block::Boxed::new(sep2), on_null: nikaia_std::block::Boxed::new(on_null2), on_unknown: nikaia_std::block::Boxed::new(on_unknown2), on_name, fields: members };
         },
         Pattern::Ref { name, generics, args, config } => {
             let name = *name;

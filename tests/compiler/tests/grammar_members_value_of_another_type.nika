@@ -1,0 +1,29 @@
+// A `members` that hands its value rule another type is `NK1102`
+// (ADR-grammar-typed-read-v2 D3, ADR-grammar-syntax-v1 D12; #5678).
+struct Inner {
+	a: i64,
+}
+
+struct Outer {
+	inner: Inner,
+	x: i64 = 0,
+}
+
+grammar J {
+	rule WS = "" -> { }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	entry rule read[T] -> T = v:Value[T](true) eof -> { v }
+	rule Skip(lax: bool) = if(lax) digit+ -> { }
+	rule Value[T](lax: bool) -> T = match T::kind {
+		I64 => if(lax) d:dec[i64](digit+) -> { d }
+		Struct(_) => v:Object[T](lax) -> { v }
+	}
+	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_](3), ","; unknown: Skip(lax)) "}" -> {
+		m
+	}
+}
+
+fn main() throws {
+	println(J::read[Outer]("{}").x)
+}

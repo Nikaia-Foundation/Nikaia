@@ -2379,6 +2379,17 @@ mod grammar_decode_lowered {
 pub use grammar_decode_lowered::*;
 
 #[allow(unsafe_code)]
+mod grammar_inside_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/grammar_inside.rs");
+}
+#[allow(unused_imports)]
+pub use grammar_inside_lowered::*;
+
+#[allow(unsafe_code)]
 mod grammar_packages_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3964,7 +3975,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4071,7 +4082,7 @@ pub mod diffs {
 }
 pub mod dsl {
     #[allow(unused_imports)]
-    pub use super::{parameters, is_deferred, type_name, check};
+    pub use super::{parameters, is_deferred, dsl_is_a_value, type_name, check};
 }
 pub mod dump {
     #[allow(unused_imports)]
@@ -4240,6 +4251,10 @@ pub mod grammar_decode {
     #[allow(unused_imports)]
     pub use super::{GrDecoded, gr_decode, gr_manifest};
 }
+pub mod grammar_inside {
+    #[allow(unused_imports)]
+    pub use super::{grammar_inside_gone, grammar_inside_refusal, grammar_inside_without};
+}
 pub mod grammar_packages {
     #[allow(unused_imports)]
     pub use super::{grammar_packages_copied, grammar_packages_called, grammar_packages_made, grammar_packages_taken};
@@ -4250,7 +4265,7 @@ pub mod grammar_run {
 }
 pub mod grammar_types {
     #[allow(unused_imports)]
-    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
+    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
 pub mod integers {
     #[allow(unused_imports)]
@@ -4779,4 +4794,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "511dc3f6c16a6b01ffc85a061e8b821c808e8839a5e254cc34e1ac4c02a620c5";
+pub const LOWERED_DIGEST: &str = "0b4f4eb015940357f7815c211b51cdee5b11406c1871baf51c8d2a4d995ed8b0";

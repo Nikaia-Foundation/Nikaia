@@ -1,0 +1,9 @@
+error[NK1127]: `reached` can't be computed while the program is built.
+   --> tests/comptime_that_reaches_a_dsl_block.nika:22:2
+    |
+ 22 | 	comptime reached: i64 = calls_seven() catch { 0 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It reaches `dsl Inner { … }`, which runs a grammar, and one build-time program isn't built inside another.
+    = help: Write `let reached = …` to compute it while the program runs.
+1 type error

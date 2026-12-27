@@ -5,7 +5,8 @@
 // ledger fails; `--refresh` writes it; a new unproved index makes `--check`
 // fail and naming the file, and `--refresh` does not raise the ledger; a
 // guard that proves a site lets the count fall, which `--refresh` writes;
-// a package that does not check is red.
+// a package that does not check is red. A check a signal ends (the kernel's
+// kill for want of memory) has no verdict, not the counts it reached.
 use std::env
 use std::fs
 use std::process
@@ -80,4 +81,23 @@ fn main() throws {
 	ledger(tmp)
 	fs::write("shelf/src/shelf.nika", tmp, source("return nope"))
 	ran(tmp, "refused", "--check")
+	killed(tmp)
+}
+
+// A checker that reports one refusal and is then killed.
+fn killed(tmp: ref fs::Root) throws {
+	let checker = f"{tmp.path().to_text()}/killed.sh"
+	fs::write(
+		"killed.sh",
+		tmp,
+		"#!/bin/sh\necho 'error[NK1316]: told before the kill'\necho '  --> shelf.nika:1:1'\nkill -9 $$\n",
+	)
+	process::command("chmod", ["+x", checker.clone()]).run()
+	let out = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/unproved.nika", "--", "--check", "--package", "shelf/src"],
+	).dir(tmp.path().to_text()).env("NIKAIA_UNPROVED_CHECKER", checker).run()
+	println("== killed: --check")
+	for line in out.stdout.lines() { println(line) }
+	println(f"exit {out.code}")
 }

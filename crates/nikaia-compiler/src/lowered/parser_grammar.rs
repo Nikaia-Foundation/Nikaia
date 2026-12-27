@@ -1626,37 +1626,51 @@ grammar! {
             -> { ("(", p, ")") }
 
         rule g_members -> Spanned<Pattern> =
-            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
+            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:g_members_value "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                let mut on_null: Option<winnow_grammar::Symbol> = None;
-                let mut on_unknown: Option<winnow_grammar::Symbol> = None;
+                let mut on_null: Option<Spanned<Pattern>> = None;
+                let mut on_unknown: Option<Spanned<Pattern>> = None;
                 let mut on_name: Option<winnow_grammar::Symbol> = None;
-                for (which, r) in nikaia_std::index::or(options, || vec![].into()) {
-                    match which {
-                        PgMembersOption::Null => { on_null = Some(r); },
-                        PgMembersOption::Unknown => { on_unknown = Some(r); },
-                        PgMembersOption::Name => { on_name = Some(r); },
+                for option in nikaia_std::index::or(options, || vec![].into()) {
+                    match option {
+                        PgMembersOption::Null(r) => { on_null = Some(r); },
+                        PgMembersOption::Unknown(r) => { on_unknown = Some(r); },
+                        PgMembersOption::Name(r) => { on_name = Some(r); },
                     }
                 }
-                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name, fields: vec![] }, pg_span(range))
+                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value: nikaia_std::block::Boxed::new(value), sep: nikaia_std::block::Boxed::new(sep), on_null: nikaia_std::block::Boxed::new(on_null), on_unknown: nikaia_std::block::Boxed::new(on_unknown), on_name, fields: vec![] }, pg_span(range))
             }
 
-        rule g_members_options -> Vec<(PgMembersOption, winnow_grammar::Symbol)> =
+        rule g_members_value -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from "[" UNDERSCORE "]" (values:called?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_members_rule(name, values, pg_span(range))
+            }
+
+        rule g_members_rule -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from (values:called?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_members_rule(name, values, pg_span(range))
+            }
+
+        rule g_members_options -> Vec<PgMembersOption> =
             ";" head:g_members_option tail:g_members_option_tail*
             -> { pg_cons(head, tail) }
 
-        rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) =
+        rule g_members_option_tail -> PgMembersOption =
             "," o:g_members_option
             -> { o }
 
-        rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
-            KW_NULL ":" r:NAME
-            -> { (PgMembersOption::Null, r) }
-          | "unknown" not(ident) ":" r:NAME
-            -> { (PgMembersOption::Unknown, r) }
+        rule g_members_option -> PgMembersOption =
+            KW_NULL ":" r:g_members_rule
+            -> { PgMembersOption::Null(r) }
+          | "unknown" not(ident) ":" r:g_members_rule
+            -> { PgMembersOption::Unknown(r) }
           | "name" not(ident) ":" r:NAME
-            -> { (PgMembersOption::Name, r) }
+            -> { PgMembersOption::Name(r) }
 
         rule g_group -> Spanned<Pattern> =
             ("(") @ __nikaia_range_from p:g_choice (")") @ __nikaia_range_to
@@ -5205,37 +5219,51 @@ grammar! {
             -> { ("(", p, ")") }
 
         rule g_members -> Spanned<Pattern> =
-            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
+            ("members") @ __nikaia_range_from not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:g_members_value "," sep:g_choice options:g_members_options? ","? (")") @ __nikaia_range_to
             -> {
                 let range = ::nikaia_std::text::Span::of(__nikaia_range_from.start..__nikaia_range_to.end); 
-                let mut on_null: Option<winnow_grammar::Symbol> = None;
-                let mut on_unknown: Option<winnow_grammar::Symbol> = None;
+                let mut on_null: Option<Spanned<Pattern>> = None;
+                let mut on_unknown: Option<Spanned<Pattern>> = None;
                 let mut on_name: Option<winnow_grammar::Symbol> = None;
-                for (which, r) in nikaia_std::index::or(options, || vec![].into()) {
-                    match which {
-                        PgMembersOption::Null => { on_null = Some(r); },
-                        PgMembersOption::Unknown => { on_unknown = Some(r); },
-                        PgMembersOption::Name => { on_name = Some(r); },
+                for option in nikaia_std::index::or(options, || vec![].into()) {
+                    match option {
+                        PgMembersOption::Null(r) => { on_null = Some(r); },
+                        PgMembersOption::Unknown(r) => { on_unknown = Some(r); },
+                        PgMembersOption::Name(r) => { on_name = Some(r); },
                     }
                 }
-                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value, sep: nikaia_std::block::Boxed::new(sep), on_null, on_unknown, on_name, fields: vec![] }, pg_span(range))
+                Spanned::new(Pattern::Members { ty, key: nikaia_std::block::Boxed::new(key), value: nikaia_std::block::Boxed::new(value), sep: nikaia_std::block::Boxed::new(sep), on_null: nikaia_std::block::Boxed::new(on_null), on_unknown: nikaia_std::block::Boxed::new(on_unknown), on_name, fields: vec![] }, pg_span(range))
             }
 
-        rule g_members_options -> Vec<(PgMembersOption, winnow_grammar::Symbol)> =
+        rule g_members_value -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from "[" UNDERSCORE "]" (values:called?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_members_rule(name, values, pg_span(range))
+            }
+
+        rule g_members_rule -> Spanned<Pattern> =
+            (name:NAME) @ __nikaia_range_from (values:called?) @ __nikaia_range_to
+            -> {
+                let __nikaia_range_cut = __nikaia_range_from.start..__nikaia_range_to.end; let __nikaia_range_cut = __nikaia_range_cut.start.._state.user().cut(__nikaia_range_cut.start as i64, __nikaia_range_cut.end as i64) as usize; let range = ::nikaia_std::text::Span::of(__nikaia_range_cut); 
+                pg_members_rule(name, values, pg_span(range))
+            }
+
+        rule g_members_options -> Vec<PgMembersOption> =
             ";" head:g_members_option tail:g_members_option_tail*
             -> { pg_cons(head, tail) }
 
-        rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) =
+        rule g_members_option_tail -> PgMembersOption =
             "," o:g_members_option
             -> { o }
 
-        rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
-            KW_NULL ":" r:NAME
-            -> { (PgMembersOption::Null, r) }
-          | "unknown" not(ident) ":" r:NAME
-            -> { (PgMembersOption::Unknown, r) }
+        rule g_members_option -> PgMembersOption =
+            KW_NULL ":" r:g_members_rule
+            -> { PgMembersOption::Null(r) }
+          | "unknown" not(ident) ":" r:g_members_rule
+            -> { PgMembersOption::Unknown(r) }
           | "name" not(ident) ":" r:NAME
-            -> { (PgMembersOption::Name, r) }
+            -> { PgMembersOption::Name(r) }
 
         rule g_group -> Spanned<Pattern> =
             ("(") @ __nikaia_range_from p:g_choice (")") @ __nikaia_range_to
@@ -7718,16 +7746,26 @@ impl PgBounds {
     pub(crate) fn none() -> PgBounds { PgBounds { names: vec![], args: vec![], fixes: vec![] } }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) enum PgMembersOption {
-    Null,
-    Unknown,
-    Name,
+    Null(Spanned<Pattern>),
+    Unknown(Spanned<Pattern>),
+    Name(winnow_grammar::Symbol),
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for PgMembersOption {
     fn heap(&self) -> usize {
-        match self { Self::Null => 0, Self::Unknown => 0, Self::Name => 0 }
+        match self { Self::Null(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
+}
+
+pub(crate) fn pg_members_rule(name: winnow_grammar::Symbol, values: Option<(Vec<Expr>, Vec<ConfigArg>)>, at: Span) -> Spanned<Pattern> {
+    match values {
+        None => return Spanned::new(Pattern::Ref { name, generics: vec![], args: vec![], config: vec![] }, at),
+        Some(given) => {
+            let (args, config) = given;
+            return Spanned::new(Pattern::Call { name, generics: vec![], args, config }, at);
+        },
     }
 }
 

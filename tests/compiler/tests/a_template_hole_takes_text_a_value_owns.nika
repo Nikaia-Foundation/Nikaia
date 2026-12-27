@@ -1,0 +1,25 @@
+// A template's hole takes text a value owns: a field of a declared type, a
+// list's element, a local built here and a call's answer, each escaped
+// (ADR-017 D2, D3). Such a text is a block's text (ADR-327 D4), and until
+// #4613 only a lent one could stand in a hole: rustc refused the others.
+
+struct Row { name: String, note: String }
+
+fn joined(a: String, b: String) -> String {
+	return f"{a} & {b}"
+}
+
+fn page(rows: Vec[Row], words: Vec[String]) -> String {
+	let title = joined("<a>", "b")
+	return dsl html {
+		<h1 title="{title}">{title}</h1>
+		<for row in :rows><p>{row.name}: {row.note}</p></for>
+		<for word in :words><i>{word}</i></for>
+		<b>{joined("x", "<y>")}</b>
+	} eod
+}
+
+fn main() throws {
+	let rows = [Row { name: "one", note: "<script>" }, Row { name: "two", note: "plain" }]
+	println(page(rows, ["\"q\"", "w"]))
+}

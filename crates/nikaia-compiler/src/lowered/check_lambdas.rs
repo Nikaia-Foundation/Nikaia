@@ -305,7 +305,7 @@ impl CheckState {
         let mut texts: Vec<String> = vec![];
         for name in lambda_names(world, params, body) {
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if local.written_mut || local.changing { return None; }
+            if local.written_mut || local.changing || name == "self" && self.changing_self { return None; }
             if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if self.a_kept_value_read(&name, &local) {
                 let read = self.a_captured_name(&own, &name);
                 if !nikaia_std::list::contains(&texts, &read) { texts.push(read); }
@@ -377,7 +377,7 @@ impl CheckState {
                     continue;
                 }
                 owned.push(nikaia_std::block::Text::from(name.to_string()));
-                self.taken_by_a_task_in_a_loop(name, &ty, who, span);
+                self.taken_by_a_task_in_a_loop(world, name, &ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), ty, span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
@@ -448,7 +448,7 @@ impl CheckState {
                     self.a_lent_place_kept(&local, who, span);
                     continue;
                 }
-                self.taken_by_a_task_in_a_loop(name, &local.ty, who, span);
+                self.taken_by_a_task_in_a_loop(world, name, &local.ty, who, span);
                 self.moved_into_a_task.push((nikaia_std::block::Text::from(name.to_string()), local.ty.clone(), span.end as i64, nikaia_std::block::Text::from(who.to_string()), local.id));
             }
         }
