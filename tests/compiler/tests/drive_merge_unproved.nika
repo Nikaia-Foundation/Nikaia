@@ -1,0 +1,130 @@
+// scripts/drive.nika --merge-fetched where both sides of a merge changed a
+// package's ledger of unproved checks, `nikaia.unproved` (#5671): the merge
+// starts from the lower of both totals of each kind, counts the merged tree
+// with `scripts/unproved.nika -- --refresh` and commits the ledger it wrote,
+// also where a lowered file conflicts too and the regeneration goes on from
+// our side. A count above the lower total aborts the merge and names the kind,
+// both counts and the file that grew; so does a side without the ledger. In
+// temp repositories with a bare remote; `cargo` is a stub that puts the
+// compiler running this test where the merge's build does.
+use std::env
+use std::fs
+use std::process
+
+comptime LOWERED: ref String = "crates/p/src/lowered/a.rs"
+comptime SHELF: ref String = "packages/shelf/src"
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn sh(dir: String, script: String) -> String throws {
+	let out = process::command("sh", ["-c", f"set -e; {script}"]).dir(dir).run()
+	if !out.ok { println(f"setup failed: {script}\n{out.stdout}{out.stderr}") }
+	return out.stdout.trim().clone()
+}
+
+// A script that writes the package's file NAME with COUNT unproved overflows.
+fn sums(name: String, count: i64) -> String {
+	let mut text = "// Sums.\\n"
+	for k in 0..<count {
+		text = f"{text}\\npub fn {name}{k}(a: i64, b: i64) -> i64 sync {{\\n\\treturn a + b\\n}}\\n"
+	}
+	return f"printf '{text}' > {SHELF}/{name}.nika"
+}
+
+// The command that writes the package's ledger.
+fn refresh() -> String throws {
+	return f"'{toolchain()}' run scripts/unproved.nika -- --refresh --package {SHELF}"
+}
+
+// A clone `lane` of a bare `origin` whose develop is what BASE writes, in
+// TMP/NAME; develop takes THEIRS, the lane OURS, and the lane merges develop.
+fn merge(tmp: String, name: String, base: String, theirs: String, ours: String) throws {
+	println(f"== {name}")
+	let at = f"{tmp}/{name.replace(" ", "-")}"
+	let id = "git config user.email t@t; git config user.name t; git config commit.gpgsign false; echo target/ >> .git/info/exclude"
+	sh(
+		tmp,
+		f"mkdir '{at}' '{at}/bin'; cd '{at}'; git init -q --bare origin.git; git init -q -b develop lane",
+	)
+	let lane = f"{at}/lane"
+	fs::write(
+		"bin/cargo",
+		fs::Root::Dir(at.clone()),
+		f"#!/bin/sh\ngrep -q theirs {LOWERED} && exit 1\nmkdir -p \"$CARGO_TARGET_DIR/fast\"\nprintf '#!/bin/sh\\nexec \"{toolchain()}\" \"$@\"\\n' > \"$CARGO_TARGET_DIR/fast/nikaia\"\nchmod +x \"$CARGO_TARGET_DIR/fast/nikaia\"\n",
+	)
+	sh(at, "chmod +x bin/cargo")
+	sh(
+		lane,
+		f"{id}; mkdir -p scripts {SHELF} crates/p/src/lowered assets/badges; cp '{sh(".", f"realpath '{root()}'")}/scripts/unproved.nika' scripts/; echo old > assets/badges/b.svg; echo index > crates/p/src/lowered.rs; echo base > {LOWERED}; printf '[package]\\nname = \"shelf\"\\nversion = \"0.1.0\"\\n' > packages/shelf/nikaia.toml; {base}; git add -A; git commit -q -m base; git remote add origin ../origin.git; git push -q origin develop",
+	)
+	sh(
+		at,
+		f"git clone -q -b develop origin.git other; cd other; {id}; {theirs}; git add -A; git commit -q -m theirs; git push -q origin develop",
+	)
+	sh(lane, f"{ours}; git add -A; git commit -q -m ours; git fetch -q origin develop")
+	let build = f"CARGO_TARGET_DIR='{lane}/target/ledger-target' cargo build -q --profile fast -p nikaia"
+	let ran = process::command(
+		toolchain(),
+		["run", f"{root()}/scripts/drive.nika", "--", "--merge-fetched", "true", build, "true"],
+	).dir(lane).env("NIKAIA_DRIVE_MERGE_WAIT",
+		"0").env("PATH",
+			f"{at}/bin:{env::var("PATH") ?? ""}").run()
+	let head = sh(lane, "git rev-parse HEAD").bytes[0..<8].text().clone()
+	for line in ran.stdout.trim().split("\n") {
+		if !line.starts_with("MERGE timing ") { println(line.replace(head, "SHA")) }
+	}
+	println(f"exit {ran.code}")
+	println(sh(
+		lane,
+		f"git log -1 --format='HEAD %s' | sed 's/ of .*//'; test -f .git/MERGE_HEAD && echo merge open || echo no merge open; git status --porcelain; cat {LOWERED}; grep -v '^#' {SHELF}/nikaia.unproved",
+	))
+	println(sh(
+		lane,
+		f"'{toolchain()}' run scripts/unproved.nika -- --check --package {SHELF} || true",
+	))
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	let count = refresh()
+	let base = f"{sums("a", 2)}; {sums("b", 3)}; {count}"
+	merge(
+		at,
+		"both lowered it",
+		base,
+		f"{sums("b", 1)}; {count}",
+		f"{sums("a", 1)}; {count}",
+	)
+	merge(
+		at,
+		"both lowered it and a lowered file",
+		base,
+		f"{sums("b", 1)}; {count}; echo theirs > {LOWERED}",
+		f"{sums("a", 1)}; {count}; echo ours > {LOWERED}",
+	)
+	// Develop's ledger still counts a check that is gone, and theirs adds one
+	// within that total while ours writes the ledger lower.
+	merge(
+		at,
+		"one lowered it and one added a check",
+		f"{sums("a", 2)}; {sums("b", 1)}; {count}; {sums("a", 1)}",
+		f"{sums("b", 2)}; {count}",
+		count,
+	)
+	merge(
+		at,
+		"one deleted the ledger",
+		base,
+		f"git rm -q {SHELF}/nikaia.unproved",
+		f"{sums("a", 1)}; {count}",
+	)
+}
