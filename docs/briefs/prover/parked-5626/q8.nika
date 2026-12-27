@@ -1,0 +1,7 @@
+fn main() throws {
+	let mut n = 4
+	let xs = [0, 1]
+	let read = xs.iter().map(fn(x) { n + x })
+	if xs.len() > 1 { n = 5 }
+	println(f"{read.sum()} {n}")
+}
