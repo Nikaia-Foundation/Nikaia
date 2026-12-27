@@ -2302,7 +2302,11 @@ fn check_core_stmt_let[H: CheckHost](
 	state.flow.let_lambda_use = null
 	// **A choice between lambdas is of its first use's type** (ADR-lambdas-v2
 	// D5, #5262), and kept as a `let` that writes that type keeps it.
-	let chosen_by_use = ty == null && by_use != null && check_core_code_a_choice(value)
+	let replaced = state.flow.let_lambda_replaced
+	state.flow.let_lambda_replaced = false
+	let chosen_by_use = ty == null
+		&& by_use != null
+		&& (replaced || check_core_code_a_choice(value))
 	let typed_by_use = ty == null && by_use != null && !chosen_by_use
 	let chosen_as: Ty = if chosen_by_use { by_use?.clone() ?? Ty::Unknown } else { Ty::Unknown }
 	// **A `let` over a part of a `mut` place views it, or takes it where the
@@ -2462,7 +2466,7 @@ fn check_core_stmt_let[H: CheckHost](
 		Expr::Closure { .. } => true,
 		else => false,
 	}
-	if ty == null && !a_lambda {
+	if ty == null && (!a_lambda || chosen_by_use) {
 		found = check_core_code_kept(state, world, host, value, found, chosen_as, span)
 	}
 	// **A declared function bound without a type** (#582): called through
@@ -3475,6 +3479,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.facts.code_aliases.insert(id, named)
 	}
 	if ty == null
+		&& !chosen_by_use
 		&& names.len() == 1
 		&& shape.len() == 0
 		&& check_core_stmt_expects_a_lambda(value) {
@@ -7597,6 +7602,7 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 				return null
 			}
 			let choice = check_core_stmt_an_untyped_choice(value)
+				|| check_core_stmt_replaced_lambda(world, stmt, block, at)
 			if !choice && !check_core_stmt_an_untyped_lambda(value) {
 				return null
 			}
@@ -7605,6 +7611,40 @@ fn check_core_stmt_lambda_by_use[H: CheckHost](
 		else => return null,
 	}
 	return check_core_stmt_lambda_by_name(state, world, host, name, choice, block, at)
+}
+
+/// **Whether a statement binds a lambda by a `let mut` that the rest of the
+/// block assigns again** (#5262): the name holds one closure and then another,
+/// so it is of its first use's type and kept, as a choice between them is.
+fn check_core_stmt_replaced_lambda(
+	world: ref CheckWorld,
+	stmt: ref Stmt,
+	block: ref Block,
+	at: i64,
+) -> bool sync {
+	return match stmt {
+		Stmt::Let { names, mutable, value, .. } => {
+			if !mutable || names.len() != 1 || !check_core_stmt_an_untyped_lambda(value) {
+				return false
+			}
+			let name: String = world.words.resolve(names[0]).clone()
+			block.stmts.iter().skip(at + 1).any fn(each) {
+				check_core_stmt_assigns_name(world, each.node, name)
+			}
+		},
+		else => false,
+	}
+}
+
+/// Whether `stmt`, or a block it holds, assigns the name `name`.
+fn check_core_stmt_assigns_name(world: ref CheckWorld, stmt: ref Stmt, name: String) -> bool sync {
+	let here = match stmt {
+		Stmt::Assign { target, op, .. } => op == null && check_core_stmt_names(world, target, name),
+		else => false,
+	}
+	return here || check_visit_stmt_blocks(stmt).iter().any fn(inner) {
+		inner.stmts.iter().any fn(each) { check_core_stmt_assigns_name(world, each.node, name) }
+	}
 }
 
 /// The `fn` type the rest of the block after `at` first hands the lambda
@@ -8263,7 +8303,8 @@ struct CheckAhead {
 	block: ref Block,
 	from: i64,
 	until: i64,
-	/// Whether the `let` binds a choice between lambdas (#5262): its type is
+	/// Whether the `let` binds a choice between lambdas, or a lambda a later
+	/// assignment replaces (#5262): its type is
 	/// written below, so a use says it whole or not at all, and each place
 	/// that would keep a lambda says it.
 	choice: bool,
@@ -8550,6 +8591,8 @@ fn check_core_block[H: CheckHost](
 		let by_use: Ty? = check_core_stmt_lambda_by_use(state, world, host, stmt.node, block, at)
 		let typed_by_use = by_use != null
 		state.flow.let_lambda_use = by_use
+		state.flow.let_lambda_replaced = typed_by_use
+			&& check_core_stmt_replaced_lambda(world, stmt.node, block, at)
 		let changes_from = state.flow.changes_bound.len() as i64
 		// **A loop's statement tasks join the group around it** (ADR-async-v7
 		// D49): the innermost `async { }` in the function, else this block,

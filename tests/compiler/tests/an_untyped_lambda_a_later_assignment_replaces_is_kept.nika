@@ -1,0 +1,31 @@
+//! A lambda bound by an untyped `let mut` and replaced by another is of its
+//! first use's type (Part I 5.3, ADR-lambdas-v2 D5) and kept, so the name can
+//! hold the second one. It was an internal compiler error.
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn last(a: i64) -> fn(i64) -> i64 {
+	let mut g = fn(x) { x + a }
+	if a > 2 {
+		g = fn(x) { x * 30 }
+	}
+	return g
+}
+
+fn main() throws {
+	let mut g = fn(x) { x + 3 }
+	println(go(g))
+	g = fn(x) { x * 5 }
+	println(go(g))
+	println(g(4))
+
+	let mut h = fn(x) { x + 10 }
+	for i in 1..2 {
+		println(go(h))
+		h = fn(x) { x + i }
+	}
+	println(go(h))
+	println(go(last(1)))
+	println(go(last(3)))
+}
