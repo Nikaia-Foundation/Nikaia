@@ -175,7 +175,8 @@ export async function room(canvas, still = false) {
   const make = players(THREE), hold = things(THREE, place.material, shared);
   const who = { nik: make.nik(body, bones, parts, eyes.map((e) => ({ eye: e.eye }))), crab: make.crab(crab), dragon: make.dragon(dragon) };
   const what = { cup: hold.cup(), biscuit: hold.biscuit(), cloth: hold.cloth() };
-  for (const one of Object.values(what)) scene.add(one.group);
+  const smoke = hold.smoke(), ash = hold.ash();
+  for (const one of [...Object.values(what), smoke, ash]) scene.add(one.group);
   let play1 = new Play(actions, scripts.story), at1 = 0;
   const miss = (name) => { throw new Error(`no place ${name}`); };
   const spot = (name, me, out) => {
@@ -199,17 +200,34 @@ export async function room(canvas, still = false) {
     return out;
   };
   const point = () => ({ p: new THREE.Vector3(), d: new THREE.Vector3() }), looks = point(), left = point(), right = point(), values = { ...CHANNELS };
+  // What burns smokes and sheds ash, and a dragon smokes from the nose before
+  // and after a sneeze.
+  const pocket = point(), from = new THREE.Vector3(), way = new THREE.Vector3(), due = { flame: 0, smoke: 0, ash: 0, nose: 0 };
+  let odd = 0;
+  const often = (what, rate, dt, act) => { for (due[what] += rate * dt; due[what] >= 1; due[what]--) act(odd = (odd + 0.618034) % 1); };
+  const smoulder = (one, burn, dt) => {
+    if (burn <= 0.01 || burn >= 0.99) return;
+    const early = 1 - burn;
+    often("flame", 26 * early, dt, (r) => one.edge(r, from) && smoke.add(from, way.set(0.05 * (r - 0.5), 0.10, 0.03), 0.034 + 0.036 * early * r, 0.4 + 0.25 * r, 1, 1));
+    often("smoke", 9 + 6 * early, dt, (r) => one.edge(r, from) && smoke.add(from, way.set(0.06 * (r - 0.5), 0.17 + 0.08 * r, 0.02), 0.04 + 0.025 * r, 2.8 + 1.4 * r, 0.8));
+    often("ash", 9, dt, (r) => one.edge(r, from) && ash.add(from, 0.16));
+  };
+  const nose = (me, much, dt) => often("nose", 34 * much * much, dt, (r) => {
+    from.fromArray(me.spots[r > 0.5 ? "nostril.left" : "nostril.right"]).applyMatrix4(me.group.matrixWorld);
+    smoke.add(from, way.set((r > 0.5 ? 1 : -1) * 0.10, 0.04 + 0.1 * r, 0.34 * much).applyQuaternion(me.group.quaternion), 0.026 + 0.016 * r, 1.2 + 0.8 * r, 0.85);
+  });
   const perform = (dt) => {
     for (const [name, me] of Object.entries(who)) {
       for (const c in CHANNELS) values[c] = play1.get(`${name}.${c}`, at1);
       find(play1.get(name + ".look", at1, "viewer"), null, looks);
-      for (const [side, out] of [["left", left], ["right", right]]) { find(play1.get(`${name}.${side}`, at1, `${name}.rest.${side}`), me, out); if (!me.dirs) out.d = null; else { const h = play1.get(`${name}.${side}`, at1, ""); out.open = Array.isArray(h) ? 0.3 : /rest/.test(h) || !h ? 0.06 : 0.02; } }
+      for (const [side, out] of [["left", left], ["right", right]]) { find(play1.get(`${name}.${side}`, at1, `${name}.rest.${side}`), me, out); out.pinch = [play1.get(`${name}.${side}`, at1, "")].flat(9).every((v) => v === +v || what[v]) ? 1 : 0; if (!me.dirs) out.d = null; else { const h = play1.get(`${name}.${side}`, at1, ""); out.open = Array.isArray(h) ? 0.3 : /rest/.test(h) || !h ? 0.06 : 0.02; } }
       me.act(values, looks.p, { left, right }, clock);
+      if (values.fume > 0.01) nose(me, values.fume, dt);
       left.d ??= new THREE.Vector3(); right.d ??= new THREE.Vector3();
     }
     for (const [name, one] of Object.entries(what)) {
       find(play1.get(name + ".at", at1, "nik.pocket.left"), null, looks);
-      const c = { tip: 0, seen: 0, bite: 0, burn: 0 };
+      const c = { tip: 0, seen: 0, bite: 0, burn: 0, turn: 0 };
       for (const k in c) c[k] = play1.get(`${name}.${k}`, at1);
       if (one.wind) {
         const f = play1.get("dragon.fire", at1);
@@ -217,7 +235,10 @@ export async function room(canvas, still = false) {
         flash.intensity = 1.6 * f; flash.position.fromArray(who.dragon.spots.sneezed).applyMatrix4(dragon.group.matrixWorld); flash.position.z += 0.7;
         puff = max(puff, f * 0.35);
       }
-      one.set(looks.p, c, dt, clock);
+      const out = play1.get(name + ".from", at1, "");
+      if (out) spot(out, null, pocket);
+      one.set(looks.p, c, dt, clock, out ? pocket.p : null);
+      if (one.edge) smoulder(one, c.burn, dt);
     }
   };
   const v = new THREE.Vector3(), q = new THREE.Quaternion(), goal = new THREE.Vector3(0, 1.6, 9);
@@ -275,8 +296,9 @@ export async function room(canvas, still = false) {
     if (pointer) goal.set(pointer.x, pointer.y, 0.5).unproject(camera).sub(camera.position).normalize().multiplyScalar(d * 0.62).add(camera.position); else goal.copy(camera.position);
     if (begun) at1 += dt;
     at1 = min(at1, play1.length);
-    if (still) at1 = 28;
+    if (still) at1 = play1.length;
     perform(dt);
+    smoke.step(dt); ash.step(dt);
     nikHat.matrix.copy(bones.sit_head.matrixWorld).multiply(headRest).multiply(hatAt);
     renderer.render(scene, camera);
   }

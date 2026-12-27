@@ -34,6 +34,7 @@ pub enum EmitLifetimes {
     Long,
     Each,
     Within,
+    WithinKept,
     StaticIn,
     SharedIn,
     KeptIn,
@@ -52,7 +53,7 @@ pub enum EmitLifetimes {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitLifetimes {
     fn heap(&self) -> usize {
-        match self { Self::Named => 0, Self::Elided => 0, Self::Inner => 0, Self::Static => 0, Self::Shared => 0, Self::Kept => 0, Self::Shortened => 0, Self::Long => 0, Self::Each => 0, Self::Within => 0, Self::StaticIn => 0, Self::SharedIn => 0, Self::KeptIn => 0, Self::ShortenedIn => 0, Self::LongIn => 0, Self::EachIn => 0, Self::OfInputEach => 0, Self::OfInputElided => 0, Self::OfInputStatic => 0, Self::OfInputShared => 0, Self::OfInputKept => 0, Self::OfInputShortened => 0, Self::OfInputLong => 0, Self::Call => 0 }
+        match self { Self::Named => 0, Self::Elided => 0, Self::Inner => 0, Self::Static => 0, Self::Shared => 0, Self::Kept => 0, Self::Shortened => 0, Self::Long => 0, Self::Each => 0, Self::Within => 0, Self::WithinKept => 0, Self::StaticIn => 0, Self::SharedIn => 0, Self::KeptIn => 0, Self::ShortenedIn => 0, Self::LongIn => 0, Self::EachIn => 0, Self::OfInputEach => 0, Self::OfInputElided => 0, Self::OfInputStatic => 0, Self::OfInputShared => 0, Self::OfInputKept => 0, Self::OfInputShortened => 0, Self::OfInputLong => 0, Self::Call => 0 }
     }
 }
 
@@ -69,6 +70,7 @@ impl EmitLifetimes {
             EmitLifetimes::Long => String::from("&'long "),
             EmitLifetimes::Each => String::from("&'e "),
             EmitLifetimes::Within => String::from("&"),
+            EmitLifetimes::WithinKept => String::from("&"),
             EmitLifetimes::StaticIn => String::from("&'static "),
             EmitLifetimes::SharedIn => String::from("&'r "),
             EmitLifetimes::KeptIn => String::from("&'k "),
@@ -91,6 +93,7 @@ impl EmitLifetimes {
             EmitLifetimes::Long => String::from("'long"),
             EmitLifetimes::Each => String::from("'e"),
             EmitLifetimes::Within => String::from("'r"),
+            EmitLifetimes::WithinKept => String::from("'k"),
             EmitLifetimes::StaticIn => String::from("'a"),
             EmitLifetimes::SharedIn => String::from("'a"),
             EmitLifetimes::KeptIn => String::from("'a"),
