@@ -1,0 +1,103 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/sat-search/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+cargo test --test it
+running 2828 tests
+i............................test accepted_compiles::every_accepted_program_compiles_and_prints_what_it_should has been running for over 60 seconds
+.......................................................... 87/2828
+....................................................................................... 174/2828
+............test build_time_dependencies::a_grammar_action_calls_a_dependency_at_build_time has been running for over 60 seconds
+test build_time_dependencies::a_grammar_action_calls_another_file_of_its_package has been running for over 60 seconds
+test byte_sets::every_cpu_level_finds_the_same has been running for over 60 seconds
+test c_library::a_c_program_calls_the_library has been running for over 60 seconds
+........................................................................... 261/2828
+....................................................................................... 348/2828
+....................................................................................... 435/2828
+....................................................................................... 522/2828
+....................................................................................... 609/2828
+....................................................................................... 696/2828
+.................................................................................iii... 783/2828
+..................................................................ii................... 870/2828
+....................................................................................... 957/2828
+....................................................................................... 1044/2828
+....................................................................................... 1131/2828
+....................................................................................... 1218/2828
+.................................................test examples::every_example_package_passes_its_own_tests has been running for over 60 seconds
+...................................... 1305/2828
+....................................................test language::the_language_package_passes_its_own_tests has been running for over 60 seconds
+................................... 1392/2828
+...............iiiii................................................................... 1479/2828
+....................................................................................... 1566/2828
+....................................................................................... 1653/2828
+...i................................................................................... 1740/2828
+....................................................................................... 1827/2828
+....................................................................................... 1914/2828
+................................... 1949/2828
+range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning --- FAILED
+....................................................................................... 2037/2828
+....................................................................................... 2124/2828
+.test project::a_second_project_links_the_std_the_first_one_built has been running for over 60 seconds
+...................................................................................... 2211/2828
+....................................................................................... 2298/2828
+....................................................................................... 2385/2828
+....................................................................................... 2472/2828
+....................................................................................... 2559/2828
+....................................................................................... 2646/2828
+....................................................................................... 2733/2828
+....................................................................................... 2820/2828
+........
+failures:
+
+---- range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning stdout ----
+
+thread 'range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning' (10927) panicked at crates/nikaia/tests/it/range_spelling.rs:161:5:
+left on the old spelling:
+/home/user/Nikaia/crates/nikaia/../../scripts/agent.nika:232: for round in 0..100 {
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    range_spelling::no_nika_source_in_the_tree_was_left_on_the_old_meaning
+
+test result: FAILED. 2815 passed; 1 failed; 12 ignored; 0 measured; 7 filtered out; finished in 564.85s
+
+error: test failed, to rerun pass `-p nikaia --test it`
+
+nikaia run scripts/unproved.nika -- --check
+crates/nikaia-std/src: index 9, overflow 52, division 6, pub-field 0: current
+crates/nikaia-std/src/runtime: index 9, overflow 63, division 1, pub-field 0: current
+crates/nikaia-compiler/src: grew: index 966 (ledger 965)
+  prover_calls.nika index 8 (ledger 7)
+  each is listed by `nikaia check crates/nikaia-compiler/src/assets.nika --unproved-checks=error`; guard it where its value arrives, as the refusal's help writes
+
+2 steps red: cargo test --test it; nikaia run scripts/unproved.nika -- --check
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+11941c7b10 A std or dependency call that only reads a `let mut` name keeps its operand proof
+58e3896415 A known defect: a std call that only reads a `let mut` name drops its operand proof
+6b58a89f8d drive.nika --stop DIR ends a lane's driver, its agent and what they started, and names what they left uncommitted
+a1eba9b881 agent.nika: claude runs in a session of its own, and what it leaves running ends with it (#5079)
+d714782d8f drive.nika: a step red while the kernel ended a process for lack of memory runs once more alone (#5079)
+50ab3c876d known: a_struct_is_lent_into_two_values.nika passes, moved into tests/
+d39c36c3ee The short checks' clippy gets as many compiles at once as the check for the mark
+7ea942b7d1 Merge develop into the solver lane
+7b3fd27caf ledgers: regenerate for the tree under test
+1b248f507c WALK_VERSION 59.2: the `part` rule proves more than develop's 59.1
+e7ee72a10b rules_at_call reads the element a `part` rule's push puts in by `get`, no new unproved index
+7b547077b9 ledgers: the proofs of packages/logic after the merge with develop
+df76b7386e Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into claude/wizardly-franklin-i5w9om
+725e69a022 The bounds prover knows a field of a list's elements as a position
+c3aeacb474 test: the derived upper bound of `indexed` is expected (#5520)
+27f431f19f known defect: a field of a list's elements keeps its check as a position (#5520)
+
+Briefs and reports of this batch (docs/briefs/sat-search/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/sat-search/issue-5079.md
+/home/user/Nikaia/docs/briefs/sat-search/issue-5079.md.report.md
+/home/user/Nikaia/docs/briefs/sat-search/issue-5591.md
+/home/user/Nikaia/docs/briefs/sat-search/issue-5591.md.report.md
