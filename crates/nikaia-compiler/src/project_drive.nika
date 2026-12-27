@@ -737,6 +737,7 @@ pub fn project_drive_drive_to[H: ProjectDriveHost](
 		linked,
 		stamps,
 		no_cache,
+		locked,
 		shared,
 		project_members_fetched_text(members),
 	)
@@ -1046,7 +1047,7 @@ fn project_drive_test_keys[H: ProjectDriveHost](
 	let sources = host.std_sources()
 	let mut text = f"{choices}{host.rustc_version()}\n{host.target_triple()}\n"
 	for (name, value) in cargo.env {
-		if name != "NIKAIA_GEN_DIR" && name != "NIKAIA_TARGET_DIR" && name != "NIKAIA_PROGRAM_TAG" {
+		if name != "NIKAIA_GEN_DIR" && name != "NIKAIA_TARGET_DIR" && name != "NIKAIA_PROGRAM_TAG" && name != "NIKAIA_LOCKED" {
 			text.push_str(f"env {name}={value}\n")
 		}
 	}
@@ -1308,7 +1309,7 @@ pub fn project_drive_no_std_for(triple: String) -> String {
 /// the program's tag in the `shared` directory, the libraries' flags, how
 /// the program is `linked`, the `archives` in it and the `dynamic_flags` it is
 /// linked with where one of them needs more (ADR-static-link-v1 D2),
-/// the cache switch, the name a loose file is shown as and the allowlist.
+/// the cache switch, `--locked` (#5833), the name a loose file is shown as and the allowlist.
 fn project_drive_cargo_env[H: ProjectDriveHost](
 	host: ref H,
 	manifest: ref fs::Path,
@@ -1317,6 +1318,7 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	linked: String,
 	archives: String,
 	no_cache: bool,
+	locked: bool,
 	shared: bool,
 	fetched: String,
 ) -> Vec[(String, String)] sync throws {
@@ -1347,6 +1349,10 @@ fn project_drive_cargo_env[H: ProjectDriveHost](
 	}
 	if no_cache {
 		env.push(("NIKAIA_NO_CACHE", "1"))
+	}
+	// The wrapper lowers the program again and must not write the lock either.
+	if locked {
+		env.push(("NIKAIA_LOCKED", "1"))
 	}
 	// The entry it names and the name, `\u{1f}` between: only that file is
 	// said under another name, not a package the program depends on. **The
@@ -2632,7 +2638,7 @@ pub fn project_drive_ran_write(
 /// is neither here nor in the second list of
 /// `tests/compiler/tests/ran_vars_hold_every_read.nika`, each with its reason,
 /// fails that test (#5454).
-comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 70] = [
+comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 71] = [
 	"NIKAIA_ALLOW_READ_FROM_LIST",
 	"NIKAIA_BOUNDS_COUNT",
 	"NIKAIA_BUILD_ARTIFACT",
@@ -2662,6 +2668,7 @@ comptime PROJECT_DRIVE_RAN_VARS: Array[ref String, 70] = [
 	"NIKAIA_LINK_ARCHIVES",
 	"NIKAIA_LINK_FLAGS",
 	"NIKAIA_LINK_FLAGS_DYNAMIC",
+	"NIKAIA_LOCKED",
 	"NIKAIA_LOWER_CACHE_SALT",
 	"NIKAIA_LOWER_THREADS",
 	"NIKAIA_LOWER_TIMES",

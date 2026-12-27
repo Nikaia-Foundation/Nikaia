@@ -1,0 +1,164 @@
+// Known defect: a view of text deep in a local stops as NK1343 (#5574)
+// A view of text that lies in an element, or deeper, of a value the body made
+// points into that value, which moves into the caller's keep (Part I 6.6,
+// ADR-tether-v1 D9, D23), as the text of a local or a field of one does (#5574).
+use std::collections
+
+struct Made { name: String }
+struct Tag { name: String }
+struct Deep { made: Made }
+
+fn names(n: i64) -> Vec[String] { return [f" a{n} ", f" b{n} "] }
+fn mades(n: i64) -> Vec[Made] { return [Made { name: f" m{n} " }] }
+fn deep(n: i64) -> Deep { return Deep { made: Made { name: f" d{n} " } } }
+
+fn element(n: i64) -> String {
+	let v = names(n)
+	return v[0].trim()
+}
+
+fn field_of_an_element(n: i64) -> String {
+	let made = mades(n)
+	let t = made[0].name.trim()
+	return t
+}
+
+fn field_of_a_field(n: i64) -> String {
+	let d = deep(n)
+	return d.made.name.trim()
+}
+
+fn last_value(n: i64) -> String {
+	let v = names(n)
+	v[1].trim()
+}
+
+fn through_a_name(n: i64) -> String {
+	let v = names(n)
+	let w = v[0]
+	return w.trim()
+}
+
+fn beside_a_literal(n: i64) -> String {
+	let v = names(n)
+	return if n > 0 { v[0].trim() } else { "none" }
+}
+
+fn cut(n: i64) -> String {
+	let v = names(n)
+	return v[0].strip_prefix(" ") ?? "none"
+}
+
+fn first(n: i64) -> String {
+	let v = names(n)
+	return (v.first() ?? "none").trim()
+}
+
+fn made_there(n: i64) -> String {
+	let v = ["x", f" y{n} "]
+	return v[1].trim()
+}
+
+fn changed_before(n: i64) -> String {
+	let mut v = names(n)
+	v.push(f" c{n} ")
+	return v[2].trim()
+}
+
+fn of_a_map(n: i64) -> String {
+	let mut m: collections::HashMap[String, String] = collections::HashMap()
+	m.insert(f"k", f" v{n} ")
+	return m["k"]?.trim() ?? "none"
+}
+
+fn walked(n: i64) -> String {
+	let v = names(n)
+	for x in v {
+		return x.trim()
+	}
+	return "none"
+}
+
+fn in_a_struct(n: i64) -> Tag {
+	let v = names(n)
+	return Tag { name: v[0].trim() }
+}
+
+fn in_a_list(n: i64) -> Vec[String] {
+	let v = names(n)
+	return [v[0].trim(), v[1].trim()]
+}
+
+fn pairs(n: i64) -> Vec[(String, i64)] { return [(f" p{n} ", n)] }
+
+fn part_of_a_pair(n: i64) -> String {
+	let v = pairs(n)
+	return v[0].0.trim()
+}
+
+fn walked_pair(n: i64) -> String {
+	let v = pairs(n)
+	for (name, _) in v {
+		return name.trim()
+	}
+	return "none"
+}
+
+fn of_an_array(n: i64) -> String {
+	let v: Array[String, 1] = [f" r{n} "]
+	return v[0].trim()
+}
+
+fn of_an_empty_map() -> String {
+	let m: collections::HashMap[String, String] = collections::HashMap()
+	return m["a"]?.trim() ?? "none"
+}
+
+fn main() throws {
+	println(f"[{element(1)}]")
+	println(f"[{field_of_an_element(2)}]")
+	println(f"[{field_of_a_field(3)}]")
+	println(f"[{last_value(4)}]")
+	println(f"[{through_a_name(5)}]")
+	println(f"[{beside_a_literal(6)}]")
+	println(f"[{cut(7)}]")
+	println(f"[{first(8)}]")
+	println(f"[{made_there(9)}]")
+	println(f"[{changed_before(10)}]")
+	println(f"[{of_a_map(11)}]")
+	println(f"[{walked(12)}]")
+	println(f"[{in_a_struct(13).name}]")
+	println(f"[{in_a_list(14)[1]}]")
+	println(f"[{part_of_a_pair(15)}]")
+	println(f"[{walked_pair(16)}]")
+	println(f"[{of_an_array(17)}]")
+	println(f"[{of_an_empty_map()}]")
+
+	// Kept by a list past the turn that made what it points into.
+	let mut out: Vec[String] = []
+	for i in 0..<3 {
+		let v = names(i)
+		let d = deep(i)
+		out.push(v[0].trim())
+		out.push(d.made.name.trim())
+	}
+	for o in out {
+		println(f"[{o}]")
+	}
+
+	// A list that drops entries, and a loop that takes its elements.
+	let mut last: Vec[String] = []
+	let mut taken: Vec[Made] = []
+	for i in 0..<4 {
+		let v = names(i)
+		last.push(v[1].trim())
+		if last.len() > 1 {
+			last.remove(0)
+		}
+		let made = mades(i)
+		for m in made {
+			taken.push(m)
+		}
+	}
+	println(f"[{last[0]}] [{taken[3].name}]")
+}

@@ -1,0 +1,51 @@
+pausing first 3
+pausing first 4
+pausing last 4
+pausing last 3
+pausing between 4
+pausing between 3
+pausing between 5
+named 4
+named 3
+view [ ab ]
+view [ab]
+text 3
+text 4
+choice 4
+choice 3
+let 4
+let 3
+kept 4
+kept 3
+named 4
+named 3
+view [ ab ]
+view [ab]
+text 3
+text 4
+choice 3
+choice 3
+let 4
+let 3
+kept 4
+kept 3
+tuple 1 4
+tuple 2 3
+tuple 3 4
+nested 4
+nested 3
+nested 4
+option 4
+option 3
+option 4
+option 4
+option 3
+typed option 4
+typed option 3
+tuple option 1 4
+tuple option 3 3
+strict 4
+odd
+both 3
+odd
+both 4
