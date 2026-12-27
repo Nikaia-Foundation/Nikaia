@@ -300,7 +300,7 @@ pub struct EmitScope {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitScope {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
+        nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.channel) + nikaia_std::__nikaia_deep_size!(self.caught_sum) + nikaia_std::__nikaia_deep_size!(self.caught_member) + nikaia_std::__nikaia_deep_size!(self.caught_boxed) + nikaia_std::__nikaia_deep_size!(self.caught_slot) + nikaia_std::__nikaia_deep_size!(self.caught_name) + nikaia_std::__nikaia_deep_size!(self.bound) + nikaia_std::__nikaia_deep_size!(self.changed) + nikaia_std::__nikaia_deep_size!(self.tasks_channel) + nikaia_std::__nikaia_deep_size!(self.tasks_function) + nikaia_std::__nikaia_deep_size!(self.either_rule) + nikaia_std::__nikaia_deep_size!(self.fails_with)
     }
 }
 
