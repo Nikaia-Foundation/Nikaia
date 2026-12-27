@@ -1,0 +1,79 @@
+// Known defect: A `comptime` over a grammar inside a function other than `main` is refused (#5014)
+//
+// A build-time grammar run (Part II 10.2) holds what the grammar reaches, so a
+// function that runs the grammar in a `comptime` of its own is no part of it:
+// a function, one named as a rule or as a name an action binds, a method of
+// the type the rule hands back, one of a trait's `impl`, and a `test` block.
+grammar Size {
+	rule number -> i64 = d:dec[i64](digit+) -> { d }
+	entry rule size -> i64 = n:number -> { n }
+	entry rule whole -> Whole = a:number "," b:number -> { whole(a, b) }
+}
+
+grammar Pair {
+	entry rule pair -> i64 = a:dec[i64](digit+) "," b:dec[i64](digit+) -> { a + b }
+}
+
+struct Whole {
+	first: i64,
+	second: i64,
+}
+
+fn whole(first: i64, second: i64) -> Whole { Whole { first: first, second: second } }
+
+trait Show {
+	fn show(ref self) -> i64
+}
+
+impl Show for Whole {
+	fn show(ref self) -> i64 {
+		comptime M: i64 = Size::size("5")
+		M + self.second
+	}
+}
+
+impl Whole {
+	fn sum(ref self) -> i64 { self.first + self.second }
+
+	fn more(ref self) -> i64 {
+		comptime K: i64 = Size::size("4")
+		self.sum() + K
+	}
+}
+
+fn f() -> i64 {
+	comptime L: i64 = Size::size("4")
+	L
+}
+
+fn number() -> i64 {
+	comptime N: i64 = Size::size("6")
+	N + f()
+}
+
+fn d() -> i64 {
+	if true {
+		comptime P: i64 = Pair::pair("7,8")
+		return P
+	}
+	0
+}
+
+fn made(n: i64) -> Whole {
+	let mut second = n
+	for i in 0..<3 { second += i }
+	whole(n, second)
+}
+
+comptime MADE: Whole = made(1)
+
+test "a size" {
+	comptime S: i64 = Size::size("9")
+	assert_eq(S, 9)
+}
+
+fn main() throws {
+	comptime W: Whole = Size::whole("1,2")
+	println(f"{f()} {number()} {d()}")
+	println(f"{W.more()} {W.show()} {MADE.sum()} {MADE.more()}")
+}

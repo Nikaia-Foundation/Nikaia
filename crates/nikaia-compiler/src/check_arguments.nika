@@ -574,18 +574,17 @@ fn check_arguments[H: CheckHost](
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& a_plain_string(option.ty) {
-				state.facts.owned_texts.insert(state.flow.option_values[at])
+				let value = state.flow.option_values.get(at) ?? continue
+				state.facts.owned_texts.insert(value)
 				continue
 			}
 			// ...and inside a kept `String?` option, `Some(…)` of one (#1729).
 			if at < state.flow.option_literals.len()
 				&& state.flow.option_literals[at]
 				&& check_arguments_a_plain_string_option(option.ty) {
-				state.facts.owned_texts.insert(state.flow.option_values[at])
-				state.facts.nullable_args.insert(
-					state.flow.option_values[at],
-					FactWrap::Constructor,
-				)
+				let value = state.flow.option_values.get(at) ?? continue
+				state.facts.owned_texts.insert(value)
+				state.facts.nullable_args.insert(value, FactWrap::Constructor)
 				continue
 			}
 			// **An option of a `ref` type lends what it is passed** (#455),
@@ -974,10 +973,19 @@ fn check_arguments[H: CheckHost](
 				else => false,
 			},
 		}
-		let bound_view = read_field
-			&& at < state.flow.call_expected.len()
-			&& state.flow.call_expected[at].is_a_view()
-			&& unviewed_type(state.flow.call_expected[at]) == found_here
+		let mut takes_a_view = false
+		let mut bound_view = false
+		if at < state.flow.call_expected.len() {
+			let slot = state.flow.call_expected[at]
+			takes_a_view = slot.is_a_view()
+			bound_view = read_field && takes_a_view && unviewed_type(slot) == found_here
+		}
+		// **A list of views views what it is given** (ADR-views-v5 D5, D9,
+		// #4982): the change walk watches it as it does a `ref` field.
+		if kept && takes_a_view && given_here != null {
+			let value = given_here ?? continue
+			state.facts.listed_views.insert(node_key(value))
+		}
 		if kept
 			&& !bound_view
 			&& !want.is_a_view()
@@ -1223,6 +1231,7 @@ fn check_arguments[H: CheckHost](
 			// **An `if` or a `match` asked arm by arm** is wrapped arm by arm
 			// below (#562).
 			if argument.arm
+				&& at >= 0
 				&& at < given.len()
 				&& check_arguments_a_choice(given[at])
 				&& given_here != null {

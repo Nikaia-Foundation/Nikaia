@@ -1,0 +1,53 @@
+// The same for bytes (ADR-tether-v1 D23, #5499): an owned field of bytes a
+// view handed back points into goes into the caller's keep, alone where the
+// struct holds a view too, and a struct of such views made in the call needs
+// none.
+
+struct Two {
+	a: ref Bytes,
+	b: ref Bytes,
+}
+
+struct Hold {
+	v: ref Bytes,
+	w: Bytes,
+}
+
+struct Own {
+	list: Vec[i64],
+	bytes: Bytes,
+}
+
+fn make(n: u8) -> Bytes {
+	let v: Vec[u8] = [n, 2, 3]
+	return Bytes(v)
+}
+
+fn beside_a_view(x: ref Bytes) -> Two {
+	let o = Hold { v: x, w: make(3) }
+	return Two { a: o.v, b: o.w }
+}
+
+fn owned_whole(x: ref Bytes) -> Two {
+	let o = Own { list: [1], bytes: make(4) }
+	return Two { a: x, b: o.bytes }
+}
+
+fn swapped(p: ref Two) -> Two {
+	return Two { a: p.b, b: p.a }
+}
+
+fn in_the_call(x: ref Bytes, y: ref Bytes) -> Two {
+	return swapped(Two { a: x, b: y })
+}
+
+fn main() throws {
+	let t = make(1)
+	let u = make(2)
+	let r = beside_a_view(t)
+	println(f"{r.a[0]} {r.b[0]}")
+	let w = owned_whole(t)
+	println(f"{w.a[0]} {w.b[0]}")
+	let c = in_the_call(t, u)
+	println(f"{c.a[0]} {c.b[0]}")
+}

@@ -123,7 +123,8 @@ impl EmitState {
         if self.emit_async_operands(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
         let how = nikaia_std::index::or(self.facts.narrowed_reads.get(&at), || -1);
         if how >= 0 {
-            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two("Some(", ")") } else { emit_two("", "") };
+            let (before, after) = if self.facts.wrapped.contains_key(&at) { emit_around(self.facts.wrapped.get(&at))? } else if self.facts.some_tails.contains(&at) { emit_two(&self.some_tail_opens(at), ")") } else { emit_two("", "") };
+            if self.facts.run_option_results.contains(&at) && self.emit_expr_run_put_back(world, walk, out, host, node, depth, flow, scope)? { return Ok(()); }
             match node {
                 Expr::Variable(name, _) => {
                     let name = *name;
@@ -191,6 +192,17 @@ impl EmitState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_expr_run_put_back<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
+        if out.buf.ends_with("Some(&") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some(&"), || "").to_string()); } else if out.buf.ends_with("Some(") { out.buf = nikaia_std::block::Text::from(nikaia_std::index::or(out.buf.strip_suffix("Some("), || "").to_string()); } else { return Ok(false); }
+        out.push("std::convert::identity(");
+        self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
+        out.push(&emit_run_opening());
+        Ok(true)
+    }
+    pub(crate) fn some_tail_opens(&self, at: i64) -> String { if self.facts.lent_fields.contains(&at) { String::from("Some(&") } else { String::from("Some(") } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn emit_expr_narrowed(&self, out: &mut EmitOut, name: &EmitOut, how: i64, path: bool) {
         let copied = how % 2 == 1;
         let operand = how / 2 % 2 == 1;
@@ -253,7 +265,7 @@ impl EmitState {
     pub(crate) fn emit_expr_unmixed<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.some_tails.contains(&at) {
-            out.push("Some(");
+            out.push(&self.some_tail_opens(at));
             self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)?;
             out.push(")");
             return Ok(());
@@ -353,7 +365,9 @@ impl EmitState {
             out.take_lend();
             out.push("(");
             self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)?;
-            out.push(&format!("){}", emit_run_whole()));
+            let opened = self.facts.lent_reads.contains(&node_key(node));
+            out.push(")");
+            out.push(&if opened { emit_run_opening() } else { emit_run_whole() });
             return Ok(());
         }
         if self.facts.lent_text_parts.contains(&node_key(node)) {
@@ -395,6 +409,11 @@ impl EmitState {
         if self.facts.kept_text_bytes.contains(&node_key(node)) {
             if self.facts.counted_cuts.contains(&node_key(node)) && self.emit_cut_has_an_owner(world, node, scope) {
                 self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)?;
+                return Ok(());
+            }
+            if self.facts.optional_text_bytes.contains(&node_key(node)) {
+                self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+                out.push(".map(nikaia_std::bytes::Bytes::from)");
                 return Ok(());
             }
             out.push("nikaia_std::bytes::Bytes::from(");
@@ -807,10 +826,8 @@ impl EmitState {
     pub(crate) fn emit_expr_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let breaks = self.emit_expr_breaks_out(world, node, &flow);
         let held = breaks && self.emit_call_holds_a_box(world, &walk, host, node);
-        let headed = breaks && emit_flow_struct_headed(receiver);
-        if headed { out.push("match ("); } else if breaks { out.push("match "); }
+        if breaks { out.push("match "); }
         self.emit_core_method_arm(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
-        if headed { out.push(")"); }
         if breaks { self.emit_expr_break_close(out, &flow, held); }
         Ok(())
     }
@@ -820,6 +837,10 @@ impl EmitState {
     pub(crate) fn emit_expr_variable<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, name: winnow_grammar::Symbol, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         let text = emit_text(world, name);
+        if self.emit_stmt_lent_here(&walk, &text, at) {
+            out.push(&format!("(*{})", self.emit_expr_read_name(world, name, node)));
+            return Ok(());
+        }
         if scope.changed.contains(&name) {
             let read = self.emit_expr_read_name(world, name, node);
             out.push(&*if self.facts.relent_args.contains(&at) { nikaia_std::either_text::either(&read) } else { nikaia_std::either_text::either(format!("*{}", read)) });

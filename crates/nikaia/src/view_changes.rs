@@ -50,6 +50,7 @@ pub fn analyse(
     callees: &Callees,
     lent_args: &BTreeSet<i64>,
     read_ahead: &BTreeSet<i64>,
+    copied_views: &BTreeSet<i64>,
     handed_as: &Handed,
     copied: &BTreeSet<i64>,
 ) -> (Vec<Finding>, GiveUps) {
@@ -76,6 +77,7 @@ pub fn analyse(
         callees,
         lent_args,
         read_ahead,
+        copied_views,
         handed_as,
         copied,
         refused: &parsed.refused_moves,

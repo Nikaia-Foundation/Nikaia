@@ -1,8 +1,8 @@
 // #4763 (ADR-246 D2, D3, ADR-327 D9): in a turn, a child lent to a call
 // (`deep(r)`) and then put back into the rebuilt node stays shut in its
 // placed box: the lend reads through it, nothing is boxed again. One rebuild
-// at depth 3 asks for the new leaf's two boxes and one per node on the
-// spine, the totals come out right, and the usage falls back after the turns.
+// at depth 3 asks for one box per node on the spine, none for the leaves
+// without values (ADR-246 D6), the totals come out right, and the usage falls back after the turns.
 use std::mem
 
 enum Tree {

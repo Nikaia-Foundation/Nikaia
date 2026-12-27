@@ -435,8 +435,8 @@ pub(crate) fn check_core_call_on_replaced(ty: &Ty, replaced: &collections::BTree
             Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_replaced__fill(__nikaia_put, replaced, &mut **__nikaia_open); } __nikaia_cell } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_replaced__fill(__nikaia_put, replaced, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_replaced__fill(__nikaia_put, replaced, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_replaced__fill(__nikaia_put, replaced, &mut **__nikaia_open); } __nikaia_cell } },
         _ => ty.clone(),
     }
 }
@@ -465,8 +465,8 @@ pub(crate) fn check_core_call_on_replaced__fill(ty: &Ty, replaced: &collections:
             Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_replaced(a, replaced) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
@@ -490,7 +490,7 @@ pub(crate) fn check_core_call_on_self_as(ty: &Ty, parameter: &str) -> Ty {
             Ty::Named { name: renamed, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_self_as__fill(__nikaia_put, parameter, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_self_as__fill(__nikaia_put, parameter, &mut **__nikaia_open); } __nikaia_cell } },
         _ => ty.clone(),
     }
 }
@@ -514,7 +514,7 @@ pub(crate) fn check_core_call_on_self_as__fill(ty: &Ty, parameter: &str, __nikai
             Ty::Named { name: renamed, args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { check_core_call_on_self_as(a, parameter) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
@@ -1365,7 +1365,7 @@ pub(crate) fn check_core_call_on_written(ty: &Ty) -> Ty {
     match ty {
         Ty::Named { name, args, .. } => if name == "str" && args.is_empty() { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_written(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false } },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_written(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_written__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_written__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell } },
         _ => ty.clone(),
     }
 }
@@ -1380,7 +1380,7 @@ pub(crate) fn check_core_call_on_written__fill(ty: &Ty, __nikaia_hole: &mut Ty) 
     { let __nikaia_last: Ty = match ty {
         Ty::Named { name, args, .. } => if name == "str" && args.is_empty() { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_written(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view: false } },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |a| { check_core_call_on_written(a) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
@@ -1446,7 +1446,7 @@ pub(crate) fn check_core_call_on_names_fit(name: &str, args: &[Ty], wanted: &str
     if name != wanted && !(check_core_call_on_built_in(name) && check_core_call_on_built_in(wanted)) { return true; }
     if name == wanted && a_handle_name(name) && (args.len() as i64) != wanted_args.len() as i64 {
         let made = Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false };
-        return made.fits(&Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: wanted_args.copy_owned(), view: false });
+        return made.fits(&(Ty::Named { name: nikaia_std::block::Text::from(wanted.to_string()), args: wanted_args.copy_owned(), view: false }));
     }
     if name != wanted || (args.len() as i64) != wanted_args.len() as i64 { return false; }
     for (one, other) in args.iter().zip(wanted_args.iter()) { if !check_core_call_on_part_fits(one, other) { return false; } }
@@ -2104,7 +2104,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
             thrown = { let __nikaia_value = failures_joined(&thrown, &nikaia_std::index::or(set, || vec![].into())); __nikaia_value };
         }
         shaped = match shaped {
-            Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: failures_joined(fails, &thrown), resumes: resumes.copy_owned(), parallel, shape: Shape { failing_items: true, ..shape } } },
+            Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: failures_joined(fails, &thrown), resumes: resumes.copy_owned(), parallel, shape: Shape { failing_items: true, ..shape } } },
             _ => shaped,
         };
     }
@@ -2115,7 +2115,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         };
         if from_stream {
             shaped = match shaped {
-                Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: true, ..shape } } },
+                Ty::Seq { ref item, is_sync, pauses, ref fails, parallel, shape, ref resumes } => { let item = nikaia_std::boxed::open(item); Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.clone()), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: Shape { lends: true, ..shape } } },
                 _ => shaped,
             };
         }
@@ -2238,8 +2238,8 @@ pub(crate) fn check_core_call_on_named_types(world: &CheckWorld<'_, '_, '_, '_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_declared_type_parameters(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str) -> Vec<String> {
-    #[allow(unused_mut)] let mut found: Vec<String> = vec![];
-    let mut parts: Vec<&str> = key.split("::").collect::<Vec<_>>(); #[allow(unused_mut, clippy::redundant_locals)] let mut found = found;
+    let mut found: Vec<String> = vec![];
+    let mut parts: Vec<&str> = key.split("::").collect::<Vec<_>>();
     let method: &str = match parts.pop() { Some(__nikaia_value) => __nikaia_value, None => return found };
     let owner: String = nikaia_std::block::Text::from(parts.join("::"));
     for item in world.here.items.iter() {
@@ -2287,7 +2287,7 @@ pub(crate) fn check_core_call_on_own_types(own: &str, entry: &str) -> Vec<String
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_call_on_open_answer(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, result: &Ty, own: &str, entry: &str, receiver: &Expr, number: i64, parts: &mut Vec<i64>, span: &Span) -> Ty {
     match result {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::OpenInteger })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_open_answer__fill(state, world, __nikaia_put, own, entry, receiver, number, parts, span, &mut **__nikaia_open); } __nikaia_cell }; },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); return { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::OpenInteger })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; check_core_call_on_open_answer__fill(state, world, __nikaia_put, own, entry, receiver, number, parts, span, &mut **__nikaia_open); } __nikaia_cell }; },
         Ty::Tuple(types) => {
             let mut out: Vec<Ty> = vec![];
             for ty in types.iter() {
@@ -2322,7 +2322,7 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
         #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
         let __nikaia_next: &Ty = '__nikaia_again: { let __nikaia_last: Ty = {
     match result {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::OpenInteger })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put }; },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::OpenInteger })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put }; },
         Ty::Tuple(types) => {
             let mut out: Vec<Ty> = vec![];
             for ty in types.iter() {
@@ -2655,7 +2655,7 @@ pub(crate) fn check_core_a_safe_call<H: CheckHost>(state: &mut CheckState, world
         return reached;
     }
     if unknown { return Ty::Unknown; }
-    Ty::Nullable(nikaia_std::block::Boxed::new(reached))
+    Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(reached))
 }
 
 pub(crate) fn check_core_call_on_copied_entry(want: &Ty, arg: &Expr) -> Option<Ty> {

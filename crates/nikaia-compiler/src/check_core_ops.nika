@@ -1071,7 +1071,12 @@ fn check_core_ops_binary[H: CheckHost](
 	} else {
 		// **A vector made for the right side is of the type the left side
 		// holds** (ADR-377 D3): `idx & simd::splat(15)`, wherever it stands.
-		let wanted_right: Ty? = check_simd_wanted(world, rhs, value_of_a_copy(walked_left.unseen()))
+		// A list of views on the left asks nothing of the right (#4990):
+		// `[v] == [made()]` compares it with a list of values.
+		let beside = value_of_a_copy(walked_left.unseen())
+		let wanted_right: Ty? = if check_simd_holds_views(beside) { null } else {
+			check_simd_wanted(world, rhs, beside)
+		}
 		let made_right = wanted_right != null
 		if made_right {
 			state.flow.lambda_expected = wanted_right

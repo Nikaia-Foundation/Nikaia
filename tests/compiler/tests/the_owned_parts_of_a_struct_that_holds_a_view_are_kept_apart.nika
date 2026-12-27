@@ -1,0 +1,188 @@
+// **Only what a view handed back points into goes into the caller's keep**
+// (ADR-tether-v1 D23, #5499): of a struct that holds a view beside something it
+// owns, the owned part alone, and of a struct made of views alone nothing.
+
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+
+struct Other {
+	v: ref Vec[i64],
+	w: Vec[i64],
+	u: Vec[i64],
+}
+
+struct Deep {
+	o: Other,
+	n: i64,
+}
+
+struct Cut {
+	a: ref Array[i64],
+	b: ref Array[i64],
+}
+
+enum Var {
+	One(ref Vec[i64]),
+	Two(ref Vec[i64], i64),
+}
+
+fn total(o: ref Other) -> i64 {
+	return o.v.len() + o.w.len()
+}
+
+fn fill(mut w: Vec[i64]) {
+	w.push(9)
+}
+
+// Two owned fields, one of them viewed.
+fn one_of_two(x: ref Vec[i64]) -> Pair {
+	let o = Other { v: x, w: [1, 2, 3, 4], u: [1, 2] }
+	return Pair { a: o.v, b: o.w }
+}
+
+// Both of them, and a branch that views neither.
+fn both(x: ref Vec[i64]) -> Pair {
+	let o = Other { v: x, w: [1, 2, 3], u: [7, 8] }
+	if x.len() > 2 {
+		return Pair { a: o.v, b: o.v }
+	}
+	return Pair { a: o.u, b: o.w }
+}
+
+// Changed and used whole before the view, and the rest of it after.
+fn changed_first(x: ref Vec[i64]) -> Pair throws {
+	let mut o = Other { v: x, w: [1, 2], u: [] }
+	fill(o.w)
+	o.w[0] = 5
+	println(total(o))
+	let b = ref o.w
+	o.u.push(3)
+	let more = [1, 2].iter().map(fn(n) { n + o.w[0] }).sum()
+	println(f"{o.w.len()} {o.u.len()} {more}")
+	return Pair { a: o.v, b }
+}
+
+// The view assigned after the `let`, and the struct's own view changed after.
+fn assigned(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	let mut o = Other { v: x, w: [1, 2, 3, 4], u: [] }
+	let mut out = Pair { a: x, b: x }
+	out.b = ref o.w
+	o.v = y
+	out.a = o.v
+	return out
+}
+
+fn nested(x: ref Vec[i64]) -> Pair {
+	let d = Deep { o: Other { v: x, w: [1, 2, 3, 4], u: [] }, n: 3 }
+	return Pair { a: d.o.v, b: d.o.w }
+}
+
+fn in_a_loop(x: ref Vec[i64]) -> Pair {
+	for n in 0..<3 {
+		let o = Other { v: x, w: [n, 2, 3, 4], u: [] }
+		if n == 1 {
+			return Pair { a: o.v, b: o.w }
+		}
+	}
+	return Pair { a: x, b: x }
+}
+
+fn other(x: ref Vec[i64]) -> Other {
+	return Other { v: x, w: [1, 2, 3], u: [] }
+}
+
+fn made_by_a_call(x: ref Vec[i64]) -> Pair {
+	let o = other(x)
+	return Pair { a: o.v, b: o.w }
+}
+
+fn a_cut(x: ref Vec[i64]) -> Cut {
+	let o = Other { v: x, w: [1, 2, 3, 4], u: [] }
+	return Cut { a: ref o.w[1..<3], b: ref o.v[0..<1] }
+}
+
+fn a_variant(x: ref Vec[i64]) -> Var {
+	let o = Other { v: x, w: [1, 2, 3], u: [] }
+	if x.len() > 5 {
+		return Var::One(o.v)
+	}
+	return Var::Two(o.w, 2)
+}
+
+// A struct made of views alone, made in the call.
+fn swapped(p: ref Pair) -> Pair {
+	return Pair { a: p.b, b: p.a }
+}
+
+fn first(p: ref Pair) -> ref Vec[i64] {
+	return p.a
+}
+
+fn beside(p: ref Pair, q: ref Vec[i64]) -> Pair {
+	return Pair { a: p.b, b: q }
+}
+
+fn beside_own(p: ref Pair) -> Pair {
+	let own = [1, 2, 3]
+	return Pair { a: p.a, b: own }
+}
+
+fn handed_on(x: ref Vec[i64], y: ref Vec[i64]) -> ref Vec[i64] {
+	return first(Pair { a: x, b: y })
+}
+
+fn with_an_own_list(x: ref Vec[i64]) -> Pair {
+	let own = [1, 2, 3]
+	return swapped(Pair { a: x, b: own })
+}
+
+fn beside_a_made_list(x: ref Vec[i64], y: ref Vec[i64]) -> Pair {
+	return beside(Pair { a: x, b: y }, [1, 2, 3])
+}
+
+fn from_a_local(x: ref Vec[i64], y: ref Vec[i64], z: ref Vec[i64]) -> Pair {
+	let p = Pair { a: x, b: y }
+	return beside(p, z)
+}
+
+fn keeps_its_own(x: ref Vec[i64]) -> Pair {
+	return beside_own(Pair { a: x, b: x })
+}
+
+fn put_into(x: ref Vec[i64], y: ref Vec[i64], mut out: Vec[Pair]) {
+	out.push(swapped(Pair { a: x, b: y }))
+}
+
+fn main() throws {
+	println(one_of_two([1]).b.len())
+	let two = both([1])
+	println(f"{two.a.len()} {two.b.len()}")
+	let late = changed_first([1])
+	println(f"{late.b[0]} {late.b.len()}")
+	let set = assigned([1], [1, 2])
+	println(f"{set.a.len()} {set.b.len()}")
+	println(nested([1]).b.len())
+	println(in_a_loop([1]).b[0])
+	println(made_by_a_call([1]).b.len())
+	let cut = a_cut([1])
+	println(f"{cut.a.len()} {cut.a[0]} {cut.b.len()}")
+	println(match a_variant([1]) {
+		Var::One(v) => v.len(),
+		Var::Two(v, n) => v.len() + n,
+	})
+	println(handed_on([1], [2, 3]).len())
+	println(with_an_own_list([1]).a.len())
+	println(beside_a_made_list([1], [2, 3]).b.len())
+	println(from_a_local([1], [2, 3], [4, 5, 6]).b.len())
+	println(keeps_its_own([1]).b.len())
+	let x = [1]
+	let y = [2, 3]
+	let mut out: Vec[Pair] = []
+	put_into(x, y, out)
+	for _ in 0..<2 {
+		out.push(swapped(Pair { a: x, b: y }))
+	}
+	println(f"{out.len()} {out[2].a.len()}")
+}

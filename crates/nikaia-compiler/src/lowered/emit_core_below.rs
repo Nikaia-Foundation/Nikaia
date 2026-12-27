@@ -469,7 +469,7 @@ impl EmitState {
     }
     pub(crate) fn caught_callee(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<String> {
         match expr {
-            Expr::MethodCall { receiver, .. } => {
+            Expr::MethodCall { receiver, .. } | Expr::SafeMethod { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return None };
                 return if self.own_contracts.functions.contains_key(nikaia_std::index::as_text(&key)) { Some(nikaia_std::block::Text::from(key.to_string())) } else { None };

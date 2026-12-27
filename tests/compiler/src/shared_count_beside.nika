@@ -1,0 +1,28 @@
+/// Types with a private `Shared` field that `src/shared_count_beside_caller.nika`
+/// uses from another file of the package (#5602): this file crosses with none
+/// of them, so its own pass sees no reason for the atomic count.
+struct SharedCountTree {
+	name: String,
+	n: Shared[i64],
+}
+
+fn shared_count_made(name: String) -> SharedCountTree {
+	return SharedCountTree { name: name.clone(), n: Shared(2) }
+}
+
+struct SharedCountHits {
+	hits: SharedMut[i64],
+}
+
+fn shared_count_bump(all: ref SharedCountHits) {
+	all.hits.update fn(mut x) { x += 1 }
+}
+
+/// Its methods are in the other file, which does not declare its field.
+struct SharedCountApart {
+	n: Shared[i64],
+}
+
+fn shared_count_apart() -> SharedCountApart {
+	return SharedCountApart { n: Shared(5) }
+}

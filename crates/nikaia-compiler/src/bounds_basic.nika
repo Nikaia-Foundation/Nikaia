@@ -419,6 +419,8 @@ enum Seek {
 	ElementsChanged(String),
 	/// A `let`, `comptime`, loop, assignment or lambda parameter of the name.
 	Rebound(String),
+	/// The same without an assignment, which leaves the name its type (#5663).
+	BoundAnew(String),
 	/// The same for any of these names: one walk where each name would take one.
 	ReboundAny(collections::BTreeSet[String]),
 	/// A `let mut` whose value is this name or a cut of it (#4360).
@@ -694,6 +696,13 @@ fn statement_says(
 			Stmt::Assign { target, .. } => is_variable(target, wanted, words),
 			else => false,
 		},
+		Seek::BoundAnew(wanted) => match stmt {
+			Stmt::Let { names, .. } => any_symbol(names, wanted, words),
+			Stmt::Comptime { name, .. } => words.resolve(name) == wanted,
+			Stmt::For { bindings, caught, .. } => any_symbol(bindings, wanted, words)
+				|| any_symbol(caught_names(caught), wanted, words),
+			else => false,
+		},
 		Seek::ReboundAny(wanted) => match stmt {
 			Stmt::Let { names, .. } => any_symbol_in(names, wanted, words),
 			Stmt::Comptime { name, .. } => wanted.contains(words.resolve(name)),
@@ -779,7 +788,7 @@ fn expression_says(
 			Expr::Spawn { body, .. } => seek_expr(body, Seek::Mentioned(path_root(list)), words),
 			else => false,
 		},
-		Seek::Rebound(name) => match expr {
+		Seek::Rebound(name) | Seek::BoundAnew(name) => match expr {
 			Expr::Closure { params, .. } => any_symbol(params, name, words),
 			else => false,
 		},

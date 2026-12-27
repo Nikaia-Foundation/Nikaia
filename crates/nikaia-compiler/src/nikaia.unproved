@@ -2,8 +2,8 @@
 # ratchet: `nikaia run scripts/unproved.nika -- --check` fails when a count grows,
 # `--refresh` writes it lower when it falls (#4102, ADR-prover-refusals-v1 D5).
 # Then each NK1316 site, and each file as `file PATH index overflow division pub-field`.
-index 843
-overflow 887
+index 829
+overflow 885
 division 3
 pub-field 0
 file ast.nika 0 1 0 0
@@ -17,7 +17,7 @@ file bounds_report.nika 1 3 0 0
 file bounds_rules.nika 9 16 0 0
 file bounds_shape.nika 0 1 0 0
 file bounds_walk.nika 98 134 2 0
-file buffers.nika 2 1 0 0
+file buffers.nika 2 2 0 0
 file build_eval.nika 11 0 0 0
 file cexport.nika 24 0 0 0
 file cexport_java.nika 28 21 0 0
@@ -25,7 +25,7 @@ file cexport_mirror.nika 2 0 0 0
 file cexport_model.nika 1 1 0 0
 file cexport_node.nika 16 0 0 0
 file cexport_python.nika 15 0 0 0
-file check_arguments.nika 13 6 0 0
+file check_arguments.nika 8 6 0 0
 file check_arith.nika 2 5 0 0
 file check_arm_leaves.nika 5 3 0 0
 file check_attributes.nika 0 1 0 0
@@ -91,7 +91,7 @@ file emit_core_below.nika 3 3 0 0
 file emit_core_calls.nika 10 1 0 0
 file emit_core_flow.nika 1 5 0 0
 file emit_core_leaves.nika 0 4 0 0
-file emit_core_match.nika 1 27 0 0
+file emit_core_match.nika 1 26 0 0
 file emit_core_places.nika 0 4 0 0
 file emit_core_reads.nika 2 14 0 0
 file emit_expr.nika 0 1 0 0
@@ -112,7 +112,7 @@ file escapes.nika 3 2 0 0
 file findings.nika 1 0 0 0
 file fix.nika 6 1 0 0
 file fixed.nika 4 2 0 0
-file fmt.nika 40 32 0 0
+file fmt.nika 32 31 0 0
 file fold_bound.nika 0 8 0 0
 file foreign.nika 0 3 0 0
 file grammar_decode.nika 5 1 0 0
@@ -175,6 +175,6 @@ file trust.nika 12 2 0 0
 file ty.nika 3 1 0 0
 file type_rules.nika 1 0 0 0
 file types.nika 1 0 0 0
-file view_changes.nika 11 0 0 0
-file views.nika 1 18 0 0
+file view_changes.nika 10 0 0 0
+file views.nika 1 17 0 0
 file wait_order.nika 5 2 0 0

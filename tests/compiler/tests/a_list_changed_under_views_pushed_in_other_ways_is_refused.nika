@@ -1,0 +1,63 @@
+// A list changed in place under a list of its views is refused, however the views got into it (ADR-views-v5 D9, #4982).
+
+struct P { n: String }
+
+fn first(xs: ref Vec[P]) -> ref P {
+	return xs[0]
+}
+
+fn under_its_own_name() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	let q = own[0]
+	views.push(q)
+	own.push(P { n: "c" })
+	println(views[0].n)
+}
+
+fn in_a_loop() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	for q in own {
+		views.push(q)
+	}
+	own.push(P { n: "c" })
+	println(views[0].n)
+}
+
+fn named_in_a_loop() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	for i in 0..<1 {
+		let q = own[i]
+		views.push(q)
+	}
+	own.push(P { n: "c" })
+	println(views[0].n)
+}
+
+fn of_a_call() throws {
+	let mut own = [P { n: f"a{1}" }]
+	let mut views: Vec[ref P] = []
+	views.push(first(own))
+	own.push(P { n: "c" })
+	println(views[0].n)
+}
+
+fn by_split() throws {
+	let mut a = f"x{1}.y"
+	let mut parts: Vec[ref String] = []
+	for part in a.split(".") {
+		parts.push(part)
+	}
+	a.push_str("z")
+	println(parts[0])
+}
+
+fn main() throws {
+	by_split()
+	under_its_own_name()
+	in_a_loop()
+	named_in_a_loop()
+	of_a_call()
+}

@@ -293,7 +293,7 @@ impl EmitState {
                 self.emit_core_argument(world, walk, &mut one, host, &if method_callee.is_none() { nikaia_std::block::Text::from(callee.to_string()) } else { emit_text_method(world, node) }, (match method_callee.as_ref() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                }).as_deref(), unsafe { nikaia_std::proven::read(&args, (i) as usize) }, i, &vec![], "new", &vec![], &takes, depth, flow, scope)?;
+                }).as_deref(), unsafe { nikaia_std::proven::read(&args, (i) as usize) }, i, &vec![], &vec![], "new", &vec![], &takes, depth, flow, scope)?;
             } else {
                 let option = match options.get::<usize>(nikaia_std::count::of(i.saturating_sub(args.len() as i64))) { Some(__nikaia_value) => __nikaia_value, None => return Ok(false) };
                 self.emit_call_option(world, walk, &mut one, host, option, &config, depth, flow, scope)?;
