@@ -1,0 +1,1 @@
+Fact: Core | An empty `nikaia check failed:` from `unproved.nika` can be an out-of-memory kill, so check `dmesg` for `Killed process`; the compiler package's check peaked at 3806 MB (2026-12-27, `ceaf9bff7e`).
