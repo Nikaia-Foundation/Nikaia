@@ -1,0 +1,29 @@
+// Structs of views (ADR-353, #627): one built into another by a function,
+// private and `pub`, and a value given up while a view of it is used.
+struct Pair { a: ref String, b: ref String }
+
+struct Outer { p: Pair, n: ref String }
+
+pub struct Inside { a: ref String, b: ref String }
+
+pub struct Around { p: Inside, n: ref String }
+
+fn outer(p: Pair, n: ref String) -> Outer { return Outer { p: p, n: n } }
+
+pub fn around(p: Inside, n: ref String) -> Around { return Around { p: p, n: n } }
+
+fn main() throws {
+	let a = f"a{1}"
+	let b = f"b{1}"
+	let n = f"n{1}"
+	let o = outer(Pair { a: a, b: b }, n)
+	println(f"{o.p.a} {o.p.b} {o.n}")
+	let r = around(Inside { a: a, b: b }, n)
+	println(f"{r.p.a} {r.p.b} {r.n}")
+	let y = f"y{1}"
+	let other = f"o{1}"
+	let v = y.trim()
+	let mut z = y
+	z = other
+	println(f"{v} {z}")
+}
