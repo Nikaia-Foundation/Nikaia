@@ -262,6 +262,7 @@ fn around_blank(shared: Shared[BoundsShared], shared_at: i64) -> Around {
 	return Around {
 		shared,
 		shared_at,
+		shared_whole: false,
 		functions: collections::BTreeMap(),
 		changing_methods: collections::BTreeSet(),
 		changing_params: collections::BTreeMap(),
@@ -3199,6 +3200,14 @@ fn shared_test_alike(
 	around_whole(whole, program, beside, ledgers, words)
 	let settled = frames_settled(whole, beside)
 	frames_beside(whole.frames, settled)
+	// The search for rules reads a frame without the fields it writes.
+	let mut quiet = around_blank(shared, at)
+	quiet.shared_whole = true
+	for (key, frame) in whole.frames {
+		if (around_frame(quiet, key) ?? nothing_changed()) != rules_frame_whole(frame) {
+			return false
+		}
+	}
 	for name in ["f", "g", "h", "m", "n", "E::V", "T::m", "T::n", "none"] {
 		if around_function(light, name) != around_function(whole, name)
 			|| around_changes(light, name) != around_changes(whole, name)
@@ -3223,11 +3232,15 @@ test "a name in two ledgers reads the same shared and whole" {
 	let own = shared_test_ledger("f", ["a", "b"], ["a"])
 	let library = shared_test_ledger("f", ["a", "b", "c"], ["b", "c"])
 	let files = [shared_test_file()]
-	assert(shared_test_alike(files, 0, published, own, library))
-	assert(shared_test_alike(files, 0, own, own, library))
-	assert(shared_test_alike(files, 0, published, library, own))
+	let alike_1 = shared_test_alike(files, 0, published, own, library)
+	assert(alike_1)
+	let alike_2 = shared_test_alike(files, 0, own, own, library)
+	assert(alike_2)
+	let alike_3 = shared_test_alike(files, 0, published, library, own)
+	assert(alike_3)
 	// A published layer that says what the package's does not is not shared.
-	assert(!shared_test_alike(files, 0, library, own, library))
+	let alike_4 = shared_test_alike(files, 0, library, own, library)
+	assert(!alike_4)
 }
 
 test "a name in two of three files reads the same shared and whole" {
@@ -3246,6 +3259,11 @@ test "a name in two of three files reads the same shared and whole" {
 	let mut frame = nothing_changed()
 	frame.values.insert("#self")
 	one.frames.insert("T::n", frame)
+	let mut handed = nothing_changed()
+	handed.values.insert("#0")
+	handed.values.insert("#0.a")
+	handed.lengths.insert("#0.a")
+	one.frames.insert("g", handed)
 	let mut two = shared_test_file()
 	two.constructors.insert("g", [true, false])
 	two.constructors.insert("h", [true])
@@ -3258,7 +3276,8 @@ test "a name in two of three files reads the same shared and whole" {
 	two.changed.insert("T.a")
 	two.frames.insert("T::n", nothing_changed())
 	let mut files = [shared_test_file(), one, two]
-	assert(shared_test_alike(files, 0, none, none, library))
+	let alike_1 = shared_test_alike(files, 0, none, none, library)
+	assert(alike_1)
 	let shared = shared_test_tables(files, none, library)
 	// Said by both, each reads it of the other; said by one, not by itself.
 	assert(shared_beside(shared.fields_lost, "a", 1))
@@ -3276,5 +3295,6 @@ test "a name in two of three files reads the same shared and whole" {
 	// The last file's word another contradicts: its own walk builds whole.
 	files[2].constructors.insert("g", [false, false])
 	assert(shared_test_tables(files, none, library).apart == [false, false, true])
-	assert(shared_test_alike(files, 0, none, none, library))
+	let alike_2 = shared_test_alike(files, 0, none, none, library)
+	assert(alike_2)
 }

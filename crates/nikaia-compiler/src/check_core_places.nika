@@ -932,7 +932,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 	if check_core_places_a_handle(given) {
 		if value == null {
 			state.facts.stored_handle_fields.insert((id_of(expr) as i64, field.clone()))
-			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, span)
+			state.a_handle_stored_by_name(field, given, id_of(expr) as i64, key, span)
 		} else {
 			let v: ref Expr = value ?? return true
 			check_core_places_store_handle(state, world, v, given)
