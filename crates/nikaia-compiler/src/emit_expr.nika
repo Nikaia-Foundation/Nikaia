@@ -210,8 +210,14 @@ impl EmitState {
 			// plain arm beside a `null` (`some_tails`): `[w, null]`.
 			let (before, after) = if self.facts.wrapped.contains_key(at) {
 				emit_around(self.facts.wrapped.get(at))
-			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
+			} else if self.facts.some_tails.contains(at) {
+				emit_two(self.some_tail_opens(at), ")")
+			} else {
 				emit_two("", "")
+			}
+			if self.facts.run_option_results.contains(at)
+				&& self.emit_expr_run_put_back(world, walk, out, host, node, depth, flow, scope) {
+				return
 			}
 			match node {
 				Expr::Variable(name, _) => {
@@ -331,6 +337,40 @@ impl EmitState {
 			&& !self.facts.kept_functions.contains_key(at) {
 			out.push(".clone()")
 		}
+	}
+
+	/// **A list's `T?` a test proved not `null`, put back into a `ref Array[T]?`**
+	/// (#5061): the option as it is, opened to the option of a view of the run.
+	/// The `Some(` its slot asked for is already written, and its `)` follows.
+	/// False where nothing asked for one.
+	fn emit_expr_run_put_back[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		if out.buf.ends_with("Some(&") {
+			out.buf = (out.buf.strip_suffix("Some(&") ?? "").clone()
+		} else if out.buf.ends_with("Some(") {
+			out.buf = (out.buf.strip_suffix("Some(") ?? "").clone()
+		} else {
+			return false
+		}
+		out.push("std::convert::identity(")
+		self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
+		out.push(emit_run_opening())
+		return true
+	}
+
+	/// What stands before a plain value beside a `null`: its `Some(`, with the
+	/// `&` inside where the value is lent (ADR-views-v5 D5, #4984).
+	fn some_tail_opens(ref self, at: i64) -> String {
+		return if self.facts.lent_fields.contains(at) { "Some(&" } else { "Some(" }
 	}
 
 	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
@@ -456,7 +496,7 @@ impl EmitState {
 		let at = node_key(node)
 		// **A plain arm beside a `null` is `Some`** (`some_tails`).
 		if self.facts.some_tails.contains(at) {
-			out.push("Some(")
+			out.push(self.some_tail_opens(at))
 			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
 			return
@@ -652,12 +692,15 @@ impl EmitState {
 			return
 		}
 		// **A list's `T?` handed back into a `ref Array[T]?`** (#4201): the
-		// same, for the option of a view of the run.
+		// same, for the option of a view of the run. A `T?` place lent there is
+		// opened first (#5061).
 		if self.facts.run_option_results.contains(node_key(node)) {
 			out.take_lend()
 			out.push("(")
 			self.emit_expr_as_written_plain(world, walk, out, host, node, depth, flow, scope)
-			out.push(f"){emit_run_whole()}")
+			let opened = self.facts.lent_reads.contains(node_key(node))
+			out.push(")")
+			out.push(if opened { emit_run_opening() } else { emit_run_whole() })
 			return
 		}
 		// **A view of a list, as the run a declared `ref Vec[T]` is** (#5498).
@@ -728,6 +771,12 @@ impl EmitState {
 			if self.facts.counted_cuts.contains(node_key(node))
 				&& self.emit_cut_has_an_owner(world, node, scope) {
 				self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
+				return
+			}
+			// **An optional view is copied inside its option** (#4869).
+			if self.facts.optional_text_bytes.contains(node_key(node)) {
+				self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+				out.push(".map(nikaia_std::bytes::Bytes::from)")
 				return
 			}
 			out.push("nikaia_std::bytes::Bytes::from(")
@@ -2106,10 +2155,7 @@ impl EmitState {
 	) sync throws {
 		let breaks = self.emit_expr_breaks_out(world, node, flow)
 		let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
-		let headed = breaks && emit_flow_struct_headed(receiver)
-		if headed {
-			out.push("match (")
-		} else if breaks {
+		if breaks {
 			out.push("match ")
 		}
 		self.emit_core_method_arm(
@@ -2126,9 +2172,6 @@ impl EmitState {
 			flow,
 			scope,
 		)
-		if headed {
-			out.push(")")
-		}
 		if breaks {
 			self.emit_expr_break_close(out, flow, held)
 		}
@@ -2153,6 +2196,10 @@ impl EmitState {
 		// (#5263, `emit_stmt_chosen_let`).
 		if choice_arms_of(text) != null {
 			out.push(f"(*{text})")
+			return
+		}
+		if self.emit_stmt_lent_here(walk, text, at) {
+			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
 			return
 		}
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every

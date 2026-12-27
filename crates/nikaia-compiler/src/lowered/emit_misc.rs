@@ -212,6 +212,7 @@ impl EmitState {
                 return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func);
             },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
+            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
             _ => return false,
         }
     }
@@ -227,10 +228,14 @@ impl EmitState {
                 _ => { },
             }
         }
+        let reached = match guarded {
+            Expr::SafeMethod { .. } => !self.facts.plain_reaches.contains(&node_key(guarded)),
+            _ => false,
+        };
         let top = node_key(guarded);
         for each in visited_in_expr(guarded) {
             let key = node_key(each);
-            if key != top && !apart.contains(&key) && self.emit_call_fails(world, each) { return true; }
+            if (key != top || reached) && !apart.contains(&key) && self.emit_call_fails(world, each) { return true; }
             if !apart.contains(&key) && self.facts.caught_steps.contains(&key) { return true; }
             if !apart.contains(&key) && emit_a_listed_call(&self.facts, each) { return true; }
             if !apart.contains(&key) && nikaia_std::index::or(self.raw_path_checks.get(&key), || 0) < 0 { return true; }

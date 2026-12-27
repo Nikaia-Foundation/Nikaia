@@ -9,7 +9,7 @@ fn main() {
             Shape::Square(_) => "square",
         };
         let measure = area(&shape);
-        let Point { x, y } = centre(shape);
+        let Point { x, y } = centre(&shape);
         println!("{name}: area {measure}, centre ({x}, {y})");
     }
 }

@@ -1,0 +1,32 @@
+// ADR-views-v5 D16: a list or a tuple written out as the result holds views of
+// the text parameter it is built from and keeps nothing, also in a file that
+// writes `keep` (#4984). The caller goes on using the text it handed in.
+fn hold(keep s: Vec[String]) -> Vec[String] {
+	return s
+}
+
+fn names(n: String) -> Vec[String] {
+	["a", n]
+}
+
+fn last(text: String) -> (String, i64) {
+	(text, 1)
+}
+
+fn returned(text: String, on: bool) -> (String, i64) {
+	if on {
+		return (text, 2)
+	}
+	return ("none", 3)
+}
+
+fn main() throws {
+	let mut t = String()
+	t.push_str("abc")
+	let both = names(t)
+	let one = last(t)
+	let two = returned(t, true)
+	println(f"{both[0]} {both[1]} {one.0} {one.1} {two.0} {two.1}")
+	println(t)
+	println(hold(["x"]).len())
+}

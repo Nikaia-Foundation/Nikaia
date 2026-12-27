@@ -1,0 +1,13 @@
+if: t1 1
+match: t2 3
+let: t3 4
+chosen: t4 1
+copied: t0 2 of t0
+changed: u6 3
+method: t13 5
+while: t9 3
+pushed: t0 0
+pushed: t1 1
+pushed: t2 2
+for: t11 2
+parameter: t12

@@ -1,0 +1,10 @@
+error[NK2202]: `made` is `sync`, but it calls `g`, which can pause.
+   --> tests/a_let_lambda_kept_as_pausing_in_a_sync_function.nika:10:2
+    |
+ 10 | 	let n = g(4)
+    |  ^^^^^^^^^^^^
+    |
+    = note: A `sync` function promises never to pause or do I/O.
+    = note: `g` isn't `sync`.
+    = help: Remove `sync` from `made`, or move the call out of it.
+1 call a `sync` function may not make
