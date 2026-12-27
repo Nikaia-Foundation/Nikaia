@@ -3495,7 +3495,11 @@ pub(crate) fn std_chain_type(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '
         },
         _ => return None,
     };
-    let contract = match *nikaia_std::index::get(&ask.library.functions, &named) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    std_type_answered(&named, ask)
+}
+
+pub(crate) fn std_type_answered(named: &str, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<String> {
+    let contract = match *nikaia_std::index::get(&ask.library.functions, named) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     let result = match signature.result.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return None };
     match result {
@@ -3534,7 +3538,29 @@ pub(crate) fn struct_called_on(receiver: &Expr, ask: &BufferAsk<'_, '_, '_, '_, 
             };
             nikaia_std::index::or_maybe(holds, || written_type_of(named, ask, walk))
         },
+        Expr::MethodCall { .. } => chain_called_on(receiver, ask, &mut &mut *unaliased, walk).1,
         _ => nikaia_std::index::or_maybe(struct_made(receiver, ask, &mut &mut *unaliased, walk), || struct_lent(receiver, ask, &mut &mut *unaliased, walk)),
+    }
+}
+
+pub(crate) fn chain_called_on(value: &Expr, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String, walk: &BufferWalk) -> (Option<String>, Option<String>) {
+    match value {
+        Expr::MethodCall { receiver, method, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let before = chain_called_on(receiver, ask, &mut &mut *unaliased, walk);
+            let called = ask.names.resolve(method);
+            let mut of_std: Option<String> = None;
+            let mut made: Option<String> = None;
+            let std_type = &before.0;
+            if std_type.is_some() {
+                of_std = std_type_answered(&format!("{}::{}", std_type.as_ref().unwrap(), called), ask);
+                made = struct_answered_by(&format!("{}::{}", std_type.as_ref().unwrap(), called), ask);
+            }
+            let of = &before.1;
+            if made.is_none() && of.is_some() { made = nikaia_std::index::or_maybe(struct_answered_by(&format!("{}::{}", of.as_ref().unwrap(), called), ask), || struct_answered(&format!("{}::{}", of.as_ref().unwrap(), called), true, ask)); }
+            (of_std, made)
+        },
+        _ => (std_chain_type(value, ask, &mut &mut *unaliased), struct_called_on(value, ask, &mut &mut *unaliased, walk)),
     }
 }
 

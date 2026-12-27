@@ -5461,6 +5461,11 @@ fn std_chain_type(
 		},
 		else => return null,
 	}
+	return std_type_answered(named, ask)
+}
+
+// The type of `std` that its function `named` hands back.
+fn std_type_answered(named: String, ask: ref BufferAsk) -> String? {
 	let contract = ask.library.functions[named] ?? return null
 	let signature = contract.signature ?? return null
 	let result = signature.result ?? return null
@@ -5513,8 +5518,44 @@ fn struct_called_on(
 			}
 			holds ?? written_type_of(named, ask, walk)
 		},
+		Expr::MethodCall { .. } => chain_called_on(receiver, ask, unaliased, walk).1,
 		else => struct_made(receiver, ask, unaliased, walk)
 			?? struct_lent(receiver, ask, unaliased, walk),
+	}
+}
+
+// What a chain of calls is a value of: its type of `std` (`std_chain_type`) and
+// the struct its next method is called on (`struct_called_on`). **Both in one
+// walk**: each asked for anew at every link, a chain costs the square of its
+// length, or twice as much with every link.
+fn chain_called_on(
+	value: ref Expr,
+	ask: ref BufferAsk,
+	unaliased: fn(ref String) -> String sync,
+	walk: ref BufferWalk,
+) -> (String?, String?) {
+	return match value {
+		Expr::MethodCall { receiver, method, .. } => {
+			let before = chain_called_on(receiver, ask, unaliased, walk)
+			let called = ask.names.resolve(method)
+			let mut of_std: String? = null
+			let mut made: String? = null
+			let std_type = before.0
+			if std_type != null {
+				of_std = std_type_answered(f"{std_type}::{called}", ask)
+				made = struct_answered_by(f"{std_type}::{called}", ask)
+			}
+			let of = before.1
+			if made == null && of != null {
+				made = struct_answered_by(f"{of}::{called}", ask)
+					?? struct_answered(f"{of}::{called}", true, ask)
+			}
+			(of_std, made)
+		},
+		else => (
+			std_chain_type(value, ask, unaliased),
+			struct_called_on(value, ask, unaliased, walk),
+		),
 	}
 }
 
