@@ -417,6 +417,7 @@ fn check_core_call_kept[H: CheckHost](
 		// (ADR-351 D1, D3): the union the ledger settled for that place.
 		let key = f"{current}::{name}"
 		let a_param = check_core_call_a_param_of(world, current, name)
+		check_core_args_code_called(state, current, name, !is_sync)
 		if !fails {
 			check_core_args_a_sure_call(state, current, key)
 		}
@@ -1120,6 +1121,12 @@ fn check_core_call_unresolved[H: CheckHost](
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""
 				let key = f"{current}::{name}"
+				// A binding that shadows such a parameter is met here too, so
+				// its own type is what is said (#5660); a lambda a `let` bound
+				// is met by its body.
+				if state.current != null && !state.facts.let_lambdas.contains_key(id) {
+					check_core_args_code_called(state, current, name, !is_sync)
+				}
 				// The call is the parameter's place in the throws graph.
 				if can_throw && state.current != null {
 					check_core_args_a_field_called(state, current, key)

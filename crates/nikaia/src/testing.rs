@@ -100,8 +100,22 @@ pub mod contracts {
     }
 
     pub mod sync {
-        pub use crate::ledger_columns::{sync_check as check, sync_infer as infer};
+        pub use crate::ledger_columns::sync_infer as infer;
         pub use nikaia_compiler::sync::Violation;
+
+        /// What `sync_check` says of a unit by its syntax alone.
+        pub fn check(
+            parsed: &crate::parser::Parsed,
+            own: &crate::contracts::Ledger,
+            library: &crate::contracts::Ledger,
+        ) -> nikaia_std::block::List<Violation> {
+            crate::ledger_columns::sync_check(
+                parsed,
+                own,
+                library,
+                &std::collections::BTreeMap::new(),
+            )
+        }
     }
 
     pub mod tether {

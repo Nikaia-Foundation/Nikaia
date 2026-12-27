@@ -1,4 +1,4 @@
-// Known defect: a `sync` function that calls code read out of a list of `sync` code is refused with NK2202 (#5660)
+// A `sync` function calls code read out of a value of `sync` code (#5660).
 //
 // ADR-277 D6: a call through code pauses only where the type of the code lets
 // it. `fn(i64) -> i64 sync` never pauses, wherever the code was read from: an

@@ -890,6 +890,11 @@ pub struct CheckMethodCalls {
 	/// **The names of code it calls whose type has no `throws`** (ADR-351
 	/// D1), as `F::name`: nothing leaves through such a call (#5044).
 	pub sure_called: collections::BTreeSet[String],
+	/// **The names it calls that hold code, and whether that code may
+	/// pause**, by its type (ADR-277 D6): what an element, a field, a
+	/// variant's part or a call's result bound to a name holds, only the
+	/// type says (#5660). True where one of several calls by the name may.
+	pub code_called: collections::BTreeMap[String, bool],
 	pub in_a_task: CheckCallsInATask,
 	/// **Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught** (#725), with the fatal types its handler names: what they
@@ -915,6 +920,7 @@ impl CheckMethodCalls {
 			code_fails: false,
 			fields_called: collections::BTreeSet(),
 			sure_called: collections::BTreeSet(),
+			code_called: collections::BTreeMap(),
 			in_a_task: CheckCallsInATask { resolved: collections::BTreeSet(), unresolved: false },
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
