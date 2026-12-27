@@ -1883,6 +1883,16 @@ pub(crate) fn vc_named_view(name: &str, views: &[VcView]) -> Option<VcView> {
     Some((*unsafe { nikaia_std::proven::read(&views, (held) as usize) }).clone())
 }
 
+pub(crate) fn vc_fallback_view(at: &Span, name: &str, fallback: &Expr, views: &[VcView], ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> Option<VcView> {
+    match fallback {
+        Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
+        _ => {
+            if !ask.lent_fields.contains(&node_key(fallback)) { return None; }
+            vc_place_view(at, name, fallback, views, ask)
+        },
+    }
+}
+
 pub(crate) fn vc_either_view(first: Option<VcView>, second: Option<VcView>) -> Option<VcView> {
     let one = match first { Some(__nikaia_value) => __nikaia_value, None => return second };
     let other = match second { Some(__nikaia_value) => __nikaia_value, None => return Some(one) };
@@ -2143,7 +2153,7 @@ pub(crate) fn vc_view_of(at: &Span, name: &str, value: &Expr, outer: &[VcView], 
                 _ => { },
             }
             if !ask.coalesced.contains(&(id_of(value) as i64)) && !ask.coalesced.contains(&(id_of(fallback) as i64)) { return None; }
-            return vc_place_view(at, name, left, outer, ask);
+            return vc_either_view(vc_place_view(at, name, left, outer, ask), vc_fallback_view(at, name, fallback, outer, ask));
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -2924,6 +2934,10 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if top && names.len() == 1 {
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 vc_lent_parts(value, ask, &mut parts);
+                match value {
+                    Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => { vc_lent_ways(value, ask, &mut parts); },
+                    _ => { },
+                }
             }
             if !top {
                 for name in names.iter() {
@@ -3105,15 +3119,39 @@ pub(crate) fn vc_lent_outside(parts: &[Expr], bound: &[String], ask: &VcAsk<'_, 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn vc_lent_ways(given: &Expr, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, out: &mut Vec<Expr>) {
+    let mut given = given;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match given {
         Expr::If { then_branch, else_branch, .. } => {
             vc_lent_tail(then_branch, ask, out);
             let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return };
             vc_lent_tail(otherwise, ask, out);
         },
-        Expr::Match { arms, .. } => { for arm in arms.iter() { vc_lent_ways(&arm.body, ask, out); } },
+        Expr::Match { value, arms, .. } => {
+            let value = nikaia_std::boxed::open(value);
+            for arm in arms.iter() {
+                let mut bound: Vec<String> = vec![];
+                frame_pattern_names(&arm.pattern, ask.names, &mut bound);
+                let mut ways: Vec<Expr> = vec![];
+                vc_lent_ways(&arm.body, ask, &mut ways);
+                for way in ways.iter() { if nikaia_std::list::contains(&bound, &nikaia_std::index::or(root_of(ask.names, way), || "".into())) { out.push(value.clone()); } else { out.push(way.clone()); } }
+            }
+        },
         Expr::Block(block, _) => { vc_lent_tail(block, ask, out); },
+        Expr::Coalesce { value: left, fallback, .. } => {
+            let left = nikaia_std::boxed::open(left); let fallback = nikaia_std::boxed::open(fallback);
+            vc_lent_ways(left, ask, out);
+            break '__nikaia_again fallback;
+        },
         _ => { if ask.lent_fields.contains(&node_key(given)) { out.push(given.clone()); } },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            given = __nikaia_next;
+        }
     }
 }
 

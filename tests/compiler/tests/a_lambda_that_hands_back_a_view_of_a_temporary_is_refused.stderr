@@ -1,0 +1,17 @@
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+  --> tests/a_lambda_that_hands_back_a_view_of_a_temporary_is_refused.nika:8:30
+   |
+ 8 | 	let g = fn(k: i64) { return text(k).trim() }
+   |                              ^^^^^^^^^^^^^^
+   |
+   = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+   = help: Hand back a copy with `.clone()`.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_that_hands_back_a_view_of_a_temporary_is_refused.nika:10:23
+    |
+ 10 | 	let h = fn(k: i64) { text(k).trim() }
+    |                       ^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+2 type errors

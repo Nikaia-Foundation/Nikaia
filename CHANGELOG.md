@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1849] — 2026-12-27
+
+**More bounds proved across files and inside lambdas; a field that holds a view takes what a match or ?? lends**
+- A call inside a lambda proves its callee's bounds, and the indexes inside a lambda are proved from what holds where it is made (#5218); a list keeps its proved length over a call of a function in another file that only writes its elements (#5217).
+- An index is no longer proved by the function whose name a code parameter happens to have (#5217).
+- A field that holds a view takes `o ?? b` and what a `match` arm binds, each lent out of its place (#5212, #5214).
+- A lambda bound by a `let` takes what it captures at that `let`; a read in between is NK2101 at the read (#5545). A lambda that hands back a view of what it made is refused with NK1104 at the value (#5489).
+- A `catch` handler that reads `error` and then pauses keeps it across the pause, in a `for` loop's own `catch` too (#5333).
+- `nikaia test` no longer fails now and then with "the settings disagree" where a `pub` function names a private type (#5625).
+
 ## [0.0.1848] — 2026-12-27
 
 **Checking a package takes half the time; recursions run as loops or on a stack that grows**

@@ -124,7 +124,7 @@ pub(crate) fn frame_named_after_call(block: &Block, name: &str, words: &winnow_g
     count
 }
 
-pub(crate) fn around_blank(shared: std::sync::Arc<BoundsShared>, shared_at: i64) -> Around { Around { shared, shared_at, functions: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), changing_params: collections::BTreeMap::new(), changing_receivers: collections::BTreeSet::new(), lands: collections::BTreeMap::new(), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), rule_fields: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false, shadowed: collections::BTreeSet::new() } }
+pub(crate) fn around_blank(shared: std::sync::Arc<BoundsShared>, shared_at: i64) -> Around { Around { shared, shared_at, shared_whole: false, functions: collections::BTreeMap::new(), changing_methods: collections::BTreeSet::new(), changing_params: collections::BTreeMap::new(), changing_receivers: collections::BTreeSet::new(), lands: collections::BTreeMap::new(), frames: collections::BTreeMap::new(), rules: vec![], rules_unread: collections::BTreeSet::new(), rules_open: collections::BTreeSet::new(), rule_types: collections::BTreeMap::new(), rule_fields: collections::BTreeMap::new(), held: collections::BTreeMap::new(), held_reads: collections::BTreeMap::new(), checked: collections::BTreeMap::new(), derived: no_derived(), fields: collections::BTreeSet::new(), field_writers: collections::BTreeSet::new(), field_bounds: collections::BTreeMap::new(), returning: collections::BTreeSet::new(), rule_seeds: collections::BTreeMap::new(), rule_phase: String::from("found"), rule_seen: collections::BTreeMap::new(), rule_unseeded: false, shadowed: collections::BTreeSet::new() } }
 
 pub(crate) fn around_own_receivers(program: &Program, words: &winnow_grammar::InternerContext, out: &mut collections::BTreeSet<String>) {
     for item in program.items.iter() {
@@ -2003,11 +2003,14 @@ pub(crate) fn shared_test_alike(files: &[BoundsBeside], at: i64, published: &Led
     } } } }
     let shared = std::sync::Arc::new(shared_test_tables(files, own, library));
     if !shared_answers(&shared, at, &beside, &ledgers) { return false; }
-    let light = around_blank(shared, at);
+    let light = around_blank(shared.clone(), at);
     let mut whole = around_blank(std::sync::Arc::new(bounds_unshared()), -1);
     around_whole(&mut whole, &program, &beside, &ledgers, &words);
     let settled = frames_settled(&whole, &beside);
     frames_beside(&mut whole.frames, &settled);
+    let mut quiet = around_blank(shared, at);
+    quiet.shared_whole = true;
+    for (key, frame) in whole.frames.iter() { if nikaia_std::index::or(around_frame(&quiet, key), || nothing_changed().into()) != rules_frame_whole(frame) { return false; } }
     for name in ["f", "g", "h", "m", "n", "E::V", "T::m", "T::n", "none"] {
         if around_function(&light, name) != around_function(&whole, name) || around_changes(&light, name) != around_changes(&whole, name) || around_receiver(&light, name) != around_receiver(&whole, name) || around_lands(&light, name) != around_lands(&whole, name) || around_frame(&light, name) != around_frame(&whole, name) { return false; }
         for position in -1i64..4i64 { if changes_argument(&light, name, position) != changes_argument(&whole, name, position) { return false; } }
@@ -2021,10 +2024,14 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
     let own = shared_test_ledger(String::from("f"), &vec!["a", "b"], &vec![String::from("a")]);
     let library = shared_test_ledger(String::from("f"), &vec!["a", "b", "c"], &vec![String::from("b"), String::from("c")]);
     let files = vec![shared_test_file()];
-    if !(shared_test_alike(&files, 0, &published, &own, &library)) { nikaia_std::abort::assertion_failed("assert(shared_test_alike(files, 0, published, own, library))", None, &[]) };
-    if !(shared_test_alike(&files, 0, &own, &own, &library)) { nikaia_std::abort::assertion_failed("assert(shared_test_alike(files, 0, own, own, library))", None, &[]) };
-    if !(shared_test_alike(&files, 0, &published, &library, &own)) { nikaia_std::abort::assertion_failed("assert(shared_test_alike(files, 0, published, library, own))", None, &[]) };
-    if !(!shared_test_alike(&files, 0, &library, &own, &library)) { nikaia_std::abort::assertion_failed("assert(!shared_test_alike(files, 0, library, own, library))", None, &[]) };
+    let alike_1 = shared_test_alike(&files, 0, &published, &own, &library);
+    if !(alike_1) { nikaia_std::abort::assertion_failed("assert(alike_1)", None, &[]) };
+    let alike_2 = shared_test_alike(&files, 0, &own, &own, &library);
+    if !(alike_2) { nikaia_std::abort::assertion_failed("assert(alike_2)", None, &[]) };
+    let alike_3 = shared_test_alike(&files, 0, &published, &library, &own);
+    if !(alike_3) { nikaia_std::abort::assertion_failed("assert(alike_3)", None, &[]) };
+    let alike_4 = shared_test_alike(&files, 0, &library, &own, &library);
+    if !(!alike_4) { nikaia_std::abort::assertion_failed("assert(!alike_4)", None, &[]) };
     Ok(())
 }
 
@@ -2044,6 +2051,11 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let mut frame = nothing_changed();
     frame.values.insert(String::from("#self"));
     one.frames.insert(String::from("T::n"), frame);
+    let mut handed = nothing_changed();
+    handed.values.insert(String::from("#0"));
+    handed.values.insert(String::from("#0.a"));
+    handed.lengths.insert(String::from("#0.a"));
+    one.frames.insert(String::from("g"), handed);
     let mut two = shared_test_file();
     two.constructors.insert(String::from("g"), vec![true, false]);
     two.constructors.insert(String::from("h"), vec![true]);
@@ -2056,7 +2068,8 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     two.changed.insert(String::from("T.a"));
     two.frames.insert(String::from("T::n"), nothing_changed());
     let mut files = vec![shared_test_file(), one, two];
-    if !(shared_test_alike(&files, 0, &none, &none, &library)) { nikaia_std::abort::assertion_failed("assert(shared_test_alike(files, 0, none, none, library))", None, &[]) };
+    let alike_1 = shared_test_alike(&files, 0, &none, &none, &library);
+    if !(alike_1) { nikaia_std::abort::assertion_failed("assert(alike_1)", None, &[]) };
     let shared = shared_test_tables(&files, &none, &library);
     if !(shared_beside(&shared.fields_lost, "a", 1)) { nikaia_std::abort::assertion_failed("assert(shared_beside(shared.fields_lost, \"a\", 1))", None, &[]) };
     if !(shared_beside(&shared.fields_lost, "a", 2)) { nikaia_std::abort::assertion_failed("assert(shared_beside(shared.fields_lost, \"a\", 2))", None, &[]) };
@@ -2072,7 +2085,8 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     match (&(vec![false, false, false]), ) { (__nikaia_right, ) => if !(shared.apart == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(shared.apart == [false, false, false])", None, &[("shared.apart", (&&nikaia_std::abort::Operand(&(shared.apart))).shown()), ("[false, false, false]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     files[2].constructors.insert(String::from("g"), vec![false, false]);
     match (&(shared_test_tables(&files, &none, &library).apart), &(vec![false, false, true]), ) { (__nikaia_left, __nikaia_right, ) => if !((*__nikaia_left) == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(shared_test_tables(files, none, library).apart == [false, false, true])", None, &[("shared_test_tables(files, none, library).apart", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ("[false, false, true]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
-    if !(shared_test_alike(&files, 0, &none, &none, &library)) { nikaia_std::abort::assertion_failed("assert(shared_test_alike(files, 0, none, none, library))", None, &[]) };
+    let alike_2 = shared_test_alike(&files, 0, &none, &none, &library);
+    if !(alike_2) { nikaia_std::abort::assertion_failed("assert(alike_2)", None, &[]) };
     Ok(())
 }
 

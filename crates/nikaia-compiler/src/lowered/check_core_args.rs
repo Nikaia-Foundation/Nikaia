@@ -262,6 +262,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                         let place: Option<Ty> = Some(code.clone());
                         check_core_ops_lambda_tail_wrapped(state, world, host, (place).as_ref(), &came_to, body);
                     }
+                    if result.is_some() { state.a_lambda_hands_back_a_view_of_its_own(world, body, span); }
                     if declared_here || keeps {
                         state.a_lambda_hands_back_text_it_does_not_own(world, &code, params, body, &came_to, span);
                         state.a_lambdas_result_is_its_types(world, &code, body, &came_to, span);
@@ -386,6 +387,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.discarded.insert(id_of(arg) as i64);
         state.discarded.insert(id_of(check_peeled(arg)) as i64);
     }
+    if at < expected.len() as i64 && callee.is_none() { state.parts_a_view_keeps(world, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }, arg); }
     if at < expected.len() as i64 && (!runs || callee.is_none()) && check_core_code_a_choice(arg) && !state.flow.code_wanted.contains_key(&(id_of(arg) as i64)) { check_core_code_wanted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut found = check_core_expr(state, world, host, arg, span);
     if wants_fn {
@@ -729,6 +731,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }
+    state.a_lambda_hands_back_a_view_of_its_own(world, body, span);
     Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![Ty::Unknown], view: false }
 }
 
@@ -992,14 +995,12 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     check_core_args_lent_elements(state, world, (declared).as_ref(), items, &mut walked);
     check_core_args_copied_elements(state, world, (declared).as_ref(), items, &mut walked);
-    let mut at: i64 = 0;
-    for item in items.iter() {
-        let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+    for (item, found) in items.iter().zip(walked.iter()) {
+        let handed = check_core_stmt_lent_in(&state, world, item, found);
         state.hands_over(world, item, &handed, "put into a list", span);
-        check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
-        if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
-        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        check_core_places_store_handle(state, world, item, found);
+        check_core_places_store_run(state, item, found);
+        if check_core_places_a_handle(found) { state.a_handle_handed_on(world, item, found, span); }
     }
     let mut a_null = false;
     for item in items.iter() {
@@ -1010,11 +1011,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
     }
     if a_null {
         let mut arms: Vec<CheckArm<'_>> = vec![];
-        let mut i: i64 = 0;
-        arms.reserve(items.iter().size_hint().0); for item in items.iter() {
-            arms.push(CheckArm { tail: Some(item), ty: (*unsafe { nikaia_std::proven::read(&walked, (i) as usize) }).clone() });
-            i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
-        }
+        for (item, found) in items.iter().zip(walked.iter()) { arms.push(CheckArm { tail: Some(item), ty: found.clone() }); }
         let met = state.arms_meet_at_null(world, &arms);
         if met.is_some() {
             let element_ty: Ty = nikaia_std::index::or(met, || Ty::Unknown);

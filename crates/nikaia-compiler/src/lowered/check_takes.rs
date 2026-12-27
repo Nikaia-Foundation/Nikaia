@@ -824,8 +824,8 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_handle_stored_by_name(&mut self, name: &str, ty: &Ty, node: i64, key: i64, whole: &Span) {
-        let found = nikaia_std::index::or(self.flow.read_index.get(&(key, whole.start as i64)), || -1);
-        let seq = nikaia_std::index::or(self.reads_on_paths.get::<usize>(nikaia_std::count::of(found)).map(|__nikaia_it| __nikaia_it.seq), || -1);
+        let found = match self.flow.read_index.get(&(key, whole.start as i64)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return };
+        let seq = match self.reads_on_paths.get::<usize>(nikaia_std::count::of(found)).map(|__nikaia_it| __nikaia_it.seq) { Some(__nikaia_value) => __nikaia_value, None => return };
         let taken = CheckTaken { path: nikaia_std::block::Text::from(name.to_string()), ty: ty.clone(), from: whole.start as i64, at: whole.end as i64, seq, choices: self.branch.copy_owned(), until: None, to: String::from(""), binding: self.binding_id(name), copy_at: -1, node: -1 };
         self.a_handle_pending(name, node, name, false, false, taken);
     }

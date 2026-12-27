@@ -1622,8 +1622,8 @@ impl CheckState {
 	}
 
 	/// `P { a }` over a handle: the struct literal `node` and its field
-	/// `name`, whose read is recorded under `key`, so that it is no later
-	/// read of its own hand-over.
+	/// `name`, read under `key` (`field_key`). That read is its own, so only
+	/// one made after it is a later use.
 	fn a_handle_stored_by_name(
 		ref mut self,
 		name: String,
@@ -1632,8 +1632,8 @@ impl CheckState {
 		key: i64,
 		whole: ref Span,
 	) sync {
-		let found = self.flow.read_index.get((key, whole.start as i64)) ?? -1
-		let seq = self.reads_on_paths.get(found)?.seq ?? -1
+		let found = self.flow.read_index.get((key, whole.start as i64)) ?? return
+		let seq = self.reads_on_paths.get(found)?.seq ?? return
 		let taken = CheckTaken {
 			path: name.clone(),
 			ty: ty.clone(),

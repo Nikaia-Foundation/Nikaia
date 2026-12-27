@@ -3272,6 +3272,26 @@ fn vc_named_view(name: String, views: ref Vec[VcView]) -> VcView? {
 	return views[held].clone()
 }
 
+/// The view the fallback of a `??` is where the answer looks at it (#5212):
+/// `let q = o ?? b` over a `ref` changes with `b` as it does with `o`.
+fn vc_fallback_view(
+	at: ref Span,
+	name: String,
+	fallback: ref Expr,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+) -> VcView? {
+	return match fallback {
+		Expr::Coalesce { .. } => vc_view_of(at, name, fallback, views, ask),
+		else => {
+			if !ask.lent_fields.contains(node_key(fallback)) {
+				return null
+			}
+			vc_place_view(at, name, fallback, views, ask)
+		},
+	}
+}
+
 /// The view a value is that is one of two: it points into what either does.
 /// One the checker is not sure of adds nothing to one it is.
 fn vc_either_view(first: VcView?, second: VcView?) -> VcView? {
@@ -3739,7 +3759,10 @@ fn vc_view_of(
 				&& !ask.coalesced.contains(id_of(fallback) as i64) {
 				return null
 			}
-			return vc_place_view(at, name, left, outer, ask)
+			return vc_either_view(
+				vc_place_view(at, name, left, outer, ask),
+				vc_fallback_view(at, name, fallback, outer, ask),
+			)
 		}
 		Expr::Call { func, args, .. } => {
 			let callee = vc_callee(func, ask) ?? return null
@@ -5055,6 +5078,16 @@ fn vc_stored_in(
 			if top && names.len() == 1 {
 				holder = ask.names.resolve(names[0]).clone()
 				vc_lent_parts(value, ask, parts)
+				// **A `let` that declares a view looks at what each way of a
+				// choice is lent from** (#5214), as a field does.
+				match value {
+					Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => vc_lent_ways(
+						value,
+						ask,
+						parts,
+					),
+					else => {},
+				}
 			}
 			if !top {
 				for name in names {
@@ -5297,12 +5330,28 @@ fn vc_lent_ways(given: ref Expr, ask: ref VcAsk, mut out: Vec[Expr]) sync {
 			let otherwise = else_branch ?? return
 			vc_lent_tail(otherwise, ask, out)
 		}
-		Expr::Match { arms, .. } => {
+		// What an arm binds is a part of the place the `match` is over (#5214).
+		Expr::Match { value, arms, .. } => {
 			for arm in arms {
-				vc_lent_ways(arm.body, ask, out)
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				let mut ways: Vec[Expr] = []
+				vc_lent_ways(arm.body, ask, ways)
+				for way in ways {
+					if bound.contains(root_of(ask.names, way) ?? "") {
+						out.push(value.clone())
+					} else {
+						out.push(way.clone())
+					}
+				}
 			}
 		}
 		Expr::Block(block, _) => vc_lent_tail(block, ask, out),
+		// Either side of a `??` (#5212): `E { v: o ?? b }`.
+		Expr::Coalesce { value: left, fallback, .. } => {
+			vc_lent_ways(left, ask, out)
+			vc_lent_ways(fallback, ask, out)
+		}
 		else => {
 			if ask.lent_fields.contains(node_key(given)) {
 				out.push(given.clone())

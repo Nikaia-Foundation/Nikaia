@@ -659,12 +659,7 @@ pub(crate) fn check_core_places_lent_to(state: &mut CheckState, world: &CheckWor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_assigned_lent(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, value: &Expr, given: &Ty, want: &Ty) -> Option<Ty> {
-    let a_field = matches!(target, Expr::Field { .. });
-    let held: Ty = match want {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
-        _ => want.clone(),
-    };
-    if !a_field || !held.is_a_view() || slice_element(&held).is_some() || state.inside_an_action.is_some() || !check_core_places_kept_here(&state, world, target) { return None; }
+    if !check_core_places_a_view_kept_here(&state, world, target, want) { return None; }
     let chosen = state.lent_choice_viewed(world, value, given, want);
     if chosen.is_some() { return std::convert::identity(chosen); }
     let already = match given {
@@ -686,6 +681,17 @@ pub(crate) fn check_core_places_assigned_lent(state: &mut CheckState, world: &Ch
     }
     if !state.facts.opened_fields.contains_key(&key) { state.facts.lent_reads.insert(key); }
     Some(lent)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_places_a_view_kept_here(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, target: &Expr, want: &Ty) -> bool {
+    let a_field = matches!(target, Expr::Field { .. });
+    let held: Ty = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
+        _ => want.clone(),
+    };
+    a_field && held.is_a_view() && slice_element(&held).is_none() && state.inside_an_action.is_none() && check_core_places_kept_here(state, world, target)
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -747,6 +753,10 @@ pub(crate) fn check_core_places_a_literal_field<H: CheckHost>(state: &mut CheckS
     if check_core_places_of_the_fields_type((init.value).as_ref(), code_field) || made_here { state.flow.lambda_expected = expected; } else if init.value.is_some() {
         let made: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
         check_core_code_wanted(state, world, made, &field_ty);
+    }
+    if init.value.is_some() {
+        let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return true };
+        state.parts_a_view_keeps(world, &field_ty, v);
     }
     let mut given = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     state.flow.lambda_expected = None;
@@ -960,7 +970,12 @@ pub(crate) fn check_core_places_a_with_field<H: CheckHost>(state: &mut CheckStat
     }
     if init.value.is_some() {
         let v: &Expr = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return };
-        for held in declared.iter() { if held.name == field { check_core_code_wanted(state, world, v, &held.ty); } }
+        for held in declared.iter() {
+            if held.name == field {
+                check_core_code_wanted(state, world, v, &held.ty);
+                state.parts_a_view_keeps(world, &held.ty, v);
+            }
+        }
     }
     let mut given: Ty = check_core_places_given(state, world, host, (init.value).as_ref(), key, &field, span);
     state.flow.lambda_expected = None;
