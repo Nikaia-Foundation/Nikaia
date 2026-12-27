@@ -1818,6 +1818,17 @@ mod emit_core_calls_lowered {
 pub use emit_core_calls_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_core_caught_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_core_caught.rs");
+}
+#[allow(unused_imports)]
+pub use emit_core_caught_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_core_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3853,7 +3864,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -4071,6 +4082,7 @@ pub mod emit_core_below {
     pub use super::{EmitHeldFound};
 }
 pub mod emit_core_calls {}
+pub mod emit_core_caught {}
 pub mod emit_core_flow {}
 pub mod emit_core_leaves {}
 pub mod emit_core_match {}
@@ -4752,4 +4764,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "8a5275b1a1bfe3a63cdd1935ea25b2ddbd0c582d909399033b891ec9225f0ae7";
+pub const LOWERED_DIGEST: &str = "acd87baa2f8b6ed5f1fcd4bb0c917da1b0dcb896588524c20b0482a42acb28e6";

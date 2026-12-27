@@ -762,7 +762,13 @@ impl CheckState {
 
 	/// A read of a name, recorded once per expression and statement.
 	fn a_read(ref mut self, expr: ref Expr, path: String, span: ref Span) sync {
-		let key = (id_of(expr) as i64, span.start as i64)
+		self.a_read_at(id_of(expr) as i64, path, span)
+	}
+
+	/// The same under the key of what reads it: a field written by its name
+	/// alone has no expression (`field_key`).
+	fn a_read_at(ref mut self, node: i64, path: String, span: ref Span) sync {
+		let key = (node, span.start as i64)
 		if self.flow.read_index.contains_key(key) {
 			return
 		}

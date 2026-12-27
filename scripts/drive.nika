@@ -3920,7 +3920,7 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir)
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin)} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
@@ -3949,7 +3949,7 @@ fn drive_pin_scope(paths: Vec[String]) -> bool {
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
 	if drive_repairing() { return "repair" }
-	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+	if drive_pinned(dir) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -3998,7 +3998,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
 	let exe = drive_abs(bin)
-	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
 	if failed != "" { return failed }
 	let ran = process::command(
 		exe,
@@ -8672,7 +8672,7 @@ fn drive_tests_run(args: String) -> String throws {
 		let began = drive_now()
 		let alone = drive_tests_once(own, again)
 		let ended = f"TIMEOUT under load, alone: {if alone == "" { "ok" } else { "RED" }} ({drive_now() - began} s): {slow.join(" ")}"
-		drive_log(ended.clone())
+		drive_log(ended)
 		if others == 0 { out = alone } else { out = f"{out}\n{alone}\n{ended}\n" }
 	}
 	process::command("rm", ["-rf", own]).run()
@@ -12959,7 +12959,7 @@ fn main() throws {
 	if args.len() >= 3 && args[1] == "--queue-met" {
 		let mut numbers: Vec[String] = []
 		for k in 3..<args.len() { numbers.push(args[k].clone()) }
-		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+		for (m, sha) in drive_met_on_queue(args[2], numbers) {
 			println(f"MET #{m} on queue/{drive_queue_lane(args[2])} ({sha})")
 		}
 		return

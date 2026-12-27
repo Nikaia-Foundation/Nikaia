@@ -18,7 +18,7 @@ pub(crate) fn project_batch_module(module: &str, rust: &str) -> Option<String> {
     Some(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("pub mod {} ", module), "{\n")), rust)), "\n}\n")))
 }
 
-pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus("#![allow(hidden_glob_reexports, unused_unsafe, unused_parens, private_interfaces, private_bounds)]\n", EMIT_PROGRAM_RECURSION_LIMIT)), "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n")) }
+pub(crate) fn project_batch_header() -> String { nikaia_std::block::Text::from(nikaia_std::concat::plus(nikaia_std::block::Text::from(nikaia_std::concat::plus(EMIT_PROGRAM_GLOB_SHADOWING, EMIT_PROGRAM_RECURSION_LIMIT)), "#[global_allocator]\nstatic NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;\n")) }
 
 pub(crate) fn project_batch_ranges(names: &[String], modules: &[String]) -> String {
     let mut first = nikaia_std::text::text_lines(&project_batch_header()).count() as i64 + 1;

@@ -151,6 +151,18 @@ pub struct CheckLambdaReturn {
 	pub value: Vec[Expr],
 }
 
+/// **Where an untyped `let` bound a lambda** (#5545): a use that keeps it later
+/// makes it a kept one there, so what it takes is taken there.
+pub struct CheckLambdaLet {
+	/// The binding the `let` made: every name bound before it is in scope there.
+	pub binding: i64,
+	pub span: Span,
+	/// How many loops and lambdas stand around the `let`.
+	pub repeats: i64,
+	/// The branch it stands in, as `CheckState.branch`.
+	pub branch: Vec[(i64, i64)],
+}
+
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
@@ -354,6 +366,22 @@ pub struct CheckFlow {
 	pub lambda_views: Vec[Ty],
 	/// The scope frame of each such lambda's parameters, beside `lambda_views`.
 	pub lambda_frames: Vec[i64],
+	/// **What the lambda being walked made** (#5489): the expressions, by node,
+	/// whose value is made in its body, and the names bound to one, by binding.
+	pub made_here: collections::BTreeSet[i64],
+	pub made_names: collections::BTreeSet[i64],
+	/// The views into such a value, by node with their types, and the names
+	/// bound to one.
+	pub made_views: collections::BTreeMap[i64, Ty],
+	pub made_view_names: collections::BTreeSet[i64],
+	/// The walks among them that only hold what they walk: their items are
+	/// from elsewhere (`map` over it to a captured value).
+	pub made_walks: collections::BTreeSet[i64],
+	/// The values refused for handing one back, by node.
+	pub made_refused: collections::BTreeSet[i64],
+	/// The described call checked last in a lambda, by node: whether its
+	/// result views an argument, and one that is made there.
+	pub call_points: (i64, bool, bool),
 	/// Set where a lambda's last value is lent as the view it was asked for
 	/// (#4365): its result is that view.
 	pub lambda_lent_tail: bool,
@@ -703,6 +731,15 @@ pub struct CheckFlow {
 	pub walk_lent: bool,
 	/// The `fn` type the place a lambda stands in declares (#497).
 	pub lambda_expected: Ty?,
+	/// **The values a choice a view keeps hands on out of a `match`** (#5214),
+	/// by the node of what the `match` is over: the value's node, and the
+	/// arm's body with the name it binds there.
+	pub part_matches: collections::BTreeMap[i64, Vec[(i64, i64, String)]],
+	/// Those values, by their nodes: each is a part of a place that stands
+	/// where the choice does.
+	pub place_parts: collections::BTreeSet[i64],
+	/// The names an arm binds for them, by the arm's body.
+	pub viewed_parts: collections::BTreeSet[(i64, String)],
 	/// **The function type a choice's place asks for** (#4910), by the choice;
 	/// `?` where the arms alone say it.
 	pub code_wanted: collections::BTreeMap[i64, Ty],
@@ -931,6 +968,8 @@ pub struct CheckFlow {
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
+	/// **Where an untyped `let` bound a lambda** (#5545), by the lambda.
+	pub lambda_lets: collections::BTreeMap[i64, CheckLambdaLet],
 	/// **The bindings from outside a task that its body names** (ADR-async-v7
 	/// D8, #3026), by the task's node: the name and the binding, each once.
 	/// The main line may not change one in the task's window.
@@ -1079,6 +1118,13 @@ impl CheckFlow {
 			views_wanted: null,
 			lambda_views: Vec(),
 			lambda_frames: Vec(),
+			made_here: collections::BTreeSet(),
+			made_names: collections::BTreeSet(),
+			made_views: collections::BTreeMap(),
+			made_view_names: collections::BTreeSet(),
+			made_walks: collections::BTreeSet(),
+			made_refused: collections::BTreeSet(),
+			call_points: (-1, false, false),
 			lambda_lent_tail: false,
 			next_choice: 0,
 			choice_arms: collections::BTreeMap(),
@@ -1186,6 +1232,9 @@ impl CheckFlow {
 			stream_lines: collections::BTreeSet(),
 			walk_lent: false,
 			lambda_expected: null,
+			part_matches: collections::BTreeMap(),
+			place_parts: collections::BTreeSet(),
+			viewed_parts: collections::BTreeSet(),
 			code_wanted: collections::BTreeMap(),
 			code_leaves: collections::BTreeMap(),
 			code_names: collections::BTreeMap(),
@@ -1257,6 +1306,7 @@ impl CheckFlow {
 			lanes_split: collections::BTreeMap(),
 			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
+			lambda_lets: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),

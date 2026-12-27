@@ -1,0 +1,617 @@
+// crates/nikaia-compiler/src/emit_core_caught.nika
+//
+// **The caught box of a handler that pauses** (#5333): a `Box<dyn Error>` is
+// not `Send`, and `rustc` holds a local that was read in place for as long as
+// its block lasts. So the box lies in a local that is only ever moved whole,
+// `__nikaia_caught`, and each statement that reads `error` takes it out for as
+// long as it reads. Where a statement pauses and reads, the box crosses the
+// pauses as an error crosses a task's boundary (`task::Crosses`): in
+// `__nikaia_sent`, taken back for each read.
+//
+// `EmitScope.caught_slot` says where the box is: 0 in the name itself, as in a
+// handler that does not pause; 1 in `__nikaia_caught`; 2 in `__nikaia_sent`,
+// put back after a read; 3 in `__nikaia_sent`, with one read left.
+
+use std::collections
+
+/// The box as `task::Crosses` names it, up to the method.
+fn emit_caught_crossing() -> String {
+	return "<std::boxed::Box<dyn std::error::Error> as nikaia_std::task::Crosses>"
+}
+
+/// What takes the box out of where `slot` says it is.
+fn emit_caught_from(slot: i64) -> String {
+	return if slot == 1 {
+		"__nikaia_caught"
+	} else {
+		f"{emit_caught_crossing()}::back(__nikaia_sent)"
+	}
+}
+
+/// Whether `node` is the name `name`.
+fn emit_caught_is(world: ref EmitWorld, name: String, node: ref Expr) -> bool {
+	return match node {
+		Expr::Variable(symbol, _) => emit_text(world, symbol) == name,
+		else => false,
+	}
+}
+
+/// Whether `node` is `match error { .. }`, which opens the box.
+fn emit_caught_is_matched(world: ref EmitWorld, name: String, node: ref Expr) -> bool {
+	return match node {
+		Expr::Match { value, .. } => name == "error" && emit_caught_is(world, name, value),
+		else => false,
+	}
+}
+
+/// Every expression in `nodes`, a `match` arm's guards among them, which the
+/// walk of an expression leaves out.
+fn emit_caught_with_guards(nodes: Vec[ref Expr]) -> Vec[ref Expr] {
+	let mut all: Vec[ref Expr] = []
+	for node in nodes {
+		all.push(node)
+		match node {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					match arm.guard {
+						null => {},
+						guard => all.extend(visited_in_expr(guard)),
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return all
+}
+
+/// The nodes of `nodes` that read the box `name` is bound to: an inner
+/// handler's `error` is its own.
+fn emit_caught_reads(world: ref EmitWorld, name: String, nodes: Vec[ref Expr]) -> Vec[ref Expr] {
+	let all = emit_caught_with_guards(nodes)
+	let mut inner: collections::BTreeSet[i64] = collections::BTreeSet()
+	if name == "error" {
+		for node in all {
+			match node {
+				Expr::TryCatch { handler, .. } => {
+					for own in emit_caught_with_guards(visited_in_block(handler)) {
+						inner.insert(node_key(own))
+					}
+				},
+				else => {},
+			}
+		}
+	}
+	let mut reads: Vec[ref Expr] = []
+	for node in all {
+		if emit_caught_is(world, name, node) && !inner.contains(node_key(node)) {
+			reads.push(node)
+		}
+	}
+	return reads
+}
+
+/// Whether `pattern` binds `name`.
+fn emit_caught_binds(world: ref EmitWorld, name: String, pattern: ref MatchPattern) -> bool {
+	return match pattern {
+		MatchPattern::Path(parts) => parts.len() == 1 && emit_text(world, parts[0]) == name,
+		MatchPattern::RestNamed(symbol) => emit_text(world, symbol) == name,
+		MatchPattern::Tuple { parts, .. } => parts.iter().any(fn(part) {
+			emit_caught_binds(world, name, part)
+		}),
+		MatchPattern::List(parts) => parts.iter().any(fn(part) {
+			emit_caught_binds(world, name, part)
+		}),
+		MatchPattern::Or(parts) => parts.iter().any(fn(part) {
+			emit_caught_binds(world, name, part)
+		}),
+		MatchPattern::Named { fields, .. } => fields.iter().any(fn(field) {
+			emit_caught_binds(world, name, field.pat)
+		}),
+		else => false,
+	}
+}
+
+/// Whether a `let` binds `name`, which is not the box from there on.
+fn emit_caught_is_bound_by(world: ref EmitWorld, name: String, stmt: ref Stmt) -> bool {
+	return match stmt {
+		Stmt::Let { names, .. } => names.iter().any(fn(one) { emit_text(world, one) == name }),
+		else => false,
+	}
+}
+
+/// Whether `block` binds `name` a second time, or reads it in a handler that
+/// holds another box, or in code that runs as a task of its own: the box is
+/// then where the name says it is.
+fn emit_caught_is_its_own(world: ref EmitWorld, name: String, block: ref Block) -> bool {
+	for (i, each) in check_visit_blocks_within(block).iter().enumerate() {
+		for stmt in each.stmts {
+			// The block's own `let` ends the box's name for what follows it.
+			if i == 0 && emit_caught_is_bound_by(world, name, stmt.node) {
+				continue
+			}
+			let bound = match stmt.node {
+				Stmt::Let { names, .. } => names.iter().any(fn(one) {
+					emit_text(world, one) == name
+				}),
+				Stmt::Comptime { name: one, .. } => emit_text(world, one) == name,
+				Stmt::For { bindings, caught, .. } => bindings.iter().any(fn(one) {
+					emit_text(world, one) == name
+				})
+					|| (match caught {
+						null => false,
+						one => emit_text(world, one) == name,
+					}),
+				else => false,
+			}
+			if bound {
+				return true
+			}
+			// A loop's own handler holds another box, and reads this one too.
+			let read = match stmt.node {
+				Stmt::For { handler, caught, .. } => match handler {
+					null => false,
+					own => {
+						let named = match caught {
+							null => "error",
+							one => emit_text(world, one),
+						}
+						named != name
+							&& !emit_caught_reads(world, name, visited_in_block(own)).is_empty()
+					},
+				},
+				else => false,
+			}
+			if read {
+				return true
+			}
+		}
+	}
+	for node in emit_caught_with_guards(visited_in_block(block)) {
+		let bound = match node {
+			Expr::Closure { params, .. } => params.iter().any(fn(one) {
+				emit_text(world, one) == name
+			}),
+			Expr::Match { arms, .. } => arms.iter().any(fn(arm) {
+				emit_caught_binds(world, name, arm.pattern)
+			}),
+			Expr::TryCatch { handler, .. } => name != "error"
+				&& !emit_caught_reads(world, name, visited_in_block(handler)).is_empty(),
+			Expr::Spawn { .. } | Expr::Async(_, _, _, _, _) | Expr::AsyncGroup(_, _, _, _, _)
+				| Expr::Select(_, _, _, _, _, _) => !emit_caught_reads(
+					world,
+					name,
+					visited_in_expr(node),
+				).is_empty(),
+			else => false,
+		}
+		if bound {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether one of `nodes` is a lambda that reads the box.
+fn emit_caught_in_a_lambda(world: ref EmitWorld, name: String, nodes: Vec[ref Expr]) -> bool {
+	for node in nodes {
+		let reads = match node {
+			Expr::Closure { body, .. } => !emit_caught_reads(
+				world,
+				name,
+				visited_in_block(body),
+			).is_empty(),
+			else => false,
+		}
+		if reads {
+			return true
+		}
+	}
+	return false
+}
+
+/// The value a statement computes first of all, if it is one that does.
+fn emit_caught_value(stmt: ref Stmt) -> ref Expr? {
+	return match stmt {
+		Stmt::Let { value, .. } => value,
+		Stmt::Assign { value, .. } => value,
+		Stmt::Return(value) => value,
+		Stmt::Expr(value) => value,
+		else => null,
+	}
+}
+
+/// Whether every part of `node` runs once whenever it runs.
+fn emit_caught_is_straight(node: ref Expr) -> bool {
+	for each in visited_in_expr(node) {
+		let branches = match each {
+			Expr::If { .. } => true,
+			Expr::Match { .. } => true,
+			Expr::TryCatch { .. } => true,
+			Expr::Block(_, _) => true,
+			Expr::Unsafe(_, _) => true,
+			Expr::Closure { .. } => true,
+			Expr::Coalesce { .. } => true,
+			Expr::SafeMethod { .. } => true,
+			Expr::SafeField { .. } => true,
+			Expr::Try(_, _) => true,
+			Expr::Binary { op, .. } => op == BinaryOp::And || op == BinaryOp::Or,
+			else => false,
+		}
+		if branches {
+			return false
+		}
+	}
+	return true
+}
+
+/// Whether a statement of `block` may read the box more than once where it is
+/// written once: a loop in it, or a lambda.
+fn emit_caught_repeats(block: ref Block) -> bool {
+	for each in check_visit_blocks_within(block) {
+		for stmt in each.stmts {
+			let loops = match stmt.node {
+				Stmt::For { .. } => true,
+				Stmt::While { .. } => true,
+				else => false,
+			}
+			if loops {
+				return true
+			}
+		}
+	}
+	return visited_in_block(block).iter().any(fn(node) {
+		match node {
+			Expr::Closure { .. } => true,
+			else => false,
+		}
+	})
+}
+
+impl EmitState {
+	/// Whether one of `nodes` may give its thread up: a call that pauses, one
+	/// of code handed in, or a form that waits.
+	fn emit_caught_nodes_pause(ref self, world: ref EmitWorld, nodes: Vec[ref Expr]) -> bool {
+		for each in emit_caught_with_guards(nodes) {
+			if self.expr_pauses(world, each)
+				|| self.emit_catch_is_a_field_call(each)
+				|| self.emit_catch_calls_given_code(world, each) {
+				return true
+			}
+			let waits = match each {
+				Expr::Call { func, .. } => self.emit_call_awaits_a_parameter(func),
+				Expr::Async(_, _, _, _, _) => true,
+				Expr::AsyncGroup(_, _, _, _, _) => true,
+				Expr::Select(_, _, _, _, _, _) => true,
+				else => false,
+			}
+			if waits {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// Whether a statement may give its thread up, a loop that waits for its
+	/// next step among them.
+	fn emit_caught_stmt_pauses(ref self, world: ref EmitWorld, stmt: ref Stmt, at: i64) -> bool {
+		if self.facts.pausing_loops.contains(at) {
+			return true
+		}
+		for block in check_visit_stmt_blocks(stmt) {
+			for each in check_visit_blocks_within(block) {
+				for inner in each.stmts {
+					if self.facts.pausing_loops.contains(inner.span.start as i64) {
+						return true
+					}
+				}
+			}
+		}
+		return self.emit_caught_nodes_pause(world, visited_in_stmt(stmt))
+	}
+
+	/// Whether `block` may give its thread up.
+	fn emit_caught_block_pauses(ref self, world: ref EmitWorld, block: ref Block) -> bool {
+		for stmt in block.stmts {
+			if self.emit_caught_stmt_pauses(world, stmt.node, stmt.span.start as i64) {
+				return true
+			}
+		}
+		return false
+	}
+
+	/// **Whether a handler may give its thread up while it holds a box**
+	/// (#5333), where another thread may take the run on.
+	fn emit_caught_pauses[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		host: ref H,
+		handler: ref Block,
+	) -> bool {
+		return walk.async_pausing
+			&& host.overlaps_user_code()
+			&& self.emit_caught_block_pauses(world, handler)
+	}
+
+	/// **One statement of a block that holds the box in `__nikaia_caught`**
+	/// (#5333), `stmt`, the one at `pos` of `order`. `state` is where the box is
+	/// before it, and the answer is where it is after.
+	fn emit_caught_stmt[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		block: ref Block,
+		stmt: ref Spanned[Stmt],
+		order: ref Vec[i64],
+		pos: i64,
+		depth: i64,
+		tail: EmitTail,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+		state: i64,
+	) -> i64 sync throws {
+		let name = scope.caught_name
+		let mut held = state
+		let mut after = state
+		let mut handed_back = false
+		let mut taken = false
+		if state == 1 {
+			let reads = emit_caught_reads(world, name, visited_in_stmt(stmt.node))
+			let pauses = self.emit_caught_stmt_pauses(world, stmt.node, stmt.span.start as i64)
+			let mut later: Vec[ref Expr] = []
+			let mut waits = pauses
+			let mut bound = emit_caught_is_bound_by(world, name, stmt.node)
+			for (k, i) in order.iter().enumerate() {
+				if k <= pos {
+					continue
+				}
+				let next = block.stmts.get(i) ?? continue
+				if !bound {
+					later.extend(emit_caught_reads(world, name, visited_in_stmt(next.node)))
+					bound = emit_caught_is_bound_by(world, name, next.node)
+				}
+				waits = waits
+					|| self.emit_caught_stmt_pauses(world, next.node, next.span.start as i64)
+			}
+			let unread = reads.is_empty() && later.is_empty()
+			let value = emit_caught_value(stmt.node)
+			let matched = match value {
+				null => false,
+				node => emit_caught_is_matched(world, name, node),
+			}
+			let straight = match value {
+				null => false,
+				node => emit_caught_is_straight(node),
+			}
+			let declares = match stmt.node {
+				Stmt::Let { .. } => true,
+				Stmt::Comptime { .. } => true,
+				else => false,
+			}
+			if !waits {
+				// Nothing pauses any more: the box is `error` to the end.
+				if !unread {
+					out.push(f"let {escaped_name(name)} = __nikaia_caught; ")
+				}
+				held = 0
+				after = 0
+			} else if unread {
+				out.push("drop(__nikaia_caught); ")
+				held = 0
+				after = 0
+			} else if reads.is_empty() && !pauses {
+				held = 0
+			} else if matched || (!pauses && later.is_empty() && reads.len() == 1 && straight) {
+				after = 0
+			} else if !pauses && !declares {
+				taken = true
+				handed_back = !later.is_empty()
+				held = 0
+				if !handed_back {
+					after = 0
+				}
+			} else {
+				let once = ((reads.len() == 1 && later.is_empty())
+						|| (reads.is_empty() && later.len() == 1))
+					&& !emit_caught_repeats(block)
+				let binding = if once {
+					"let"
+				} else {
+					"#[allow(unused_mut, unused_assignments)] let mut"
+				}
+				out.push(f"{binding} __nikaia_sent = {emit_caught_crossing()}::sent(__nikaia_caught); ")
+				held = if once { 3 } else { 2 }
+				after = held
+			}
+		}
+		if handed_back {
+			out.push("let __nikaia_caught = ")
+		}
+		if taken {
+			out.push(f"{{ let {escaped_name(name)} = __nikaia_caught; ")
+		}
+		let inside = scope.clone() with { caught_slot: held }
+		self.emit_stmt(world, walk, out, host, stmt.node, stmt.span, depth, tail, flow, inside)
+		if handed_back {
+			out.push(f" {escaped_name(name)} }};")
+		} else if taken {
+			out.push(" }")
+		}
+		return if emit_caught_is_bound_by(world, name, stmt.node) { 0 } else { after }
+	}
+
+	/// **A text that prints the box bare** (`f"{error}"`, #5333) is given its
+	/// words where the hole stands, so that no other hole's pause holds it: in
+	/// `node`, or in a text `node` is called with, which `println` writes
+	/// itself.
+	fn emit_caught_holds_holes(
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		node: ref Expr,
+		scope: ref EmitScope,
+	) {
+		let name = scope.caught_name
+		match node {
+			Expr::LitInterpolated { parts, .. } => {
+				let own = escaped_name(name)
+				let crossing = emit_caught_crossing()
+				let from = emit_caught_from(scope.caught_slot)
+				let back = if scope.caught_slot == 2 {
+					f" __nikaia_sent = {crossing}::sent({own});"
+				} else {
+					""
+				}
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							if emit_caught_is(world, name, expr) {
+								walk.held.insert(
+									node_key(expr),
+									f"{{ let {own} = {from}; let __nikaia_read = {own}.to_string();{back} __nikaia_read }}",
+								)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			Expr::Call { args, .. } => {
+				for arg in args {
+					match arg {
+						Expr::LitInterpolated { .. } => self.emit_caught_holds_holes(
+							world,
+							walk,
+							arg,
+							scope,
+						),
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// **A read of the box where it is not in its name** (#5333): the read
+	/// takes it out of where it lies, and puts it back where another may
+	/// follow. Whether `node` was one, and is written.
+	fn emit_caught_read[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		node: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) -> bool sync throws {
+		let name = scope.caught_name
+		let slot = scope.caught_slot
+		if emit_caught_is_matched(world, name, node) {
+			if slot == 1 {
+				return false
+			}
+			out.push(f"{{ let __nikaia_caught = {emit_caught_crossing()}::back(__nikaia_sent); ")
+			let opened = scope.clone() with { caught_slot: 1 }
+			self.emit_expr(world, walk, out, host, node, depth, flow, opened)
+			out.push(" }")
+			return true
+		}
+		self.emit_caught_holds_holes(world, walk, node, scope)
+		let mut whole = false
+		let mut moved = false
+		let mut handed = false
+		match node {
+			Expr::Variable(_, _) => {
+				moved = emit_caught_is(world, name, node)
+			},
+			Expr::Throw(inner, _) => {
+				moved = emit_caught_is(world, name, inner)
+			},
+			Expr::Field { base, .. } => {
+				whole = emit_caught_is(world, name, base)
+			},
+			Expr::MethodCall { receiver, args, .. } => {
+				whole = emit_caught_is(world, name, receiver)
+				handed = args.iter().any(fn(arg) { emit_caught_is(world, name, arg) })
+					|| emit_caught_in_a_lambda(world, name, visited_in_expr(node))
+			},
+			Expr::Call { args, .. } => {
+				handed = args.iter().any(fn(arg) { emit_caught_is(world, name, arg) })
+					|| emit_caught_in_a_lambda(world, name, visited_in_expr(node))
+			},
+			else => {},
+		}
+		if (whole || handed) && self.emit_caught_nodes_pause(world, visited_in_expr(node)) {
+			return false
+		}
+		if !whole && !handed && !moved {
+			return false
+		}
+		let read = escaped_name(name)
+		let from = emit_caught_from(slot)
+		let puts_back = slot == 2 && !moved
+		out.push(f"{{ let {read} = {from}; ")
+		if puts_back {
+			out.push("let __nikaia_read = ")
+		}
+		let inside = scope.clone() with { caught_slot: 0 }
+		self.emit_expr(world, walk, out, host, node, depth, flow, inside)
+		if puts_back {
+			out.push(f"; __nikaia_sent = {emit_caught_crossing()}::sent({read}); __nikaia_read")
+		}
+		out.push(" }")
+		return true
+	}
+
+	/// **What the one arm for every other error starts with** (#5333), where
+	/// the box is in `__nikaia_caught`: the words that take it, and where it is
+	/// for the arm's body. `null` where the arms are more than that one arm.
+	fn emit_caught_rest(
+		ref self,
+		world: ref EmitWorld,
+		arm: ref MatchArm,
+	) -> (String, String, i64)? {
+		if arm.guard != null {
+			return null
+		}
+		let mut name: String = "error"
+		match arm.pattern {
+			MatchPattern::Otherwise => {},
+			MatchPattern::Path(parts) => {
+				if parts.len() != 1 {
+					return null
+				}
+				name = emit_text(world, parts[0])
+			},
+			else => return null,
+		}
+		let nodes = visited_in_expr(arm.body)
+		if emit_caught_reads(world, name, nodes).is_empty() {
+			return ("drop(__nikaia_caught); ", name, 0)
+		}
+		let mut pauses = self.emit_caught_nodes_pause(world, nodes)
+		for block in check_visit_expr_blocks(arm.body) {
+			pauses = pauses || self.emit_caught_block_pauses(world, block)
+			if name != "error" && emit_caught_is_its_own(world, name, block) {
+				return null
+			}
+		}
+		if !pauses {
+			return (f"let {escaped_name(name)} = __nikaia_caught; ", name, 0)
+		}
+		return match arm.body {
+			Expr::Block(_, _) => ("", name, 1),
+			else => (
+				f"#[allow(unused_mut, unused_assignments)] let mut __nikaia_sent = {emit_caught_crossing()}::sent(__nikaia_caught); ",
+				name,
+				2,
+			),
+		}
+	}
+}

@@ -1147,7 +1147,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
             }
         }
         if opened.is_some() {
-            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span), made });
+            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span), made });
             if bound_by_let && in_an_element {
                 let view = a_view_of_type(&inner);
                 if view.is_some() && state.a_pending_coalesce_is_lent(expr) { return nikaia_std::index::or(view, || inner.into()); }
@@ -1229,6 +1229,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && read_in_place && check_core_ops_variable(fallback) && !other.is_a_view() && check_core_ops_held_matches(&inner, &other) && moves(&other) && !a_word_held {
         state.facts.lent_map_fallbacks.insert(id_of(expr) as i64);
         return view_of_type(&other);
+    }
+    if nullable && !read_in_place && inner.is_a_view() && !other.is_a_view() && a_name_or_a_field(fallback) && state.rooted_at(world, fallback).is_some() && check_core_ops_held_matches(&inner, &other) && moves(&other) && state.takes_away(world, &other) {
+        state.facts.lent_map_fallbacks.insert(id_of(expr) as i64);
+        state.a_fallback_is_lent(world, fallback);
+        return inner;
     }
     if nullable && read_in_place && check_core_ops_variable(fallback) && (check_core_ops_plain_text(&inner) && check_core_ops_plain_text(&other) || inner == check_core_ops_view("str") && other == check_core_ops_view("str")) {
         state.facts.lent_map_fallbacks.insert(id_of(expr) as i64);
@@ -1584,6 +1589,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
     for name in names.iter() { state.nameable(name, span, "a lambda's argument"); }
+    check_core_lambda_wholes(state, id, &frame);
     let depth = state.scope.len() as i64;
     state.repeats.push(CheckRepeats::a_lambda(depth));
     state.scope.push(frame);
@@ -1644,6 +1650,7 @@ pub(crate) fn check_core_ops_closure<H: CheckHost>(state: &mut CheckState, world
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || Ty::Unknown);
+    if !check_core_ops_hands_back_nothing((declared).as_ref()) { state.a_lambda_hands_back_a_view_of_its_own(world, body, span); }
     state.a_lambda_hands_back_text_it_does_not_own(world, &place, params, body, &tail, span);
     state.a_lambdas_result_is_its_types(world, &place, body, &tail, span);
     state.flow.lambda_tail = Some(tail.clone());
