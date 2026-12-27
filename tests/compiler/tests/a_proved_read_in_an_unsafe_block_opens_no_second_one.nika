@@ -1,5 +1,5 @@
 // A proved read inside the program's own `unsafe` block stands in that block
-// and opens none of its own, which rustc would call unnecessary (ADR-306 D26,
+// and opens none of its own, which rustc would call unnecessary (ADR-prover-checks-v2 D11,
 // #1552).
 use std::env
 use std::fs

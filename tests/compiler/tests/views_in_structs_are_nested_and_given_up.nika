@@ -1,4 +1,4 @@
-// Structs of views (ADR-353, #627): one built into another by a function,
+// Structs of views (ADR-views-v5 D8, D9, #627): one built into another by a function,
 // private and `pub`, and a value given up while a view of it is used.
 struct Pair { a: ref String, b: ref String }
 

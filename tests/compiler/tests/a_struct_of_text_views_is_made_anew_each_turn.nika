@@ -3,7 +3,7 @@
 // into a `mut` parameter's list from a `String` parameter (#5405).
 struct Event { name: String }
 
-struct Raw { raw: ref String }
+struct Raw { raw: String }
 
 fn in_place() throws {
 	let a = f"q{1}"
