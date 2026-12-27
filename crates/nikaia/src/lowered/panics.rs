@@ -292,7 +292,7 @@ pub fn panics_preconditions(ats: &[i64], ledger: &compiler::Ledger, units: &[&Pa
         let facts = panics_checked(checked, at, &empty);
         proofs::in_unit(at, || { bounds::required(*(&units[nikaia_std::index::at(at)]), at, ledger, library, &told, &panics_claims(facts), &panics_comptimes(*(&units[nikaia_std::index::at(at)]), facts)) })
     };
-    let proved: Vec<prove::Proved> = if parallel { proofs::in_parallel(ats, &one_proved) } else { ats.iter().copied().map(one_proved).collect::<Vec<_>>() };
+    let proved: Vec<prove::Proved> = if parallel { proofs::in_parallel(ats, &one_proved) } else { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_arg0| { one_proved(__nikaia_arg0) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) };
     let mut proofs: Vec<(i64, KeptProof)> = vec![];
     let mut out: Vec<compiler::UnitPreconditions> = vec![];
     for (at, one) in ats.iter().copied().zip(proved.iter()) {
