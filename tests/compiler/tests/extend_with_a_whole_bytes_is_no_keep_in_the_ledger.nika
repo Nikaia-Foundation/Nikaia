@@ -26,7 +26,7 @@ pub trait Reads {
 }
 
 pub trait Mixed {
-	fn take(mut self, piece: Bytes)
+	fn take(mut self, keep piece: Bytes)
 }
 
 pub struct Flat {
@@ -44,13 +44,13 @@ impl Reads for Flat {
 }
 
 impl Mixed for Flat {
-	fn take(mut self, piece: Bytes) {
+	fn take(mut self, keep piece: Bytes) {
 		self.out.extend(piece)
 	}
 }
 
 impl Mixed for All {
-	fn take(mut self, piece: Bytes) {
+	fn take(mut self, keep piece: Bytes) {
 		self.out.push(piece)
 	}
 }
@@ -71,11 +71,11 @@ pub fn add_sorted(mut into: collections::BTreeSet[u8], piece: Bytes) {
 	into.extend(piece)
 }
 
-pub fn add_list(mut into: Vec[u8], piece: Vec[u8]) {
+pub fn add_list(mut into: Vec[u8], keep piece: Vec[u8]) {
 	into.extend(piece)
 }
 
-pub fn add_and_store(mut into: Vec[u8], mut all: Vec[Bytes], piece: Bytes) {
+pub fn add_and_store(mut into: Vec[u8], mut all: Vec[Bytes], keep piece: Bytes) {
 	into.extend(piece)
 	all.push(piece)
 }

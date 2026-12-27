@@ -31,7 +31,7 @@ impl<'a, 'a1, 'a2> KeepsBody<'a, 'a1, 'a2> {
 #[automatically_derived]
 impl<'a, 'a1, 'a2> nikaia_std::block::DeepSize for KeepsBody<'a, 'a1, 'a2> {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.every_parameter) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returns_a_view) + nikaia_std::__nikaia_deep_size!(self.hands_back_its_last) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.cloned_keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.code_lends) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.literals_lend) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.lasting) + nikaia_std::__nikaia_deep_size!(self.view)
+        nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.every_parameter) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.returns_a_view) + nikaia_std::__nikaia_deep_size!(self.hands_back_its_last) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.cloned_keeps) + nikaia_std::__nikaia_deep_size!(self.options) + nikaia_std::__nikaia_deep_size!(self.code_lends) + nikaia_std::__nikaia_deep_size!(self.bounds) + nikaia_std::__nikaia_deep_size!(self.written_keeps) + nikaia_std::__nikaia_deep_size!(self.literals_lend) + nikaia_std::__nikaia_deep_size!(self.filled) + nikaia_std::__nikaia_deep_size!(self.lasting) + nikaia_std::__nikaia_deep_size!(self.lent_bytes) + nikaia_std::__nikaia_deep_size!(self.view)
     }
 }
 
@@ -1022,14 +1022,24 @@ pub(crate) fn keeps_chosen_code(expr: &Expr, interner: &winnow_grammar::Interner
 }
 
 pub(crate) fn keeps_code_named(expr: &Expr, interner: &winnow_grammar::InternerContext, context: &KeepsBody<'_, '_, '_>, walk: &mut KeepsWalk) {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Variable(name, _) => {
             let name = *name;
             let named = interner.resolve(name);
             if context.code_lends.contains_key(nikaia_std::index::as_text(&named)) && !context.lent.contains(nikaia_std::index::as_text(&named)) { walk.uses.kept.insert(nikaia_std::block::Text::from(named.to_string())); }
         },
-        Expr::Block(block, _) => { keeps_code_named(match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }, interner, context, walk); },
+        Expr::Block(block, _) => { break '__nikaia_again match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return }; },
         _ => { keeps_chosen_code(expr, interner, context, walk); },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 

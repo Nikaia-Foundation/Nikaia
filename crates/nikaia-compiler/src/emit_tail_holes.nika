@@ -150,7 +150,6 @@ impl EmitState {
 		body: ref Block,
 		depth: i64,
 		throws_: bool,
-		awaited: ref Vec[winnow_grammar::Symbol],
 		key: String,
 		channel: String,
 		emitted: String,
@@ -243,7 +242,6 @@ impl EmitState {
 			depth,
 			throws_,
 			true,
-			awaited,
 			key,
 			channel,
 			host.counts_steps(),
@@ -326,7 +324,6 @@ impl EmitState {
 						origin: (key.rsplit("::").next() ?? "").clone(),
 						function: key.clone(),
 						channel: channel.clone(),
-						awaited: awaited.clone(),
 					}
 					walk.tail = EmitTailLoop::nothing()
 					walk.here_block = false

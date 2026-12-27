@@ -424,10 +424,12 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         if any_generic && declared_here { state.facts.generic_fn_slots.insert(id_of(arg) as i64, generic); }
     }
     if declared_here && named && runs && wants_pausing_fn && found_fn { state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity); }
+    let mut copies_out = false;
     if declared_here && wants_fn && found_fn && runs && !check_core_args_a_run_parameter(&state, world, arg) && !named {
         state.facts.kept_args.insert(id_of(arg) as i64);
         let mut copies: Vec<bool> = vec![];
         for i in 0..arity { copies.push(((i) as usize) < lent_variables.len() && *unsafe { nikaia_std::proven::read(&lent_variables, (i) as usize) } && ((i) as usize) < taken_whole.len() && *unsafe { nikaia_std::proven::read(&taken_whole, (i) as usize) }); }
+        copies_out = copies.contains(&true);
         let wraps = wants_throwing_fn && !found_throws;
         if wants_pausing_fn || wraps || any_generic { state.facts.kept_runs.insert(id_of(arg) as i64, FactKeptRun { arity, pauses: wants_pausing_fn, awaits: !found_sync, wraps, copies }); }
     }
@@ -435,7 +437,7 @@ pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world:
         state.facts.kept_args.insert(id_of(arg) as i64);
         state.facts.kept_runs.insert(id_of(arg) as i64, FactKeptRun { arity, pauses: false, awaits: false, wraps: false, copies: vec![] });
     }
-    if declared_here && runs && wants_fn && !named {
+    if declared_here && runs && wants_fn && !named && !copies_out {
         match expected.get::<usize>(nikaia_std::count::of(at)) {
             None => { },
             Some(taken) => {
@@ -995,6 +997,7 @@ pub(crate) fn check_core_list_literal<H: CheckHost>(state: &mut CheckState, worl
         let handed = check_core_stmt_lent_in(&state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         state.hands_over(world, item, &handed, "put into a list", span);
         check_core_places_store_handle(state, world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
+        check_core_places_store_run(state, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) });
         if check_core_places_a_handle(unsafe { nikaia_std::proven::read(&walked, (at) as usize) }) { state.a_handle_handed_on(world, item, unsafe { nikaia_std::proven::read(&walked, (at) as usize) }, span); }
         at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }

@@ -638,7 +638,7 @@ pub struct CheckMethodCalls {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
     }
 }
 
@@ -678,11 +678,23 @@ pub struct CheckCodeAlias {
     pub caller: String,
     pub value: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCodeAlias {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.called) + nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.origin) + nikaia_std::__nikaia_deep_size!(self.parameter) + nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.value)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckCodeName {
     pub name: String,
     pub id: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCodeName {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -691,6 +703,12 @@ pub struct CheckCodeRebound {
     pub id: i64,
     pub from: String,
     pub kind: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCodeRebound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.from) + nikaia_std::__nikaia_deep_size!(self.kind)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

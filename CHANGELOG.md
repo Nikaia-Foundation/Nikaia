@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1848] — 2026-12-27
+
+**Checking a package takes half the time; recursions run as loops or on a stack that grows**
+- `nikaia check` of a package's files copies less and searches no more than once: on a package of 80 files it takes 35 % fewer instructions (#5677).
+- A recursion that adds to its own result, `x + f(rest)`, runs as a loop (#5195); a long list of a recursive type is freed piece by piece without overflowing the stack (#4595, #5103, #5104), and a recursion without a measure is found where the part comes from a function, a list literal or a fixed limit (#5534).
+- An impl that keeps an owned value its trait lends is refused (NK1264) in the same package too; a trait's method that keeps a view it was handed carries its lifetime (#5050, #5477).
+- `extend` lends a whole `Bytes`, as it lends a cut of one (#5584); a false `assert` is no longer proved after a block inside another statement changed the local (#5417).
+- Internal compiler errors gone: `??` with an `if` or `match` that can fail (#5418), a `match` arm that returns a field of its binding (#4694), a `mut` parameter assigned whole (#4696), a part of a lambda's `mut` parameter moved (#4697), list literals of views (#5498).
+- `--deny-warnings` refuses a changed contract (#5585); `registry check` reads an approving review (#5525).
+
 ## [0.0.1847] — 2026-12-26
 
 **Three lanes land together: code values fit where they do less, lent parts of lists, the driver under small memory**

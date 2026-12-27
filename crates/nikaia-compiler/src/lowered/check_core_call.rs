@@ -492,6 +492,7 @@ pub(crate) fn check_core_call_variant_parts<H: CheckHost>(state: &mut CheckState
         let mut given = nikaia_std::index::or(check_core_literal_by_use(state, world, host, &found_i, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span), || found_i.clone().into());
         given = check_core_call_part_lent(state, world, arg, given, unsafe { nikaia_std::proven::read(&parts, (i) as usize) });
         state.a_map_read_kept(world, &given, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, arg, span);
+        state.a_proved_list_lent(unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg));
         let how = check_widened_slot(state, world, host, &given, unsafe { nikaia_std::proven::read(&parts, (i) as usize) }, Some(arg), span);
         if how.is_some() {
             state.facts.wrapped.insert(id_of(arg) as i64, match how { Some(__nikaia_value) => __nikaia_value, None => continue });
@@ -1163,8 +1164,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_65074 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_65074).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_65116 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_65116).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1921,6 +1922,7 @@ pub(crate) fn check_core_tuple<H: CheckHost>(state: &mut CheckState, world: &Che
         let handed = check_core_stmt_lent_in(&state, world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
         state.hands_over(world, part, &handed, "put into a tuple", span);
         check_core_places_give_handle(state, world, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span);
+        check_core_places_store_run(state, part, unsafe { nikaia_std::proven::read(&found, (i) as usize) });
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
     Ty::Tuple(found)

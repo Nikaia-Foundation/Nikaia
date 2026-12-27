@@ -3335,11 +3335,15 @@ pub(crate) fn rules_element_read<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
 }
 
 pub(crate) fn rules_value_read(value: &Expr, words: &winnow_grammar::InternerContext) -> Option<(String, String)> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Cast { expr, ty, .. } => {
             let expr = nikaia_std::boxed::open(expr);
             if !ty.generics.is_empty() || !is_whole_number(words.resolve(ty.name)) { return None; }
-            rules_value_read(expr, words)
+            break '__nikaia_again expr
         },
         Expr::Field { base, name, .. } => {
             let base = nikaia_std::boxed::open(base); let name = *name;
@@ -3350,6 +3354,12 @@ pub(crate) fn rules_value_read(value: &Expr, words: &winnow_grammar::InternerCon
             let list = match rules_list_named(match rules_read_base(value, words) { Some(__nikaia_value) => __nikaia_value, None => return None }, words) { Some(__nikaia_value) => __nikaia_value, None => return None };
             Some((nikaia_std::block::Text::from(list.to_string()), bounding_element_of(&list)))
         },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 

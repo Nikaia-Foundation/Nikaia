@@ -17,7 +17,7 @@ pub(crate) enum Ask {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Ask {
     fn heap(&self) -> usize {
-        match self { Self::Leaves => 0, Self::Breaks => 0, Self::Jumps => 0, Self::Changes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pinned => 0, Self::Assigned => 0, Self::Untracked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Follows(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Continues => 0 }
+        match self { Self::Leaves => 0, Self::Breaks => 0, Self::Jumps => 0, Self::Changes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pinned => 0, Self::Assigned => 0, Self::Untracked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Follows(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Continues => 0, Self::Called => 0 }
     }
 }
 

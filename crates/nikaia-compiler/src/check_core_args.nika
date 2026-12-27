@@ -764,6 +764,9 @@ fn check_core_args_other[H: CheckHost](
 	if declared_here && named && runs && wants_pausing_fn && found_fn {
 		state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity)
 	}
+	// Whether a type variable lends what the value takes by value: the closure
+	// that copies it out is `kept_runs`' (#4910), whatever else it fits.
+	let mut copies_out = false
 	// **A kept value handed to a parameter that only runs it** is lent as the
 	// closure it holds; a declared function named here is passed as it is.
 	if declared_here
@@ -786,6 +789,7 @@ fn check_core_args_other[H: CheckHost](
 					&& i < taken_whole.len()
 					&& taken_whole[i])
 		}
+		copies_out = copies.contains(true)
 		let wraps = wants_throwing_fn && !found_throws
 		if wants_pausing_fn || wraps || any_generic {
 			state.facts.kept_runs.insert(
@@ -821,7 +825,7 @@ fn check_core_args_other[H: CheckHost](
 	}
 	// **Code that does less than the parameter's type allows, run by it**
 	// (ADR-277 D7, #5427): a kept value, or a parameter handed on.
-	if declared_here && runs && wants_fn && !named {
+	if declared_here && runs && wants_fn && !named && !copies_out {
 		match expected.get(at) {
 			null => {},
 			taken => {
