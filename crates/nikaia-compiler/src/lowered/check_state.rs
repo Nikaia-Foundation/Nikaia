@@ -630,7 +630,7 @@ pub struct CheckMethodCalls {
     pub code_fails: bool,
     pub fields_called: collections::BTreeSet<String>,
     pub sure_called: collections::BTreeSet<String>,
-    pub code_called: collections::BTreeMap<String, bool>,
+    pub code_called: collections::BTreeMap<i64, CheckCodeCalled>,
     pub in_a_task: CheckCallsInATask,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub joined: collections::BTreeSet<String>,
@@ -641,6 +641,18 @@ pub struct CheckMethodCalls {
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
         nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckCodeCalled {
+    pub pauses: bool,
+    pub parameter: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCodeCalled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parameter)
     }
 }
 

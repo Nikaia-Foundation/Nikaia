@@ -16,7 +16,7 @@ impl nikaia_std::block::DeepSize for Walked {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum Seen {
     Path { name: String, span: Span },
-    Call { name: String, wrote: Option<Wrote>, span: Span, literals: Vec<Option<String>>, bindings: Vec<Option<String>>, root_dir: Option<String> },
+    Call { name: String, node: i64, wrote: Option<Wrote>, span: Span, literals: Vec<Option<String>>, bindings: Vec<Option<String>>, root_dir: Option<String> },
     Name(String),
     Spawn { span: Span },
     Opaque { span: Span },
@@ -25,7 +25,7 @@ pub enum Seen {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Seen {
     fn heap(&self) -> usize {
-        match self { Self::Path { name, span } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*span), Self::Call { name, wrote, span, literals, bindings, root_dir } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*wrote) + nikaia_std::__nikaia_deep_size!(*span) + nikaia_std::__nikaia_deep_size!(*literals) + nikaia_std::__nikaia_deep_size!(*bindings) + nikaia_std::__nikaia_deep_size!(*root_dir), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Spawn { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Opaque { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Joins { construct, span } => nikaia_std::__nikaia_deep_size!(*construct) + nikaia_std::__nikaia_deep_size!(*span) }
+        match self { Self::Path { name, span } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*span), Self::Call { name, node, wrote, span, literals, bindings, root_dir } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*node) + nikaia_std::__nikaia_deep_size!(*wrote) + nikaia_std::__nikaia_deep_size!(*span) + nikaia_std::__nikaia_deep_size!(*literals) + nikaia_std::__nikaia_deep_size!(*bindings) + nikaia_std::__nikaia_deep_size!(*root_dir), Self::Name(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Spawn { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Opaque { span } => nikaia_std::__nikaia_deep_size!(*span), Self::Joins { construct, span } => nikaia_std::__nikaia_deep_size!(*construct) + nikaia_std::__nikaia_deep_size!(*span) }
     }
 }
 
@@ -440,7 +440,7 @@ pub(crate) fn a_named_call(func: &Expr, args: &[Expr], config: &[ConfigArg], spa
             _ => None,
         });
     }
-    found.seen.push(Seen::Call { name, wrote, span: span.clone(), literals, bindings, root_dir: dir });
+    found.seen.push(Seen::Call { name, node: node_key(func), wrote, span: span.clone(), literals, bindings, root_dir: dir });
 }
 
 pub fn foreign_own_published(own: &ProjectMembersOwnRust) -> Vec<CheckFinding> {

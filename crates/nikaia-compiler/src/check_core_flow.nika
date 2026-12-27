@@ -2030,6 +2030,35 @@ fn check_core_flow_open_names(
 	}
 }
 
+/// **A name an arm binds whole out of a parameter of code is that code**
+/// (#1117): `match run { r => r(n) .. }` calls what `run` holds.
+fn check_core_flow_code_parts(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	value: ref Expr,
+	frame: ref Vec[CheckLocal],
+) sync {
+	let whole = match pattern {
+		MatchPattern::Path(path) => path.len() == 1,
+		else => false,
+	}
+	if !whole {
+		return
+	}
+	let named: String = match value {
+		Expr::Variable(name, _) => world.words.resolve(name).clone(),
+		else => return,
+	}
+	let parameter = check_core_call_parameter_of(state, named)
+	if parameter.is_empty() {
+		return
+	}
+	for local in frame {
+		state.flow.code_parts.insert(local.id, parameter.clone())
+	}
+}
+
 /// The name `pattern` binds, where it is one of no known type or a `T?` of
 /// none, is the open number `number`.
 fn check_core_flow_open_name(
@@ -2416,6 +2445,7 @@ fn check_core_flow_arm[H: CheckHost](
 		&& !typed.is_a_view()
 		&& check_core_call_on_all_made_here(state, world, value)
 	check_core_flow_open_names(state, world, arm.pattern, value, frame)
+	check_core_flow_code_parts(state, world, arm.pattern, value, frame)
 	for local in frame {
 		let number = local.open_number ?? continue
 		if local.ty.is_open() {

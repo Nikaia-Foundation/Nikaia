@@ -76,13 +76,14 @@ pub(crate) fn seen_through(seen: Vec<Seen>, args: &[FnArg], body: &Block, names:
     let mut kept: Vec<Seen> = vec![];
     for one in seen.iter() {
         match one {
-            Seen::Call { name, wrote, span, literals, bindings, root_dir } => {
+            Seen::Call { name, node, wrote, span, literals, bindings, root_dir } => {
+                let node = *node;
                 let called = nikaia_std::index::or(match steps.get(nikaia_std::index::as_text(&name)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || nikaia_std::block::Text::from(name.to_string()).into());
                 if called != "" {
-                    kept.push(Seen::Call { name: called, wrote: match wrote {
+                    kept.push(Seen::Call { name: called, node: if steps.contains_key(nikaia_std::index::as_text(&name)) { -1 } else { node }, wrote: match wrote {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
                     }, span: span.clone(), literals: literals.copy_owned(), bindings: bindings.copy_owned(), root_dir: match root_dir {

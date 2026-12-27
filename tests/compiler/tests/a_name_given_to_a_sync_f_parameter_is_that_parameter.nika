@@ -1,4 +1,4 @@
-// Known defect: `sync(f)` refuses the call of `f` under a name a `let` or an arm gave it (#5739)
+// `sync(f)` allows the call of `f` under a name a `let` or an arm gave it (#5739)
 //
 // ADR-288 D31: a call of the parameter `f` is allowed, also through a second
 // name of it (`let g = f`) and the name a `match` arm binds what it holds to.

@@ -894,11 +894,11 @@ pub struct CheckMethodCalls {
 	/// **The names of code it calls whose type has no `throws`** (ADR-351
 	/// D1), as `F::name`: nothing leaves through such a call (#5044).
 	pub sure_called: collections::BTreeSet[String],
-	/// **The names it calls that hold code, and whether that code may
-	/// pause**, by its type (ADR-277 D6): what an element, a field, a
-	/// variant's part or a call's result bound to a name holds, only the
-	/// type says (#5660). True where one of several calls by the name may.
-	pub code_called: collections::BTreeMap[String, bool],
+	/// **Its calls of a name that holds code**, by the callee's node: what an
+	/// element, a field, a variant's part or a call's result bound to a name
+	/// holds, only the type says (#5660), and which binding the name is, only
+	/// the scope the call stands in (#5739).
+	pub code_called: collections::BTreeMap[i64, CheckCodeCalled],
 	pub in_a_task: CheckCallsInATask,
 	/// **Those of `resolved` called only inside a `catch` that keeps what it
 	/// caught** (#725), with the fatal types its handler names: what they
@@ -917,6 +917,14 @@ pub struct CheckMethodCalls {
 	/// `Bytes` for `extend`, which only its type tells from a list, so the
 	/// walk of `keeps.nika` is told here.
 	pub lent_bytes: collections::BTreeSet[i64],
+}
+
+/// **One call of a name that holds code**: whether the code's type lets it
+/// pause (ADR-277 D6), and the parameter of the function walked whose code it
+/// is, by any name a `let` or an arm gave it; empty where it is other code.
+pub struct CheckCodeCalled {
+	pub pauses: bool,
+	pub parameter: String,
 }
 
 impl CheckMethodCalls {

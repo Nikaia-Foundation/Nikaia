@@ -1,4 +1,4 @@
-// Known defect: NK2202 also marks a call of a `sync` code parameter where a later binding of the same name holds code that may pause (#5739)
+// NK2202 marks a call of code by the binding it stands under, not by the name (#5739)
 //
 // ADR-277 D6: whether a call through code may pause is what the type of that
 // code says, so each call is judged by the binding it stands under, not by its

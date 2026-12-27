@@ -1230,10 +1230,11 @@ pub(crate) fn check_core_args_a_sure_call(state: &mut CheckState, current: &str,
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_args_code_called(state: &mut CheckState, current: &str, name: &str, pauses: bool) {
+pub(crate) fn check_core_args_code_called(state: &mut CheckState, current: &str, name: &str, node: i64, pauses: bool) {
+    let parameter = check_core_call_parameter_of(&state, name);
     let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
-    let before = nikaia_std::index::or(calls.code_called.get(nikaia_std::index::as_text(&name)), || false);
-    calls.code_called.insert(nikaia_std::block::Text::from(name.to_string()), before || pauses);
+    let before = nikaia_std::index::or(calls.code_called.get(&node).map(|__nikaia_it| __nikaia_it.pauses), || false);
+    calls.code_called.insert(node, CheckCodeCalled { pauses: before || pauses, parameter });
     state.methods.insert(nikaia_std::block::Text::from(current.to_string()), calls);
 }
 
