@@ -2732,7 +2732,7 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
         },
         Stmt::Assign { target, value, .. } => {
             holder = nikaia_std::block::Text::from(nikaia_std::index::or(root_of(ask.names, target), || "".into()).to_string());
-            vc_lent_parts(value, ask, &mut parts);
+            vc_lent_part(value, ask, &mut parts);
         },
         Stmt::Expr(expr) => {
             match expr {
@@ -2746,6 +2746,10 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             }
         },
         _ => { },
+    }
+    for _ in loops.iter() {
+        let (of, _) = match *nikaia_std::index::get(&loops, &holder) { Some(__nikaia_value) => __nikaia_value, None => break };
+        holder = nikaia_std::block::Text::from(of.to_string());
     }
     if holder != "" && !declared.contains(nikaia_std::index::as_text(&holder)) {
         out.reserve(parts.iter().size_hint().0); for part in parts.iter() {

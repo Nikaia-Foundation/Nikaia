@@ -2209,6 +2209,7 @@ fn check_function_wrap_tail[H: CheckHost](
 	}
 	let nullable = check_function_is_nullable(expected)
 	let branches = check_function_is_branching(value)
+	state.a_proved_list_lent(expected, value)
 	let how = check_widened_slot(state, world, host, shown, expected, value, span)
 	let wrap: FactWrap = how ?? FactWrap::Path
 	let node = id_of(value) as i64

@@ -85,6 +85,10 @@ pub struct KeepsBody {
 	/// file's structs as `Log.lines`. Written `String`, each owns by its
 	/// declaration, so what is stored there is kept (ADR-views-v5 D2).
 	pub lasting: collections::BTreeSet[String],
+	/// **The arguments the checker found only read** (#5584,
+	/// `CheckMethodCalls.lent_bytes`): a whole `Bytes` for `extend`, whose
+	/// bytes are copied, as a cut's are.
+	pub lent_bytes: collections::BTreeSet[i64],
 	/// **The file the body is in**, for the types of the variant parts an
 	/// arm binds (#3716): handing on one that copies takes nothing.
 	pub view: ref ParsedView,
@@ -277,6 +281,7 @@ fn keeps_without(context: ref KeepsBody, hidden: collections::BTreeSet[String]) 
 			(each.0.clone(), each.1.clone())
 		}).collect(),
 		lasting: context.lasting.clone(),
+		lent_bytes: context.lent_bytes.clone(),
 		view: context.view,
 	}
 }
@@ -3050,6 +3055,11 @@ fn keep_method_arguments(
 			else => false,
 		}
 		if a_cut && method == "extend" && ours.len() == 0 {
+			continue
+		}
+		// **So is a whole `Bytes`** (#5584): only its type tells it from a
+		// list, so the checker says which arguments are one.
+		if context.lent_bytes.contains(id_of(args[k]) as i64) {
 			continue
 		}
 		if ours.len() == 0
@@ -6407,9 +6417,11 @@ fn keeps_uses_walked(
 			// fail-closed answer for a *whole body* is the one the type checker
 			// already computed (ADR-288).
 			let mut unresolved = false
+			let mut lent_bytes: collections::BTreeSet[i64] = collections::BTreeSet()
 			if resolved.contains_key(key) {
 				let calls = resolved[key] ?? return null
 				unresolved = calls.unresolved
+				lent_bytes = calls.lent_bytes.clone()
 			}
 			// **A receiver's declared type narrows the method it reaches**
 			// (#791). A generic one by its name: `re: regex::Regex[regex::Dynamic]`
@@ -6510,6 +6522,7 @@ fn keeps_uses_walked(
 				}).collect(),
 				literals_lend: literals_lend,
 				lasting: keeps_lasting(view, args),
+				lent_bytes: lent_bytes,
 				filled: args.iter().filter(fn(a) { a.mutable }).map(fn(a) {
 					(view.text(a.name), written_ty(view.words, view.aliases, a.ty))
 				}).collect(),

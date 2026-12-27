@@ -440,7 +440,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 continue;
             }
             if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && check_steps_fits(state, found_option, &option.ty.owned()) {
-                let value = *unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) };
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.lent_options.insert(value);
                 continue;
             }
@@ -466,6 +466,16 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let at: i64 = position;
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         let found_here = (*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).clone();
+        if at < given.len() as i64 && at < wanted.len() as i64 {
+            let (_, want) = unsafe { nikaia_std::proven::read(&wanted, (at) as usize) };
+            match want {
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Named { name, view, .. } => { let view = *view; if name == "Vec" { state.facts.run_option_args.insert(node_key(unsafe { nikaia_std::proven::read(&given, (at) as usize) }), view); }; },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
         let known_want = at < wanted.len() as i64 && wholly_known(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1) && !check_arguments_a_var(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
@@ -582,6 +592,10 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         lent = lent || at == 0 && is_a_lookup(key) || check_arguments_a_print(key);
         let text_method: String = nikaia_std::block::Text::from(nikaia_std::index::or(key.strip_prefix("str::"), || "").to_string());
         lent = lent || text_method != "" && check_core_method_pattern_at(world, &text_method) == at;
+        if given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            lent = lent || state.facts.lent_bytes.contains(&(id_of(value) as i64));
+        }
         let kept = !lent;
         if own && lent && check_arguments_plain_option(&want) { want = nikaia_std::index::or(a_view_of_type(&want), || want.into()); }
         if (lent || want.is_a_view()) && given_here.is_some() {

@@ -3844,7 +3844,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactCodeFit, FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -4264,7 +4264,7 @@ pub mod ledger_items {
 }
 pub mod ledger_ops {
     #[allow(unused_imports)]
-    pub use super::{published_entries, entries_beneath, stale_units, absorb_into, described_into};
+    pub use super::{published_entries, entries_beneath, stale_units, absorb_into, nothing_described, described_into};
 }
 pub mod ledger_text {
     #[allow(unused_imports)]
@@ -4385,7 +4385,7 @@ pub mod project_batch {
 }
 pub mod project_check {
     #[allow(unused_imports)]
-    pub use super::{project_check_summary, project_check_pointers_allowed, project_check_raw_path_checks, project_check_raw_sinks_in_std, project_check_adjusted, project_check_deny_var, project_check_denying, project_check_denied, project_check_contracts_of, ProjectCheckFinishing, project_check_finished, ProjectCheckHost, ProjectCheckSaid, project_check_check, project_check_gained, ProjectCheckKept, project_check_keeps_that_moved, ProjectCheckExplainHost, project_check_explain, project_check_races, project_check_explain_kinds, ProjectCheckProgramSaid, ProjectCheckProjectHost, project_check_project};
+    pub use super::{project_check_summary, project_check_pointers_allowed, project_check_raw_path_checks, project_check_raw_sinks_in_std, project_check_adjusted, project_check_deny_var, project_check_denying, project_check_deny_for, project_check_denied_said, project_check_denied, project_check_contracts_of, ProjectCheckFinishing, project_check_finished, ProjectCheckHost, ProjectCheckSaid, project_check_check, project_check_gained, ProjectCheckKept, project_check_keeps_that_moved, ProjectCheckExplainHost, project_check_explain, project_check_races, project_check_explain_kinds, ProjectCheckProgramSaid, ProjectCheckProjectHost, project_check_project};
 }
 pub mod project_drive {
     #[allow(unused_imports)]
@@ -4485,7 +4485,7 @@ pub mod prover_state {
 }
 pub mod prover_walk {
     #[allow(unused_imports)]
-    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
+    pub use super::{ProverWalk, RawCarriedSite, RawCarriedCall, RawCarriedRelay, ProverOrder, ProverArm, raw_check_markup, raw_check_sql, raw_check_option, raw_check_options, raw_sink_unchecked_note, raw_sink_unchecked_option_note, raw_sink_stated_note, raw_sink_unchecked_notes, prover_rule_after_key, prover_rule_reach_key};
 }
 pub mod rebuild_trees {
     #[allow(unused_imports)]
@@ -4590,7 +4590,7 @@ pub mod tether {
 }
 pub mod text_tiers {
     #[allow(unused_imports)]
-    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
+    pub use super::{Kinds, Tier, TextOwner, TextPosition, Hand, hand_number, TierAsk, CodeTake, tier_beside_members, tier_beside_lists, tier_beside_views, tier_beneath_views, tier_ledger_views, tier_beside_calls, tier_code_fields, tier_beside_fields, HoleWrap, TextTiers, TierRefusal, TierForced, TierAdopted, unaliased_in, list_read_for_one, text_tiers, TierWritten, tier_write, tier_hand_back, SliceFills, tier_slice_fills};
 }
 pub mod text_tiers_write {
     #[allow(unused_imports)]
@@ -4752,4 +4752,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ca0be5270e01cc525262c4fdad139372397d854443b99a00b31f3dee8a0a1335";
+pub const LOWERED_DIGEST: &str = "370e75ca224bc9c1ad1d60d6b3430328b24011631e2d225909703650aea92621";

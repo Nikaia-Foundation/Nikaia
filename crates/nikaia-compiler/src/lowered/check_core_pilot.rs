@@ -815,7 +815,7 @@ pub(crate) fn check_core_a_held_type(world: &CheckWorld<'_, '_, '_, '_, '_, '_, 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_typed_by_its_turn(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> bool {
     let (func, args) = match expr {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return false,
     };
     let mut types: Vec<Expr> = nikaia_std::block::list(nikaia_std::block::place::Block);

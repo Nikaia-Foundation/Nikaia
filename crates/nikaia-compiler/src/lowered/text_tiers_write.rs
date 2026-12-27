@@ -10,7 +10,7 @@ pub struct TierBeside {
     pub views: collections::BTreeSet<String>,
     pub beneath: collections::BTreeMap<String, bool>,
     pub members: collections::BTreeSet<String>,
-    pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<bool>)>>,
+    pub code_fields: collections::BTreeMap<String, Vec<(String, Vec<CodeTake>)>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for TierBeside {

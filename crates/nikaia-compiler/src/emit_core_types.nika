@@ -655,6 +655,22 @@ impl EmitState {
 			out.push_str("[u8]")
 			return out
 		}
+		// **A view of a list is a run of its elements wherever it stands**
+		// (ADR-views-v5 D1, #5498), as a `ref Vec[T]` parameter is: in an
+		// option, a list, a tuple or a payload too, so what the parameter was
+		// handed goes there as it is.
+		if ty.is_view && name == "Vec" && ty.generics.len() == 1 && walk.holding == null {
+			let element = self.emit_core_ty_counted(
+				world,
+				walk,
+				crossings,
+				overlaps,
+				ty.generics[0],
+				lifetimes,
+				count,
+			)
+			return f"{lifetimes.reference()}[{element}]"
+		}
 		// `SharedMut[T]` is one name and two hulls (ADR-281 D1).
 		if name == "SharedMut" && ty.generics.len() > 0 {
 			let shared = self.written_name(world, crossings, walk.trusting, "Shared", count)

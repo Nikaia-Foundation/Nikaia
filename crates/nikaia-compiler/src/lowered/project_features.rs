@@ -609,7 +609,7 @@ pub(crate) fn features_unsendable(items: &[FeatureItem], lines: &[String], ty: &
     None
 }
 
-pub fn features_kept(rust: &str, features: &[ManifestFeature], package: &str, chosen: Option<&Vec<String>>) -> Result<Vec<String>, nikaia_std::error::Thrown<FeaturesRefusal>> {
+pub fn features_kept(rust: &str, features: &[ManifestFeature], package: &str, chosen: Option<&[String]>) -> Result<Vec<String>, nikaia_std::error::Thrown<FeaturesRefusal>> {
     let reach = features_reach(rust, features, package)?;
     #[allow(unused_mut)] let mut wanted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let reach = reach;
     let named = match chosen {

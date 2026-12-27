@@ -453,6 +453,9 @@ pub struct Lowered {
     /// Handed back rather than printed, because the `rustc` wrapper lowers too
     /// and only the command a person ran should say it - once.
     pub notes: String,
+    /// **What changed against the committed ledger**
+    /// (`ProjectLowerOut::moved`), which a run that denies warnings refuses.
+    pub moved: String,
     /// **The prover's answers as this lowering left them**
     /// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22), for
     /// [`write_proofs`]: `None` on a cache hit, where nothing was asked, and
@@ -1217,6 +1220,7 @@ pub fn lower_explaining(
         inputs,
         reused: out.reused,
         notes: out.notes,
+        moved: out.moved,
         proofs,
         pending,
         header,
@@ -1871,7 +1875,7 @@ impl LowerHost<'_> {
             rust,
             features,
             &package,
-            settings.words.bind_features.as_ref(),
+            settings.words.bind_features.as_deref(),
         )
         .map_err(|refusal| anyhow!("{refusal}"))?;
         let narrowed = crate::cexport::export(
@@ -2523,7 +2527,7 @@ impl project_lower::ProjectLowerHost for LowerHost<'_> {
             // without it each unit's walk reads every file of the program.
             let library = foreign_library(foreign).ok();
             let facts = library
-                .as_ref()
+                .as_deref()
                 .and_then(|library| check::PackageFacts::of(&beside, &checking.promised, library));
             let around = Around {
                 package: facts.as_ref(),
@@ -2937,12 +2941,21 @@ impl ProjectMembersForeignHost for ForeignHost {
 /// this repository declares a crate whose word is one of `std`'s modules.
 /// The day one does, that is a refusal to write and not a silence to keep —
 /// issue #100 carries it.
-pub fn foreign_library(foreign: &Foreign) -> Result<Ledger> {
+///
+/// **`std`'s own where nothing is described**, lent rather than copied: every
+/// unit asks for it.
+pub fn foreign_library(foreign: &Foreign) -> Result<std::borrow::Cow<'static, Ledger>> {
+    if foreign.over_std.types.is_empty()
+        && foreign.over_std.functions.is_empty()
+        && nikaia_compiler::ledger_ops::nothing_described(&foreign.descriptions)
+    {
+        return Ok(std::borrow::Cow::Borrowed(crate::contracts::std_ledger()));
+    }
     let mut library = base_library(foreign);
     // The descriptions' entries, traits and recorded impls (ADR-rust-traits-v1,
     // ADR-associated-types-v1 D6): `ledger_ops.nika`.
     nikaia_compiler::ledger_ops::described_into(&mut library, &foreign.descriptions);
-    Ok(library)
+    Ok(std::borrow::Cow::Owned(library))
 }
 
 /// **`std`'s ledger with what `[package] described` names over it** (#1976,
@@ -3088,7 +3101,7 @@ struct CheckHost<'a> {
     parsed: &'a crate::parser::Parsed,
     beside: &'a [&'a crate::parser::Parsed],
     own: &'a Ledger,
-    library: Ledger,
+    library: std::borrow::Cow<'static, Ledger>,
     modules: BTreeSet<String>,
     newly: &'a check::Newly,
     reads: &'a assets::Reads,
@@ -5304,7 +5317,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
-        deny: bool,
+        denies: Option<&str>,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -5312,9 +5325,10 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
-        if !deny {
-            command.env_remove(project_check::project_check_deny_var());
-        }
+        match denies {
+            Some(word) => command.env(project_check::project_check_deny_var(), word),
+            None => command.env_remove(project_check::project_check_deny_var()),
+        };
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -5599,6 +5613,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             rust: std::mem::take(&mut lowered.rust),
             sources: std::mem::take(&mut lowered.sources),
             notes: std::mem::take(&mut lowered.notes),
+            moved: std::mem::take(&mut lowered.moved),
             header: lowered.header.take(),
             python: lowered.python.take(),
             node: lowered.node.take(),

@@ -12,15 +12,21 @@
 //   and pushes its entry on a branch of the author's fork of the index
 //   (`publish.nika`). `--dry-run` pushes nothing and prints the entry;
 // * `check --index CHECKOUT --base COMMIT --package NAME --author LOGIN
-//   --keys FILE [--since SECONDS] [--out FILE] [--static]` prints the verdict
+//   --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE]
+//   [--static]` prints the verdict
 //   for the pull request LOGIN opened on the index (`check.nika`), `verdict: merge`,
-//   `wait`, `review` or `refuse` and the reasons, and writes the same to the
-//   file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
-//   pull request was opened. `--static` leaves out the build and the tests of
+//   `wait`, `review` or `refuse`, a line `owners: ada, grace` where the owners
+//   are to be told of a new key or a change of owners, and the reasons, and
+//   writes the same to the file at `--out`. FILE holds LOGIN's public SSH keys, SECONDS says when the
+//   pull request was opened. `--reviews` is the list GitHub answers for
+//   `pulls/N/reviews`, and COMMIT the pull request's newest commit: where a
+//   reviewer of the index has approved it, `review` becomes `merge` or `wait`.
+//   `--static` leaves out the build and the tests of
 //   the package, so that none of its code runs;
 // * `workflows --index CHECKOUT` compares the workflows of the index with the
 //   ones in `tools/registry/workflows/` (`workflows.nika`) and names each file
-//   that differs, is missing, or is there without one here, exit status 1.
+//   that differs, is missing, or is there without one here, and an index's
+//   `reviewers.toml` that is missing or no list of accounts, exit status 1.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -105,6 +111,8 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 		keys: "",
 		since: null,
 		static: false,
+		reviews: null,
+		head: "",
 	}
 	let mut out: String = ""
 	let mut at = 2
@@ -125,6 +133,8 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 			"--author" => { asked.author = value }
 			"--keys" => { asked.keys = value }
 			"--since" => { asked.since = value }
+			"--reviews" => { asked.reviews = value }
+			"--head" => { asked.head = value }
 			"--out" => { out = value }
 			else => usage(),
 		}
@@ -134,7 +144,8 @@ fn check_words(args: ref Vec[String]) -> (Asked, String) throws {
 		|| asked.base.is_empty()
 		|| asked.package.is_empty()
 		|| asked.author.is_empty()
-		|| asked.keys.is_empty() {
+		|| asked.keys.is_empty()
+		|| (asked.reviews == null) != asked.head.is_empty() {
 		usage()
 	}
 	return (asked, out)
@@ -168,6 +179,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--out FILE] [--static] | workflows --index CHECKOUT")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT")
 	process::exit(2)
 }

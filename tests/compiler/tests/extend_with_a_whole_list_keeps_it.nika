@@ -1,0 +1,25 @@
+// Only a `Bytes` is lent to `extend` (#5584): a whole list is given away, and
+// a `Bytes` also stored somewhere is kept by the function that stores it.
+struct Store {
+	flat: Vec[u8],
+	all: Vec[Bytes],
+}
+
+fn listed(mut into: Vec[u8], piece: Vec[u8]) {
+	into.extend(piece)
+}
+
+fn stored(mut store: Store, piece: Bytes) {
+	store.flat.extend(piece)
+	store.all.push(piece)
+}
+
+fn main() throws {
+	let mut store = Store { flat: [], all: [] }
+	let list: Vec[u8] = [1, 2]
+	listed(store.flat, list)
+	println(list.len())
+	let p = Bytes([3, 4])
+	stored(store, p)
+	println(p.len())
+}

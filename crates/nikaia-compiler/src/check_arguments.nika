@@ -588,7 +588,7 @@ fn check_arguments[H: CheckHost](
 				&& option.ty.is_a_view()
 				&& !found_option.is_a_view()
 				&& check_steps_fits(state, found_option, option.ty.owned()) {
-				let value = state.flow.option_values[at]
+				let value = state.flow.option_values.get(at) ?? continue
 				state.facts.lent_options.insert(value)
 				continue
 			}
@@ -651,6 +651,18 @@ fn check_arguments[H: CheckHost](
 		let at = position
 		position += 1
 		let found_here = found[at].clone()
+		if at < given.len() && at < wanted.len() {
+			let (_, want) = wanted[at]
+			match want {
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { name, view, .. } => if name == "Vec" {
+						state.facts.run_option_args.insert(node_key(given[at]), view)
+					},
+					else => {},
+				},
+				else => {},
+			}
+		}
 		let known_want = at < wanted.len()
 			&& wholly_known(wanted[at].1)
 			&& !check_arguments_a_var(wanted[at].1)
@@ -909,6 +921,12 @@ fn check_arguments[H: CheckHost](
 		// Every text method's pattern, `strip_prefix`'s among them (D41).
 		let text_method: String = (key.strip_prefix("str::") ?? "").clone()
 		lent = lent || (text_method != "" && check_core_method_pattern_at(world, text_method) == at)
+		// **A whole `Bytes` for `extend` is copied out of** (#5584): the call
+		// walk said so of this argument, which its type alone tells from a list.
+		if given_here != null {
+			let value = given_here ?? continue
+			lent = lent || state.facts.lent_bytes.contains(id_of(value) as i64)
+		}
 		let kept = !lent
 		// **A `T?` this program's function only reads is a `ref T?`** (#1256):
 		// the callee lowers it the option of a view, as its frame reads it.

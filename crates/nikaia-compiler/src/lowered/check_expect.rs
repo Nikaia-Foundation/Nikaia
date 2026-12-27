@@ -277,7 +277,7 @@ impl CheckState {
             _ => want,
         };
         let (has, wants) = match (found, wanted_list) {
-            (Ty::Named { name: made, args: has, view: false }, Ty::Named { name: asked, args: wants, view: false }) if made == asked && (made == "Vec" || made == "Array") => (has, wants),
+            (Ty::Named { name: made, args: has, view: false }, Ty::Named { name: asked, args: wants, view: false }) if made == asked && (made == "Vec" || made == "Array") => (&(has)[..], &(wants)[..]),
             _ => return false,
         };
         if items.is_empty() || has.is_empty() || (has.len() as i64) != wants.len() as i64 { return false; }
@@ -314,7 +314,7 @@ impl CheckState {
         }
         if either && value.is_some() {
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
-            either = !world.here.dropped_views.contains(&node_key(given));
+            either = !world.here.dropped_views.contains(&node_key(given)) && !self.views_a_dropped_reach(world, given);
         }
         if either && a_plain_str_view(found) && a_plain_string(want) { return; }
         let mut present: &Ty = found;

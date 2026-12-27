@@ -888,7 +888,7 @@ impl EmitState {
                                 open.reserve_in(texts.iter().size_hint().0, nikaia_std::block::place::Block); for text in texts.iter() { open.push_in(format!("{}: ::core::ops::Deref<Target = str> + ::core::convert::AsRef<str> + ::core::fmt::Display + ::core::clone::Clone + ::core::cmp::Ord + ::core::hash::Hash", text), nikaia_std::block::place::Block); }
                             }
                         }
-                        if reference == "" && spelled.starts_with("&'a Vec<") && !walk.kept_by_trait.contains(nikaia_std::index::as_text(&pname)) && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
+                        if reference == "" && (spelled.starts_with("&'a Vec<") || spelled.starts_with("&'a [")) && !walk.kept_by_trait.contains(nikaia_std::index::as_text(&pname)) && emit_stores_its_elements(world, &args, &stores, each) { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'a "), || "").to_string())); }
                         if elements_at.contains(&k) && spelled.starts_with("&'r ") { spelled = format!("&{}", nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("&'r "), || "").to_string())); }
                         if on_a_cycle && runs && reference.starts_with('&') && !reference.starts_with("&mut") && (spelled.starts_with("impl ::core::ops::Fn(") || spelled.starts_with("impl for<")) {
                             let bound = nikaia_std::block::Text::from(nikaia_std::index::or(spelled.strip_prefix("impl "), || "").to_string());

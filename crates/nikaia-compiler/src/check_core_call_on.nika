@@ -1233,6 +1233,56 @@ fn check_core_call_on_bytes_into(on: ref Ty, given: ref Ty) -> bool {
 	}
 }
 
+/// Whether `key` is the `extend` of a list or a set.
+fn check_core_call_on_an_extend(key: String) -> bool {
+	return key == "Vec::extend"
+		|| key == "collections::HashSet::extend"
+		|| key == "collections::BTreeSet::extend"
+}
+
+/// Whether an argument is a place, read whole: a name, a field or an element,
+/// not a cut.
+fn check_core_call_on_a_whole_place(arg: ref Expr) -> bool sync {
+	return check_arm_is_a_place(arg) && !check_core_call_on_a_cut(arg)
+}
+
+/// **Whether the bytes `extend` copies out of `arg` leave it where it is**
+/// (#5584, ADR-views-v5 D2): a place is read, and so is a choice between
+/// places, each arm lent. A value made at the call, or one a `??` unwraps, is
+/// handed over.
+fn check_core_call_on_lent_bytes(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+) -> bool sync {
+	if check_core_call_on_a_whole_place(arg) {
+		return true
+	}
+	if !is_a_choice(arg) {
+		return false
+	}
+	let leaves = state.value_leaves(world, arg)
+	return leaves.len() > 0
+		&& leaves.iter().all(fn(leaf) { check_core_call_on_a_whole_place(leaf) })
+		&& (state.lent_arms_view_and_new(world, arg)
+				|| leaves.iter().all(fn(leaf) { state.a_name_that_is_lent(world, leaf) }))
+}
+
+/// `arg` is lent to the `extend` it is handed to: said for the call's own
+/// checks and the emitter, and for the walk that gives the function around it
+/// its `keeps`.
+fn check_core_call_on_bytes_lent(mut state: CheckState, arg: ref Expr) sync {
+	let node = id_of(arg) as i64
+	state.facts.lent_bytes.insert(node)
+	if state.current == null {
+		return
+	}
+	let current: String = state.current?.clone() ?? ""
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	calls.lent_bytes.insert(node)
+	state.methods.insert(current, calls)
+}
+
 fn check_core_call_on_unfailing_fn(ty: ref Ty) -> Ty {
 	return match ty {
 		Ty::Fn { params, result, is_sync, spelled, .. } => Ty::Fn {
@@ -1694,6 +1744,17 @@ fn check_core_call_on_receiver_offset(contract: ref FnContract) -> i64 sync {
 	return if signature.takes_a_receiver() { 1 } else { 0 }
 }
 
+/// Whether the argument `at` is kept as the type variable its contract writes
+/// there, `value: $T`, not lent as `ref $T` (#5498).
+fn check_core_call_on_a_slot(contract: ref FnContract, at: i64) -> bool sync {
+	let signature = contract.signature ?? return false
+	let (_, ty) = call_arguments(signature).get(at) ?? return false
+	return match ty {
+		Ty::Var { view, .. } => !view,
+		else => false,
+	}
+}
+
 /// Whether the method lends the position `at` of its contract's parameters:
 /// one of this program's own as its body reads it, another's by its ledger.
 fn check_core_call_on_lends(
@@ -1731,6 +1792,9 @@ fn check_core_call_on_given[H: CheckHost](
 		let want = expected[i]
 		let have = found[i]
 		i += 1
+		if !own && check_core_call_on_a_slot(contract, i - 1) {
+			check_core_places_store_run(state, given, have)
+		}
 		// **An own method that lends the position keeps nothing**
 		// (ADR-views-v5 D1): a map's or a list's read is lent to its `T?` as
 		// to a free function's (#1258).
@@ -1802,7 +1866,7 @@ fn check_core_call_on_extended(
 	found: ref Vec[Ty],
 	span: ref Span,
 ) sync {
-	if !(key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend")
+	if !check_core_call_on_an_extend(key)
 		|| args.len() != 1
 		|| found.len() != 1 {
 		return
@@ -1822,12 +1886,15 @@ fn check_core_call_on_extended(
 	// Its items copy, out of a view that is read while the list grows: one
 	// into the list itself is `NK2305` (ADR-views-v5 D11, #4923). A name or a
 	// call may be a view its type does not say (`w.get(1) ?? return`), and the
-	// change walk knows; a whole field or element is `NK1131`'s.
+	// change walk knows; a whole field or element is `NK1131`'s, but for the
+	// `Bytes` it lends.
 	let a_place = match args[0] {
 		Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. } => true,
 		else => false,
 	}
-	if !a_place || check_core_call_on_a_lent_run(args[0], found[0]) {
+	if !a_place
+		|| check_core_call_on_a_lent_run(args[0], found[0])
+		|| state.facts.lent_bytes.contains(id_of(args[0]) as i64) {
 		state.facts.lent_runs.insert(id_of(args[0]) as i64)
 	}
 	let walked: Ty = unviewed_type(element_walked(found[0], 1))
@@ -2855,6 +2922,14 @@ fn check_core_call_on_described[H: CheckHost](
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
 	state.call_keepers = world.keepers.get(key)?.clone() ?? collections::BTreeMap()
+	let outer_extended: (i64, Ty)? = state.flow.extended_by?.clone()
+	state.flow.extended_by = if args.len() == 1
+		&& check_core_call_on_an_extend(key)
+		&& check_core_call_on_a_whole_place(args[0]) {
+		(id_of(args[0]) as i64, on.clone())
+	} else {
+		null
+	}
 	let mut found = check_core_arguments_bound(
 		state,
 		world,
@@ -2867,6 +2942,7 @@ fn check_core_call_on_described[H: CheckHost](
 		callee,
 		span,
 	)
+	state.flow.extended_by = outer_extended
 	if feeds {
 		let frame: CheckStoredCode = state.stored_frames.pop() ?? CheckStoredCode::empty()
 		check_core_call_feed_params(state, world, host, key, contract, args, frame)
@@ -2908,14 +2984,20 @@ fn check_core_call_on_described[H: CheckHost](
 	}
 	// **A whole `Bytes` for `extend` is its bytes** (#4743, #4749), a name's,
 	// a call's or a field's, as its cut `b[0..<b.len()]` is: one run into a
-	// list, byte by byte into a set. rustc walks no `Bytes` by value.
+	// list, byte by byte into a set. rustc walks no `Bytes` by value. **The
+	// argument is lent** (#5584): the container keeps the copies, not the
+	// `Bytes`, whatever `keeps` says of a list handed there.
 	if found.len() == 1
 		&& args.len() == 1
+		&& check_core_call_on_an_extend(key)
 		&& check_core_call_on_bytes_into(on, value_of_a_copy(found[0].unseen())) {
 		if key == "Vec::extend" {
 			state.facts.slice_extends.insert(id_of(args[0]) as i64)
-		} else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" {
+		} else {
 			state.facts.byte_extends.insert(id_of(args[0]) as i64)
+		}
+		if check_core_call_on_lent_bytes(state, world, args[0]) {
+			check_core_call_on_bytes_lent(state, args[0])
 		}
 	}
 	state.call_keepers.clear()

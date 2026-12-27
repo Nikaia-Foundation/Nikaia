@@ -634,16 +634,17 @@ pub struct CheckMethodCalls {
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub joined: collections::BTreeSet<String>,
     pub unchecked_pointer: bool,
+    pub lent_bytes: collections::BTreeSet<i64>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer)
+        nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
     }
 }
 
 impl CheckMethodCalls {
-    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false } }
+    pub fn empty() -> CheckMethodCalls { CheckMethodCalls { resolved: collections::BTreeSet::new(), unresolved: false, unanswered: 0, code_pauses: false, code_fails: false, fields_called: collections::BTreeSet::new(), sure_called: collections::BTreeSet::new(), code_called: collections::BTreeMap::new(), in_a_task: CheckCallsInATask { resolved: collections::BTreeSet::new(), unresolved: false }, swallowed: collections::BTreeMap::new(), joined: collections::BTreeSet::new(), unchecked_pointer: false, lent_bytes: collections::BTreeSet::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

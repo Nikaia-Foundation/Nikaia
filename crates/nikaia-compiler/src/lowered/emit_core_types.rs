@@ -252,6 +252,10 @@ impl EmitState {
             out.push_str("[u8]");
             return out;
         }
+        if ty.is_view && name == "Vec" && ty.generics.len() == 1 && walk.holding.is_none() {
+            let element = self.emit_core_ty_counted(world, walk, crossings, overlaps, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }, &lifetimes, &count);
+            return format!("{}[{}]", lifetimes.reference(), element);
+        }
         if name == "SharedMut" && !ty.generics.is_empty() {
             let shared = self.written_name(world, crossings, walk.trusting, "Shared", &count);
             let locked = self.written_name(world, crossings, walk.trusting, "Locked", &count);

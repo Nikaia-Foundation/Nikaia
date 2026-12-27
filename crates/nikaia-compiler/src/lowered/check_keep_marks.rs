@@ -80,7 +80,7 @@ pub(crate) fn keep_marks_of_lambdas(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
 #[inline(always)]
 pub(crate) fn keep_marks_of_closure(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, item: &Spanned<Item>, node: &Expr, fallback: &Span, target: Option<&str>, lent_code: &collections::BTreeMap<i64, Vec<(String, String)>>, own: &Ledger, library: &Ledger, indexes: &KeepsIndexes<'_, '_>, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, out: &mut Vec<CheckFinding>) {
     let (params, inner, id) = match node {
-        Expr::Closure { params, body, id, .. } => { let id = *id; (params, body, id) },
+        Expr::Closure { params, body, id, .. } => { let id = *id; (&(params)[..], body, id) },
         _ => return,
     };
     match &item.node {

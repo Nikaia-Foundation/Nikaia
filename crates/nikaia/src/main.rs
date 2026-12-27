@@ -830,8 +830,13 @@ fn lower_to_rust(
         args.allow_read_from_list.as_deref(),
         explanations(args),
     )?;
+    if let Some(why) =
+        nikaia_compiler::project_check::project_check_denied_said(&lowered.moved, None)
+    {
+        refuse!("{why}");
+    }
     std::fs::write(&output_path, &lowered.rust)?;
-    eprint!("{}", lowered.notes);
+    eprint!("{}{}", lowered.moved, lowered.notes);
 
     // The ledger goes beside the output, because that is where a build puts
     // what it produced. Part III 13.5 says the project root, which is where

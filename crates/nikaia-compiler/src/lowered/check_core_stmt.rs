@@ -1098,6 +1098,7 @@ pub(crate) fn check_core_stmt_a_number_read_through_a_lent_binding(state: &mut C
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_wraps_into_nullable<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
     state.a_map_read_kept(world, found, want, value, span);
+    state.a_proved_list_lent(want, Some(value));
     let how = check_widened_slot(state, world, host, found, want, Some(value), span);
     if how.is_some() {
         let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1290,11 +1291,11 @@ pub(crate) fn check_core_stmt_element_view(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_lent_parts_viewed(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> Option<Ty> {
+pub(crate) fn check_core_stmt_lent_parts_viewed(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty, want: &Ty) -> Option<Ty> {
     match value {
         Expr::Variable(_, _) => {
             if !state.a_lent_parameter(world, value) && !state.an_either_parameter(world, value) { return None; }
-            if check_core_stmt_read_viewed(state, world, found, want) != 1 { return None; }
+            if check_core_stmt_read_viewed(&state, world, found, want) != 1 { return None; }
             return Some(want.clone());
         },
         Expr::Tuple(given, _) => {
@@ -1343,6 +1344,10 @@ pub(crate) fn check_core_stmt_lent_parts_viewed(state: &CheckState, world: &Chec
                 if k > 0 { out.push(arg.clone()); }
             } } } }
             return Some(Ty::Named { name, args: out, view });
+        },
+        Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+            if !state.chosen_from_what_is_lent(world, value) { return None; }
+            return state.lent_choice_viewed(world, value, found, want);
         },
         _ => return None,
     }
@@ -1852,7 +1857,7 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
             state.findings.push(check_refusal("NK1257", span, format!("A `{}` read out of a place is a copy, so it can't be bound as a `ref {}`.", shown, shown), vec![String::from("A number, a `bool`, a `scalar` and an enum whose variants hold nothing are copied at a read (ADR-279 D8); there is no view of them to keep.")], Some(format!("an `{}` is copied at a read; write `let {} = {}`.", shown, name, written))));
             found_kept = want.clone();
         } else if element_view == 0 {
-            let viewed = check_core_stmt_lent_parts_viewed(&state, world, value, &found_kept, &want);
+            let viewed = check_core_stmt_lent_parts_viewed(state, world, value, &found_kept, &want);
             if viewed.is_some() { found_kept = nikaia_std::index::or(viewed, || want.clone().into()); }
         }
         if state.lends_where_a_function_type_reads(world, Some(value), &found_kept, &want) { found_kept = want.clone(); }
@@ -2636,7 +2641,7 @@ pub(crate) fn check_core_stmt_only_null(state: &CheckState, world: &CheckWorld<'
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_untyped_null(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let mut part = String::from("");
     let name: String = match value {
         Expr::Variable(symbol, _) => { let symbol = *symbol; nikaia_std::block::Text::from(world.words.resolve(symbol).to_string()) },
@@ -2911,6 +2916,16 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         found = viewed;
     }
     let cut_write = op.is_none() && check_core_stmt_cut_write(state, world, target, value, &found, &into, span);
+    let mut lent_to_field = false;
+    if op.is_none() {
+        match check_core_places_assigned_lent(state, world, target, value, &found, &into) {
+            None => { },
+            Some(lent) => {
+                found = lent;
+                lent_to_field = true;
+            },
+        }
+    }
     if a_child_handle(&found) { state.a_child_handle_leaving_its_group(span, "it is assigned to a place, which may outlive its group"); }
     if !code_keys.is_empty() { check_core_places_stored_keys(state, world, host, Some(value), &code_keys); }
     if op.is_none() {
@@ -2920,6 +2935,7 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
     if op.is_none() {
         if !cut_write { check_core_a_mut_parameter_given_away(state, world, host, value, span, "assigned"); }
         check_core_a_kept_lambda(state, world, host, &into, value, span);
+        check_core_code_fitted(state, world, &found, &into, value);
     }
     if op.is_none() {
         check_pos_assigned(state, world, target, value, span);
@@ -2956,10 +2972,10 @@ pub(crate) fn check_core_stmt_assign<H: CheckHost>(state: &mut CheckState, world
         state.an_operation_that_overflows(world, &o.clone(), target, value, None, span);
     }
     state.assigned_followed(world, target, op, value);
-    if op.is_none() && !cut_write {
+    if op.is_none() && !cut_write && !lent_to_field {
         let lent = check_core_stmt_a_name(target) && into.is_a_view() && state.lent_views_assigned(world, value, &found);
         if lent { found = Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: vec![], view: true }; } else {
-            let to: String = if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
+            let to: String = if into.is_a_view() { String::from("lent to a name that holds a view") } else if check_core_stmt_an_index(target) { String::from("written into a container") } else { String::from("assigned to another name") };
             state.hands_over(world, value, &found, &to, span);
             check_core_places_give_handle(state, world, value, &found, span);
             if check_core_stmt_owns_whole(&into) { state.narrowed_reads_given_back(value); }
@@ -3499,7 +3515,7 @@ pub(crate) fn check_core_stmt_declared_walk(world: &CheckWorld<'_, '_, '_, '_, '
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_received_walk(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, over: &Ty) -> Option<Ty> {
     let (name, args) = match over {
-        Ty::Named { name, args, .. } => (name, args),
+        Ty::Named { name, args, .. } => (name, &(args)[..]),
         _ => return None,
     };
     if args.len() != 1 || type_last_segment(name) != "Receiver" || !check_core_stmt_an_end(state, world, name) { return None; }
@@ -3614,7 +3630,7 @@ pub(crate) fn check_core_stmt_a_list_named(world: &CheckWorld<'_, '_, '_, '_, '_
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_empty_list_walked(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, iter: &Expr) -> (i64, (String, Span)) {
-    let none = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
+    let none: (i64, (String, Span)) = (-1, (String::new(), Span { start: 0u32, end: 0u32 }));
     let name: String = match check_core_stmt_a_list_named(world, iter) { Some(__nikaia_value) => __nikaia_value, None => return none };
     let at = check_core_expr_empty_list(state, &name);
     if at < 0 || state.flow.empty_maps.contains(&at) || state.flow.empty_nulls.contains(&at) { return none; }
@@ -4187,15 +4203,21 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
         Stmt::Expr(expr) => {
             let mut code: Option<Ty> = None;
             if state.flow.tail_value == id_of(expr) as i64 {
-                state.flow.lambda_expected = check_simd_wanted(world, expr, (state.expected).as_ref());
-                code = match state.expected {
-                    Some(ref want) => if holds_kept_code(want) { Some(want.clone()) } else { None },
+                let wanted: Ty = nikaia_std::index::or(match state.expected.as_ref() {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
-                };
+                }, || Ty::Unknown);
+                state.flow.lambda_expected = if check_core_is_code(&wanted) && check_core_stmt_expects_a_lambda(expr) { Some(wanted.clone()) } else { check_simd_wanted(world, expr, (state.expected).as_ref()) };
+                if holds_kept_code(&wanted) { code = Some(wanted.clone()); }
                 check_core_code_wanted(state, world, expr, nikaia_std::index::or(code.as_ref(), || &Ty::Never));
             }
             let found = check_core_expr(state, world, host, expr, span);
-            if code.is_some() { check_core_a_kept_lambda(state, world, host, nikaia_std::index::or(code.as_ref(), || &Ty::Never), expr, span); }
+            if code.is_some() {
+                let wanted = nikaia_std::index::or(code, || Ty::Never);
+                state.flow.lambda_expected = None;
+                check_core_a_kept_lambda(state, world, host, &wanted, expr, span);
+                check_core_code_fitted(state, world, &found, &wanted, expr);
+            }
             found
         },
         Stmt::Emit(value) => check_core_stmt_emit(state, world, host, value, span),

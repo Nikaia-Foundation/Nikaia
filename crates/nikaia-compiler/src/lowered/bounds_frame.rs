@@ -1333,7 +1333,7 @@ pub(crate) fn fields_handed_written(handed: &collections::BTreeSet<String>, arou
         let callee = *unsafe { nikaia_std::proven::read(&parts, (0) as usize) };
         let at = nikaia_std::index::or(text::parse_i64(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }), || 0);
         let method = callee.strip_prefix('.');
-        let written = if method.is_none() { hands_on((around_function(around, callee)).as_ref(), at) } else {
+        let written = if method.is_none() { hands_on((around_function(around, callee)).as_ref().map(|__nikaia_run| &__nikaia_run[..]), at) } else {
             let name = nikaia_std::index::or(method, || "");
             around_changes(around, name) && changes_argument(around, name, at)
         };

@@ -1755,7 +1755,8 @@ impl EmitState {
 
 	/// Whether a written type is a view of a run that may be absent.
 	fn emit_stmt_a_run_option(ref self, world: ref EmitWorld, ty: ref Type) -> bool {
-		return ty.is_nullable && self.writes_a_run(world, ty)
+		let a_list = ty.is_view && emit_text(world, ty.name) == "Vec" && ty.generics.len() == 1
+		return ty.is_nullable && (a_list || self.writes_a_run(world, ty))
 	}
 
 	/// `let`: one name with its keep, a task's packing and its nullable hull,
@@ -2697,7 +2698,20 @@ impl EmitState {
 				scope,
 			)
 		} else if !own_view {
+			// **A `T?` of its own lent to a `ref T?` field** is opened (#4290,
+			// #5211), as a literal's field is given it.
+			let opened: String = if op == null {
+				self.facts.opened_fields.get(node_key(value))?.clone() ?? ""
+			} else {
+				""
+			}
+			if opened != "" {
+				out.push("(")
+			}
 			self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+			if opened != "" {
+				out.push(f"){opened}")
+			}
 			// **A handle assigned is duplicated** where its name is read
 			// afterwards (ADR-312 D1, D2, #1212).
 			if op == null && self.facts.stored_handles.contains(node_key(value)) {
