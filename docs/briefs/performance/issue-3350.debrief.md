@@ -1,0 +1,9 @@
+1. **What cost the most:** almost nothing. Three tool calls in all: I read the brief, saw the issue's own comment saying it was blocked on #3376, and that issue is listed as open. My one slip was writing `Fixes: none` into the report, which the rules forbid; I deleted that line afterwards.
+2. **What I looked up:** nothing. The prompt already held the dependency's state and the earlier run's settling check.
+3. **Checks run:** none, which is right for a blocked run. One call was wasted fixing the `Fixes:` line.
+4. **One change that would save the most:** the driver should not start this run at all. The blocking note ("Blocked on #3376") was in an issue comment, not in a `Needs:` field the driver reads. Either the earlier run's report should have named #3376 under `Needs:`, or the driver should also scan comments for "Blocked on #N" before it queues an issue.
+5. **What the issue lacked:**
+   - `wrong I7`: the suspected cause (the temperature kept for the vacant path of `entry().or_insert_with`) was shown false. The slot is part of winnow-grammar's parse result. The issue body still states the old suspicion and was never rewritten after the comment.
+   - `broke I-status`: the issue carries a `blocked` dependency on #3376 only in a comment. Its body has no `Needs #3376` line, and it is still queued as ready.
+6. `Fact: Core | An issue whose latest comment says "Blocked on #N" with #N open ends the run at turn one as Result: blocked, Gate: green, Needs: #N, and the report has no Fixes: line.`
+7. `Fact: Measuring | 1BRC fold-step spill (#3350): on 7523db55a, examples/1brc.nika measured 197.80 instructions a row (optimized, 16 codegen units); the 6-instruction spill at 0x50(%rsp) is part of winnow-grammar's parse result in fold_loop! (the ParseError pointer shares the bytes of Reading.temp), and widening temp to i64 in the emitted Rust measured 195.69 (comment on #3350, earlier run); the fix belongs in winnow-grammar (#3376).`
