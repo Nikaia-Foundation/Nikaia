@@ -1172,6 +1172,23 @@ fn check_core_call_on_plain_array_of(on: ref Ty, given: ref Ty) -> bool {
 	}
 }
 
+/// Whether `given` is a list of the plain values `T` a list `on` holds:
+/// below, a `List<T>` lent as a slice.
+fn check_core_call_on_plain_list_of(on: ref Ty, given: ref Ty) -> bool {
+	let item = match on {
+		Ty::Named { args: held, .. } => if held.len() == 1 { held[0].text() } else { "" },
+		else => "",
+	}
+	return match given {
+		Ty::Named { name, args, view } => !view
+			&& (name == "Vec" || name == "List")
+			&& args.len() == 1
+			&& a_copy_by_value(args[0])
+			&& args[0].text() == item,
+		else => false,
+	}
+}
+
 /// Whether `given` is a `Bytes`, a cut of one or a mapped file, and `on` a container whose
 /// elements are bytes or not typed yet.
 fn check_core_call_on_bytes_into(on: ref Ty, given: ref Ty) -> bool {
@@ -2866,6 +2883,18 @@ fn check_core_call_on_described[H: CheckHost](
 		state.facts.slice_extends.insert(id_of(args[0]) as i64)
 		check_core_places_array_length(state, id_of(args[0]) as i64, found[0])
 		state.facts.list_indices.insert(id_of(receiver) as i64)
+	}
+	// **A whole list of plain values for a list's `extend` is copied in one
+	// run** (as its cut `xs[a..<b]` is, #3072): `out.extend(r)` of a name, a
+	// field or a call's result is one `extend_from_slice` of the list lent,
+	// not a push per item. A copy of a list (`r.clone()`) keeps its own
+	// form (ADR-collections-v4 D4).
+	if key == "Vec::extend"
+		&& found.len() == 1
+		&& args.len() == 1
+		&& !state.facts.collection_clones.contains(id_of(args[0]) as i64)
+		&& check_core_call_on_plain_list_of(on, value_of_a_copy(found[0].unseen())) {
+		state.facts.slice_extends.insert(id_of(args[0]) as i64)
 	}
 	// **A whole `Bytes` for `extend` is its bytes** (#4743, #4749), a name's,
 	// a call's or a field's, as its cut `b[0..<b.len()]` is: one run into a

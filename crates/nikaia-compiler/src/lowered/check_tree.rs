@@ -192,7 +192,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let depth = up.depth.saturating_add(1);
         ({ let __nikaia_arg1 = self.shape_place(part, kind, role, bits); check_bytes_number(&mut self.nodes, __nikaia_arg1) });
         ({ let __nikaia_arg1 = self.last.depth.saturating_add(1).saturating_sub(depth); check_bytes_number(&mut self.nodes, __nikaia_arg1) });
-        self.nodes.extend(fields);
+        self.nodes.extend_from_slice(&fields);
         self.last.depth = depth;
         self.count = self.count.saturating_add(1);
         CheckTreeParent { depth, func: up.func, own: line, line }
@@ -257,7 +257,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         let mut out: Vec<u8> = vec![];
         check_bytes_head(&mut out, "NTRE", 1);
         check_bytes_text(&mut out, path);
-        out.extend(hash::sha256(source.as_bytes()));
+        out.extend_from_slice(&hash::sha256(source.as_bytes()));
         check_bytes_number(&mut out, self.starts.len() as i64);
         let mut before: i64 = 0;
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.starts.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = 1; if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
@@ -267,7 +267,7 @@ impl<'a> CheckTreeWalk<'a, 'a> {
         } } } }
         if !self.starts.is_empty() { check_bytes_number(&mut out, (source.as_bytes().len() as i64).saturating_sub(before)); }
         self.texts.written(&mut out);
-        out.extend(functions);
+        out.extend_from_slice(&functions);
         check_bytes_number(&mut out, self.shapes.len() as i64);
         for (part, kind, role, bits) in self.shapes.iter() {
             let part = *part;let kind = *kind;let role = *role;let bits = *bits;

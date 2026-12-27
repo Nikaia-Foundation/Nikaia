@@ -676,6 +676,17 @@ pub(crate) fn check_core_call_on_plain_array_of(on: &Ty, given: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_call_on_plain_list_of(on: &Ty, given: &Ty) -> bool {
+    let item = match on {
+        Ty::Named { args: held, .. } => if held.len() == 1 { (*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() } else { String::from("") },
+        _ => String::from(""),
+    };
+    match given {
+        Ty::Named { name, args, view } => { let view = *view; !view && (name == "Vec" || name == "List") && args.len() == 1 && a_copy_by_value(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).text() == item },
+        _ => false,
+    }
+}
+
 pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
     let takes_bytes = match on {
         Ty::Named { args: held, .. } => held.len() == 1 && ((*unsafe { nikaia_std::proven::read(&held, (0) as usize) }).text() == "u8" || matches!(*unsafe { nikaia_std::proven::read(&held, (0) as usize) }, Ty::Unknown | Ty::OpenInteger)),
@@ -1281,7 +1292,7 @@ pub(crate) fn check_core_call_on_open_self_args(state: &mut CheckState, world: &
         if nikaia_std::index::or(integer_named(unsafe { nikaia_std::proven::read(&expected, (i) as usize) }), || "".into()) == own {
             state.number_asked(world, receiver, unsafe { nikaia_std::proven::read(&found, (i) as usize) }, span, true);
             let mut both: Vec<i64> = numbers.copy_owned();
-            both.extend(state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
+            both.extend_from_slice(&state.open_numbers_in(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }));
             state.open_numbers_joined(&both);
             if written_in_literals(unsafe { nikaia_std::proven::read(&args, (i) as usize) }) { state.open_number_given(world, state.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) }), unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span); }
         } else if entry == "narrowing_div_rem" && i == 0 {
@@ -1613,6 +1624,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
+    if key == "Vec::extend" && found.len() == 1 && args.len() == 1 && !state.facts.collection_clones.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) && check_core_call_on_plain_list_of(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
     if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
     state.call_keepers.clear();
     let mut failed_through = false;

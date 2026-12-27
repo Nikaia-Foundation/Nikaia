@@ -2517,7 +2517,7 @@ pub(crate) fn prover_condition_parts(walk: &mut ProverWalk, cond: &Expr, holds: 
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
                 let mut parts = prover_condition_parts(walk, lhs, holds, scope, words);
-                parts.extend(prover_condition_parts(walk, rhs, holds, scope, words));
+                parts.extend_from_slice(&prover_condition_parts(walk, rhs, holds, scope, words));
                 return parts;
             }
         },
@@ -3375,7 +3375,7 @@ pub(crate) fn prover_calls_in(walk: &mut ProverWalk, expr: &Expr, span: Span, sc
             let mut side = scope.clone();
             let mut reached = claim_term(lhs, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes);
             if reached.is_some() && *op == BinaryOp::Or { reached = Some(walk.arena.not(nikaia_std::index::or(reached, || 0))); }
-            side.facts.extend(prover_branch_facts(walk, lhs, scope, words, *op == BinaryOp::And, reached));
+            side.facts.extend_from_slice(&prover_branch_facts(walk, lhs, scope, words, *op == BinaryOp::And, reached));
             side.exact = side.exact && reached.is_some();
             side.on_the_path(&mut walk.arena, reached);
             prover_calls_in(walk, rhs, span, &side, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
@@ -5350,7 +5350,7 @@ pub(crate) fn prover_blocks_in(walk: &mut ProverWalk, expr: &Expr, scope: &Prove
             if holds.is_some() { fails = Some(walk.arena.not(nikaia_std::index::or(holds, || 0))); }
             let else_facts = prover_branch_facts(walk, cond, scope, words, false, fails);
             let mut then_scope = scope.clone();
-            then_scope.facts.extend(prover_branch_facts(walk, cond, scope, words, true, holds));
+            then_scope.facts.extend_from_slice(&prover_branch_facts(walk, cond, scope, words, true, holds));
             then_scope.exact = then_scope.exact && holds.is_some();
             then_scope.on_the_path(&mut walk.arena, holds);
             prover_block(walk, then_branch, &mut then_scope, &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
@@ -6426,7 +6426,7 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let all = arguments_in_order(&function, args, config, words);
         let mut out = postconditions_for(&mut walk.arena, &nikaia_std::index::or(posts, || vec![].into()), &function.params, &all, bound, scope, words, &walk.state.pinned);
-        out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words));
+        out.extend_from_slice(&prover_related_of(walk, callee, args, config, bound, scope, program, words));
         return out;
     }
     if walk.related.contains_key(nikaia_std::index::as_text(&callee)) { return prover_related_of(walk, callee, args, config, bound, scope, program, words); }

@@ -817,7 +817,7 @@ pub(crate) fn loop_read_parts(arena: &mut logic::TermArena, cond: &Expr, path: &
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
                 let mut parts = loop_read_parts(arena, lhs, path, ints, &mut &mut *pinned, words, holds);
-                parts.extend(loop_read_parts(arena, rhs, path, ints, &mut &mut *pinned, words, holds));
+                parts.extend_from_slice(&loop_read_parts(arena, rhs, path, ints, &mut &mut *pinned, words, holds));
                 return parts;
             }
         },
@@ -842,8 +842,8 @@ pub(crate) fn loop_expr_stmt(arena: &mut logic::TermArena, expr: &Expr, span: &S
                 yes.constraints.push(nikaia_std::index::or(c, || 0));
                 no.constraints.push(arena.not(nikaia_std::index::or(c, || 0)));
             } else {
-                yes.constraints.extend(loop_read_parts(arena, cond, &path, ints, &mut &mut *pinned, words, true));
-                no.constraints.extend(loop_read_parts(arena, cond, &path, ints, &mut &mut *pinned, words, false));
+                yes.constraints.extend_from_slice(&loop_read_parts(arena, cond, &path, ints, &mut &mut *pinned, words, true));
+                no.constraints.extend_from_slice(&loop_read_parts(arena, cond, &path, ints, &mut &mut *pinned, words, false));
             }
             let after_yes = match loop_block(arena, then_branch, &vec![yes], ends, state, ints, &mut &mut *pinned, words, claims, &mut &mut *throwing, &mut &mut *holes_of, &mut &mut *gone, &mut &mut *appended, &mut &mut *typed) { Some(__nikaia_value) => __nikaia_value, None => return None };
             next.extend(after_yes);

@@ -2262,12 +2262,12 @@ pub(crate) fn rules_holding_why(owner: &str, context: &BoundsContext, program: &
         if (held.len() as i64) == settled {
             if !later.is_empty() {
                 held.extend(later);
-                ids.extend_in(later_ids, nikaia_std::block::place::Block);
+                ids.extend_from_slice_in(&later_ids, nikaia_std::block::place::Block);
                 later = vec![];
                 later_ids = vec![];
             } else if !parts.is_empty() {
                 held.extend(parts);
-                ids.extend_in(parts_ids, nikaia_std::block::place::Block);
+                ids.extend_from_slice_in(&parts_ids, nikaia_std::block::place::Block);
                 parts = vec![];
                 parts_ids = vec![];
             } else { return held; }
@@ -3092,7 +3092,7 @@ pub(crate) fn rules_element_facts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
         let of = bounding_element_stated(walk, &facts, &from, &to);
         if !of.is_empty() {
             facts.ints.insert(to);
-            stated.extend_in(of, nikaia_std::block::place::Block);
+            stated.extend_from_slice_in(&of, nikaia_std::block::place::Block);
         }
     }
     if stated.is_empty() { return; }

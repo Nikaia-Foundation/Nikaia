@@ -16,7 +16,7 @@ pub(crate) fn emit_held_all(items: &[Expr], lazy: bool, called: bool) -> (Vec<&E
     for item in items.iter() {
         let (more, after) = emit_held_in(item, lazy, ran);
         found.extend(more);
-        flags.extend(after.safe);
+        flags.extend_from_slice(&after.safe);
         ran = after.called;
     }
     (found, EmitHeldFound { safe: flags, called: ran })
@@ -35,63 +35,63 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
             }
             let (inner, after) = emit_held_in(receiver, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_all(args, lazy, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = true;
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
             let (inner, after) = emit_held_in(func, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_all(args, lazy, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = true;
         },
         Expr::MethodCall { receiver, args, .. } => {
             let receiver = nikaia_std::boxed::open(receiver);
             let (inner, after) = emit_held_in(receiver, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_all(args, lazy, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = true;
         },
         Expr::Coalesce { value, fallback, .. } => {
             let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
             let (inner, after) = emit_held_in(value, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_in(fallback, true, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = last.called;
         },
         Expr::Binary { lhs, rhs, op, .. } => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let (inner, after) = emit_held_in(lhs, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let short = matches!(op, BinaryOp::And | BinaryOp::Or);
             let (rest, last) = emit_held_in(rhs, lazy || short, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = last.called;
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
             let (inner, after) = emit_held_in(value, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             ran = after.called;
             for arm in arms.iter() {
                 let (rest, last) = emit_held_in(&arm.body, true, ran);
                 found.extend(rest);
-                flags.extend(last.safe);
+                flags.extend_from_slice(&last.safe);
                 ran = last.called;
             }
         },
@@ -102,20 +102,20 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let (inner, after) = emit_held_in(base, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_in(index, lazy, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = last.called;
         },
         Expr::Index { base, index, .. } => {
             let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
             let (inner, after) = emit_held_in(base, lazy, ran);
             found.extend(inner);
-            flags.extend(after.safe);
+            flags.extend_from_slice(&after.safe);
             let (rest, last) = emit_held_in(index, lazy, after.called);
             found.extend(rest);
-            flags.extend(last.safe);
+            flags.extend_from_slice(&last.safe);
             ran = last.called;
         },
         Expr::Unary { expr, .. } => { let expr = nikaia_std::boxed::open(expr); return emit_held_in(expr, lazy, called); },
@@ -129,7 +129,7 @@ pub(crate) fn emit_held_in(expr: &Expr, lazy: bool, called: bool) -> (Vec<&Expr>
                 let value = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let (rest, last) = emit_held_in(value, lazy, ran);
                 found.extend(rest);
-                flags.extend(last.safe);
+                flags.extend_from_slice(&last.safe);
                 ran = last.called;
             }
         },

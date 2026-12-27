@@ -787,7 +787,7 @@ pub(crate) fn bounding_return_relations<__S0: nikaia_std::hash::Seed, __S1: nika
                     let call = *call;
                     bounding_name_call(walk, &mut told, call, &ran, context, program, words);
                 }
-                told.ran.extend(ran);
+                told.ran.extend_from_slice(&ran);
                 named = walk.call_names.len() as i64;
             }
         },
@@ -2742,7 +2742,7 @@ pub(crate) fn bounding_known_of<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::
             let fact = *fact;
             bounding_unnamed_read(walk, fact, &mut added, &mut more);
         }
-        all.extend(more);
+        all.extend_from_slice(&more);
     }
     all
 }
@@ -2897,7 +2897,7 @@ pub(crate) fn bounding_args_returned(args: &[Expr]) -> Vec<i64> {
 pub(crate) fn bounding_proves_goal_past<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &mut BoundsWalk<__S0, __S1, __S2>, facts: &BoundsFacts, returned: Vec<i64>, goal: i64, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> ProofsAsked) -> bool {
     if returned.is_empty() { return bounding_proves_goal(walk, facts, goal, &mut *ask); }
     let mut read = facts.clone();
-    read.ran.extend(returned);
+    read.ran.extend_from_slice(&returned);
     bounding_proves_goal(walk, &read, goal, &mut *ask)
 }
 
@@ -3027,7 +3027,7 @@ pub(crate) fn bounding_range<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
     if context.null_calls.contains(&node_key(expr)) { returned.push(bounding_gave_value(node_key(expr))); }
     if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match returned.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |call| { !facts.ran.contains(&call) }) { __nikaia_found = true; break; } } __nikaia_found } } }) {
         let mut read = facts.clone();
-        read.ran.extend(returned);
+        read.ran.extend_from_slice(&returned);
         return bounding_range_read(walk, expr, &read, context, program, words, &mut &mut *ask);
     }
     bounding_range_read(walk, expr, facts, context, program, words, &mut &mut *ask)
@@ -5090,7 +5090,7 @@ pub(crate) fn bounding_derived_call<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
     let returned = bounding_args_returned(args);
     let proved = if returned.is_empty() { bounding_derived_asked(walk, expr, name, on, args, facts, context, program, words, &mut *ask) } else {
         let mut read = facts.clone();
-        read.ran.extend(returned);
+        read.ran.extend_from_slice(&returned);
         bounding_derived_asked(walk, expr, name, on, args, &read, context, program, words, &mut *ask)
     };
     walk.own_check = before;
@@ -5835,7 +5835,7 @@ pub(crate) fn bounding_shifted<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::h
         v = fresh;
     }
     let mut held = nikaia_std::index::or(walk.defining.remove(nikaia_std::index::as_text(&name)), || vec![].into());
-    held.extend(mask_facts(&mut walk.arena, v, most));
+    held.extend_from_slice(&mask_facts(&mut walk.arena, v, most));
     walk.defining.insert(name, held);
     Some(v)
 }
@@ -6566,7 +6566,7 @@ pub(crate) fn bounding_assume<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::ha
     let mut returned: Vec<i64> = vec![];
     bounding_calls_decided(cond, true, &mut returned);
     bounding_name_calls(walk, facts, cond, &returned, context, program, words);
-    facts.ran.extend(returned);
+    facts.ran.extend_from_slice(&returned);
     let holds = bounding_claim(walk, cond, &facts, context, program, words);
     walk.call_names = collections::BTreeMap::new();
     if holds.is_some() { bounding_push(&walk, facts, nikaia_std::index::or(holds, || 0)); }
@@ -6576,7 +6576,7 @@ pub(crate) fn bounding_assume_not<__S0: nikaia_std::hash::Seed, __S1: nikaia_std
     let mut returned: Vec<i64> = vec![];
     bounding_calls_decided(cond, false, &mut returned);
     bounding_name_calls(walk, facts, cond, &returned, context, program, words);
-    facts.ran.extend(returned);
+    facts.ran.extend_from_slice(&returned);
     let holds = bounding_denial(walk, cond, &facts, context, program, words);
     walk.call_names = collections::BTreeMap::new();
     if holds.is_some() { bounding_push(&walk, facts, nikaia_std::index::or(holds, || 0)); }
@@ -8060,7 +8060,7 @@ pub(crate) fn bounding_loop_guesses<__S0: nikaia_std::hash::Seed, __S1: nikaia_s
                 let past = walk.arena.add(y, one);
                 guesses.push_in(walk.arena.le(x, past), nikaia_std::block::place::Turn);
             }
-            guesses.extend_in(bounding_said_of_another(walk, entry, changed, a, b), nikaia_std::block::place::Turn);
+            guesses.extend_from_slice_in(&bounding_said_of_another(walk, entry, changed, a, b), nikaia_std::block::place::Turn);
             for guess in guesses.iter() {
                 let guess = *guess;
                 if !out.contains(&guess) { out.push(guess); }
@@ -10032,7 +10032,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
                 let fact = *fact;
                 kani_left.insert(fact);
             }
-            turn_facts.extend_in(counted_by, nikaia_std::block::place::Block);
+            turn_facts.extend_from_slice_in(&counted_by, nikaia_std::block::place::Block);
             if binding_at.is_some() { turn_facts.push_in(nikaia_std::index::or(binding_at, || 0), nikaia_std::block::place::Block); }
             for fact in bounding_turn_bounds(walk, &mut inner, &steps, t) { turn_facts.push_in(fact, nikaia_std::block::place::Block); }
         }
@@ -10179,7 +10179,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             let element = bounding_element_of(nikaia_std::index::or(held.as_deref(), || ""));
             let of_binding = bounding_element_stated(walk, &facts, &element, &only);
             let mut of_every = !of_binding.is_empty();
-            stated.extend(of_binding);
+            stated.extend_from_slice(&of_binding);
             for part in bounding_element_parts(&walk, nikaia_std::index::or(held.as_deref(), || "")) {
                 let named = format!("{}.{}", only, part);
                 let of_part = bounding_element_stated(walk, &facts, &format!("{}.{}", element, part), &named);
