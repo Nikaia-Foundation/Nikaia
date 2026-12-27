@@ -909,6 +909,12 @@ fn check_arguments[H: CheckHost](
 		// Every text method's pattern, `strip_prefix`'s among them (D41).
 		let text_method: String = (key.strip_prefix("str::") ?? "").clone()
 		lent = lent || (text_method != "" && check_core_method_pattern_at(world, text_method) == at)
+		// **A whole `Bytes` for `extend` is copied out of** (#5584): the call
+		// walk said so of this argument, which its type alone tells from a list.
+		if given_here != null {
+			let value = given_here ?? continue
+			lent = lent || state.facts.lent_bytes.contains(id_of(value) as i64)
+		}
 		let kept = !lent
 		// **A `T?` this program's function only reads is a `ref T?`** (#1256):
 		// the callee lowers it the option of a view, as its frame reads it.

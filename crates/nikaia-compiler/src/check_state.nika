@@ -903,6 +903,11 @@ pub struct CheckMethodCalls {
 	/// (ADR-pointers-v1 D8): a pointer from `raw::alloc`, C or
 	/// `raw::from_address`, which touches everything and may take a lock.
 	pub unchecked_pointer: bool,
+	/// **The arguments of its calls that are only read, whatever the
+	/// contract's `keeps` says** (`CheckFacts.lent_bytes`, #5584): a whole
+	/// `Bytes` for `extend`, which only its type tells from a list, so the
+	/// walk of `keeps.nika` is told here.
+	pub lent_bytes: collections::BTreeSet[i64],
 }
 
 impl CheckMethodCalls {
@@ -919,6 +924,7 @@ impl CheckMethodCalls {
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
+			lent_bytes: collections::BTreeSet(),
 		}
 	}
 }

@@ -777,6 +777,36 @@ pub(crate) fn check_core_call_on_bytes_into(on: &Ty, given: &Ty) -> bool {
     }
 }
 
+pub(crate) fn check_core_call_on_an_extend(key: &str) -> bool { key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_whole_place(arg: &Expr) -> bool { check_arm_is_a_place(arg) && !check_core_call_on_a_cut(arg) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_lent_bytes(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr) -> bool {
+    if check_core_call_on_a_whole_place(arg) { return true; }
+    if !is_a_choice(arg) { return false; }
+    let leaves = state.value_leaves(world, arg);
+    !leaves.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { check_core_call_on_a_whole_place(leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && (state.lent_arms_view_and_new(world, arg) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match leaves.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |leaf| { state.a_name_that_is_lent(world, leaf) }) { __nikaia_found = false; break; } } __nikaia_found } } }))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_bytes_lent(state: &mut CheckState, arg: &Expr) {
+    let node = id_of(arg) as i64;
+    state.facts.lent_bytes.insert(node);
+    if state.current.is_none() { return; }
+    let current: String = nikaia_std::index::or(match state.current.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    }, || "".into());
+    let mut calls: CheckMethodCalls = nikaia_std::index::or(state.methods.remove(nikaia_std::index::as_text(&current)), || CheckMethodCalls::empty());
+    calls.lent_bytes.insert(node);
+    state.methods.insert(current, calls);
+}
+
 pub(crate) fn check_core_call_on_unfailing_fn(ty: &Ty) -> Ty {
     match ty {
         Ty::Fn { params, result, is_sync, spelled, .. } => { let result = nikaia_std::boxed::open(result); let is_sync = *is_sync; Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(match result {
@@ -1108,7 +1138,7 @@ pub(crate) fn check_core_call_on_given<H: CheckHost>(state: &mut CheckState, wor
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, key: &str, bound: &collections::BTreeMap<String, Ty>, args: &[Expr], found: &[Ty], span: &Span) {
-    if !(key == "Vec::extend" || key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend") || args.len() != 1 || found.len() != 1 { return; }
+    if !check_core_call_on_an_extend(key) || args.len() != 1 || found.len() != 1 { return; }
     let held: Ty = unviewed_type(&nikaia_std::index::or(match bound.get("T") {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1116,7 +1146,7 @@ pub(crate) fn check_core_call_on_extended(state: &mut CheckState, world: &CheckW
     let want: Ty = if held.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { held };
     if check_core_call_on_extended_by_a_view(state, world, key, bound, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }, span) { return; }
     let a_place = matches!(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }, Expr::Field { .. } | Expr::SafeField { .. } | Expr::Index { .. });
-    if !a_place || check_core_call_on_a_lent_run(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) { state.facts.lent_runs.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+    if !a_place || check_core_call_on_a_lent_run(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, unsafe { nikaia_std::proven::read(&found, (0) as usize) }) || state.facts.lent_bytes.contains(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64)) { state.facts.lent_runs.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
     let walked: Ty = unviewed_type(&element_walked(unsafe { nikaia_std::proven::read(&found, (0) as usize) }, 1));
     let have: Ty = if walked.text() == "str" { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { walked };
     let numbers = (match have {
@@ -1702,7 +1732,13 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     }, || collections::BTreeMap::new().into());
+    let outer_extended: Option<(i64, Ty)> = match state.flow.extended_by.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    };
+    state.flow.extended_by = if args.len() == 1 && check_core_call_on_an_extend(key) && check_core_call_on_a_whole_place(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some((id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, on.clone())) } else { None };
     let mut found = check_core_arguments_bound(state, world, host, args, &patterns, &mut bound, &mut expected, check_core_call_in_nikaia(world, key), (callee).as_ref(), span);
+    state.flow.extended_by = outer_extended;
     if feeds {
         let frame: CheckStoredCode = nikaia_std::index::or(state.stored_frames.pop(), || CheckStoredCode::empty());
         check_core_call_feed_params(state, world, host, key, &contract, args, &frame);
@@ -1731,7 +1767,10 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
         check_core_places_array_length(state, id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64, unsafe { nikaia_std::proven::read(&found, (0) as usize) });
         state.facts.list_indices.insert(id_of(receiver) as i64);
     }
-    if found.len() == 1 && args.len() == 1 && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) { if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else if key == "collections::HashSet::extend" || key == "collections::BTreeSet::extend" { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } }
+    if found.len() == 1 && args.len() == 1 && check_core_call_on_an_extend(&key) && check_core_call_on_bytes_into(on, &value_of_a_copy(&(*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).unseen())) {
+        if key == "Vec::extend" { state.facts.slice_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); } else { state.facts.byte_extends.insert(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64); }
+        if check_core_call_on_lent_bytes(state, world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { check_core_call_on_bytes_lent(state, unsafe { nikaia_std::proven::read(&args, (0) as usize) }); }
+    }
     state.call_keepers.clear();
     let mut failed_through = false;
     if !through.is_empty() {

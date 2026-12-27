@@ -27,6 +27,7 @@ pub struct ProjectLowerOut {
     pub sources: Vec<fs::Path>,
     pub reused: bool,
     pub notes: String,
+    pub moved: String,
     pub warnings: String,
 }
 #[automatically_derived]
@@ -140,14 +141,12 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
             artifacts
         },
     };
-    let mut notes = nikaia_std::block::Text::from(made.promise.to_string());
+    let notes = nikaia_std::block::Text::from(made.promise.to_string());
+    let mut moved: String = String::from("");
     if in_project {
         match host.committed_ledger() {
             None => { },
-            Some(ref committed) => {
-                let lost = lost_sync_against(&made.lost, committed);
-                notes = format!("{}{}", lost, notes);
-            },
+            Some(ref committed) => { moved = lost_sync_against(&made.lost, committed); },
         }
     }
     if in_project {
@@ -158,13 +157,13 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
                     None => { },
                     Some(ref now) => {
                         let changed = host.changed_contracts(now, committed, &made.keepers, &made.theirs);
-                        notes = format!("{}{}", changed, notes);
+                        moved = format!("{}{}", changed, moved);
                     },
                 }
             },
         }
     }
-    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, warnings: made.warnings })
+    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, moved, warnings: made.warnings })
 }
 
 pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<ProjectLowerArtifacts, std::boxed::Box<dyn std::error::Error>> {

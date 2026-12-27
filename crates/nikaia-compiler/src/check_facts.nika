@@ -1245,6 +1245,10 @@ pub struct CheckFacts {
 	/// its bytes are copied in one by one, since a `Bytes` below is no iterator
 	/// by itself. Into a list it is one of `slice_extends`.
 	pub byte_extends: collections::BTreeSet[i64],
+	/// **A whole `Bytes` that `extend` only reads** (#5584), into a list or a
+	/// set, by the argument: a place, or a choice between places. Its bytes are
+	/// copied out, so it is lent, and used again after the call.
+	pub lent_bytes: collections::BTreeSet[i64],
 	pub kept_lambdas: collections::BTreeMap[i64, (bool, bool)],
 	/// **A pausing kept lambda's integer result**, as Rust spells it (`i64`,
 	/// `Option<u8>`), by the lambda (#1029): the boxed future's cast names it,
@@ -2366,6 +2370,7 @@ impl CheckFacts {
 			map_clones: collections::BTreeSet(),
 			text_extends: collections::BTreeSet(),
 			byte_extends: collections::BTreeSet(),
+			lent_bytes: collections::BTreeSet(),
 			kept_lambdas: collections::BTreeMap(),
 			kept_results: collections::BTreeMap(),
 			kept_hulls: collections::BTreeMap(),

@@ -453,6 +453,9 @@ pub struct Lowered {
     /// Handed back rather than printed, because the `rustc` wrapper lowers too
     /// and only the command a person ran should say it - once.
     pub notes: String,
+    /// **What changed against the committed ledger**
+    /// (`ProjectLowerOut::moved`), which a run that denies warnings refuses.
+    pub moved: String,
     /// **The prover's answers as this lowering left them**
     /// ([ADR-270](../../docs/specification/adr/adr-270.md) D21, D22), for
     /// [`write_proofs`]: `None` on a cache hit, where nothing was asked, and
@@ -1217,6 +1220,7 @@ pub fn lower_explaining(
         inputs,
         reused: out.reused,
         notes: out.notes,
+        moved: out.moved,
         proofs,
         pending,
         header,
@@ -5304,7 +5308,7 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
         within: i64,
         processes: i64,
         main: &Path,
-        deny: bool,
+        denies: Option<&str>,
     ) -> HostResult<project_tests::ProjectTestsRan> {
         let mut command = std::process::Command::new(&self.exe);
         command
@@ -5312,9 +5316,10 @@ impl project_tests::ProjectTestsProgramHost for ProgramHost {
             .arg(project)
             .env(nikaia_std::fs::TEST_DIR_VAR, own)
             .env(nikaia_std::env::MAIN_VAR, main);
-        if !deny {
-            command.env_remove(project_check::project_check_deny_var());
-        }
+        match denies {
+            Some(word) => command.env(project_check::project_check_deny_var(), word),
+            None => command.env_remove(project_check::project_check_deny_var()),
+        };
         if kani_asked() {
             command.arg("--kani");
             // The build runs `cargo kani` on the program's crate (#3671).
@@ -5599,6 +5604,7 @@ impl project_drive::ProjectDriveHost for DriveHost<'_> {
             rust: std::mem::take(&mut lowered.rust),
             sources: std::mem::take(&mut lowered.sources),
             notes: std::mem::take(&mut lowered.notes),
+            moved: std::mem::take(&mut lowered.moved),
             header: lowered.header.take(),
             python: lowered.python.take(),
             node: lowered.node.take(),

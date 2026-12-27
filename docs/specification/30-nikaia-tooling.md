@@ -48,7 +48,7 @@ Four commands take a single `.nika` file:
 
 A file inside a project is a file of that project: the nearest `nikaia.toml` above it decides its `[build]` settings and its dependencies, exactly as `nikaia build` reads them. A file outside any project is standalone. It has the default settings and the command-line switches, and no dependencies.
 
-**Warnings denied.** `--deny-warnings` on `nikaia build`, `run`, `test`, `check` and `lower-std` makes every warning of the checker (each code of 14.2 marked a warning) an error, as `-D warnings` does for Rust: the warning keeps its code, its text and its help, gains a note naming the switch, and the run fails with the tally of a refused program. The switch sets the environment variable `NIKAIA_DENY_WARNINGS=1` for the run and every run it starts, so a build's nested compiler and a test's own `nikaia` deny warnings too; the variable alone does the same. `nikaia test` does not deny the warnings of a test program whose standard error a `NAME.stderr` or `NAME.stops` pins (14.1), since that file names every warning its build says, and it runs each test program, and each report check, without the variable. A cached build or lowering that warned is built again under the switch, so nothing it would refuse is replayed.
+**Warnings denied.** `--deny-warnings` on `nikaia build`, `run`, `test`, `check` and `lower-std` makes every warning of the checker (each code of Appendix C.3 marked a warning) an error, as `-D warnings` does for Rust: the warning keeps its code, its text and its help, gains a note naming the switch, and the run fails with the tally of a refused program. The switch sets the environment variable `NIKAIA_DENY_WARNINGS=1` for the run and every run it starts, so a build's nested compiler and a test's own `nikaia` deny warnings too; the variable alone does the same. `nikaia test` does not deny the warnings of a test program whose standard error a `NAME.stderr` or `NAME.stops` pins (14.1), since that file names every warning its build says, and it runs each test program, and each report check, without the variable. A cached build or lowering that warned is built again under the switch, so nothing it would refuse is replayed. A warning measured against a committed ledger (13.5) is refused before a build writes that ledger, the program's own and each Nikaia package's whose ledger the build writes, so the next run is refused too until the change is acknowledged.
 
 **Backends.** `nikaia build`, `nikaia run` and `nikaia lower` compile through the `rust` backend. It is the only code generator, and it is part of every installation. `nikaia interpret` runs a program instead of producing one. There is no `--backend` switch: each command says which job is asked.
 
@@ -1987,8 +1987,9 @@ has apart from hashing, and `BTreeSet` what `HashSet` has: `m.entry(k)` with
 `String`, a number, `bool`, or a struct every field of which has a default;
 another `V` is `NK1102` ([ADR-collections-v4](adr/adr-collections-v4.md) D10). `extend` takes a list, a set or a
 sequence of owned elements, and keeps them; `s.extend(xs.clone())` copies the
-elements, never a list in between. Only what depends on order (`first`,
-`last`) is the ordered kind's alone.
+elements, never a list in between. A whole `Bytes` handed to one that holds
+bytes is copied out of and lent, as its cut is, so it is used again after the
+call. Only what depends on order (`first`, `last`) is the ordered kind's alone.
 
 **A set is walked as a list is** ([ADR-collections-v4](adr/adr-collections-v4.md)
 D9): `s.iter()` lends the elements one at a time, the sequence `Vec::iter()` is,

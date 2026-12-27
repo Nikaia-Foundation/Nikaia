@@ -619,6 +619,19 @@ fn check_core_args_other[H: CheckHost](
 				&& check_steps_fits(state, unviewed_type(seen), expected[at])
 		}
 	}
+	// **Nor is a whole `Bytes` handed to `extend`** (#5584): its bytes are
+	// copied out, and the field or the element stays where it is.
+	if !lends {
+		match state.flow.extended_by?.clone() {
+			null => {},
+			(node, into) => {
+				if node == id_of(arg) as i64 {
+					let read = check_core_expr(state, world, host, arg, span)
+					lends = check_core_call_on_bytes_into(into, value_of_a_copy(read.unseen()))
+				}
+			},
+		}
+	}
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.

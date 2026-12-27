@@ -40,6 +40,10 @@ pub struct ProjectLowerOut {
 	pub sources: Vec[fs::Path],
 	pub reused: bool,
 	pub notes: String,
+	/// **The warnings measured against the committed ledger** (`NK1208`,
+	/// `NK1265`, `NK2211`, `NK2119`): a run that denies warnings refuses them
+	/// (`project_check_denied_said`), before a ledger is written (#5585).
+	pub moved: String,
 	/// **What the check said** (`ProjectLowerArtifacts::warnings`), which the
 	/// wrapper of a batch of test programs does not say itself (#3228).
 	pub warnings: String,
@@ -276,7 +280,8 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 
 	// Read off the program, or the entry made from it, so the note is the
 	// same whether the emitter ran or not.
-	let mut notes = made.promise.clone()
+	let notes = made.promise.clone()
+	let mut moved: String = ""
 	// **What a `pub` function lost since the ledger was committed** (ADR-288
 	// D5), against the project's committed file, which this lowering has not
 	// written yet. Outside a project there is no committed ledger to have lost
@@ -285,8 +290,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		match host.committed_ledger() {
 			null => {},
 			committed => {
-				let lost = lost_sync_against(made.lost, committed)
-				notes = f"{lost}{notes}"
+				moved = lost_sync_against(made.lost, committed)
 			},
 		}
 	}
@@ -307,7 +311,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 							made.keepers,
 							made.theirs,
 						)
-						notes = f"{changed}{notes}"
+						moved = f"{changed}{moved}"
 					},
 				}
 			},
@@ -320,6 +324,7 @@ pub fn project_lower_reading[H: ProjectLowerHost](
 		sources: sources,
 		reused: reused,
 		notes: notes,
+		moved: moved,
 		warnings: made.warnings,
 	}
 }

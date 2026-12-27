@@ -1,0 +1,103 @@
+// The ledger of a function that hands a whole `Bytes` to `extend` names no
+// `keeps` for it (#5584, Part III 13.5): not for a list, a set, a field or a
+// trait's method whose every `impl` only reads it. One that also stores it,
+// one of another `impl` that does, and one that extends by a list keep it.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn library() -> String {
+	return "use std::collections
+
+pub struct Held {
+	pub b: Bytes,
+}
+
+pub trait Reads {
+	fn read(mut self, piece: Bytes)
+}
+
+pub trait Mixed {
+	fn take(mut self, piece: Bytes)
+}
+
+pub struct Flat {
+	pub out: Vec[u8],
+}
+
+pub struct All {
+	pub out: Vec[Bytes],
+}
+
+impl Reads for Flat {
+	fn read(mut self, piece: Bytes) {
+		self.out.extend(piece)
+	}
+}
+
+impl Mixed for Flat {
+	fn take(mut self, piece: Bytes) {
+		self.out.extend(piece)
+	}
+}
+
+impl Mixed for All {
+	fn take(mut self, piece: Bytes) {
+		self.out.push(piece)
+	}
+}
+
+pub fn add(mut into: Vec[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+pub fn add_field(mut into: Vec[u8], h: Held) {
+	into.extend(h.b)
+}
+
+pub fn add_hashed(mut into: collections::HashSet[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+pub fn add_sorted(mut into: collections::BTreeSet[u8], piece: Bytes) {
+	into.extend(piece)
+}
+
+pub fn add_list(mut into: Vec[u8], piece: Vec[u8]) {
+	into.extend(piece)
+}
+
+pub fn add_and_store(mut into: Vec[u8], mut all: Vec[Bytes], piece: Bytes) {
+	into.extend(piece)
+	all.push(piece)
+}
+
+pub fn handed_on(mut into: Vec[u8], piece: Bytes) {
+	add(into, piece)
+}
+"
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let at = tmp.path().to_text()
+	process::command("mkdir", ["-p", f"{at}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"lent\"\nversion = \"0.1.0\"\n")
+	fs::write("src/lib.nika", tmp, library())
+	fs::write("src/main.nika", tmp, "fn main() {}\n")
+	let out = process::command(toolchain(), ["build"]).dir(at).run()
+	println(f"exit {out.code}")
+	for line in fs::read_to_string("nikaia.contracts", tmp).lines() {
+		if line.starts_with("[fn.") || line.starts_with("keeps") {
+			println(line)
+		}
+	}
+}
