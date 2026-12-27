@@ -1,0 +1,29 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/library/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/check-adr-refs.nika
+Error: the name leaves the root it was given: packages/parser-generator/oracle/crate
+  (raised below Nikaia; no site recorded)
+  (no trace; set NIKAIA_TRACE=1 to capture one)
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+91b7e24cbd Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+ee9957148b parser-generator: `recover` with a value, as winnow-grammar 7529c64 writes it
+0728e87d3f The winnow-grammar pin moves to 7529c64: a failure behind a cut names its list item (#5746)
+9e873ccaa0 Text handed to an option that asks for a `fs::Path` is made one (Fixes #4887)
+3b697820d6 A known defect: text handed to an option of type `ref fs::Path` (#4887)
+05e698191b Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+a470b3b5e7 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into queue/library
+e3fa303dc5 known: a_tuple_of_literals_bound_by_let_is_handed_to_a_comparing_parameter.nika passes, moved into tests/
+01100d0922 `members[S]` in a grammar writes each member straight into its field's slot
+fd50280160 Known defect: members[S] in a grammar collects its members in a list
+
+Briefs and reports of this batch (docs/briefs/library/unpushed.txt, untracked working files):
+/home/user/Nikaia/docs/briefs/library/issue-4887.md
+/home/user/Nikaia/docs/briefs/library/issue-4887.report.md
+/home/user/Nikaia/docs/briefs/library/issue-5746.md
+/home/user/Nikaia/docs/briefs/library/issue-5746.report.md
