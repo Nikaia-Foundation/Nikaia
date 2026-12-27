@@ -151,6 +151,18 @@ pub struct CheckLambdaReturn {
 	pub value: Vec[Expr],
 }
 
+/// **Where an untyped `let` bound a lambda** (#5545): a use that keeps it later
+/// makes it a kept one there, so what it takes is taken there.
+pub struct CheckLambdaLet {
+	/// The binding the `let` made: every name bound before it is in scope there.
+	pub binding: i64,
+	pub span: Span,
+	/// How many loops and lambdas stand around the `let`.
+	pub repeats: i64,
+	/// The branch it stands in, as `CheckState.branch`.
+	pub branch: Vec[(i64, i64)],
+}
+
 /// **What the walk of a body keeps beside the scope**: see the Rust `Checker`'s
 /// history for each field's reason; the comments here say what it is.
 pub struct CheckFlow {
@@ -895,6 +907,8 @@ pub struct CheckFlow {
 	/// **The first binding from outside a lambda that its body changed**,
 	/// by the lambda's node, until a use keeps the lambda (#2047).
 	pub lambda_outer_changes: collections::BTreeMap[i64, String],
+	/// **Where an untyped `let` bound a lambda** (#5545), by the lambda.
+	pub lambda_lets: collections::BTreeMap[i64, CheckLambdaLet],
 	/// **The bindings from outside a task that its body names** (ADR-async-v7
 	/// D8, #3026), by the task's node: the name and the binding, each once.
 	/// The main line may not change one in the task's window.
@@ -1210,6 +1224,7 @@ impl CheckFlow {
 			lanes_split: collections::BTreeMap(),
 			lanes_splat: collections::BTreeMap(),
 			lambda_outer_changes: collections::BTreeMap(),
+			lambda_lets: collections::BTreeMap(),
 			task_names: collections::BTreeMap(),
 			pool_moves: [],
 			statement_changes: collections::BTreeMap(),
