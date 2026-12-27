@@ -2196,7 +2196,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_async_group<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, block: &Block, id: i64, within: Option<&Expr>, limit: Option<&Expr>, admission: Option<&Expr>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         if flow.handled_here { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async { … }` under a `catch` yet."), at: flow.refused_at() }, &"emit_async_group")); }
-        let outer = emit_call_tasks_channel(&flow, scope);
+        let outer = if flow.breaks_to >= 0 { String::from("std::boxed::Box<dyn std::error::Error>") } else { emit_call_tasks_channel(&flow, scope) };
         let channel = self.emit_async_tasks_channel(&outer);
         let mut lead: &'static str = "";
         let mut leave: String = String::from("?");

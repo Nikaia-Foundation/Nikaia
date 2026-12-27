@@ -4495,7 +4495,12 @@ impl EmitState {
 				at: flow.refused_at(),
 			}
 		}
-		let outer = emit_call_tasks_channel(flow, scope)
+		// **Under a `catch` the group fails in the `catch`'s box** (D21): the
+		// function's channel need not name what the `catch` takes. A task of a
+		// group around the `catch` fails in that group's channel instead.
+		let outer = if flow.breaks_to >= 0 { "std::boxed::Box<dyn std::error::Error>" } else {
+			emit_call_tasks_channel(flow, scope)
+		}
 		let channel = self.emit_async_tasks_channel(outer)
 		// **A failure leaves the group at its end** (D21, D22 step 4, #990):
 		// under a `catch` it breaks out to the `catch`'s labelled block, as a
