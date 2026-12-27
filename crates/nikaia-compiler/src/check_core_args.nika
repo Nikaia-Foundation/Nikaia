@@ -414,6 +414,7 @@ fn check_core_args_lambda[H: CheckHost](
 						state,
 						world,
 						host,
+						id,
 						params,
 						mutable,
 						body,
@@ -448,6 +449,9 @@ fn check_core_args_lambda[H: CheckHost](
 					// **Code of this program whose result owns its text**
 					// takes none the lambda does not own (#1264); `std`'s
 					// callees run theirs in place.
+					if result != null {
+						state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
+					}
 					if declared_here || keeps {
 						state.a_lambda_hands_back_text_it_does_not_own(
 							world,
@@ -681,6 +685,10 @@ fn check_core_args_other[H: CheckHost](
 		&& check_core_expr_makes_a_value(check_peeled(arg)) {
 		state.discarded.insert(id_of(arg) as i64)
 		state.discarded.insert(id_of(check_peeled(arg)) as i64)
+	}
+	// A variant's part that holds a view (#5214), as a struct's field.
+	if at < expected.len() as i64 && callee == null {
+		state.parts_a_view_keeps(world, expected[at], arg)
 	}
 	// **A choice between lambdas the callee keeps is of its type** (#5056), as
 	// in a variant's part, which no contract describes.
@@ -1384,13 +1392,15 @@ fn check_core_args_no_door(
 }
 
 /// The door's block, once the locks are typed: walked as a lambda handed what
-/// the locks hold, with the lock held open (ADR-281 D17, D6).
+/// the locks hold, with the lock held open (ADR-281 D17, D6). `id` is the
+/// block's node.
 fn check_core_args_door_block[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 	writing: bool,
 	args: ref Vec[Expr],
+	id: i64,
 	params: ref Vec[winnow_grammar::Symbol],
 	mutable: ref Vec[winnow_grammar::Symbol],
 	body: ref Block,
@@ -1488,6 +1498,7 @@ fn check_core_args_door_block[H: CheckHost](
 		state,
 		world,
 		host,
+		id,
 		params,
 		mutable,
 		body,
@@ -1500,6 +1511,7 @@ fn check_core_args_door_block[H: CheckHost](
 	if writing {
 		return Ty::Tuple([])
 	}
+	state.a_lambda_hands_back_a_view_of_its_own(world, body, span)
 	// What a lambda hands back is not written down (ADR-288 D13), but that it
 	// came out of a lock is (ADR-281 D22): `Seen[?]`.
 	return Ty::Named { name: SEEN.clone(), args: [Ty::Unknown], view: false }
@@ -1635,6 +1647,7 @@ fn check_core_locks[H: CheckHost](
 				host,
 				writing,
 				args,
+				id_of(last) as i64,
 				params,
 				mutable,
 				body,
@@ -1914,16 +1927,14 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	check_core_args_lent_elements(state, world, declared, items, walked)
 	check_core_args_copied_elements(state, world, declared, items, walked)
-	let mut at = 0
-	for item in items {
-		let handed = check_core_stmt_lent_in(state, world, item, walked[at])
+	for (item, found) in items.iter().zip(walked.iter()) {
+		let handed = check_core_stmt_lent_in(state, world, item, found)
 		state.hands_over(world, item, handed, "put into a list", span)
-		check_core_places_store_handle(state, world, item, walked[at])
-		check_core_places_store_run(state, item, walked[at])
-		if check_core_places_a_handle(walked[at]) {
-			state.a_handle_handed_on(world, item, walked[at], span)
+		check_core_places_store_handle(state, world, item, found)
+		check_core_places_store_run(state, item, found)
+		if check_core_places_a_handle(found) {
+			state.a_handle_handed_on(world, item, found, span)
 		}
-		at += 1
 	}
 	// **A list with a `null` in it is a list of `T?`** (#312).
 	let mut a_null = false
@@ -1935,10 +1946,8 @@ fn check_core_list_literal[H: CheckHost](
 	}
 	if a_null {
 		let mut arms: Vec[CheckArm] = []
-		let mut i = 0
-		for item in items {
-			arms.push(CheckArm { tail: item, ty: walked[i].clone() })
-			i += 1
+		for (item, found) in items.iter().zip(walked.iter()) {
+			arms.push(CheckArm { tail: item, ty: found.clone() })
 		}
 		let met = state.arms_meet_at_null(world, arms)
 		if met != null {

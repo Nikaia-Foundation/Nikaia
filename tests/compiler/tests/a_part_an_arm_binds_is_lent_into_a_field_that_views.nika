@@ -1,0 +1,239 @@
+// Known defect: a part an arm binds out of a place is refused in a field that holds a view (#5214)
+//
+// What an arm binds is a part of the place its `match` is over, so a field that
+// holds a view is lent it (ADR-views-v5 D5), and the place stays whole.
+
+struct Part {
+	n: Vec[i64],
+}
+
+struct Small {
+	k: i64,
+}
+
+struct Holds {
+	p: ref Part,
+	k: i64,
+}
+
+struct May {
+	p: ref Part?,
+}
+
+struct Looks {
+	p: ref Small,
+}
+
+struct Wrap {
+	q: Part,
+	z: i64,
+}
+
+enum Own {
+	One(Part),
+	Named { q: Part },
+	In(Wrap),
+	Two(i64),
+}
+
+enum Outer {
+	Has(Own),
+	Not,
+}
+
+enum Copied {
+	One(Small),
+	Two,
+}
+
+enum Views {
+	One(ref Part),
+	Two,
+}
+
+fn part(k: i64) -> Part {
+	let mut n: Vec[i64] = []
+	for i in 0..<k {
+		n.push(i)
+	}
+	return Part { n: n }
+}
+
+fn size(o: ref Own) -> i64 {
+	return match o {
+		Own::One(x) => x.n.len(),
+		Own::Named { q } => q.n.len(),
+		Own::In(w) => w.q.n.len(),
+		Own::Two(k) => k,
+	}
+}
+
+fn of_each(o: Own, a: Part) -> i64 {
+	let h = Holds {
+		p: match o {
+			Own::One(x) if x.n.len() > 1 => x,
+			Own::Named { q } => q,
+			Own::In(w) => w.q,
+			else => a,
+		},
+		k: 1,
+	}
+	return h.p.n.len() * 10 + size(o)
+}
+
+fn nested(o: Outer, a: Part) -> i64 {
+	let h = Holds {
+		p: match o {
+			Outer::Has(w) => match w {
+				Own::One(x) => x,
+				else => a,
+			},
+			Outer::Not => a,
+		},
+		k: 1,
+	}
+	return h.p.n.len()
+}
+
+fn beside_null(o: Own) -> i64 {
+	let h = May {
+		p: match o {
+			Own::One(x) => x,
+			else => null,
+		},
+	}
+	let p = h.p ?? return size(o)
+	return p.n.len()
+}
+
+fn of_an_option(o: Part?, a: Part) -> i64 {
+	let h = Holds {
+		p: match o {
+			null => a,
+			x => x,
+		},
+		k: 1,
+	}
+	return h.p.n.len()
+}
+
+fn of_a_tuple(a: Part) -> i64 {
+	let t = (part(2), 1)
+	let h = Holds {
+		p: match t {
+			(x, 1) => x,
+			else => a,
+		},
+		k: 1,
+	}
+	return h.p.n.len() + t.0.n.len()
+}
+
+fn that_copies(o: Copied, a: Small) -> i64 {
+	let h = Looks {
+		p: match o {
+			Copied::One(x) => x,
+			Copied::Two => a,
+		},
+	}
+	return h.p.k
+}
+
+fn of_a_mut(mut o: Own, a: Part) -> i64 {
+	let h = Holds {
+		p: match o {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: 1,
+	}
+	let seen = h.p.n.len()
+	o = Own::Two(seen)
+	return seen
+}
+
+// A part that is a view already looks at `b`, whatever becomes of `o`.
+fn a_view_already(a: Part, b: Part) -> i64 {
+	let mut o = Views::One(b)
+	let h = Holds {
+		p: match o {
+			Views::One(x) => x,
+			Views::Two => a,
+		},
+		k: 1,
+	}
+	o = Views::Two
+	return match o {
+		Views::One(_) => 0,
+		Views::Two => h.p.n.len(),
+	}
+}
+
+fn elsewhere() -> i64 {
+	let a = part(5)
+	let all = [Own::In(Wrap { q: part(4), z: 1 })]
+	let o = Own::One(part(3))
+	let v = Views::One(match o {
+		Own::One(x) => x,
+		else => a,
+	})
+	let mut h = Holds { p: a, k: 1 }
+	h.p = match all[0] {
+		Own::In(w) => w.q,
+		else => a,
+	}
+	let w = h with {
+		p: match o {
+			Own::One(x) => x,
+			else => a,
+		},
+	}
+	let l: ref Part = match o {
+		Own::One(x) => x,
+		else => a,
+	}
+	let seen = match v {
+		Views::One(x) => x.n.len(),
+		Views::Two => 0,
+	}
+	return seen * 1000 + h.p.n.len() * 100 + w.p.n.len() * 10 + l.n.len()
+}
+
+// The function's own value moves into the caller's keep (ADR-tether-v1 D23).
+fn made_here(k: i64, a: Part) -> Holds {
+	let o = Own::One(part(k))
+	return Holds {
+		p: match o {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: k,
+	}
+}
+
+fn handed_back(o: Own, a: Part) -> Holds {
+	return Holds {
+		p: match o {
+			Own::One(x) => x,
+			else => a,
+		},
+		k: 1,
+	}
+}
+
+fn main() throws {
+	let a = part(5)
+	let o = Own::One(part(2))
+	println(f"{of_each(o, a)} {of_each(Own::One(part(1)), a)} {of_each(Own::Named { q: part(3) }, a)}")
+	println(f"{of_each(Own::In(Wrap { q: part(4), z: 1 }), a)} {of_each(Own::Two(7), a)}")
+	println(f"{nested(Outer::Has(Own::One(part(2))), a)} {nested(Outer::Not, a)}")
+	println(f"{beside_null(o)} {beside_null(Own::Two(8))}")
+	println(f"{of_an_option(part(2), a)} {of_an_option(null, a)}")
+	println(of_a_tuple(a))
+	println(f"{that_copies(Copied::One(Small { k: 6 }), Small { k: 1 })}")
+	let mut m = Own::One(part(3))
+	println(f"{of_a_mut(m, a)} {size(m)}")
+	println(a_view_already(a, part(2)))
+	println(elsewhere())
+	println(f"{made_here(6, a).p.n.len()} {handed_back(o, a).p.n.len()} {size(o)}")
+}

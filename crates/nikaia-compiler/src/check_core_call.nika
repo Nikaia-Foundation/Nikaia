@@ -1405,6 +1405,7 @@ fn check_core_call_described[H: CheckHost](
 	if contract.borrows.len() > 0 {
 		check_core_call_held_views(state, args, found)
 	}
+	state.a_call_points_into(contract, args)
 	// **What the arguments tell the signature** (ADR-295 D2), and a bound
 	// (D16). A parameter named only in a bound's arguments is then read off
 	// the bound's `impl` (ADR-generic-traits-v1 D5).

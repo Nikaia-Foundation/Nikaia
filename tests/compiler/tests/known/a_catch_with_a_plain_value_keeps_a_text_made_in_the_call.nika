@@ -1,0 +1,13 @@
+// Known defect: The handler is a plain value, and an argument of the call is a text made in place: NK1343 (#5624)
+enum E { Bad }
+impl Error for E {
+	fn message(ref self) -> String { return "bad" }
+}
+fn cut(s: String) -> String from s throws {
+	if s == "" { throw E::Bad }
+	return s.trim()
+}
+fn main() throws {
+	let f: fn(s: String) -> String from s throws = cut
+	println(f(f"{1} ") catch { "none" })
+}

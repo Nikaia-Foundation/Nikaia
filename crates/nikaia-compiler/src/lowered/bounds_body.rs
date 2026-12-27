@@ -8,6 +8,7 @@ pub(crate) enum Ask {
     Jumps,
     Changes(String),
     Pinned,
+    Tasked,
     Assigned,
     Untracked(collections::BTreeSet<String>),
     Follows(String, String),
@@ -17,7 +18,7 @@ pub(crate) enum Ask {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Ask {
     fn heap(&self) -> usize {
-        match self { Self::Leaves => 0, Self::Breaks => 0, Self::Jumps => 0, Self::Changes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pinned => 0, Self::Assigned => 0, Self::Untracked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Follows(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Continues => 0, Self::Called => 0 }
+        match self { Self::Leaves => 0, Self::Breaks => 0, Self::Jumps => 0, Self::Changes(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Pinned => 0, Self::Tasked => 0, Self::Assigned => 0, Self::Untracked(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Follows(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Continues => 0, Self::Called => 0 }
     }
 }
 
@@ -51,6 +52,12 @@ pub(crate) fn turn_jumps(body: &Block, words: &winnow_grammar::InternerContext) 
 pub(crate) fn pinned_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
     let mut found = tally();
     tally_block(body, &Ask::Pinned, &collections::BTreeSet::new(), false, words, &mut found);
+    found.names
+}
+
+pub(crate) fn tasked_in(body: &Block, words: &winnow_grammar::InternerContext) -> collections::BTreeSet<String> {
+    let mut found = tally();
+    tally_block(body, &Ask::Tasked, &collections::BTreeSet::new(), false, words, &mut found);
     found.names
 }
 
@@ -296,17 +303,8 @@ pub(crate) fn tally_statement(stmt: &Stmt, ask: &Ask, readers: &collections::BTr
             Stmt::While { .. } => { return; },
             _ => { },
         }; },
-        Ask::Pinned => {
-            if deferred {
-                match stmt {
-                    Stmt::Assign { target, .. } => {
-                        let root = assigned_root(target, words);
-                        if root.is_some() { tally.names.insert(nikaia_std::index::or(root, || "".into())); }
-                    },
-                    _ => { },
-                }
-            }
-        },
+        Ask::Pinned => { if deferred { tally_pinned_statement(stmt, words, tally); } },
+        Ask::Tasked => { if deferred { tally_pinned_statement(stmt, words, tally); } },
         Ask::Changes(_) => { },
         Ask::Called => { },
         Ask::Assigned => { match stmt {
@@ -478,24 +476,35 @@ pub(crate) fn tally_here(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
             },
             _ => { },
         }; },
-        Ask::Pinned => {
-            if deferred {
-                match expr {
-                    Expr::MethodCall { receiver, args, .. } => {
-                        let receiver = nikaia_std::boxed::open(receiver);
-                        add_root(receiver, words, &mut tally.names);
-                        add_roots(args, words, &mut tally.names);
-                    },
-                    Expr::SafeMethod { receiver, args, .. } => {
-                        let receiver = nikaia_std::boxed::open(receiver);
-                        add_root(receiver, words, &mut tally.names);
-                        add_roots(args, words, &mut tally.names);
-                    },
-                    Expr::Call { args, .. } => { add_roots(args, words, &mut tally.names); },
-                    _ => { },
-                }
-            }
+        Ask::Pinned => { if deferred { tally_pinned(expr, words, tally); } },
+        Ask::Tasked => { if deferred { tally_pinned(expr, words, tally); } },
+    }
+}
+
+pub(crate) fn tally_pinned_statement(stmt: &Stmt, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+    match stmt {
+        Stmt::Assign { target, .. } => {
+            let root = assigned_root(target, words);
+            if root.is_some() { tally.names.insert(nikaia_std::index::or(root, || "".into())); }
         },
+        _ => { },
+    }
+}
+
+pub(crate) fn tally_pinned(expr: &Expr, words: &winnow_grammar::InternerContext, tally: &mut Tally) {
+    match expr {
+        Expr::MethodCall { receiver, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            add_root(receiver, words, &mut tally.names);
+            add_roots(args, words, &mut tally.names);
+        },
+        Expr::SafeMethod { receiver, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver);
+            add_root(receiver, words, &mut tally.names);
+            add_roots(args, words, &mut tally.names);
+        },
+        Expr::Call { args, .. } => { add_roots(args, words, &mut tally.names); },
+        _ => { },
     }
 }
 
@@ -623,7 +632,13 @@ pub(crate) fn tally_expr(expr: &Expr, ask: &Ask, readers: &collections::BTreeSet
         Expr::Block(b, _) => { tally_block(b, ask, readers, deferred, words, tally); },
         Expr::AsyncGroup(b, _, _, _, _) => { tally_block(b, ask, readers, deferred, words, tally); },
         Expr::Unsafe(b, _) => { tally_block(b, ask, readers, deferred, words, tally); },
-        Expr::Closure { body, .. } => { tally_block(body, ask, readers, true, words, tally); },
+        Expr::Closure { body, .. } => {
+            let later = match ask {
+                Ask::Tasked => deferred,
+                _ => true,
+            };
+            tally_block(body, ask, readers, later, words, tally);
+        },
         _ => { },
     }
 } };
