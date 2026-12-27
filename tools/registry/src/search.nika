@@ -3,10 +3,44 @@
 // **Finding a package in a checkout of the index** (#4613): `search WORD`
 // names each package whose name or description holds the word. The packages of
 // a checkout and the version a reader is shown are read here for the pages
-// (`pages.nika`) too.
+// (`pages.nika`) too, which write the list of all packages (#5881): a static
+// host lists no directory, so a client without a checkout reads that one file
+// (ADR-registry-1 D13).
 
 use std::fs
 use std::text
+use toml
+
+/// The list of the index's packages, `/index/packages.toml`, sorted by name.
+struct PackageList {
+	package: Vec[ListedPackage],
+}
+
+/// A package as the list has it: the newest version offered, null where none
+/// is, and the description of the version `shown` picks.
+struct ListedPackage {
+	name: String,
+	version: String?,
+	description: String,
+}
+
+/// The list of the packages read from a checkout, in their order.
+fn listed(packages: ref Vec[IndexFile]) -> PackageList throws {
+	let mut entries: Vec[ListedPackage] = []
+	for file in packages {
+		entries.push(ListedPackage {
+			name: file.package.name.clone(),
+			version: newest_offered(file)?.version?.clone(),
+			description: shown(file).description.clone(),
+		})
+	}
+	return PackageList { package: entries }
+}
+
+/// The list written, as `toml` spells it: `package = []` where it is empty.
+fn list_write(list: PackageList) -> String sync {
+	return toml::write(list)
+}
 
 /// Every package of the index's checkout, sorted by name. A package's file is
 /// in a directory below the root whose name begins with no `.`; a file there

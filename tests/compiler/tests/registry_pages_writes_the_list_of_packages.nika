@@ -1,0 +1,87 @@
+// #5881: `tools/registry -- pages` writes `index/packages.toml`, the list of
+// every package sorted by name: its description and the newest version offered,
+// no version where every one is yanked. An empty index has an empty list.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain(repo: String) -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return f"{repo}/target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+/// The tool in a scratch checkout, with the website's stylesheet beside it.
+fn copy_tool(repo: String, tmp: ref fs::Root) throws {
+	let tool = fs::Root::Dir(f"{repo}/tools/registry")
+	fs::create_dir("tools/registry/src", tmp; recursive: true)
+	let manifest = fs::read_to_string("nikaia.toml", tool)
+	fs::write(
+		"tools/registry/nikaia.toml",
+		tmp,
+		manifest.replace("\"../../packages/", f"\"{repo}/packages/"),
+	)
+	for name in [
+		"src/main.nika",
+		"src/index.nika",
+		"src/publish.nika",
+		"src/check.nika",
+		"src/workflows.nika",
+		"src/pages.nika",
+		"src/search.nika",
+	] {
+		fs::write(f"tools/registry/{name}", tmp, fs::read_to_string(name, tool))
+	}
+	let css = "website/assets/css/nikaia.css"
+	fs::create_dir("website/assets/css", tmp; recursive: true)
+	fs::copy_between(css, fs::Root::Dir(repo.clone()), css, tmp)
+}
+
+/// A package's index file with one version; `more` holds its state.
+fn package(name: String, description: String, more: String) -> String {
+	return f"[package]\nname = \"{name}\"\nowners = [\"ada\"]\n\n[[version]]\nversion = \"1.0.0\"\nrepository = \"https://github.com/ada/{name}\"\ncommit = \"3f0c\"\nhash = \"sha256:nkpkg1:9f86\"\nnikaia = \"0.0.1800\"\nlicence = \"MIT\"\ndescription = \"{description}\"\ndependencies = []\nkey = \"SHA256:uNiV\"\n{more}"
+}
+
+/// What the tool says on standard error, without the compiler's own notes on
+/// the build and the scratch directory's path.
+fn said(stderr: String, dir: String) throws {
+	for line in stderr.lines() {
+		if !line.starts_with("note: ") {
+			println(line.replace(f"{dir}/", ""))
+		}
+	}
+}
+
+/// The pages of the checkout `index` written to `out`, and the list in them.
+fn show(nikaia: String, tmp: ref fs::Root, index: String, out: String) throws {
+	let dir = tmp.path().display()
+	let ran = process::command(
+		nikaia,
+		["run", "--", "pages", "--index", f"{dir}/{index}", "--out", f"{dir}/{out}"],
+	).dir(f"{dir}/tools/registry").run()
+	print(ran.stdout)
+	said(ran.stderr, dir)
+	println(f"{index}: exit {ran.code}")
+	print(fs::read_to_string(f"{out}/index/packages.toml", tmp))
+}
+
+fn main() throws {
+	let repo = root()
+	let nikaia = toolchain(repo)
+	let tmp = fs::scratch()
+	copy_tool(repo, tmp)
+	fs::create_dir("two/go", tmp; recursive: true)
+	fs::create_dir("two/ba", tmp)
+	fs::create_dir("empty", tmp)
+	let yanked = "state = { yanked = \"broken\" }\n"
+	fs::write("two/go/gone.toml", tmp, package("gone", "No version is offered", yanked))
+	fs::write("two/ba/base85n.toml", tmp, package("base85n", "Text for \\\"bytes\\\"", ""))
+	show(nikaia, tmp, "two", "out")
+	show(nikaia, tmp, "empty", "none")
+}

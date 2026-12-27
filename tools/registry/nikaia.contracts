@@ -468,6 +468,22 @@ reaches = ["stack"]
 views = ["asked: borrowed"]
 signature = "(asked: ref Asked) -> Verdict"
 
+[fn."list_write"]
+sync = true
+panics = false
+places = true
+reaches = ["stack"]
+touches = []
+signature = "(list: PackageList) -> String"
+
+[fn."listed"]
+sync = "inferred"
+throws = ["Refused"]
+panics = false
+touches = []
+views = ["packages: borrowed"]
+signature = "(packages: ref Vec[IndexFile]) -> PackageList"
+
 [fn."main"]
 throws = ["io::IoError", "process::Exit"]
 locks = true
@@ -652,6 +668,7 @@ signature = "(title: String, description: String, head: html::Raw) -> String"
 throws = ["?", "Refused", "html::HtmlError", "io::IoError"]
 keeps = ["index", "out"]
 panics = true
+places = true
 reaches = ["readiness", "tasks", "timers", "stack"]
 signature = "(keep index: String, keep out: String)"
 
@@ -1295,6 +1312,12 @@ compares = true
 equates = true
 hashes = true
 
+[type."ListedPackage"]
+fields = ["name: String", "version: String?", "description: String"]
+compares = true
+equates = true
+hashes = true
+
 [type."Manifest"]
 fields = ["package: Described", "dependencies: collections::BTreeMap[String, Declared]?"]
 compares = true
@@ -1303,6 +1326,12 @@ hashes = true
 
 [type."Needed"]
 fields = ["link: html::Raw", "name: String", "range: String", "public: ref String"]
+
+[type."PackageList"]
+fields = ["package: Vec[ListedPackage]"]
+compares = true
+equates = true
+hashes = true
 
 [type."Place"]
 fields = ["dir: String", "subdir: String?", "commit: ref String"]
