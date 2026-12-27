@@ -1,0 +1,27 @@
+error[NK2302]: `into_a_keeper` keeps `x` after this call, but `x: ref Vec[i64]` doesn't say whose data it points into.
+   --> tests/a_struct_of_views_stored_through_a_second_name_is_still_kept.nika:15:2
+    |
+ 15 | 	let out = Pair { a: x, b: x }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Pair.a`.
+    = note: `Pair.a` is a `ref Vec[i64]`, so it points into some data, but `x: ref Vec[i64]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { x: ref Vec[i64] }
+           …
+           fn into_a_keeper(…, held: Held) { … held.x … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+error[NK2302]: `into_a_parameter` keeps `x` after this call, but `x: ref Vec[i64]` doesn't say whose data it points into.
+   --> tests/a_struct_of_views_stored_through_a_second_name_is_still_kept.nika:21:2
+    |
+ 21 | 	let mut out = Pair { a: x, b: x }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: It's stored in `Pair.a`.
+    = note: `Pair.a` is a `ref Vec[i64]`, so it points into some data, but `x: ref Vec[i64]` doesn't say whose.
+    = help: Put the view in a struct and pass the struct, so its declaration says whose data it is (like `Reading` in `examples/1brc.nika`):
+           struct Held { x: ref Vec[i64] }
+           …
+           fn into_a_parameter(…, held: Held) { … held.x … }
+       Or keep a copy of the text with `.clone()`, which costs one allocation.
+2 views kept past the call that was given it
