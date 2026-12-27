@@ -317,8 +317,8 @@ impl EmitState {
         match node {
             Expr::LitStr { text, .. } => { if self.facts.owned_texts.contains(&node_key(node)) { out.push(&format!("String::from(\"{}\")", text)); } else { out.push(&format!("\"{}\"", text)); } },
             Expr::LitInterpolated { parts, .. } => {
-                if self.facts.path_holes.contains_key(&node_key(node)) {
-                    let names = match self.facts.path_holes.get(&node_key(node)) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+                let names = self.path_names(&walk, node_key(node));
+                if !names.is_empty() {
                     self.emit_core_joined_name(world, walk, out, host, parts, &names, depth, flow, scope)?;
                     return Ok(());
                 }

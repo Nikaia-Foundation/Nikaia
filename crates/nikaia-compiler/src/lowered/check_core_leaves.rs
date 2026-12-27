@@ -1336,9 +1336,21 @@ pub(crate) fn check_core_holes<H: CheckHost>(state: &mut CheckState, world: &Che
         if !is_text_type(&held.unseen()) { all_text = false; }
         index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
     }
-    if all_text { state.facts.text_formats.insert(id_of(literal) as i64); }
+    let at = id_of(literal) as i64;
+    if interpolated {
+        match check_core_turn_key(&state, at) {
+            Some(key) => {
+                state.facts.path_holes.remove(&at);
+                state.facts.text_formats.remove(&at);
+                state.facts.turn_path_holes.insert(nikaia_std::block::Text::from(key.to_string()), names.copy_owned());
+                if all_text { state.facts.turn_text_formats.insert(key); }
+            },
+            None => { },
+        }
+    }
+    if all_text { state.facts.text_formats.insert(at); }
     if interpolated && state.facts.walk.on { check_steps_worked_out(state, CheckCalc::Text(parts_seen)); }
-    if interpolated && names.contains(&true) { state.facts.path_holes.insert(id_of(literal) as i64, names); }
+    if interpolated && names.contains(&true) { state.facts.path_holes.insert(at, names); }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

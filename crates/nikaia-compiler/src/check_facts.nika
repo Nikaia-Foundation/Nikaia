@@ -822,6 +822,22 @@ pub struct CheckFacts {
 	/// (`f.call(…)`, ADR-function-reflection-v1 D3), so each has its own
 	/// error, `""` where the turn throws none or several.
 	pub turn_errors: collections::BTreeMap[String, String],
+	/// **How a print writes its argument in one turn of an unrolled `for`**
+	/// (#5884), by the argument's node and the turn (`check_turn_named`):
+	/// `"path"`, `"bytes"` or `"text"` for what `path_holes`, `printed_bytes`
+	/// and `printed_text` say outside of one, `""` for any other value. One
+	/// print of `q.of(value)` is of a number in one turn and of text in the next.
+	pub turn_prints: collections::BTreeMap[String, String],
+	/// **The holes of an `f"…"` that hold a file's name, in one turn** (#5884),
+	/// as `path_holes` has them: kept for each turn, all `false` where the
+	/// turn puts none in.
+	pub turn_path_holes: collections::BTreeMap[String, Vec[bool]],
+	/// The turns in which an `f"…"` is one of `text_formats` (#5884).
+	pub turn_text_formats: collections::BTreeSet[String],
+	/// **Whether a `let` over a place is a view of it in one turn** (#5884), by
+	/// its start and the turn, as `lent_lets` says outside of one: a field that
+	/// moves is lent, one that copies is read.
+	pub turn_lent_lets: collections::BTreeMap[String, bool],
 	/// **The `join`s under a `catch`** (D22, #2808), by their receiver's
 	/// node: the handle hands its task's failure over (`handing()`).
 	pub handed_joins: collections::BTreeSet[i64],
@@ -2338,6 +2354,10 @@ impl CheckFacts {
 			crashing_fallbacks: collections::BTreeSet(),
 			caught_errors: collections::BTreeMap(),
 			turn_errors: collections::BTreeMap(),
+			turn_prints: collections::BTreeMap(),
+			turn_path_holes: collections::BTreeMap(),
+			turn_text_formats: collections::BTreeSet(),
+			turn_lent_lets: collections::BTreeMap(),
 			handed_joins: collections::BTreeSet(),
 			timed_handed_joins: collections::BTreeSet(),
 			async_shared: collections::BTreeSet(),

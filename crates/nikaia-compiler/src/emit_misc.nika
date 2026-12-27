@@ -619,6 +619,55 @@ impl EmitState {
 		return f"{walk.field_owners.get(at.first) ?? ""} {at.second}"
 	}
 
+	/// What the checker keeps `node` under in the turn being written
+	/// (`check_core_turn_key`), `""` outside of one.
+	fn turn_key(ref self, walk: ref EmitWalk, node: i64) -> String {
+		let turn = self.turn_named(walk)
+		return if turn == "" { "" } else { f"{node} {turn}" }
+	}
+
+	/// **The holes of an `f"…"` that hold a file's name** (ADR-319 D4), in the
+	/// turn being written (#5884); empty where none does.
+	fn path_names(ref self, walk: ref EmitWalk, node: i64) -> Vec[bool] {
+		let names = self.facts.turn_path_holes.get(self.turn_key(walk, node))
+			?? self.facts.path_holes.get(node)
+			?? return []
+		return if names.contains(true) { names.clone() } else { [] }
+	}
+
+	/// **Whether every hole of an `f"…"` is text** (#2405), in the turn being
+	/// written (#5884).
+	fn all_text_holes(ref self, walk: ref EmitWalk, node: i64) -> bool {
+		let key = self.turn_key(walk, node)
+		if self.facts.turn_path_holes.contains_key(key) {
+			return self.facts.turn_text_formats.contains(key)
+		}
+		return self.facts.text_formats.contains(node)
+	}
+
+	/// **How a print writes its argument** (`turn_prints`): `"path"`,
+	/// `"bytes"`, `"text"`, or `""` for `{}`.
+	fn printed_as(ref self, walk: ref EmitWalk, node: i64) -> String {
+		match self.facts.turn_prints.get(self.turn_key(walk, node)) {
+			said => return said.clone(),
+			null => {},
+		}
+		if self.facts.path_holes.contains_key(node) {
+			return "path"
+		}
+		if self.facts.printed_bytes.contains(node) {
+			return "bytes"
+		}
+		return if self.facts.printed_text.contains(node) { "text" } else { "" }
+	}
+
+	/// **Whether the `let` at `start` is a view of its place** (ADR-views-v5
+	/// D5), in the turn being written (#5884).
+	fn let_is_lent(ref self, walk: ref EmitWalk, start: i64) -> bool {
+		return self.facts.turn_lent_lets.get(self.turn_key(walk, start))
+			?? self.facts.lent_lets.contains(start)
+	}
+
 	/// The function a shape walk is inside, found by the type it is made for.
 	fn enclosing_shape_walk(ref self, on: String) -> String? {
 		for key in self.facts.unrolled.keys() {

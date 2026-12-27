@@ -421,7 +421,7 @@ impl EmitState {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_format_compared<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, kind: &str, text: &Expr, literal: &Expr, text_first: bool, as_receiver: bool, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<bool, nikaia_std::error::Thrown<EmitRefused>> {
         let key = node_key(literal);
-        if !self.facts.text_formats.contains(&key) || self.facts.path_holes.contains_key(&key) { return Ok(false); }
+        if !self.all_text_holes(&walk, key) || !self.path_names(&walk, key).is_empty() { return Ok(false); }
         let parts = match literal {
             Expr::LitInterpolated { parts, .. } => parts,
             _ => return Ok(false),
@@ -3131,8 +3131,9 @@ impl EmitState {
         if args.len() == 1 {
             let given = unsafe { nikaia_std::proven::read(&args, (0) as usize) };
             let key = node_key(given);
-            if self.facts.path_holes.contains_key(&key) {
-                let names = match self.facts.path_holes.get(&key) { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+            let written = self.printed_as(&walk, key);
+            if written == "path" {
+                let names = self.path_names(&walk, key);
                 let to_err = text.starts_with('e');
                 let newline = text.ends_with("ln");
                 out.push("nikaia_std::fs::path::print(&(");
@@ -3144,7 +3145,7 @@ impl EmitState {
                 if !fails { out.push(".unwrap_or(())"); }
                 return Ok(());
             }
-            if self.facts.printed_bytes.contains(&key) {
+            if written == "bytes" {
                 let to_err = text.starts_with('e');
                 let newline = text.ends_with("ln");
                 out.push("nikaia_std::io::print_bytes(&(");
@@ -3166,7 +3167,7 @@ impl EmitState {
                 },
                 _ => { },
             }
-            if fails && self.facts.printed_text.contains(&key) && !self.escaped_wholes.contains(&key) {
+            if fails && written == "text" && !self.escaped_wholes.contains(&key) {
                 let to_err = text.starts_with('e');
                 let newline = text.ends_with("ln");
                 out.push("nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(");

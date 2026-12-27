@@ -1776,7 +1776,20 @@ fn check_core_stmt_lent_let(
 	span: ref Span,
 ) sync {
 	state.facts.lent_lets.insert(span.start as i64)
+	match check_core_turn_key(state, span.start as i64) {
+		key => state.facts.turn_lent_lets.insert(key, true),
+		null => {},
+	}
 	check_core_stmt_lent_names(state, world, names)
+}
+
+/// **A `let` this turn of a walk over the fields does not lend** (#5884), said
+/// before its value is asked: another turn's field may be one that moves.
+fn check_core_stmt_not_yet_lent(mut state: CheckState, start: i64) sync {
+	match check_core_turn_key(state, start) {
+		key => state.facts.turn_lent_lets.insert(key, false),
+		null => {},
+	}
 }
 
 /// The names a `let` over a place binds, lent to this body: a part of them
@@ -2440,6 +2453,7 @@ fn check_core_stmt_let[H: CheckHost](
 	let by_use: Ty? = state.flow.let_lambda_use?.clone()
 	state.flow.let_lambda_use = null
 	let typed_by_use = by_use != null
+	check_core_stmt_not_yet_lent(state, span.start as i64)
 	// **A `let` over a part of a `mut` place views it, or takes it where the
 	// name is kept** (ADR-views-v5 D23, #1994): neither gives `self.part` away.
 	let over_part = check_core_stmt_over_a_changing_part(
@@ -2947,12 +2961,19 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_stmt_a_place(state, value)
 		&& bound_names.iter().any fn(n) { check_core_stmt_a_view_home(state, world, n, found) }
+	// **`let v = q.of(value)` is a `let` over the place `value.a`** (ADR-304
+	// D2, #5884), so it is a view of the field as `let v = value.a` is.
+	let fields_place = !mutable
+		&& names.len() == 1
+		&& shape.len() == 0
+		&& check_core_ops_a_fields_place(state, world, value)
+	let over_a_place = fields_place || check_core_stmt_a_place(state, value)
 	// **So does a `let mut` over a cut of bytes** (ADR-320 D11, ADR-373 D1,
 	// #4744): it keeps the cut, which is a `Bytes` of its own below, as every
 	// value assigned to the name later is.
 	if !moved_out
 		&& !(mutable && state.facts.kept_text_bytes.contains(node_key(value)))
-		&& check_core_stmt_a_place(state, value)
+		&& over_a_place
 		&& (view_home || state.takes_away(world, found))
 		&& !state.facts.text_bytes.contains(node_key(value)) {
 		check_core_stmt_lent_let(state, world, names, span)
@@ -3121,8 +3142,8 @@ fn check_core_stmt_let[H: CheckHost](
 			&& !moved_out
 			&& !handing_refused
 			&& shape.len() == 0
-			&& check_core_stmt_a_place(state, value)
-			&& state.facts.lent_lets.contains(span.start as i64)
+			&& over_a_place
+			&& check_core_let_is_lent(state, span.start as i64)
 			&& state.takes_away(world, found) {
 			bound = check_core_stmt_viewed(bound)
 		}
@@ -3186,8 +3207,8 @@ fn check_core_stmt_let[H: CheckHost](
 						&& !moved_out
 						&& names.len() == 1
 						&& shape.len() == 0
-						&& check_core_stmt_a_place(state, value)
-						&& state.facts.lent_lets.contains(span.start as i64) {
+						&& over_a_place
+						&& check_core_let_is_lent(state, span.start as i64) {
 						bound = Ty::Named { name: TEXT_VIEW.clone(), args: [], view: true }
 					}
 				} else {
@@ -3238,8 +3259,8 @@ fn check_core_stmt_let[H: CheckHost](
 						&& !handing_refused
 						&& names.len() == 1
 						&& shape.len() == 0
-						&& check_core_stmt_a_place(state, value)
-						&& state.facts.lent_lets.contains(span.start as i64)
+						&& over_a_place
+						&& check_core_let_is_lent(state, span.start as i64)
 						&& (view_home || state.takes_away(world, found))
 					if lent_place || lent_choice {
 						match found {
@@ -4166,7 +4187,7 @@ fn check_core_stmt_let[H: CheckHost](
 		state.a_let_of_a_place_clone(world, id, local.name, value, local.ty, span)
 	}
 	// **A name bound again is the new `let`'s**: lent only where this one is.
-	if !named_lent && !state.facts.lent_lets.contains(span.start as i64) {
+	if !named_lent && !check_core_let_is_lent(state, span.start as i64) {
 		state.a_lent_let_rebound(local.name)
 	}
 	state.bind_local(local)
@@ -4235,7 +4256,7 @@ fn check_core_stmt_a_read_only_view(
 		if !cut && !state.lent_here(root) {
 			return
 		}
-	} else if !state.facts.lent_lets.contains(span.start as i64) {
+	} else if !check_core_let_is_lent(state, span.start as i64) {
 		return
 	}
 	let place: String = arith_shown(written_expression(world.words, value))
