@@ -2160,7 +2160,10 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if ty.is_none() && names.len() == 1 && shape.is_empty() && check_core_stmt_expects_a_lambda(value) {
         match value {
-            Expr::Closure { .. } => { state.facts.let_lambdas.insert(id, value.clone()); },
+            Expr::Closure { .. } => {
+                state.facts.let_lambdas.insert(id, value.clone());
+                state.flow.lambda_lets.insert(node_key(value), CheckLambdaLet { binding: id, span: span.clone(), repeats: state.repeats.len() as i64, branch: state.branch.copy_owned() });
+            },
             _ => { },
         }
         let changed: Option<String> = state.flow.lambda_outer_changes.remove(&(id_of(value) as i64));

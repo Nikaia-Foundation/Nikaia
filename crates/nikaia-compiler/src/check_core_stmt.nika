@@ -3485,7 +3485,15 @@ fn check_core_stmt_let[H: CheckHost](
 		&& shape.len() == 0
 		&& check_core_stmt_expects_a_lambda(value) {
 		match value {
-			Expr::Closure { .. } => state.facts.let_lambdas.insert(id, value.clone()),
+			Expr::Closure { .. } => {
+				state.facts.let_lambdas.insert(id, value.clone())
+				state.flow.lambda_lets.insert(node_key(value), CheckLambdaLet {
+					binding: id,
+					span: span.clone(),
+					repeats: state.repeats.len() as i64,
+					branch: state.branch.clone(),
+				})
+			},
 			else => {},
 		}
 		// **A `let` keeps its lambda** (Part I 5.4 C, #2047), so a change it

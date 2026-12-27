@@ -288,6 +288,8 @@ pub struct EmitScope {
     pub caught_sum: Option<String>,
     pub caught_member: Option<String>,
     pub caught_boxed: Vec<String>,
+    pub caught_slot: i64,
+    pub caught_name: String,
     pub bound: String,
     pub changed: Vec<winnow_grammar::Symbol>,
     pub tasks_channel: String,
@@ -303,6 +305,6 @@ impl nikaia_std::block::DeepSize for EmitScope {
 }
 
 impl EmitScope {
-    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
+    pub fn plain() -> EmitScope { EmitScope { origin: String::from(""), function: String::from(""), channel: String::from("std::boxed::Box<dyn std::error::Error>"), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] } }
 }
 
