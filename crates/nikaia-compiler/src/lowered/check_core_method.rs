@@ -32,15 +32,25 @@ pub(crate) fn check_core_method_string(ty: &Ty) -> bool {
 }
 
 pub(crate) fn check_core_method_text_items(on: &Ty) -> bool {
+    let mut on = on;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     let item: Ty = match on {
         Ty::Named { name, args, .. } => { if name == "Vec" && args.len() == 1 || name == ARRAY && !args.is_empty() { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { return false; } },
         Ty::Pointed { item, slice, .. } => {
             let item = nikaia_std::boxed::open(item); let slice = *slice;
-            if slice { item.clone() } else { return check_core_method_text_items(item); }
+            if slice { item.clone() } else { return break '__nikaia_again item; }
         },
         _ => return false,
     };
     check_core_method_str_view(&item) || check_core_method_string(&item)
+} };
+        #[allow(unused_assignments)]
+        {
+            on = __nikaia_next;
+        }
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -173,9 +183,13 @@ pub(crate) fn check_core_method_literal(state: &mut CheckState, receiver: &Expr,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub fn check_core_method_float_literals(value: &Expr) -> Option<Vec<i64>> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::LitFloat(_, _) => Some(vec![id_of(value) as i64]),
-        Expr::Unary { op, expr, .. } if *op == UnaryOp::Neg => { let expr = nikaia_std::boxed::open(expr); check_core_method_float_literals(expr) },
+        Expr::Unary { op, expr, .. } if *op == UnaryOp::Neg => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::Binary { op, lhs, rhs, .. } if an_operation_of_one_type(op) => {
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             let mut left = match check_core_method_float_literals(lhs) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -187,6 +201,12 @@ pub fn check_core_method_float_literals(value: &Expr) -> Option<Vec<i64>> {
             Some(left)
         },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -502,10 +522,20 @@ pub(crate) fn check_core_method_a_part(expr: &Expr) -> bool {
 }
 
 pub(crate) fn check_core_method_from_a_call(expr: &Expr) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); check_core_method_from_a_call(receiver) },
+        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); break '__nikaia_again receiver },
         Expr::Call { .. } => true,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -993,6 +1023,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
     state.flow.text_slot = false;
     state.flow.text_walk = false;
     if name == "collect" && args.is_empty() && check_core_method_text_views(&value) && state.check_core_method_from_text_slots(receiver) { state.facts.text_slot_collects.insert(id_of(receiver) as i64); }
+    if name == "collect" && args.is_empty() && check_core_method_run_views(&value) { state.facts.run_collects.insert(id_of(receiver) as i64); }
     if name == "collect" && args.is_empty() && check_core_method_collects_a_list(&on, &value) { state.flow.listed_collects.insert(id_of(expr) as i64); }
     let summed = check_core_method_summed(&name, &on, &value);
     if summed != "" { state.facts.summed.insert(id_of(receiver) as i64, summed); }
@@ -1213,7 +1244,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
         },
         _ => { },
     }
-    if name == "access" && locked_content_of(&on).is_some() { return Ty::Named { name: nikaia_std::block::Text::from(SEEN.to_string()), args: vec![walked.unseen()], view: false }; }
+    if name == "access" && locked_content_of(&on).is_some() { return stamped_type(&walked); }
     let lanes = value_of_a_copy(&on.unseen());
     state.a_lane_method_not_offered(&lanes, &name, span);
     state.a_shuffle_out_of_lanes(world, &lanes, &name, args, span);
@@ -1881,6 +1912,13 @@ pub(crate) fn check_core_method_char_literal(c: scalar) -> String {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_method_a_tuple(ty: &Ty) -> bool { matches!(ty, Ty::Tuple(_)) }
+
+pub(crate) fn check_core_method_run_views(ty: &Ty) -> bool {
+    match ty {
+        Ty::Named { args, .. } => args.len() == 1 && check_core_places_a_list_view(unsafe { nikaia_std::proven::read(&args, (0) as usize) }),
+        _ => false,
+    }
+}
 
 pub(crate) fn check_core_method_text_views(ty: &Ty) -> bool {
     match ty {

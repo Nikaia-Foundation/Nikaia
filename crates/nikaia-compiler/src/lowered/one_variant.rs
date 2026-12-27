@@ -6,10 +6,22 @@ pub(crate) struct OvVariant {
     pub(crate) name: String,
     pub(crate) unit: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvVariant {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct OvEnums {
     pub(crate) by_key: collections::BTreeMap<String, Vec<OvVariant>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvEnums {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_key)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -18,6 +30,12 @@ pub(crate) enum OvReading {
     Several(String, String),
     NotAnEnum,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvReading {
+    fn heap(&self) -> usize {
+        match self { Self::One(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::Several(f0, f1) => nikaia_std::__nikaia_deep_size!(*f0) + nikaia_std::__nikaia_deep_size!(*f1), Self::NotAnEnum => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct OvFound {
@@ -25,12 +43,24 @@ pub(crate) struct OvFound {
     pub(crate) head: String,
     pub(crate) help: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct OvRefusal {
     pub span: Span,
     pub head: String,
     pub help: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for OvRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.head) + nikaia_std::__nikaia_deep_size!(self.help)
+    }
 }
 
 pub fn ov_expand(words: &winnow_grammar::InternerContext, intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, library: &Ledger, items: &mut Vec<Spanned<Item>>, spans: &collections::BTreeMap<u32, Span>) -> Option<OvRefusal> {
@@ -135,12 +165,16 @@ pub(crate) fn ov_rule_patterns(patterns: &mut Vec<Spanned<Pattern>>, words: &win
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn ov_rule_pattern(pattern: &mut Pattern, words: &winnow_grammar::InternerContext, intern: &mut dyn ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, aliases: &collections::BTreeMap<String, String>, enums: &OvEnums, found: &mut Vec<OvFound>) {
+    let mut pattern = pattern;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &mut Pattern = '__nikaia_again: { return {
     match pattern {
         Pattern::Seq(parts) => { ov_rule_patterns(&mut *parts, words, &mut &mut *intern, aliases, enums, found); },
         Pattern::Choice(parts) => { ov_rule_patterns(&mut *parts, words, &mut &mut *intern, aliases, enums, found); },
-        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
-        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
-        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); ov_rule_pattern(&mut pat.node, words, &mut &mut *intern, aliases, enums, found); },
+        Pattern::Bind { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Repeat { pat, .. } => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
+        Pattern::Group(pat) => { let pat = nikaia_std::boxed::open(pat); break '__nikaia_again &mut pat.node; },
         Pattern::Ref { args, config, .. } => {
             ov_rule_patterns(&mut *args, words, &mut &mut *intern, aliases, enums, found);
             ov_config(&mut *config, words, &mut &mut *intern, aliases, enums, found);
@@ -159,7 +193,7 @@ pub(crate) fn ov_rule_pattern(pattern: &mut Pattern, words: &winnow_grammar::Int
         Pattern::Members { key, sep, .. } => {
             let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
             ov_rule_pattern(&mut key.node, words, &mut &mut *intern, aliases, enums, found);
-            ov_rule_pattern(&mut sep.node, words, &mut &mut *intern, aliases, enums, found);
+            break '__nikaia_again &mut sep.node;
         },
         Pattern::Fold(spec) => {
             ov_all(&mut spec.args, words, &mut &mut *intern, aliases, enums, found);
@@ -170,6 +204,12 @@ pub(crate) fn ov_rule_pattern(pattern: &mut Pattern, words: &winnow_grammar::Int
             ov_config(&mut spec.config, words, &mut &mut *intern, aliases, enums, found);
         },
         _ => { },
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            pattern = __nikaia_next;
+        }
     }
 }
 

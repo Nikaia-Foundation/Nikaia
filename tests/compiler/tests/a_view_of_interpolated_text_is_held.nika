@@ -1,0 +1,32 @@
+// A view of an `f"…"` kept in a `let` or an assignment holds the text first
+// (#5525), as a view of a call's result does: `f"{n} b".lines().next() ?? ""`
+// was rustc's E0716, "temporary value dropped while borrowed".
+
+fn first_line(n: i64) -> String {
+	let line = f"line {n}\nmore".lines().next() ?? return "none"
+	return line.clone()
+}
+
+fn main() throws {
+	let n = 3
+	let line = f"a{n}\nb".lines().next() ?? ""
+	println(line)
+	let trimmed = f"  b{n} ".trim()
+	println(trimmed)
+	let maybe = f"c{n}\nd".lines().next()
+	println(maybe ?? "none")
+	let pair = f"d{n} e".split_once(" ") ?? ("", "")
+	println(f"{pair.0}-{pair.1}")
+	let (left, right) = f"e{n} f".split_once(" ") ?? ("", "")
+	println(f"{left}-{right}")
+	let both = (f" f{n} \nb".lines().next() ?? "").trim()
+	println(both)
+	let words = f"g{n} h i".split(" ").collect()
+	println(f"{words.len()} {words[0]}")
+	let plain = f"no hole\nhere".lines().next() ?? ""
+	println(plain)
+	let mut again = "nothing"
+	again = f"i{n}\nb".lines().next() ?? ""
+	println(again)
+	println(first_line(n))
+}

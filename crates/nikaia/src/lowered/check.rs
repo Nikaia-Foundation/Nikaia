@@ -12,6 +12,12 @@ pub struct Checked {
     pub methods: collections::BTreeMap<String, compiler::CheckMethodCalls>,
     pub stored_code: collections::BTreeMap<String, compiler::CheckStoredCode>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Checked {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.stored_code)
+    }
+}
 
 impl Checked {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -25,12 +31,24 @@ pub struct Newly {
     pub keeps: collections::BTreeMap<String, Vec<Kept>>,
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Newly {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.thrown) + nikaia_std::__nikaia_deep_size!(self.keeps) + nikaia_std::__nikaia_deep_size!(self.keepers)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Kept {
     pub param: String,
     pub now: bool,
     pub ty: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Kept {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.now) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
 }
 
 impl Newly {
@@ -52,6 +70,12 @@ pub struct PackageFacts<'a> {
 impl<'a> PackageFacts<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for PackageFacts<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.results) + nikaia_std::__nikaia_deep_size!(self.check) + nikaia_std::__nikaia_deep_size!(self.keep) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.fields_by_base)
+    }
 }
 
 impl<'a> PackageFacts<'a> {
@@ -82,6 +106,12 @@ pub(crate) struct CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> nikaia_std::block::DeepSize for CheckAsk<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.modules) + nikaia_std::__nikaia_deep_size!(self.newly) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.harvesting) + nikaia_std::__nikaia_deep_size!(self.computes) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.made_for)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -200,6 +230,12 @@ impl<'a, 'a1, 'a2, 'a3> CheckIndexes<'a, 'a1, 'a2, 'a3> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3> nikaia_std::block::DeepSize for CheckIndexes<'a, 'a1, 'a2, 'a3> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.files)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -245,6 +281,12 @@ pub(crate) struct Host<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> Host<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> nikaia_std::block::DeepSize for Host<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.here) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.keys)
+    }
 }
 
 pub(crate) const CLAIM_BOUND: &str = "__nikaia_claim_value";
@@ -461,13 +503,13 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
     // this was written - see `contracts::sync`.
     fn nonnegative(&self, facts: &compiler::CheckFacts, nodes: &collections::BTreeSet<i64>) -> collections::BTreeSet<i64> {
         let ledgers = vec![self.own, self.library];
-        bounds::proven(self.parsed, self.beside, facts, &ledgers, nodes, false).nonnegative.iter().copied().collect()
+        bounds_walked(self.parsed, self.beside, facts, &ledgers, nodes, false).nonnegative
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn indices(&self, facts: &compiler::CheckFacts) -> collections::BTreeSet<i64> {
         let ledgers = vec![self.own, self.library];
-        bounds::proven(self.parsed, self.beside, facts, &ledgers, &collections::BTreeSet::new(), false).indices.iter().copied().collect()
+        bounds_walked(self.parsed, self.beside, facts, &ledgers, &collections::BTreeSet::new(), false).indices.iter().copied().collect()
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -475,7 +517,7 @@ impl<'a> compiler::CheckWalkedPasses for Host<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a
         let comptimes = compiler::prove_comptimes_of(&self.parsed.program, &self.parsed.interner, &facts.comptime_values, &facts.whole_lets, &facts.method_callees, &facts.field_owners, &facts.outside, &facts.zero_divisors, &facts.arithmetic, &facts.divisions, &facts.unfit_numbers, &facts.map_indices, compiler::prove_failures(facts));
         let ledgers = vec![self.own, self.library];
         let claims: collections::BTreeSet<(i64, i64)> = facts.claims.keys().cloned().collect();
-        let proved = prove::prove(self.parsed, self.own, self.library, &claims, &comptimes, self.reads.build_time_dir().somewhere(), |call, callee, args| { self.run_for_a_claim(call, callee, args, &comptimes.by_name) }, || { bounds::found_walked(self.parsed, self.beside, facts, &ledgers).returns });
+        let proved = prove::prove(self.parsed, self.own, self.library, &claims, &comptimes, self.reads.build_time_dir().somewhere(), |call, callee, args| { self.run_for_a_claim(call, callee, args, &comptimes.by_name) }, || { bounds_found_walked(self.parsed, self.beside, facts, &ledgers).returns });
         compiler::CheckWalkedProved { findings: proved.findings, held: proved.held, entries: proved.entries, reaches: proved.reaches, published: proved.published, std_claims: proved.std_claims, outside: proved.outside, summaries: proved.summaries, raw_paths: proved.raw_paths }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -618,6 +660,12 @@ pub(crate) struct Finishing<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> Finishing<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> nikaia_std::block::DeepSize for Finishing<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6, 'a7, 'a8> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.parsed) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.own_methods) + nikaia_std::__nikaia_deep_size!(self.library_methods) + nikaia_std::__nikaia_deep_size!(self.facts) + nikaia_std::__nikaia_deep_size!(self.methods)
+    }
 }
 
 impl<'a> compiler::ProjectCheckFinishing for Finishing<'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a, 'a> {

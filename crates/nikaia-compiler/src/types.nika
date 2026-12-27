@@ -88,19 +88,31 @@ pub fn types_checked(
 ) -> Vec[Finding] {
 	let mut found: Vec[Finding] = []
 	declared_once_in(names, items, found)
-	let known = known_names(own, library, declared)
+	// Every name known, and while an item is asked, its type parameters too.
+	let mut here = known_names(own, library, declared)
 	let traits = known_traits(names, items, own, library)
 	let plain = types_plain_enums(names, items)
 	let mut settled = views.clone()
 	types_built_in_text(names, items, settled)
 	for k in 0..<items.len() {
-		let mut here = known.clone()
-		here.extend(generic_names(names, items[k].node))
-		here.extend(impl_parameters[k].clone())
+		let mut added: Vec[String] = []
+		for parameter in generic_names(names, items[k].node) {
+			if here.insert(parameter.clone()) {
+				added.push(parameter)
+			}
+		}
+		for parameter in impl_parameters[k] {
+			if here.insert(parameter.clone()) {
+				added.push(parameter.clone())
+			}
+		}
 		bounds_of(names, items[k].node, traits, items[k].span, found)
 		trait_arguments_written(names, items[k].node, here, items[k].span, found)
 		item_types(names, items[k].node, here, plain, settled, own, items, "", items[k].span, found)
 		inherent_at_home(names, items[k].node, library, declared, items[k].span, found)
+		for parameter in added {
+			here.remove(parameter)
+		}
 	}
 	return found
 }

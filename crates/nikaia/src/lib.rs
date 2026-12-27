@@ -19,6 +19,7 @@
     clippy::deref_addrof,
     clippy::explicit_auto_deref,
     clippy::explicit_counter_loop,
+    clippy::for_kv_map,
     clippy::let_and_return,
     clippy::manual_map,
     clippy::manual_ok_err,
@@ -32,6 +33,7 @@
     clippy::redundant_closure,
     clippy::single_match,
     clippy::type_complexity,
+    clippy::unnecessary_cast,
     clippy::unnecessary_lazy_evaluations,
     clippy::unnecessary_unwrap,
     clippy::useless_conversion,
@@ -71,6 +73,7 @@ pub mod parser;
 pub mod project;
 pub mod proofs;
 pub mod prove;
+pub mod recursion_report;
 pub(crate) mod run_fast;
 pub mod specbook;
 pub mod sysroot;

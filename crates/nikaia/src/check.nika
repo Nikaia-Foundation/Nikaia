@@ -826,19 +826,19 @@ impl compiler::CheckWalkedPasses for Host {
 		nodes: ref collections::BTreeSet[i64],
 	) -> collections::BTreeSet[i64] sync {
 		let ledgers = [self.own, self.library]
-		return bounds::proven(
+		return bounds_walked(
 			self.parsed,
 			self.beside,
 			facts,
 			ledgers,
 			nodes,
 			false,
-		).nonnegative.iter().collect()
+		).nonnegative
 	}
 
 	fn indices(ref self, facts: ref compiler::CheckFacts) -> collections::BTreeSet[i64] sync {
 		let ledgers = [self.own, self.library]
-		return bounds::proven(
+		return bounds_walked(
 			self.parsed,
 			self.beside,
 			facts,
@@ -876,7 +876,7 @@ impl compiler::CheckWalkedPasses for Host {
 			fn(call, callee, args) {
 				self.run_for_a_claim(call, callee, args, comptimes.by_name)
 			},
-			fn() { bounds::found_walked(self.parsed, self.beside, facts, ledgers).returns },
+			fn() { bounds_found_walked(self.parsed, self.beside, facts, ledgers).returns },
 		)
 		return compiler::CheckWalkedProved {
 			findings: proved.findings,

@@ -1,0 +1,25 @@
+a sum: a loop, `main` raises the stack: false
+a call that touches nothing: a loop, `main` raises the stack: false
+a text with numbers in it: a loop, `main` raises the stack: false
+a loop in the pass: a loop, `main` raises the stack: false
+it writes out: calls, `main` raises the stack: true
+a `mut` parameter: calls, `main` raises the stack: true
+an argument given away: calls, `main` raises the stack: true
+a list only read: a loop, `main` raises the stack: false
+a call that writes out: calls, `main` raises the stack: true
+a call through a trait: calls, `main` raises the stack: true
+a function handed in: calls, `main` raises the stack: true
+a call that makes a value with its own `Drop`: calls, `main` raises the stack: true
+a call that waits: calls, `main` raises the stack: true
+a call that takes a lock: calls, `main` raises the stack: true
+inside a `catch`: calls, `main` raises the stack: true
+a value with its own `Drop`: calls, `main` raises the stack: true
+two calls of itself: calls, `main` raises the stack: true
+a call among its arguments: calls, `main` raises the stack: true
+a sum in one path, a product in another: calls, `main` raises the stack: true
+another operator: calls, `main` raises the stack: true
+two things added: calls, `main` raises the stack: true
+a name for the call's value: calls, `main` raises the stack: true
+a float: calls, `main` raises the stack: true
+what comes after the call may fail: calls, `main` raises the stack: true
+two that call each other: calls, `main` raises the stack: true

@@ -162,12 +162,24 @@ impl<'a, 'a1, 'a2, 'a3, 'a4> InferHost<'a, 'a1, 'a2, 'a3, 'a4> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4> nikaia_std::block::DeepSize for InferHost<'a, 'a1, 'a2, 'a3, 'a4> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.proved_as) + nikaia_std::__nikaia_deep_size!(self.walked_as) + nikaia_std::__nikaia_deep_size!(self.library) + nikaia_std::__nikaia_deep_size!(self.found) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.noted) + nikaia_std::__nikaia_deep_size!(self.parallel) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.timed) + nikaia_std::__nikaia_deep_size!(self.spent)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct InferFound {
     pub(crate) checked: Vec<Checked>,
     pub(crate) resolved: collections::BTreeMap<String, compiler::CheckMethodCalls>,
     pub(crate) stored: collections::BTreeMap<String, compiler::CheckStoredCode>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for InferFound {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.checked) + nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.stored)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -184,6 +196,16 @@ impl InferFound {
         }).collect();
         self.stored = stored.copy_owned();
         self.checked = checked.drain(..).collect::<Vec<_>>();
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn moved_out(&mut self) -> InferFound { InferFound { checked: self.checked.drain(..).collect::<Vec<_>>(), resolved: std::mem::take(&mut self.resolved).into_iter().collect(), stored: std::mem::take(&mut self.stored).into_iter().collect() } }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn moved_in(&mut self, other: &mut InferFound) {
+        self.checked = other.checked.drain(..).collect::<Vec<_>>();
+        self.resolved = std::mem::take(&mut other.resolved).into_iter().collect();
+        self.stored = std::mem::take(&mut other.stored).into_iter().collect();
     }
 }
 
@@ -203,13 +225,20 @@ impl<'a> InferHost<'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn found_out(&self) -> InferFound {
+        let mut out = infer_found_none();
+        self.found.update(|found| { out = (*found).moved_out(); });
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn begins(&self) -> Option<time::Instant> { if self.timed { Some(time::now()) } else { None } }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn ended(&self, pass: &str, started: Option<time::Instant>) {
         let took = match started { Some(__nikaia_value) => __nikaia_value, None => return }.elapsed();
         if self.told {
-            match nikaia_std::io::eprintln(format_args!("lower-std~ ledger {} ended ({:.3}s)", pass, infer_seconds(took))) {
+            match nikaia_std::io::eprintln(format_args!("lower-std~ ledger {} ended ({}s)", nikaia_std::text::escape_control(&format!("{}", pass)), nikaia_std::text::escape_control(&format!("{:.3}", infer_seconds(took))))) {
                 Ok(_) => {},
                 Err(_error) => { },
             };
@@ -229,7 +258,7 @@ impl<'a> InferHost<'a, 'a, 'a, 'a, 'a> {
     pub(crate) fn report(&self) {
         if !self.told { return; }
         for (pass, took) in self.spent.get() {
-            match nikaia_std::io::eprintln(format_args!("lower-std:   ledger {:<14} {:>8.3}s", pass, infer_seconds(took))) {
+            match nikaia_std::io::eprintln(format_args!("lower-std:   ledger {} {}s", nikaia_std::text::escape_control(&format!("{:<14}", pass)), nikaia_std::text::escape_control(&format!("{:>8.3}", infer_seconds(took))))) {
                 Ok(_) => {},
                 Err(_error) => { },
             };
@@ -237,15 +266,35 @@ impl<'a> InferHost<'a, 'a, 'a, 'a, 'a> {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
+    pub(crate) fn recursion(&self, ledger: &mut compiler::Ledger) {
+        self.found.access(|found| {
+            if (found.checked.len() as i64) != self.units.len() as i64 { return; }
+            let mut sources: Vec<&str> = vec![];
+            let mut programs: Vec<&compiler::Program> = vec![];
+            let mut words: Vec<&winnow_grammar::InternerContext> = vec![];
+            for unit in self.units.iter() {
+                let unit = *unit;
+                sources.push("");
+                programs.push(&unit.program);
+                words.push(&unit.interner);
+            }
+            let mut facts: Vec<&compiler::CheckFacts> = vec![];
+            facts.reserve(found.checked.iter().size_hint().0); for one in found.checked.iter() { facts.push(&one.facts); }
+            let graph = recursion_graph_of(self.units, &sources, &vec![], &found.checked, &found.resolved, &found.stored, &ledger, self.library); ::core::mem::drop(sources);
+            compiler::recursion_reaches(&graph, &programs, &words, &facts, &found.resolved, ledger, self.library)
+        });
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
     pub(crate) fn checked_units(&self, ledger: &compiler::Ledger, ats: &[i64]) -> Vec<(i64, Checked)> {
         let facts = PackageFacts::of(self.units, ledger, self.library);
         #[allow(unused_mut)] let mut check = |at: i64| {
-            let beside: Vec<&Parsed> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if !__nikaia_apply(&__nikaia_item, move |&__nikaia_tuple13660| {
-                let (other, _) = __nikaia_tuple13660; let other = nikaia_std::num::value(other);
+            let beside: Vec<&Parsed> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = 0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if !__nikaia_apply(&__nikaia_item, move |&__nikaia_tuple15541| {
+                let (other, _) = __nikaia_tuple15541; let other = nikaia_std::num::value(other);
                 other != at
             }) { continue; } 
-let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple13701| {
-                let (_, other) = __nikaia_tuple13701;
+let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple15582| {
+                let (_, other) = __nikaia_tuple15582;
                 other
             }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
             let found = proofs::in_unit(at, || { check_for_the_ledger(*(&self.units[nikaia_std::index::at(at)]), &beside, ledger, self.library, &assets::Reads::none(), (facts).as_ref()) }); ::core::mem::drop(beside);
@@ -253,8 +302,8 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple13701| {
         };
         if !self.parallel { return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match ats.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; let __nikaia_item = __nikaia_apply(__nikaia_item, |at| { check(at) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); }
         let mut answers: Vec<(i64, Checked)> = proofs::in_parallel(&self.largest_first(ats), |at| { check(at) });
-        answers.sort_by_key(|__nikaia_tuple14171| {
-            let (at, _) = __nikaia_tuple14171; let at = nikaia_std::num::value(at);
+        answers.sort_by_key(|__nikaia_tuple16052| {
+            let (at, _) = __nikaia_tuple16052; let at = nikaia_std::num::value(at);
             at
         });
         answers
@@ -275,12 +324,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple13701| {
         #[allow(unused_mut)] let mut ask = |at: i64| { keeps_unit_bodies(*(&self.units[nikaia_std::index::at(at)]), ledger, self.library, own, theirs, resolved) };
         if !self.parallel { return self.places().iter().copied().map(|at| { ask(at) }).collect::<Vec<_>>(); }
         let mut answers: Vec<(i64, Vec<Vec<Option<compiler::KeepsFound>>>)> = proofs::in_parallel(&self.largest_first(&self.places()), |at| { (at, ask(at)) });
-        answers.sort_by_key(|__nikaia_tuple15361| {
-            let (at, _) = __nikaia_tuple15361; let at = nikaia_std::num::value(at);
+        answers.sort_by_key(|__nikaia_tuple17242| {
+            let (at, _) = __nikaia_tuple17242; let at = nikaia_std::num::value(at);
             at
         });
-        answers.into_iter().map(|__nikaia_tuple15410| {
-            let (_, answer) = __nikaia_tuple15410;
+        answers.into_iter().map(|__nikaia_tuple17291| {
+            let (_, answer) = __nikaia_tuple17291;
             answer
         }).collect::<Vec<_>>()
     }
@@ -290,12 +339,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple13701| {
         #[allow(unused_mut)] let mut ask = |at: i64| { keep_unit_given_up(*(&self.units[nikaia_std::index::at(at)]), ground, ledger, self.library) };
         if !self.parallel { return self.places().iter().copied().map(|at| { ask(at) }).collect::<Vec<_>>(); }
         let mut answers: Vec<(i64, collections::BTreeMap<i64, String>)> = proofs::in_parallel(&self.largest_first(&self.places()), |at| { (at, ask(at)) });
-        answers.sort_by_key(|__nikaia_tuple15997| {
-            let (at, _) = __nikaia_tuple15997; let at = nikaia_std::num::value(at);
+        answers.sort_by_key(|__nikaia_tuple17878| {
+            let (at, _) = __nikaia_tuple17878; let at = nikaia_std::num::value(at);
             at
         });
-        answers.into_iter().map(|__nikaia_tuple16046| {
-            let (_, answer) = __nikaia_tuple16046;
+        answers.into_iter().map(|__nikaia_tuple17927| {
+            let (_, answer) = __nikaia_tuple17927;
             answer
         }).collect::<Vec<_>>()
     }
@@ -305,12 +354,12 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple13701| {
         #[allow(unused_mut)] let mut ask = |at: i64| { keep_unit_plans(*(&self.units[nikaia_std::index::at(at)]), at, ground, ledger, self.library) };
         if !self.parallel { return self.places().iter().copied().map(|at| { ask(at) }).collect::<Vec<_>>(); }
         let mut answers: Vec<(i64, Vec<compiler::BufferPlan>)> = proofs::in_parallel(&self.largest_first(&self.places()), |at| { (at, ask(at)) });
-        answers.sort_by_key(|__nikaia_tuple16614| {
-            let (at, _) = __nikaia_tuple16614; let at = nikaia_std::num::value(at);
+        answers.sort_by_key(|__nikaia_tuple18495| {
+            let (at, _) = __nikaia_tuple18495; let at = nikaia_std::num::value(at);
             at
         });
-        answers.into_iter().map(|__nikaia_tuple16663| {
-            let (_, answer) = __nikaia_tuple16663;
+        answers.into_iter().map(|__nikaia_tuple18544| {
+            let (_, answer) = __nikaia_tuple18544;
             answer
         }).collect::<Vec<_>>()
     }
@@ -332,8 +381,8 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
     fn check_units(&self, ledger: &compiler::Ledger) {
         let started = self.begins();
         let mut answers = self.checked_units(ledger, &self.places());
-        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple17290| {
-            let (_, one) = __nikaia_tuple17290;
+        let mut checked: Vec<Checked> = answers.into_iter().map(|__nikaia_tuple19171| {
+            let (_, one) = __nikaia_tuple19171;
             one
         }).collect::<Vec<_>>();
         self.checked_kept(&mut checked);
@@ -462,19 +511,29 @@ impl<'a> compiler::LedgerInferHost for InferHost<'a, 'a, 'a, 'a, 'a> {
         let started = self.begins();
         tether_infer(ledger, self.units, self.library, &mut |ground, ledger| { self.given_up(ground, ledger) }, &mut |ground, ledger| { self.buffer_plans(ground, ledger) });
         self.ended("tether", started);
+        let recursing = self.begins();
+        self.recursion(ledger);
+        self.ended("recursion", recursing);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn infer_panics(&self, ledger: &mut compiler::Ledger, _typed: &compiler::Ledger) {
         let started = self.begins();
-        nikaia_std::lock::access_all(&self.found, &self.summaries, |found, summaries| { panics_infer(ledger, self.units, self.proved_as, self.walked_as, self.library, &found.resolved, &found.checked, summaries) });
+        let mut found = self.found_out();
+        let mut summaries = panics_kept_none();
+        self.summaries.update(|kept| { summaries = (*kept).moved_out(); });
+        panics_infer(ledger, self.units, self.proved_as, self.walked_as, self.library, &found.resolved, &found.checked, &summaries);
+        self.summaries.update(|held| { (*held).moved_in(&mut summaries); });
+        self.found.update(|held| { (*held).moved_in(&mut found); });
         self.ended("panics", started);
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     fn preconditions(&self, ats: &[i64], ledger: &compiler::Ledger) -> Vec<compiler::UnitPreconditions> {
         let started = self.begins();
-        #[allow(unused_mut)] let (published, mut proofs) = self.found.access(|found| { panics_preconditions(ats, ledger, self.units, self.library, &found.checked, self.parallel) });
+        let mut found = self.found_out();
+        #[allow(unused_mut)] let (published, mut proofs) = panics_preconditions(ats, ledger, self.units, self.library, &found.checked, self.parallel);
+        self.found.update(|held| { (*held).moved_in(&mut found); });
         self.summaries.update(|kept| { (*kept).keep(ledger, &mut proofs); });
         self.ended("requires", started);
         published

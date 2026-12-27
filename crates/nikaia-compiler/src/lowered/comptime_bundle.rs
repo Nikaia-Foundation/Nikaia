@@ -9,6 +9,12 @@ pub struct ComptimeBundle {
     pub stamp: String,
     pub libdir: fs::Path,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundle {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dylib) + nikaia_std::__nikaia_deep_size!(self.rlibs) + nikaia_std::__nikaia_deep_size!(self.deps) + nikaia_std::__nikaia_deep_size!(self.stamp) + nikaia_std::__nikaia_deep_size!(self.libdir)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ComptimeBundleFlavour {
@@ -16,12 +22,24 @@ pub enum ComptimeBundleFlavour {
     Run,
     RunPlain,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundleFlavour {
+    fn heap(&self) -> usize {
+        match self { Self::BuildTime => 0, Self::Run => 0, Self::RunPlain => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ComptimeBundleArtifacts {
     pub dylib: Option<fs::Path>,
     pub rlibs: Vec<(String, fs::Path)>,
     pub dirs: Vec<fs::Path>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundleArtifacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.dylib) + nikaia_std::__nikaia_deep_size!(self.rlibs) + nikaia_std::__nikaia_deep_size!(self.dirs)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,10 +49,22 @@ pub struct ComptimeBundleRan {
     pub stderr: String,
     pub status: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundleRan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.success) + nikaia_std::__nikaia_deep_size!(self.stdout) + nikaia_std::__nikaia_deep_size!(self.stderr) + nikaia_std::__nikaia_deep_size!(self.status)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ComptimeBundleFailed {
     Said(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundleFailed {
+    fn heap(&self) -> usize {
+        match self { Self::Said(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 impl ComptimeBundleFailed {
@@ -115,6 +145,12 @@ pub(crate) fn comptime_bundle_named() -> Vec<String> { ::core::convert::identity
 pub struct ComptimeBundleToolchain {
     pub version: String,
     pub verbose: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ComptimeBundleToolchain {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.verbose)
+    }
 }
 
 pub async fn comptime_bundle_toolchain<H: ComptimeBundleHost>(host: &H) -> ComptimeBundleToolchain {

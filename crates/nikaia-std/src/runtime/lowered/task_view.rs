@@ -12,6 +12,12 @@ pub struct TaskSeen {
     pub call: String,
     pub waited_ms: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TaskSeen {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.id) + nikaia_std::__nikaia_deep_size!(self.parent) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.started) + nikaia_std::__nikaia_deep_size!(self.ran_ms) + nikaia_std::__nikaia_deep_size!(self.wait) + nikaia_std::__nikaia_deep_size!(self.call) + nikaia_std::__nikaia_deep_size!(self.waited_ms)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.

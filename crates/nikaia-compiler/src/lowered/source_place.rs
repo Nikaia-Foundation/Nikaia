@@ -18,6 +18,12 @@ pub struct SourceFunction {
     pub owner: Option<winnow_grammar::Symbol>,
     pub name: winnow_grammar::Symbol,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SourceFunction {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.start) + nikaia_std::__nikaia_deep_size!(self.end) + nikaia_std::__nikaia_deep_size!(self.owner) + nikaia_std::__nikaia_deep_size!(self.name)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SourceOrigin {
@@ -26,6 +32,12 @@ pub struct SourceOrigin {
     pub version: String,
     pub source: String,
     pub functions: Vec<SourceFunction>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SourceOrigin {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.package) + nikaia_std::__nikaia_deep_size!(self.version) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.functions)
+    }
 }
 
 impl SourceOrigin {

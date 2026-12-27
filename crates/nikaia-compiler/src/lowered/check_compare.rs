@@ -5,6 +5,8 @@ pub(crate) const COMPARE_PLAIN: [&str; 11] = ["i32", "i64", "u8", "u32", "u64", 
 
 pub(crate) const COMPARE_CONTAINERS: [&str; 15] = ["Vec", "List", "Array", "Option", "Set", "collections::HashMap", "collections::HashSet", "collections::BTreeMap", "collections::BTreeSet", "HashMap", "HashSet", "BTreeMap", "BTreeSet", "Shared", "Seen"];
 
+pub fn compares_by_itself(name: &str) -> bool { nikaia_std::list::contains(&COMPARE_PLAIN, &name) || nikaia_std::list::contains(&COMPARE_CONTAINERS, &name) }
+
 pub(crate) const COMPARE_UNCOPIED: [&str; 13] = ["TaskHandle", "task::ChildHandle", "Locked", "SharedMut", "net::Connection", "net::Listener", "fs::File", "process::Child", "channel::Sender", "channel::Receiver", "channel::Reply", "channel::Answer", "io::Stream"];
 
 pub(crate) const COMPARE_UNORDERED: [&str; 7] = ["Set", "collections::HashMap", "collections::HashSet", "HashMap", "HashSet", "TrustedMap", "TrustedSet"];
@@ -16,6 +18,12 @@ pub enum CompareStrength {
     Orders,
     Ranks,
     Hashes,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CompareStrength {
+    fn heap(&self) -> usize {
+        match self { Self::Compares => 0, Self::Totally => 0, Self::Orders => 0, Self::Ranks => 0, Self::Hashes => 0 }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -31,6 +39,12 @@ pub struct CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
 impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
+}
+#[automatically_derived]
+impl<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> nikaia_std::block::DeepSize for CheckComparable<'a, 'a1, 'a2, 'a3, 'a4, 'a5, 'a6> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.enums) + nikaia_std::__nikaia_deep_size!(self.payloads) + nikaia_std::__nikaia_deep_size!(self.parameters) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.library)
+    }
 }
 
 impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
@@ -73,11 +87,11 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => self.copying(ty, bounds, seen),
         }
     }
-    pub(crate) fn all_copy(&self, parts: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn all_copy(&self, parts: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         for part in parts.iter() { if !self.copying_part(part, bounds, seen) { return false; } }
         true
     }
-    pub(crate) fn copying_named(&self, name: &str, args: &'a Vec<Ty>, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn copying_named(&self, name: &str, args: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
             let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
             return nikaia_std::list::contains(&own, &"Clone");
@@ -139,12 +153,12 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             Ty::Named { name, args, .. } => self.named(name, args, &how, seen),
         }
     }
-    pub(crate) fn all_of(&self, parts: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn all_of(&self, parts: &'a [Ty], how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         for part in parts.iter() { if !self.asking(part, &how, seen) { return false; } }
         true
     }
     #[inline(always)]
-    pub(crate) fn named(&self, name: &str, args: &'a Vec<Ty>, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+    pub(crate) fn named(&self, name: &str, args: &'a [Ty], how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
         if (*how == CompareStrength::Orders || *how == CompareStrength::Ranks || *how == CompareStrength::Hashes) && nikaia_std::list::contains(&COMPARE_UNORDERED, &name) { return false; }
         if name == "f32" || name == "f64" { return *how == CompareStrength::Compares || *how == CompareStrength::Ranks; }
         if nikaia_std::list::contains(&COMPARE_PLAIN, &name) { return true; }
@@ -312,6 +326,12 @@ pub struct CompareDeclared {
     pub hashes: Vec<String>,
     pub uncloned: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CompareDeclared {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.compares) + nikaia_std::__nikaia_deep_size!(self.totally) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.uncloned)
+    }
+}
 
 pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, '_>, here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> CompareDeclared {
     let mut declared: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -374,30 +394,30 @@ impl CheckState {
     }
     pub(crate) fn parts_lent(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, parts: &collections::BTreeMap<String, Ty>, from: i64, changed_from: i64) -> collections::BTreeSet<String> {
         let mut lent: collections::BTreeSet<String> = collections::BTreeSet::new();
+        if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.values() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |ty| { self.takes_away(world, ty) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return lent; }
+        let ways = check_gives_back_ways(body);
         for (name, ty) in parts.iter() {
             if !self.takes_away(world, ty) { continue; }
             let mut taken = false;
-            let mut at: i64 = 0;
-            for handed in self.handed.iter() {
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.handed.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, handed) = __nikaia_item; 
                 if at >= from && compare_path_within(&handed.path, name, &format!("{}.", name)) { taken = true; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } } } }
             if !taken && !self.flow.parts_given_out.is_empty() {
                 let bound = nikaia_std::index::or(self.binding(name).as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
                 taken = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.flow.parts_given_out.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { nikaia_std::index::or(one.binding, || -2) == bound }) { __nikaia_found = true; break; } } __nikaia_found } } });
             }
-            at = changed_from;
-            while at < self.changed.len() as i64 {
-                if *(&self.changed[nikaia_std::index::at(at)]) == *name { taken = true; }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
-            if taken || check_gives_back(body, name, world.words) || self.gives_back_a_moving_field(world, body, name, ty) || compare_wrapped_by_the_tiers(body, name, world.words) { continue; }
+            { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match self.changed.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+                let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, changed) = __nikaia_item; 
+                if at >= changed_from && ::core::convert::AsRef::<str>::as_ref(&(changed)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { taken = true; }
+            } } } }
+            if taken || check_gives_back(&ways, name, world.words) || self.gives_back_a_moving_field(world, &ways, name, ty) || compare_wrapped_by_the_tiers(body, name, world.words) { continue; }
             lent.insert(nikaia_std::block::Text::from(name.to_string()));
         }
         lent
     }
-    pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Expr, name: &str, ty: &Ty) -> bool {
-        for path in check_gives_back_parts(body, name, world.words) {
+    pub(crate) fn gives_back_a_moving_field(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ways: &[&Expr], name: &str, ty: &Ty) -> bool {
+        for path in check_gives_back_parts(ways, name, world.words) {
             let mut at: Ty = ty.clone();
             let mut known = true;
             for field in path.iter() {

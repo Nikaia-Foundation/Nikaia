@@ -205,6 +205,10 @@ pub(crate) fn item_all_unit(variants: &[EnumVariant]) -> bool {
 }
 
 pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Type = '__nikaia_again: { return {
     if ty.is_view || ty.is_nullable || ty.is_tuple || (*ty.code).is_some() { return false; }
     let name = view.text(ty.name);
     if ty.generics.is_empty() {
@@ -212,8 +216,14 @@ pub(crate) fn a_c_value(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_
         for item in view.items.iter() { if item_c_enum(view, &item.node, &name) { return true; } }
         return false;
     }
-    if name == "Array" && ty.generics.len() == 2 { return a_c_value(view, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
+    if name == "Array" && ty.generics.len() == 2 { return break '__nikaia_again unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }; }
     false
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn implements_error(here: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], ty: &str) -> bool {
@@ -592,17 +602,35 @@ impl<'a> ItemGeneric<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for ItemGeneric<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.params) + nikaia_std::__nikaia_deep_size!(self.members)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ItemMember {
     pub(crate) member: String,
     pub(crate) ty: Type,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ItemMember {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ItemInline {
     pub(crate) member: String,
     pub(crate) inline: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ItemInline {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.member) + nikaia_std::__nikaia_deep_size!(self.inline)
+    }
 }
 
 pub(crate) fn item_held_inline(parsed: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &Type, generics: &collections::BTreeMap<String, ItemGeneric<'_>>, out: &mut collections::BTreeSet<String>) {
@@ -783,8 +811,12 @@ pub(crate) fn item_inline_elsewhere(ledger: &Ledger, member: String, ty: &Ty) ->
 }
 
 pub(crate) fn item_held_elsewhere(ledger: &Ledger, ty: &Ty, out: &mut collections::BTreeSet<String>) {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); item_held_elsewhere(ledger, inner, out); },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner; },
         Ty::Tuple(parts) => { for part in parts.iter() { item_held_elsewhere(ledger, part, out); } },
         Ty::Named { name, args, view } if { let view = *view; !view } => {
             if name == "Array" {
@@ -801,14 +833,30 @@ pub(crate) fn item_held_elsewhere(ledger: &Ledger, ty: &Ty, out: &mut collection
         },
         _ => { },
     }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn item_is_parameter(ty: &Ty, param: &str) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); item_is_parameter(inner, param) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         Ty::Tuple(parts) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { item_is_parameter(part, param) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
         Ty::Named { name, view, .. } => { let view = *view; !view && name == param },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

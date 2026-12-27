@@ -2139,6 +2139,14 @@ pub struct FnContract {
 	/// over a copy (`held_copies`) and is not refused. Worked out from the
 	/// body for this unit's own functions, with `keeps`; not spelled.
 	pub held_whole: Vec[String],
+	/// **The kept parameters the walk the `keep` marks are judged by does
+	/// not find kept** (ADR-views-v5 D5): what `held_whole` names, and a
+	/// parameter only handed on to such a one, which has no `keep` written.
+	/// It is what that walk reads of a callee in another file, whose body it
+	/// does not have (`keep_marks_callee_keeps`); a callee missing here
+	/// counts as keeping. Worked out from the bodies for this unit's own
+	/// functions, with `keeps`; not spelled.
+	pub stays_here: Vec[String],
 	/// **The parameters of code its body runs from tasks at once**
 	/// (ADR-views-v5 D17): a `par_iter()` lambda or an
 	/// `async` task that names one, or a callee's such parameter it is
@@ -2187,8 +2195,16 @@ pub struct FnContract {
 	/// that order, each a callee's or its own; every part where it calls
 	/// what nobody can see into. And `"counts"`, a read of
 	/// `std::mem::allocations` or `usage`, which keeps the counting
-	/// allocator on (ADR-327 D9 as amended). Written only where it holds.
+	/// allocator on (ADR-327 D9 as amended). Last `"stack"`, a recursion that
+	/// stays a call, which gives the program a large stack
+	/// (ADR-recursion-depth-v1 D6, `recursion_depth.nika`), or
+	/// `"stack-again"`, a loop that starts again as a recursion where its sum
+	/// overflows (ADR-tail-calls-v1 D5). Written only where it holds.
 	pub reaches: Vec[String],
+	/// **Its self calls are the loop of a sum or a product** (ADR-tail-calls-v1
+	/// D5, `tail_adds.nika`), which the emitter then writes. Worked out from
+	/// the body for this unit's own functions; not spelled.
+	pub adds_up: bool,
 	pub threads: Threads,
 	pub views: Vec[Held],
 	pub sharing: Vec[Class],
@@ -2307,6 +2323,7 @@ impl FnContract {
 			rebuilds: [],
 			lands: [],
 			held_whole: [],
+			stays_here: [],
 			at_once: [],
 			in_nikaia: false,
 			par_iter: [],
@@ -2317,6 +2334,7 @@ impl FnContract {
 			panics: Panics::Unknown,
 			places: false,
 			reaches: [],
+			adds_up: false,
 			threads: Threads::Undecided,
 			views: [],
 			sharing: [],

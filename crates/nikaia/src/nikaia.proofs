@@ -24,6 +24,7 @@ Av{E7(^!+7N4{X#I7N]i~q^Rn(Lco(L1op6H8nh! proved R(h7,h30,c1:1:0:1)
 D/?BQmbz=u)CY#tdj3`#sYTJ5D6d81krV.RdHxvM proved R(h1,h14,c1:1:0:1)
 ER0QG)p8FTcCMa4m8k:d2c*K**/-#Ys]#ZcnNN5z proved R(h5,h28,c1:1:0:1)
 FlU$b/$Kt+91{jVilU{!Z7luZY.kaeeU%)0G.}0y proved R(h7,h30,c1:1:0:1)
+G1`L**u75)P/PXhr14gn-crTt5QMTd)Oc3@MXF{x invariant bounds_run.nika:BoundsHashed/rules/found/e0209eaad73a062e51f32a63ba58afb05e93eeb43a1d7d8886e0e63f6149aa09 -
 JiNt:ct+)eP-.=A[/`?[@OH4j]Yw$]i1l{l4DJ5% proved R(h1,h3,c0:1:1:1)
 LLEuS^TKb8+@1ZMVp!+e?vwIbb#/2{{)PMyYdf=[ invariant panics.nika:PanicsPackage/rules/proven/6c76c9d45f6ad8382dfa88deec665b6c774a3f88739b9f1e2079f78bd6eaf324 -
 M!.kaXK^#HA){niV?vq:Mt3GYERJ0OR^=2}wnu4} refuted d-1,0,0,0,0,-1,0,0,-1
@@ -34,16 +35,22 @@ Ump.LE~b#3TCn!^@~B1j_gnNq[2B[^[QFhfjh5tB proved R(h22,h30,c0:1:1:1)
 V/n1Eja.uDjt7Kq6kOi+WJ^B4mV:hV0n:6TX`SQE refuted d-4611686018427387904,4611686018427387904,1,0,1,0,0,4611686018427387904,0,0
 WVT9Fs2q{9{r@NG)W]Bp3j70+d~gr`i.i$UBSFB- refuted d-1,1,1,0,1,0,0,1,0,0
 ZE!^HBuYr[`QPT]E@EMRxi[Qx33L?~2G}w~d)}Q? proved R(h1,h6,c1:1:0:1)
+Z[.Ita*HRax{GoL2bqQMZ(ou@Rn`*TQxUYcff5Tg invariant bounds_run.nika:BoundsHashed/rules/proven/e0209eaad73a062e51f32a63ba58afb05e93eeb43a1d7d8886e0e63f6149aa09 -
 [Fjp5D%dzkC7[*$i#%HA}eoA08gTM}oysN[U}j93 proved R(h11,h22,c1:1:0:1)
 ]$z6n*iCOEq4j]gH!6f303A-Jx}ZfZg1Qy:Z?2A% proved R(h2,h30,c1:1:0:1)
+^/H7#XTykaF=:@v1s`O}X^*.f29hEZh6~Ew0OGeK invariant bounds_run.nika:BoundsHash/rules/proven/3a87dc7913a04169d0185ead250e9d8cccb6747ccd4fb3369baaba7c1fadf9c9 -
 trace `1CO5yOA[TVR[Z@@r[kDl4U5dsq0G*`M::{@i(Y!
 `G4{vDr/JT:M:[?VO{m=MA_W[T204tvPohhMz+a! refuted b9.ed0
 byY(r[ALhRx09]Ma~g[Un#YvQ)NQ0nxUL1iI=v)) refuted b9.410
 c{aZ_!0OOM.:6N*wh_fE)=))F_8/W2^_B1VY^_6x refuted b10.410
+d6Z=?RwL`d54N%N6nnC9PJu09wGyB7Ar:aBbLT-u proved R(h2,h28,c1:1:0:1)
+etCocmJn=hEXVBGb=a9(ZX)w)5RRO?30JMHTR+zW proved R(h9,h28,c1:1:0:1)
 ezMvolC4lu/tB2X?7-^R?J525]hP=!V)8)d^N/OF proved R(h10,h30,c1:1:0:1)
 h]KBHTB57}uY[ikppyz%dQN5v+[)Fc^%6ENHNwxe proved R(h1,h16,c1:1:0:1)
+m?Y9Niy!=9c)mrR*hZ:2LY[ckbPTkFt{pdJkCaKj unknown fourier-motzkin-3+sv-1
 rBuDCkaV/us4:9y`JYBX{}^~#qj{-b./kDl/tNZD proved R(h7,h22,c1:1:0:1)
 rh-vMp6FVkG[VNh[3O4mrw0CvsFA#~Q(J(uoB3iQ unknown fourier-motzkin-3+sv-1
+umjZUDF4PbK*0]$F7E%$1vzYMm}f6JZ8[)SI)6fH invariant bounds_run.nika:BoundsHash/rules/found/3a87dc7913a04169d0185ead250e9d8cccb6747ccd4fb3369baaba7c1fadf9c9 -
 v81@9VAAL}q_{{1`3jeCupW4wKca~/BQ^EOk@:P6 proved R(h1,h4,c1:1:0:1)
 trace xOJMpyt0:3jmZa3be?wvzm2tX+J49t[[5Z6f?efT
 xbv0AAfMuFd]Gxt]aBhx^Ej.!ZS6[[He7oVJ#??4 invariant contracts.nika:InferHost/rules/found/614202c6cd3cfdb3a4e742cd9fa3a52ec8e23058cd91020426820b9b0543bf1b -

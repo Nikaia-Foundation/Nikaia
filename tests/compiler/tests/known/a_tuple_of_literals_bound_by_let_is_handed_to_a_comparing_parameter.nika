@@ -1,0 +1,12 @@
+// Known defect: A tuple of literals bound by `let` is refused where the parameter is compared with `==` (NK1102) (#5394)
+
+fn same(a: (i64, String), b: (i64, String)) -> bool { return a == b }
+
+fn before(a: (i64, String), b: (i64, String)) -> bool { return a < b }
+
+fn main() throws {
+	let one = (1, "x")
+	let other = (1, "y")
+	println(f"{same(one, one)} {same(one, other)} {before(one, other)} {before(other, one)}")
+	println(f"{one.0} {other.1}")
+}

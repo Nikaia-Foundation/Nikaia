@@ -11,11 +11,23 @@ pub enum Buffer {
     Named(String),
     Unknown,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Buffer {
+    fn heap(&self) -> usize {
+        match self { Self::None => 0, Self::Named(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Unknown => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PackageTypes {
     pub borrowing: collections::BTreeSet<String>,
     pub named: collections::BTreeSet<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for PackageTypes {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.borrowing) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 impl PackageTypes {
@@ -192,12 +204,22 @@ pub(crate) fn declares_text(names: &winnow_grammar::InternerContext, ty: Option<
 }
 
 pub fn makes_a_buffer(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> Buffer {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::MethodCall { method, receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; a_method_buffer(asked.names.resolve(method), receiver) },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); a_call_buffer(func, asked, &mut &mut *unaliased) },
-        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); makes_a_buffer(expr, asked, &mut &mut *unaliased) },
+        Expr::TryCatch { expr, .. } => { let expr = nikaia_std::boxed::open(expr); break '__nikaia_again expr },
         Expr::LitInterpolated { .. } => Buffer::Named(String::from("String")),
         _ => Buffer::None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
     }
 }
 
@@ -239,8 +261,12 @@ pub(crate) fn a_call_buffer(func: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &
 }
 
 pub fn a_mixed_call(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn ::core::ops::FnMut(&str) -> String) -> bool {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     let func = match expr {
-        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return a_mixed_call(inner, asked, &mut &mut *unaliased) },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); return break '__nikaia_again inner },
         Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
         _ => return false,
     };
@@ -252,6 +278,12 @@ pub fn a_mixed_call(expr: &Expr, asked: &Asked<'_, '_, '_>, unaliased: &mut dyn 
     let contract = match an_entry(&name, asked) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return false };
     nikaia_std::list::contains(&contract.mixed, &"<result>") && is_a_buffer(&match signature.result { Some(__nikaia_value) => __nikaia_value, None => return false })
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn an_entry(key: &str, asked: &Asked<'_, '_, '_>) -> Option<FnContract> {
@@ -266,10 +298,20 @@ pub(crate) fn an_entry(key: &str, asked: &Asked<'_, '_, '_>) -> Option<FnContrac
 }
 
 pub(crate) fn is_a_buffer(ty: &Ty) -> bool {
+    let mut ty = ty;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
     match ty {
         Ty::Named { name, args, .. } => a_buffer_name(name, args),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); is_a_buffer(inner) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 

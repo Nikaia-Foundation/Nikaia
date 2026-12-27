@@ -306,6 +306,22 @@ impl InferFound {
 		self.stored = stored.clone()
 		self.checked = checked.drain().collect()
 	}
+
+	/// All of it, moved out: nothing stays.
+	fn moved_out(mut self) -> InferFound sync {
+		return InferFound {
+			checked: self.checked.drain().collect(),
+			resolved: self.resolved.drain().collect(),
+			stored: self.stored.drain().collect(),
+		}
+	}
+
+	/// All of `other`, moved in: what `moved_out` took, put back.
+	fn moved_in(mut self, mut other: InferFound) sync {
+		self.checked = other.checked.drain().collect()
+		self.resolved = other.resolved.drain().collect()
+		self.stored = other.stored.drain().collect()
+	}
 }
 
 impl InferHost {
@@ -325,6 +341,14 @@ impl InferHost {
 			checked = found.checked.drain().collect()
 		})
 		return checked
+	}
+
+	/// All that was found, out of `found`: a pass that walks the bounds opens
+	/// the units' own doors, so it reads this one closed, and puts it back.
+	fn found_out(ref self) -> InferFound sync {
+		let mut out = infer_found_none()
+		self.found.update(fn(mut found) { out = found.moved_out() })
+		return out
 	}
 
 	/// When a pass began, where the passes are timed.
@@ -361,6 +385,48 @@ impl InferHost {
 		for (pass, took) in self.spent.get() {
 			eprintln(f"lower-std:   ledger {pass:<14} {infer_seconds(took):>8.3}s") catch {}
 		}
+	}
+
+	/// **The part `"stack"` of `reaches`** (ADR-recursion-depth-v1 D6): which
+	/// functions can reach a recursion that stays a call is
+	/// `recursion_depth.nika`'s; here each file's check is handed in.
+	fn recursion(ref self, mut ledger: compiler::Ledger) sync {
+		self.found.access(fn(found) {
+			if found.checked.len() != self.units.len() {
+				return
+			}
+			let mut sources: Vec[ref String] = []
+			let mut programs: Vec[ref compiler::Program] = []
+			let mut words: Vec[ref winnow_grammar::InternerContext] = []
+			for unit in self.units {
+				sources.push("")
+				programs.push(unit.program)
+				words.push(unit.interner)
+			}
+			let mut facts: Vec[ref compiler::CheckFacts] = []
+			for one in found.checked {
+				facts.push(one.facts)
+			}
+			let graph = recursion_graph_of(
+				self.units,
+				sources,
+				[],
+				found.checked,
+				found.resolved,
+				found.stored,
+				ledger,
+				self.library,
+			)
+			compiler::recursion_reaches(
+				graph,
+				programs,
+				words,
+				facts,
+				found.resolved,
+				ledger,
+				self.library,
+			)
+		})
 	}
 
 	/// The units at `ats` checked for the ledger, with the other files
@@ -691,6 +757,9 @@ impl compiler::LedgerInferHost for InferHost {
 			},
 		)
 		self.ended("tether", started)
+		let recursing = self.begins()
+		self.recursion(ledger)
+		self.ended("recursion", recursing)
 	}
 
 	fn infer_panics(
@@ -699,18 +768,21 @@ impl compiler::LedgerInferHost for InferHost {
 		_typed: ref compiler::Ledger,
 	) sync {
 		let started = self.begins()
-		access_all(self.found, self.summaries) fn(found, summaries) {
-			panics_infer(
-				ledger,
-				self.units,
-				self.proved_as,
-				self.walked_as,
-				self.library,
-				found.resolved,
-				found.checked,
-				summaries,
-			)
-		}
+		let mut found = self.found_out()
+		let mut summaries = panics_kept_none()
+		self.summaries.update(fn(mut kept) { summaries = kept.moved_out() })
+		panics_infer(
+			ledger,
+			self.units,
+			self.proved_as,
+			self.walked_as,
+			self.library,
+			found.resolved,
+			found.checked,
+			summaries,
+		)
+		self.summaries.update(fn(mut held) { held.moved_in(summaries) })
+		self.found.update(fn(mut held) { held.moved_in(found) })
 		self.ended("panics", started)
 	}
 
@@ -720,16 +792,16 @@ impl compiler::LedgerInferHost for InferHost {
 		ledger: ref compiler::Ledger,
 	) -> Vec[compiler::UnitPreconditions] sync {
 		let started = self.begins()
-		let (published, mut proofs) = self.found.access(fn(found) {
-			panics_preconditions(
-				ats,
-				ledger,
-				self.units,
-				self.library,
-				found.checked,
-				self.parallel,
-			)
-		})
+		let mut found = self.found_out()
+		let (published, mut proofs) = panics_preconditions(
+			ats,
+			ledger,
+			self.units,
+			self.library,
+			found.checked,
+			self.parallel,
+		)
+		self.found.update(fn(mut held) { held.moved_in(found) })
 		self.summaries.update(fn(mut kept) { kept.keep(ledger, proofs) })
 		self.ended("requires", started)
 		return published

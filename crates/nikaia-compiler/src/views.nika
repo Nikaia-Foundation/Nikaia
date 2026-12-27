@@ -157,24 +157,31 @@ pub fn result_package(asked: ref Asked) -> ResultPackage {
 	}
 }
 
-// Whether a struct lent to the method `contract` as its argument number `at`
-// is only read or changed there: the method does not keep it, and no other
-// `mut` parameter, `self` among them, has a place for a view of it.
-fn lent_only(asked: ref Asked, contract: ref FnContract, at: i64) -> bool {
+// Whether what the method or associated function `contract` is lent as its
+// argument number `at` is only read or changed there: the function does not
+// keep it, and neither its result nor another `mut` parameter, `self` among
+// them, has a place for a view of it. `followed`: a walk of the body has seen
+// that the method stores nothing of it in its `self`.
+fn lent_only(asked: ref Asked, contract: ref FnContract, at: i64, followed: bool) -> bool {
 	let signature = contract.signature?.clone() ?? return false
-	let position = at.checked_add(1) ?? return false
-	if !signature.takes_a_receiver() || position < 0 || position >= signature.params.len() {
+	// The receiver stands first among a signature's parameters.
+	let position = if signature.takes_a_receiver() {
+		at.checked_add(1) ?? return false
+	} else {
+		at
+	}
+	if position < 0 || position >= signature.params.len() {
 		return false
 	}
 	let lent = signature.params[position].0
-	if contract.keeps.contains(lent) {
+	if contract.keeps.contains(lent) || !hands_no_view_back(asked, signature) {
 		return false
 	}
 	for (name, ty) in signature.params {
 		// `ref mut self` stands in `mutates`, not among the `mut` parameters, and
 		// is a view of its own: what the type holds is asked.
 		if name == "self" {
-			if contract.mutates && a_receiver_with_a_view(asked, ty) {
+			if !followed && contract.mutates && a_receiver_with_a_view(asked, ty) {
 				return false
 			}
 		} else if name != lent && signature.mutable.contains(name) {
@@ -220,7 +227,7 @@ fn every_method_reads(asked: ref Asked, called: ref str, at: i64) -> bool {
 		if !signature.takes_a_receiver() || position >= signature.params.len() {
 			continue
 		}
-		if !lent_only(asked, contract, at) {
+		if !lent_only(asked, contract, at, false) {
 			return false
 		}
 		read = true
@@ -361,6 +368,9 @@ struct Here {
 	// Local `Vec`s that are handed back whole and otherwise only pushed to,
 	// measured, indexed or walked (#1000).
 	backs: collections::BTreeSet[String],
+	// The parameters whose name the body binds again: a receiver so named may
+	// be of another type than the parameter's.
+	rebound: collections::BTreeSet[winnow_grammar::Symbol],
 	// The `mut` parameters whose type may hold a view: the places of ADR-tether-v1
 	// D27. A literal pushed into one is stored in the caller's place, which
 	// `places_stored_in` follows and the lowering gives the parameter's
@@ -1000,6 +1010,12 @@ fn scan(
 			let subject_name = text_of(asked, target)
 			let function = function_name(asked.names, name)
 			let subject_fields = fields_of_type(unit, asked, target)
+			let mut rebound = nonnegative_rebound(body)
+			for (param, _) in declared {
+				if loop_binds_again(body, asked.names.resolve(param), asked.names) {
+					rebound.insert(param)
+				}
+			}
 			for (param, ty) in declared {
 				if !ty.is_view {
 					continue
@@ -1016,6 +1032,7 @@ fn scan(
 					locals: collections::BTreeSet(),
 					ours_listed: listed_struct(unit, asked, ret_type),
 					backs: collections::BTreeSet(),
+					rebound: rebound.clone(),
 					places: if result_holds_view { collections::BTreeSet() } else {
 						places.clone()
 					},
@@ -1416,7 +1433,7 @@ fn walk_block(
 fn local_vec_handed_back(
 	unit: ref Unit,
 	asked: ref Asked,
-	here: ref Here,
+	mut here: Here,
 	block: ref Block,
 	at: i64,
 	tail: bool,
@@ -1462,22 +1479,10 @@ fn local_vec_handed_back(
 						allowed += 1
 					}
 				},
-				Expr::MethodCall { receiver, method, args, config, .. } => {
+				Expr::MethodCall { receiver, method, .. } => {
 					if a_variable_named(asked.names, receiver, name)
 						&& a_reading_method(asked.names.resolve(method)) {
 						allowed += 1
-					}
-					if config.len() == 0 {
-						let lent = read_by_a_method_call(
-							unit,
-							asked,
-							here,
-							receiver,
-							method,
-							args,
-							name,
-						)
-						allowed = allowed.checked_add(lent) ?? return -1
 					}
 				},
 				// **An argument of a function that does not keep it** is read
@@ -1485,7 +1490,7 @@ fn local_vec_handed_back(
 				Expr::Call { func, args, config, .. } => {
 					let callee = match func {
 						Expr::Variable(n, _) => asked.names.resolve(n).clone(),
-						else => path_named(asked.names, func),
+						else => "",
 					}
 					if config.len() == 0 && hands_no_view_on(asked, callee) {
 						let lent = read_by_a_free_call(
@@ -1496,14 +1501,13 @@ fn local_vec_handed_back(
 							unit.package.read_by_free,
 						)
 						allowed = allowed.checked_add(lent) ?? return -1
-						let read = read_by_a_library_call(asked, func, args, name)
-						allowed = allowed.checked_add(read) ?? return -1
 					}
 				},
 				else => {},
 			}
 		}
 	}
+	allowed = allowed.checked_add(lent_to_methods(unit, asked, block, at, name, here)) ?? return -1
 	if uses != allowed + handed {
 		return -1
 	}
@@ -1657,7 +1661,7 @@ fn views_a_local_struct(
 		block,
 		at,
 		name,
-		lent_to_methods(asked, block, at, name, here),
+		lent_to_methods(unit, asked, block, at, name, here),
 		literal,
 		unit.readonly,
 		unit.package.read_by_free,
@@ -1911,6 +1915,7 @@ fn typed_frame() -> Here {
 		handed: [],
 		handed_from: null,
 		found: [],
+		rebound: collections::BTreeSet(),
 	}
 }
 
@@ -2027,10 +2032,12 @@ fn type_walked(ty: ref Ty) -> Ty {
 	}
 }
 
-// How many arguments of method calls after statement `at` are the local
-// `name` itself, each going to a parameter its method only reads or changes
-// (#5051), as `read_by_a_free_call` counts a free function's.
+// How many arguments of calls of a method or an associated function after
+// statement `at` are the local `name` itself, each going to a parameter that
+// is only read or changed there (#5051), as `read_by_a_free_call` counts a
+// free function's.
 fn lent_to_methods(
+	unit: ref Unit,
 	asked: ref Asked,
 	block: ref Block,
 	at: i64,
@@ -2041,7 +2048,6 @@ fn lent_to_methods(
 	// Few locals are handed to a method at all: those calls alone are worth
 	// the walk that knows what is in scope at each.
 	let mut handed = false
-	let mut called = 0
 	for stmt in block.stmts.iter().skip(from) {
 		for each in visited_in_stmt(stmt.node) {
 			match each {
@@ -2051,23 +2057,22 @@ fn lent_to_methods(
 				Expr::SafeMethod { args, .. } => {
 					handed = handed || an_argument_named(asked, args, name)
 				},
-				Expr::Call { func, args, .. } => {
-					let read = read_by_a_library_call(asked, func, args, name)
-					called = called.checked_add(read) ?? called
+				Expr::Call { args, .. } => {
+					handed = handed || an_argument_named(asked, args, name)
 				},
 				else => {},
 			}
 		}
 	}
 	if !handed {
-		return called
+		return 0
 	}
 	// The struct itself is in scope there, and hides what had its name.
 	let around = here.made.len()
 	here.made.push((name.clone(), Ty::Unknown, PartOf::Own))
-	let lent = lent_in_block(asked, block, from, name, here)
+	let lent = lent_in_block(unit, asked, block, from, name, here)
 	here.made.truncate(around)
-	return lent.checked_add(called) ?? lent
+	return lent
 }
 
 fn an_argument_named(asked: ref Asked, args: ref Vec[Expr], name: String) -> bool {
@@ -2077,6 +2082,7 @@ fn an_argument_named(asked: ref Asked, args: ref Vec[Expr], name: String) -> boo
 // `lent_to_methods` from statement `from` of a block, with the block's own
 // locals in scope there and gone at its end.
 fn lent_in_block(
+	unit: ref Unit,
 	asked: ref Asked,
 	block: ref Block,
 	from: i64,
@@ -2086,48 +2092,60 @@ fn lent_in_block(
 	let outside = here.made.len()
 	let mut lent = 0
 	for stmt in block.stmts.iter().skip(from) {
-		let more = lent_in_stmt(asked, stmt.node, name, here)
+		let more = lent_in_stmt(unit, asked, stmt.node, name, here)
 		lent = lent.checked_add(more) ?? lent
 	}
 	here.made.truncate(outside)
 	return lent
 }
 
-fn lent_in_maybe_block(asked: ref Asked, block: ref Block?, name: String, mut here: Here) -> i64 {
-	return lent_in_block(asked, block ?? return 0, 0, name, here)
+fn lent_in_maybe_block(
+	unit: ref Unit,
+	asked: ref Asked,
+	block: ref Block?,
+	name: String,
+	mut here: Here,
+) -> i64 {
+	return lent_in_block(unit, asked, block ?? return 0, 0, name, here)
 }
 
-fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) -> i64 {
+fn lent_in_stmt(
+	unit: ref Unit,
+	asked: ref Asked,
+	stmt: ref Stmt,
+	name: String,
+	mut here: Here,
+) -> i64 {
 	return match stmt {
 		Stmt::Let { names, shape, ty, value, .. } => {
-			let lent = lent_in_expr(asked, value, name, here)
+			let lent = lent_in_expr(unit, asked, value, name, here)
 			note_let(asked, names, shape, ty, value, PartOf::Own, here)
 			lent
 		},
 		Stmt::Comptime { name: bound, value, .. } => {
-			let lent = lent_in_expr(asked, value, name, here)
+			let lent = lent_in_expr(unit, asked, value, name, here)
 			here.made.push((asked.names.resolve(bound).clone(), Ty::Unknown, PartOf::Own))
 			lent
 		},
 		Stmt::Assign { target, value, .. } => {
-			let lent = lent_in_expr(asked, target, name, here)
-			lent.checked_add(lent_in_expr(asked, value, name, here)) ?? lent
+			let lent = lent_in_expr(unit, asked, target, name, here)
+			lent.checked_add(lent_in_expr(unit, asked, value, name, here)) ?? lent
 		},
 		Stmt::For { bindings, shape, iter, body, handler, .. } => {
-			let mut lent = lent_in_expr(asked, iter, name, here)
+			let mut lent = lent_in_expr(unit, asked, iter, name, here)
 			let around = here.made.len()
 			note_loop(asked, bindings, shape, iter, PartOf::Own, here)
-			lent = lent.checked_add(lent_in_block(asked, body, 0, name, here)) ?? lent
+			lent = lent.checked_add(lent_in_block(unit, asked, body, 0, name, here)) ?? lent
 			here.made.truncate(around)
-			lent.checked_add(lent_in_maybe_block(asked, handler, name, here)) ?? lent
+			lent.checked_add(lent_in_maybe_block(unit, asked, handler, name, here)) ?? lent
 		},
 		Stmt::While { cond, body } => {
-			let lent = lent_in_expr(asked, cond, name, here)
-			lent.checked_add(lent_in_block(asked, body, 0, name, here)) ?? lent
+			let lent = lent_in_expr(unit, asked, cond, name, here)
+			lent.checked_add(lent_in_block(unit, asked, body, 0, name, here)) ?? lent
 		},
-		Stmt::Return(value) => lent_in_expr(asked, value ?? return 0, name, here),
-		Stmt::Expr(inner) => lent_in_expr(asked, inner, name, here),
-		Stmt::Emit(inner) => lent_in_expr(asked, inner, name, here),
+		Stmt::Return(value) => lent_in_expr(unit, asked, value ?? return 0, name, here),
+		Stmt::Expr(inner) => lent_in_expr(unit, asked, inner, name, here),
+		Stmt::Emit(inner) => lent_in_expr(unit, asked, inner, name, here),
 		Stmt::Break => 0,
 		Stmt::Continue => 0,
 	}
@@ -2136,42 +2154,48 @@ fn lent_in_stmt(asked: ref Asked, stmt: ref Stmt, name: String, mut here: Here) 
 // The same expressions `visited_in_stmt` lists, whose uses of the name
 // `struct_handed_back` counts against these: a `match` arm's guard is in
 // neither.
-fn lent_in_expr(asked: ref Asked, expr: ref Expr, name: String, mut here: Here) -> i64 {
+fn lent_in_expr(
+	unit: ref Unit,
+	asked: ref Asked,
+	expr: ref Expr,
+	name: String,
+	mut here: Here,
+) -> i64 {
 	let mut lent = 0
 	match expr {
 		Expr::Closure { params, types, mutable, body, .. } => {
 			let around = here.made.len()
 			note_lambda(asked, params, types, mutable, here)
-			lent = lent_in_block(asked, body, 0, name, here)
+			lent = lent_in_block(unit, asked, body, 0, name, here)
 			here.made.truncate(around)
 			return lent
 		},
 		Expr::Match { value, arms, .. } => {
-			lent = lent_in_expr(asked, value, name, here)
+			lent = lent_in_expr(unit, asked, value, name, here)
 			for arm in arms {
 				let around = here.made.len()
 				note_pattern(asked, arm.pattern, value, here)
-				lent = lent.checked_add(lent_in_expr(asked, arm.body, name, here)) ?? lent
+				lent = lent.checked_add(lent_in_expr(unit, asked, arm.body, name, here)) ?? lent
 				here.made.truncate(around)
 			}
 			return lent
 		},
 		Expr::Select(arms, _, _, _, _, _) => {
 			for arm in arms {
-				lent = lent.checked_add(lent_in_expr(asked, arm.value, name, here)) ?? lent
+				lent = lent.checked_add(lent_in_expr(unit, asked, arm.value, name, here)) ?? lent
 				let around = here.made.len()
 				note_maybe(asked, arm.binding, here)
-				lent = lent.checked_add(lent_in_block(asked, arm.body, 0, name, here)) ?? lent
+				lent = lent.checked_add(lent_in_block(unit, asked, arm.body, 0, name, here)) ?? lent
 				here.made.truncate(around)
 			}
 			return lent
 		},
-		Expr::Spawn { body, .. } => return lent_in_expr(asked, body, name, here),
+		Expr::Spawn { body, .. } => return lent_in_expr(unit, asked, body, name, here),
 		Expr::LitInterpolated { parts, .. } => {
 			for part in parts {
 				match part {
 					FPart::Hole { expr: hole, .. } => {
-						lent = lent.checked_add(lent_in_expr(asked, hole, name, here)) ?? lent
+						lent = lent.checked_add(lent_in_expr(unit, asked, hole, name, here)) ?? lent
 					},
 					else => {},
 				}
@@ -2179,25 +2203,35 @@ fn lent_in_expr(asked: ref Asked, expr: ref Expr, name: String, mut here: Here) 
 			return lent
 		},
 		Expr::MethodCall { receiver, method, args, config, .. } => {
-			return lent_by_a_call(asked, receiver, method, args, config, name, here)
+			return lent_by_a_call(unit, asked, receiver, method, args, config, name, here)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
-			return lent_by_a_call(asked, receiver, method, args, config, name, here)
+			return lent_by_a_call(unit, asked, receiver, method, args, config, name, here)
+		},
+		// Its other arguments are walked below.
+		Expr::Call { func, args, .. } => {
+			for i in 0..<args.len() {
+				if a_variable_named(asked.names, args[i], name)
+					&& read_by_a_path_call(unit, asked, func, i) {
+					lent = lent.checked_add(1) ?? lent
+				}
+			}
 		},
 		else => {},
 	}
 	let mut blocks: Vec[ref Block] = []
 	check_visit_own_blocks_into(expr, blocks)
 	for block in blocks {
-		lent = lent.checked_add(lent_in_block(asked, block, 0, name, here)) ?? lent
+		lent = lent.checked_add(lent_in_block(unit, asked, block, 0, name, here)) ?? lent
 	}
 	for child in check_visit_children(expr) {
-		lent = lent.checked_add(lent_in_expr(asked, child, name, here)) ?? lent
+		lent = lent.checked_add(lent_in_expr(unit, asked, child, name, here)) ?? lent
 	}
 	return lent
 }
 
 fn lent_by_a_call(
+	unit: ref Unit,
 	asked: ref Asked,
 	receiver: ref Expr,
 	method: winnow_grammar::Symbol,
@@ -2206,64 +2240,32 @@ fn lent_by_a_call(
 	name: String,
 	mut here: Here,
 ) -> i64 {
-	let mut lent = lent_in_expr(asked, receiver, name, here)
+	let mut lent = lent_in_expr(unit, asked, receiver, name, here)
 	for i in 0..<args.len() {
 		if a_variable_named(asked.names, args[i], name) {
-			if read_by_the_method(asked, here, receiver, method, i) {
+			if read_by_the_method(unit, asked, here, receiver, method, i) {
 				lent = lent.checked_add(1) ?? lent
 			}
 		} else {
 			note_handed(asked, receiver, method, args[i], i, here)
-			lent = lent.checked_add(lent_in_expr(asked, args[i], name, here)) ?? lent
+			lent = lent.checked_add(lent_in_expr(unit, asked, args[i], name, here)) ?? lent
 		}
 	}
 	for option in config {
-		lent = lent.checked_add(lent_in_expr(asked, option.value, name, here)) ?? lent
+		lent = lent.checked_add(lent_in_expr(unit, asked, option.value, name, here)) ?? lent
 	}
 	return lent
 }
 
-// How many arguments of the call `func(args)` are the name itself, where
-// `func` is a dependency's function named by its path: 0 where one of them
-// goes to a parameter the function's ledger entry does not say it only reads.
-fn read_by_a_library_call(
-	asked: ref Asked,
-	func: ref Expr,
-	args: ref Vec[Expr],
-	name: String,
-) -> i64 {
-	let mut read = 0
-	for i in 0..<args.len() {
-		if a_variable_named(asked.names, args[i], name) {
-			if !read_by_the_library(asked, func, i) {
-				return 0
-			}
-			read += 1
-		}
-	}
-	return read
-}
-
-// Whether the dependency's function `func` names by its path does not keep
-// its argument number `at`, as its ledger entry says it.
-fn read_by_the_library(asked: ref Asked, func: ref Expr, at: i64) -> bool {
-	let callee = path_named(asked.names, func)
-	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return false
-	let signature = contract.signature?.clone() ?? return false
-	if signature.takes_a_receiver() || at >= signature.params.len() {
-		return false
-	}
-	return !contract.keeps.contains(signature.params[at].0)
-}
-
-// The path a call names its function by, as the ledgers key it; empty where
-// it names none.
-fn path_named(names: ref winnow_grammar::InternerContext, func: ref Expr) -> String {
+// Whether the associated function a call names by its path only reads or
+// changes its argument number `at`; a free function's arguments are asked of
+// `ResultPackage::read_by_free`.
+fn read_by_a_path_call(unit: ref Unit, asked: ref Asked, func: ref Expr, at: i64) -> bool {
 	return match func {
-		Expr::Path(parts, _) => parts.iter().map(fn(part) {
-			names.resolve(part)
-		}).collect().join("::"),
-		else => "",
+		Expr::Path(segments, _) => {
+			read_by_the_known(unit, asked, joined_path(asked, segments), at) ?? false
+		},
+		else => false,
 	}
 }
 
@@ -2271,6 +2273,7 @@ fn path_named(names: ref winnow_grammar::InternerContext, func: ref Expr) -> Str
 // `at`: by the method's own ledger entry where the source says what the
 // receiver is, else where every method of that name does.
 fn read_by_the_method(
+	unit: ref Unit,
 	asked: ref Asked,
 	here: ref Here,
 	receiver: ref Expr,
@@ -2279,11 +2282,43 @@ fn read_by_the_method(
 ) -> bool {
 	let called = asked.names.resolve(method)
 	let owner = made_name(type_made(asked, here, receiver))
-	let contract = asked.own.functions[f"{owner}::{called}"]
-	if contract != null {
-		return lent_only(asked, contract ?? return false, at)
+	if owner != "" {
+		let known = read_by_the_known(unit, asked, f"{owner}::{called}", at)
+		if known != null {
+			return known ?? false
+		}
 	}
 	return every_method_reads(asked, called, at)
+}
+
+// The same of the function `callee`, null where no ledger has it. **What a
+// method stores in its own `self`** is no part of the ledger's `keeps`; the
+// unit's own methods have it from the fixpoint (#818).
+fn read_by_the_known(unit: ref Unit, asked: ref Asked, callee: String, at: i64) -> bool? {
+	let contract = asked.own.functions[callee] ?? asked.library.functions[callee] ?? return null
+	let followed = unit.methods.contains_key(callee) && !kept_by_callee(unit, asked, callee, at)
+	return lent_only(asked, contract, at, followed)
+}
+
+// The method a call names, as the ledgers key it; empty where the type of the
+// receiver is not known, or its name is one the body binds again.
+fn method_named(
+	unit: ref Unit,
+	asked: ref Asked,
+	here: ref Here,
+	receiver: ref Expr,
+	method: winnow_grammar::Symbol,
+) -> String {
+	match receiver {
+		Expr::Variable(name, _) => {
+			if here.rebound.contains(name) {
+				return ""
+			}
+		},
+		else => {},
+	}
+	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return ""
+	return f"{owner}::{asked.names.resolve(method)}"
 }
 
 /// **A struct bound at statement `at` and read only through its fields, or
@@ -2401,44 +2436,16 @@ fn hands_no_view_on(asked: ref Asked, callee: String) -> bool {
 			return false
 		}
 	}
+	return hands_no_view_back(asked, signature)
+}
+
+// Whether the result of a call can hold no view of what the call was lent.
+fn hands_no_view_back(asked: ref Asked, signature: ref Signature) -> bool {
 	let result = signature.result?.clone() ?? return true
 	return match result {
 		Ty::Fn { .. } => false,
 		else => !rsrc_ty_holds_view(asked, result),
 	}
-}
-
-// The same of a method called on `self` or on a parameter, whose type says
-// which method it is: 0 where that is not known, or the method keeps the name.
-fn read_by_a_method_call(
-	unit: ref Unit,
-	asked: ref Asked,
-	here: ref Here,
-	receiver: ref Expr,
-	method: winnow_grammar::Symbol,
-	args: ref Vec[Expr],
-	name: String,
-) -> i64 {
-	let mut read = 0
-	for i in 0..<args.len() {
-		if a_variable_named(asked.names, args[i], name) {
-			read += 1
-		}
-	}
-	if read == 0 {
-		return 0
-	}
-	let owner = text_of(asked, type_of(unit, asked, here, receiver)) ?? return 0
-	let callee = f"{owner}::{asked.names.resolve(method)}"
-	if !hands_no_view_on(asked, callee) {
-		return 0
-	}
-	for i in 0..<args.len() {
-		if a_variable_named(asked.names, args[i], name) && kept_by_callee(unit, asked, callee, i) {
-			return 0
-		}
-	}
-	return read
 }
 
 fn only_read_by(
@@ -2796,7 +2803,7 @@ fn stores(
 			descend(unit, asked, expr, span, own_buffer, here)
 		}
 		Expr::Spawn { body, .. } => {
-			if mentions(unit, asked, here, body) {
+			if mentions(unit, asked, here, expr) {
 				here.found.push((span.clone(), Destination::Task))
 			}
 			descend(unit, asked, expr, span, own_buffer, here)
@@ -3261,12 +3268,24 @@ fn a_part(here: ref Here, name: ref String) -> PartOf {
 fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
 	return match node {
 		Expr::Variable(name, _) => here.carriers.contains(asked.names.resolve(name)),
-		Expr::MethodCall { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
-		Expr::SafeMethod { receiver, args, config, .. } => mentions(unit, asked, here, receiver)
-			|| any_mentions(unit, asked, here, args)
-			|| config_mentions(unit, asked, here, config),
+		Expr::MethodCall { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_named(unit, asked, here, receiver, method)),
+		Expr::SafeMethod { receiver, method, args, config, .. } => (mentions(
+			unit,
+			asked,
+			here,
+			receiver,
+		)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config))
+			&& !a_result_of_its_own(asked, method_named(unit, asked, here, receiver, method)),
 		Expr::Call { func, args, config, .. } => mentions(unit, asked, here, func)
 			|| call_args_mention(unit, asked, here, func, args)
 			|| config_mentions(unit, asked, here, config),
@@ -3278,10 +3297,12 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 			|| mentions(unit, asked, here, rhs),
 		Expr::Unary { expr, .. } => mentions(unit, asked, here, expr),
 		Expr::Try(inner, _) => mentions(unit, asked, here, inner),
-		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner),
+		Expr::Async(inner, _, _, _, _) => mentions(unit, asked, here, inner)
+			|| a_call_captures(unit, asked, here, inner),
 		Expr::Throw(inner, _) => mentions(unit, asked, here, inner),
 		Expr::Cast { expr, .. } => mentions(unit, asked, here, expr),
-		Expr::Spawn { body, .. } => mentions(unit, asked, here, body),
+		Expr::Spawn { body, .. } => mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, body),
 		Expr::Coalesce { value, fallback, .. } => mentions(unit, asked, here, value)
 			|| mentions(unit, asked, here, fallback),
 		Expr::Range { start, end, .. } => mentions(unit, asked, here, start)
@@ -3303,7 +3324,8 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		Expr::Block(block, _) => block_mentions(unit, asked, here, block),
 		Expr::AsyncGroup(block, _, _, _, _) => block_mentions(unit, asked, here, block),
 		Expr::Unsafe(block, _) => block_mentions(unit, asked, here, block),
-		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body),
+		Expr::Closure { body, .. } => block_mentions(unit, asked, here, body)
+			|| a_call_captures(unit, asked, here, node),
 		// An arm holds both: what is raced is an expression, and what runs if
 		// it wins is a block (ADR-292 D12).
 		Expr::Select(arms, _, _, _, _, _) => select_mentions(unit, asked, here, arms),
@@ -3323,6 +3345,106 @@ fn mentions(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) ->
 		// `null` holds nothing, so it borrows nothing.
 		Expr::LitNull(_) => false,
 		Expr::TypeArgument(_, _) => false,
+	}
+}
+
+// **What a call inside a lambda or a task is handed is captured there**, where
+// the call's own result is none of it: `async(detached) fn { count(held) }`
+// holds `held`. What stands in a hole of a text is not asked, as in `mentions`.
+fn a_call_captures(unit: ref Unit, asked: ref Asked, here: ref Here, node: ref Expr) -> bool {
+	let mut holes: collections::BTreeSet[i64] = collections::BTreeSet()
+	for each in visited_in_expr(node) {
+		match each {
+			Expr::LitInterpolated { parts, .. } => {
+				for part in parts {
+					match part {
+						FPart::Hole { expr, .. } => {
+							for inner in visited_in_expr(expr) {
+								holes.insert(node_key(inner))
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+		let handed = match each {
+			Expr::Call { args, config, .. } => any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::MethodCall { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			Expr::SafeMethod { receiver, args, config, .. } => mentions(
+				unit,
+				asked,
+				here,
+				receiver,
+			)
+				|| any_mentions(unit, asked, here, args)
+				|| config_mentions(unit, asked, here, config),
+			else => false,
+		}
+		if handed && !holes.contains(node_key(each)) {
+			return true
+		}
+	}
+	return false
+}
+
+// **Whether the function `key` hands back a value nothing else holds a part
+// of**: no view stands in its type, and no text, which may be a view of an
+// argument (ADR-text-representation-v2 D5). Such a value is none of what the
+// call was lent, so storing it stores no argument.
+fn a_result_of_its_own(asked: ref Asked, key: String) -> bool {
+	let contract = asked.own.functions[key] ?? asked.library.functions[key] ?? return false
+	let result = contract.signature?.result?.clone() ?? return false
+	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
+	return owns_its_parts(asked, result, seen)
+}
+
+fn owns_its_parts(
+	asked: ref Asked,
+	ty: ref Ty,
+	mut seen: collections::BTreeSet[String],
+) -> bool {
+	return match ty {
+		Ty::Named { name, args, view } => {
+			if view || !args.iter().all(fn(arg) { owns_its_parts(asked, arg, seen) }) {
+				return false
+			}
+			if name == "String" || name == "str" {
+				return false
+			}
+			let described = asked.own.types.get(name) ?? return rsrc_plain_name(name)
+			if described.tethered.len() > 0 {
+				return false
+			}
+			if !seen.insert(name.clone()) {
+				return true
+			}
+			for field in described.fields {
+				if !owns_its_parts(asked, field.ty, seen) {
+					return false
+				}
+			}
+			for variant in described.variants {
+				for part in variant.holds {
+					if !owns_its_parts(asked, part.ty, seen) {
+						return false
+					}
+				}
+			}
+			true
+		},
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { owns_its_parts(asked, part, seen) }),
+		Ty::Nullable(inner) => owns_its_parts(asked, inner, seen),
+		else => false,
 	}
 }
 
@@ -3359,6 +3481,9 @@ fn call_args_mention(
 		?? asked.library.functions[key]
 		?? return any_mentions(unit, asked, here, args)
 	let signature = contract.signature?.clone() ?? return any_mentions(unit, asked, here, args)
+	if a_result_of_its_own(asked, key) {
+		return false
+	}
 	if contract.borrows.len() == 0 || contract.stores.len() > 0 || signature.mutable.len() > 0 {
 		return any_mentions(unit, asked, here, args)
 	}
@@ -3543,9 +3668,9 @@ fn descend(
 					Expr::StructLit { .. } => true,
 					else => false,
 				}
-				let lent = (callee != "" && unit.package.read_by_free.contains(f"{callee}#{i}"))
-					|| (literal && read_by_the_library(asked, func, i))
-				if literal && lent {
+				if literal
+					&& ((callee != "" && unit.package.read_by_free.contains(f"{callee}#{i}"))
+						|| read_by_a_path_call(unit, asked, func, i)) {
 					descend(unit, asked, args[i], span, own_buffer, here)
 				} else {
 					stores(unit, asked, args[i], span, own_buffer, here)
@@ -3676,7 +3801,7 @@ fn stores_lent(
 			Expr::StructLit { .. } => true,
 			else => false,
 		}
-		if literal && read_by_the_method(asked, here, receiver, method, i) {
+		if literal && read_by_the_method(unit, asked, here, receiver, method, i) {
 			descend(unit, asked, args[i], span, own_buffer, here)
 		} else {
 			note_handed(asked, receiver, method, args[i], i, here)
@@ -3881,6 +4006,10 @@ struct ResultSrcFlow {
 	// ADR-text-representation-v2 D21) is theirs, and a view of it dies with
 	// the call.
 	held: collections::BTreeSet[String],
+	// The traits that bound each type parameter in scope: what a method called
+	// on a value of one keeps, its trait says (#5050). Empty outside
+	// `places_stored`.
+	bounds: collections::BTreeMap[String, Vec[String]],
 	// The lent structs of views `places_of` takes as sources (#5070): each is
 	// marked a value held whole (`^a`) until a field that is a view is read
 	// out of it, which points into what `a` views and not into `a`.
@@ -4059,6 +4188,7 @@ fn rsrc_flow(at: ref Span) -> ResultSrcFlow {
 		stores: collections::BTreeMap(),
 		grown: rsrc_none(),
 		held: rsrc_none(),
+		bounds: collections::BTreeMap(),
 		lent: rsrc_none(),
 	}
 }
@@ -5720,6 +5850,10 @@ fn rsrc_method(
 	}
 	let root = rsrc_root_local(asked, here, flow, receiver)
 	let ty = rsrc_type(unit, asked, here, flow, receiver) ?? rsrc_local_type(asked, flow, receiver)
+	if stored.len() > 0 && flow.places.len() > 0 {
+		let kept = rsrc_kept_by_bound(asked, flow, ty, name, positional)
+		rsrc_store(asked, receiver, kept, flow)
+	}
 	// **A place that cannot hold a view keeps none** (#3798): a number of a lent
 	// list put into a map of numbers does not tie the list to it.
 	let holds = match ty {
@@ -5933,6 +6067,50 @@ fn rsrc_changes_described(asked: ref Asked, ty: ref Type?, name: String) -> bool
 		?? asked.library.functions[f"{subject}::{name}"]?.clone()
 	let contract = described ?? return false
 	return contract.mutates
+}
+
+// **What a method called on a type parameter keeps of its arguments' views**
+// (ADR-views-v5 D2, #5050): the parameters the trait that bounds it marks
+// `keep`, where their type holds a view.
+fn rsrc_kept_by_bound(
+	asked: ref Asked,
+	flow: ref ResultSrcFlow,
+	ty: ref Type?,
+	name: String,
+	positional: ref Vec[collections::BTreeSet[String]],
+) -> collections::BTreeSet[String] {
+	let mut kept = rsrc_none()
+	let kind = ty ?? return kept
+	let owners = flow.bounds[asked.names.resolve(kind.name)] ?? return kept
+	for owner in owners {
+		let named = f"{owner}::{name}"
+		let contract = asked.own.functions[named] ?? asked.library.functions[named] ?? continue
+		let signature = contract.signature ?? continue
+		for ((param, held), reach) in signature.params.iter().zip(positional.iter()) {
+			if param != "self"
+				&& contract.keeps.contains(param)
+				&& (held.is_a_view() || keeps_a_held_view(held, asked.own, asked.library)) {
+				rsrc_join(kept, reach)
+			}
+		}
+	}
+	return kept
+}
+
+// The traits that bound each type parameter, by its name.
+fn rsrc_bounds_of(
+	names: ref winnow_grammar::InternerContext,
+	generics: ref Vec[GenericParam],
+	mut out: collections::BTreeMap[String, Vec[String]],
+) {
+	for param in generics {
+		if !param.bounds.is_empty() {
+			let traits: Vec[String] = param.bounds.iter().map(fn(one) {
+				names.resolve(one).clone()
+			}).collect()
+			out.insert(names.resolve(param.name).clone(), traits)
+		}
+	}
 }
 
 // A described method's parameters, the receiver first, each with whether the
@@ -6455,6 +6633,7 @@ fn rsrc_function(
 				locals: collections::BTreeSet(),
 				ours_listed: null,
 				backs: collections::BTreeSet(),
+				rebound: collections::BTreeSet(),
 				places: collections::BTreeSet(),
 				made: [],
 				handed: [],
@@ -7158,25 +7337,31 @@ pub fn places_stored_in(
 	rsrc_solve(unit, asked, items, own_buffer, known, ignored)
 	let mut out: Vec[PlacesStored] = []
 	let nothing: Type? = null
+	let none_bound: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
 	for item in items {
 		match item.node {
 			Item::Fn { .. } => places_of(
 				unit,
 				asked,
 				nothing,
+				none_bound,
 				item.span,
 				item.node,
 				own_buffer,
 				known,
 				out,
 			),
-			Item::Impl { target, methods, .. } => {
+			Item::Impl { target, methods, bounds, generics, .. } => {
 				let subject: Type? = target.clone()
+				let mut head: collections::BTreeMap[String, Vec[String]] = collections::BTreeMap()
+				rsrc_bounds_of(asked.names, generics, head)
+				rsrc_bounds_of(asked.names, bounds, head)
 				for method in methods {
 					places_of(
 						unit,
 						asked,
 						subject,
+						head,
 						method.span,
 						method.node,
 						own_buffer,
@@ -7236,6 +7421,7 @@ fn places_of(
 	unit: ref Unit,
 	asked: ref Asked,
 	subject: ref Type?,
+	head: ref collections::BTreeMap[String, Vec[String]],
 	at: ref Span,
 	item: ref Item,
 	own_buffer: fn(ref Expr) -> bool sync,
@@ -7243,7 +7429,7 @@ fn places_of(
 	mut out: Vec[PlacesStored],
 ) {
 	match item {
-		Item::Fn { name, receiver, args, config, body, .. } => {
+		Item::Fn { name, generics, receiver, args, config, body, .. } => {
 			let owner = text_of(asked, subject)
 			let function = function_name(asked.names, name)
 			let key = rsrc_key(owner, function)
@@ -7362,6 +7548,7 @@ fn places_of(
 				locals: collections::BTreeSet(),
 				ours_listed: null,
 				backs: collections::BTreeSet(),
+				rebound: collections::BTreeSet(),
 				places: collections::BTreeSet(),
 				made: [],
 				handed: [],
@@ -7370,6 +7557,8 @@ fn places_of(
 			}
 			let mut flow = rsrc_flow(at)
 			flow.places = places
+			flow.bounds = head.clone()
+			rsrc_bounds_of(asked.names, generics, flow.bounds)
 			for source in sources {
 				let mut own = rsrc_none()
 				if lent.contains(source) {

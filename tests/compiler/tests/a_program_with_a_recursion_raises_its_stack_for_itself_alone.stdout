@@ -1,0 +1,13 @@
+deep 100000: ended well: true
+mine: 67108864
+a child's: 4096
+100000
+overflow said: false
+deep 100000000: ended well: false
+mine: 67108864
+overflow said: true
+flat 1: ended well: true
+mine: 4194304
+a child's: 4096
+1
+overflow said: false
