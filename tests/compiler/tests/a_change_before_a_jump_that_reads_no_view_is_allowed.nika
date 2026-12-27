@@ -1,0 +1,68 @@
+// **A change before `continue`, `break` or `return` is allowed where nothing
+// the jump reaches reads the view** (Part of #4980): the rest of the turn is
+// skipped, and what follows the loop reads no view.
+
+struct WalkCje {
+	rules: Vec[String],
+	failed: Vec[i64],
+}
+
+struct SeenCje {
+	text: ref String,
+}
+
+fn lost_cje(mut walk: WalkCje, at: i64) {
+	walk.rules.push(f"r{at}")
+}
+
+fn left(mut walk: WalkCje) -> i64 {
+	for rule in walk.rules {
+		if rule == "b2" {
+			lost_cje(walk, 1)
+			return walk.rules.len() as i64
+		}
+	}
+	return 0
+}
+
+fn stopped(mut walk: WalkCje) {
+	for rule in walk.rules {
+		if rule == "b2" {
+			lost_cje(walk, 2)
+			break
+		}
+	}
+}
+
+fn skipped(mut walk: WalkCje) throws {
+	for k in 0..<3 {
+		let first = walk.rules[0]
+		if k == 1 {
+			lost_cje(walk, k)
+			continue
+		}
+		println(f"{first} {k}")
+	}
+}
+
+fn renewed(mut walk: WalkCje, other: String) throws {
+	let mut seen = SeenCje { text: walk.rules[0] }
+	for k in 0..<3 {
+		println(f"{seen.text} {k}")
+		if k == 1 {
+			lost_cje(walk, k)
+			seen = SeenCje { text: other }
+			continue
+		}
+		seen = SeenCje { text: other }
+	}
+}
+
+fn main() throws {
+	let mut walk = WalkCje { rules: [f"a{1}", f"b{2}"], failed: [1] }
+	println(f"{left(walk)}")
+	stopped(walk)
+	skipped(walk)
+	renewed(walk, f"o{1}")
+	println(f"{walk.rules.len()}")
+}

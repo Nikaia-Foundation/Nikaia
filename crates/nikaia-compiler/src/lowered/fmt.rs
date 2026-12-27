@@ -197,8 +197,8 @@ impl FmtLexer {
     }
     #[inline(always)]
     pub(crate) fn scan(&mut self) -> Result<FmtKind, nikaia_std::error::Thrown<Refused>> {
-        while self.next < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (self.next) as usize) } < self.at { self.next = unsafe { nikaia_std::proven::add::<i64>(self.next, 1) }; }
-        if self.next < self.starts.len() as i64 && *unsafe { nikaia_std::proven::read(&self.starts, (self.next) as usize) } == self.at {
+        while self.next < self.starts.len() as i64 && *(&self.starts[nikaia_std::index::at(self.next)]) < self.at { self.next = unsafe { nikaia_std::proven::add::<i64>(self.next, 1) }; }
+        if self.next < self.starts.len() as i64 && *(&self.starts[nikaia_std::index::at(self.next)]) == self.at {
             self.at = *(&self.ends[nikaia_std::index::at(self.next)]);
             self.next = unsafe { nikaia_std::proven::add::<i64>(self.next, 1) };
             return Ok(FmtKind::Comment);

@@ -177,6 +177,12 @@ struct VcView {
 	way_out: collections::BTreeMap[String, String],
 	/// The first later statement that uses it, where one does.
 	used: Span?,
+	/// Where the next turn of the loop around, or what follows that loop, reads
+	/// it: what a `continue` still reaches. `null` for a view made in this turn.
+	next: Span?,
+	/// Where what follows the loop around reads it: what a `break` still
+	/// reaches.
+	past: Span?,
 	/// The call that made it, as written (`longest(x, y)`), where one did,
 	/// with the callee and each argument as shown there.
 	call: String?,
@@ -1713,6 +1719,8 @@ fn vc_walk_view(
 		else => vc_walk_part(at, name, value, outer, ask) ?? return null,
 	}
 	view.name = name.clone()
+	view.next = null
+	view.past = null
 	view.made = at.clone()
 	view.from = f"`{name}` walks `{written_expression(ask.names, value)}`"
 	view.call = null
@@ -1921,6 +1929,8 @@ fn vc_keeping(
 		shown: [],
 		help: vc_capture_help(name),
 		looped: false,
+		next: null,
+		past: null,
 		exclusive: false,
 		entry: false,
 		lent_only: false,
@@ -3891,6 +3901,8 @@ fn vc_view_of(
 				view.help = f"Use `{name}` before this change."
 			}
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			view.made = at.clone()
 			return view
 		}
@@ -4103,6 +4115,8 @@ fn vc_view_of(
 				shown: shown,
 				help: help,
 				looped: false,
+				next: null,
+				past: null,
 				exclusive: entry,
 				entry: entry,
 				lent_only: false,
@@ -4440,6 +4454,8 @@ fn vc_type_may_view(ty: ref Ty, ask: ref VcAsk) -> bool {
 fn vc_joined(held: VcView?, part: VcView?, at: ref Span, name: String) -> VcView? {
 	let mut added = part ?? return held
 	added.name = name.clone()
+	added.next = null
+	added.past = null
 	added.made = at.clone()
 	// A struct that holds views is not a reference to what they view (#4745).
 	added.reference = false
@@ -4929,6 +4945,8 @@ fn vc_loop_view(
 		shown: [],
 		help: help,
 		looped: true,
+		next: null,
+		past: null,
 		exclusive: viewed,
 		entry: false,
 		lent_only: false,
@@ -4968,6 +4986,8 @@ fn vc_place_view(
 		shown: [],
 		help: if entry { outer[held].help?.clone() } else { null },
 		looped: false,
+		next: null,
+		past: null,
 		exclusive: entry,
 		entry: entry,
 		lent_only: false,
@@ -5344,6 +5364,8 @@ fn vc_kept_by(
 			shown: [],
 			help: f"Use `{holder}` before this change, or hand `{callee}` a copy: `{root}.clone()`.",
 			looped: false,
+			next: null,
+			past: null,
 			exclusive: false,
 			entry: false,
 			lent_only: false,
@@ -5788,6 +5810,8 @@ fn vc_stored_in(
 				shown: [],
 				help: f"Use `{holder}` before this change, or put a copy of the text into it with `.clone()`.",
 				looped: false,
+				next: null,
+				past: null,
 				exclusive: false,
 				entry: false,
 				lent_only: false,
@@ -6105,6 +6129,7 @@ fn vc_block_from(
 	let mut blocks: Vec[ref Block] = []
 	let mut renames: Vec[VcRename] = []
 	let leaves = vc_leaves(block)
+	let jumping = vc_jumps(block)
 	// **A block that ends in the function's `return`** (#5078): what follows
 	// it is not reached from here, so a view from outside is used by the
 	// rest of the block or not at all.
@@ -6113,14 +6138,26 @@ fn vc_block_from(
 	for j in 0..<block.stmts.len() {
 		let stmt = block.stmts[j]
 		// A view of a block around this one is used later here, or where that
-		// block goes on.
+		// block goes on. A way out of this turn reaches the next one, or what
+		// follows the loop.
+		let mut only_here: collections::BTreeSet[String] = collections::BTreeSet()
 		for v in 0..<views.len() {
 			let name = views[v].name
 			if !views[v].lent_only {
 				let around = if v < own_from && !leaves { outer[v].used?.clone() } else { null }
 				let whole = !views[v].exclusive && !views[v].pointer
 				let (read, replaced) = vc_read_after(block, j + 1, name, whole, ask, holes_of)
-				views[v].used = if replaced { null } else { read ?? around }
+				let mut used = if replaced { null } else { read ?? around }
+				if jumping && used == null && (views[v].next != null || views[v].past != null) {
+					used = vc_jump_read(block, j + 1, views[v], whole, ask, holes_of)
+					if used == null {
+						used = vc_jump_in(stmt.node, views[v], whole, ask, holes_of)
+						if used != null {
+							only_here.insert(name.clone())
+						}
+					}
+				}
+				views[v].used = used
 			}
 		}
 		let looping = match stmt.node {
@@ -6151,15 +6188,26 @@ fn vc_block_from(
 				if whole && vc_given_a_holder(stmt.node, ask) {
 					let name = (root_of(ask.names, target) ?? "").clone()
 					let mut left: Vec[VcView] = []
+					// The variable goes on into the next turn with its new
+					// value, as it did with the old one.
+					let mut next: Span? = null
+					let mut past: Span? = null
 					for view in views {
 						if view.name != name || view.exclusive || view.pointer {
 							left.push(view.clone())
+						} else {
+							next = view.next?.clone()
+							past = view.past?.clone()
 						}
 					}
 					views = left
 					match given {
 						null => {}
-						view => views.push(view)
+						view => {
+							view.next = next
+							view.past = past
+							views.push(view)
+						}
 					}
 				}
 				if whole {
@@ -6224,9 +6272,19 @@ fn vc_block_from(
 		}
 		// Nested blocks: a loop around a change uses what its body names.
 		let mut inner_views = views.clone()
+		// A nested block finds the ways out it holds itself: one in another
+		// branch does not follow it.
+		for mut view in inner_views {
+			if only_here.contains(view.name) {
+				view.used = null
+			}
+		}
 		if looping {
 			for mut view in inner_views {
 				let name = view.name
+				let whole = !view.exclusive && !view.pointer
+				view.next = vc_next_turn(stmt, view, whole, ask, holes_of)
+				view.past = view.used?.clone()
 				if view.used == null
 					&& !view.lent_only
 					&& vc_mentions_stmt(stmt.node, name, ask, holes_of) {
@@ -6245,6 +6303,7 @@ fn vc_block_from(
 								lent.roots.insert(landed.clone())
 							}
 						}
+						lent.next = at.clone()
 						inner_views.push(lent)
 					},
 				}
@@ -6255,7 +6314,7 @@ fn vc_block_from(
 		vc_descend(stmt.node, at, inner_views, ask, holes_of, walk)
 		vc_ended_after(block, j, ended_before, declared, ask, holes_of, walk)
 		vc_renames_held(stmt, renames, declared, ask, walk)
-		let from = if leaves { own_from } else { 0 }
+		let from = if leaves && !jumping { own_from } else { 0 }
 		vc_renames_closed(block, j, from, views, renames, ask, holes_of, walk)
 		for made in vc_rename_of(stmt, ask, walk) {
 			if vc_still_read(block, j, from, views, made.name, true, ask, holes_of) {
@@ -6292,6 +6351,140 @@ fn vc_block_from(
 			vc_settle_binding(entry.0, bound, changed, walk)
 		}
 	}
+}
+
+/// Whether a block holds a `break` or a `continue` of the loop around it.
+fn vc_jumps(block: ref Block) -> bool {
+	for stmt in block.stmts {
+		let (goes_on, stops) = vc_jumps_of(stmt.node)
+		if goes_on || stops {
+			return true
+		}
+	}
+	return false
+}
+
+/// Whether a statement holds a `continue`, and whether it holds a `break`, of
+/// the loop around it. The body of a loop inside it has its own.
+fn vc_jumps_of(stmt: ref Stmt) -> (bool, bool) {
+	let mut goes_on = false
+	let mut stops = false
+	let mut blocks: Vec[ref Block] = []
+	match stmt {
+		Stmt::Continue => return (true, false),
+		Stmt::Break => return (false, true),
+		Stmt::For { iter, .. } => blocks = check_visit_expr_blocks(iter),
+		Stmt::While { cond, .. } => blocks = check_visit_expr_blocks(cond),
+		else => blocks = check_visit_stmt_blocks(stmt),
+	}
+	let mut own: Vec[ref Expr] = []
+	check_visit_stmt_into(stmt, own)
+	for expr in own {
+		match expr {
+			Expr::Continue(..) => goes_on = true,
+			Expr::Break(..) => stops = true,
+			else => {}
+		}
+	}
+	for inner in blocks {
+		for each in inner.stmts {
+			let (goes_on_there, stops_there) = vc_jumps_of(each.node)
+			goes_on = goes_on || goes_on_there
+			stops = stops || stops_there
+		}
+	}
+	return (goes_on, stops)
+}
+
+/// Where the value a view holds is read after a `continue` or a `break` that
+/// the statements from `from` on reach before they give the name a new one.
+fn vc_jump_read(
+	block: ref Block,
+	from: i64,
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	for k in from..<block.stmts.len() {
+		let stmt = block.stmts[k]
+		let read = vc_jump_in(stmt.node, view, whole, ask, holes_of)
+		if read != null {
+			return read
+		}
+		if whole {
+			match vc_next_in(stmt.node, view.name, ask, holes_of) {
+				VcNext::Replaced => return null,
+				else => {}
+			}
+		}
+		if vc_lets_name(stmt.node, view.name, ask) {
+			return null
+		}
+	}
+	return null
+}
+
+/// The same for the ways out one statement holds. An `if` is followed into its
+/// branches, as `vc_next_in` does.
+fn vc_jump_in(
+	stmt: ref Stmt,
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	match stmt {
+		Stmt::Expr(expr) => match expr {
+			Expr::If { then_branch, else_branch, .. } => {
+				let read = vc_jump_read(then_branch, 0, view, whole, ask, holes_of)
+				if read != null {
+					return read
+				}
+				let other = else_branch ?? return null
+				return vc_jump_read(other, 0, view, whole, ask, holes_of)
+			}
+			else => {}
+		}
+		else => {}
+	}
+	let (goes_on, stops) = vc_jumps_of(stmt)
+	if goes_on && view.next != null {
+		return view.next?.clone()
+	}
+	if stops {
+		return view.past?.clone()
+	}
+	return null
+}
+
+/// Where the value a view holds at the end of a turn of the loop `stmt` is read
+/// next: in the loop, or after it.
+fn vc_next_turn(
+	stmt: ref Spanned[Stmt],
+	view: ref VcView,
+	whole: bool,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> Span? {
+	match stmt.node {
+		Stmt::While { cond, .. } => {
+			if vc_mentions_in(cond, view.name, ask, holes_of) {
+				return stmt.span.clone()
+			}
+		}
+		else => {}
+	}
+	for body in check_visit_stmt_blocks(stmt.node) {
+		let (read, replaced) = vc_read_after(body, 0, view.name, whole, ask, holes_of)
+		if read != null {
+			return read
+		}
+		if replaced {
+			return view.used?.clone()
+		}
+	}
+	return view.used?.clone()
 }
 
 /// Whether a block's last statement leaves it for good, so that what is read
@@ -6592,6 +6785,8 @@ fn vc_arm_view(
 				return null
 			}
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			return view
 		}
 		else => {}
@@ -6940,6 +7135,8 @@ fn vc_let(
 			shown: [],
 			help: f"Use `{name}` before this change, or build it with a copy: `{root}.clone()`.",
 			looped: false,
+			next: null,
+			past: null,
 			exclusive: false,
 			entry: false,
 			lent_only: false,
@@ -7379,6 +7576,8 @@ fn vc_pointer_of(
 			}
 			let mut view = outer[held].clone()
 			view.name = name.clone()
+			view.next = null
+			view.past = null
 			if made == "reading" {
 				view.writes = false
 			}

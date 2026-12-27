@@ -1,0 +1,14 @@
+error[NK2305]: `lost_cjc` gets `walk`, but `first` still reads its text afterwards.
+   --> tests/a_view_the_next_turn_reads_is_refused_a_change_before_continue.nika:19:13
+    |
+ 15 | 	let first = walk.rules[0]
+    |      ----- `first` may be the text of `walk`
+    ...
+ 17 | 		println(f"{first} {k}")
+    |              ----- `first` is read here
+    ...
+ 19 | 			lost_cjc(walk, k)
+    |             ^^^^ `lost_cjc` keeps `walk` and may change or discard it
+    |
+    = help: Use `first` first, or hand `lost_cjc` a copy: `lost_cjc(walk.clone())`.
+1 change to data a view still to be used may point into

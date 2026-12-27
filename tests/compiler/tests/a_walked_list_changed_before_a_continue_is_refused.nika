@@ -1,0 +1,24 @@
+// **What `continue` reaches is the next turn, which reads the list walked**
+// (Part of #4980): the change before it is refused as one before more of the
+// body is.
+
+struct WalkCja {
+	rules: Vec[String],
+	failed: Vec[i64],
+}
+
+fn lost_cja(mut walk: WalkCja, at: i64) {
+	walk.rules.push(f"r{at}")
+}
+
+fn main() throws {
+	let mut walk = WalkCja { rules: [f"a{1}", f"b{2}"], failed: [1] }
+	for rule in walk.rules {
+		if rule == "a1" {
+			lost_cja(walk, 1)
+			continue
+		}
+		println(rule)
+	}
+	println(f"{walk.rules.len()}")
+}
