@@ -1,0 +1,12 @@
+1. **Most cost:** the two build cycles (about 10 minutes each), with a second one needed. My first fix also put `d` in the keep for the `??` form, and the emitter lowers that form as a move (`match d.tag`), so rustc refused it. Probing the lowering of every shape before the first build would have shown that and saved a cycle. Running `nikaia fmt` on `buffers.nika` cost two more turns: it reformatted 17 untouched hunks, and I split my hunk out by hand.
+2. **Looked up:** where the emitter's choice to lend a `let` over a field lives (`lent_lets`). It is a checker fact, and `BufferAsk` doesn't carry it, so I needed a syntactic rule. I also looked up how #3406's `held_text_field`/`lent_text_field` work, the precedent for a known-defect commit, and that a moved test keeps its `// Known defect` header.
+3. **Checks:** the probe matrix (A–F) on the old and new binaries, `lower-std` plus its fixpoint, clippy on `nikaia-compiler`, `nikaia test --known`, the new test with `--both-settings`, five filter groups, pre-push and the fails-before run. Wasted: `cargo test --lib buffers::` (0 tests) and rerunning `a_batched…` on `$NIKAIA_OLD`, which is already red on develop.
+4. **Change that would save the most:** have builder.md say to run `nikaia lower` on every shape of the probe matrix and read whether it moves or lends before writing a buffers/keep rule. A move and a lend need opposite rules.
+5. **Issue:**
+   - `wrong I7`: the suspected cause was right for the plain `let`, but `let s = d.tag ?? return null` is a separate cause. It lowers as a move, so `s` needs to own its text, not keep `d`.
+   - `rules-gap`: no rule asks an issue to show the lowered Rust (`let x = &d.tag;` versus `match d.tag`) next to the probe. Having it would have split the two causes at once.
+6. Traps for the next builder:
+   - `Fact: Core | target/fast/nikaia fmt rewrites about 17 untouched hunks of buffers.nika (not in fmt's current style), so format a scratch copy and keep only your own hunks (2026-12-19, HEAD 96571ad8e).`
+   - `Fact: Lowering and lower-std | A plain \`let x = d.field\` lowers as \`&d.field\` (a view), but \`let s = d.field ?? return null\` and \`let mut x = d.field\` move the field out; buffers.nika handles them in let_statement (lent_text_field) and made_here (text_moved_out_of_a_holder) respectively (#3603).`
+7. Work area:
+   - `Fact: none` (the brief named no topic section, and I measured nothing).
