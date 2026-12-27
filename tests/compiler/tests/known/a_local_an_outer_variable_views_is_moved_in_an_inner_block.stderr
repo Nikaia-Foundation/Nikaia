@@ -1,0 +1,13 @@
+error[NK2305]: `push` gets `t`, but `v` still reads its text afterwards.
+   --> tests/a_local_an_outer_variable_views_is_moved_in_an_inner_block.nika:18:13
+    |
+ 17 | 		v = View { t: t }
+    |   - `v` may be the text of `t`
+ 18 | 		kept.push(t)
+    |             ^ `push` keeps `t` and may change or discard it
+ 19 | 	}
+ 20 | 	println(f"{v.t.name} {kept.len()}")
+    |             - `v` is read here
+    |
+    = help: Use `v` first, or hand `push` a copy: `push(t.clone())`.
+1 change to data a view still to be used may point into
