@@ -1337,7 +1337,7 @@ impl EmitState {
                     };
                     if self.is_boxed_field(&owner, &field) { given = format!("nikaia_std::block::Boxed::new{}({})", self.boxed_field_end(&owner, &field), given); }
                     built_fields.push_in(format!("{}: {}", escaped_name(&field), given), nikaia_std::block::place::Block);
-                }
+                } ::core::mem::drop(defaults);
                 out.push(&format!("{} {{ {} }} }}\n", escaped_name(&owner), nikaia_std::block::Text::from(built_fields.join(", "))));
                 out.push(&format!("\n        rule {}_all{} -> {} =\n", rule, params, filled));
                 out.push(&format!("          all:fold({}_one{}, || {{ let none: {} = {}; none }}, ", rule, passed, filled, emit_members_tuple(&nothing)));
@@ -1501,7 +1501,7 @@ impl EmitState {
                             given.push_in(format!("{} = {}", emit_value_name(world, &rule, option.name), default.buf), nikaia_std::block::place::Block);
                         },
                     }
-                } } } }
+                } } } } ::core::mem::drop(rule);
                 return Ok(format!("{}({})", callee, nikaia_std::block::Text::from(given.join(", "))));
             },
             Pattern::Ref { args, .. } => {

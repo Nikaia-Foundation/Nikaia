@@ -193,7 +193,7 @@ impl CheckState {
                 let name = *name;
                 let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
                 let local = match self.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
-                if local.lent || copies_as_a_view(&local.ty) { let added = self.facts.viewed_numbers.insert((span.start as i64, written)); }
+                if local.lent || copies_as_a_view(&local.ty) { ::core::mem::drop(local); let added = self.facts.viewed_numbers.insert((span.start as i64, written)); }
             },
             _ => { },
         }
@@ -524,7 +524,7 @@ impl CheckState {
         }
         if !any { return; }
         let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for local in frame.iter() { values.insert(local.id); }
+        for local in frame.iter() { values.insert(local.id); } ::core::mem::drop(frame);
         let mut inside: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (outer, inner) in self.narrowing.in_place_inner.iter() {
             let outer = *outer;let inner = *inner;

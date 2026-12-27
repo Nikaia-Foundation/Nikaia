@@ -263,7 +263,7 @@ pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
     let here = check_payload_in(&world.here, ty, variant);
-    if here.is_some() { return std::convert::identity(here); }
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for view in world.beside.iter() {
         let found = check_payload_in(view, ty, variant);
         if found.is_some() { return std::convert::identity(found); }

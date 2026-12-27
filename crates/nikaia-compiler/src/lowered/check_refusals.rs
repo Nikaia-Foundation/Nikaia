@@ -122,7 +122,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }, || vec![].into());
-        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(format!("{}: …", field.name), nikaia_std::block::place::Block); }
+        fields.reserve_in(declared.iter().size_hint().0, nikaia_std::block::place::Block); for field in declared.iter() { fields.push_in(format!("{}: …", field.name), nikaia_std::block::place::Block); } ::core::mem::drop(declared);
         self.findings.push(check_refusal("NK1190", span, format!("You can't call `{}(…)`: it has no constructor.", name), vec![format!("A type is called through a constructor, `impl {} {{ pub fn(…) … }}`, and `{}` doesn't declare one.", name, name)], Some(format!("Build it with a literal: `{} {{ {} }}`.", name, nikaia_std::block::Text::from(fields.join(", "))))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

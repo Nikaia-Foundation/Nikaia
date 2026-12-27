@@ -232,7 +232,7 @@ impl CheckState {
             _ => return None,
         };
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !check_references_viewed_text(found, want) || !a_parameter_binding(&local) { return None; }
+        if !check_references_viewed_text(found, want) || !a_parameter_binding(&local) { return None; } ::core::mem::drop(local);
         Some(name)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

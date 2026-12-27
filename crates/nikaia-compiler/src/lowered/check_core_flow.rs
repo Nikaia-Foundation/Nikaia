@@ -264,7 +264,7 @@ pub(crate) fn check_core_flow_part_meets(state: &mut CheckState, world: &CheckWo
         } };
         if typed == text && ends_in_text(tail) { if builds { state.text_literal(world, &text, tail, true); } } else if typed == text && state.flow.literal_reads.contains(&node_key(tail)) { continue; } else if part.ty.is_open() && integer_named(&typed).is_some() && state.number_shaped(world, tail) { if builds { check_core_flow_number_open(state, world, &typed, part.tail, span); } } else { meets = false; }
     }
-    if meets { return Some(typed); }
+    if meets { return Some(typed); } ::core::mem::drop(typed);
     check_core_flow_tuples_meet_at_text(state, world, column, span, builds)
 }
 
@@ -314,7 +314,7 @@ pub(crate) fn check_core_flow_meet(state: &mut CheckState, world: &CheckWorld<'_
     let mut met: Vec<CheckArm<'_>> = vec![];
     if met_tuples.is_some() { for (arm, ty) in arms.iter().zip(nikaia_std::index::or(met_tuples, || vec![].into()).iter()) { met.push(CheckArm { tail: arm.tail, ty: ty.clone() }); } }
     let with_holes = arms_meet_with_holes(if !met.is_empty() { &met } else { arms });
-    if with_holes.is_some() { return nikaia_std::index::or(with_holes, || Ty::Unknown); }
+    if with_holes.is_some() { return nikaia_std::index::or(with_holes, || Ty::Unknown); } ::core::mem::drop(met);
     check_core_flow_disagree(state, world, expr, arms, span);
     Ty::Unknown
 }
@@ -370,7 +370,7 @@ pub(crate) fn check_core_flow_select<H: CheckHost>(state: &mut CheckState, world
             } else if seen != ty { agree = false; }
         }
     }
-    if any && agree { return seen; }
+    if any && agree { return seen; } ::core::mem::drop(seen);
     Ty::Unknown
 }
 
@@ -413,7 +413,7 @@ pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &Chec
     if then == other || other_leaves { return then.clone(); }
     if then_leaves { return other.clone(); }
     let nothing = Ty::Tuple(vec![]);
-    if *then == nothing || *other == nothing { return nothing; }
+    if *then == nothing || *other == nothing { return nothing; } ::core::mem::drop(nothing);
     let typed = check_core_flow_number_beside(state, world, tail_value_of(then_branch), then, tail_value_of(otherwise), other, span);
     if typed.is_some() { return nikaia_std::index::or(typed, || Ty::Unknown); }
     let arms: Vec<CheckArm<'_>> = vec![CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }, CheckArm { tail: tail_value_of(otherwise), ty: other.clone() }];
@@ -569,8 +569,8 @@ pub(crate) fn check_core_flow_guard<H: CheckHost>(state: &mut CheckState, world:
                 (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).ty = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.ty.clone();
                 (*unsafe { nikaia_std::proven::slot(&mut (*nikaia_std::proven::slot(&mut state.scope, (last) as usize)), (at) as usize) }).lent = unsafe { nikaia_std::proven::read(&saved, (at) as usize) }.lent;
             }
-        }
-    }
+        } ::core::mem::drop(boxed);
+    } else { ::core::mem::drop(boxed); }
     let at = check_span_at(world, guard, span);
     state.expect_bool(&found, &at, "A `match` guard is a condition.");
 }
@@ -779,7 +779,7 @@ pub(crate) fn check_core_flow_fields_set(state: &CheckState, world: &CheckWorld<
     let declared: Vec<FieldContract> = match match *nikaia_std::index::get(&state.structs, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return set };
+    } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(fields); return set } };
     for i in 0..fields.len() as i64 {
         let name = nikaia_std::block::Text::from(world.words.resolve(unsafe { nikaia_std::proven::read(&fields, (i) as usize) }.name).to_string());
         let ty: Ty = match check_core_flow_field_type(&declared, &name) { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -816,8 +816,8 @@ pub(crate) fn check_core_flow_variant_set(state: &CheckState, world: &CheckWorld
     let types: Vec<Ty> = match match *nikaia_std::index::get(&state.variant_parts, &key) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
-    } { Some(__nikaia_value) => __nikaia_value, None => return set };
-    if (types.len() as i64) != parts.len() as i64 { return set; }
+    } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(parts); return set } };
+    if (types.len() as i64) != parts.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(types); return set; }
     for i in 0..types.len() as i64 {
         let nullable = matches!(*unsafe { nikaia_std::proven::read(&types, (i) as usize) }, Ty::Nullable(_));
         let mut covered = false;
@@ -851,7 +851,7 @@ pub(crate) fn check_core_flow_set_alternatives(state: &mut CheckState, world: &C
         if set.is_empty() { set = check_core_flow_variant_set(&state, world, arms, at, alternative, typed); }
         if !set.is_empty() { any = true; }
         sets.push(set);
-    }
+    } ::core::mem::drop(alternatives);
     if any { state.facts.set_alternatives.insert(id_of(&unsafe { nikaia_std::proven::read(&arms, (at) as usize) }.body) as i64, sets); }
 }
 
@@ -1118,10 +1118,10 @@ pub(crate) fn check_core_flow_names_in_views(state: &CheckState, world: &CheckWo
     };
     let types: Vec<Ty> = match typed {
         Ty::Tuple(types) => types.copy_owned(),
-        _ => return names,
+        _ => { ::core::mem::drop(parts); return names },
     };
-    if !path.is_empty() || (parts.len() as i64) != types.len() as i64 { return names; }
-    for (part, ty) in parts.iter().zip(types.iter()) { if ty.is_a_view() && check_core_flow_takes_apart(part) { for (name, inner) in check_core_flow_arm_pattern_parts(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } else if !ty.is_a_view() { for (name, inner) in check_core_flow_names_in_views(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } }
+    if !path.is_empty() || (parts.len() as i64) != types.len() as i64 { ::core::mem::drop(parts); ::core::mem::drop(types); return names; }
+    for (part, ty) in parts.iter().zip(types.iter()) { if ty.is_a_view() && check_core_flow_takes_apart(part) { for (name, inner) in check_core_flow_arm_pattern_parts(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } else if !ty.is_a_view() { for (name, inner) in check_core_flow_names_in_views(state, world, part, ty, body) { names.insert(nikaia_std::block::Text::from(name.to_string()), inner.clone()); } } } ::core::mem::drop(parts);
     names
 }
 
@@ -1369,7 +1369,7 @@ pub(crate) fn check_core_flow_parts_handed_on_in_place(state: &mut CheckState, w
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         let mut taken: collections::BTreeSet<String> = collections::BTreeSet::new();
-        for local in frame.iter() { if in_place.contains(&local.id) { taken.insert(nikaia_std::block::Text::from(local.name.to_string())); } }
+        for local in frame.iter() { if in_place.contains(&local.id) { taken.insert(nikaia_std::block::Text::from(local.name.to_string())); } } ::core::mem::drop(frame);
         for expr in visited_in_expr(body) {
             let args = match expr {
                 Expr::Call { args, .. } => args.copy_owned(),
@@ -1408,7 +1408,7 @@ pub(crate) fn check_core_flow_kept_in_place(state: &mut CheckState, body: &Expr,
         None => None,
     }, || collections::BTreeSet::new().into());
     let mut kept: collections::BTreeSet<String> = collections::BTreeSet::new();
-    for local in frame.iter() { if in_place.contains(&local.id) && !local.lent && !lent.contains(nikaia_std::index::as_text(&local.name)) && !state.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(local.name.to_string()))) { kept.insert(nikaia_std::block::Text::from(local.name.to_string())); } }
+    for local in frame.iter() { if in_place.contains(&local.id) && !local.lent && !lent.contains(nikaia_std::index::as_text(&local.name)) && !state.facts.copied_bindings.contains(&(at, nikaia_std::block::Text::from(local.name.to_string()))) { kept.insert(nikaia_std::block::Text::from(local.name.to_string())); } } ::core::mem::drop(frame);
     if !kept.is_empty() { state.facts.in_place_bindings.insert(at, kept); }
 }
 
@@ -1769,7 +1769,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if subject != "" {
         let bound = state.binding(&subject);
         if bound.is_some() {
-            let id = nikaia_std::index::or(bound.as_ref().map(|__nikaia_it| __nikaia_it.id), || -1);
+            let id = nikaia_std::index::or(bound.as_ref().map(|__nikaia_it| __nikaia_it.id), || -1); ::core::mem::drop(bound);
             if state.arm_bound.contains_key(&id) {
                 let arm = nikaia_std::index::or(state.arm_bound.get(&id), || -1);
                 state.facts.arm_subjects.insert(id_of(value) as i64, arm);
@@ -1883,7 +1883,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_variant_matched_on_a_nullable(world, &over, value, arms, span);
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     state.a_pattern_of_another_type(world, &over, value, arms, span);
-    if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
+    if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); } ::core::mem::drop(on);
     let code: Option<Ty> = if any { check_core_code_met(state, world, expr, &answered) } else { None };
     let met = if code.is_some() { nikaia_std::index::or(code, || Ty::Unknown) } else if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
     if state.facts.walk.on { check_steps_joined(state, arms_seen, &met); }
@@ -2417,7 +2417,7 @@ pub(crate) fn check_core_flow_race<H: CheckHost>(state: &mut CheckState, world: 
     if any && agree {
         state.facts.race_values.insert(id_of(expr) as i64);
         return seen;
-    }
+    } ::core::mem::drop(seen);
     Ty::Tuple(vec![])
 }
 

@@ -616,9 +616,9 @@ pub(crate) fn check_fn_result_fields(state: &mut CheckState, ty: &str, span: &Sp
         None => None,
     }, || vec![].into());
     if !nikaia_std::list::contains(&bounds, &"Fn") {
-        state.a_function_type_lists_no_fields(ty, span);
+        ::core::mem::drop(bounds); state.a_function_type_lists_no_fields(ty, span);
         return Some(Ty::Unknown);
-    }
+    } ::core::mem::drop(bounds);
     let held: Option<String> = match state.flow.fn_copy.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

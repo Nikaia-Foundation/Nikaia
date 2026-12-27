@@ -4001,6 +4001,7 @@ trace 4KeB~h3AYhb}W@Rb=J{$4V0WU3p=r6(aEVj`-Tb+
 4N`2(bA~Z_/%9@dnr#KFOGzF-u-49bCkGB%txLm9 proved R(h4,h11,c1:1:0:1)
 4N`tH{S*eAPcr1N.6Cc(JX.`ID6EgzFfCV`7a^mm proved R(h5,h16,h18,c1:1:2:1,c3:1:0:1)
 4OJy#~j#wE()FY(Zpfl+?~wpmFGGl`[z(DQ@]f$u proved R(h5,h26,h46,c0:1:2:1,c1:1:3:1)
+trace 4P)SLw)1}xHw!gn^.foSP3dx(^T3:UY%W7qqIdrI
 4P3OfPgUGm:VUSx6xyAPIy()=r4ltn/o:Hv_OB~P proved R(h0,h56,c1:1:0:1)
 4PO^Rv33=5hj`W/q~C+Q{$mXc6wHnI[8y2i!Cgr} proved R(h1,h26,c0:1:1:1)
 4P_6g}$$5I7!H-9Fjg%)1=E}QZ+3zCT`Xv9VJ/VY proved R(h0,h10,c1:1:0:1)
@@ -12955,6 +12956,7 @@ SQiEx1+BNw7/@6G{l:Oxjy%ejgPxs@)*sSnQN!G} proved R(h1,h4,c0:1:1:1)
 trace SQsfK?kJRBprc]W=l+=/m~PYct5YzWJ%M!7E@9cX
 SR1pGhP3^[zv.s?7aA:EG!jsAYF9hIv}?3eOt@Mu proved R(h5,h8,h10,h13,c1:1:2:1,c3:1:4:1,c5:1:0:1)
 SR@ygPJ2sT:%IT~6KF=x!/D)D1{:-:+eRQ$K+h@l proved R(h2,h13,c1:1:0:1)
+SRJ)@96)na@QJAvzFDmFhlBp}3QxlBMi1X!PQv:m invariant check_view_ends.nika:ListEnds/rules/proven/42a7afb503ec635c05d9bf4097885f997ba4326ee249f945ea6ea254b8665a5c -
 SR`WgJ?t(:P]R6Kb+IF4YehiV_t{]dg`byk:K@vn refuted d1152921504606846975,1152921504606846976,3458764513820540929,3458764513820540929,4611686018427387904,1,0,0,0,0,0,0,0
 SS({Ucz$33Q.=V]smoPSFsbvs-IWhFL?qvr47bzD proved R(h5,h25,h31,c2:1:0:1,c1:1:3:1)
 SS+1X_S$1MDoL@lUt5]U8m449H5[:SE1E(RT.!$e proved R(h3,h16,c0:1:1:1)

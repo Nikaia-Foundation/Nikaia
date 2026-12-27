@@ -242,7 +242,7 @@ pub(crate) fn check_core_call_on_compared<H: CheckHost>(state: &mut CheckState, 
     if !wants_order && entry != "eq" || args.len() != 1 { return None; }
     if !check_core_call_on_comparable(&state, world, on, wants_order) { return None; }
     let given = check_core_expr(state, world, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
-    let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) };
+    let code = unsafe { nikaia_std::proven::add::<i64>(check_core_call_on_view(on), nikaia_std::proven::mul::<i64>(check_core_call_on_view(&given), 2)) }; ::core::mem::drop(given);
     state.facts.standard_compares.insert(id_of(receiver) as i64, code);
     if check_core_call_on_outside(&state, world, on) { state.facts.compares_outside.insert(id_of(receiver) as i64); }
     check_core_call_on_quiet(state, receiver);
@@ -295,7 +295,7 @@ pub(crate) fn check_core_call_on_unhashed(beside: &collections::BTreeMap<String,
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into());
-                if nikaia_std::list::contains(&held, &"Hash") && !world.own.traits.contains_key("Hash") { return None; }
+                if nikaia_std::list::contains(&held, &"Hash") && !world.own.traits.contains_key("Hash") { return None; } ::core::mem::drop(held);
                 return Some(on.clone());
             }
         },
@@ -553,7 +553,7 @@ pub(crate) fn check_core_call_on_map_written(state: &mut CheckState, world: &Che
             parts = args.copy_owned();
         },
         _ => { },
-    }
+    } ::core::mem::drop(local);
     if !is_a_map { return; }
     if parts.is_empty() { parts = vec![Ty::Unknown, Ty::Unknown]; }
     if parts.len() != 2 { return; }
@@ -616,7 +616,7 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
     if (entry == "send" || entry == "try_send") && expected.len() == 1 {
         let item: Ty = match check_core_call_on_sender_item(state, world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return expected };
         let unsaid = matches!(*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }, Ty::Unknown | Ty::OpenInteger | Ty::Var { .. });
-        if unsaid { return vec![item]; }
+        if unsaid { return vec![item]; } ::core::mem::drop(item);
         return expected;
     }
     let mut map = receiver.clone();
@@ -624,20 +624,20 @@ pub(crate) fn check_core_call_on_now_expected(state: &CheckState, world: &CheckW
     if entry == "insert" && expected.len() == 2 { from = 0; } else if (entry == "or_insert" || entry == "or_insert_with") && expected.len() == 1 {
         map = match receiver {
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); receiver.clone() },
-            _ => return expected,
+            _ => { ::core::mem::drop(map); return expected },
         };
         from = 1;
-    } else { return expected; }
+    } else { ::core::mem::drop(map); return expected; }
     let name: String = match map {
         Expr::Variable(n, _) => nikaia_std::block::Text::from(world.words.resolve(n).to_string()),
-        _ => return expected,
+        _ => { ::core::mem::drop(map); return expected },
     };
-    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return expected };
+    let local = match state.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(map); return expected } };
     let parts: Vec<Ty> = match local.ty {
         Ty::Named { ref name, ref args, .. } => if a_map_type(name) && args.len() == 2 { args.copy_owned() } else { vec![] },
         _ => vec![],
     };
-    if parts.len() != 2 { return expected; }
+    if parts.len() != 2 { ::core::mem::drop(map); ::core::mem::drop(local); ::core::mem::drop(parts); return expected; }
     if entry == "or_insert_with" {
         let wrapped: Ty = match unsafe { nikaia_std::proven::read(&expected, (0) as usize) } {
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; if result.is_none() && !(*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).is_unknown() { Ty::Fn { params: params.copy_owned(), result: nikaia_std::block::Boxed::new(Some((*unsafe { nikaia_std::proven::read(&parts, (1) as usize) }).clone())), is_sync, can_throw, spelled: spelled.clone() } } else { (*unsafe { nikaia_std::proven::read(&expected, (0) as usize) }).clone() } },
@@ -1037,7 +1037,7 @@ pub(crate) fn check_core_call_on_pushed(state: &mut CheckState, world: &CheckWor
     }
     if open < 0 && one_pushed && (*unsafe { nikaia_std::proven::read(&found, (0) as usize) }).is_open() && state.number_shaped(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) && check_core_call_on_empty_list(&state, &pushed_name) {
         let local = match state.binding(&pushed_name) { Some(__nikaia_value) => __nikaia_value, None => return };
-        let id = local.id;
+        let id = local.id; ::core::mem::drop(local);
         let at = span.start as i64;
         state.flow.open_numbers.insert(at, CheckOpenNumber { name: nikaia_std::block::Text::from(pushed_name.to_string()), element: true, levels: 1, at: span.clone(), joined: at, asks: vec![], given: vec![], shifted: vec![], derived: vec![], written: vec![], casts: vec![], shifts: vec![], met: vec![], typed: false, sites: vec![], lets: vec![], arms: vec![] });
         state.open_number_given(world, at, unsafe { nikaia_std::proven::read(&args, (0) as usize) }, span);
@@ -1596,7 +1596,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     }
     let raced_end = shape_raced(on);
     if raced_end && !check_core_call_on_race_ends(&state, key, receiver) {
-        let named = world.words.resolve(method);
+        ::core::mem::drop(named_types); let named = world.words.resolve(method);
         state.findings.push(check_refusal("NK2130", span, format!("`{}` can't follow `par_iter(race:)`.", named), vec![String::from("A walk made with `race:` keeps one end, the winner's, so a step that combines several has nothing to combine (Part II 12.6, ADR-async-v7 D48).")], Some(String::from("Write `map` directly after `par_iter(race: …)` for the winner's value, or `for_each` for nothing: `xs.par_iter(race: task::Race::FirstOk).map fn(x) { … }`."))));
         return Ty::Unknown;
     }
@@ -2049,7 +2049,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     while ((slot) as usize) < args.len() && ((slot) as usize) < expected.len() {
         if (*unsafe { nikaia_std::proven::read(&expected, (slot) as usize) }).is_a_view() || an_entry && slot == 0 && map_keys.is_a_view() { state.facts.kept_text_bytes.remove(&node_key(unsafe { nikaia_std::proven::read(&args, (slot) as usize) })); }
         slot = unsafe { nikaia_std::proven::add::<i64>(slot, 1) };
-    }
+    } ::core::mem::drop(map_keys);
     if (key == "collections::HashMap::entry" || key == "collections::BTreeMap::entry") && args.len() == 1 && found.len() == 1 {
         let keys: Ty = nikaia_std::index::or(match bound.get("K") {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2062,7 +2062,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     check_core_call_on_extended(state, world, &key, &bound, args, &found, span);
     check_core_call_on_member(state, world, &key, &bound, args, &found, span);
     state.a_pattern_of_owned_text(&key, contract, args, &found, span);
-    for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); }
+    for (name, ty) in argument_bindings(contract, &found) { bound.entry(String::from(name)).or_insert(ty); } ::core::mem::drop(moving);
     state.a_bound_the_argument_does_not_meet(world, &key, &bound, span);
     if !world.own.trait_params.is_empty() || !world.library.trait_params.is_empty() {
         let unmet = bindings_read_off_impls(world, &key, &mut bound);
@@ -2360,7 +2360,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         let listed = members_named(&members);
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("This is an error, one of {}, and an error has no method called `{}`.", listed, entry), notes: vec![String::from("What every error has is `message()` and `full()`; what one of them has is reached once a `match` has said which it is.")], help: Some(format!("Take it apart first: `match error {{ … }}`, and call `{}` in the arm of the type that has it.", entry)), labels: vec![], edit: None });
         return Ty::Unknown;
-    }
+    } ::core::mem::drop(members);
     let has_name = check_core_call_on_has_name(&on);
     let type_name = check_core_call_on_type_name(&on);
     check_core_call_on_weighs(state, &on, entry);
@@ -2370,7 +2370,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         let copied: Option<Ty> = check_core_call_on_copied(&on);
         let parts: Vec<String> = check_core_call_on_part_copies(&on);
         if !parts.is_empty() {
-            state.facts.tuple_copies.insert(id_of(receiver) as i64, parts);
+            ::core::mem::drop(copied); state.facts.tuple_copies.insert(id_of(receiver) as i64, parts);
             return check_core_call_on_owned_parts(&on);
         }
         if copied.is_some() { return nikaia_std::index::or(copied, || Ty::Unknown); }
@@ -2460,10 +2460,10 @@ pub(crate) fn check_core_safe_call_mut_entry(state: &mut CheckState, world: &Che
             let root = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }).to_string());
             let found = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
             if found.without_mut.is_none() {
-                let mut lend: String = String::from("&mut ");
+                ::core::mem::drop(found); let mut lend: String = String::from("&mut ");
                 if parts.len() == 1 && state.a_mut_parameter_place(world, base).is_some() { lend = String::from(""); }
                 state.facts.mut_reaches.insert(id_of(receiver) as i64, lend);
-            } else { state.a_changed_binding_says_mut(&root, "the entry is changed here", span.clone()); }
+            } else { ::core::mem::drop(found); state.a_changed_binding_says_mut(&root, "the entry is changed here", span.clone()); }
         },
         _ => { },
     }
@@ -2755,8 +2755,8 @@ pub(crate) fn check_core_call_on_own_kept_as_a_view(state: &mut CheckState, worl
         let own_text = asked && !check_core_call_on_a_view_given(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_holds_a_text_view(want) && !have.is_unknown() && !check_steps_fits(state, &have, want) && check_steps_fits(state, &have, &check_core_call_on_its_own(want));
         if asked && (own_text || !check_core_call_on_lends_a_local(&state, world, receiver, unsafe { nikaia_std::proven::read(&args, (i) as usize) }) && check_core_call_on_own_value(&state, world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, &have, want)) {
             let said = spoken_in(&format!("This value is `{}`, but `{}` keeps it where `{}` is declared.", have.text(), written, want.text()), &have, Some(want));
-            state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them."))));
-        }
+            state.findings.push(check_refusal("NK1102", &check_span_at(world, unsafe { nikaia_std::proven::read(&args, (i) as usize) }, span), said, vec![], Some(String::from("Declare the items without `ref`, so that they are values of their own (ADR-views-v5 D4), or keep a view of a value that outlives them.")))); ::core::mem::drop(have);
+        } else { ::core::mem::drop(have); }
         i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
     }
 }
@@ -2882,7 +2882,7 @@ pub(crate) fn check_core_call_on_part_outlived(state: &mut CheckState, world: &C
     if whole && (!check_core_call_on_lends_a_local(&state, world, receiver, part) || !check_core_call_on_made_here(&state, world, part)) { return; }
     let made = match state.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return };
     let holder = match state.binding(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
-    if made.id <= holder.id || made.lent || whole && state.arm_bound.contains_key(&made.id) || made.ty.is_a_view() || made.changing || !made.view_of.is_empty() || state.lent_here(&root) { return; }
+    if made.id <= holder.id || made.lent || whole && state.arm_bound.contains_key(&made.id) || made.ty.is_a_view() || made.changing || !made.view_of.is_empty() || state.lent_here(&root) { return; } ::core::mem::drop(holder);
     let kind: CheckKind = nikaia_std::index::or(made.without_mut.as_ref().map(|__nikaia_it| &__nikaia_it.kind), || CheckKind::Let);
     if kind != CheckKind::Let { return; }
     let which = if whole { format!("`{}`", root) } else { format!("a part of `{}`", root) };

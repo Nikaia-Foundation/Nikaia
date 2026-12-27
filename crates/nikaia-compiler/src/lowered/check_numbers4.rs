@@ -1052,9 +1052,9 @@ pub(crate) fn open_walk_item_params(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '
                 let p = *p;
                 if at < types.len() as i64 && open_walk_an_item(unsafe { nikaia_std::proven::read(&types, (at) as usize) }, held) { out.push(nikaia_std::block::Text::from(world.words.resolve(p).to_string())); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(types);
         },
-        _ => { },
+        _ => { ::core::mem::drop(types); },
     }
     out
 }
