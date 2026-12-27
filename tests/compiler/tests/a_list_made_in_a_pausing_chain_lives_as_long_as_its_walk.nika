@@ -3,7 +3,7 @@
 // A literal, a call's result and a field of a value made in the chain live as
 // long as the walk over them (ADR-chain-loop-v2 D6), in a walk that hands a
 // value back, in a `for`, as a `zip`'s second sequence, and in the walks a
-// chain over standard input is written as.
+// chain over standard input or one whose step fails is written as.
 
 use std::io
 use std::time
@@ -15,6 +15,11 @@ struct Tagged {
 fn slow(x: i64) -> i64 {
 	time::sleep(0.millis())
 	x + 1
+}
+
+fn halved(x: i64) -> i64 throws {
+	time::sleep(0.millis())
+	x / 2
 }
 
 fn made(n: i64) -> Vec[i64] {
@@ -47,6 +52,9 @@ fn main() throws {
 	println(Tagged { tags: made(5) }.tags.iter().map(fn(y) { slow(y) }).sum())
 	println(last())
 	println(walked())
+
+	println([4, 6].iter().map(halved).collect().len())
+	println(made(7).iter().map(fn(y) { halved(y) }).zip([1, 2].iter()).collect().len())
 
 	let xs = made(1)
 	println(xs.iter().zip([1, 2].iter()).map(fn(p) { slow(p.0 * p.1) }).sum())

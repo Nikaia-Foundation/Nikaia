@@ -762,6 +762,13 @@ fn emit_list_places(world: ref EmitWorld, root: ref Expr, steps: ref Vec[Expr]) 
 	return true
 }
 
+/// **What closes the second cursors of a chain's steps** (#5715), after the
+/// loop: `emit_stream_steps` opens a `match` per `zip`.
+fn emit_stream_steps_close(world: ref EmitWorld, steps: ref Vec[Expr]) -> String {
+	let zips = steps.iter().filter(fn(step) { emit_list_step_name(world, step) == "zip" }).count()
+	" } }".repeat(zips)
+}
+
 /// The name of a step of a chain, or `""`.
 fn emit_list_step_name(world: ref EmitWorld, step: ref Expr) -> String {
 	return match step {
@@ -6204,10 +6211,13 @@ impl EmitState {
 			flow,
 			scope,
 		)
+		// **A list a call or a literal makes in the chain lives as long as the
+		// loop** (#5715): the cursor is a `match`'s, as `emit_list_loop_open`'s
+		// is, since a `let` would drop the list the cursor borrows.
 		if plain {
-			out.push("(async { let mut __nikaia_sequence = ::core::iter::IntoIterator::into_iter(")
+			out.push("(async { match ::core::iter::IntoIterator::into_iter(")
 			self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
-			out.push("); ")
+			out.push(") { mut __nikaia_sequence => { ")
 		} else {
 			out.push("(async { let mut __nikaia_sequence = ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
@@ -6439,7 +6449,7 @@ impl EmitState {
 			self.channel_of(world, failing ?? [], true, "'_", "'static", false)
 		} else { "nikaia_std::io::IoError" }
 		if plain {
-			out.push(f"}} {result} }})")
+			out.push(f"}} {result}{emit_stream_steps_close(world, steps)} }} }} }})")
 		} else {
 			out.push(f"}} Ok::<_, {channel}>({result}) }})")
 		}
@@ -7446,7 +7456,7 @@ impl EmitState {
 		}
 		// The lambda is handed its item after the item, so `rustc` knows its
 		// type before it reads the lambda's body.
-		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } let mut __nikaia_sequence = ")
+		out.push("(async { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } fn __nikaia_apply2<A, T, R>(acc: A, item: T, f: impl ::core::ops::FnOnce(A, T) -> R) -> R { f(acc, item) } match ")
 		let mut held_pool = 2
 		let mut held_counting: String = ""
 		match held {
@@ -7462,7 +7472,9 @@ impl EmitState {
 		} else if held_counting != "" {
 			out.push(f".in_pool({held_pool})")
 		}
-		out.push("; ")
+		// What the chain borrows and a call or a literal made in it lives as
+		// long as the loop (#5715).
+		out.push(" { mut __nikaia_sequence => { ")
 		let mut result = ""
 		if name == "count" {
 			out.push("let mut __nikaia_count = 0_i64; ")
@@ -7567,12 +7579,12 @@ impl EmitState {
 		// **A walk that never fails hands back its value** (#3997): the
 		// block's failure is one no value has.
 		if !failing {
-			out.push(f"}} Ok::<_, ::core::convert::Infallible>({result}) }})")
+			out.push(f"}} Ok::<_, ::core::convert::Infallible>({result}) }} }} }})")
 			out.push(emit_async_pause(walk))
 			out.push(".unwrap_or_else(|__nikaia_never| match __nikaia_never {})")
 			return true
 		}
-		out.push(f"}} Ok({result}) }})")
+		out.push(f"}} Ok({result}) }} }} }})")
 		out.push(emit_async_pause(walk))
 		if flow.can_throw && !flow.caught {
 			out.push(emit_async_settle(walk))
@@ -8851,7 +8863,14 @@ impl EmitState {
 		} else {
 			"match (self.__nikaia_sequence)().await { None => break, Some(__nikaia_item) => __nikaia_item }"
 		}
-		out.push(f"{{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
+		// **What the chain is made of is written outside the block that
+		// declares it** (#5715): the block hands back the function that makes
+		// the state, so a list made in the chain lives to the end of the
+		// statement, not of the block.
+		if variant >= 0 {
+			out.push(f"{one_of}::V{variant}(")
+		}
+		out.push(f"({{ struct __NikaiaChain{shape} {{ {fields.join(", ")} }} ")
 		let given = if over != 0 && !failing {
 			"match __nikaia_item { Ok(__nikaia_view) => __nikaia_view, Err(__nikaia_error) => match __nikaia_error {} }"
 		} else {
@@ -8893,10 +8912,7 @@ impl EmitState {
 			out.push("} ")
 		}
 		out.push(f"fn __nikaia_chain{shape}({params.join(", ")}) -> __NikaiaChain{shape}{clauses} {{ __NikaiaChain {{ {inits.join(", ")} }} }} ")
-		if variant >= 0 {
-			out.push(f"{one_of}::V{variant}(")
-		}
-		out.push("__nikaia_chain(")
+		out.push("__nikaia_chain })(")
 		if over == 1 {
 			out.push("::core::iter::IntoIterator::into_iter(")
 			self.emit_core_receiver_as_argument(world, walk, out, host, root, depth, flow, scope)
@@ -8910,16 +8926,17 @@ impl EmitState {
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
 			out.push(", |__nikaia_kept| ::std::boxed::Box::pin(__nikaia_kept.next())")
 		} else {
-			out.push("{ let mut __nikaia_kept = ")
+			// A `match`, whose list made in the chain lives as long as the
+			// state does (#5715).
+			out.push("match ")
 			self.emit_expr(world, walk, out, host, root, depth, flow, scope)
-			out.push("; async move || __nikaia_kept.next().await }")
+			out.push(" { mut __nikaia_kept => async move || __nikaia_kept.next().await }")
 		}
 		out.append(made)
 		out.push(")")
 		if variant >= 0 {
 			out.push(")")
 		}
-		out.push(" }")
 	}
 
 	/// **The steps of a chain over a stream's lines, written into the loop
@@ -9063,8 +9080,10 @@ impl EmitState {
 					} else if named == "zip" {
 						// **A `zip` is a second cursor** (D6 rule 3): one
 						// item of it per item that is there, the walk over
-						// where it ends.
-						lets.push(f"let mut __nikaia_other_{k} = ::core::iter::IntoIterator::into_iter(")
+						// where it ends. It is a `match`'s, so a list made in
+						// the call lives as long as the loop (#5715);
+						// `emit_stream_steps_close` closes it.
+						lets.push("match ::core::iter::IntoIterator::into_iter(")
 						self.emit_core_argument(
 							world,
 							walk,
@@ -9083,7 +9102,7 @@ impl EmitState {
 							flow,
 							scope,
 						)
-						lets.push("); ")
+						lets.push(f") {{ mut __nikaia_other_{k} => {{ ")
 						let owned = if still { f"nikaia_std::block::Text::from({view})" } else {
 							view.clone()
 						}
