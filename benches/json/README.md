@@ -20,8 +20,8 @@ nested `Vec[Line]`; `Line` has a `String`, an `i64` and an `f64`.
 
 ## The table
 
-Nikaia at `fc705f2182` (winnow-grammar `fd0ec50`), 2026-12-27, rustc 1.100.1,
-serde_json 1.0.157, serde 1.0.230; an Intel Xeon at 2.30 GHz. Millions of
+Nikaia with #5716 on `3f9e68e8b6` (winnow-grammar `fd0ec50`), 2026-12-27,
+rustc 1.100.1, serde_json 1.0.157, serde 1.0.230; an Intel Xeon at 2.30 GHz. Millions of
 instructions and thousands of mispredicted branches of a whole run; the last
 column is the instructions over those of `serde_json, String`. Fewer is
 better; above 1 a program needs more than it. A row `checks off` is the Nikaia
@@ -29,24 +29,24 @@ program of the row above built without overflow checks.
 
 | input | program | instructions (M) | mispredicted (K) | / serde_json, String |
 |---|---|---:|---:|---:|
-| small | serde_json, String | 0.3 | 5.5 | 1.00 |
+| small | serde_json, String | 0.3 | 5.6 | 1.00 |
 | small | serde_json, Cow | 0.3 | 5.5 | 0.98 |
-| small | Json::read[Vec[Record]] | 0.3 | 6.4 | 1.16 |
-| small | Json::read[Vec[Record]], checks off | 0.3 | 6.4 | 1.16 |
-| small | json::parse, converted | 0.3 | 5.8 | 1.10 |
-| small | json::parse, converted, checks off | 0.3 | 5.9 | 1.10 |
+| small | Json::read[Vec[Record]] | 0.3 | 6.2 | 1.07 |
+| small | Json::read[Vec[Record]], checks off | 0.3 | 6.2 | 1.07 |
+| small | json::parse, converted | 0.3 | 6.1 | 1.13 |
+| small | json::parse, converted, checks off | 0.3 | 6.2 | 1.13 |
 | compact | serde_json, String | 376.2 | 3982.1 | 1.00 |
 | compact | serde_json, Cow | 336.2 | 3713.5 | 0.89 |
-| compact | Json::read[Vec[Record]] | 753.3 | 4927.9 | 2.00 |
-| compact | Json::read[Vec[Record]], checks off | 751.9 | 5182.7 | 2.00 |
-| compact | json::parse, converted | 599.1 | 5199.0 | 1.59 |
-| compact | json::parse, converted, checks off | 597.9 | 5372.3 | 1.59 |
+| compact | Json::read[Vec[Record]] | 542.4 | 4103.5 | 1.44 |
+| compact | Json::read[Vec[Record]], checks off | 541.9 | 4158.6 | 1.44 |
+| compact | json::parse, converted | 599.1 | 5386.7 | 1.59 |
+| compact | json::parse, converted, checks off | 597.9 | 5145.3 | 1.59 |
 | pretty | serde_json, String | 317.6 | 3543.0 | 1.00 |
 | pretty | serde_json, Cow | 283.8 | 3357.8 | 0.89 |
-| pretty | Json::read[Vec[Record]] | 632.7 | 4041.0 | 1.99 |
-| pretty | Json::read[Vec[Record]], checks off | 631.6 | 4351.4 | 1.99 |
-| pretty | json::parse, converted | 494.9 | 4852.9 | 1.56 |
-| pretty | json::parse, converted, checks off | 494.0 | 4872.7 | 1.56 |
+| pretty | Json::read[Vec[Record]] | 466.7 | 3642.6 | 1.47 |
+| pretty | Json::read[Vec[Record]], checks off | 466.3 | 3604.3 | 1.47 |
+| pretty | json::parse, converted | 494.9 | 4930.5 | 1.56 |
+| pretty | json::parse, converted, checks off | 494.0 | 4682.5 | 1.56 |
 
 | program | tokens |
 |---|---:|
@@ -61,23 +61,19 @@ package would not write it.
 
 ## Where the typed read is behind
 
-The typed read counts twice `serde_json`'s instructions on the large inputs,
-and more than `json::parse` with its conversion. From `callgrind_annotate` of
-compact:
+The typed read counts about one and a half times `serde_json`'s instructions
+on the large inputs, and less than `json::parse` with its conversion. From
+`callgrind_annotate` of compact:
 
-* **A struct's members are collected in a list first.** `members[S]` is
-  lowered to a list with a tuple per member, holding an `Option` for every
-  field of the struct, and a loop over that list then fills the fields. As a
-  control, the generated Rust was changed by hand to fold each member straight
-  into the fields (an enum per member, no list) and printed the same output:
-  545.0 million on compact and 469.1 on pretty, 1.45 and 1.48 times
-  `serde_json`, so the list is 28 % of the typed read on compact and 26 % on
-  pretty.
-* **Strings and keys** are the largest part of the rest. A run is one search
-  for `"` and `\`, then a loop over its bytes for a control character, which
-  JSON refuses. Written as a character class (`x:any if(...)`) in a rule of
+* **Strings and keys** are the largest part. A run is one search for `"` and
+  `\`, then a loop over its bytes for a control character, which JSON refuses. Written as a character class (`x:any if(...)`) in a rule of
   its own, the run was read a character at a time and the program counted a
   third more (108.8 against 81.5 million on 1 MB of compact).
+
+A struct's members were collected in a list before its fields were filled, a
+tuple per member with an `Option` for every field; they go straight into the
+fields' slots since #5716. With the list the typed read counted 753.3 million
+on compact and 632.7 on pretty.
 
 ## How it is measured
 

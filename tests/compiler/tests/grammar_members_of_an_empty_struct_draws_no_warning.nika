@@ -1,0 +1,24 @@
+// `members[S]` of a struct with no field reads the empty text and refuses a
+// key, or skips it with `unknown:`, and the parser written for it has nothing
+// unused (#5716): the empty `.stderr` pins that no warning is drawn.
+struct Empty { }
+
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T: Struct] -> T = "{" m:members[T](Key, Value[_], ",") "}" eof -> { m }
+	entry rule skipping[T: Struct] -> T = "{" m:members[T](Key, Value[_], ","; unknown: Skip) "}" eof -> {
+		m
+	}
+	rule Key -> String = s:alpha1 ":" -> { s }
+	rule Skip = digit+ -> { }
+	rule Value[T] -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+	}
+}
+
+fn main() throws {
+	J::read[Empty]("{}")
+	J::skipping[Empty]("{a:1,b:2}")
+	println("read")
+	J::read[Empty]("{a:1}") catch { println(f"{error}") }
+}

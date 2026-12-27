@@ -99,8 +99,9 @@ pub enum ModelPattern {
 	// pattern, min, max, dynamic bounds
 	Bounded(ModelPattern, i64, i64?, DynBounds?),
 	SpanBinding(ModelPattern, String),
-	// binding, body, sync
-	Recover(String?, ModelPattern, ModelPattern),
+	// binding, body, sync, and what a failed body's value is, `|e, at| …`;
+	// without it the construct yields an `Option`
+	Recover(String?, ModelPattern, ModelPattern, Vec[Tok]?),
 	Peek(ModelPattern, String?),
 	Not(ModelPattern),
 	// binding, terminator, `; max: n` or `; keep: n` (ADR 31)
@@ -205,7 +206,7 @@ pub fn collect_bindings(p: ref ModelPattern, mut acc: Vec[String]) {
 		ModelPattern::Bracketed(ps) => for_each_bound(ps, acc)
 		ModelPattern::Braced(ps) => for_each_bound(ps, acc)
 		ModelPattern::Parenthesized(ps) => for_each_bound(ps, acc)
-		ModelPattern::Recover(b, body, _) => {
+		ModelPattern::Recover(b, body, _, _) => {
 			if b != null {
 				push_some(acc, b)
 			} else {
@@ -300,7 +301,7 @@ pub fn has_binding(p: ref ModelPattern) -> bool {
 		ModelPattern::Plus(q) => has_binding(q)
 		ModelPattern::Bounded(q, _, _, _) => has_binding(q)
 		ModelPattern::SpanBinding(_, _) => true
-		ModelPattern::Recover(b, body, sync_) => b != null
+		ModelPattern::Recover(b, body, sync_, _) => b != null
 			|| has_binding(body)
 			|| has_binding(sync_)
 		ModelPattern::Peek(q, b) => b != null || has_binding(q)

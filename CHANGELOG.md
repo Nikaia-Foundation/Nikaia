@@ -8,6 +8,28 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1856] — 2026-12-27
+
+**A TOML document may be read for the keys a struct names, and `--locked` refuses a `nikaia.lock` that is out of date**
+- `toml::read_known[T](text)` reads the keys and tables the struct names and skips the others; what is skipped must still be TOML. `nikaia publish` reads a manifest with it, so a package with `[build]` sub-tables, `[rust-library]`, `[features]` or `[allow]` can be published (#5404).
+- A value in a grammar rule that only the copy for another type reads is not reported as an unused variable (#5404).
+- A build that finds everything in the cache renews the source hash in `nikaia.lock`, and `--locked` refuses a package whose sources are not the ones its lock records, a path dependency too; it accepted them (#5833).
+
+## [0.0.1855] — 2026-12-27
+
+**Code that pauses and code that does not may stand in one list, and a list may get a new value under a view**
+- A list literal without a written type that mixes code that pauses or fails with code that does not holds code that may, whichever element stands first; it was NK1154 unless the first element allowed the most (#4931).
+- A lambda bound by `let`, a function value in a field and a `fn(ref T?)` parameter take a plain value, `null` and a `T?` of its own where they are called, as a named function does; it was NK1343 or NK1102 (#5062).
+- A call of a code parameter is judged by the binding it names and not by its name: NK2202 marks only calls that may pause, and a second name of a parameter named in `sync(f)` is allowed (#5739).
+- A tuple of literals bound by `let` can be handed to a parameter that compares it with `==`; it was NK1102 (#5394).
+- A view of text that lies in an element or deeper in a value the function made can be returned or kept, as in `let v = names(n)` and `return v[0].trim()`; it was the internal error NK1343. The same view of a call's list no name holds is refused with NK1104 (#5574).
+- A list, text, map or struct may be given a new value in a branch or a loop while a view of its old value is still read; it was the internal error NK1343 (#5725, #5242).
+- A recursion into parts that were pushed into a list, taken out of one or walked with `for mut` has a measure (#5581).
+- Text can be handed to an option of a call that asks for a `fs::Path` (#4887).
+- A guard without a text names its condition in the parse error as it is written in the grammar (#4897).
+- `recover(rule, sync, |error, range| value)` is known to the grammar generator written in Nikaia, and a failure behind a cut names the list item it was in (#5746).
+- `members[S]` in a grammar puts each member straight into its field: 26 to 28 % fewer instructions for a typed read in `benches/json` (#5716).
+
 ## [0.0.1854] — 2026-12-27
 
 **A view may be stored through a lent lock, and a walk goes over the fields a function returns**

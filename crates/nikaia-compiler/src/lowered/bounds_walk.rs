@@ -5820,12 +5820,11 @@ pub(crate) fn bounding_element_of(name: &str) -> String { format!("{}.each()", n
 
 #[inline(always)]
 pub(crate) fn bounding_element_parts<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash::Seed, __S2: nikaia_std::hash::Seed>(walk: &BoundsWalk<__S0, __S1, __S2>, list: &str) -> Vec<String> {
-    let __keep_frame = nikaia_std::tether::Keep::new();
     #[allow(unused_mut)] let mut out: Vec<String> = vec![];
     if walk.element_parts.is_empty() { return out; }
-    let within = __keep_frame.put(format!("{}.", bounding_element_of(list))); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
+    let within = format!("{}.", bounding_element_of(list)); #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     out.reserve(walk.element_parts.iter().size_hint().0); for name in walk.element_parts.iter() {
-        let part = match name.strip_prefix(&**within) { Some(__nikaia_value) => __nikaia_value, None => continue };
+        let part = match name.strip_prefix(&*within) { Some(__nikaia_value) => __nikaia_value, None => continue };
         out.push(nikaia_std::block::Text::from(part.to_string()));
     }
     out

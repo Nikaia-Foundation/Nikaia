@@ -1,0 +1,87 @@
+// Code takes a `ref T?` as a named function does (Part I 2.3, 5.4): a plain
+// value goes in as the option of a view, and a `T?` of its own is lent.
+use std::collections
+
+struct P { name: String, k: i64 }
+
+struct Q { p: P?, l: Vec[i64]?, s: String? }
+
+struct Held {
+	c: fn(ref P?) -> i64,
+	d: fn(ref Vec[i64]?) -> i64,
+	s: fn(ref String?) -> String,
+}
+
+fn made(k: i64) -> P { P { name: f"m{k}", k: k } }
+
+fn maybe(yes: bool) -> P? { if yes { made(2) } else { null } }
+
+fn handed(
+	c: fn(ref P?) -> i64,
+	d: fn(ref Vec[i64]?) -> i64,
+	s: fn(ref String?) -> String,
+	v: ref P,
+	o: P?,
+	q: ref Q,
+) throws {
+	println(f"handed {c(v)} {c(null)} {c(o)} {c(q.p)} {c(made(1))} {c(maybe(true))}")
+	println(f"{d([1])} {d(null)} {d(q.l)} {s("ab")} {s(null)} {s(q.s)} {s(v.name)}")
+}
+
+fn main() throws {
+	let v = P { name: "x", k: 4 }
+	let o: P? = P { name: "o", k: 5 }
+	let q = Q { p: P { name: "y", k: 6 }, l: [1, 2], s: "abc" }
+	let xs = [P { name: "z", k: 7 }]
+	let mut m: collections::BTreeMap[String, P] = collections::BTreeMap()
+	m.insert("a", P { name: "m", k: 9 })
+	let list = [1, 2, 3]
+	let first = xs.first()
+
+	let run = fn(a: ref Array[i64]) { a.len() }
+	let run_or = fn(a: ref Array[i64]?) { a?.len() ?? 0 }
+	println(f"{run(list)} {run_or(list)} {run_or(null)} {run_or(q.l)}")
+
+	let c = fn(a: ref P?) { a?.k ?? 0 }
+	let d = fn(a: ref Vec[i64]?) { a?.len() ?? 0 }
+	let s = fn(a: ref String?) { f"<{a ?? "none"}>" }
+	println(f"{c(v)} {c(null)} {c(o)} {c(q.p)} {c(made(1))} {c(maybe(true))} {c(maybe(false))}")
+	println(f"{c(xs[0])} {c(xs.first())} {c(m["a"])} {c(m["b"])} {c(first)} {c(o)}")
+	if o != null {
+		println(f"{c(o)}")
+	}
+	for x in xs {
+		println(f"{c(x)}")
+	}
+	println(f"{d(list)} {d(null)} {d(q.l)} {d([1])} {d(q.l)}")
+	println(f"{s("ab")} {s(null)} {s(q.s)} {s(v.name)} {s(v.name + "y")}")
+
+	let typed: fn(ref P?) -> i64 = fn(a) { a?.k ?? 0 }
+	println(f"{typed(v)} {typed(null)} {typed(o)} {typed(maybe(true))}")
+
+	let held = Held {
+		c: fn(a) { a?.k ?? 0 },
+		d: fn(a) { a?.len() ?? 0 },
+		s: fn(a) { f"<{a ?? "none"}>" },
+	}
+	println(f"{held.c(v)} {held.c(null)} {held.c(q.p)} {held.c(first)}")
+	println(f"{held.d(list)} {held.d(null)} {held.d(q.l)} {held.s("ab")} {held.s(q.s)}")
+
+	handed(
+		fn(a) { a?.k ?? 0 },
+		fn(a) { a?.len() ?? 0 },
+		fn(a) { f"<{a ?? "none"}>" },
+		v,
+		o,
+		q,
+	)
+
+	// One that reads what an earlier argument lends `mut` is made before it.
+	let both: fn(mut P, ref P?) -> i64 = fn(mut a, b) {
+		a.k += 1
+		a.k + (b?.k ?? 0)
+	}
+	let mut p = P { name: "p", k: 10 }
+	println(f"{both(p, made(p.k))} {both(p, maybe(p.k > 0))} {p.k}")
+	println(f"{v.name} {q.s ?? ""}")
+}
