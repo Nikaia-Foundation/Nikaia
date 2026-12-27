@@ -31,9 +31,19 @@ struct PanicsPackage {
 	/// **Each unit's facts with its summaries, worked out once** (ADR-359
 	/// D14): for the walks over its fields and returns and for its proof.
 	summed: Vec[lock::Once[compiler::CheckFacts]],
+	/// The proof those summaries were found by, where the kept one did not
+	/// answer.
+	afresh: Vec[lock::Once[ProvedAfresh]],
 	/// Whether this build writes the package's `nikaia.proofs` after, read
 	/// on the thread that starts the workers: they do not see its build.
 	book_written: bool,
+}
+
+/// A unit's proof for the ledger, and what it asked of the open book
+/// (`proofs::recorded`).
+struct ProvedAfresh {
+	proved: compiler::ProveLedgered,
+	recorded: String,
 }
 
 /// What the package's proof found: each unit's proof, where it was proved,
@@ -43,40 +53,31 @@ struct PanicsProofs {
 	founds: Vec[compiler::BoundsFound?],
 }
 
-/// **What the ledger's proof of each unit found for its result summaries**
-/// (ADR-359 D14), kept from the last round of `requires`: `panics` asks the
-/// same proof of the same parse again, and takes it from here where nothing
-/// the proof reads has changed since.
+/// **The ledger's proof of each unit**, kept from the last round of
+/// `requires`: `panics` asks the same proof of the same parse again for its
+/// result summaries (ADR-359 D14), and takes them from here where nothing the
+/// proof reads has changed since; the unit's check takes it whole
+/// ([`panics_handed`]).
 pub struct KeptSummaries {
 	of: collections::BTreeMap[i64, KeptProof],
-	/// The package's ledger as each round's proofs read it, by the round's
-	/// number, for the rounds a kept proof names.
-	rounds: collections::BTreeMap[i64, compiler::Ledger],
 	next: i64,
 }
 
 impl KeptSummaries {
-	/// Keep the units' `proofs` against `ledger` as the last round; an earlier
-	/// round no kept proof names any more goes.
-	fn keep(mut self, ledger: ref compiler::Ledger, mut proofs: Vec[(i64, KeptProof)]) sync {
+	/// Keep the units' `proofs` as the last round.
+	fn keep(mut self, mut proofs: Vec[(i64, KeptProof)]) sync {
 		let at = self.next
 		self.next = at.wrapping_add(1)
 		for (unit, mut proof) in proofs.drain() {
 			proof.round = at
 			self.of.insert(unit, proof)
 		}
-		self.rounds.insert(at, ledger.clone())
-		let named: collections::BTreeSet[i64] = self.of.values().map(fn(proof) {
-			proof.round
-		}).collect()
-		self.rounds.retain(fn(at, _) { named.contains(at) })
 	}
 
 	/// All of it, moved out: no unit stays proved.
 	fn moved_out(mut self) -> KeptSummaries sync {
 		return KeptSummaries {
 			of: self.of.drain().collect(),
-			rounds: self.rounds.drain().collect(),
 			next: self.next,
 		}
 	}
@@ -84,24 +85,22 @@ impl KeptSummaries {
 	/// All of `other`, moved in: what `moved_out` took, put back.
 	fn moved_in(mut self, mut other: KeptSummaries) sync {
 		self.of = other.of.drain().collect()
-		self.rounds = other.rounds.drain().collect()
 		self.next = other.next
 	}
 }
 
 pub struct KeptProof {
 	round: i64,
+	/// The package's ledger as the round's proofs read it.
+	own: Shared[compiler::Ledger],
 	claims: collections::BTreeSet[(i64, i64)],
 	comptimes: compiler::ProveComptimes,
-	asked: collections::BTreeSet[String],
-	summaries: collections::BTreeMap[String, compiler::Ensured],
-	/// Whether it left a claim open (#4985).
-	open: bool,
+	proof: ProvedAfresh,
 }
 
 /// No unit proved yet.
 pub fn panics_kept_none() -> KeptSummaries {
-	return KeptSummaries { of: collections::BTreeMap(), rounds: collections::BTreeMap(), next: 0 }
+	return KeptSummaries { of: collections::BTreeMap(), next: 0 }
 }
 
 /// Give every function of this package its `panics`; a unit `proved_as`
@@ -239,12 +238,98 @@ fn panics_prove_package(
 		own: own,
 		library: library,
 		kept: kept,
-		alike: kept.rounds.keys().map(fn(round) { (round, lock::Once()) }).collect(),
+		alike: kept.of.values().map(fn(proof) { (proof.round, lock::Once()) }).collect(),
 		summed: walking.iter().map(fn(_) { lock::Once() }).collect(),
+		afresh: walking.iter().map(fn(_) { lock::Once() }).collect(),
 		book_written: project::proofs_written(),
 		walking: walking,
 	}
-	return panics_prove_planned(package, worth)
+	let proofs = panics_prove_planned(package, worth)
+	panics_hand_on(package)
+	return proofs
+}
+
+/// **The last proof of each unit for the ledger, handed to the unit's check**
+/// with the parse it is of: the one `panics` made, else the one `requires`
+/// did. A parse that has one takes no other after.
+fn panics_hand_on(package: ref PanicsPackage) {
+	let library = Shared(package.library.clone())
+	if package.afresh.iter().any(fn(one) { one.peek() != null }) {
+		let own = Shared(package.own.clone())
+		for (at, unit) in package.walking.iter().enumerate() {
+			let proof = package.afresh.get(at)?.peek() ?? continue
+			let facts = panics_checked(package.checked, at, compiler::CheckFacts::empty())
+			let comptimes = panics_comptimes(unit, facts)
+			panics_hand(unit, own, library, panics_claims(facts), comptimes, proof)
+		}
+	}
+	for (at, unit) in package.walking.iter().enumerate() {
+		let kept = package.kept.of.get(at) ?? continue
+		if panics_walked_itself(package, at) {
+			panics_hand(
+				unit,
+				kept.own,
+				library,
+				kept.claims.clone(),
+				kept.comptimes.clone(),
+				kept.proof,
+			)
+		}
+	}
+}
+
+/// `unit`'s `proof` kept beside it, with what it was asked with; nothing for
+/// one read from the user cache, which holds no whole answer.
+fn panics_hand(
+	unit: ref Parsed,
+	own: Shared[compiler::Ledger],
+	library: Shared[compiler::Ledger],
+	claims: collections::BTreeSet[(i64, i64)],
+	comptimes: compiler::ProveComptimes,
+	proof: ref ProvedAfresh,
+) {
+	let whole = proof.proved.whole ?? return
+	let handed = compiler::HandedProof {
+		asked: compiler::HandedAsked {
+			own: own,
+			library: library,
+			claims: claims,
+			comptimes: comptimes,
+			contracts: proof.proved.asked.clone(),
+		},
+		whole: whole.clone(),
+		recorded: proof.recorded.clone(),
+	}
+	unit.proof_handed.get(fn() { handed })
+}
+
+/// **The proof the ledger's inference made of `unit`, where its check would
+/// ask the same** (#5143, `handed_proof.nika`); `null` where there is none or
+/// anything the prover reads differs. What it asked of the open book is asked
+/// again, and what it counted counted again.
+pub fn panics_handed(
+	unit: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	claims: ref collections::BTreeSet[(i64, i64)],
+	comptimes: ref compiler::ProveComptimes,
+) -> compiler::CheckWalkedProved? sync {
+	let handed = unit.proof_handed.peek() ?? return null
+	let holds = compiler::handed_holds(
+		handed.asked,
+		handed.whole.walk,
+		own,
+		library,
+		claims,
+		comptimes,
+		proofs::invariants_here(),
+		fn() { panics_words(unit) },
+	)
+	if !holds || !proofs::keep_recorded(handed.recorded) {
+		return null
+	}
+	prove::count_walk(handed.whole.walk.counts)
+	return handed.whole.proved.clone()
 }
 
 /// The parse `named` gives unit `at`, where it gives one.
@@ -264,14 +349,16 @@ fn panics_prove_planned(package: ref PanicsPackage, worth: ref Vec[i64]) -> Pani
 	let free = walking.iter().map(fn(unit) {
 		compiler::bounds_free_functions(unit.program, unit.interner)
 	}).collect()
-	let sizes = walking.iter().map(fn(unit) { compiler::bounds_package_weight(unit.program) }).collect()
+	let sizes = walking.iter().map(fn(unit) {
+		compiler::bounds_package_weight(unit.program)
+	}).collect()
 	let tall = walking.iter().map(fn(unit) {
 		compiler::bounds_publishes_height(unit.program, unit.interner)
 	}).collect()
 	// **Which files' claims stay open, and the methods they may read**
 	// (#4985): asked of the program only where one does.
 	let open: Vec[bool] = walking.iter().enumerate().map(fn((at, _)) {
-		package.kept.of.get(at)?.open ?? false
+		package.kept.of.get(at)?.proof.proved.open ?? false
 	}).collect()
 	let mut methods: Vec[Vec[String]] = []
 	if open.contains(true) {
@@ -557,11 +644,16 @@ fn panics_summaries(
 		match package.kept.of.get(at) {
 			null => {},
 			kept => if panics_kept_holds(package, at, kept, facts) {
-				return kept.summaries.clone()
+				return kept.proof.proved.summaries.clone()
 			},
 		}
 	}
-	return panics_ledger_proof(package.walking[at], facts, package.own, package.library).summaries
+	return package.afresh[at].get(fn() {
+		ProvedAfresh {
+			proved: panics_ledger_proof(package.walking[at], facts, package.own, package.library),
+			recorded: proofs::recorded(),
+		}
+	}).proved.summaries.clone()
 }
 
 /// Whether unit `at`'s proof against the package's ledger with `facts` would
@@ -573,11 +665,10 @@ fn panics_kept_holds(
 	facts: ref compiler::CheckFacts,
 ) -> bool {
 	let once = package.alike.get(kept.round) ?? return false
-	let before = package.kept.rounds.get(kept.round) ?? return false
 	// Only the preconditions of functions the kept proof did not ask changed.
-	match once.get(fn() { compiler::only_requires_changed(before, package.own) }) {
+	match once.get(fn() { compiler::only_requires_changed(kept.own, package.own) }) {
 		null => return false,
-		changed => if changed.iter().any(fn(name) { kept.asked.contains(name) }) {
+		changed => if changed.iter().any(fn(name) { kept.proof.proved.asked.contains(name) }) {
 			return false
 		},
 	}
@@ -663,7 +754,7 @@ pub fn panics_preconditions(
 	let one_proved = fn(at: i64) {
 		let facts = panics_checked(checked, at, empty)
 		proofs::in_unit(at, fn() {
-			bounds_required(
+			let proved = bounds_required(
 				units[at],
 				at,
 				ledger,
@@ -672,31 +763,32 @@ pub fn panics_preconditions(
 				panics_claims(facts),
 				panics_comptimes(units[at], facts),
 			)
+			ProvedAfresh { proved: proved, recorded: proofs::recorded() }
 		})
 	}
-	let proved: Vec[compiler::ProveLedgered] = if parallel { proofs::in_parallel(ats, one_proved) } else {
+	let mut proved: Vec[ProvedAfresh] = if parallel { proofs::in_parallel(ats, one_proved) } else {
 		ats.iter().map(one_proved).collect()
 	}
 	match told {
 		null => {},
 		ledgers => bounds_passes_said(ledgers.passes),
 	}
+	let own = Shared(ledger.clone())
 	let mut proofs: Vec[(i64, KeptProof)] = []
 	let mut out: Vec[compiler::UnitPreconditions] = []
-	for (at, one) in ats.iter().zip(proved.iter()) {
+	for (at, one) in ats.iter().zip(proved.drain()) {
 		let facts = panics_checked(checked, at, empty)
+		out.push(compiler::UnitPreconditions {
+			published: one.proved.published.clone(),
+			asked: one.proved.asked.clone(),
+		})
 		proofs.push((at, KeptProof {
 			round: 0,
+			own: own,
 			claims: panics_claims(facts),
 			comptimes: panics_comptimes(units[at], facts),
-			asked: one.asked.clone(),
-			summaries: one.summaries.clone(),
-			open: one.open,
+			proof: one,
 		}))
-		out.push(compiler::UnitPreconditions {
-			published: one.published.clone(),
-			asked: one.asked.clone(),
-		})
 	}
 	return (out, proofs)
 }

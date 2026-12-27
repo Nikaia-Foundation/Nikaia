@@ -1,0 +1,68 @@
+// The check of a package's unit takes the proof the ledger's inference made
+// of it where the prover would be asked the same (ADR-359 D14, #5143), and
+// proves the unit again where it would not:
+//
+// * a claim left open or refuted, for which the check asks the bounds walk (#4841);
+// * an invariant the inference searched, which a `check` without a
+//   `nikaia.proofs` does not hold;
+// * a function the unit names whose failures were inferred since: `main`.
+//
+// What it says and counts is the same either way.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn checked(what: String, files: ref Vec[(String, String)]) throws {
+	let tmp = fs::scratch()
+	let src = tmp.join("src")
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"handed\"\n")
+	process::command("mkdir", ["-p", src.path().to_text()]).run()
+	for (name, text) in files {
+		fs::write(name, src, text)
+	}
+	let out = process::command(toolchain(), ["check", "src/main.nika"]).dir(tmp.path().to_text())
+		.env("NIKAIA_PROVER_COUNTS", "1")
+		.env("NIKAIA_CACHE_DIR", f"{tmp.path().to_text()}/cache")
+		.run()
+	println(f"{what}: exit {out.code}")
+	for line in out.stderr.lines() {
+		if line.contains("NK") || line.starts_with("handed: ") {
+			println(line)
+		}
+		if line.starts_with("prover: ") {
+			for part in line.split(", ") {
+				if part.contains("asked through a loop") {
+					println(part)
+				}
+			}
+		}
+	}
+}
+
+fn main() throws {
+	let part = "pub fn part(n: i64) -> i64 {\n\tassert(n > 0)\n\treturn 100 / n\n}\n"
+	let calls = "pub fn shown() -> i64 {\n\treturn part(4)\n}\n"
+	let start = "fn main() throws {\n\tprintln(f\"{shown()}\")\n}\n"
+	checked("all but main", [
+		("part.nika", part.clone()),
+		("calls.nika", calls.clone()),
+		("main.nika", start.clone()),
+	])
+	checked("a claim left open", [
+		("part.nika", part.clone()),
+		("calls.nika", calls.replace("part(4)", "part(0 - 1)")),
+		("main.nika", start.clone()),
+	])
+	let counted = "pub fn shown() -> i64 {\n\tlet mut total = 0\n\tfor i in 0..<10 {\n\t\ttotal = total + 2\n\t}\n\treturn part(total)\n}\n"
+	checked("an invariant searched", [
+		("part.nika", part.clone()),
+		("calls.nika", counted),
+		("main.nika", start.clone()),
+	])
+}
