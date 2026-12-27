@@ -1,0 +1,92 @@
+// Known defect: A false `assert` is proved after a block inside another statement changed the local, and nothing checks it at run time (#5417)
+//
+// `n < xs.len()` was read before the block after it changed `n`: the index
+// keeps its check, and the program stops there instead of reading past the
+// list.
+fn drop_all(mut xs: Vec[i64]) -> bool {
+	xs.clear()
+	return true
+}
+
+fn guard_and(xs: ref Vec[i64], c: bool) -> i64 {
+	let mut n = 0
+	if n < xs.len() && (if c {
+		n = 100
+		true
+	} else {
+		true
+	}) {
+		return xs[n]
+	}
+	return 0
+}
+
+fn guard_or(xs: ref Vec[i64], c: bool) -> i64 {
+	let mut n = 0
+	if n >= xs.len() || (if c {
+		n = 100
+		false
+	} else {
+		false
+	}) {
+		return 0
+	}
+	return xs[n]
+}
+
+fn guard_while(xs: ref Vec[i64], c: bool) -> i64 {
+	let mut n = 0
+	let mut sum = 0
+	while n < xs.len() && (if c {
+		n = 100
+		true
+	} else {
+		true
+	}) {
+		sum += xs[n]
+		n += 1
+	}
+	return sum
+}
+
+fn guard_list() -> i64 {
+	let mut xs = [1, 2, 3]
+	if xs.len() == 3 && drop_all(xs) {
+		return xs[2]
+	}
+	return 0
+}
+
+fn same_side(xs: ref Vec[i64], c: bool) -> bool {
+	let mut n = 0
+	return n < xs.len() && (if c {
+		n = 100
+		true
+	} else {
+		true
+	}) && xs[n] == 1
+}
+
+// Read after the change, the guard still proves the index.
+fn guard_after(xs: ref Vec[i64], c: bool) -> i64 {
+	let mut n = 0
+	if (if c {
+		n = 100
+		true
+	} else {
+		true
+	}) && n < xs.len() {
+		return xs[n]
+	}
+	return 0
+}
+
+fn main() throws {
+	println(guard_after([1], true))
+	println(guard_and([1], false))
+	println(guard_or([1], false))
+	println(guard_while([1], false))
+	println(same_side([1], false))
+	println(guard_and([1], true))
+	println(guard_list())
+}

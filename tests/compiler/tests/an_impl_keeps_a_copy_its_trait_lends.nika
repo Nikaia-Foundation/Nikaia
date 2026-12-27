@@ -1,0 +1,90 @@
+// #5477, ADR-views-v5 D2 (#1254): a value that copies is handed over by value,
+// so an `impl` that stores one keeps nothing its trait lends, and no `keep` is
+// asked for: a struct of numbers, an enum with a payload, a tuple, an array, a
+// nullable one, and a type of another package. Nor in a type's own method,
+// though this file writes `keep` (`Last::all`).
+use compiler_tests
+
+struct E { n: i64 }
+
+enum Kind { None, Some(i64) }
+
+struct Both { e: E, kind: Kind }
+
+trait Sink {
+	fn one(mut self, e: E)
+	fn kind(mut self, k: Kind)
+	fn both(mut self, b: Both)
+	fn pair(mut self, p: (i64, bool))
+	fn row(mut self, r: Array[i64, 2])
+	fn perhaps(mut self, e: E?)
+	fn beside(mut self, i: compiler_tests::TraitViewBesideItem)
+}
+
+struct Last {
+	e: E,
+	both: Both,
+	pair: (i64, bool),
+	row: Array[i64, 2],
+	perhaps: E?,
+	item: compiler_tests::TraitViewBesideItem,
+	names: Vec[String],
+}
+
+impl Sink for Last {
+	fn one(mut self, e: E) { self.e = e }
+
+	fn kind(mut self, k: Kind) { self.both.kind = k }
+
+	fn both(mut self, b: Both) { self.both = b }
+
+	fn pair(mut self, p: (i64, bool)) { self.pair = p }
+
+	fn row(mut self, r: Array[i64, 2]) { self.row = r }
+
+	fn perhaps(mut self, e: E?) { self.perhaps = e }
+
+	fn beside(mut self, i: compiler_tests::TraitViewBesideItem) { self.item = i }
+}
+
+impl Last {
+	fn own_pair(mut self, p: (i64, bool)) { self.pair = p }
+
+	fn own_kind(mut self, k: Kind) { self.both.kind = k }
+
+	fn all(mut self, keep names: Vec[String]) { self.names = names }
+}
+
+fn number(k: ref Kind) -> i64 {
+	return match k {
+		Kind::None => 0,
+		Kind::Some(n) => n,
+	}
+}
+
+fn main() throws {
+	let first = Both { e: E { n: 0 }, kind: Kind::None }
+	let mut l = Last {
+		e: E { n: 0 },
+		both: first,
+		pair: (0, false),
+		row: [0, 0],
+		perhaps: null,
+		item: compiler_tests::TraitViewBesideItem { n: 0 },
+		names: [],
+	}
+	let e = E { n: 1 }
+	l.one(e)
+	l.perhaps(e)
+	l.both(Both { e: e, kind: Kind::None })
+	l.kind(Kind::Some(2))
+	l.pair((3, true))
+	l.row([4, 5])
+	let i = compiler_tests::TraitViewBesideItem { n: 6 }
+	l.beside(i)
+	l.all(["a"])
+	println(f"{e.n} {l.e.n} {(l.perhaps ?? e).n} {l.both.e.n} {number(l.both.kind)} {l.pair.0} {l.row[1]} {l.item.n} {i.n} {l.names.len()}")
+	l.own_pair((7, true))
+	l.own_kind(Kind::Some(8))
+	println(f"{l.pair.0} {number(l.both.kind)}")
+}

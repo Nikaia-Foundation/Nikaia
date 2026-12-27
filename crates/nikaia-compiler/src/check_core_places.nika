@@ -64,6 +64,16 @@ fn check_core_places_a_closure(value: ref Expr?) -> bool sync {
 	}
 }
 
+/// Whether a field's value is walked under the field's type: a lambda, or a
+/// list literal where the field holds code, whose lambdas are its elements.
+fn check_core_places_of_the_fields_type(value: ref Expr?, code_field: bool) -> bool sync {
+	if check_core_places_a_closure(value) {
+		return true
+	}
+	let v: ref Expr = value ?? return false
+	return code_field && is_a_list_literal(v)
+}
+
 /// A tuple position, as Rust's `parse::<usize>` reads it: digits only.
 fn check_core_places_position(field: String) -> i64 {
 	if field.is_empty() {
@@ -260,6 +270,9 @@ fn check_core_places_a_named_field(
 		let members = boxed ?? return Ty::Unknown
 		if members.contains(field) {
 			state.facts.boxed_reads.insert(id_of(expr) as i64)
+			if !on.is_a_view() && check_core_ops_made_where_read(state, world, expr) {
+				state.flow.boxed_made.insert(id_of(expr) as i64)
+			}
 		}
 	}
 	// **A handle has no fields** (ADR-c-boundary-v2 D7).
@@ -882,6 +895,12 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		} else if value == null && check_core_places_a_kept_fn(state, field, given) {
 			// **`P { f }` over a kept function value copies it** (#1031).
 			state.facts.kept_fn_fields.insert((id_of(expr) as i64, field.clone()))
+			// And is fitted to the field, as `P { f: f }` is (ADR-277 D7).
+			let shape = check_core_let_lambda_shape(state, field)
+			let fit = check_core_code_fit(given, want, shape, true)
+			if fit != null {
+				state.facts.fitted_code_fields.insert((id_of(expr) as i64, field.clone()), fit)
+			}
 		} else if value == null {
 			state.hands_over_name(world, field, to, span)
 		} else {
@@ -958,6 +977,7 @@ fn check_core_places_a_declared_field[H: CheckHost](
 		let read: ref Expr = value ?? return true
 		state.a_map_read_kept(world, found, want, read, span)
 	}
+	state.a_proved_list_lent(want, value)
 	let how: FactWrap? = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return true
@@ -1257,7 +1277,7 @@ fn check_core_places_a_literal_field[H: CheckHost](
 		let made: ref Expr = init.value ?? return true
 		made_here = check_simd_wanted(world, made, expected) != null
 	}
-	if check_core_places_a_closure(init.value) || made_here {
+	if check_core_places_of_the_fields_type(init.value, code_field) || made_here {
 		state.flow.lambda_expected = expected
 	} else if init.value != null {
 		let made: ref Expr = init.value ?? return true
@@ -1273,6 +1293,10 @@ fn check_core_places_a_literal_field[H: CheckHost](
 	if init.value != null {
 		let v: ref Expr = init.value ?? return true
 		given = state.lent_choice_viewed(world, v, given, field_ty) ?? given
+	}
+	if init.value != null && check_arguments_names_a_var(field_ty) {
+		let v: ref Expr = init.value ?? return true
+		check_core_places_store_run(state, v, given)
 	}
 	// **What a `ref` field takes is lent to it** (D37), as a call's argument is.
 	if check_core_places_lent_field(field_ty, given) {
@@ -1355,6 +1379,51 @@ fn check_core_places_store_handle(
 		let named = check_peeled(leaf)
 		if check_arm_is_a_place(named) {
 			state.facts.kept_fn_copies.insert(id_of(named) as i64)
+		}
+	}
+}
+
+/// Whether a type is a view of a list, `ref Vec[T]`.
+fn check_core_places_a_list_view(ty: ref Ty) -> bool sync {
+	return match ty {
+		Ty::Named { name, args, view } => view && name == "Vec" && args.len() == 1,
+		else => false,
+	}
+}
+
+/// **A view of a list put where the value's type is read off it** (#5498): the
+/// language below would take the `&Vec<T>` it may be, and the place declared
+/// for the whole holds a `&[T]`.
+@inline(never)
+fn check_core_places_store_run(mut state: CheckState, value: ref Expr, ty: ref Ty) sync {
+	match ty {
+		Ty::Nullable(inner) => if check_core_places_a_list_view(inner) {
+			state.facts.run_option_results.insert(node_key(value))
+		},
+		else => if check_core_places_a_list_view(ty) {
+			state.facts.list_views_slotted.insert(node_key(value))
+		},
+	}
+}
+
+impl CheckState {
+	/// **A list's `T?` proved set, put into a `ref Vec[T]?` or a
+	/// `ref Array[T]?`** (#5498): its read is put back as the option it is, and
+	/// the place holds the option of a view of the run.
+	@inline(never)
+	fn a_proved_list_lent(ref mut self, want: ref Ty, value: ref Expr?) sync {
+		let given = value ?? return
+		let inner = match want {
+			Ty::Nullable(held) => held,
+			else => return,
+		}
+		if !check_core_places_a_list_view(inner) && slice_element(inner) == null {
+			return
+		}
+		let node = node_key(given)
+		let bits = self.facts.narrowed_reads.get(node) ?? return
+		if (bits / 4) % 2 == 1 && bits < 512 {
+			self.facts.narrowed_reads.insert(node, bits + 512)
 		}
 	}
 }
@@ -1570,6 +1639,17 @@ fn check_core_places_a_with_field[H: CheckHost](
 	if code_field {
 		state.stored_frames.push(CheckStoredCode::empty())
 	}
+	// **A lambda in a `with` is of the field's type, as in a literal**: one
+	// that can fail is refused where the type does not say `throws` (Part I
+	// 7.1, #5157).
+	if check_core_places_of_the_fields_type(init.value, code_field) {
+		for one in declared {
+			if one.name == field {
+				state.flow.lambda_expected = one.ty.clone()
+				break
+			}
+		}
+	}
 	if init.value != null {
 		let v: ref Expr = init.value ?? return
 		for held in declared {
@@ -1580,6 +1660,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 		}
 	}
 	let mut given: Ty = check_core_places_given(state, world, host, init.value, field, span)
+	state.flow.lambda_expected = null
 	if code_field {
 		check_core_places_stored(state, world, host, init.value, f"{name}.{field}")
 	}
@@ -1652,6 +1733,7 @@ fn check_core_places_a_with_field[H: CheckHost](
 	}
 	// Part I 2.3: a plain value in a field the struct declares nullable, as
 	// in a literal, by the `with`'s id (#1515).
+	state.a_proved_list_lent(want, init.value)
 	let how: FactWrap? = check_widened_slot(state, world, host, given, want, init.value, span)
 	if how != null {
 		let wrap: FactWrap = how ?? return

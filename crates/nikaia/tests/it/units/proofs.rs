@@ -133,7 +133,7 @@ fn a_searched_question_keeps_its_place() {
     let source = "// one\nfn f() {}\n";
     let ((), book) = with_book(Book::default(), || {
         in_file(&root.join("src/a.nika"), source, || {
-            in_function("f", source.find("fn").expect("the fn"), ask_two)
+            in_function("f", source.find("fn").expect("the fn") as i64, ask_two)
         })
     });
     let shown: Vec<String> = book

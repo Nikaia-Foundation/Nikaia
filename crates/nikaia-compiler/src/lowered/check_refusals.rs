@@ -107,6 +107,10 @@ impl CheckState {
             _ => false,
         };
         if !written { return false; }
+        if !self.flow.lambda_returns.is_empty() {
+            self.findings.push(check_refusal("NK1137", span, String::from("You don't need the `ref` here: a lambda hands back what the place it is written in asks for."), vec![String::from("A place read through what the lambda is lent is handed back as a view of it where a view is asked for; the value handed back writes no `ref` (ADR-views-v5 D4).")], Some(String::from("Remove the `ref`."))));
+            return true;
+        }
         self.findings.push(check_refusal("NK1137", span, String::from("You don't need the `ref` here: a function hands back what its declaration says."), vec![String::from("A result written `from` a parameter is a view of it, and any other result is a value of its own; the value handed back writes no `ref` (ADR-views-v5 D4).")], Some(String::from("Remove the `ref`."))));
         true
     }

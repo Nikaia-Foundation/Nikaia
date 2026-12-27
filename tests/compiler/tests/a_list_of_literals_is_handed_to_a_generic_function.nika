@@ -1,0 +1,43 @@
+// Known defect: A list of literals handed to a generic function is declared with the function's own type parameter (#5156)
+// A `let` without a type is not declared with a type parameter of the
+// function or the struct it goes into: `T` names nothing in the caller
+// (#5156). In a method of the struct it does.
+struct Shelf[T] {
+	items: Vec[(String, T)],
+	first: (String, T),
+}
+
+impl[T] Shelf[T] {
+	fn reset(ref mut self, item: T) {
+		let items = [("reset", item)]
+		self.items = items
+	}
+}
+
+fn count[T](items: Vec[(String, T)]) -> i64 {
+	items.len()
+}
+
+fn name_of[T](item: (String, T)) -> i64 {
+	item.0.bytes.len()
+}
+
+fn handed[T](item: T, run: fn(mut Vec[(String, T)])) throws {
+	let mut items = [("ab", item)]
+	run(items)
+	println(items[0].0)
+}
+
+fn main() throws {
+	let items = [("a", 1), ("b", 2)]
+	println(count(items))
+	let item = ("abc", true)
+	println(name_of(item))
+	let held = [("c", 3)]
+	let first = ("d", 4)
+	let mut shelf = Shelf { items: held, first: first }
+	println(f"{shelf.items[0].0} {shelf.first.0}")
+	shelf.reset(5)
+	println(f"{shelf.items[0].0}")
+	handed(1, fn(mut t) { t[0].0.push_str("x") })
+}

@@ -627,6 +627,19 @@ fn check_core_args_other[H: CheckHost](
 				&& check_steps_fits(state, unviewed_type(seen), expected[at])
 		}
 	}
+	// **Nor is a whole `Bytes` handed to `extend`** (#5584): its bytes are
+	// copied out, and the field or the element stays where it is.
+	if !lends {
+		match state.flow.extended_by?.clone() {
+			null => {},
+			(node, into) => {
+				if node == id_of(arg) as i64 {
+					let read = check_core_expr(state, world, host, arg, span)
+					lends = check_core_call_on_bytes_into(into, value_of_a_copy(read.unseen()))
+				}
+			},
+		}
+	}
 	// **A field of `mut self` handed to a `mut` parameter is lent in place**
 	// (ADR-views-v5 D3, #1315), whatever its type and whichever file declares
 	// the callee: nothing is given away, so nothing is taken out.
@@ -763,6 +776,9 @@ fn check_core_args_other[H: CheckHost](
 	if declared_here && named && runs && wants_pausing_fn && found_fn {
 		state.facts.sync_functions_run_async.insert(id_of(arg) as i64, arity)
 	}
+	// Whether a type variable lends what the value takes by value: the closure
+	// that copies it out is `kept_runs`' (#4910), whatever else it fits.
+	let mut copies_out = false
 	// **A kept value handed to a parameter that only runs it** is lent as the
 	// closure it holds; a declared function named here is passed as it is.
 	if declared_here
@@ -785,6 +801,7 @@ fn check_core_args_other[H: CheckHost](
 					&& i < taken_whole.len()
 					&& taken_whole[i])
 		}
+		copies_out = copies.contains(true)
 		let wraps = wants_throwing_fn && !found_throws
 		if wants_pausing_fn || wraps || any_generic {
 			state.facts.kept_runs.insert(
@@ -802,7 +819,9 @@ fn check_core_args_other[H: CheckHost](
 	// **A kept value a library function only runs** (`xs.iter().map(f)` over
 	// `let f = twice`, #4910) is handed over as a closure that owns a clone of
 	// it: a kept value is no closure below, and the walk may outlive the name.
+	// A variant's part, which no contract describes, keeps the value itself.
 	if !declared_here
+		&& callee != null
 		&& wants_fn
 		&& found_fn
 		&& found_sync
@@ -816,6 +835,21 @@ fn check_core_args_other[H: CheckHost](
 			FactKeptRun { arity: arity, pauses: false, awaits: false, wraps: false, copies: [] },
 		)
 	}
+	// **Code that does less than the parameter's type allows, run by it**
+	// (ADR-277 D7, #5427): a kept value, or a parameter handed on.
+	if declared_here && runs && wants_fn && !named && !copies_out {
+		match expected.get(at) {
+			null => {},
+			taken => {
+				let shape = check_core_lambda_shape_of(state, world, arg)
+				let kept = !check_core_args_a_run_parameter(state, world, arg)
+				let fit = check_core_code_fit(found, taken, shape, kept)
+				if fit != null {
+					state.facts.fitted_run_code.insert(id_of(arg) as i64, fit)
+				}
+			},
+		}
+	}
 	// **A function of this program, named where the callee keeps the value**,
 	// is the closure that calls it, as a lambda handed there is (ADR-277 D11,
 	// #601); a lambda an untyped `let` bound is kept as that `let`'s (#1043).
@@ -826,6 +860,14 @@ fn check_core_args_other[H: CheckHost](
 	// (#1117), as a container keeps it.
 	if found_fn && at < expected.len() as i64 && check_core_args_optional_code(expected[at]) {
 		check_core_a_kept_lambda(state, world, host, expected[at], arg, span)
+	}
+	match expected.get(at) {
+		null => {},
+		taken => {
+			if !runs || check_core_args_optional_code(taken) {
+				check_core_code_fitted(state, world, found, taken, arg)
+			}
+		},
 	}
 	return found
 }
@@ -1815,20 +1857,22 @@ fn check_core_args_lent_elements(
 		|| !items.iter().all(fn(item) { state.chosen_from_what_is_lent(world, item) }) {
 		return
 	}
-	let mut held: Vec[Ty] = []
-	for (item, found) in items.iter().zip(walked.iter()) {
+	let mut at = 0
+	for item in items {
+		if at >= walked.len() {
+			break
+		}
+		let found = walked[at].clone()
 		let chosen = state.lent_choice_viewed(world, item, found, want)
 		if chosen != null {
-			held.push(chosen ?? found.clone())
+			walked[at] = chosen ?? found
 		} else if want.is_a_view()
 			&& state.a_lent_parameter(world, item)
 			&& check_core_stmt_read_viewed(state, world, found, want) == 1 {
-				held.push(want.clone())
-			} else {
-				held.push(found.clone())
+				walked[at] = want.clone()
 			}
+		at += 1
 	}
-	walked = held
 }
 
 /// **A list literal**: one element type, the elements' agreed type, with a
@@ -1882,6 +1926,7 @@ fn check_core_list_literal[H: CheckHost](
 		let handed = check_core_stmt_lent_in(state, world, item, found)
 		state.hands_over(world, item, handed, "put into a list", span)
 		check_core_places_store_handle(state, world, item, found)
+		check_core_places_store_run(state, item, found)
 		if check_core_places_a_handle(found) {
 			state.a_handle_handed_on(world, item, found, span)
 		}
@@ -1971,7 +2016,18 @@ fn check_core_list_literal[H: CheckHost](
 	let mut k = 0
 	for item in items {
 		let first = founds.get(k) ?? break
-		let mut found: Ty = if met_at_null {
+		// **Code that fits the element the list is declared with** is of that
+		// type (ADR-277 D7, #5427): it is fitted to it below.
+		let mut as_declared: Ty? = null
+		if element != null {
+			let wanted: Ty = element?.clone() ?? Ty::Unknown
+			if check_core_is_code(first) && check_steps_fits(state, first, wanted) {
+				as_declared = wanted
+			}
+		}
+		let mut found: Ty = if as_declared != null {
+			as_declared
+		} else if met_at_null {
 			first.clone()
 		} else {
 			check_core_args_declared_nulls(item, first, declared)
@@ -2081,6 +2137,17 @@ fn check_core_list_literal[H: CheckHost](
 		}
 	}
 	check_core_args_list_keeps(state, world, host, items, agreed, declared, span)
+	// **Code beside a function value is fitted to it** (ADR-277 D7, #5427).
+	let mut a_fn = false
+	match agreed {
+		Ty::Fn { .. } => { a_fn = true },
+		else => {},
+	}
+	if a_fn {
+		for (item, given) in items.iter().zip(walked.iter()) {
+			check_core_code_fitted(state, world, given, agreed, item)
+		}
+	}
 	// **A list refused for its elements has no type to compare** (#728):
 	// `NK1154` is the one thing said about it.
 	if said {

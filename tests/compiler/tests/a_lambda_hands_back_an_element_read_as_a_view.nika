@@ -1,0 +1,67 @@
+// A lambda's `get`, `first` or map read of a lent item hands back the view
+// asked, as a field of it does (the decision on #4365): `filter_map` keeps the
+// views that were found, and copies nothing.
+
+use std::collections
+
+pub struct Entry {
+	name: String,
+}
+
+struct Book {
+	functions: collections::BTreeMap[String, Entry],
+	order: Vec[Entry],
+}
+
+fn told(entries: ref Vec[ref Entry]) -> String {
+	let mut all = String()
+	for entry in entries {
+		all.push_str(entry.name)
+		all.push_str(";")
+	}
+	return all
+}
+
+/// The last value, over a list of views.
+fn named(key: String, books: ref Vec[ref Book]) -> String {
+	let entries: Vec[ref Entry] = books.iter().filter_map(fn(book) { book.functions.get(key) }).collect()
+	return told(entries)
+}
+
+/// A `return` of the read, beside another way out.
+fn returned(key: String, books: ref Vec[ref Book]) -> String {
+	let entries: Vec[ref Entry] = books
+		.iter()
+		.filter_map(fn(book) {
+			if book.order.len() == 0 {
+				return null
+			}
+			return book.functions.get(key)
+		})
+		.collect()
+	return told(entries)
+}
+
+/// A map's own read, and a list's end.
+fn read(key: String, books: ref Vec[ref Book]) -> String {
+	let entries: Vec[ref Entry] = books.iter().filter_map(fn(book) { book.functions[key] }).collect()
+	return told(entries)
+}
+
+fn ended(books: ref Vec[ref Book]) -> String {
+	let entries: Vec[ref Entry] = books.iter().filter_map(fn(book) { book.order.last() }).collect()
+	return told(entries)
+}
+
+fn main() throws {
+	let mut functions: collections::BTreeMap[String, Entry] = collections::BTreeMap()
+	functions.insert(f"a{1}", Entry { name: "xyz" })
+	let one = Book { functions, order: [Entry { name: "first" }, Entry { name: "last" }] }
+	let two = Book { functions: collections::BTreeMap(), order: [] }
+	let key = f"a{1}"
+	let books = [ref one, ref two, ref one]
+	println(named(key, books))
+	println(returned(key, books))
+	println(read(key, books))
+	println(ended(books))
+}

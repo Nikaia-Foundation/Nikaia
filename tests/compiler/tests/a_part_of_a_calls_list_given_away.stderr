@@ -1,0 +1,129 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_given_away.nika:19:35
+    |
+ 19 | fn got(n: i64) -> String { return mades(n).get(0)?.name ?? "" }
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_given_away.nika:21:35
+    |
+ 21 | fn cut(n: i64) -> String { return mades(n).first()?.name?.trim() ?? "" }
+    |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_given_away.nika:23:39
+    |
+ 23 | fn trimmed(n: i64) -> String { return mades(n)[0].name.trim() }
+    |                                       ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+   --> tests/a_part_of_a_calls_list_given_away.nika:25:42
+    |
+ 25 | fn of_a_field(n: i64) -> String { return bag(n).items[0].name }
+    |                                          ^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: This is a view: it points into text that something else owns.
+    = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+    = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+    = help: Write `.clone()` to copy it here.
+error[NK1131]: You can't give away `mades(n)[0]` here: it is an element of `mades(n)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:27:35
+    |
+ 27 | fn whole(n: i64) -> Made { return mades(n)[0] }
+    |                                   ^^^^^^^^^^^
+    |
+    = note: `mades(n)[0]` reads an element `mades(n)` keeps, and what `mades(n)` keeps is lent, whether `mades(n)` is owned here or borrowed. Giving it away by value would take it out of `mades(n)`, and Nikaia never copies behind your back.
+    = help: Write `mades(n)[0].clone()` for a copy.
+error[NK1131]: You can't give away `bag(n).items[0]` here: it is an element of `bag(n).items`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:29:46
+    |
+ 29 | fn whole_of_a_field(n: i64) -> Made { return bag(n).items[0] }
+    |                                              ^^^^^^^^^^^^^^^
+    |
+    = note: `bag(n).items[0]` reads an element `bag(n).items` keeps, and what `bag(n).items` keeps is lent, whether `bag(n).items` is owned here or borrowed. Giving it away by value would take it out of `bag(n).items`, and Nikaia never copies behind your back.
+    = help: Write `bag(n).items[0].clone()` for a copy.
+error[NK1131]: You can't give away `mades(n)[0]` here: it is an element of `mades(n)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:31:84
+    |
+ 31 | fn in_an_arm(n: i64) -> Made { return if n > 5 { Made { name: "b", n: n } } else { mades(n)[0] } }
+    |                                                                                    ^^^^^^^^^^^
+    |
+    = note: `mades(n)[0]` reads an element `mades(n)` keeps, and what `mades(n)` keeps is lent, whether `mades(n)` is owned here or borrowed. Giving it away by value would take it out of `mades(n)`, and Nikaia never copies behind your back.
+    = help: Write `mades(n)[0].clone()` for a copy.
+error[NK1131]: You can't give away `names(1)[0]` here: it is an element of `names(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:34:2
+    |
+ 34 | 	let made = Made { name: names(1)[0], n: 1 }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `names(1)[0]` reads an element `names(1)` keeps, and what `names(1)` keeps is lent, whether `names(1)` is owned here or borrowed. Giving it away by value would take it out of `names(1)`, and Nikaia never copies behind your back.
+    = help: Write `names(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `mades(1)[0]` here: it is an element of `mades(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:35:2
+    |
+ 35 | 	let holds = Holds { made: mades(1)[0] }
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mades(1)[0]` reads an element `mades(1)` keeps, and what `mades(1)` keeps is lent, whether `mades(1)` is owned here or borrowed. Giving it away by value would take it out of `mades(1)`, and Nikaia never copies behind your back.
+    = help: Write `mades(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `names(1)[0]` here: it is an element of `names(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:36:2
+    |
+ 36 | 	let listed: Vec[String] = [names(1)[0]]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `names(1)[0]` reads an element `names(1)` keeps, and what `names(1)` keeps is lent, whether `names(1)` is owned here or borrowed. Giving it away by value would take it out of `names(1)`, and Nikaia never copies behind your back.
+    = help: Write `names(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `mades(1)[0]` here: it is an element of `mades(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:38:2
+    |
+ 38 | 	keeps(mades(1)[0], all)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `mades(1)[0]` reads an element `mades(1)` keeps, and what `mades(1)` keeps is lent, whether `mades(1)` is owned here or borrowed. Giving it away by value would take it out of `mades(1)`, and Nikaia never copies behind your back.
+    = help: Write `mades(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `mades(1)[0]` here: it is an element of `mades(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:39:34
+    |
+ 39 | 	let chosen = if all.len() > 0 { mades(1)[0] } else { Made { name: "c", n: 2 } }
+    |                                  ^^^^^^^^^^^
+    |
+    = note: `mades(1)[0]` reads an element `mades(1)` keeps, and what `mades(1)` keeps is lent, whether `mades(1)` is owned here or borrowed. Giving it away by value would take it out of `mades(1)`, and Nikaia never copies behind your back.
+    = help: Write `mades(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `names(n)[0]` here: it is an element of `names(n)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:40:32
+    |
+ 40 | 	let each = [1, 2].map(fn(n) { names(n)[0] })
+    |                                ^^^^^^^^^^^
+    |
+    = note: `names(n)[0]` reads an element `names(n)` keeps, and what `names(n)` keeps is lent, whether `names(n)` is owned here or borrowed. Giving it away by value would take it out of `names(n)`, and Nikaia never copies behind your back.
+    = help: Write `names(n)[0].clone()` for a copy.
+error[NK1131]: You can't give away `names(1)[0]` here: it is an element of `names(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:42:2
+    |
+ 42 | 	text = names(1)[0]
+    |  ^^^^^^^^^^^^^^^^^^
+    |
+    = note: `names(1)[0]` reads an element `names(1)` keeps, and what `names(1)` keeps is lent, whether `names(1)` is owned here or borrowed. Giving it away by value would take it out of `names(1)`, and Nikaia never copies behind your back.
+    = help: Write `names(1)[0].clone()` for a copy.
+error[NK1131]: You can't give away `names(1)[0]` here: it is an element of `names(1)`, which keeps it.
+   --> tests/a_part_of_a_calls_list_given_away.nika:44:2
+    |
+ 44 | 	table[1] = names(1)[0]
+    |  ^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `names(1)[0]` reads an element `names(1)` keeps, and what `names(1)` keeps is lent, whether `names(1)` is owned here or borrowed. Giving it away by value would take it out of `names(1)`, and Nikaia never copies behind your back.
+    = help: Write `names(1)[0].clone()` for a copy.
+15 type errors

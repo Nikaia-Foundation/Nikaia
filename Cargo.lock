@@ -672,6 +672,8 @@ dependencies = [
  "shared-bytes",
  "single-lock",
  "sockets",
+ "stack-limit",
+ "stack-return",
  "stand-in",
  "task-block",
  "tether",
@@ -1123,6 +1125,20 @@ checksum = "b9be42f50aa861c555654aa3a37f52f4b1074bacf4e48fe0ef7fa584e80f1f0f"
 
 [[package]]
 name = "sockets"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "stack-limit"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
+name = "stack-return"
 version = "0.1.0"
 dependencies = [
  "libc",

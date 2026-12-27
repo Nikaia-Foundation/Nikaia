@@ -151,11 +151,12 @@ fn a_callee_that_touches_the_world_is_refused() {
 /// step budget and wrote down what that costs: a body that does not terminate
 /// hangs the build. This is not that — a recursion without a base case would
 /// overflow *this compiler's* stack, and a compiler that falls over is not the
-/// hang D4 accepted.
+/// hang D4 accepted. A self call that is the last thing done is a loop (#4761),
+/// and so is one that is only added to (#5195), so this one takes a remainder.
 #[test]
 fn an_unbounded_recursion_is_refused_rather_than_crashing() {
     let found: Vec<_> = findings(
-        "fn forever(n: i64) -> i64 { return forever(n + 1) }\n\
+        "fn forever(n: i64) -> i64 { return forever(n + 1) % 7 }\n\
          comptime N = forever(0)\n",
     )
     .into_iter()

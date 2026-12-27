@@ -355,6 +355,20 @@ pub fn absorb_into(
 	}
 }
 
+/// Whether `descriptions` holds nothing `described_into` would put into the
+/// library: the library is then `std`'s own.
+pub fn nothing_described(descriptions: ref Ledger) -> bool {
+	return descriptions.functions.is_empty()
+		&& descriptions.types.is_empty()
+		&& descriptions.traits.is_empty()
+		&& descriptions.trait_params.is_empty()
+		&& descriptions.trait_supers.is_empty()
+		&& descriptions.trait_types.is_empty()
+		&& descriptions.trait_rust_types.is_empty()
+		&& descriptions.impl_types.is_empty()
+		&& descriptions.implementations.is_empty()
+}
+
 /// **The crate descriptions put into the library a program is checked
 /// against** (ADR-rust-boundary-1 D20): each function and type entry, and
 /// each described Rust trait with its parameters, supertraits and

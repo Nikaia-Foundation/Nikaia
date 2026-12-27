@@ -63,7 +63,7 @@ error[NK1105]: You're assigning a `Part` of its own to something that holds a vi
     |        ^
     |
     = help: Make it a view of a `Part` that something else keeps, or change the declaration to `Part`.
-error[NK2105]: `b` is assigned to another name inside a loop, but it was declared outside it.
+error[NK2105]: `b` is lent to a name that holds a view inside a loop, but it was declared outside it.
    --> tests/a_place_lent_to_an_assigned_field_is_watched.nika:71:3
     |
  71 | 		h.p = b

@@ -280,7 +280,8 @@ impl CheckState {
 	/// `extern "C"` declaration, so `return ref s` or a last value `ref s`
 	/// says nothing the signature does not: a view where the result is
 	/// written `from`, a value of its own otherwise. Passed on, it reached
-	/// Rust as a `&` of a local (`NK1343`). True when it refused.
+	/// Rust as a `&` of a local (`NK1343`). A lambda's result is what its
+	/// place asks for, so it writes none either. True when it refused.
 	fn a_way_out_writes_no_reference(ref mut self, value: ref Expr, span: ref Span) -> bool sync {
 		let written = match value {
 			Expr::Unary { op, .. } => match op {
@@ -291,6 +292,18 @@ impl CheckState {
 		}
 		if !written {
 			return false
+		}
+		if self.flow.lambda_returns.len() > 0 {
+			self.findings.push(check_refusal(
+				"NK1137",
+				span,
+				"You don't need the `ref` here: a lambda hands back what the place it is written in asks for.",
+				[
+					"A place read through what the lambda is lent is handed back as a view of it where a view is asked for; the value handed back writes no `ref` (ADR-views-v5 D4).",
+				],
+				"Remove the `ref`.",
+			))
+			return true
 		}
 		self.findings.push(check_refusal(
 			"NK1137",

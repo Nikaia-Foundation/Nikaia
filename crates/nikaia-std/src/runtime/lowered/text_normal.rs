@@ -8,4 +8,10 @@ pub enum Form {
     Nfkc,
     Nfkd,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Form {
+    fn heap(&self) -> usize {
+        match self { Self::Nfc => 0, Self::Nfd => 0, Self::Nfkc => 0, Self::Nfkd => 0 }
+    }
+}
 
