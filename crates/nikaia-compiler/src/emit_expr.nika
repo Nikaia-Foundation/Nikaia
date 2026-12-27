@@ -2144,6 +2144,12 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		// **The arm of a choice between lambdas** is read through its view
+		// (#5263, `emit_stmt_chosen_let`).
+		if choice_arms_of(text) != null {
+			out.push(f"(*{text})")
+			return
+		}
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).

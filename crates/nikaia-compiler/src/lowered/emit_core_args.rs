@@ -932,6 +932,10 @@ impl EmitState {
                         None => None,
                     }, || vec![].into());
                     for name in captured.iter() {
+                        if choice_arms_of(name).is_some() {
+                            out.push(&format!("let {} = std::mem::ManuallyDrop::new(*{}); ", name, name));
+                            continue;
+                        }
                         let local = emit_local_name(&self.facts.comptime_names, name);
                         if nikaia_std::list::contains(&changes, &name) {
                             let mut place = nikaia_std::block::Text::from(local.to_string());

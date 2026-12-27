@@ -2651,7 +2651,11 @@ a time, the lambda may change what it captures, with nothing written for it; a
 body that calls it from tasks that run at once refuses such a lambda with
 `NK2104`, naming the binding ([ADR-views-v5](adr/adr-views-v5.md) D17). A parameter the body keeps (stores,
 hands back, gives to a task) says `keep`, as every kept parameter does (6.5),
-and is detached and moves; there is no `@detached` to write. For an immediate
+and is detached and moves; there is no `@detached` to write. An `if` or a
+`match` that chooses between lambdas where a parameter only calls its code is
+lent as one lambda is, `go(if up { fn(x) { x + n } } else { fn(x) { x } })`: it
+borrows what they capture and may change it, and what decides is evaluated once,
+where it is written. For an immediate
 parameter the lambda's `touches` count for the callee, while
 whether the call may pause, and the shape it is lowered to, follow the
 parameter's type. `std`'s own lambda-taking entries, such as `map`, are written

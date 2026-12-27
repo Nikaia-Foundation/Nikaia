@@ -82,6 +82,8 @@ struct NodeNumbersState {
 	plan: SpreadPlan?,
 	spreads: Vec[(i64, SpreadCall)],
 	spread_left: bool,
+	/// The last call written out with what it needs bound before it.
+	written: i64,
 }
 
 /// Numbers a parsed file's items from `first`.
@@ -109,6 +111,7 @@ pub fn node_numbers_items(
 		plan: plan,
 		spreads: [],
 		spread_left: false,
+		written: -1,
 	}
 	let numbered = numbers_items(items, st)
 	return NodeNumbersItems {
@@ -135,6 +138,7 @@ pub fn node_numbers_expr(expr: Expr, first: u32) -> NodeNumbersExpr {
 		plan: null,
 		spreads: [],
 		spread_left: false,
+		written: -1,
 	}
 	let numbered = numbers_expr(expr, st)
 	return NodeNumbersExpr { expr: numbered, spans: st.spans, next: st.next }
@@ -159,6 +163,7 @@ pub fn node_numbers_alts_again(alts: Vec[GrammarAlt]) -> NodeNumbersAgain {
 		plan: null,
 		spreads: [],
 		spread_left: false,
+		written: -1,
 	}
 	let numbered = numbers_alts(alts, st)
 	return NodeNumbersAgain { alts: numbered, pairs: st.pairs }
@@ -186,6 +191,7 @@ pub fn node_numbers_item_again(item: Item) -> NodeNumbersItemAgain {
 		plan: null,
 		spreads: [],
 		spread_left: false,
+		written: -1,
 	}
 	let numbered = numbers_item(item, st)
 	return NodeNumbersItemAgain { item: numbered, pairs: st.pairs }
@@ -945,14 +951,27 @@ fn numbers_spread_out(expr: Expr, at: i64, width: i64, mut st: NodeNumbersState)
 		},
 		else => {},
 	}
+	let (out, number) = numbers_bound_before(call, lets, read ?? (0, 0), st)
+	st.spreads.push((number, SpreadCall { at: at, width: width, value: value }))
+	return out
+}
+
+/// `call`, numbered, behind what is bound before it, in a block of its own
+/// where that is anything; and the call's number.
+fn numbers_bound_before(
+	call: Expr,
+	lets: Vec[Spanned[Stmt]],
+	where: (u32, u32),
+	mut st: NodeNumbersState,
+) -> (Expr, i64) {
 	let binds = !lets.is_empty()
-	let where = read ?? (0, 0)
 	let around = numbers_id_where(binds, where, st)
 	let mut block = numbers_block(Block { stmts: lets }, st)
 	let written = numbers_expr(call, st)
-	st.spreads.push((id_of(written) as i64, SpreadCall { at: at, width: width, value: value }))
+	let number = id_of(written) as i64
+	st.written = number
 	if !binds {
-		return written
+		return (written, number)
 	}
 	block.stmts.push(Spanned {
 		node: Stmt::Expr(written),
@@ -960,7 +979,46 @@ fn numbers_spread_out(expr: Expr, at: i64, width: i64, mut st: NodeNumbersState)
 		doc: null,
 		attributes: [],
 	})
-	return Expr::Block(block, around)
+	return (Expr::Block(block, around), number)
+}
+
+/// **A call whose choice between lambdas asks its condition once** is written
+/// out with the condition bound before it (`written_choice.nika`, #5263).
+fn numbers_choice_out(expr: Expr, mut st: NodeNumbersState) -> Expr {
+	let plan = st.plan?.clone() ?? return expr
+	let where = pg_read_at(expr) ?? (0, 0)
+	let mut lets: Vec[Spanned[Stmt]] = []
+	let call = choice_written_before(plan, expr, lets)
+	let (out, _) = numbers_bound_before(call, lets, where, st)
+	return out
+}
+
+/// Whether a choice of the call `expr`, or of a step before it, is one.
+fn numbers_choice(expr: ref Expr, st: ref NodeNumbersState) -> bool {
+	let plan = st.plan ?? return false
+	return !plan.choices.is_empty() && choice_before(plan, expr)
+}
+
+/// A call's arguments: a choice between lambdas the callee only runs is the
+/// one lambda it is written as (`written_choice.nika`, #5263).
+fn numbers_args(args: Vec[Expr], mut st: NodeNumbersState) -> Vec[Expr] {
+	let mut out: Vec[Expr] = []
+	for arg in args.drain() {
+		if !is_a_choice(arg) {
+			out.push(numbers_expr(arg, st))
+			continue
+		}
+		let (written, left) = match st.plan {
+			null => (arg, false),
+			plan => {
+				let left = choice_left(plan, arg)
+				(choice_written_inside(plan, arg), left)
+			},
+		}
+		st.spread_left = st.spread_left || left
+		out.push(numbers_expr(written, st))
+	}
+	return out
 }
 
 /// The number of the block around a written-out call, where there is one.
@@ -976,14 +1034,13 @@ fn numbers_id_where(
 	return numbers_id(id, st)
 }
 
-/// Whether the last spread written out is the last statement of `expr`.
+/// Whether the last call written out is the last statement of `expr`.
 fn numbers_spread_made(expr: ref Expr, st: ref NodeNumbersState) -> bool {
-	let last = st.spreads.last() ?? return false
 	return match expr {
 		Expr::Block(block, _) => {
 			let end = block.stmts.last() ?? return false
 			match end.node {
-				Stmt::Expr(call) => id_of(call) as i64 == last.0,
+				Stmt::Expr(call) => id_of(call) as i64 == st.written,
 				else => false,
 			}
 		},
@@ -1011,6 +1068,9 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 	let spread = numbers_spread(expr, st)
 	if spread != null {
 		return numbers_spread_out(expr, spread.0, spread.1, st)
+	}
+	if numbers_choice(expr, st) {
+		return numbers_choice_out(expr, st)
 	}
 	match expr {
 		Expr::LitInt { value, negative, id } => {
@@ -1122,7 +1182,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 			let id2 = numbers_id(id, st)
 			st.spread_left = st.spread_left || numbers_a_spread(func, st)
 			let func2 = numbers_expr(func, st)
-			let args2 = numbers_exprs(args, st)
+			let args2 = numbers_args(args, st)
 			let config2 = numbers_config(config, st)
 			return Expr::Call { func: func2, args: args2, config: config2, id: id2 }
 		},
@@ -1155,7 +1215,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		Expr::MethodCall { receiver, method, types, args, config, id } => {
 			let id2 = numbers_id(id, st)
 			let receiver2 = numbers_expr(receiver, st)
-			let args2 = numbers_exprs(args, st)
+			let args2 = numbers_args(args, st)
 			let config2 = numbers_config(config, st)
 			return Expr::MethodCall {
 				receiver: receiver2,
@@ -1214,7 +1274,7 @@ fn numbers_expr(expr: Expr, mut st: NodeNumbersState) -> Expr {
 		Expr::SafeMethod { receiver, method, args, config, id } => {
 			let id2 = numbers_id(id, st)
 			let receiver2 = numbers_expr(receiver, st)
-			let args2 = numbers_exprs(args, st)
+			let args2 = numbers_args(args, st)
 			let config2 = numbers_config(config, st)
 			return Expr::SafeMethod {
 				receiver: receiver2,

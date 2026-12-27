@@ -325,9 +325,22 @@ pub(crate) fn check_core_args_walked(written: &Ty, came_to: &Ty) -> Option<Ty> {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_args_choice_noted(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arg: &Expr, want: &Ty) {
+    let code = match want {
+        Ty::Fn { params, .. } => params.len() as i64,
+        _ => return,
+    };
+    let noted = match choice_noted(code, arg) { Some(__nikaia_value) => __nikaia_value, None => return };
+    let stands = match world.here.spans.get(&id_of(arg)) { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.facts.spreads.insert(stands.start as i64, noted);
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_args_other<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, arg: &Expr, expected: &[Ty], declared_here: bool, callee: Option<&FnContract>, at: i64, keeps: bool, changes: bool, span: &Span) -> Ty {
     let runs = !keeps && check_core_args_runs(callee, at);
+    if runs && callee.is_some() && at < expected.len() as i64 { check_core_args_choice_noted(state, world, arg, unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); }
     let mut lends = false;
     let mut wants_fn = false;
     let mut wants_pausing_fn = false;

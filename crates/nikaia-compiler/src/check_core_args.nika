@@ -555,6 +555,24 @@ fn check_core_args_walked(written: ref Ty, came_to: ref Ty) -> Ty? {
 	return Ty::Named { name: "Vec", args: [element], view: false }
 }
 
+/// **A choice between lambdas for a parameter that only runs its code** (Part
+/// I 5.4 A, #5263) is noted, and the file read again with it written as the
+/// one lambda it is (`written_choice.nika`).
+fn check_core_args_choice_noted(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	arg: ref Expr,
+	want: ref Ty,
+) sync {
+	let code = match want {
+		Ty::Fn { params, .. } => params.len() as i64,
+		else => return,
+	}
+	let noted = choice_noted(code, arg) ?? return
+	let stands = world.here.spans.get(id_of(arg)) ?? return
+	state.facts.spreads.insert(stands.start as i64, noted)
+}
+
 /// **Any other argument**: walked, and recorded where a declared function or a
 /// kept value lands in a parameter that only runs it (#502, #516). `changes` is
 /// whether the parameter is `mut`, of a named function or of a function type.
@@ -572,6 +590,9 @@ fn check_core_args_other[H: CheckHost](
 	span: ref Span,
 ) -> Ty sync {
 	let runs = !keeps && check_core_args_runs(callee, at)
+	if runs && callee != null && at < expected.len() as i64 {
+		check_core_args_choice_noted(state, world, arg, expected[at])
+	}
 	// **A parameter that only borrows takes nothing out of `self`** (0.0.252).
 	let mut lends = false
 	let mut wants_fn = false

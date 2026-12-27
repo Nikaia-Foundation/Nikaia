@@ -585,6 +585,23 @@ impl EmitState {
             _ => { for end in emit_seeds_ends(value) { self.emit_stmt_open_calls(world, end, out); } },
         }
     }
+    pub(crate) fn emit_stmt_chosen(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, names: &[winnow_grammar::Symbol]) -> i64 {
+        let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return -1 };
+        nikaia_std::index::or(choice_arms_of(&emit_text(world, name)), || -1)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_stmt_chosen_let<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, names: &[winnow_grammar::Symbol], value: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
+        out.push(&format!("let {}: &'static i64 = match ", emit_text(world, name)));
+        self.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        out.push(" { ");
+        let last = self.emit_stmt_chosen(world, names).saturating_sub(1);
+        for at in 0..last { out.push(&format!("{} => &{}, ", at, at)); }
+        out.push(&format!("_ => &{} }};", last));
+        Ok(())
+    }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
@@ -608,6 +625,7 @@ impl EmitState {
             _ => String::from(""),
         };
         match node {
+            Stmt::Let { names, value, .. } if self.emit_stmt_chosen(world, names) >= 0 => { self.emit_stmt_chosen_let(world, walk, out, host, names, value, depth, here, scope)?; },
             Stmt::Let { names, shape, mutable, mut_names, ty, value, .. } => {
                 let mutable = *mutable;
                 if self.facts.walked_stream_lets.contains(&(span.start as i64)) { walk.deferred_streams.insert(span.start as i64, value.clone()); } else if !self.facts.unbuilt_lets.contains_key(&(span.start as i64)) { self.emit_stmt_let(world, walk, out, host, names, shape, mutable, mut_names, (ty).as_ref(), value, span, depth, here, scope)?; }
