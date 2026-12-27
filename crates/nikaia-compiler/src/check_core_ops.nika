@@ -997,7 +997,11 @@ fn check_core_ops_binary[H: CheckHost](
 	// **`a == null` says nothing of what `a` holds** (#5237): the mark of a
 	// `null` nothing has typed yet is put back after the read.
 	let untyped_null = check_core_ops_untyped_null_beside_null(state, world, op, lhs, rhs)
-	let walked_left = check_core_expr(state, world, host, lhs, span)
+	let mut walked_left = check_core_expr(state, world, host, lhs, span)
+	// **A choice an operator reads is lent** (ADR-views-v5 D5, #5761).
+	if is_a_choice(lhs) {
+		walked_left = state.lent_choice_read(world, lhs, !arithmetic) ?? walked_left
+	}
 	state.flow.reaching = reach?.clone()
 	let mut walked_right: Ty = Ty::Unknown
 	if check_core_ops_logical(op) {
@@ -1028,6 +1032,9 @@ fn check_core_ops_binary[H: CheckHost](
 		walked_right = check_core_expr(state, world, host, rhs, span)
 		if made_right {
 			state.flow.lambda_expected = null
+		}
+		if is_a_choice(rhs) {
+			walked_right = state.lent_choice_read(world, rhs, !arithmetic) ?? walked_right
 		}
 	}
 	if untyped_null.0 >= 0 {
@@ -1898,6 +1905,20 @@ fn check_core_ops_coalesce[H: CheckHost](
 	// parameter is the `&mut` of the option, so its name is dereferenced.
 	if nullable && a_copy_by_value(inner) && check_core_stmt_a_mut_parameter(state, world, value) {
 		state.facts.view_derefs.insert(node_key(value))
+	}
+	// **So is a choice of such places** (ADR-views-v5 D5, #5761): `(if c { t.a }
+	// else { t.b }) ?? return` looks at the option it comes to, and beside a
+	// text literal it is a view of text.
+	if nullable && is_a_choice(value) && state.takes_away(world, inner.unseen()) {
+		let jump = state.jumps(world, fallback) || jumps_at_the_end(fallback)
+		let said = check_core_ops_plain_text(inner) && check_core_ops_lit_str(fallback)
+		if (jump || said) && state.lent_choice_opened(world, value) {
+			state.facts.lent_coalesces.insert(id_of(expr) as i64, check_core_ops_opening(inner))
+			if said {
+				state.facts.view_fallbacks.insert(id_of(fallback) as i64)
+			}
+			return a_view_of_type(inner) ?? inner
+		}
 	}
 	// **A loan on the left and a jump on the right is a view** (ADR-279 D10),
 	// a block that ends in the jump as well (#3017).

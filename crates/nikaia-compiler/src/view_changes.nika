@@ -3420,6 +3420,7 @@ fn vc_block_view(
 	block: ref Block,
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
+	lent: bool,
 ) -> VcView? {
 	if block.stmts.len() == 0 {
 		return null
@@ -3437,7 +3438,7 @@ fn vc_block_view(
 				}
 				if names.len() == 1 {
 					let local = ask.names.resolve(names[0]).clone()
-					views.push(vc_view_of(each.span, local, value, views, ask) ?? continue)
+					views.push(vc_way_view(each.span, local, value, views, ask, lent) ?? continue)
 				}
 			}
 			else => {}
@@ -3448,9 +3449,9 @@ fn vc_block_view(
 		else => return null,
 	}
 	if bound.len() == 0 {
-		return vc_view_of(at, name, last, outer, ask)
+		return vc_way_view(at, name, last, outer, ask, lent)
 	}
-	return vc_without(vc_view_of(at, name, last, views, ask), bound)
+	return vc_without(vc_way_view(at, name, last, views, ask, lent), bound)
 }
 
 /// A view that does not point into the names `bound`; none where it points
@@ -4023,33 +4024,14 @@ fn vc_view_of(
 			}
 			return view
 		}
-		// **A value of a branch is what the branch's last value is** (#4921):
-		// `if c { s.trim() } else { "" }` points into `s`.
-		Expr::If { then_branch, else_branch, .. } => {
-			let otherwise = else_branch ?? return null
-			return vc_either_view(
-				vc_sure(vc_block_view(at, name, then_branch, outer, ask)),
-				vc_sure(vc_block_view(at, name, otherwise, outer, ask)),
-			)
-		}
-		Expr::Block(block, _) => return vc_sure(vc_block_view(at, name, block, outer, ask)),
-		Expr::Match { value: over, arms, .. } => {
-			let mut found: VcView? = null
-			for arm in arms {
-				let mut bound: Vec[String] = []
-				frame_pattern_names(arm.pattern, ask.names, bound)
-				let one = match vc_arm_view(at, arm.pattern, over, outer, ask) {
-					null => vc_view_of(at, name, arm.body, outer, ask),
-					taken => {
-						let mut views = outer.clone()
-						views.push(taken)
-						vc_view_of(at, name, arm.body, views, ask)
-					},
-				}
-				found = vc_either_view(found, vc_sure(vc_without(one, bound)))
-			}
-			return found
-		}
+		Expr::If { .. } | Expr::Block(_, _) | Expr::Match { .. } => return vc_choice_view(
+			at,
+			name,
+			value,
+			outer,
+			ask,
+			false,
+		),
 		// **A struct literal holds the views its fields are given** (#1478):
 		// `Line { text: s.trim(), at: n }` points into `s`. A field that
 		// keeps its text refuses a view (NK1106), so a view here stays one.
@@ -4065,6 +4047,134 @@ fn vc_view_of(
 			return vc_fields_view(at, name, fields, kept, outer, ask)
 		}
 		else => return null,
+	}
+}
+
+/// **A value of a branch is what the branch's last value is** (#4921):
+/// `if c { s.trim() } else { "" }` points into `s`. `lent` where the arms are
+/// lent on their own (`vc_way_view`).
+fn vc_choice_view(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	lent: bool,
+) -> VcView? {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			let otherwise = else_branch ?? return null
+			return vc_ways_view(
+				vc_sure(vc_block_view(at, name, then_branch, outer, ask, lent)),
+				vc_sure(vc_block_view(at, name, otherwise, outer, ask, lent)),
+			)
+		}
+		Expr::Block(block, _) => return vc_sure(vc_block_view(at, name, block, outer, ask, lent)),
+		Expr::Match { value: over, arms, .. } => {
+			let mut found: VcView? = null
+			for arm in arms {
+				let mut bound: Vec[String] = []
+				frame_pattern_names(arm.pattern, ask.names, bound)
+				let one = match vc_arm_view(at, arm.pattern, over, outer, ask) {
+					null => vc_way_view(at, name, arm.body, outer, ask, lent),
+					taken => {
+						let mut views = outer.clone()
+						views.push(taken)
+						vc_way_view(at, name, arm.body, views, ask, lent)
+					},
+				}
+				found = vc_ways_view(found, vc_sure(vc_without(one, bound)))
+			}
+			return found
+		}
+		else => return null,
+	}
+}
+
+/// **One way a choice comes out** (ADR-views-v5 D5, #5761): where its arms are
+/// `lent` on their own (`lent_reads`), `let x = if c { v[1] } else { w[0] }`
+/// points into `v` and `w`; else what `vc_view_of` says. What a declared view
+/// is lent (`lent_fields`) is watched by `vc_stored_views`.
+fn vc_way_view(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	outer: ref Vec[VcView],
+	ask: ref VcAsk,
+	lent: bool,
+) -> VcView? {
+	if !lent {
+		return vc_view_of(at, name, value, outer, ask)
+	}
+	return match value {
+		Expr::If { .. } | Expr::Block(_, _) | Expr::Match { .. } => vc_choice_view(
+			at,
+			name,
+			value,
+			outer,
+			ask,
+			true,
+		),
+		else => if ask.lent_args.contains(node_key(value))
+			&& !ask.lent_fields.contains(node_key(value))
+			&& vc_is_a_place(value) {
+			vc_place_view(at, name, value, outer, ask)
+		} else {
+			vc_view_of(at, name, value, outer, ask)
+		},
+	}
+}
+
+/// The view of either of two ways, which names what both point into.
+fn vc_ways_view(first: VcView?, second: VcView?) -> VcView? {
+	let one = first ?? return second
+	let other = second ?? return one
+	let opened = f"`{one.name}` is a view into "
+	let mut from: String = one.from.clone()
+	let into = (other.from.strip_prefix(opened) ?? "").clone()
+	if from.starts_with(opened) && into != "" && !from.contains(into) {
+		from = f"{from} or {into}"
+	}
+	let mut both = vc_either_view(one, other) ?? return null
+	both.from = from
+	return both
+}
+
+/// The choice a place is read off, `(if c { v[1] } else { v[0] }).s`, where a
+/// place names no root of its own.
+fn vc_chosen_base(place: ref Expr) -> ref Expr? {
+	return match place {
+		Expr::Field { base, .. } => vc_chosen_base(base),
+		Expr::Index { base, .. } => vc_chosen_base(base),
+		Expr::If { .. } | Expr::Match { .. } => place,
+		else => null,
+	}
+}
+
+/// The first place an arm of a choice is lent.
+fn vc_first_lent(value: ref Expr, ask: ref VcAsk) -> Expr? {
+	match value {
+		Expr::If { then_branch, else_branch, .. } => {
+			for block in [then_branch, else_branch ?? return null] {
+				let tail = tail_value_of(block) ?? continue
+				let found = vc_first_lent(tail, ask)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		}
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				let found = vc_first_lent(arm.body, ask)
+				if found != null {
+					return found
+				}
+			}
+			return null
+		}
+		Expr::Block(block, _) => return vc_first_lent(tail_value_of(block) ?? return null, ask),
+		else => return if ask.lent_args.contains(node_key(value)) { value.clone() } else { null },
 	}
 }
 
@@ -4740,6 +4850,12 @@ fn vc_loop_view(
 			roots.extend(lent.roots)
 			parts.extend(lent.parts)
 		}
+		// Each place an arm of the head is lent (#5761).
+		Expr::If { .. } | Expr::Match { .. } => {
+			let lent = vc_choice_view(at, "", iter, outer, ask, true) ?? return null
+			roots.extend(lent.roots)
+			parts.extend(lent.parts)
+		}
 		else => return null,
 	}
 	if roots.is_empty() {
@@ -4800,7 +4916,8 @@ fn vc_place_view(
 	outer: ref Vec[VcView],
 	ask: ref VcAsk,
 ) -> VcView? {
-	let root = root_of(ask.names, place) ?? return null
+	let root = root_of(ask.names, place)
+		?? return vc_choice_view(at, name, vc_chosen_base(place) ?? return null, outer, ask, true)
 	let held = vc_last_named(outer, root)
 	let (roots, parts) = vc_through(root, vc_lent_path_of(place, ask), outer)
 	// A part of what an entry holds, `e.name`, holds the map as `e` does.
@@ -5544,6 +5661,17 @@ fn vc_lent_let(
 			let root = (root_of(ask.names, value) ?? "").clone()
 			if names.len() == 1 && root != "" && ask.lent.contains(stmt.span.start as i64) {
 				place = vc_walked(root, vc_lent_path_of(value, ask), loops)
+			}
+			// One over a choice stands for the first place it is lent (#5761).
+			let way: Expr? = if names.len() == 1 && is_a_choice(value) {
+				vc_first_lent(value, ask)
+			} else {
+				null
+			}
+			if way != null {
+				let lent: Expr = way ?? return
+				let of = (root_of(ask.names, lent) ?? "").clone()
+				place = vc_walked(of, vc_lent_path_of(lent, ask), loops)
 			}
 			for name in names {
 				loops.remove(ask.names.resolve(name))
@@ -6527,7 +6655,7 @@ fn vc_let(
 	if ask.copied.contains(node_key(value)) {
 		return
 	}
-	let seen = vc_view_of(at, name, value, views, ask)
+	let seen = vc_way_view(at, name, value, views, ask, true)
 	match vc_keeping(at, name, value, seen, captures, ask) {
 		null => {}
 		view => {

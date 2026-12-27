@@ -552,7 +552,8 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         None => None,
     };
     let untyped_null = check_core_ops_untyped_null_beside_null(&state, world, &op, lhs, rhs);
-    let walked_left = check_core_expr(state, world, host, lhs, span);
+    let mut walked_left = check_core_expr(state, world, host, lhs, span);
+    if is_a_choice(lhs) { walked_left = nikaia_std::index::or(state.lent_choice_read(world, lhs, !arithmetic), || walked_left.into()); }
     state.flow.reaching = match reach.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -569,6 +570,7 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         if made_right { state.flow.lambda_expected = wanted_right; }
         walked_right = check_core_expr(state, world, host, rhs, span);
         if made_right { state.flow.lambda_expected = None; }
+        if is_a_choice(rhs) { walked_right = nikaia_std::index::or(state.lent_choice_read(world, rhs, !arithmetic), || walked_right.into()); }
     }
     if untyped_null.0 >= 0 { state.flow.empty_lists.insert(untyped_null.0, untyped_null.1.clone()); }
     let byte = check_core_ops_named("u8");
@@ -1115,6 +1117,15 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
     if nullable && a_copy_by_value(&inner) && check_core_stmt_a_mut_parameter(&state, world, value) { state.facts.view_derefs.insert(node_key(value)); }
+    if nullable && is_a_choice(value) && state.takes_away(world, &inner.unseen()) {
+        let jump = state.jumps(world, fallback) || jumps_at_the_end(fallback);
+        let said = check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback);
+        if (jump || said) && state.lent_choice_opened(world, value) {
+            state.facts.lent_coalesces.insert(id_of(expr) as i64, check_core_ops_opening(&inner));
+            if said { state.facts.view_fallbacks.insert(id_of(fallback) as i64); }
+            return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
+        }
+    }
     if place && (state.jumps(world, fallback) || jumps_at_the_end(fallback)) && nullable && state.takes_away(world, &inner.unseen()) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value) || check_core_ops_field_of_a_lent_parameter(&state, world, value)) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
         if check_core_ops_a_coalesce(fallback) && !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) && !other.is_a_view() && moves(&other) && a_view_of_type(&inner).is_some() && check_core_ops_same_or_open(&inner, &other) {

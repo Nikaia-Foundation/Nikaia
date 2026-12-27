@@ -2105,7 +2105,11 @@ fn check_core_holes[H: CheckHost](
 		}
 		state.scope.push(frame)
 		let printed_element = check_core_holes_an_empty_element(state, world, hole)
-		let held = check_core_expr(state, world, host, hole, span)
+		let mut held = check_core_expr(state, world, host, hole, span)
+		// **A choice a hole formats is lent** (ADR-views-v5 D5, #5761).
+		if is_a_choice(hole) {
+			held = state.lent_choice_read(world, hole, true) ?? held
+		}
 		if printed_element.0 >= 0 {
 			state.flow.empty_lists.insert(printed_element.0, printed_element.1.clone())
 		}

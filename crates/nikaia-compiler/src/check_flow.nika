@@ -854,6 +854,10 @@ pub struct CheckFlow {
 	/// view), by their nodes, found while its scope stands: a `let` over
 	/// arms that hand them on binds a name lent the same way (#2759).
 	pub lent_name_reads: collections::BTreeSet[i64],
+	/// The reads of a name that is a reference below, a view or a `let` over a
+	/// place, by their nodes, found while its scope stands: an arm that hands
+	/// on a part of one is asked after its block (#5761).
+	pub lent_root_reads: collections::BTreeSet[i64],
 	/// The parts an arm bound as views and comes to, by the nodes of their
 	/// reads (`inner` of `Outer::Has(inner) => inner` over a lent `Outer`, or
 	/// over a `mut` place whose part stays in it): a `let` lends the values
@@ -1309,6 +1313,7 @@ impl CheckFlow {
 			made_element_reads: collections::BTreeSet(),
 			text_bytes_reads: collections::BTreeSet(),
 			lent_name_reads: collections::BTreeSet(),
+			lent_root_reads: collections::BTreeSet(),
 			lent_part_leaves: collections::BTreeSet(),
 			lent_copy_reads: collections::BTreeSet(),
 			lent_value_reads: collections::BTreeMap(),

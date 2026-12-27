@@ -2329,6 +2329,9 @@ fn check_core_method[H: CheckHost](
 		config,
 		span,
 	)
+	if is_a_choice(receiver) {
+		check_core_method_changes_a_choice(state, world, receiver, span)
+	}
 	// **A position moves, cuts and searches in its own text** (ADR-text-positions-v3 D4, D5).
 	check_pos_call(state, world, expr, receiver, args, config, span)
 	let listed = mapped && check_core_stmt_a_list_type(walked)
@@ -2372,6 +2375,40 @@ fn check_core_method[H: CheckHost](
 	check_core_method_stream_kept(state, world, receiver, name, found, span)
 	check_core_method_stream_stored(state, world, receiver, name, args)
 	return found
+}
+
+/// **A method that changes a choice of places changes the one it comes to**
+/// (ADR-views-v5 D18, #5761), as it does a name: `(if c { v[0] } else { v[1] })
+/// .push(4)` lends each place `&mut`; one that may not be changed is refused.
+fn check_core_method_changes_a_choice(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+	span: ref Span,
+) sync {
+	let key = state.facts.method_callees.get(id_of(receiver) as i64)?.clone() ?? return
+	let own = world.own.functions.get(key)?.mutates ?? false
+	let described = world.library.functions.get(key)?.mutates ?? false
+	if !own && !described {
+		return
+	}
+	let mut lent: Vec[ref Expr] = []
+	for leaf in state.value_leaves(world, receiver) {
+		if state.facts.lent_reads.contains(node_key(leaf)) {
+			lent.push(leaf)
+		}
+	}
+	if state.changing_choice_bound(world, receiver) {
+		for leaf in lent {
+			state.facts.lent_reads.remove(node_key(leaf))
+		}
+		return
+	}
+	for leaf in lent {
+		let root = state.rooted_at(world, leaf) ?? continue
+		let at = check_span_at(world, leaf, span)
+		state.a_changed_binding_says_mut(root, "changed here", at)
+	}
 }
 
 /// **A command that cannot start, written so** (ADR-process-command-v1 D2,
@@ -2917,6 +2954,11 @@ fn check_core_method_walked[H: CheckHost](
 		}
 	}
 	let mut on: Ty = check_core_expr(state, world, host, receiver, span)
+	// **A choice a method is called on is lent** (ADR-views-v5 D5, #5761).
+	if !safe && is_a_choice(receiver) {
+		on = state.lent_choice_read(world, receiver, state.only_reads_its_receiver(world, name))
+			?? on
+	}
 	for held in empty_entry {
 		state.flow.empty_lists.insert(empty_map, held.clone())
 	}

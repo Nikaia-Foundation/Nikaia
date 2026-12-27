@@ -422,6 +422,18 @@ impl EmitState {
             out.push(")");
             return Ok(());
         }
+        if self.facts.moved_reads.contains(&key) {
+            out.push("&{ ");
+            self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(" }");
+            return Ok(());
+        }
+        if self.facts.lent_texts.contains(&key) {
+            out.push("::core::convert::AsRef::<str>::as_ref(");
+            self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
+            out.push(")");
+            return Ok(());
+        }
         self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)?;
         if self.facts.lent_option_results.contains(&node_key(node)) { out.push(".as_ref()"); }
         Ok(())
@@ -469,6 +481,10 @@ impl EmitState {
     pub(crate) fn emit_expr_written_arms<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let at = node_key(node);
         if self.facts.lent_reads.contains(&at) && !self.emit_stmt_a_kept_name(world, &walk, node) { out.push("&"); }
+        if self.facts.lent_heads.contains(&at) { out.push("&*"); }
+        let changed = self.facts.mut_arm_reads.contains(&at);
+        if changed { out.push("&mut "); }
+        let flow = if changed { flow.place() } else { flow };
         let outer = out.postfix_at;
         out.postfix_at = match node {
             Expr::Field { .. } => out.buf.as_bytes().len() as i64,
