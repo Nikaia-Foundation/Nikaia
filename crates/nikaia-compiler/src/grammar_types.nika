@@ -1634,140 +1634,121 @@ fn grammar_types_rule(
 	let again = node_numbers_alts_again(alts)
 	copy.alts = again.alts
 	work.again.extend(again.pairs)
-	copy.read_elsewhere = grammar_types_read_elsewhere(rule, copy.alts, words)
+	let mut unread: Vec[winnow_grammar::Symbol] = []
+	for name in rule.args.iter().map(fn(a) { a.name.clone() }).chain(rule.config.iter().map(fn(c) {
+		c.name.clone()
+	})) {
+		if grammar_types_alts_read(rule.alts, name) && !grammar_types_alts_read(copy.alts, name) {
+			unread.push(name)
+		}
+	}
+	copy.unread = unread
 	return copy
 }
 
-/// **The values of `rule` its copy leaves unread though the rule reads them**
-/// (#5753): the copy keeps the alternatives `kept`, one arm of each `match` on
-/// a kind, and another arm may read what this one does not. A value no arm
-/// reads is not among them, so it is warned of as unused.
-fn grammar_types_read_elsewhere(
-	rule: ref GrammarRule,
-	kept: ref Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
-) -> Vec[winnow_grammar::Symbol] {
-	let mut elsewhere: Vec[winnow_grammar::Symbol] = []
-	if !grammar_types_chooses(rule.alts) {
-		return elsewhere
-	}
-	let mut written: collections::BTreeSet[String] = collections::BTreeSet()
-	grammar_types_names_in_alts(rule.alts, words, written)
-	let mut here: collections::BTreeSet[String] = collections::BTreeSet()
-	grammar_types_names_in_alts(kept, words, here)
-	for arg in rule.args {
-		let name = words.resolve(arg.name)
-		if written.contains(name) && !here.contains(name) {
-			elsewhere.push(arg.name)
+/// **Whether alternatives read the value `name` of their rule**, in an
+/// action, a guard, a bound or a value handed on. What holds names this walk
+/// does not follow (a `dsl` block, `asm`, a task's options) counts as
+/// reading it: a value called unread is written under another name
+/// (`emit_value_name`), where a read of it would name nothing.
+fn grammar_types_alts_read(alts: ref Vec[GrammarAlt], name: winnow_grammar::Symbol) -> bool {
+	return alts.iter().any(fn(alt) {
+		grammar_types_pattern_reads(alt.pattern.node, name) || match alt.action {
+			action => visited_in_block(action).iter().any(fn(e) { grammar_types_reads(e, name) }),
+			null => false,
 		}
-	}
-	for option in rule.config {
-		let name = words.resolve(option.name)
-		if written.contains(name) && !here.contains(name) {
-			elsewhere.push(option.name)
-		}
-	}
-	return elsewhere
+	})
 }
 
-/// Every name the patterns and the actions of a rule's alternatives mention.
-fn grammar_types_names_in_alts(
-	alts: ref Vec[GrammarAlt],
-	words: ref winnow_grammar::InternerContext,
-	mut out: collections::BTreeSet[String],
-) {
-	for alt in alts {
-		grammar_types_names_in(alt.pattern.node, words, out)
-		match alt.action {
-			action => names_in_block(action, words, out),
-			null => {},
+fn grammar_types_pattern_reads(pattern: ref Pattern, name: winnow_grammar::Symbol) -> bool {
+	return match pattern {
+		Pattern::Seq(parts) => parts.iter().any(fn(p) {
+			grammar_types_pattern_reads(p.node, name)
+		}),
+		Pattern::Choice(parts) => parts.iter().any(fn(p) {
+			grammar_types_pattern_reads(p.node, name)
+		}),
+		Pattern::Bind { pat, .. } => grammar_types_pattern_reads(pat.node, name),
+		Pattern::Repeat { pat, .. } => grammar_types_pattern_reads(pat.node, name),
+		Pattern::Group(inner) => grammar_types_pattern_reads(inner.node, name),
+		Pattern::Ref { args, config, .. } => args.iter().any(fn(p) {
+			grammar_types_pattern_reads(p.node, name)
+		}) || grammar_types_options_read(config, name),
+		Pattern::Call { args, config, .. } => args.iter().any(fn(a) {
+			grammar_types_expr_reads(a, name)
+		}) || grammar_types_options_read(config, name),
+		Pattern::Counted { pat, low, high, .. } => grammar_types_pattern_reads(pat.node, name)
+			|| grammar_types_expr_reads(low, name)
+			|| grammar_types_maybe_reads(high, name),
+		Pattern::Guard { cond, .. } => grammar_types_expr_reads(cond, name),
+		Pattern::Fold(spec) => spec.args.iter().any(fn(a) { grammar_types_expr_reads(a, name) })
+			|| grammar_types_options_read(spec.options, name)
+			|| grammar_types_expr_reads(spec.init, name)
+			|| grammar_types_expr_reads(spec.step, name)
+			|| grammar_types_maybe_reads(spec.merge, name)
+			|| grammar_types_options_read(spec.config, name),
+		Pattern::Choose { arms, .. } => arms.iter().any(fn(arm) {
+			grammar_types_alts_read(arm.alts, name)
+		}),
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => grammar_types_pattern_reads(
+			key.node,
+			name,
+		)
+			|| grammar_types_pattern_reads(value.node, name)
+			|| grammar_types_pattern_reads(sep.node, name)
+			|| match on_null {
+			one => grammar_types_pattern_reads(one.node, name),
+			null => false,
 		}
-	}
-}
-
-/// Every name a pattern mentions: a rule's, and those its values, bounds,
-/// guards and folds read (`names_in`).
-fn grammar_types_names_in(
-	pattern: ref Pattern,
-	words: ref winnow_grammar::InternerContext,
-	mut out: collections::BTreeSet[String],
-) {
-	match pattern {
-		Pattern::Seq(parts) => {
-			for part in parts {
-				grammar_types_names_in(part.node, words, out)
-			}
+			|| match on_unknown {
+			one => grammar_types_pattern_reads(one.node, name),
+			null => false,
 		},
-		Pattern::Choice(parts) => {
-			for part in parts {
-				grammar_types_names_in(part.node, words, out)
-			}
-		},
-		Pattern::Bind { pat, .. } => grammar_types_names_in(pat.node, words, out),
-		Pattern::Repeat { pat, .. } => grammar_types_names_in(pat.node, words, out),
-		Pattern::Group(inner) => grammar_types_names_in(inner.node, words, out),
-		Pattern::Counted { pat, low, high, .. } => {
-			grammar_types_names_in(pat.node, words, out)
-			names_in(low, words, out)
-			match high {
-				bound => names_in(bound, words, out),
-				null => {},
-			}
-		},
-		Pattern::Guard { cond, .. } => names_in(cond, words, out),
-		Pattern::Ref { name, args, config, .. } => {
-			out.insert(words.resolve(name).clone())
-			for part in args {
-				grammar_types_names_in(part.node, words, out)
-			}
-			grammar_types_names_in_options(config, words, out)
-		},
-		Pattern::Call { args, config, .. } => {
-			for arg in args {
-				names_in(arg, words, out)
-			}
-			grammar_types_names_in_options(config, words, out)
-		},
-		Pattern::Fold(spec) => {
-			for arg in spec.args {
-				names_in(arg, words, out)
-			}
-			grammar_types_names_in_options(spec.options, words, out)
-			names_in(spec.init, words, out)
-			names_in(spec.step, words, out)
-			match spec.merge {
-				merge => names_in(merge, words, out),
-				null => {},
-			}
-			grammar_types_names_in_options(spec.config, words, out)
-		},
-		Pattern::Choose { arms, .. } => {
-			for arm in arms {
-				grammar_types_names_in_alts(arm.alts, words, out)
-			}
-		},
-		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
-			grammar_types_names_in(key.node, words, out)
-			grammar_types_names_in(value.node, words, out)
-			grammar_types_names_in(sep.node, words, out)
-			for one in [on_null, on_unknown] {
-				let named = one ?? continue
-				grammar_types_names_in(named.node, words, out)
-			}
-		},
-		Pattern::Literal(_) => {},
-		Pattern::Cut => {},
+		Pattern::Literal(_) => false,
+		Pattern::Cut => false,
 	}
 }
 
-/// The names the values of a call's options read.
-fn grammar_types_names_in_options(
-	config: ref Vec[ConfigArg],
-	words: ref winnow_grammar::InternerContext,
-	mut out: collections::BTreeSet[String],
-) {
-	for option in config {
-		names_in(option.value, words, out)
+fn grammar_types_options_read(options: ref Vec[ConfigArg], name: winnow_grammar::Symbol) -> bool {
+	return options.iter().any(fn(o) { grammar_types_expr_reads(o.value, name) })
+}
+
+fn grammar_types_maybe_reads(expr: ref Expr?, name: winnow_grammar::Symbol) -> bool {
+	return match expr {
+		e => grammar_types_expr_reads(e, name),
+		null => false,
+	}
+}
+
+fn grammar_types_expr_reads(expr: ref Expr, name: winnow_grammar::Symbol) -> bool {
+	return visited_in_expr(expr).iter().any(fn(e) { grammar_types_reads(e, name) })
+}
+
+/// Whether one expression of `visited_in_expr`'s list names `name` itself,
+/// or holds what that walk passes by.
+fn grammar_types_reads(expr: ref Expr, name: winnow_grammar::Symbol) -> bool {
+	return match expr {
+		Expr::Variable(v, _) => v == name,
+		Expr::StructLit { fields, .. } => fields.iter().any(fn(f) {
+			f.value == null && f.name == name
+		}),
+		Expr::With { fields, .. } => fields.iter().any(fn(f) { f.value == null && f.name == name }),
+		Expr::Match { arms, .. } => arms.iter().any(fn(arm) {
+			grammar_types_maybe_reads(arm.guard, name)
+		}),
+		Expr::LitInterpolated { parts, .. } => parts.iter().any(fn(part) {
+			match part {
+				FPart::Hole { spec, .. } => spec != null,
+				FPart::Text(_) => false,
+			}
+		}),
+		Expr::Dsl { .. } => true,
+		Expr::Asm { .. } => true,
+		Expr::Spawn { .. } => true,
+		Expr::Async(_, _, _, _, _) => true,
+		Expr::AsyncGroup(_, _, _, _, _) => true,
+		Expr::Select(_, _, _, _, _, _) => true,
+		else => false,
 	}
 }
 

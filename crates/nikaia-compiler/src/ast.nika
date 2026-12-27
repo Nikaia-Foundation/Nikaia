@@ -1594,9 +1594,10 @@ pub struct GrammarRule {
 	/// (`NK1350`, #4671).
 	pub copied_for: Vec[Type],
 	/// **The values a copy leaves unread that the rule as written reads**, in
-	/// an arm of a `match` on a kind this copy did not keep: none of them is
-	/// unused (#5753). Empty for a rule as written.
-	pub read_elsewhere: Vec[winnow_grammar::Symbol],
+	/// an arm of a `match T::kind` another type takes: no value of the
+	/// program is unused there, so the output says nothing of it (#5404).
+	/// Empty for a rule as written.
+	pub unread: Vec[winnow_grammar::Symbol],
 }
 
 /// The keyed attribute of ADR-grammar-parallel-v1 D1: `@frame`, `@frame(boundary: "\n")`,

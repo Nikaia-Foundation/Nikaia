@@ -26,9 +26,8 @@
 // * `VariantFields`: which of the three shapes a variant has; its types or
 //   fields stand under the `EnumVariant` with the role `fields`.
 // * `BinaryOp`, `UnaryOp`, `Repeat`: the `name` of the node that holds them.
-// * `GrammarMember` and a rule's `copied_for` and `read_elsewhere`: filled when
-//   a rule is copied for a type (`grammar_types.nika`), so nothing the program
-//   writes.
+// * `GrammarMember`, and a rule's `copied_for` and `unread`: filled when a rule
+//   is copied for a type (`grammar_types.nika`), so nothing the program writes.
 // * `ExternMember`, `FnParams`, `ConfigZone`: the parser's own steps, which no
 //   field reachable from `Program` holds.
 //

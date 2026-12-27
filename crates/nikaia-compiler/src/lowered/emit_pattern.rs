@@ -263,7 +263,7 @@ impl EmitState {
         for i in 0..rule.args.len() as i64 {
             if !first { out.push(", "); }
             first = false;
-            out.push(&format!("{} = ", emit_rule_value_name(world, &rule, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
+            out.push(&format!("{} = ", emit_value_name(world, &rule, unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.name)));
             if ((i) as usize) < args.len() && unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty.is_view {
                 let mut owned = unsafe { nikaia_std::proven::read(&rule.args, (i) as usize) }.ty.clone();
                 owned.is_view = false;
@@ -276,7 +276,7 @@ impl EmitState {
             if !first { out.push(", "); }
             first = false;
             let named = emit_text(world, option.name);
-            out.push(&format!("{} = ", emit_rule_value_name(world, &rule, option.name)));
+            out.push(&format!("{} = ", emit_value_name(world, &rule, option.name)));
             let mut given = false;
             for c in config.iter() {
                 if !given && emit_text(world, c.name) == named {

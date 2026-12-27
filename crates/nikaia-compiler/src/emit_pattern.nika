@@ -472,7 +472,7 @@ impl EmitState {
 				out.push(", ")
 			}
 			first = false
-			out.push(f"{emit_rule_value_name(world, rule, rule.args[i].name)} = ")
+			out.push(f"{emit_value_name(world, rule, rule.args[i].name)} = ")
 			// **A lent value is handed as a reference** (ADR-grammar-actions-v1 D7); a
 			// value made here lives in a temporary for the call. A text
 			// goes in as the `&str` the rule takes, whether it was a label
@@ -497,7 +497,7 @@ impl EmitState {
 			}
 			first = false
 			let named = emit_text(world, option.name)
-			out.push(f"{emit_rule_value_name(world, rule, option.name)} = ")
+			out.push(f"{emit_value_name(world, rule, option.name)} = ")
 			let mut given = false
 			for c in config {
 				if !given && emit_text(world, c.name) == named {

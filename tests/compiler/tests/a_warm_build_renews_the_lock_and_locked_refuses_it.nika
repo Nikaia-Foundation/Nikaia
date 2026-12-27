@@ -1,0 +1,62 @@
+// #5833, ADR-021 D2 and Part III, 13.5: `nikaia.lock` records the source hash
+// of each unit. A build the cache answered left an old hash standing, and
+// `build --locked` accepted it. Now a warm build leaves the lock a cold one
+// writes, and `--locked` refuses an old record, with the cache and without
+// it, and writes nothing.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn lock(p: ref fs::Root) -> String throws {
+	return fs::read_to_string("nikaia.lock", p)
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	let nikaia = toolchain()
+	let cache = tmp.join("cache")
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/p/src"]).run()
+	let p = tmp.join("p")
+	let at = p.path().to_text()
+	fs::write("nikaia.toml", p, "[package]\nname = \"stale\"\nversion = \"0.1.0\"\n")
+	let env = [("RUST_BACKTRACE", "0"), ("NIKAIA_CACHE_DIR", cache.path().to_text())]
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"a\")\n}\n")
+	let run1 = process::command(nikaia, ["build"]).dir(at).envs(env.clone()).run()
+	println(f"built: {run1.code}")
+	let old = lock(p)
+	fs::write("src/main.nika", p, "fn main() throws {\n\tprintln(\"b\")\n}\n")
+	let run2 = process::command(nikaia, ["build"]).dir(at).envs(env.clone()).run()
+	println(f"changed and built: {run2.code}")
+	let new = lock(p)
+	println(f"another lock: {new != old}")
+	let run3 = process::command(nikaia, ["build", "--locked"]).dir(at).envs(env.clone()).run()
+	println(f"locked, the lock as it is: {run3.code}")
+
+	fs::write("nikaia.lock", p, old.clone())
+	let warm = process::command(nikaia, ["build", "--locked"]).dir(at).envs(env.clone()).run()
+	println(f"locked, an old lock, from the cache: {warm.code}, untouched: {lock(p) == old}")
+	println(warm.stderr.replace(at, "P").trim())
+	let cold = process::command(nikaia, ["build", "--locked", "--no-cache"]).dir(at).envs(env.clone()).run()
+	println(f"locked, an old lock, without the cache: {cold.code}, untouched: {lock(p) == old}")
+	println(f"in the same words: {cold.stderr.contains("does not record src/main.nika as it is here")}")
+
+	// A lock that names another unit and not this one is as old.
+	fs::write("nikaia.lock", p, old.replace("src/main.nika", "src/other.nika"))
+	let renamed = process::command(nikaia, ["build", "--locked"]).dir(at).envs(env.clone()).run()
+	println(f"locked, a lock without the unit: {renamed.code}")
+
+	fs::write("nikaia.lock", p, old)
+	let run4 = process::command(nikaia, ["build"]).dir(at).envs(env.clone()).run()
+	println(f"built from the cache: {run4.code}, the lock renewed: {lock(p) == new}")
+	let run5 = process::command(nikaia, ["build", "--locked"]).dir(at).envs(env).run()
+	println(f"locked again: {run5.code}")
+}
