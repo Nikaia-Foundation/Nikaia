@@ -4402,6 +4402,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             check_core_stmt_a_stream_let(state, world, names, shape, mutable, (ty).as_ref(), value, span);
             check_core_stmt_a_pending_task(state, world, names, value);
             check_core_stmt_an_any_order_lock(state, world, names, value);
+            if shape.is_empty() { state.lambdas_kept_by_names(world, names, value, span); }
             typed
         },
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },

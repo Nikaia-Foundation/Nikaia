@@ -1535,7 +1535,10 @@ pub(crate) fn check_core_free_call<H: CheckHost>(state: &mut CheckState, world: 
         },
     }
     state.declared_callee(world, func, &name);
-    if check_core_call_is_variable(func) { state.a_code_alias_read(&name, id_of(func) as i64); }
+    if check_core_call_is_variable(func) {
+        state.a_code_alias_read(&name, id_of(func) as i64);
+        state.a_code_called(&name, span);
+    }
     if check_core_call_is_variable(func) && !state.run_code.contains(nikaia_std::index::as_text(&name)) {
         let mut looked: Ty = nikaia_std::index::or(state.lookup(&name), || Ty::Unknown);
         match looked {

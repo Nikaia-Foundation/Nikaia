@@ -31,7 +31,12 @@
 // help writes. A package without a ledger gets one with today's counts.
 // When a package's counts are all 0, it can be lowered at `error`
 // (ADR-prover-refusals-v1 D5, *the goal*). The compiler is the `nikaia` that
-// runs this script (`env::current_exe`, ADR-program-path-1 D3).
+// runs this script (`env::current_exe`, ADR-program-path-1 D3);
+// `NIKAIA_UNPROVED_CHECKER` names another one (tests).
+//
+// A check a signal ended (the kernel's kill for want of memory) is no
+// verdict: DIR is red with a line that says so, and the driver runs the step
+// again alone (drive_beside_judged).
 
 use std::cli
 use std::env
@@ -226,6 +231,11 @@ fn unproved_walk(exe: String, dir: String) -> Census? throws {
 		return null
 	}
 	let out = process::command(exe, ["check", file, "--unproved-checks=error"]).dir(dir).run()
+	// What it counted before a signal ended it is only a part.
+	if out.code < 0 {
+		println(f"{dir}: nikaia check was ended by a signal, with no verdict")
+		return null
+	}
 	let census = unproved_census(f"{out.stdout}\n{out.stderr}")
 	if census.other != "" {
 		println(f"{dir}: does not check: {census.other.trim_end()}")
@@ -314,7 +324,8 @@ fn main() throws {
 		]
 	}
 	// Each DIR lies below the working directory (ADR-raw-sinks-1 D14, D18).
-	let exe = env::current_exe()?.display() ?? "target/fast/nikaia"
+	let exe = env::var("NIKAIA_UNPROVED_CHECKER") ??
+		(env::current_exe()?.display() ?? "target/fast/nikaia")
 	let mut green = true
 	for dir in dirs {
 		if !path::is_below(dir) {

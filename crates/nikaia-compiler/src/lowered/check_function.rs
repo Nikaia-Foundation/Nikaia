@@ -1738,6 +1738,8 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
     state.flow.last_walks = outer_walks;
     state.needless_clones_said();
     state.reads_on_paths.clear();
+    state.flow.keepers.clear();
+    state.flow.code_calls.clear();
     state.flow.parts_given_out.clear();
     state.flow.parts_assigned.clear();
     state.flow.part_within.clear();
