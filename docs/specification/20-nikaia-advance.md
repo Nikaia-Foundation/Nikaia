@@ -379,7 +379,10 @@ does, and `F::result` is the result type, asked as any type is
 (`F::result::name`, `match F::result::kind`). Where it is a struct,
 `F::result::fields` is walked as `T::fields` is; a function that returns
 anything else is refused there (`NK1171`), except inside a `Struct(…)` arm of a
-`match` on `F::result::kind`.
+`match` on `F::result::kind`. A field's type is asked the same way: inside a
+`Struct(…)` arm of a `match` on `p.ty::kind`, whether the arm names the type or
+not (`Struct(_)`), `p.ty::fields` is walked, and a field of another type, which
+never takes the arm, is not refused there.
 
 **A struct answers its functions** ([ADR-function-reflection-v1](adr/adr-function-reflection-v1.md) D2). Under
 `[S: Struct]`, `S::functions` is a list known while the program is built, walked

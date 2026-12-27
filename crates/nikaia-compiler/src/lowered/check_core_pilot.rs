@@ -1148,7 +1148,7 @@ pub(crate) fn check_reflect_field_type(state: &mut CheckState, expr: &Expr, held
     }
     if member == "fields" {
         let turn: Option<CheckUnrolling> = check_core_turn_of(&state, held);
-        if turn.is_some() {
+        if turn.is_some() && !state.walks_fields.contains_key(nikaia_std::index::as_text(&(check_reflect_struct_arm(&state, held)))) {
             let at: CheckUnrolling = match turn { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             if check_reflect_kind(&state, &check_reflect_plain(&at.field.ty)) != "Struct" {
                 state.a_field_type_has_no_member(member, span);
@@ -1159,6 +1159,13 @@ pub(crate) fn check_reflect_field_type(state: &mut CheckState, expr: &Expr, held
     }
     state.a_field_type_has_no_member(member, span);
     Ty::Unknown
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_reflect_struct_arm(state: &CheckState, held: &str) -> String {
+    let local = match state.binding_view(held) { Some(__nikaia_value) => __nikaia_value, None => return String::from("$struct ") };
+    format!("$struct #{}", local.id)
 }
 
 pub(crate) fn check_reflect_a_field(ty: &Ty) -> bool {
@@ -1377,7 +1384,7 @@ pub(crate) fn check_reflect_match<H: CheckHost>(state: &mut CheckState, world: &
     }, || "".into());
     let walks = check_walk_names(&walked);
     let walker: nikaia_std::either_text::EitherText<'_> = (if subject.ends_with("::result") { nikaia_std::either_text::either(&subject) } else if walks.len() < 2 { nikaia_std::either_text::either(String::from("")) } else { nikaia_std::either_text::either(nikaia_std::block::Text::from(check_core_walk_owner(&state, &walks, nikaia_std::either_text::either(&subject)).to_string())) }).into_either();
-    let as_struct = format!("$struct {}", subject);
+    let as_struct: String = if subject == "" { check_reflect_struct_arm(&state, &check_core_base_named(world, value)) } else { format!("$struct {}", subject) };
     let struct_before: Option<String> = match state.walks_fields.get(nikaia_std::index::as_text(&as_struct)) {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,

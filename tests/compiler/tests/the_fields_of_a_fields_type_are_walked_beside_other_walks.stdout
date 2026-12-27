@@ -1,0 +1,19 @@
+In one.a: i64
+In one.deep: Deep
+x
+one.a
+one.deep.far
+x
+again a
+again deep
+no struct
+input: a
+input: deep
+count
+true 1
+make gives far
+make takes from.far
+make takes k
+number gives no struct
+one [a][deep]
+x none
