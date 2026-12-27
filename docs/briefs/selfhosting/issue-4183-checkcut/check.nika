@@ -1,0 +1,1281 @@
+use std::fs
+use std::env
+use std::process
+use std::collections
+use std::text
+use compiler
+
+// **The type checker's entry points** (`check/` before #4183): a file's
+// check against its package's ledger and the library's. The checker is
+// `nikaia-compiler`'s `check_walked.nika`; what is here makes the world it
+// reads, answers what it asks of the program, and finishes its findings.
+
+/// **What one pass of the checker learned**: its findings, the facts the
+/// emitter reads, and what each function calls through a method or a stored
+/// function field.
+pub struct Checked {
+	pub findings: Vec[compiler::CheckFinding],
+	pub facts: compiler::CheckFacts,
+	pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls],
+	pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode],
+}
+
+impl Checked {
+	/// Nothing learned.
+	pub fn empty() -> Checked sync {
+		return Checked {
+			findings: [],
+			facts: compiler::CheckFacts::empty(),
+			methods: collections::BTreeMap(),
+			stored_code: collections::BTreeMap(),
+		}
+	}
+}
+
+/// **What a dependency's update changed** (ADR-321 D16): the functions that
+/// throw more, the parameters whose keeping moved, and who keeps them.
+pub struct Newly {
+	pub thrown: collections::BTreeMap[String, Vec[String]],
+	pub keeps: collections::BTreeMap[String, Vec[Kept]],
+	pub keepers: collections::BTreeMap[String, collections::BTreeMap[String, Vec[String]]],
+}
+
+/// One parameter whose keeping moved: whether the callee keeps it now, and
+/// its type as written.
+pub struct Kept {
+	pub param: String,
+	pub now: bool,
+	pub ty: String,
+}
+
+impl Newly {
+	/// Nothing changed.
+	pub fn new() -> Newly sync {
+		return Newly {
+			thrown: collections::BTreeMap(),
+			keeps: collections::BTreeMap(),
+			keepers: collections::BTreeMap(),
+		}
+	}
+}
+
+/// **What every file's check reads of the whole package**, worked out once
+/// for all of them.
+pub struct PackageFacts {
+	pub files: Vec[compiler::ParsedView],
+	pub results: compiler::ResultPackage,
+	pub check: compiler::CheckPackage,
+	pub keep: compiler::KeepContext,
+	pub own_methods: compiler::MethodIndex,
+	pub library_methods: compiler::MethodIndex,
+	pub fields_by_base: collections::BTreeMap[String, Vec[compiler::Ty]],
+}
+
+impl PackageFacts {
+	/// The facts of the package of `units`, or `null` where it has none.
+	pub fn of(
+		units: ref Vec[ref Parsed],
+		own: ref compiler::Ledger,
+		library: ref compiler::Ledger,
+	) -> PackageFacts? sync {
+		let first = units.first() ?? return null
+		let views = units.iter().map(fn(unit) { unit.view() }).collect()
+		let asked = compiler::Asked { names: first.interner, own: own, library: library }
+		return PackageFacts {
+			results: compiler::result_package(asked),
+			check: compiler::check_program_package(views),
+			keep: keep_beside(units),
+			own_methods: compiler::method_index(own),
+			library_methods: compiler::method_index(library),
+			fields_by_base: compiler::fields_by_base(own, library),
+			files: views,
+		}
+	}
+}
+
+/// **What one walk is asked**: a file, what stands beside it, and why it is
+/// walked. `harvesting` records what a dependency unrolls; `computes` works
+/// the `comptime`s out; `made_for` names the walk in the build's counts.
+struct CheckAsk {
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	modules: ref collections::BTreeSet[String],
+	newly: ref Newly,
+	reads: ref assets::Reads,
+	harvesting: bool,
+	computes: bool,
+	package: (ref PackageFacts)?,
+	made_for: String,
+}
+
+/// The check of one file on its own.
+pub fn check(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> Checked sync {
+	return check_program(parsed, own, library, collections::BTreeSet())
+}
+
+/// The check of one file that names other modules.
+pub fn check_program(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	modules: ref collections::BTreeSet[String],
+) -> Checked sync {
+	return check_against(parsed, [], own, library, modules, Newly(), assets::Reads::none())
+}
+
+/// The check of one file against the files beside it.
+pub fn check_against(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	modules: ref collections::BTreeSet[String],
+	newly: ref Newly,
+	reads: ref assets::Reads,
+) -> Checked sync {
+	return check_against_in(parsed, beside, own, library, modules, newly, reads, null)
+}
+
+/// `check_against`, with what the package's files share at hand.
+pub fn check_against_in(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	modules: ref collections::BTreeSet[String],
+	newly: ref Newly,
+	reads: ref assets::Reads,
+	package: (ref PackageFacts)?,
+) -> Checked sync {
+	let ask = CheckAsk {
+		parsed: parsed,
+		beside: beside,
+		own: own,
+		library: library,
+		modules: modules,
+		newly: newly,
+		reads: reads,
+		harvesting: false,
+		computes: true,
+		package: package,
+		made_for: "check",
+	}
+	let checked = finish(ask, walked(ask))
+	if beside.is_empty() && modules.is_empty() {
+		dump_accepted(parsed, checked)
+	}
+	return checked
+}
+
+/// The check the ledger's inference reads: no `comptime` is worked out and
+/// the findings are not finished.
+pub fn check_for_the_ledger(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	reads: ref assets::Reads,
+	package: (ref PackageFacts)?,
+) -> Checked sync {
+	let modules: collections::BTreeSet[String] = collections::BTreeSet()
+	let newly = Newly()
+	return walked(CheckAsk {
+		parsed: parsed,
+		beside: beside,
+		own: own,
+		library: library,
+		modules: modules,
+		newly: newly,
+		reads: reads,
+		harvesting: false,
+		computes: false,
+		package: package,
+		made_for: "ledger",
+	})
+}
+
+/// What `parsed` unrolls, by the type and the bound it is unrolled over.
+fn instantiations_in(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	modules: ref collections::BTreeSet[String],
+	reads: ref assets::Reads,
+) -> collections::BTreeMap[(String, String), Vec[compiler::FieldContract]] sync {
+	let newly = Newly()
+	let checked = walked(CheckAsk {
+		parsed: parsed,
+		beside: beside,
+		own: own,
+		library: library,
+		modules: modules,
+		newly: newly,
+		reads: reads,
+		harvesting: true,
+		computes: true,
+		package: null,
+		made_for: "instantiations",
+	})
+	return checked.facts.unrolled
+}
+
+/// **The directory `NIKAIA_DUMP_ACCEPTED` names**, where the test suite
+/// keeps each source the checker accepted.
+pub fn accepted_dump_dir() -> fs::Path? sync {
+	let dir = env::var("NIKAIA_DUMP_ACCEPTED") ?? return null
+	if dir.is_empty() {
+		return null
+	}
+	let path: fs::Path = dir
+	return path
+}
+
+/// Keeps an accepted source where the suite asked for them. A failure to
+/// write one is not the check's.
+fn dump_accepted(parsed: ref Parsed, checked: ref Checked) sync {
+	let source = parsed.dumped_source ?? return
+	let dir = accepted_dump_dir() ?? return
+	let name = compiler::check_accepted_dump_name(
+		checked_binary(),
+		source,
+		parsed.package != null,
+		checked.findings,
+	) ?? return
+	dump_written(dir, dir.join(name), source) catch { }
+}
+
+/// The name of the program that checks, as the kept sources are named by.
+fn checked_binary() -> String sync {
+	let program = env::current_exe() ?? return ""
+	let name = program.file_name() ?? return ""
+	return name.with_extension("").to_text() catch { "" }
+}
+
+/// Writes `source` at `path`, where nothing stands there yet.
+fn dump_written(dir: ref fs::Path, path: ref fs::Path, source: ref String) sync throws {
+	if fs::exists(path, fs::Root::Anywhere) {
+		return
+	}
+	fs::create_dir(dir, fs::Root::Anywhere; recursive: true)
+	let mut out = fs::open(path, fs::Root::Anywhere; write: true, create: true, truncate: true)
+	out.write(source)
+	out.close()
+}
+
+/// What two files are the same by: where the program holds the file.
+fn here_among(parsed: ref Parsed, beside: ref Vec[ref Parsed]) -> i64? sync {
+	let unit = proofs::walk_unit(parsed)
+	return beside.iter().position(fn(other) { proofs::walk_unit(other) == unit })
+}
+
+/// **One walk of the checker over a file**, with the indexes the package
+/// holds, or made here where it is handed none.
+fn walked(ask: ref CheckAsk) -> Checked sync {
+	return match ask.package {
+		null => walked_with(ask, compiler::method_index(ask.own)),
+		facts => walked_in(ask, CheckIndexes {
+			own: facts.own_methods,
+			library: facts.library_methods,
+			fields: facts.fields_by_base,
+			files: facts.files,
+		}, []),
+	}
+}
+
+/// `walked` without a package's facts, with the program's own index given.
+fn walked_with(ask: ref CheckAsk, own_methods: ref compiler::MethodIndex) -> Checked sync {
+	let library_methods = compiler::method_index(ask.library)
+	let fields = compiler::fields_by_base(ask.own, ask.library)
+	let files: Vec[compiler::ParsedView] = []
+	return walked_in(ask, CheckIndexes {
+		own: own_methods,
+		library: library_methods,
+		fields: fields,
+		files: files,
+	}, ask.beside.iter().map(fn(other) { other.view() }).collect())
+}
+
+/// The indexes one walk reads.
+struct CheckIndexes {
+	own: ref compiler::MethodIndex,
+	library: ref compiler::MethodIndex,
+	fields: ref collections::BTreeMap[String, Vec[compiler::Ty]],
+	/// The package's files, empty where the walk was handed no package.
+	files: ref Vec[compiler::ParsedView],
+}
+
+/// The walk itself. `indexed` are the files whose functions are read for
+/// this walk alone: none where the package's facts hold them.
+fn walked_in(
+	ask: ref CheckAsk,
+	indexes: ref CheckIndexes,
+	indexed: ref Vec[compiler::ParsedView],
+) -> Checked sync {
+	let parsed = ask.parsed
+	let views = ask.beside.iter().map(fn(other) { other.view() }).collect()
+	let at = here_among(parsed, ask.beside)
+	let here_at = at ?? -1
+	let here = parsed.view()
+	let world = compiler::CheckWorld {
+		words: parsed.interner,
+		own: ask.own,
+		library: ask.library,
+		own_methods: indexes.own,
+		library_methods: indexes.library,
+		callees: compiler::check_callees(here, indexed),
+		here: here,
+		parts_beside: compiler::check_parts_beside(views, here_at),
+		beside: views,
+		here_at: here_at,
+		fields_by_base: indexes.fields,
+		package_files: indexes.files,
+		newly_throws: ask.newly.thrown.clone(),
+		keepers: ask.newly.keepers.clone(),
+		newly_keeps: ask.newly.keeps.iter().map(fn((callee, all)) {
+			let moved = all.iter().map(fn(kept) {
+				(kept.param.clone(), kept.now, kept.ty.clone())
+			}).collect()
+			(callee.clone(), moved)
+		}).collect(),
+		package: ask.package?.check,
+		raw_sinks_warn: contracts::raw_sinks_are_warn(),
+		races: contracts::program_races_table(),
+	}
+	let mut state = hollow(ask.computes, ask.harvesting)
+	let began = proofs::walk_begins()
+	state.facts.walk.on = began != null
+	state.modules = ask.modules.clone()
+	let keys = comptime_run::ProgramKeys::default()
+	let host = Host {
+		parsed: parsed,
+		beside: ask.beside,
+		here: at,
+		reads: ask.reads,
+		own: ask.own,
+		library: ask.library,
+		own_methods: indexes.own,
+		library_methods: indexes.library,
+		package: ask.package,
+		keys: keys,
+	}
+	compiler::check_walked_walk(state, world, host, host, ask.harvesting, ask.computes)
+	if began != null {
+		proofs::walk_ends(parsed, ask.made_for, began, state.facts.walk)
+	}
+	return Checked {
+		findings: state.findings,
+		facts: state.facts,
+		methods: state.methods,
+		stored_code: state.stored_code,
+	}
+}
+
+/// The state a walk starts with: nothing seen.
+fn hollow(computes: bool, harvesting: bool) -> compiler::CheckState sync {
+	return compiler::CheckState {
+		flow: compiler::CheckFlow::start(computes, harvesting),
+		keeps_written: collections::BTreeMap(),
+		params_kept: collections::BTreeMap(),
+		keeps_made: false,
+		narrowing: compiler::CheckNarrowing::nothing(),
+		arm_types: collections::BTreeMap(),
+		got_past_a_jump: collections::BTreeSet(),
+		arm_bound: collections::BTreeMap(),
+		arm_compared: [],
+		discarded: collections::BTreeSet(),
+		arm_disagreements: collections::BTreeMap(),
+		findings: [],
+		structs: collections::BTreeMap(),
+		copies_in_the_package: collections::BTreeSet(),
+		parts_beside: collections::BTreeMap(),
+		enums: collections::BTreeMap(),
+		enum_payloads: collections::BTreeMap(),
+		variant_parts: collections::BTreeMap(),
+		variant_owner: collections::BTreeMap(),
+		walks_fields: collections::BTreeMap(),
+		grammars: collections::BTreeMap(),
+		comptime_params: collections::BTreeMap(),
+		scope: [],
+		std_in_scope: collections::BTreeSet(),
+		std_modules: collections::BTreeSet(),
+		expected: null,
+		type_parameters: collections::BTreeMap(),
+		bound_arguments: collections::BTreeMap(),
+		projection_fixes: collections::BTreeMap(),
+		struct_parameters: collections::BTreeMap(),
+		borrowing_self: false,
+		changing_self: false,
+		enclosing: collections::BTreeMap(),
+		subject_arguments: [],
+		declared_bounds: collections::BTreeMap(),
+		modules: collections::BTreeSet(),
+		opaque_handles: collections::BTreeSet(),
+		foreign_names: collections::BTreeSet(),
+		run_code: collections::BTreeSet(),
+		dsl_drivers: collections::BTreeSet(),
+		said_rings: collections::BTreeSet(),
+		member_batch: null,
+		computing_default: false,
+		set_receiver: null,
+		stamped_condition: null,
+		inside_a_door: false,
+		inside_an_action: null,
+		emitting: null,
+		inside_a_drop: false,
+		inside_a_sync_function: null,
+		moved_into_a_task: [],
+		call_keepers: collections::BTreeMap(),
+		walked: [],
+		branch: [],
+		reads_on_paths: [],
+		lent_lets: collections::BTreeSet(),
+		text_bytes_lets: collections::BTreeSet(),
+		handed: [],
+		read_at: [],
+		written_at: [],
+		parts_out: [],
+		view_places: collections::BTreeMap(),
+		gives: [],
+		ways_out: [],
+		cleanups_pending: [],
+		reading_only: false,
+		read_seq: 0,
+		task_bindings: [],
+		changed: [],
+		run_calls: [],
+		code_args: [],
+		code_at_once: collections::BTreeSet(),
+		drained: collections::BTreeSet(),
+		said_mut: collections::BTreeSet(),
+		facts: compiler::CheckFacts::empty(),
+		handed_follow: null,
+		methods: collections::BTreeMap(),
+		stored_code: collections::BTreeMap(),
+		stored_frames: [],
+		rule_results: collections::BTreeMap(),
+		current: null,
+		open_comptimes: collections::BTreeMap(),
+		next_binding: 1 << 40,
+		handed_over: null,
+		in_parallel: null,
+		pausing_walk: false,
+		inside_unsafe: false,
+		repeats: [],
+	}
+}
+
+/// **What the checker asks of the program around a file** (`CheckHost`) and
+/// the passes it runs once its walk is over (`CheckWalkedPasses`).
+struct Host {
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	/// Where the file stands among `beside`.
+	here: i64?,
+	reads: ref assets::Reads,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+	package: (ref PackageFacts)?,
+	/// The program's digests, shared by every `comptime` of the file.
+	keys: ref comptime_run::ProgramKeys,
+}
+
+/// **The name a claim's call is computed under**: in the program built for
+/// it, never in a message.
+comptime CLAIM_BOUND: String = "__nikaia_claim_value"
+
+/// A call that was not run, and why.
+fn not_run(why: String) -> compiler::ProveClaimRun sync {
+	return compiler::ProveClaimRun::NotRun(why)
+}
+
+impl Host {
+	/// **A call an open claim reads, run as a `comptime` is** (ADR-359 D11):
+	/// the function it names over the numbers the claim gives.
+	fn run_for_a_claim(
+		ref self,
+		call: ref compiler::Expr,
+		callee: String,
+		args: ref Vec[i64],
+		comptimes: ref collections::BTreeMap[String, i64],
+	) -> compiler::ProveClaimRun sync {
+		if !self.reads.build_time_dir().somewhere() {
+			return not_run("This build has no place to compile build-time code in.")
+		}
+		let contract = self.own.functions.get(callee)
+			?? return not_run("It is not a function of this package.")
+		let because = compiler::bt_may_not_run(contract)
+		if because != null {
+			return not_run(because)
+		}
+		if !contract.touches.is_empty() {
+			return not_run("It reads the program's arguments, which while the program is built are the builder's, not the user's.")
+		}
+		if !contract.fails_with.is_empty() {
+			return not_run("It can throw, and a claim reads only a value it hands back.")
+		}
+		let result = contract.signature?.result
+			?? return not_run("Nothing says what it hands back.")
+		// The call with nodes of its own: the ones it was written with are
+		// the file's.
+		let named = match call {
+			compiler::Expr::Call { func, .. } => match func {
+				compiler::Expr::Variable(name, _) => compiler::Expr::Variable(
+					name,
+					compiler::fresh_id(),
+				),
+				compiler::Expr::Path(segments, _) => compiler::Expr::Path(
+					segments.clone(),
+					compiler::fresh_id(),
+				),
+				else => return not_run("It is not a call of a function by name."),
+			},
+			else => return not_run("It is not a call of a function by name."),
+		}
+		let value = compiler::Expr::Call {
+			func: named,
+			args: args.iter().map(fn(value) {
+				ast::int_literal(compiler::integer_of_count(value).magnitude, value < 0)
+			}).collect(),
+			config: [],
+			id: compiler::fresh_id(),
+		}
+		let known: collections::BTreeMap[String, compiler::BuildValue] = comptimes
+			.iter()
+			.map(fn((name, value)) {
+				(name.clone(), compiler::BuildValue::Int(compiler::integer_of_count(value)))
+			}).collect()
+		return match self.compute_comptime(
+			value,
+			result,
+			CLAIM_BOUND,
+			known,
+			collections::BTreeMap(),
+			null,
+			null,
+		) {
+			compiler::CheckComputed::Value(computed) => match computed {
+				compiler::BuildValue::Int(n) => match compiler::integer_as_count(n) {
+					null => not_run("Its value is more than a whole number of the proof holds."),
+					value => compiler::ProveClaimRun::Value(value),
+				},
+				else => not_run("It did not hand back a whole number."),
+			},
+			compiler::CheckComputed::Forbidden { callee, because } => not_run(
+				f"`{callee}` may not run while the program is built: {because}",
+			),
+			compiler::CheckComputed::Stopped(detail) => stopped_as_said(detail),
+			else => not_run("This compiler can't compile it while the program is built."),
+		}
+	}
+}
+
+/// **A run that stopped, in the words of the stop**: a bound the run went
+/// past is not a stop of the function's own.
+fn stopped_as_said(detail: String) -> compiler::ProveClaimRun sync {
+	let over = detail.lines().find_map(fn(line) { line.strip_prefix("nikaia-build-time: ") })
+	if over != null {
+		return not_run(f"It went past what a build-time run may spend: {over.trim()}")
+	}
+	let line = detail.lines().find(fn(line) { line.contains("the program stopped") }) ?? detail
+	let said = match line.split_once("the program stopped: ") {
+		null => line,
+		(_, said) => said,
+	}
+	return compiler::ProveClaimRun::Stopped(said.trim().trim_end_matches(".").clone())
+}
+
+/// What the evaluator refused, as the checker takes it.
+fn built_refused(refusal: compiler::BtRefusal) -> compiler::CheckBuilt sync {
+	return match refusal {
+		compiler::BtRefusal::Unevaluable => compiler::CheckBuilt::Unevaluable,
+		compiler::BtRefusal::OutOfBounds { at, len } => compiler::CheckBuilt::OutOfBounds {
+			at: at,
+			len: len,
+		},
+		compiler::BtRefusal::Circular { ring } => compiler::CheckBuilt::Circular { ring: ring },
+		compiler::BtRefusal::NotHere { what, why, way_out } => compiler::CheckBuilt::NotHere {
+			what: what,
+			why: why,
+			way_out: way_out,
+		},
+		compiler::BtRefusal::MayNotRead { path, why } => compiler::CheckBuilt::MayNotRead {
+			path: path,
+			why: why,
+		},
+		compiler::BtRefusal::PathIsComputed => compiler::CheckBuilt::PathIsComputed,
+		compiler::BtRefusal::GrammarWall { owner, rule, why } => compiler::CheckBuilt::GrammarWall {
+			owner: owner,
+			rule: rule,
+			why: why,
+		},
+	}
+}
+
+impl compiler::CheckHost for Host {
+	fn hole(ref self, site: u32, text: String) -> compiler::Expr? sync {
+		return self.parsed.parsed_hole(site, text) catch { return null }
+	}
+
+	fn kept_call(
+		ref self,
+		func: ref compiler::Expr,
+		arity: i64,
+		receiver: bool,
+	) -> (Vec[winnow_grammar::Symbol], compiler::Expr) sync {
+		return self.parsed.kept_function_call(func, arity, receiver)
+	}
+
+	fn intern(ref self, text: String) -> winnow_grammar::Symbol sync {
+		return self.parsed.interner.intern_string(text)
+	}
+
+	fn free_calls(ref self, body: ref compiler::Block) -> collections::BTreeSet[String] sync {
+		return locks_free_calls(self.parsed, body)
+	}
+
+	fn literal_holes(ref self, literal: ref compiler::Expr) -> Vec[compiler::Expr] sync {
+		return emit::literal_expressions(self.parsed, literal)
+	}
+
+	fn evaluate(
+		ref self,
+		value: ref compiler::Expr,
+		held: ref collections::BTreeMap[String, compiler::BuildValue],
+	) -> compiler::CheckBuilt sync {
+		let built = build_eval_host::evaluate(
+			value,
+			self.parsed,
+			self.beside,
+			self.reads,
+			held,
+		) catch {
+			return built_refused(error)
+		}
+		return compiler::CheckBuilt::Value(built)
+	}
+
+	fn compute_comptime(
+		ref self,
+		value: ref compiler::Expr,
+		found: ref compiler::Ty,
+		bound: String,
+		known: ref collections::BTreeMap[String, compiler::BuildValue],
+		typed: ref collections::BTreeMap[String, compiler::Ty],
+		steps: u64?,
+		bytes: u64?,
+	) -> compiler::CheckComputed sync {
+		// The file first where the package's files do not hold it.
+		let mut files: Vec[ref Parsed] = []
+		if self.here == null {
+			files.push(self.parsed)
+		}
+		files.extend(self.beside.iter())
+		let at = self.reads.build_time_dir()
+		let bounds = at.bounds()
+		return comptime_run::compute(
+			files,
+			self.here ?? 0,
+			bound,
+			value,
+			found,
+			known,
+			typed,
+			self.library,
+			at,
+			comptime_run::Bounds { steps: steps ?? bounds.steps, bytes: bytes ?? bounds.bytes },
+			self.own,
+			self.keys,
+		)
+	}
+
+	fn cpu_level(ref self) -> String sync {
+		return comptime_run::cpu_level()
+	}
+
+	fn cpu_arch(ref self) -> String sync {
+		return comptime_run::cpu_arch()
+	}
+
+	fn somewhere(ref self) -> bool sync {
+		return self.reads.build_time_dir().somewhere()
+	}
+
+	fn decoded(ref self, literal: String) -> String? sync {
+		return compiler::decoded(literal)
+	}
+
+	fn composed(ref self, text: String) -> String sync {
+		return text.normalized(text::Form::Nfc)
+	}
+
+	fn read(ref self, path: String) -> compiler::BtRead sync {
+		let text = self.reads.read(path) catch {
+			return compiler::BtRead { text: null, denied: error }
+		}
+		return compiler::BtRead { text: text, denied: null }
+	}
+
+	fn value_fn(ref self) -> String sync {
+		return compiler::VALUE_FN.clone()
+	}
+
+	fn an_escape_nothing_names(ref self, text: String) -> compiler::NotAnEscape? sync {
+		return compiler::an_escape_nothing_names(text)
+	}
+
+	fn holes_read(
+		ref self,
+		literal: ref compiler::Expr,
+	) -> Vec[(compiler::Expr, Vec[(String, String)])] sync {
+		return compiler::emit_holes_literal_bound(self.parsed, self.parsed.interner, literal)
+	}
+
+	fn float_text(ref self, number: f64) -> String sync {
+		return f"{number:?}"
+	}
+
+	fn type_of(ref self, ty: ref compiler::Type) -> compiler::Ty sync {
+		return self.parsed.written_ty(ty)
+	}
+
+	fn constants_beside(ref self) -> Vec[(String, compiler::Ty)] sync {
+		let mut found: Vec[(String, compiler::Ty)] = []
+		for (at, other) in self.beside.iter().enumerate() {
+			if at == (self.here ?? -1) {
+				continue
+			}
+			for item in other.program.items {
+				match item.node {
+					compiler::Item::Comptime { name, ty, .. } => {
+						let declared = match ty {
+							null => compiler::Ty::Unknown,
+							ty => other.written_ty(ty),
+						}
+						found.push((other.text(name).clone(), declared))
+					},
+					else => {},
+				}
+			}
+		}
+		return found
+	}
+
+	fn impl_parameters(ref self, target: ref compiler::Type) -> Vec[String] sync {
+		return compiler::impl_parameters(
+			self.parsed.interner,
+			target,
+			compiler::types_this_file_declares(self.parsed.program, self.parsed.interner),
+		)
+	}
+
+	fn instantiations_beside(
+		ref self,
+		at: i64,
+		modules: ref collections::BTreeSet[String],
+	) -> Vec[((String, String), Vec[compiler::FieldContract])] sync {
+		let mut found = instantiations_in(
+			self.beside[at],
+			self.beside,
+			self.own,
+			self.library,
+			modules,
+			self.reads,
+		)
+		return found.drain().collect()
+	}
+}
+
+/// Whether `value` makes a buffer that keeps a name (ADR-tether-v1 D3).
+fn own_buffer(
+	parsed: ref Parsed,
+	value: ref compiler::Expr,
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+) -> bool sync {
+	return match tether_makes_a_buffer(parsed, value, own, library) {
+		compiler::Buffer::Named(_) => true,
+		else => false,
+	}
+}
+
+/// Findings of a check written for the compiler's own package, as this
+/// one's.
+fn findings_of(mut found: Vec[compiler::Finding]) -> Vec[compiler::CheckFinding] sync {
+	return found.drain().map(fn(one) { finding_of(one) }).collect()
+}
+
+impl compiler::CheckWalkedPasses for Host {
+	fn dsl_findings(ref self) -> Vec[compiler::CheckFinding] sync {
+		return findings_of(compiler::check(self.parsed.interner, self.parsed.program.items))
+	}
+
+	fn nonnegative(
+		ref self,
+		facts: ref compiler::CheckFacts,
+		nodes: ref collections::BTreeSet[i64],
+	) -> collections::BTreeSet[i64] sync {
+		let ledgers = [self.own, self.library]
+		return bounds::proven(
+			self.parsed,
+			self.beside,
+			facts,
+			ledgers,
+			nodes,
+			false,
+		).nonnegative.iter().collect()
+	}
+
+	fn indices(ref self, facts: ref compiler::CheckFacts) -> collections::BTreeSet[i64] sync {
+		let ledgers = [self.own, self.library]
+		return bounds::proven(
+			self.parsed,
+			self.beside,
+			facts,
+			ledgers,
+			collections::BTreeSet(),
+			false,
+		).indices.iter().collect()
+	}
+
+	fn proved(ref self, facts: ref compiler::CheckFacts) -> compiler::CheckWalkedProved sync {
+		let comptimes = compiler::prove_comptimes_of(
+			self.parsed.program,
+			self.parsed.interner,
+			facts.comptime_values,
+			facts.whole_lets,
+			facts.method_callees,
+			facts.field_owners,
+			facts.outside,
+			facts.zero_divisors,
+			facts.arithmetic,
+			facts.divisions,
+			facts.unfit_numbers,
+			facts.map_indices,
+			compiler::prove_failures(facts),
+		)
+		let ledgers = [self.own, self.library]
+		let claims: collections::BTreeSet[(i64, i64)] = facts.claims.keys().cloned().collect()
+		let proved = prove::prove(
+			self.parsed,
+			self.own,
+			self.library,
+			claims,
+			comptimes,
+			self.reads.build_time_dir().somewhere(),
+			fn(call, callee, args) {
+				self.run_for_a_claim(call, callee, args, comptimes.by_name)
+			},
+			fn() { bounds::found_walked(self.parsed, self.beside, facts, ledgers).returns },
+		)
+		return compiler::CheckWalkedProved {
+			findings: proved.findings,
+			held: proved.held,
+			entries: proved.entries,
+			reaches: proved.reaches,
+			published: proved.published,
+			std_claims: proved.std_claims,
+			outside: proved.outside,
+			summaries: proved.summaries,
+			raw_paths: proved.raw_paths,
+		}
+	}
+
+	fn outside(ref self, facts: ref compiler::CheckFacts) -> compiler::ProverOutside sync {
+		return compiler::prove_outside(
+			self.parsed.program,
+			self.parsed.interner,
+			self.own,
+			self.library,
+			facts.method_callees,
+			facts.field_owners,
+			fn(expr) { compiler::emit_holes_literal(self.parsed, self.parsed.interner, expr) },
+		)
+	}
+
+	fn view_findings(
+		ref self,
+		lets: ref collections::BTreeMap[i64, compiler::Ty],
+	) -> Vec[compiler::CheckFinding] sync {
+		let parsed = self.parsed
+		let asked = compiler::Asked { names: parsed.interner, own: self.own, library: self.library }
+		let items = parsed.program.items
+		let mut found = match self.package {
+			null => compiler::views_checked(asked, lets, items, fn(value) {
+				own_buffer(parsed, value, self.own, self.library)
+			}),
+			package => compiler::views_checked_in(asked, package.results, lets, items, fn(value) {
+				own_buffer(parsed, value, self.own, self.library)
+			}),
+		}
+		return findings_of(found)
+	}
+
+	fn view_change_findings(
+		ref self,
+		lent: ref collections::BTreeSet[i64],
+		coalesced: ref collections::BTreeSet[i64],
+		mut_viewed: ref collections::BTreeSet[i64],
+		receiver_views: ref collections::BTreeSet[i64],
+		view_holders: ref collections::BTreeSet[i64],
+		cut_gives: ref collections::BTreeSet[i64],
+		positions: ref collections::BTreeMap[i64, Vec[(String, compiler::Expr)]],
+		lent_fields: ref collections::BTreeSet[i64],
+		lent_args: ref collections::BTreeSet[i64],
+		read_ahead: ref collections::BTreeSet[i64],
+		handed_as: ref collections::BTreeMap[i64, compiler::HandedAs],
+		copied: ref collections::BTreeSet[i64],
+	) -> Vec[compiler::CheckFinding] sync {
+		let ask = compiler::VcAsk {
+			names: self.parsed.interner,
+			items: self.parsed.program.items,
+			own: self.own,
+			library: self.library,
+			own_methods: self.own_methods,
+			library_methods: self.library_methods,
+			lent: lent,
+			coalesced: coalesced,
+			refused: self.parsed.refused_moves,
+			viewed: self.parsed.viewed_arms,
+			mut_viewed: mut_viewed,
+			receiver_views: receiver_views,
+			view_holders: view_holders,
+			cut_gives: cut_gives,
+			positions: positions,
+			lent_fields: lent_fields,
+			lent_args: lent_args,
+			read_ahead: read_ahead,
+			handed_as: handed_as,
+			copied: copied,
+		}
+		return findings_of(compiler::vc_analyse(ask, fn(expr) {
+			compiler::emit_holes_literal(self.parsed, self.parsed.interner, expr)
+		}).findings)
+	}
+
+	fn tethered(ref self) -> (Vec[compiler::BufferPlan]?, Vec[compiler::CheckFinding]) sync {
+		let mut plans = match self.package {
+			null => self.buffer_plans(keep_beside(self.beside)),
+			package => self.buffer_plans(package.keep),
+		}
+		// Kept for the emitter only where they were made against `std`
+		// alone, as it makes them (#727).
+		let mut kept: Vec[compiler::BufferPlan]? = null
+		if self.library == contracts::std_library() {
+			kept = plans.clone()
+		}
+		return (kept, tether_refusals_of(plans))
+	}
+
+	fn trait_findings(ref self) -> Vec[compiler::CheckFinding] sync {
+		let mut found = findings_of(compiler::check_impls(
+			self.parsed.interner,
+			self.parsed.program.items,
+			self.own,
+			self.library,
+		))
+		found.sort_by_key(fn(one) { one.span.start })
+		return found
+	}
+
+	fn type_findings(ref self) -> Vec[compiler::CheckFinding] sync {
+		let parsed = self.parsed
+		let declared = compiler::types_this_file_declares(parsed.program, parsed.interner)
+		let parameters = parsed.program.items.iter().map(fn(item) {
+			match item.node {
+				compiler::Item::Impl { target, .. } => compiler::impl_parameters(
+					parsed.interner,
+					target,
+					declared,
+				),
+				else => [],
+			}
+		}).collect()
+		return findings_of(compiler::types_checked(
+			parsed.interner,
+			parsed.program.items,
+			self.own,
+			self.library,
+			declared,
+			parameters,
+			parsed.text_views,
+		))
+	}
+}
+
+impl Host {
+	fn buffer_plans(ref self, beside: ref compiler::KeepContext) -> Vec[compiler::BufferPlan] sync {
+		return keep_buffer_plans_indexed(
+			self.parsed,
+			beside,
+			self.own,
+			self.library,
+			self.own_methods,
+			self.library_methods,
+		)
+	}
+}
+
+/// The loops of `parsed` that can fail, by their node.
+pub fn fallible_loops(parsed: ref Parsed) -> collections::BTreeSet[i64] sync {
+	return fallible_loops_against(parsed, contracts::infer(parsed))
+}
+
+/// `fallible_loops`, against a ledger at hand.
+pub fn fallible_loops_against(
+	parsed: ref Parsed,
+	own: ref compiler::Ledger,
+) -> collections::BTreeSet[i64] sync {
+	return propagation_against(
+		parsed,
+		[],
+		own,
+		ledger_empty(),
+		assets::Reads::none(),
+	).fallible_loops
+}
+
+/// **The facts the emitter lowers a file by**, its findings left aside.
+pub fn propagation_against(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	described: ref compiler::Ledger,
+	reads: ref assets::Reads,
+) -> compiler::CheckFacts sync {
+	return propagation_against_in(parsed, beside, own, described, reads, null)
+}
+
+/// `propagation_against`, with what the package's files share at hand.
+pub fn propagation_against_in(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	described: ref compiler::Ledger,
+	reads: ref assets::Reads,
+	package: (ref PackageFacts)?,
+) -> compiler::CheckFacts sync {
+	let modules: collections::BTreeSet[String] = collections::BTreeSet()
+	let newly = Newly()
+	let library = propagation_library(described)
+	return walked(CheckAsk {
+		parsed: parsed,
+		beside: beside,
+		own: own,
+		library: library,
+		modules: modules,
+		newly: newly,
+		reads: reads,
+		harvesting: false,
+		computes: true,
+		package: package,
+		made_for: "propagation",
+	}).facts
+}
+
+/// `propagation_against`, with the index of `own` at hand; `computes` says
+/// whether the `comptime`s are worked out.
+pub fn propagation_against_indexed(
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	described: ref compiler::Ledger,
+	reads: ref assets::Reads,
+	own_methods: ref compiler::MethodIndex,
+	computes: bool,
+) -> compiler::CheckFacts sync {
+	let modules: collections::BTreeSet[String] = collections::BTreeSet()
+	let newly = Newly()
+	let library = propagation_library(described)
+	return walked_with(CheckAsk {
+		parsed: parsed,
+		beside: beside,
+		own: own,
+		library: library,
+		modules: modules,
+		newly: newly,
+		reads: reads,
+		harvesting: false,
+		computes: computes,
+		package: null,
+		made_for: "propagation",
+	}, own_methods).facts
+}
+
+/// `std`'s ledger with what a program's described dependencies add.
+pub fn propagation_library(described: ref compiler::Ledger) -> compiler::Ledger sync {
+	let mut library = contracts::std_library()
+	compiler::check_walked_with_described(library, described)
+	return library
+}
+
+/// The claims of a file and what became of each (`--asserts`).
+pub fn claims_report(
+	parsed: ref Parsed,
+	source: String,
+	path: String,
+	beside: ref Vec[ref Parsed],
+	package: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	reads: ref assets::Reads,
+	refuses: bool,
+	colour: bool,
+	through_loops: bool,
+) -> String sync {
+	let checked = check_against(
+		parsed,
+		beside,
+		own,
+		library,
+		collections::BTreeSet(),
+		Newly(),
+		reads,
+	)
+	let (derived, rules) = bounds_report::derived(
+		parsed,
+		package,
+		source,
+		checked,
+		own,
+		library,
+		through_loops,
+	)
+	return compiler::check_claims_report(
+		checked.facts.claims,
+		source,
+		path,
+		checked.facts.published,
+		derived,
+		rules,
+		colour,
+		refuses,
+	)
+}
+
+/// **The steps after the walk**: what `project_check_finished` asks of the
+/// program, over what the walk found.
+fn finish(ask: ref CheckAsk, checked: Checked) -> Checked sync {
+	let findings = match ask.package {
+		null => finished(
+			ask,
+			checked,
+			compiler::method_index(ask.own),
+			compiler::method_index(ask.library),
+		),
+		facts => finished(ask, checked, facts.own_methods, facts.library_methods),
+	}
+	return Checked {
+		findings: findings,
+		facts: checked.facts,
+		methods: checked.methods,
+		stored_code: checked.stored_code,
+	}
+}
+
+fn finished(
+	ask: ref CheckAsk,
+	checked: ref Checked,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+) -> Vec[compiler::CheckFinding] sync {
+	let host = Finishing {
+		parsed: ask.parsed,
+		beside: ask.beside,
+		own: ask.own,
+		library: ask.library,
+		package: ask.package,
+		own_methods: own_methods,
+		library_methods: library_methods,
+		facts: checked.facts,
+		methods: checked.methods,
+	}
+	return compiler::project_check_finished(host, checked.findings.clone(), checked.facts.claims)
+}
+
+/// What the steps after the walk read.
+struct Finishing {
+	parsed: ref Parsed,
+	beside: ref Vec[ref Parsed],
+	own: ref compiler::Ledger,
+	library: ref compiler::Ledger,
+	package: (ref PackageFacts)?,
+	own_methods: ref compiler::MethodIndex,
+	library_methods: ref compiler::MethodIndex,
+	facts: ref compiler::CheckFacts,
+	methods: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+}
+
+impl compiler::ProjectCheckFinishing for Finishing {
+	fn keep_marks(ref self) -> Vec[compiler::CheckFinding] sync {
+		return compiler::keep_marks_check(
+			self.parsed.view(),
+			self.beside.iter().map(fn(other) { other.view() }).collect(),
+			self.own,
+			self.library,
+			compiler::KeepsIndexes { own: self.own_methods, library: self.library_methods },
+			self.methods,
+			fn(expr) { compiler::emit_holes_literal(self.parsed, self.parsed.interner, expr) },
+			self.facts.lambda_lent_code,
+		)
+	}
+
+	fn keep_mark_sites(ref self, mut findings: Vec[compiler::CheckFinding]) sync {
+		let here = here_among(self.parsed, self.beside)
+		let mut units: Vec[ref Parsed] = []
+		if here == null {
+			units.push(self.parsed)
+		}
+		units.extend(self.beside.iter())
+		compiler::keep_marks_sites(
+			findings,
+			self.facts.kept_by_calls,
+			units.iter().map(fn(unit) { unit.view() }).collect(),
+			here ?? 0,
+			self.own,
+			self.library,
+			compiler::KeepsIndexes { own: self.own_methods, library: self.library_methods },
+			self.methods,
+			fn(unit, expr) {
+				compiler::emit_holes_literal(units[unit], units[unit].interner, expr)
+			},
+		)
+	}
+
+	fn result_from(ref self) -> Vec[compiler::CheckFinding] sync {
+		let asked = compiler::Asked {
+			names: self.parsed.interner,
+			own: self.own,
+			library: self.library,
+		}
+		let inferred = match self.package {
+			null => self.result_sources(asked, compiler::result_package(asked)),
+			package => self.result_sources(asked, package.results),
+		}
+		return compiler::result_from_check(self.parsed.view(), inferred)
+	}
+}
+
+impl Finishing {
+	fn result_sources(
+		ref self,
+		asked: ref compiler::Asked,
+		package: ref compiler::ResultPackage,
+	) -> Vec[compiler::ResultSource] sync {
+		return compiler::result_sources_inferred_in(
+			asked,
+			package,
+			self.facts.let_types,
+			self.parsed.program.items,
+			fn(value) { own_buffer(self.parsed, value, self.own, self.library) },
+		)
+	}
+}
