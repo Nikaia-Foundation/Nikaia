@@ -61,7 +61,7 @@ fn d() -> i64 {
 
 fn made(n: i64) -> Whole {
 	let mut second = n
-	for i in 0..2 { second += i }
+	for i in 0..<3 { second += i }
 	whole(n, second)
 }
 
