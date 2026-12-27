@@ -1,0 +1,60 @@
+// A field written by its name alone reads the name as `p: p` does (#4940): in a
+// `with`, in a variant's named fields, after a `let` and into a `ref` field.
+
+struct Person {
+	name: String,
+}
+
+struct User {
+	p: Person,
+	n: i64,
+}
+
+struct Look {
+	p: ref Person,
+}
+
+enum Seat {
+	Taken { p: Person },
+	Free,
+}
+
+fn in_a_with(user: User) -> String {
+	let mut team: Vec[Person] = []
+	let p = Person { name: f"Ada{1}" }
+	team.push(p)
+	let w = user with { p }
+	return f"{w.p.name}{team.len()}"
+}
+
+fn in_a_variant() -> Seat {
+	let mut team: Vec[Person] = []
+	let p = Person { name: f"Ada{2}" }
+	team.push(p)
+	return Seat::Taken { p }
+}
+
+fn after_a_let() -> String {
+	let p = Person { name: f"Ada{3}" }
+	let q = p
+	let w = User { p, n: 1 }
+	return f"{w.p.name}{q.name}"
+}
+
+fn into_a_ref_field() -> String {
+	let mut team: Vec[Person] = []
+	let p = Person { name: f"Ada{4}" }
+	team.push(p)
+	let w = Look { p }
+	return f"{w.p.name}{team.len()}"
+}
+
+fn main() throws {
+	println(in_a_with(User { p: Person { name: f"Bob{1}" }, n: 1 }))
+	println(after_a_let())
+	println(into_a_ref_field())
+	match in_a_variant() {
+		Seat::Taken { p } => println(p.name),
+		Seat::Free => println("free"),
+	}
+}

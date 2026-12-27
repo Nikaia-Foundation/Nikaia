@@ -8,12 +8,18 @@ pub enum Ty {
     Never,
     Named { name: String, args: Vec<Ty>, view: bool },
     Tuple(Vec<Ty>),
-    Pointed { item: nikaia_std::block::Boxed<Ty>, slice: bool, mutable: bool },
+    Pointed { item: nikaia_std::block::Boxed<Ty, true>, slice: bool, mutable: bool },
     Count(i64),
     Var { name: String, view: bool },
     Fn { params: Vec<Ty>, result: nikaia_std::block::Boxed<Option<Ty>>, is_sync: bool, can_throw: bool, spelled: CodeNames },
-    Nullable(nikaia_std::block::Boxed<Ty>),
-    Seq { item: nikaia_std::block::Boxed<Ty>, is_sync: bool, pauses: bool, fails: Vec<String>, resumes: Vec<String>, parallel: bool, shape: Shape },
+    Nullable(nikaia_std::block::Boxed<Ty, true>),
+    Seq { item: nikaia_std::block::Boxed<Ty, true>, is_sync: bool, pauses: bool, fails: Vec<String>, resumes: Vec<String>, parallel: bool, shape: Shape },
+}
+#[automatically_derived]
+unsafe impl nikaia_std::block::Constants for Ty {
+    fn constant(&self) -> Option<*const Self> {
+        match self { Self::Unknown => Some(const { &raw const *&Self::Unknown }), Self::OpenInteger => Some(const { &raw const *&Self::OpenInteger }), Self::Never => Some(const { &raw const *&Self::Never }), _ => None }
+    }
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for Ty {
@@ -581,7 +587,7 @@ pub fn parse(written: &str) -> Ty {
         let pointer = pointed_at(&marked);
         if pointer.is_some() { return nikaia_std::index::or(pointer, || Ty::Unknown); }
     }
-    if trimmed.ends_with('?') { return Ty::Nullable(nikaia_std::block::Boxed::new(parse(&cut(trimmed, 0, 1)))); }
+    if trimmed.ends_with('?') { return Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(parse(&cut(trimmed, 0, 1)))); }
     if trimmed.starts_with('(') && trimmed.ends_with(')') {
         let inner = cut(trimmed, 1, 1);
         let parts = split_args(&inner);
@@ -712,9 +718,9 @@ pub(crate) fn pointed_at(viewed: &str) -> Option<Ty> {
     if !mutable && !slice { return None; }
     if !slice { inner = rest; }
     let item = parse(&inner);
-    if absent && slice { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable }))); }
-    if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item))), slice, mutable }); }
-    Some(Ty::Pointed { item: nikaia_std::block::Boxed::new(item), slice, mutable })
+    if absent && slice { return Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(item), slice, mutable }))); }
+    if absent { return Some(Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(item))), slice, mutable }); }
+    Some(Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(item), slice, mutable })
 }
 
 pub(crate) fn a_function(written: &str) -> Option<Ty> {
@@ -743,7 +749,7 @@ pub(crate) fn a_function(written: &str) -> Option<Ty> {
     let mut params: Vec<Ty> = vec![];
     for part in split_args(&between(&c, 3, close)) {
         let changed = part.strip_prefix("mut ");
-        if changed.is_some() { params.push(Ty::Pointed { item: nikaia_std::block::Boxed::new(parse(nikaia_std::index::or(changed, || ""))), slice: false, mutable: true }); } else { params.push(parse(&part)); }
+        if changed.is_some() { params.push(Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(parse(nikaia_std::index::or(changed, || ""))), slice: false, mutable: true }); } else { params.push(parse(&part)); }
     }
     if tail.starts_with("->") {
         let result = parse(&cut(&tail, 2, 0));
@@ -812,7 +818,7 @@ pub(crate) fn a_sequence(written: &str, word: &str, parallel: bool) -> Option<Ty
     if !tail.is_empty() { return None; }
     let item = parse(&between(&c, 1, close));
     let shape = Shape { ends, sized, replays, timed: false, one_at_a_time: false, failing_items: false, lends: false, raced: false };
-    Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync, pauses, fails: if can_throw { unnamed_failure() } else { vec![] }, resumes: vec![], parallel, shape })
+    Some(Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item), is_sync, pauses, fails: if can_throw { unnamed_failure() } else { vec![] }, resumes: vec![], parallel, shape })
 }
 
 pub(crate) fn a_name(rest: &str, view: bool) -> Ty {
@@ -1470,7 +1476,7 @@ impl Ty {
             Ty::Named { name, args, .. } => { if name == SEEN && args.len() == 1 { return (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(); } },
             Ty::Nullable(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                return { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::unseen__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell };
+                return { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::unseen__fill(__nikaia_put, &mut **__nikaia_open); } __nikaia_cell };
             },
             _ => { },
         }
@@ -1488,7 +1494,7 @@ impl Ty {
             Ty::Named { name, args, .. } => { if name == SEEN && args.len() == 1 { { let __nikaia_last: Ty = (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(); let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }; } },
             Ty::Nullable(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put };
+                { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put };
             },
             _ => { },
         }
@@ -1584,14 +1590,14 @@ impl Ty {
     }
     pub fn erase(&self, parameters: &collections::BTreeSet<String>) -> Ty {
         match self {
-            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; Self::erase__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
+            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; Self::erase__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
             Ty::Tuple(parts) => Ty::Tuple(erased_each(parts, parameters)),
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: erased_each(params, parameters), result: nikaia_std::block::Boxed::new(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.erase(parameters)),
                 None => None,
             }), is_sync, can_throw, spelled: spelled.clone() } },
-            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.erase(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::erase__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
+            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.erase(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::erase__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
             Ty::Named { name, args, view } => { let view = *view; erased_name(name, args, view, parameters) },
             _ => self.clone(),
         }
@@ -1605,14 +1611,14 @@ impl Ty {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Self = '__nikaia_again: { let __nikaia_last: Ty = {
         { let __nikaia_last: Ty = match __nikaia_self {
-            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
             Ty::Tuple(parts) => Ty::Tuple(erased_each(parts, parameters)),
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: erased_each(params, parameters), result: nikaia_std::block::Boxed::new(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.erase(parameters)),
                 None => None,
             }), is_sync, can_throw, spelled: spelled.clone() } },
-            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.erase(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.erase(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
             Ty::Named { name, args, view } => { let view = *view; erased_name(name, args, view, parameters) },
             _ => __nikaia_self.clone(),
         }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
@@ -1625,14 +1631,14 @@ impl Ty {
     }
     pub(crate) fn parameterise(&self, parameters: &collections::BTreeSet<String>) -> Ty {
         match self {
-            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; Self::parameterise__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
+            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; Self::parameterise__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
             Ty::Tuple(parts) => Ty::Tuple(parameterised_each(parts, parameters)),
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: parameterised_each(params, parameters), result: nikaia_std::block::Boxed::new(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.parameterise(parameters)),
                 None => None,
             }), is_sync, can_throw, spelled: spelled.clone() } },
-            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.parameterise(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::parameterise__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
+            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.parameterise(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; Self::parameterise__fill(__nikaia_put, parameters, &mut **__nikaia_open); } __nikaia_cell } },
             Ty::Named { name, args, view } => { let view = *view; parameterised_name(name, args, view, parameters) },
             _ => self.clone(),
         }
@@ -1646,14 +1652,14 @@ impl Ty {
             #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
             let __nikaia_next: &Self = '__nikaia_again: { let __nikaia_last: Ty = {
         { let __nikaia_last: Ty = match __nikaia_self {
-            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+            Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
             Ty::Tuple(parts) => Ty::Tuple(parameterised_each(parts, parameters)),
             Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: parameterised_each(params, parameters), result: nikaia_std::block::Boxed::new(match result {
                 Some(__nikaia_it) => Some(__nikaia_it.parameterise(parameters)),
                 None => None,
             }), is_sync, can_throw, spelled: spelled.clone() } },
-            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(item.parameterise(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+            Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item.parameterise(parameters)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Self; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
             Ty::Named { name, args, view } => { let view = *view; parameterised_name(name, args, view, parameters) },
             _ => __nikaia_self.clone(),
         }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
@@ -1886,14 +1892,14 @@ pub fn bind(pattern: &Ty, actual: &Ty, out: &mut collections::BTreeMap<String, T
             if before.is_none() { out.insert(nikaia_std::block::Text::from(name.to_string()), actual.clone()); } else if bind_only_null(match before { Some(__nikaia_value) => __nikaia_value, None => return }) && !actual.is_unknown() && !bind_only_null(actual) {
                 let held = match actual {
                     Ty::Nullable(_) => actual.clone(),
-                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(actual.clone())),
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(actual.clone())),
                 };
                 out.insert(nikaia_std::block::Text::from(name.to_string()), held);
             } else if bind_only_null(actual) {
                 let known = match before { Some(__nikaia_value) => __nikaia_value, None => return };
                 let held = match known {
                     Ty::Nullable(_) => return,
-                    _ => Ty::Nullable(nikaia_std::block::Boxed::new(known.clone())),
+                    _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(known.clone())),
                 };
                 out.insert(nikaia_std::block::Text::from(name.to_string()), held);
             }
@@ -1985,10 +1991,10 @@ pub fn substitute(ty: &Ty, bound: &collections::BTreeMap<String, Ty>) -> Ty {
         Ty::Var { name, view } => { let view = *view; substituted(name, view, bound) },
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: substituted_each(args, bound), view } },
         Ty::Tuple(parts) => Ty::Tuple(substituted_each(parts, bound)),
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; substitute__fill(__nikaia_put, bound, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; substitute__fill(__nikaia_put, bound, &mut **__nikaia_open); } __nikaia_cell } },
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: substituted_each(params, bound), result: nikaia_std::block::Boxed::new(substituted_result((result).as_ref(), bound)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(substitute(item, bound)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; substitute__fill(__nikaia_put, bound, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(substitute(item, bound)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; substitute__fill(__nikaia_put, bound, &mut **__nikaia_open); } __nikaia_cell } },
         _ => ty.clone(),
     }
 }
@@ -2004,10 +2010,10 @@ pub(crate) fn substitute__fill(ty: &Ty, bound: &collections::BTreeMap<String, Ty
         Ty::Var { name, view } => { let view = *view; substituted(name, view, bound) },
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: substituted_each(args, bound), view } },
         Ty::Tuple(parts) => Ty::Tuple(substituted_each(parts, bound)),
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: substituted_each(params, bound), result: nikaia_std::block::Boxed::new(substituted_result((result).as_ref(), bound)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(substitute(item, bound)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(substitute(item, bound)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
@@ -2081,9 +2087,9 @@ pub fn qualify(ty: &Ty, module: &str, declared: &collections::BTreeSet<String>) 
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: qualified_name(name, module, declared), args: qualified_each(args, module, declared), view } },
         Ty::Tuple(parts) => Ty::Tuple(qualified_each(parts, module, declared)),
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: qualified_each(params, module, declared), result: nikaia_std::block::Boxed::new(qualified_result((result).as_ref(), module, declared)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; qualify__fill(__nikaia_put, module, declared, &mut **__nikaia_open); } __nikaia_cell } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; qualify__fill(__nikaia_put, module, declared, &mut **__nikaia_open); } __nikaia_cell } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(qualify(item, module, declared)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; qualify__fill(__nikaia_put, module, declared, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; qualify__fill(__nikaia_put, module, declared, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(qualify(item, module, declared)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
         _ => ty.clone(),
     }
 }
@@ -2099,9 +2105,9 @@ pub(crate) fn qualify__fill(ty: &Ty, module: &str, declared: &collections::BTree
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: qualified_name(name, module, declared), args: qualified_each(args, module, declared), view } },
         Ty::Tuple(parts) => Ty::Tuple(qualified_each(parts, module, declared)),
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: qualified_each(params, module, declared), result: nikaia_std::block::Boxed::new(qualified_result((result).as_ref(), module, declared)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(qualify(item, module, declared)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(qualify(item, module, declared)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
@@ -2135,9 +2141,9 @@ pub fn renamed(ty: &Ty, renames: &collections::BTreeMap<String, String>) -> Ty {
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: renamed_name(name, renames), args: renamed_each(args, renames), view } },
         Ty::Tuple(parts) => Ty::Tuple(renamed_each(parts, renames)),
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: renamed_each(params, renames), result: nikaia_std::block::Boxed::new(renamed_result((result).as_ref(), renames)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; renamed__fill(__nikaia_put, renames, &mut **__nikaia_open); } __nikaia_cell } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; renamed__fill(__nikaia_put, renames, &mut **__nikaia_open); } __nikaia_cell } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(renamed(item, renames)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; renamed__fill(__nikaia_put, renames, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable }; { #[allow(irrefutable_let_patterns)] let Ty::Pointed { item: __nikaia_open, .. } = &mut __nikaia_cell else { unreachable!() }; renamed__fill(__nikaia_put, renames, &mut **__nikaia_open); } __nikaia_cell } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(renamed(item, renames)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
         _ => ty.clone(),
     }
 }
@@ -2153,9 +2159,9 @@ pub(crate) fn renamed__fill(ty: &Ty, renames: &collections::BTreeMap<String, Str
         Ty::Named { name, args, view } => { let view = *view; Ty::Named { name: renamed_name(name, renames), args: renamed_each(args, renames), view } },
         Ty::Tuple(parts) => Ty::Tuple(renamed_each(parts, renames)),
         Ty::Fn { params, result, is_sync, can_throw, spelled } => { let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync; Ty::Fn { params: renamed_each(params, renames), result: nikaia_std::block::Boxed::new(renamed_result((result).as_ref(), renames)), is_sync, can_throw, spelled: spelled.clone() } },
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
-        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
-        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new(renamed(item, renames)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant({ __nikaia_put = item; Ty::Unknown }), slice, mutable })); __nikaia_hole = match __nikaia_hole { Ty::Pointed { item: __nikaia_open, .. } => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        Ty::Seq { item, is_sync, pauses, fails, parallel, shape, resumes } => { let item = nikaia_std::boxed::open(item); let is_sync = *is_sync; let parallel = *parallel; let pauses = *pauses; Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(renamed(item, renames)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape: shape.clone() } },
         _ => ty.clone(),
     }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
 }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };

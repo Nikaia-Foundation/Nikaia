@@ -179,6 +179,16 @@ pub struct CheckAsyncWait {
 	pub group: i64,
 }
 
+/// **The boxes that take a constant** (ADR-246 D6): a variant without values
+/// is put into one as a constant, without an allocation.
+pub struct ConstantBoxes {
+	/// The members built in such a box, by the type that has them, written as
+	/// in `CheckFacts.boxed_members`.
+	pub members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// The enums such a box holds.
+	pub types: collections::BTreeSet[String],
+}
+
 /// **How a call takes an argument** (ADR-views-v5 D1, D3, D11): lent by
 /// reference, lent `mut`, given to it, or read before it (a copy). A
 /// `Relent` argument is lent `mut` as well, and a `&mut` already, lent on
@@ -445,6 +455,11 @@ pub struct CheckFacts {
 	pub tree_takes: collections::BTreeMap[i64, String],
 	/// The parts such an arm builds into a box it holds, and which box.
 	pub tree_slots: collections::BTreeMap[i64, i64],
+	/// **What `--reuse` says of each call that could hand its value over**
+	/// (D39, #4762), by the argument's node. No code is written from it.
+	pub reuse_notes: collections::BTreeMap[i64, CheckReuseNote],
+	/// Why an arm of an owned version makes a new box, by the arm's body.
+	pub reuse_arms: collections::BTreeMap[i64, String],
 	/// **Each give and each reuse, narrated** (ADR-text-representation-v2 D35, #2514):
 	/// the first byte of the site and its line, `rest takes the buffer of
 	/// line` or `replace works in the buffer of x`, which `--tethers` prints
@@ -1367,6 +1382,14 @@ pub struct CheckFacts {
 	/// hiding binding and the hidden one: its value's node, and the name the
 	/// hidden one is read by in front of it.
 	pub code_hidden_by: collections::BTreeMap[(i64, i64), (i64, String)],
+	/// **A `let` that writes the type of a lambda it only calls** (#4870), by
+	/// its start: the lambda is code run in place, so the annotation, which
+	/// names a kept function, is not written.
+	pub run_typed_lets: collections::BTreeSet[i64],
+	/// The type such a `let` writes, by the lambda's node (#4870): its result
+	/// is said at the closure, or a bare literal there would be `i32` and a
+	/// `null` of no type.
+	pub run_let_types: collections::BTreeMap[i64, Type],
 	/// **A run lambda that changes a binding bound outside it** (ADR-views-v5
 	/// D17): the first such binding, by the lambda's node.
 	pub changing_lambdas: collections::BTreeMap[i64, String],
@@ -1612,20 +1635,44 @@ pub struct CheckFacts {
 	/// (#1443), by `Grammar::rule`: the lowering folds the repetition of one
 	/// of them, and the other repetitions of the body are plain steps.
 	pub emitting_rules: collections::BTreeSet[String],
-	/// **A value lent into a `ref` field of a struct literal** (D37), by the
-	/// value: the counterpart of `lent_args` for a call.
+	/// **A value lent into a `ref` field of a struct literal** (D37), or into
+	/// a variant's part that views it (#5180), by the value: the counterpart of
+	/// `lent_args` for a call. The `&` is written by it.
 	pub lent_fields: collections::BTreeSet[i64],
+	/// **A value a method puts into a list or map of views** (#4982), by the
+	/// value, whether it is lent there or a view already: the change walk
+	/// watches it like one of `lent_fields`, and `lent_args` says whether a `&`
+	/// is written.
+	pub listed_views: collections::BTreeSet[i64],
+	/// **A value that is a view already and goes into a field, or a list
+	/// literal, declared to hold views** (ADR-views-v5 D5), by the value: it
+	/// goes in as a view like one of `lent_fields`, and no `&` is written.
+	pub held_views: collections::BTreeSet[i64],
 	/// **Of those, a `T?` of its own lent inside its option** (Part I 2.3,
 	/// #4290), by the value, with how it is opened below: `.as_deref()` or
 	/// `.as_ref()`, written in place of the `&`.
 	pub opened_fields: collections::BTreeMap[i64, String],
 	pub lookup_keys: collections::BTreeSet[i64],
 	pub boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]],
+	/// **The boxed members whose type has a variant without values** (ADR-246
+	/// D6): such a value is put into its box as a constant, without an
+	/// allocation.
+	pub constant_boxes: ConstantBoxes,
 	pub boxed_reads: collections::BTreeSet[i64],
 	/// **The boxed field reads taken out of their box** (ADR-327 D16,
 	/// #2406, #3855), off a value of its own, by `??` or handed over:
 	/// `nikaia_std::boxed::open(x.f)`.
 	pub boxed_moves: collections::BTreeSet[i64],
+	/// **The arms that take a part out of a boxed field** (#4875), by the
+	/// arm's body, with the names of the parts: the `match` over `x.f` only
+	/// chooses the arm, and the arm opens the box and takes it apart.
+	pub opened_arms: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// **The arms whose part is matched again and taken by some of the arms in
+	/// there** (#4875), by the arm's body, with the part's name: the arm lends
+	/// it, and the arm in there that takes it takes the subject apart again.
+	pub retaken_names: collections::BTreeMap[i64, collections::BTreeSet[String]],
+	/// The arms that do so, by the arm's body: the body of the arm around it.
+	pub retaken_arms: collections::BTreeMap[i64, i64],
 	/// **Each box site of a recursive type, with its place and the reason**
 	/// (ADR-327 D16, #2406), by the site's key (`check_core_place_boxes`),
 	/// for `--sharing`.
@@ -1866,6 +1913,10 @@ pub struct CheckFacts {
 	/// `s.bytes`, or a name a `let` bound to it, where the program keeps it
 	/// beyond the text: copied into a `Bytes` of its own (ADR-320 D11).
 	pub kept_text_bytes: collections::BTreeSet[i64],
+	/// `s?.bytes`, or a read of a name a `let` bound to it: an optional view.
+	/// Kept, what is in the option is copied, not the option (ADR-320 D11,
+	/// #4869). Read only beside `kept_text_bytes`.
+	pub optional_text_bytes: collections::BTreeSet[i64],
 	/// The `let`s, by start, that declare `Bytes` and are bound to a text's
 	/// own bytes: the view, written without the annotation (ADR-320 D11,
 	/// ADR-views-v5 D15, #1271).
@@ -2173,6 +2224,8 @@ impl CheckFacts {
 			tree_arms: collections::BTreeMap(),
 			tree_takes: collections::BTreeMap(),
 			tree_slots: collections::BTreeMap(),
+			reuse_notes: collections::BTreeMap(),
+			reuse_arms: collections::BTreeMap(),
 			narrated: collections::BTreeSet(),
 			hasher_adds: collections::BTreeSet(),
 			receiver_views: collections::BTreeSet(),
@@ -2416,6 +2469,8 @@ impl CheckFacts {
 			valueless_lambdas: collections::BTreeSet(),
 			run_code_fails: collections::BTreeSet(),
 			run_lambda_calls: collections::BTreeSet(),
+			run_typed_lets: collections::BTreeSet(),
+			run_let_types: collections::BTreeMap(),
 			code_aliases: collections::BTreeMap(),
 			code_alias_chains: collections::BTreeMap(),
 			code_alias_reads: collections::BTreeMap(),
@@ -2497,11 +2552,17 @@ impl CheckFacts {
 			emitting_entries: collections::BTreeSet(),
 			emitting_rules: collections::BTreeSet(),
 			lent_fields: collections::BTreeSet(),
+			listed_views: collections::BTreeSet(),
+			held_views: collections::BTreeSet(),
 			opened_fields: collections::BTreeMap(),
 			lookup_keys: collections::BTreeSet(),
 			boxed_members: collections::BTreeMap(),
+			constant_boxes: ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() },
 			boxed_reads: collections::BTreeSet(),
 			boxed_moves: collections::BTreeSet(),
+			opened_arms: collections::BTreeMap(),
+			retaken_names: collections::BTreeMap(),
+			retaken_arms: collections::BTreeMap(),
 			box_sites: collections::BTreeMap(),
 			copied_bindings: collections::BTreeSet(),
 			changed_copies: collections::BTreeSet(),
@@ -2585,6 +2646,7 @@ impl CheckFacts {
 			bytes_cuts: collections::BTreeSet(),
 			counted_cuts: collections::BTreeSet(),
 			kept_text_bytes: collections::BTreeSet(),
+			optional_text_bytes: collections::BTreeSet(),
 			text_bytes_typed_lets: collections::BTreeSet(),
 			byte_copies: collections::BTreeSet(),
 			map_drains: collections::BTreeSet(),

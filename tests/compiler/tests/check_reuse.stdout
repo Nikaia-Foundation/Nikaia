@@ -1,0 +1,18 @@
+a.nika:11: in build, new: a box for `Tree`, no `Tree` is handed in
+a.nika:11: in build, new: a box for `Tree`, no `Tree` is handed in
+a.nika:17: in inc, reused: the box of `l`
+a.nika:17: in inc, reused: the box of `r`
+a.nika:23: in longer, new: a box for `Tree`, the arm takes no box apart
+a.nika:23: in longer, new: a box for `Tree`, the arm takes no box apart
+a.nika:24: in longer, reused: the box of `l`
+a.nika:24: in longer, reused: the box of `r`
+a.nika:37: in once, reused: `inc` works in the memory of `t`
+a.nika:43: in twice, new: `inc` makes a new result, `t` is read again at line 44
+a.nika:49: in more, reused: `longer` works in the memory of `t`
+a.nika:54: in numbers, new: a list, no list is handed in
+a.nika:74: in handed, new: `doubled` makes a new result, `xs` is a parameter, the caller still has its value
+a.nika:79: in main, new: `doubled` makes a new result, `xs` is read again at line 84
+a.nika:80: in main, reused: `doubled` works in the memory of `ys`
+a.nika:82: in main, new: `wide` makes a new result, its elements are larger than those of `small`
+7 reused, 9 new
+Checked a.nika

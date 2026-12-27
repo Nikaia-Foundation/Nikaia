@@ -1,0 +1,24 @@
+// A struct whose only field is a view copies, whatever the view points at:
+// here a struct with a `SharedMut`, which does not copy itself (Part I 4.7).
+// Its views go into the keep, and the lock in them is one that crosses.
+struct Tree {
+	name: String,
+	n: SharedMut[i64],
+}
+
+struct View {
+	of: ref Tree,
+}
+
+fn main() throws {
+	let first = Tree { name: "a", n: SharedMut(1) }
+	let near = View { of: first }
+	let again = near
+	println(f"{near.of.name} {again.of.name}")
+	let mut held = near
+	if held.of.name == "a" {
+		let t = Tree { name: "b", n: SharedMut(2) }
+		held = View { of: t }
+	}
+	println(f"{held.of.name} {held.of.n.get()}")
+}

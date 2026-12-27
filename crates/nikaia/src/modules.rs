@@ -1509,6 +1509,89 @@ struct OnceTables {
     graphs: std::sync::OnceLock<nikaia_compiler::emit_contracts::EmitReachGraphs>,
     own_methods: std::sync::OnceLock<nikaia_compiler::ty::MethodIndex>,
     results: std::sync::OnceLock<nikaia_compiler::views::ResultPackage>,
+    sharing: std::sync::OnceLock<PackageSharing>,
+}
+
+/// **The `Shared` slots each package's files agree on** (ADR-037 D7, #5602),
+/// by package, with the facts of the check walked for it.
+#[derive(Default)]
+pub(crate) struct PackageSharing {
+    outside: BTreeMap<Option<String>, BTreeSet<String>>,
+    /// Of the units the check left none for, so that the emitter walks no
+    /// file twice.
+    facts: BTreeMap<usize, crate::check::CheckFacts>,
+}
+
+impl PackageSharing {
+    /// `beside` is every unit of `program`, in its order.
+    pub(crate) fn of(
+        program: &Program,
+        beside: &[&Parsed],
+        reads: &crate::assets::Reads,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+        crossings_are_possible: bool,
+    ) -> Self {
+        let own = &program.contracts;
+        let mut made = Self::default();
+        if !nikaia_compiler::sharing::a_slot_can_be_shared(own) {
+            return made;
+        }
+        let mut packages: BTreeMap<Option<String>, Vec<usize>> = BTreeMap::new();
+        for (at, unit) in program.units.iter().enumerate() {
+            packages.entry(unit.package.clone()).or_default().push(at);
+        }
+        packages.retain(|_, files| files.len() > 1);
+        let keeps = crate::ledger_columns::keep_beside(beside);
+        for at in packages.values().flatten() {
+            if program
+                .checked_facts
+                .get(at)
+                .is_some_and(|facts| facts.keep_plans.is_some())
+            {
+                continue;
+            }
+            let mut facts = program.checked_facts.get(at).cloned().unwrap_or_else(|| {
+                crate::check::propagation_against_indexed(
+                    beside[*at],
+                    beside,
+                    own,
+                    &program.described,
+                    reads,
+                    own_methods,
+                )
+            });
+            facts.keep_plans = Some(crate::ledger_columns::keep_buffer_plans_indexed(
+                beside[*at],
+                Some(&keeps),
+                own,
+                std_ledger(),
+                own_methods,
+                crate::emit::std_methods(),
+            ));
+            made.facts.insert(*at, facts);
+        }
+        for (package, files) in packages {
+            let units: Vec<&Parsed> = files.iter().map(|at| beside[*at]).collect();
+            let facts: Vec<&crate::check::CheckFacts> = files
+                .iter()
+                .filter_map(|at| made.facts.get(at).or_else(|| program.checked_facts.get(at)))
+                .collect();
+            let outside = crate::ledger_columns::sharing_outside_of(
+                &units,
+                own,
+                std_ledger(),
+                crossings_are_possible,
+                &facts,
+            );
+            made.outside.insert(package, outside);
+        }
+        made
+    }
+
+    /// What the files of `package` agree on.
+    pub(crate) fn outside(&self, package: &Option<String>) -> Option<&BTreeSet<String>> {
+        self.outside.get(package)
+    }
 }
 
 impl OnceTables {
@@ -1517,22 +1600,40 @@ impl OnceTables {
             .get_or_init(|| crate::emit::seeds_of(beside, &program.described))
     }
 
-    fn all(&self, beside: &[&Parsed], program: &Program) -> crate::emit::PackageTables<'_> {
+    /// What unit `at` is emitted with.
+    fn all(
+        &self,
+        beside: &[&Parsed],
+        program: &Program,
+        build: &crate::emit::Build,
+        reads: &crate::assets::Reads,
+        at: usize,
+    ) -> crate::emit::PackageTables<'_> {
         let own = &program.contracts;
+        let own_methods = self
+            .own_methods
+            .get_or_init(|| nikaia_compiler::ty::method_index(own));
+        let sharing = self.sharing.get_or_init(|| {
+            PackageSharing::of(
+                program,
+                beside,
+                reads,
+                own_methods,
+                build.crossings_are_possible(),
+            )
+        });
         crate::emit::PackageTables {
             graphs: Some(self.graphs.get_or_init(|| {
                 let views: Vec<_> = beside.iter().map(|file| file.view()).collect();
                 nikaia_compiler::emit_contracts::emit_contracts_package_graphs(&views, own)
             })),
             seeds: Some(self.seeds(beside, program)),
-            own_methods: Some(
-                self.own_methods
-                    .get_or_init(|| nikaia_compiler::ty::method_index(own)),
-            ),
+            own_methods: Some(own_methods),
             results: beside.first().map(|first| {
                 self.results
                     .get_or_init(|| crate::views::result_package(first, own, std_ledger()))
             }),
+            sharing: sharing.outside(&program.units[at].package),
         }
     }
 }
@@ -1607,6 +1708,8 @@ fn unit_body(
 ) -> Result<crate::emit::Lowered> {
     let unit = &program.units[at];
     crate::proofs::for_unit(&unit.path, &unit.source, false, || {
+        let package = tables.all(beside, program, &build, reads, at);
+        let walked = tables.sharing.get().and_then(|made| made.facts.get(&at));
         crate::emit::emit_module_body_at(
             &unit.parsed,
             beside,
@@ -1616,13 +1719,13 @@ fn unit_body(
             &program.described,
             entry,
             reads,
-            program.checked_facts.get(&at).cloned(),
+            walked.or_else(|| program.checked_facts.get(&at)).cloned(),
             program
                 .raw_path_checks
                 .get(&at)
                 .cloned()
                 .unwrap_or_default(),
-            tables.all(beside, program),
+            package,
         )
     })
 }

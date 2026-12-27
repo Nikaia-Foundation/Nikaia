@@ -16,6 +16,9 @@ again:
 exit 0: already committed SHA8 local
 exit 1: REFUSED: a.txt is unchanged
 exit 1: REFUSED: the commit message is empty
+options:
+exit 2: REFUSED: no option --push; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)
+exit 2: REFUSED: no option --partial; this script commits locally and never pushes (a package goes to its queue branch, docs/supervisor.md)
 partial:
 exit 0: committed SHA8 local
 x

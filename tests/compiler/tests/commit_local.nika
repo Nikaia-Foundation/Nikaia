@@ -1,4 +1,4 @@
-// scripts/commit.nika without --push commits locally: `Pushed: local <sha>` in
+// scripts/commit.nika commits locally: `Pushed: local <sha>` in
 // the report and `committed <sha8> local` (owner, 2026-10-31: the driver pushes
 // once the suite is green). The scratch repository has no remote.
 use std::env
