@@ -1720,6 +1720,11 @@ fn check_core_method_called[H: CheckHost](
 				if state.flow.walk_view {
 					state.facts.copied_walks.insert(id_of(expr) as i64)
 				}
+			} else if walk_open != null && number_option_inside(item).is_open() {
+				// **Of a `T?` of one** (#5391).
+				state.flow.open_option_walks.insert(id_of(expr) as i64, walk_open ?? 0)
+			} else if walk_open != null {
+				state.open_part_asked(walk_open ?? -1, item, span)
 			}
 			if copies_as_a_view(item) {
 				state.facts.copied_walks.insert(id_of(expr) as i64)

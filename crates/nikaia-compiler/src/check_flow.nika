@@ -379,6 +379,9 @@ pub struct CheckFlow {
 	pub lambda_returns: Vec[Vec[CheckLambdaReturn]],
 	/// The `return`s of the lambda walked last.
 	pub last_lambda_returns: Vec[CheckLambdaReturn],
+	/// The `return`s of each lambda walked, by the lambda (#5116): what it
+	/// hands back beside its last value.
+	pub lambda_gives: collections::BTreeMap[i64, Vec[CheckLambdaReturn]],
 	/// **The view a `let`'s written type asks of its items** (#4365): `ref P`
 	/// of `let ps: Vec[ref P] = ...`, while its value is checked, for the
 	/// lambdas of the chain. A lambda takes it on entry and clears it.
@@ -693,6 +696,9 @@ pub struct CheckFlow {
 	/// **A walk whose items are an open number** (ADR-285 D34, #594), by the
 	/// call that makes it, and the entry of `open_numbers` it names.
 	pub open_walks: collections::BTreeMap[i64, i64],
+	/// **A walk whose items are a `T?` of an open number** (#5391), as
+	/// `open_walks`: `map(fn(x) { s.checked_add(4) })`.
+	pub open_option_walks: collections::BTreeMap[i64, i64],
 	/// **An item a walk of an open number hands back** (#931): `sum` of
 	/// `xs.iter()` with `xs = [1, 2, 3]`, by the call, and the entry of
 	/// `open_numbers` it is one of.
@@ -1157,6 +1163,8 @@ impl CheckFlow {
 			settled_methods: collections::BTreeSet(),
 			paused_args: Vec(),
 			lambda_tails: collections::BTreeMap(),
+			lambda_gives: collections::BTreeMap(),
+			open_option_walks: collections::BTreeMap(),
 			lambda_returns: Vec(),
 			last_lambda_returns: Vec(),
 			views_wanted: null,

@@ -483,16 +483,9 @@ impl CheckState {
 	/// number, as `[0, 1]` is of its literals', so a walk of it copies its
 	/// items.
 	fn open_collected(ref self, world: ref CheckWorld, expr: ref Expr) -> i64? sync {
-		return match expr {
-			Expr::MethodCall { receiver, method, types, args, .. } => {
-				if args.len() != 0 || types.len() != 0 || world.words.resolve(method) != "collect" {
-					return null
-				}
-				let walked = self.flow.open_walks[self.walk_node(world, receiver)] ?? return null
-				self.open_root(walked)
-			},
-			else => null,
-		}
+		let walk = number_collected_walk(world, expr) ?? return null
+		let walked = self.flow.open_walks[self.walk_node(world, walk)] ?? return null
+		return self.open_root(walked)
 	}
 
 	/// **The constant an element of an immutable list of literals is**, where the
@@ -900,6 +893,20 @@ fn number_variable_name(world: ref CheckWorld, expr: ref Expr) -> String? sync {
 	}
 }
 
+/// The walk a value is collected from: `w` of `w.collect()`.
+fn number_collected_walk(world: ref CheckWorld, expr: ref Expr) -> ref Expr? sync {
+	return match expr {
+		Expr::MethodCall { receiver, method, types, args, .. } => if args.len() == 0
+			&& types.len() == 0
+			&& world.words.resolve(method) == "collect" {
+			receiver
+		} else {
+			null
+		},
+		else => null,
+	}
+}
+
 /// The name of the list a value is, or a copy of one: `xs` and `xs.clone()`.
 fn number_list_name(world: ref CheckWorld, value: ref Expr) -> String? sync {
 	match value {
@@ -1055,6 +1062,13 @@ impl CheckState {
 		if collected != null {
 			let ty = number_list_element(copy) ?? return false
 			self.add_ask(collected ?? 0, ty, at, beside)
+			return true
+		}
+		// **And one of a walk of `T?`s the number inside them** (#5391).
+		let options = self.open_options_of(world, number_collected_walk(world, value) ?? value)
+		if options != null {
+			let part = number_list_inner(copy, 1) ?? return false
+			self.open_part_asked(options ?? -1, part, at)
 			return true
 		}
 		let name = number_list_name(world, value) ?? return false
@@ -1563,7 +1577,9 @@ impl CheckState {
 		let mut same: Vec[Vec[i64]] = []
 		for leaf in number_branches_of_value(value) ?? [] {
 			let node = self.walk_node(world, leaf)
-			let number = self.flow.open_walks[node] ?? self.flow.open_slice_walks[node]
+			let number = self.flow.open_walks[node]
+				?? self.flow.open_option_walks[node]
+				?? self.flow.open_slice_walks[node]
 			let mut parts = self.flow.open_pair_walks[node]?.clone() ?? []
 			if number != null {
 				parts = [number ?? 0]
@@ -1610,6 +1626,12 @@ impl CheckState {
 			},
 			else => null,
 		}
+	}
+
+	/// The open number the `T?`s a walk hands out hold (#5391).
+	fn open_options_of(ref self, world: ref CheckWorld, walk: ref Expr) -> i64? sync {
+		let walked = self.flow.open_option_walks[self.walk_node(world, walk)] ?? return null
+		return self.open_root(walked)
 	}
 
 	/// **A list written in numbers and walked in place has one open number
@@ -2054,7 +2076,7 @@ impl CheckState {
 			Expr::Range { .. } => self.open_literal_receiver(world, walk, span),
 			else => {},
 		}
-		let number = self.open_items_of(world, walk)
+		let number = self.open_items_of(world, walk) ?? self.open_options_of(world, walk)
 		return if number == null { self.open_pairs_of(world, walk) } else { [number ?? -1] }
 	}
 
@@ -2340,7 +2362,9 @@ impl CheckState {
 	/// **A lambda's value is an open number** where its body comes to one, or
 	/// is written in literals only (#4949): `map(fn(x) { 1 })` walks a number
 	/// of its own, typed by the uses of the walk (ADR-285 D1), so the `sum`
-	/// after it is typed.
+	/// after it is typed. **Every end of it is that number** (#5116): each
+	/// branch's value and each `return`'s, beside a `null` too, and an end of
+	/// a known type asks the others for it.
 	fn open_lambda_value(
 		ref mut self,
 		world: ref CheckWorld,
@@ -2348,15 +2372,65 @@ impl CheckState {
 	) -> i64? sync {
 		return match lambda {
 			Expr::Closure { body, .. } => {
-				let tail = block_tail(body)
-				if tail.len() == 0 {
-					return null
-				}
 				let last = body.stmts.last() ?? return null
-				self.open_tail_value(world, tail[0], last.span)
+				let mut held: Vec[i64] = []
+				for tail in block_tail(body) {
+					held.extend(self.open_ends(world, tail, last.span))
+				}
+				let mut types: Vec[Ty] = []
+				for one in self.flow.lambda_gives[id_of(lambda) as i64]?.clone() ?? [] {
+					for value in one.value {
+						held.extend(self.open_ends(world, value, one.at))
+					}
+					types.push(one.ty.clone())
+				}
+				let number = held.first() ?? return null
+				self.open_numbers_joined(held)
+				for ty in types {
+					self.open_part_asked(number, ty, last.span)
+				}
+				self.open_root(number)
 			},
 			else => null,
 		}
+	}
+
+	/// The open numbers the ends of a value are, a `null` left out.
+	fn open_ends(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		span: ref Span,
+	) -> Vec[i64] sync {
+		let mut out: Vec[i64] = []
+		for end in number_branches_of_value(value) ?? [value] {
+			let number = match end {
+				Expr::LitNull(_) => null,
+				else => self.open_tail_value(world, end, span),
+			}
+			if number != null {
+				self.open_literals_carried(number ?? -1, end, span)
+				out.push(number ?? -1)
+			}
+		}
+		return out
+	}
+
+	/// **The literals an operation of an end meets are of its number's type**
+	/// (Part I 2.4): `map(fn(x) { x * 3000000000 })` of a `u64` writes the
+	/// literal as one, as `let y = x * 3000000000` does.
+	fn open_literals_carried(
+		ref mut self,
+		number: i64,
+		end: ref Expr,
+		span: ref Span,
+	) sync {
+		let literals = literals_in(end)
+		if literals.len() == 0 {
+			return
+		}
+		let mut entry = self.flow.open_numbers.get(number) ?? return
+		entry.written.push((span.start as i64, literals, false))
 	}
 
 	/// **A lambda whose value is a tuple hands on each part's number**

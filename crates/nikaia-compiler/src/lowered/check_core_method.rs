@@ -1076,7 +1076,7 @@ pub(crate) fn check_core_method_called<H: CheckHost>(state: &mut CheckState, wor
             if item.is_open() && walk_open.is_some() {
                 state.flow.open_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0));
                 if state.flow.walk_view { state.facts.copied_walks.insert(id_of(expr) as i64); }
-            }
+            } else if walk_open.is_some() && number_option_inside(item).is_open() { state.flow.open_option_walks.insert(id_of(expr) as i64, nikaia_std::index::or(walk_open, || 0)); } else if walk_open.is_some() { state.open_part_asked(nikaia_std::index::or(walk_open, || -1), item, span); }
             if copies_as_a_view(item) {
                 state.facts.copied_walks.insert(id_of(expr) as i64);
                 walked = Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(unviewed_type(item)), is_sync, pauses, fails: fails.copy_owned(), resumes: resumes.copy_owned(), parallel, shape };
