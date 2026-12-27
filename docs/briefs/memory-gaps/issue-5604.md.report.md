@@ -1,0 +1,15 @@
+Result: done
+Files: crates/nikaia-compiler/src/buffers.nika crates/nikaia-compiler/src/lowered.rs crates/nikaia-compiler/src/lowered/buffers.rs crates/nikaia-compiler/src/nikaia.proofs tests/compiler/tests/a_view_of_a_text_made_in_a_loop_is_kept_past_its_turn.nika tests/compiler/tests/a_view_of_a_text_made_in_a_loop_is_kept_past_its_turn.stdout
+Commit: A view of a text made in a loop is kept past its turn
+Body: `kept = text(i).trim()` in a loop, read after it or in a turn that did not assign it, bound the text for the turn alone: NK1343. `decide_source` now holds it one keep per buffer unless the name is read in its own turn alone, and gives a bound value that only views another kept text no keep of its own. The probe of #5604 itself already passed on this run's first HEAD e3cdc9acb1; 2645cd941a (the fix for #3829) made it pass, found by its code and the order of the commits, not by a build of that commit: the older binary of 3bd4b2c4c166 refuses it, e3cdc9acb10d runs it. Its test is in 2da4da6a; two more defects of the same area are fixed in 2da4da6a (a receiver lent on through a chain, put in the keep twice) and f5929cf6 (a name given views in a loop and beside it), their known defects in 0a6a1769.
+Fixes: #5604
+Tests: `nikaia test --both-settings` on the filters keep, kept, held, holds and others: 1377 passed, 1 failed (`drive_check_turn`, settings disagree, on a busy machine as the builder was stopped at its time limit); it passes alone in both settings, with the new test
+Gate: green
+Found: `xs.push(text(1).trim())` into a list of views is NK1343 "temporary value dropped while borrowed", in a loop and outside one. Probe, `nikaia run g2.nika` on this run's build: `fn text(n: i64) -> String {⏎	return f" t{n} ".clone()⏎}⏎⏎fn main() throws {⏎	let mut xs = []⏎	xs.push(text(1).trim())⏎	println(xs.join(","))⏎}` (⏎ is a line break). Expected `t1`, as `let t = text(1).trim()` and then `xs.push(t)` give (ADR-tether-v1 D4, D24). Fails too as `for i in 0..<3 { xs.push(text(i).trim()) }`, with or without `xs.clear()` before the push; `let s = text(i)` and `xs.push(s.trim())` works. Cause traced: the probe lowers to `xs.push(text(1).trim());` with no `__nikaia_held_` bound before it, as `buffers.nika` fills `walk.held_bases` (`held_receivers`) for a `let` and an assignment only, and the emitter (`emit_core_hold_chain_base`, `emit_core_reads.nika`) binds the base first for those alone.
+Changelog: A view of a text made in a loop, `kept = text(i).trim()`, stays valid when it is read after the loop or in a later turn (#5604).
+Issue: broke I13: the probe already passed when the issue was built
+Friction: `scripts/pre-push.nika` took about 10 minutes per commit beside the driver's own checks, so three code commits waited half an hour for it
+Disk freed: none needed; target/nikaia-project-tests 62M, 21G free, no new cache entry over 100 MB
+Attribution:
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01UVxJDucKZYQzVaLZRap4Fo
