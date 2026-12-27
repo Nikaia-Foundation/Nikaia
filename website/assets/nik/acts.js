@@ -4,7 +4,7 @@ const ease = (x) => x * x * x * (x * (6 * x - 15) + 10);
 
 export class Play {
   constructor(actions, script) {
-    this.tracks = {}; this.marks = {}; this.length = script.len;
+    this.tracks = {}; this.marks = {}; this.sounds = []; this.length = script.len;
     for (const [t, name, ...who] of [...(script.start ?? []).map((s) => [-9, ...s]), ...script.say]) this.add(actions[name], t, Object.fromEntries(actions[name].roles.map((role, i) => [role, who[i]])));
   }
   add(action, from, roles) {
@@ -19,7 +19,8 @@ export class Play {
       }
       this.tracks[name(channel)] = list;
     }
-    for (const [mark, t] of Object.entries(action.marks ?? {})) this.marks[mark] = from + t;
+    for (const [mark, t] of Object.entries(action.marks ?? {})) this.marks[name(mark)] = from + t;
+    for (const [t, sound, loud, by] of action.sounds ?? []) if (from + t >= 0) this.sounds.push({ t: from + t, name: sound.split("-").map((p) => roles[p] ?? p).join("-"), loud, who: name(by) });
   }
   /** A number, a place, or [from, to, share] on the way between two places. */
   static at(keys, t) {
