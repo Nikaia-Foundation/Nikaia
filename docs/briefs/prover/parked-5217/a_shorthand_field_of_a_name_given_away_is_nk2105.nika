@@ -1,0 +1,14 @@
+// **`P { a }` reads `a`, as `P { a: a }` does**: a name given away before it
+// is `NK2105`, not a refusal of the Rust below, for a literal and a `with`.
+struct Pair { one: Vec[i64], n: i64 }
+
+fn eat(one: Vec[i64]) -> Pair {
+	return Pair { one, n: 1 }
+}
+
+fn main() throws {
+	let one = [1, 2].iter().map(fn(x) { x + 1 }).collect()
+	let kept = eat(one)
+	let again = Pair { one, n: 2 }
+	println(f"{kept.one.len()} {again.one.len()}")
+}
