@@ -1,0 +1,12 @@
+// #5262: each lambda of a choice bound by an untyped `let` is weighed against
+// the function type of its first use (ADR-lambdas-v2 D5), as under a `let` that
+// writes the type.
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn main() throws {
+	let a = 3
+	let g = if a > 2 { fn(x) { "no" } } else { fn(x) { x } }
+	println(go(g))
+}

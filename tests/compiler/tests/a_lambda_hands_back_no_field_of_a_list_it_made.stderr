@@ -1,0 +1,19 @@
+error[NK1104]: You're returning a view of a `String`, but the function is declared to return a `String` of its own.
+  --> tests/a_lambda_hands_back_no_field_of_a_list_it_made.nika:7:37
+   |
+ 7 | fn named(n: i64) -> String { return mades(n).first()?.name ?? "" }
+   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: This is a view: it points into text that something else owns.
+   = note: The function returns it, and the caller keeps it after the call ends, so it needs text of its own.
+   = note: Nikaia never copies text behind your back: a copy costs as much as the text is long, so it's written where it happens.
+   = help: Write `.clone()` to copy it here.
+error[NK1104]: This lambda returns a view of a `String`: it points into a value the lambda made itself.
+   --> tests/a_lambda_hands_back_no_field_of_a_list_it_made.nika:10:29
+    |
+ 10 | 	let o = [1, 2].map(fn(n) { mades(n).first()?.name ?? "" })
+    |                             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.
+    = help: Hand back a copy with `.clone()`.
+2 type errors

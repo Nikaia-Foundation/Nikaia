@@ -639,7 +639,7 @@ pub(crate) fn ledger_borrows_in_order(entry: &mut FnContract) {
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
     let mut ordered: Vec<String> = vec![];
-    for param in signature.params.iter() { if nikaia_std::list::contains(&entry.borrows, &param.0) { ordered.push(nikaia_std::block::Text::from(param.0.to_string())); } }
+    for param in signature.params.iter() { if nikaia_std::list::contains(&entry.borrows, &param.0) { ordered.push(nikaia_std::block::Text::from(param.0.to_string())); } } ::core::mem::drop(signature);
     if (ordered.len() as i64) == entry.borrows.len() as i64 { entry.borrows = ordered; }
 }
 

@@ -65,27 +65,28 @@ export function checking({ THREE, works, entry, FLOOR, SCALE, claim, south, walk
   let i = 0, t = 0, walk = true, way = [], line = WALKS;
   const looked = new Set();
   const self = {
-    nik, eye, round: 0, stops,
+    nik, eye, round: 0, stops, /** The garden gate he shows. */ gate: entry, halt: false,
     get line() { return line; }, /** The step of the checker he stands at, of all its steps. */
     get place() { const s = stops[i]?.slot, k = s ? stepAt(s) : Infinity; return walk || !Number.isFinite(k) ? "" : `${s.net.name}, step ${k} of ${taken.length}`; },
     get slot() { return walk ? null : stops[i]?.slot; }, get t() { return t; }, get stop() { return walk ? null : stops[i]; }, get done() { return i; },
     /** What he has looked at in one function; nothing means: all of it. */
     seen(net) { if (self.round || !stops.length) return null; const now = all.indexOf(net_(i)), k = all.indexOf(net); return k < now || (net !== net_(i) && !stops.some((s) => s.slot.net === net)) ? null : looked; },
-    begin() { i = 0; looked.clear(); way = alone ? [stops[0]?.at] : [out(net_(0) ?? entry), door(net_(0) ?? entry), stops[0]?.at]; nik.air = 0; t = 0; walk = true; self.round = 0; line = WALKS; nik.p.copy(start()); nik.looks = null; eye.copy(nik.p).setY(FLOOR + 0.5); eye.x += 1; },
-    stand(k) { i = Math.min(k, stops.length - 1); t = 1; walk = false; for (let j = 0; j <= i; j++) for (const id of stops[j].slot.nodes) looked.add(id); nik.p.copy(stops[i].at); nik.looks = stops[i].looks; line = stops[i].line; eye.copy(stops[i].looks).setY(FLOOR + 0.5); },
+    begin() { i = 0; self.halt = false; self.gate = entry; looked.clear(); way = alone ? [stops[0]?.at] : [out(net_(0) ?? entry), door(net_(0) ?? entry), stops[0]?.at]; nik.air = 0; t = 0; walk = true; self.round = 0; line = WALKS; nik.p.copy(start()); nik.looks = null; eye.copy(nik.p).setY(FLOOR + 0.5); eye.x += 1; },
+    /** He stands at one machine, and `halt` keeps him there. */
+    stand(k, halt = false) { self.halt = halt; i = Math.min(k, stops.length - 1); t = 1; walk = false; for (let j = 0; j <= i; j++) for (const id of stops[j].slot.nodes) looked.add(id); nik.p.copy(stops[i].at); nik.looks = stops[i].looks; line = stops[i].line; eye.copy(stops[i].looks).setY(FLOOR + 0.5); },
     step(dt, still) {
       // What must hold, with the list and the places that are really handed over.
       if (still && claim) { const { net, yard, slot } = claim, [x, z] = net.at((yard.x + claim.size * 0.62 + slot.x) / 2 - 0.2, yard.z + 0.75), [X, Z] = net.at(yard.x + claim.size * 0.62, yard.z); line = claim.k > 0.98 ? claim.good : claim.line; nik.p.set(x, FLOOR, z); nik.looks = d.set(X, FLOOR + 0.5, Z); nik.startled = !claim.holds && claim.k < 0.5; return; }
       nik.startled = false;
       if (!stops.length) return;
-      if (still) { line = "This is the gate. What comes in must have the shapes behind it."; const [x, z] = entry.at(-1.2, entry.gate[1] + 1.8); nik.p.set(x, FLOOR, z); const [X, Z] = entry.at(0, entry.gate[1]); nik.looks = d.set(X, FLOOR + 0.6, Z); return; }
+      if (still) { line = `This is the gate of ${self.gate.name}. What comes in must have the shapes behind it.`; const at = self.gate, [x, z] = at.at(-1.2, at.gate[1] + 1.8); nik.p.set(x, FLOOR, z); const [X, Z] = at.at(0, at.gate[1]); nik.looks = d.set(X, FLOOR + 0.6, Z); return; }
       const s = stops[i];
       if (walk) {
         d.subVectors(way[0], nik.p); const far = d.length(), last = way.length < 2, pace = (last ? Math.min(1.9, 0.5 + far * 2) : 2.6) * dt;
         if (!last && far <= pace) { nik.p.copy(way.shift()); nik.looks = null; }
         else if (far < 0.05) { walk = false; for (const id of s.slot.nodes) looked.add(id); t = 0; nik.looks = s.looks; line = s.line; } else { nik.p.addScaledVector(d, Math.min(1, pace / far)); nik.looks = null; }
         eye.copy(nik.p).lerp(s.looks, way.length > 1 ? 0 : 0.65 * Math.max(0, 1 - nik.p.distanceTo(s.at) / 6)).setY(FLOOR + 0.5);
-      } else { eye.copy(s.looks).setY(FLOOR + 0.5); if ((t += dt) > s.stay) { t = 0; walk = true; if (++i >= stops.length) { self.round++; i = 0; } way = leads(i); } }
+      } else { eye.copy(s.looks).setY(FLOOR + 0.5); if ((t += dt) > s.stay && !self.halt) { t = 0; walk = true; if (++i >= stops.length) { self.round++; i = 0; } way = leads(i); } }
     },
     about(slot) {
       const of = slot.contract, code = slot.node;

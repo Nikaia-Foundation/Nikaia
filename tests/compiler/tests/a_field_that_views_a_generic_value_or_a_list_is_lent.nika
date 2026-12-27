@@ -1,0 +1,26 @@
+// A field that views a list is pushed into a list of such views (#5183), and
+// one that views a struct with a type parameter takes a local (#5453).
+struct Walk { names: ref Vec[String] }
+
+struct Tree[T] { a: T }
+
+struct View { t: ref Tree[i64] }
+
+fn of_a_list() throws {
+	let b = ["b", "c"]
+	let w = Walk { names: b }
+	let mut all: Vec[ref Vec[String]] = []
+	all.push(w.names)
+	println(all[0].len())
+}
+
+fn of_a_generic_struct() throws {
+	let first = Tree { a: 1 }
+	let v = View { t: first }
+	println(v.t.a)
+}
+
+fn main() throws {
+	of_a_list()
+	of_a_generic_struct()
+}

@@ -536,7 +536,8 @@ fn check_narrow_read_as_proved(
 			let mut held = 0
 			if local.lent || state.narrowing.option_refs.contains(local.id) {
 				held = 2
-			} else if check_narrow_a_parameter(local) {
+			} else if check_narrow_a_parameter(local) || state.flow.map_views.contains(local.id) {
+				// **So is a name bound to a map's or a list's read** (#4604).
 				held = 1
 			}
 			return check_narrow_as_proved(state, node, ty, inner, local.lent, held)
@@ -565,7 +566,8 @@ fn check_narrow_a_parameter(local: ref CheckLocal) -> bool {
 }
 
 /// `held` says what a name is below: 0 an option of its own or of a view
-/// as the type says, 1 a `ref T?` parameter (`Option<&T>`), 2 a reference to
+/// as the type says, 1 a `ref T?` parameter or a name bound to a map's or a
+/// list's read (`Option<&T>`), 2 a reference to
 /// the option (`&Option<T>`).
 fn check_narrow_as_proved(
 	mut state: CheckState,

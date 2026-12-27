@@ -271,7 +271,7 @@ pub async fn project_drive_drive_to<H: ProjectDriveHost>(host: &H, subcommand: &
         }
         let checked = features_lists_checked(&features, &nikaia_std::index::or(host.package_name(), || "".into()));
         if checked.is_some() { return Ok((project_drive_features_refused(host, &match checked { Some(__nikaia_value) => __nikaia_value, None => return Err(nikaia_std::error::raise(ProjectDriveRefusal::Failed(String::from("no refusal")), &"project_drive_drive_to")) }), None)); }
-    }
+    } ::core::mem::drop(features);
     if !host.tests_build() && (subcommand == "build" || subcommand == "run") {
         let splice_refused = project_drive_splice_checked(host, rust_library);
         if splice_refused != 0 { return Ok((splice_refused, None)); }
@@ -669,7 +669,7 @@ pub(crate) async fn project_drive_cargo_key(record: &ProjectDriveRooted, handed:
             Err(_error) => { continue; },
         };
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("member {}\n{}", name, member)); };
-    }
+    } ::core::mem::drop(names);
     hash::sha256_hex(text.as_bytes())
 }
 
@@ -1852,7 +1852,7 @@ pub async fn project_drive_wrapper<H: ProjectDriveWrapperHost>(host: &H) -> Resu
             (match project_drive_rustc_unstored(host, (again).as_ref()) { __nikaia_result => __nikaia_result? })
         },
         Some(ref store) => (match project_drive_rustc_through(host, store, (again).as_ref()).await { __nikaia_result => __nikaia_result? }),
-    };
+    }; ::core::mem::drop(again);
     if code == 0 {
         let mut inputs = sources;
         for dir in project_drive_source_dirs(&inputs) { inputs.push(dir); }

@@ -1,0 +1,24 @@
+// A `mut` parameter is given a new value where no view of the old one is used
+// any more: the name holds a number, which copies, or the view was used before
+// (#4894). The caller sees the new value.
+struct T { n: i64, s: String }
+
+fn under_a_copy(mut xs: Vec[T]) -> i64 {
+	let n = xs[0].n
+	xs = []
+	return n
+}
+
+fn after_the_last_use(mut xs: Vec[T]) -> i64 {
+	let t = xs[0]
+	let n = t.n + t.s.bytes.len()
+	xs = [T { n: 5, s: "r" }, T { n: 6, s: "s" }]
+	return n
+}
+
+fn main() throws {
+	let mut y: Vec[T] = [T { n: 1, s: "q" }]
+	println(f"{after_the_last_use(y)}")
+	println(f"{y.len()} {under_a_copy(y)}")
+	println(y.len())
+}

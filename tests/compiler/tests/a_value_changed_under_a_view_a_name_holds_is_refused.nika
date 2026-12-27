@@ -1,0 +1,48 @@
+// A value is not changed while a name still read holds a view into it: a `mut`
+// parameter given a new value, whole or in part (#5355), a list whose walk a
+// `let` holds (#5505), a list under a literal of views (#5588).
+struct P { a: Vec[i64] }
+
+struct Part { n: Vec[i64] }
+
+fn given_anew(mut p: P) -> i64 {
+	let got = p.a
+	p = P { a: [] }
+	return got.len()
+}
+
+fn a_part_given_anew(mut p: P) -> i64 {
+	let got = p.a
+	p.a = []
+	return got.len()
+}
+
+fn under_a_walk() throws {
+	let mut s = [1, 2]
+	let head = s.iter()
+	s.push(3)
+	println(head.count())
+}
+
+fn under_a_list_of_views() throws {
+	let mut y = [Part { n: [1] }]
+	let v = ref y[0]
+	let q: Vec[ref Part] = [v]
+	y.push(Part { n: [2] })
+	println(q[0].n.len())
+}
+
+fn under_a_view_in_the_literal() throws {
+	let mut y = [Part { n: [1] }]
+	let q: Vec[ref Part] = [ref y[0]]
+	y.push(Part { n: [2] })
+	println(q[0].n.len())
+}
+
+fn main() throws {
+	let mut p = P { a: [1] }
+	println(given_anew(p) + a_part_given_anew(p))
+	under_a_walk()
+	under_a_list_of_views()
+	under_a_view_in_the_literal()
+}

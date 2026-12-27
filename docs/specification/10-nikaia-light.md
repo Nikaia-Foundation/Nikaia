@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1856 (Draft)
+**Version:** 0.0.1857 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -2532,7 +2532,9 @@ names.
   known function type the lambda is handed to, written in place or bound by `let`:
   a parameter, or a field of a struct literal (`let g = fn(x) { 5 }` then
   `H { f: g }` with `f: fn(i64) -> i64`). These are uses as 2.4 lists them;
-  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5)
+  where none says a type, `NK1245` names the argument ([ADR-lambdas-v2](adr/adr-lambdas-v2.md) D5).
+  An `if` or a `match` between lambdas bound by `let` takes its type the same way,
+  from the function's result, a `let` that writes its type and an assignment too
 * **A lambda that names none takes none**, so `fn { ... }` is the zero-argument
   form, which is what `.or_insert_with fn { Stats(0) }` takes
 
@@ -2660,7 +2662,11 @@ a time, the lambda may change what it captures, with nothing written for it; a
 body that calls it from tasks that run at once refuses such a lambda with
 `NK2104`, naming the binding ([ADR-views-v5](adr/adr-views-v5.md) D17). A parameter the body keeps (stores,
 hands back, gives to a task) says `keep`, as every kept parameter does (6.5),
-and is detached and moves; there is no `@detached` to write. For an immediate
+and is detached and moves; there is no `@detached` to write. An `if` or a
+`match` that chooses between lambdas where a parameter only calls its code is
+lent as one lambda is, `go(if up { fn(x) { x + n } } else { fn(x) { x } })`: it
+borrows what they capture and may change it, and what decides is evaluated once,
+where it is written. For an immediate
 parameter the lambda's `touches` count for the callee, while
 whether the call may pause, and the shape it is lowered to, follow the
 parameter's type. `std`'s own lambda-taking entries, such as `map`, are written
@@ -3702,7 +3708,8 @@ the anchor of whatever holds the view, to be freed with the last such view. The
 place it moved into holds a view of that buffer, so a field, element or
 variant's value is a view wherever such moves flow in, and holds either where
 text of its own flows in too (2.2). A variable or place it moved into is held
-to the same rule as the argument. Nothing is copied:
+to the same rule as the argument. A new value for a `mut` parameter is a change,
+not a giving up, since the parameter is the caller's variable. Nothing is copied:
 
 ```nika
 let mut y = "short".clone()

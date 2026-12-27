@@ -749,6 +749,7 @@ older one.
 * A job's duration is read from the run with `mcp__github__actions_get` / `actions_list` (a builder has no GitHub tool: the supervisor quotes it, or the report asks for it); per-test times come from the job log. (#2474)
 * Figures (2026-11-20, run 44726537733): build x86 with a warm cache of a commit 207 files back 1:56 (23 of 196 targets, `std` once); arm64 with no cache 4:53; a warm cache before the mtime fix 3:08 with no crate changed (run 44711416045). (#2403)
 * Figures (2026-11-21, after 0.0.1511 / 5651724e): heavy-rest is the longest job; `bytes::the_corpus_needs_no_tether` 108 s -> 676 s, `contracts::a_toolchain_module_is_not_part_of_std` 33 s -> 266 s, fmt step 100 s -> 200 s; it-2 test step 240 s -> 635 s. (#2474)
+* **A `--profile fast` build of the compiler over about 5 minutes hangs in one LLVM unit** (#5747): `gdb -p` on the busy `rustc` thread names it (`ScalarEvolution`, one function). On 2026-12-27 it was `DeepSize::heap` of `CheckFacts`, with the loop of every container field inlined; `#[inline(never)]` on the containers' `heap` in `crates/nikaia-std/src/block.rs` (031b6d680b) took the build from 26 to 4 minutes.
 
 ### Ledger and bounds proofs
 

@@ -1,0 +1,15 @@
+// A lambda bound by a typed `let` and kept in a field runs a function the
+// parameter holds: the parameter is kept with it, without a `keep` (#5439).
+struct B { run: fn(i64) -> i64 sync }
+
+fn mk(f: fn(i64) -> i64 sync) -> B {
+	let h: fn(i64) -> i64 sync = fn(x) { f(x) * 2 }
+	return B { run: h }
+}
+
+fn main() throws {
+	println(mk(fn(x) { x + 1 }).run(1))
+	let word = f"w{3}"
+	let made = mk(fn(x) { x + word.bytes.len() })
+	println(f"{made.run(1)} {made.run(2)}")
+}

@@ -1,0 +1,32 @@
+// A struct literal in brackets keeps them in the head of an `if`, `for`,
+// `match` or `while`: a method called on it (#5205), and it compared (#5702).
+struct P { n: i64 }
+
+impl P {
+	fn one(ref self) -> i64 { return self.n }
+
+	fn all(ref self) -> Vec[i64] { return [self.n, self.n + 1] }
+}
+
+fn called() throws {
+	if (P { n: 1 }).one() == 1 { println("if") }
+	for x in (P { n: 1 }).all() { println(f"for {x}") }
+	match (P { n: 1 }).one() {
+		1 => println("match"),
+		else => println("other"),
+	}
+	while (P { n: 1 }).one() == 2 { println("never") }
+	let mut turns = 0
+	while (P { n: turns }).one() < 2 { turns += 1 }
+	println(f"while {turns}")
+}
+
+fn compared(c: ref P) -> i64 {
+	if c == (P { n: 1 }) { return 1 }
+	return 2
+}
+
+fn main() throws {
+	called()
+	println(f"{compared(P { n: 1 })} {compared(P { n: 3 })}")
+}
