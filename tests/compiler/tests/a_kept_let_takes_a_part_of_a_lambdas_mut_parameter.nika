@@ -1,0 +1,45 @@
+// A `let` that is kept takes a part of a lambda's own `mut` parameter, and an
+// assignment gives it back, as in a function (#4697, ADR-views-v5 D18, D23).
+struct Slot {
+	proof: Vec[i64],
+	kept: Vec[i64],
+	name: String?,
+}
+
+fn on(mut s: Slot, f: fn(mut Slot)) {
+	f(s)
+}
+
+fn store(keep list: Vec[i64], mut all: Vec[Vec[i64]]) {
+	all.push(list)
+}
+
+fn main() throws {
+	let mut s = Slot { proof: [1, 2], kept: [], name: "a" }
+	on(s, fn(mut slot) {
+		let part = slot.proof
+		slot.proof = []
+		slot.kept = part
+	})
+	println(f"{s.kept.len()} {s.proof.len()}")
+
+	let l = Locked(Slot { proof: [1, 2, 3], kept: [], name: "b" })
+	l.update(fn(mut slot) {
+		let part = slot.proof
+		slot.proof = [9]
+		slot.kept = part
+	})
+	println(l.access(fn(slot) { slot.kept.len() * 10 + slot.proof.len() }))
+
+	// Handed to a keeper, and given back in both arms of a choice.
+	on(s, fn(mut slot) {
+		let mut all: Vec[Vec[i64]] = []
+		store(slot.kept, all)
+		if all.len() > 0 {
+			slot.kept = [7, 8, 9]
+		} else {
+			slot.kept = []
+		}
+	})
+	println(s.kept.len())
+}

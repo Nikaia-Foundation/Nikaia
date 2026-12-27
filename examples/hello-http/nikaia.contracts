@@ -203,6 +203,7 @@ signature = "(mut connection: net::Connection, status: i32, why: String)"
 pub = true
 sync = "inferred"
 panics = false
+reaches = ["stack"]
 touches = []
 signature = "(response: http::Response) -> String"
 
@@ -258,7 +259,7 @@ reaches = ["readiness"]
 signature = "(mut connection: net::Connection, response: http::Response, closing: bool)"
 
 [fn."main"]
-throws = ["supervisor::Escalated", "supervisor::Handed"]
+throws = ["io::IoError", "supervisor::Escalated", "supervisor::Handed"]
 locks = true
 panics = true
 reaches = ["readiness", "tasks", "timers"]

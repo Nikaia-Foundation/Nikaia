@@ -138,6 +138,7 @@
 #![allow(
     unused_unsafe,
     clippy::if_same_then_else,
+    clippy::needless_bool,
     clippy::match_single_binding,
     clippy::blocks_in_conditions,
     clippy::get_first,
@@ -207,6 +208,8 @@
     clippy::unit_arg,
     // A `catch` that only jumps lowers to `if let Ok(_) = … {} else`.
     clippy::redundant_pattern_matching,
+    // The same with an empty handler: `else { }`.
+    clippy::needless_else,
     clippy::manual_swap,
     clippy::while_immutable_condition,
     clippy::unneeded_wildcard_pattern,
@@ -221,6 +224,9 @@
     clippy::should_implement_trait,
     clippy::deref_addrof,
     clippy::needless_lifetimes,
+    // An option of a view of a list is written `.map(|run| &run[..])` whether
+    // it holds a `&Vec<T>` or a `&[T]` (#5498).
+    clippy::redundant_slicing,
     unreachable_patterns
 )]
 

@@ -1,0 +1,62 @@
+// #5050, ADR-views-v5 D2: a trait's method that marks `keep` on a view hands
+// its implementations a view they may store. The trait is written over that
+// view's lifetime: alone, in a struct, of a list, and nullable. `Sum`
+// implements the same trait and stores nothing.
+struct E { n: i64 }
+
+struct Held { e: ref E }
+
+trait Sink {
+	fn put(mut self, keep e: ref E)
+	fn hold(mut self, keep held: Held)
+	fn all(mut self, keep es: ref Vec[E])
+	fn maybe(mut self, keep e: ref E?)
+	fn read(mut self, e: ref E) -> i64
+	fn total(ref self) -> i64
+}
+
+struct Last { last: ref E }
+
+impl Sink for Last {
+	fn put(mut self, keep e: ref E) { self.last = e }
+	fn hold(mut self, keep held: Held) { self.last = held.e }
+	fn all(mut self, keep es: ref Vec[E]) {
+		for e in es { self.last = e }
+	}
+	fn maybe(mut self, keep e: ref E?) { self.last = e ?? return }
+	fn read(mut self, e: ref E) -> i64 { return e.n + self.last.n }
+	fn total(ref self) -> i64 { return self.last.n }
+}
+
+struct Sum { n: i64 }
+
+impl Sink for Sum {
+	fn put(mut self, keep e: ref E) { self.n += e.n }
+	fn hold(mut self, keep held: Held) { self.n += held.e.n }
+	fn all(mut self, keep es: ref Vec[E]) {
+		for e in es { self.n += e.n }
+	}
+	fn maybe(mut self, keep e: ref E?) { self.n += (e ?? return).n }
+	fn read(mut self, e: ref E) -> i64 { return e.n + self.n }
+	fn total(ref self) -> i64 { return self.n }
+}
+
+fn main() throws {
+	let a = E { n: 1 }
+	let many = [E { n: 2 }, E { n: 3 }]
+	let first = E { n: 0 }
+	let mut l = Last { last: first }
+	l.put(a)
+	println(l.last.n)
+	l.all(many)
+	println(l.last.n)
+	l.hold(Held { e: a })
+	l.maybe(many[0])
+	println(f"{l.read(a)} {l.total()}")
+	let mut s = Sum { n: 0 }
+	s.put(a)
+	s.all(many)
+	s.hold(Held { e: a })
+	s.maybe(a)
+	println(f"{s.read(a)} {s.total()}")
+}

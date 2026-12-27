@@ -112,7 +112,8 @@ fn fatal_types(own: ref Ledger, library: ref Ledger) -> collections::BTreeSet[St
 /// graph** (ADR-351 D1, D3, D4), given the checker's stored code: each goes
 /// into `graph`, and a parameter whose callers this package does not all see
 /// starts as `from(F::p)`, which its callers replace with what they hand.
-/// Returns the places, which `error_sets` takes.
+/// A place whose type says its code never fails throws nothing, whoever
+/// fills it (#5157). Returns the places, which `error_sets` takes.
 pub fn throws_places(
 	own: ref Ledger,
 	library: ref Ledger,
@@ -123,6 +124,11 @@ pub fn throws_places(
 	let mut places: collections::BTreeSet[String] = collections::BTreeSet()
 	for (field, code) in stored {
 		places.insert(field.clone())
+		if place_never_fails(own, library, field) {
+			graph.direct.insert(field.clone(), collections::BTreeSet())
+			graph.calls.insert(field.clone(), collections::BTreeSet())
+			continue
+		}
 		stored_throws(
 			field,
 			code.resolved,
@@ -135,6 +141,9 @@ pub fn throws_places(
 		)
 	}
 	for key in open {
+		if place_never_fails(own, library, key) {
+			continue
+		}
 		let mut set: collections::BTreeSet[String] = graph.direct.remove(key)
 			?? collections::BTreeSet()
 		set.insert(f"from({key})")
@@ -403,6 +412,44 @@ fn params_as_places(
 		}
 	}
 	return open
+}
+
+/// **Whether the type of the place `key` says its code never fails** (Part I
+/// 7.1, ADR-351 D3): a field `Type.field` or a parameter `F::p` typed without
+/// `throws`. Code that can fail is refused where it is put there (`NK1102`,
+/// `NK1105`, `NK1106`, `NK2606`), in every package, so what this one does not
+/// see adds nothing. A name of a body has no type here and is not answered.
+fn place_never_fails(own: ref Ledger, library: ref Ledger, key: String) -> bool {
+	if key.contains(".") {
+		let (owner, name) = key.rsplit_once(".") ?? return false
+		let contract = own.types.get(owner) ?? library.types.get(owner) ?? return false
+		return contract.fields.iter().any(fn(field) {
+			field.name == name && code_never_fails(field.ty)
+		})
+	}
+	let (function, param) = key.rsplit_once("::") ?? return false
+	let contract = own.functions.get(function) ?? return false
+	let signature: ref Signature = contract.signature ?? return false
+	return signature.params.iter().any(fn(one) { one.0 == param && code_never_fails(one.1) })
+}
+
+/// Whether a type is code that never fails, or a `T?`, a list or a map of it.
+/// Of a type beside it that is not a plain name nothing is said.
+fn code_never_fails(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Fn { can_throw, .. } => !can_throw,
+		Ty::Nullable(inner) => code_never_fails(inner),
+		Ty::Named { args, .. } => args.iter().any(fn(arg) { code_never_fails(arg) })
+			&& args.iter().all(fn(arg) { code_never_fails(arg) || a_name_without_parts(arg) }),
+		else => false,
+	}
+}
+
+fn a_name_without_parts(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Named { args, .. } => args.len() == 0,
+		else => false,
+	}
 }
 
 /// **Whether the method `key` answers a trait's declaration**, or is one: a
@@ -1569,6 +1616,17 @@ fn maybe_thrown_in(
 	thrown_in(expr ?? return, names, holes_of, contribution_of, in_a_handler, caught, out)
 }
 
+fn maybe_thrown_in_blocks(
+	expr: ref Expr?,
+	names: ref winnow_grammar::InternerContext,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	contribution_of: fn(ref Expr) -> Contribution sync,
+	in_a_handler: bool,
+	mut out: Thrown,
+) {
+	thrown_in_blocks(expr ?? return, names, holes_of, contribution_of, in_a_handler, out)
+}
+
 // Every block an expression holds, the body of a lambda passed as an argument
 // included - and a `catch`'s handler, walked as one.
 fn thrown_in_blocks(
@@ -1660,7 +1718,8 @@ fn thrown_in_blocks(
 				thrown_in_blocks(setting.value, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
-		Expr::If { then_branch, else_branch, .. } => {
+		Expr::If { cond, then_branch, else_branch, .. } => {
+			thrown_in_blocks(cond, names, holes_of, contribution_of, in_a_handler, out)
 			thrown_in_block(then_branch, names, holes_of, contribution_of, in_a_handler, out)
 			thrown_in_block(
 				else_branch ?? return,
@@ -1691,8 +1750,17 @@ fn thrown_in_blocks(
 				thrown_in_block(handler, names, holes_of, contribution_of, true, out)
 			}
 		}
-		Expr::Match { arms, .. } => {
+		Expr::Match { value, arms, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
 			for arm in arms {
+				maybe_thrown_in_blocks(
+					arm.guard,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
 				thrown_in_blocks(arm.body, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
@@ -1704,6 +1772,120 @@ fn thrown_in_blocks(
 				thrown_in_block(arm.body, names, holes_of, contribution_of, in_a_handler, out)
 			}
 		}
+		Expr::LitInterpolated { .. } => {
+			for hole in holes_of(expr) {
+				thrown_in_blocks(hole, names, holes_of, contribution_of, in_a_handler, out)
+			}
+		}
+		// **An operand, an index, a part of a literal holds blocks as an
+		// argument does** (#5286): the handler of a `catch` written there
+		// throws in this function too.
+		Expr::Binary { lhs, rhs, .. } => {
+			thrown_in_blocks(lhs, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(rhs, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Unary { expr, .. } => thrown_in_blocks(
+			expr,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Try(inner, _) => thrown_in_blocks(
+			inner,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Throw(inner, _) => thrown_in_blocks(
+			inner,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Cast { expr, .. } => thrown_in_blocks(
+			expr,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Field { base, .. } => thrown_in_blocks(
+			base,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::SafeField { base, .. } => thrown_in_blocks(
+			base,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
+		Expr::Index { base, index, .. } => {
+			thrown_in_blocks(base, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(index, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Range { start, end, .. } => {
+			thrown_in_blocks(start, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(end, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::Coalesce { value, fallback, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(fallback, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::StructLit { fields, .. } => {
+			for field in fields {
+				maybe_thrown_in_blocks(
+					field.value,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
+			}
+		}
+		Expr::ListRepeat { value, count, .. } => {
+			thrown_in_blocks(value, names, holes_of, contribution_of, in_a_handler, out)
+			thrown_in_blocks(count, names, holes_of, contribution_of, in_a_handler, out)
+		}
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				thrown_in_blocks(item, names, holes_of, contribution_of, in_a_handler, out)
+			}
+		}
+		Expr::With { base, fields, .. } => {
+			thrown_in_blocks(base, names, holes_of, contribution_of, in_a_handler, out)
+			for field in fields {
+				maybe_thrown_in_blocks(
+					field.value,
+					names,
+					holes_of,
+					contribution_of,
+					in_a_handler,
+					out,
+				)
+			}
+		}
+		Expr::Return(value, _) => thrown_in_blocks(
+			value ?? return,
+			names,
+			holes_of,
+			contribution_of,
+			in_a_handler,
+			out,
+		),
 		else => {},
 	}
 }

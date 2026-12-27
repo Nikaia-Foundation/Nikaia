@@ -1,0 +1,48 @@
+// ADR-traits-order-v1 D4: a tuple is `Eq` and `Ord` exactly when what it
+// holds is, so `.eq` and `.compare` are asked of it as `==` and `<` are,
+// inside an `impl` of them too.
+struct Lap { at: i64 }
+
+impl Eq for Lap {
+	fn eq(self, other: Lap) -> bool { return self.at == other.at }
+}
+
+impl Ord for Lap {
+	fn compare(self, other: Lap) -> Ordering { return other.at.compare(self.at) }
+}
+
+struct Pair { both: (i64, String) }
+
+impl Eq for Pair {
+	fn eq(self, other: Pair) -> bool { return self.both.eq(other.both) }
+}
+
+impl Ord for Pair {
+	fn compare(self, other: Pair) -> Ordering { return self.both.compare(other.both) }
+}
+
+fn order(a: (i64, String), b: (i64, String)) -> Ordering { return a.compare(b) }
+
+fn same(a: (i64, String), b: (i64, String)) -> bool { return a.eq(b) }
+
+struct Count { n: i64 }
+
+// A method of the program by that name says nothing about a tuple.
+impl Count { fn eq(ref self, other: i64) -> bool { return self.n == other } }
+
+fn main() throws {
+	let one = (1, "x")
+	let other = (1, "y")
+	println(f"{one.eq(other)} {one.eq((1, "x"))} {one.compare(other):?}")
+	println(f"{order(other, one):?} {order(one, one):?}")
+	println(f"{same(one, one)} {same(one, other)} {Count { n: 1 }.eq(1)}")
+	let deep = (1, [2, 3], (true, "a"))
+	println(f"{deep.eq((1, [2, 3], (true, "a")))} {deep.compare((1, [2, 4], (true, "a"))):?}")
+	// An own order decides where a part has one: `Lap` runs downwards.
+	let early = (1, Lap { at: 1 })
+	let late = (1, Lap { at: 2 })
+	println(f"{early.compare(late):?} {early.eq(late)}")
+	let a = Pair { both: (1, "x") }
+	let b = Pair { both: (1, "y") }
+	println(f"{a == b} {a < b}")
+}

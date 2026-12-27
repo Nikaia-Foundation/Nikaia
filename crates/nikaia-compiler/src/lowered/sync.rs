@@ -8,6 +8,12 @@ pub struct SyncReach {
     pub through_code: collections::BTreeSet<String>,
     pub pauses_here: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncReach {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.blocked) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.through_code) + nikaia_std::__nikaia_deep_size!(self.pauses_here)
+    }
+}
 
 pub fn sync_holds(graph: &collections::BTreeMap<String, SyncReach>) -> collections::BTreeMap<String, bool> {
     let mut holds: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
@@ -131,6 +137,12 @@ pub(crate) struct SyncComponents {
     pub(crate) units: Vec<Vec<String>>,
     pub(crate) next: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncComponents {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.open) + nikaia_std::__nikaia_deep_size!(self.stack) + nikaia_std::__nikaia_deep_size!(self.units) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
+}
 
 pub fn sync_units(graph: &collections::BTreeMap<String, SyncReach>) -> Vec<Vec<String>> {
     let mut walk = SyncComponents { index: collections::BTreeMap::new(), low: collections::BTreeMap::new(), open: collections::BTreeSet::new(), stack: vec![], units: vec![], next: 0 };
@@ -172,6 +184,12 @@ pub struct SyncNoted {
     pub by_code: collections::BTreeMap<String, Vec<String>>,
     pub why: collections::BTreeMap<String, ModulesPause>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncNoted {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.by_code) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
     let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() }) }).collect();
@@ -209,12 +227,24 @@ pub struct Site {
     pub span: Span,
     pub what: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Site {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.what)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SyncNode {
     pub reach: SyncReach,
     pub site: Option<Site>,
     pub unit: i64,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncNode {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.reach) + nikaia_std::__nikaia_deep_size!(self.site) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -223,6 +253,12 @@ pub struct SyncGraph {
     pub nodes: collections::BTreeMap<String, SyncNode>,
     pub unit: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SyncGraph {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.unit)
+    }
+}
 
 pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, graph: &mut SyncGraph) {
     for item in items.iter() {
@@ -230,7 +266,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
             Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
                 let key = key_of_function((name).as_ref(), "", names);
-                let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
+                let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
                 sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                 declared_sync(is_sync, sync_by, &mut node);
                 graph.nodes.insert(key, node);
@@ -243,7 +279,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
                         Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
                             let key = key_of_function((name).as_ref(), &owner, names);
-                            let mut node = sync_node(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
+                            let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
                             sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                             declared_sync(is_sync, sync_by, &mut node);
                             declared_by((trait_name).as_ref(), &key_of_function((name).as_ref(), "", names), names, own, library, &mut node);
@@ -345,10 +381,20 @@ pub(crate) fn code_written(ty: Option<&Type>) -> Option<bool> {
 }
 
 pub(crate) fn code_source(value: &Expr, names: &winnow_grammar::InternerContext, code: &collections::BTreeMap<String, bool>) -> Option<bool> {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
         Expr::Variable(name, _) => { let name = *name; code.get(nikaia_std::index::as_text(&(names.resolve(name)))).copied() },
-        Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); code_source(held, names, code) },
+        Expr::Coalesce { value: held, .. } => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held },
         _ => None,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -432,6 +478,12 @@ pub struct Violation {
     pub pauses_here: String,
     pub level: String,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Violation {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.callee) + nikaia_std::__nikaia_deep_size!(self.from_library) + nikaia_std::__nikaia_deep_size!(self.unpromised) + nikaia_std::__nikaia_deep_size!(self.construct) + nikaia_std::__nikaia_deep_size!(self.pauses_here) + nikaia_std::__nikaia_deep_size!(self.level)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Promise {
@@ -439,6 +491,12 @@ pub(crate) struct Promise {
     pub(crate) promise: String,
     pub(crate) allowed: collections::BTreeSet<String>,
     pub(crate) code: collections::BTreeMap<String, bool>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Promise {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.caller) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.allowed) + nikaia_std::__nikaia_deep_size!(self.code)
+    }
 }
 
 pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
@@ -454,7 +512,7 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::I
             Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
                 let promise = match promise_of(&key_of_function((name).as_ref(), "", names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, items, names, own, library, &mut found);
+                violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, items, names, own, library, &mut found);
             },
             Item::Impl { target, methods, .. } => {
                 let owner = nikaia_std::block::Text::from(names.resolve(target.name).to_string());
@@ -463,7 +521,7 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::I
                         Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
                             let promise = match promise_of(&key_of_function((name).as_ref(), &owner, names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, items, names, own, library, &mut found);
+                            violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, items, names, own, library, &mut found);
                         },
                         _ => { },
                     }
@@ -501,7 +559,7 @@ pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, 
                     if key == *one {
                         let promise = match promise_of(&key, args, body, true, &vec![], names) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let mut found: Vec<Violation> = vec![];
-                        violations_in(&seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), &promise, &program.items, names, own, library, &mut found);
+                        violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, &program.items, names, own, library, &mut found);
                         pauses = !found.is_empty();
                     }
                 },

@@ -1,0 +1,46 @@
+use std::collections
+
+// An element of a list no name holds, or a part of one, is given away wherever
+// it is kept: by a `return`, a literal, a `keep` parameter, an arm, a lambda's
+// last value or an assignment (#5563). Text handed back is NK1104, the rest
+// NK1131, as they are for a list a name holds.
+struct Made { name: String, n: i64 }
+struct Holds { made: Made }
+struct Bag { items: Vec[Made] }
+
+fn names(n: i64) -> Vec[String] { return [f"a{n}"] }
+
+fn mades(n: i64) -> Vec[Made] { return [Made { name: f"m{n}", n: n }] }
+
+fn bag(n: i64) -> Bag { return Bag { items: mades(n) } }
+
+fn keeps(keep one: Made, mut all: Vec[Made]) { all.push(one) }
+
+fn got(n: i64) -> String { return mades(n).get(0)?.name ?? "" }
+
+fn cut(n: i64) -> String { return mades(n).first()?.name?.trim() ?? "" }
+
+fn trimmed(n: i64) -> String { return mades(n)[0].name.trim() }
+
+fn of_a_field(n: i64) -> String { return bag(n).items[0].name }
+
+fn whole(n: i64) -> Made { return mades(n)[0] }
+
+fn whole_of_a_field(n: i64) -> Made { return bag(n).items[0] }
+
+fn in_an_arm(n: i64) -> Made { return if n > 5 { Made { name: "b", n: n } } else { mades(n)[0] } }
+
+fn main() throws {
+	let made = Made { name: names(1)[0], n: 1 }
+	let holds = Holds { made: mades(1)[0] }
+	let listed: Vec[String] = [names(1)[0]]
+	let mut all: Vec[Made] = []
+	keeps(mades(1)[0], all)
+	let chosen = if all.len() > 0 { mades(1)[0] } else { Made { name: "c", n: 2 } }
+	let each = [1, 2].map(fn(n) { names(n)[0] })
+	let mut text: String = "a"
+	text = names(1)[0]
+	let mut table: collections::HashMap[i64, String] = collections::HashMap()
+	table[1] = names(1)[0]
+	println(f"{made.name} {holds.made.name} {listed.len()} {chosen.name} {each.len()} {text} {table.len()}")
+}

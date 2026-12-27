@@ -17,12 +17,24 @@ pub(crate) enum WalkPart {
     Receiver,
     Params,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkPart {
+    fn heap(&self) -> usize {
+        match self { Self::Name => 0, Self::Called => 0, Self::Declared => 0, Self::Reached => 0, Self::Lost => 0, Self::Changed => 0, Self::Handed => 0, Self::Returns => 0, Self::Constructor => 0, Self::FieldType => 0, Self::Frame => 0, Self::Receiver => 0, Self::Params => 0 }
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct WalkEntry {
     pub(crate) file: i64,
     pub(crate) part: WalkPart,
     pub(crate) key: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkEntry {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.part) + nikaia_std::__nikaia_deep_size!(self.key)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,6 +43,12 @@ pub struct WalkIndex {
     pub(crate) fields: collections::BTreeMap<String, Vec<WalkEntry>>,
     pub(crate) owned: collections::BTreeMap<String, Vec<WalkEntry>>,
     pub(crate) named: collections::BTreeMap<String, Vec<WalkEntry>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.defined) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.owned) + nikaia_std::__nikaia_deep_size!(self.named)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -42,6 +60,12 @@ pub struct WalkLedger {
     pub(crate) told: collections::BTreeMap<String, String>,
     pub(crate) words: collections::BTreeMap<String, collections::BTreeSet<String>>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkLedger {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.last) + nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.holders) + nikaia_std::__nikaia_deep_size!(self.types) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.words)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WalkOwn {
@@ -52,6 +76,12 @@ pub struct WalkOwn {
     pub(crate) used: collections::BTreeSet<String>,
     pub(crate) reads: Vec<FactsRead>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkOwn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.words) + nikaia_std::__nikaia_deep_size!(self.functions) + nikaia_std::__nikaia_deep_size!(self.structs) + nikaia_std::__nikaia_deep_size!(self.fields) + nikaia_std::__nikaia_deep_size!(self.used) + nikaia_std::__nikaia_deep_size!(self.reads)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct WalkView {
@@ -61,6 +91,12 @@ pub struct WalkView {
     pub reads: Vec<FactsRead>,
     pub(crate) keys: Vec<collections::BTreeSet<String>>,
     pub(crate) types: Vec<collections::BTreeSet<String>>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkView {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.beside) + nikaia_std::__nikaia_deep_size!(self.foreign) + nikaia_std::__nikaia_deep_size!(self.returns) + nikaia_std::__nikaia_deep_size!(self.reads) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.types)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -119,7 +155,10 @@ pub fn walk_index(files: &[&BoundsBeside]) -> WalkIndex {
         for name in one.lost.iter() { wv_put(&mut out.fields, nikaia_std::block::Text::from(name.to_string()), file, WalkPart::Lost, nikaia_std::block::Text::from(name.to_string())); }
         for name in one.changed.iter() {
             let root = nikaia_std::index::or(name.split('.').next(), || "");
-            if (name.split('.').count() as i64) == 2 && !root.ends_with("()") { wv_put(&mut out.owned, nikaia_std::block::Text::from(root.to_string()), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); } else { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); }
+            if (name.split('.').count() as i64) == 2 && !root.ends_with("()") {
+                wv_put(&mut out.owned, nikaia_std::block::Text::from(root.to_string()), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string()));
+                wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string()));
+            } else { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Changed, nikaia_std::block::Text::from(name.to_string())); }
         }
         for name in one.handed.iter() { wv_put(&mut out.fields, wv_field(name), file, WalkPart::Handed, nikaia_std::block::Text::from(name.to_string())); }
         for (name, _) in one.returns.iter() { wv_put(&mut out.named, wv_last(name), file, WalkPart::Returns, nikaia_std::block::Text::from(name.to_string())); }
@@ -217,6 +256,12 @@ pub fn walk_own(program: &Program, names: &winnow_grammar::InternerContext, coun
 pub(crate) struct WalkWords {
     pub(crate) all: collections::BTreeSet<String>,
     pub(crate) next: Vec<String>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for WalkWords {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.all) + nikaia_std::__nikaia_deep_size!(self.next)
+    }
 }
 
 impl WalkWords {
@@ -418,11 +463,22 @@ pub fn walk_view_ledger(view: &WalkView, at: i64, ledger: &Ledger) -> Ledger {
     out
 }
 
+pub(crate) fn __nikaia_test_2() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
+    let mut one = wv_beside(false);
+    one.changed.insert(String::from("Other.at"));
+    let files = nikaia_std::block::List::from_array_in([one], nikaia_std::block::place::Block);
+    let index = walk_index(&::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match files.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { __nikaia_out.push(__nikaia_item); } __nikaia_out } } }));
+    if !(index.owned.contains_key("Other")) { nikaia_std::abort::assertion_failed("assert(index.owned.contains_key(\"Other\"))", None, &[]) };
+    if !(index.fields.contains_key("at")) { nikaia_std::abort::assertion_failed("assert(index.fields.contains_key(\"at\"))", None, &[]) };
+    Ok(())
+}
+
 
 /// The `test` blocks of this file (#2082), as `nikaia test --std` runs them.
 pub(crate) fn walk_view_nikaia_tests() -> Vec<(&'static str, fn() -> Result<(), std::boxed::Box<dyn std::error::Error>>)> {
     vec![
         ("walk_view::the_last_name_of_a_path_ends_either_kind", __nikaia_test_0),
         ("walk_view::a_written_path_s_field_stands_without_what_is_taken_of_it", __nikaia_test_1),
+        ("walk_view::a_field_of_another_type_is_told_by_its_name_too", __nikaia_test_2),
     ]
 }

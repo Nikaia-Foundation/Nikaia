@@ -11,6 +11,12 @@ pub struct Trust {
     pub reasons: Vec<TrustReason>,
     pub roots: Vec<TrustRoot>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for Trust {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.reasons) + nikaia_std::__nikaia_deep_size!(self.roots)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrustReason {
@@ -18,12 +24,24 @@ pub struct TrustReason {
     pub provenance: compiler::Provenance,
     pub covered: Option<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrustReason {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.provenance) + nikaia_std::__nikaia_deep_size!(self.covered)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TrustRoot {
     pub entry: String,
     pub wrote: compiler::Wrote,
     pub span: compiler::Span,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for TrustRoot {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.entry) + nikaia_std::__nikaia_deep_size!(self.wrote) + nikaia_std::__nikaia_deep_size!(self.span)
+    }
 }
 
 pub const TRUST_UNRESOLVED: &str = "a method call this compiler could not resolve";

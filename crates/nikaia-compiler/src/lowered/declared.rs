@@ -6,6 +6,12 @@ pub struct DeclaredFn {
     pub key: String,
     pub contract: FnContract,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for DeclaredFn {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.contract)
+    }
+}
 
 pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     let count = nikaia_std::index::or(ty.count, || -1);
@@ -58,6 +64,68 @@ pub fn written_ty(names: &winnow_grammar::InternerContext, aliases: &collections
     if ty.is_view && name == TEXT { return Ty::Named { name: nikaia_std::block::Text::from(TEXT_VIEW.to_string()), args: written_all(names, aliases, &ty.generics), view: true }; }
     Ty::Named { name, args: written_all(names, aliases, &ty.generics), view: ty.is_view }
 }
+
+pub fn type_of_ty(names: &winnow_grammar::InternerContext, ty: &Ty) -> Option<Type> {
+    match ty {
+        Ty::Never => Some(type_named(names, "never", vec![])),
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            let mut out = type_named(names, if name == TEXT_VIEW { TEXT } else { name }, match types_of(names, args) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            out.is_view = view;
+            Some(out)
+        },
+        Ty::Tuple(parts) => {
+            let mut out = type_named(names, "", match types_of(names, parts) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            out.is_tuple = true;
+            Some(out)
+        },
+        Ty::Count(n) => {
+            let n = *n;
+            let mut out = type_named(names, "", vec![]);
+            out.count = Some(n);
+            Some(out)
+        },
+        Ty::Pointed { item, slice, mutable } => {
+            let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice;
+            let held = match type_of_ty(names, item) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if slice {
+                let mut out = type_named(names, ARRAY, vec![held]);
+                out.is_view = true;
+                out.is_mut = mutable;
+                return Some(out);
+            }
+            if !mutable || held.is_view || held.is_slice { return None; }
+            let mut out = held;
+            out.is_mut = true;
+            Some(out)
+        },
+        Ty::Nullable(inner) => {
+            let inner = nikaia_std::boxed::open(inner);
+            let held = match type_of_ty(names, inner) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            if held.is_nullable || held.is_mut || held.is_slice { return None; }
+            let mut out = held;
+            out.is_nullable = true;
+            Some(out)
+        },
+        Ty::Fn { params, result, is_sync, can_throw, .. } => {
+            let result = nikaia_std::boxed::open(result); let can_throw = *can_throw; let is_sync = *is_sync;
+            let mut out = type_named(names, "", match types_of(names, params) { Some(__nikaia_value) => __nikaia_value, None => return None });
+            let mut back: Option<Type> = None;
+            if result.is_some() { back = Some(match type_of_ty(names, nikaia_std::index::or(result, || &Ty::Unknown)) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+            (*out.code) = Some(Code { result: nikaia_std::block::Boxed::new(back), is_sync, can_throw, param_names: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |_| { None }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), result_from: vec![], param_keeps: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |p| { !p.is_a_view() }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }) });
+            Some(out)
+        },
+        _ => None,
+    }
+}
+
+pub(crate) fn types_of(names: &winnow_grammar::InternerContext, parts: &[Ty]) -> Option<Vec<Type>> {
+    let mut out: Vec<Type> = vec![];
+    out.reserve(parts.iter().size_hint().0); for part in parts.iter() { out.push(match type_of_ty(names, part) { Some(__nikaia_value) => __nikaia_value, None => return None }); }
+    Some(out)
+}
+
+pub(crate) fn type_named(names: &winnow_grammar::InternerContext, name: &str, generics: Vec<Type>) -> Type { Type { name: names.intern_string(name), generics, is_view: false, is_tuple: false, is_nullable: false, code: nikaia_std::block::Boxed::new(None), count: None, is_mut: false, is_slice: false, either: false, lasting: false } }
 
 pub(crate) fn lent_item(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, ty: &Type) -> Ty {
     if !ty.generics.is_empty() { return written_ty(names, aliases, unsafe { nikaia_std::proven::read(&ty.generics, (0) as usize) }); }
@@ -143,8 +211,36 @@ pub(crate) fn self_named(ty: &Ty, owner: &Ty) -> Ty {
             Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
         },
         Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); Ty::Nullable(nikaia_std::block::Boxed::new(self_named(inner, owner))) },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let mut __nikaia_cell = Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })); { #[allow(irrefutable_let_patterns)] let Ty::Nullable(__nikaia_open) = &mut __nikaia_cell else { unreachable!() }; self_named__fill(__nikaia_put, owner, &mut **__nikaia_open); } __nikaia_cell } },
         _ => ty.clone(),
+    }
+}
+#[inline(never)]
+#[allow(non_snake_case, unreachable_code, unused_variables)]
+pub(crate) fn self_named__fill(ty: &Ty, owner: &Ty, __nikaia_hole: &mut Ty) {
+    let mut ty = ty;
+    let mut __nikaia_hole = __nikaia_hole;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { let __nikaia_last: Ty = {
+    { let __nikaia_last: Ty = match ty {
+        Ty::Named { name, args, view } => {
+            let view = *view;
+            if name == "Self" && args.is_empty() {
+                if view { { let __nikaia_last: Ty = owner.as_a_view(); let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }; }
+                { let __nikaia_last: Ty = owner.clone(); let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
+            }
+            Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }), view }
+        },
+        Ty::Tuple(parts) => Ty::Tuple(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, move |a| { self_named(a, owner) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } })),
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); { let __nikaia_put: &Ty; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, Ty::Nullable(nikaia_std::block::Boxed::new({ __nikaia_put = inner; Ty::Unknown })))); __nikaia_hole = match __nikaia_hole { Ty::Nullable(__nikaia_open) => &mut **__nikaia_open, _ => unreachable!() }; break '__nikaia_again __nikaia_put } },
+        _ => ty.clone(),
+    }; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return }
+}; let _ = ::core::mem::ManuallyDrop::new(::core::mem::replace(__nikaia_hole, __nikaia_last)); return };
+        #[allow(unused_assignments)]
+        {
+            ty = __nikaia_next;
+        }
     }
 }
 
@@ -156,7 +252,7 @@ pub(crate) fn written_all(names: &winnow_grammar::InternerContext, aliases: &col
 
 pub(crate) fn declared_function(names: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, item: &Item, target: Option<&str>, outer: &collections::BTreeSet<String>, itself: Option<&Ty>) -> Option<DeclaredFn> {
     let (name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw) = match item {
-        Item::Fn { name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw, .. } => { let can_throw = *can_throw; let is_public = *is_public; let is_sync = *is_sync; let name = *name; (name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw) },
+        Item::Fn { name, generics, receiver, args, config, ret_type, is_sync, sync_by, is_public, can_throw, .. } => { let can_throw = *can_throw; let is_public = *is_public; let is_sync = *is_sync; let name = *name; (name, &(generics)[..], receiver, &(args)[..], &(config)[..], ret_type, is_sync, &(sync_by)[..], is_public, can_throw) },
         _ => return None,
     };
     let mut parameters = outer.copy_owned();

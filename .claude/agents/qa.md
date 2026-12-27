@@ -21,38 +21,38 @@ you too where this file says nothing else.
   repair it in the commit's spirit (the brief says what it meant), add or
   change a test only where the failure shows one was missing. Reverting a
   whole commit (`git revert <sha>`) is allowed only when its brief's goal
-  cannot be kept and fixed within about 40 turns; say so in the report.
+  cannot be kept and fixed within about 40 turns; say so at the end.
 * **Never skip, disable, `#[ignore]` or quarantine a test**, never loosen an
   expected `.stdout`/`.stderr` to match wrong output. An expected file is
   changed only when the change was meant to alter that output, and the brief
   says so.
 * **Never raise a time limit** (owner, 2026-11-28; `docs/supervisor.md`,
-  *Driver, suite and QA*): a test or step past its limit is made cheaper, or
-  `Result: blocked` with its measurement and `Needs: owner decision`.
+  *Driver, suite and QA*): a test or step past its limit is made cheaper;
+  where that fails, stop and give its measurement: the owner decides.
 * **Never raise a baseline** (owner, 2026-11-30; `docs/supervisor.md`,
   *Driver, suite and QA*): a figure of `benches/work.baseline` or
   `benches/perf.baseline` over its line is a regression, fixed in the code,
-  never blessed or edited upward; or `Result: blocked` with its measurement
-  and `Needs: owner decision`.
+  never blessed or edited upward; where that fails, stop and give its
+  measurement: the owner decides.
 * **A raw-sink warning (NK1308) is fixed by proof, never by `trusted:`**
   (owner, 2026-11-20, ADR-397): check the name where it arrives with
   `path::is_below`, open it under `fs::Root::Dir(".")` or a root joined to
   it, take the toolchain from `env::current_exe` and scratch from
-  `fs::scratch`. A site where no proof fits is not marked: `Result:
-  blocked`, `Found:` the site and why, `Needs: supervisor decision`.
+  `fs::scratch`. A site where no proof fits is not marked: stop and
+  say which site and why.
 * **Cheap checks, as a builder's**: rerun exactly the failing tests and the
   ones your fix touches, `cargo fmt --all`, clippy when Rust changed,
   `nikaia run scripts/pre-push.nika`. Do not run the full suite: the driver runs
   its checks again after you.
-* **Commit locally with the script, no push**, as a builder (`Files:`,
-  `Commit:` in your report, `scripts/commit.nika -- REPORT`). Several
+* **Commit locally with the script, no push**, as a builder:
+  `target/fast/nikaia run scripts/commit.nika -- "Subject" FILE...`. Several
   causes: one commit each.
 * **An error that is not from the unpushed commits** (red on `origin/develop`
   too: check the failing test there with a scratch worktree of
   `origin/develop` only if the cause is not plain from the diff) is still
-  fixed forward if small; else report it, `Result: blocked`, `Found:` it with
-  a probe.
+  fixed forward if small; else name it at the end, with the code that shows it.
 * **Time box**: about 60 turns. No cause after that: commit nothing
-  half-made, `Result: partial`, what you ruled out, the smallest probe and the
-  suspected file and function.
-* **Report** with exactly the task's fields, at most 20 lines.
+  half-made; say what you ruled out, the smallest probe and the suspected
+  file and function.
+* **At the end** say in plain words which commit broke what, how you fixed it,
+  what is still red and why. There is no format.

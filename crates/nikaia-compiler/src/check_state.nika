@@ -247,6 +247,9 @@ pub struct CheckPartOut {
 	/// Where the view's block ends, -1 until it has (and for a parameter,
 	/// whose block is the function's).
 	pub ends: i64,
+	/// The lambda it was taken out in, by where its names begin in `scope`;
+	/// -1 outside any: only that lambda's ways out leave the part missing.
+	pub lambda: i64,
 	/// **Where an arm took the part out** (#1140): an arm that takes the
 	/// parts takes them all where it opens, under its own choices, wherever
 	/// it hands one on; -1 where the hand-over took it.
@@ -311,6 +314,9 @@ pub struct CheckWayOut {
 	/// The loop it stands in directly, by where that loop opens; -1 outside
 	/// any (#1366).
 	pub in_loop: i64,
+	/// The lambda it stands in, by where its names begin in `scope`; -1
+	/// outside any.
+	pub lambda: i64,
 }
 
 /// A `??` whose left side may be lent rather than taken.
@@ -897,6 +903,11 @@ pub struct CheckMethodCalls {
 	/// (ADR-pointers-v1 D8): a pointer from `raw::alloc`, C or
 	/// `raw::from_address`, which touches everything and may take a lock.
 	pub unchecked_pointer: bool,
+	/// **The arguments of its calls that are only read, whatever the
+	/// contract's `keeps` says** (`CheckFacts.lent_bytes`, #5584): a whole
+	/// `Bytes` for `extend`, which only its type tells from a list, so the
+	/// walk of `keeps.nika` is told here.
+	pub lent_bytes: collections::BTreeSet[i64],
 }
 
 impl CheckMethodCalls {
@@ -913,6 +924,7 @@ impl CheckMethodCalls {
 			swallowed: collections::BTreeMap(),
 			joined: collections::BTreeSet(),
 			unchecked_pointer: false,
+			lent_bytes: collections::BTreeSet(),
 		}
 	}
 }
@@ -940,6 +952,35 @@ pub struct CheckCodeArg {
 	/// once (`FnContract.at_once`): a callee in another file or package.
 	pub at_once: bool,
 	pub span: Span,
+}
+
+/// **A name a `let` gives code run in place** (#5290): it, the name it was given
+/// and that one's binding, the code's own name, whether the code is a parameter
+/// of `caller` or a lambda a `let` bound, and the node of the `let`'s value.
+pub struct CheckCodeAlias {
+	pub called: String,
+	pub name: String,
+	pub id: i64,
+	pub origin: String,
+	pub parameter: bool,
+	pub caller: String,
+	pub value: i64,
+}
+
+/// One name a read of a second name can be written as, and the binding of it
+/// where it is a second name itself (`-1` for the code's own).
+pub struct CheckCodeName {
+	pub name: String,
+	pub id: i64,
+}
+
+/// A second name bound again in front of the `let` that hides its code: the
+/// name it reads there, and how it is lent (`code_alias_lets`).
+pub struct CheckCodeRebound {
+	pub name: String,
+	pub id: i64,
+	pub from: String,
+	pub kind: i64,
 }
 
 /// Code stored in a function field, as a node of its own (ADR-230 D1).

@@ -1,0 +1,9 @@
+// A free function with a `String` parameter, handed where `fn(T)` is asked and
+// `T` is text.
+fn size(s: String) -> i64 sync { return s.bytes.len() }
+
+fn given[T](x: T, f: fn(T) -> i64 sync) -> i64 sync { return f(x) }
+
+fn main() throws {
+	println(given("abc", size))
+}

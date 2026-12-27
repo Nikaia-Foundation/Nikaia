@@ -8,6 +8,12 @@ pub struct BigInt {
     low: u64,
     digits: Vec<u64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BigInt {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.sign) + nikaia_std::__nikaia_deep_size!(self.low) + nikaia_std::__nikaia_deep_size!(self.digits)
+    }
+}
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -378,7 +384,7 @@ fn magnitude_div_long(a: &[u64], b: &[u64]) -> (Vec<u64>, Vec<u64>) {
             let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(i, j)) as usize) }).overflowing_sub(p);
             let (t2, b2) = t1.overflowing_sub(borrow);
             { let __nikaia_stored = t2; unsafe { nikaia_std::proven::write(&mut u, (nikaia_std::proven::add::<i64>(i, j)) as usize, __nikaia_stored) }; }
-            borrow = if b1 { 1u64 } else { 0u64 } + if b2 { 1u64 } else { 0u64 };
+            borrow = (if b1 { 1u64 } else { 0u64 }) + if b2 { 1u64 } else { 0u64 };
         }
         let (t1, b1) = (*unsafe { nikaia_std::proven::read(&u, (nikaia_std::proven::add::<i64>(j, n)) as usize) }).overflowing_sub(carry);
         let (t2, b2) = t1.overflowing_sub(borrow);

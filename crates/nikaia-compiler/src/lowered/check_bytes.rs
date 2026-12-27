@@ -53,6 +53,12 @@ pub struct CheckTexts {
     pub(crate) known: collections::BTreeMap<String, i64>,
     pub(crate) texts: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckTexts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.known) + nikaia_std::__nikaia_deep_size!(self.texts)
+    }
+}
 
 impl CheckTexts {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

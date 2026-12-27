@@ -471,6 +471,7 @@ impl Parsed {
             holes: Default::default(),
             kept_calls: Default::default(),
             bounds_beside: nikaia_std::lock::Once::new(),
+            bounds: crate::BoundsHeld::none(),
             next_id: nikaia_std::lock::Crossing::new(self.next_id.get()),
             expr_spans: self.expr_spans.clone(),
             weights: self.weights.clone(),
@@ -835,6 +836,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         interner.intern_string("@likely"),
         interner.intern_string("@unlikely"),
     ];
+    let self_word = interner.intern_string("Self");
     let plan = nikaia_compiler::spread::spread_plan(
         &mut |text| interner.intern_string(text),
         spreads.clone(),
@@ -843,6 +845,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         program.items,
         0,
         weight_words,
+        Some(self_word),
         Some(plan),
     );
     let weights = numbered.weights.into_iter().collect();
@@ -877,6 +880,7 @@ pub fn parse_spread(input: &str, spreads: &Spreads) -> Result<Parsed> {
         holes: Default::default(),
         kept_calls: Default::default(),
         bounds_beside: nikaia_std::lock::Once::new(),
+        bounds: crate::BoundsHeld::none(),
         next_id: nikaia_std::lock::Crossing::new(after_ids),
         expr_spans,
         weights,

@@ -26,6 +26,12 @@ pub(crate) struct SvEufClasses {
     pub(crate) ring: collections::BTreeMap<i64, i64>,
     pub(crate) size: collections::BTreeMap<i64, i64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEufClasses {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.up) + nikaia_std::__nikaia_deep_size!(self.ring) + nikaia_std::__nikaia_deep_size!(self.size)
+    }
+}
 
 pub(crate) fn sv_euf_classes() -> SvEufClasses { SvEufClasses { up: collections::BTreeMap::new(), ring: collections::BTreeMap::new(), size: collections::BTreeMap::new() } }
 
@@ -81,6 +87,12 @@ pub(crate) struct SvEufIndex {
     pub(crate) held: Vec<u32>,
     pub(crate) marks: Vec<i64>,
     pub(crate) signs: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvEufIndex {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.root) + nikaia_std::__nikaia_deep_size!(self.uses) + nikaia_std::__nikaia_deep_size!(self.keys) + nikaia_std::__nikaia_deep_size!(self.top_col) + nikaia_std::__nikaia_deep_size!(self.top_arg) + nikaia_std::__nikaia_deep_size!(self.up) + nikaia_std::__nikaia_deep_size!(self.ring) + nikaia_std::__nikaia_deep_size!(self.size) + nikaia_std::__nikaia_deep_size!(self.undo) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.signed) + nikaia_std::__nikaia_deep_size!(self.hashes) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.marks) + nikaia_std::__nikaia_deep_size!(self.signs)
+    }
 }
 
 pub(crate) fn sv_euf_table(n: i64) -> Vec<i64> {

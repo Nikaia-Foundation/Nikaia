@@ -1,0 +1,59 @@
+// Known defect: An impl that keeps an owned value its trait of the same package lends is accepted (#5477)
+// ADR-views-v5 D2: a trait's signature fixes `keep` for every implementation,
+// for a value handed over as for a view. `Last` keeps the struct it is handed
+// and `Shelf` a `T`, where their traits lend them: NK1264 at each. `Sum`, which
+// only reads, and `Count`, which keeps a copy, are not refused.
+struct E { name: String }
+
+trait Sink {
+	fn put(mut self, e: E)
+}
+
+struct Last { last: E }
+
+impl Sink for Last {
+	fn put(mut self, e: E) {
+		self.last = e
+	}
+}
+
+struct Sum { n: i64 }
+
+impl Sink for Sum {
+	fn put(mut self, e: E) {
+		self.n += e.name.bytes.len()
+	}
+}
+
+trait Store[T] {
+	fn add(mut self, item: T)
+}
+
+struct Shelf[T] { items: Vec[T] }
+
+impl Store[T] for Shelf[T] {
+	fn add(mut self, item: T) {
+		self.items.push(item)
+	}
+}
+
+struct Count { last: i64 }
+
+impl Store[i64] for Count {
+	fn add(mut self, item: i64) {
+		self.last = item
+	}
+}
+
+fn main() throws {
+	let mut l = Last { last: E { name: "a" } }
+	l.put(E { name: "b" })
+	println(l.last.name)
+	let mut s = Sum { n: 0 }
+	s.put(E { name: "b" })
+	let mut shelf: Shelf[String] = Shelf { items: [] }
+	shelf.add("c")
+	let mut c = Count { last: 0 }
+	c.add(3)
+	println(s.n + shelf.items.len() + c.last)
+}

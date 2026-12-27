@@ -98,20 +98,40 @@ pub(crate) fn check_core_flow_a_parameter(state: &CheckState, world: &CheckWorld
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_root(value: &Expr) -> &Expr {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_root(base) },
-        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_root(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         _ => value,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_flow_reads_an_element(value: &Expr) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match value {
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); check_core_flow_reads_an_element(base) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
         Expr::Index { .. } => true,
         _ => false,
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
     }
 }
 
@@ -382,6 +402,13 @@ pub(crate) fn check_core_flow_else<H: CheckHost>(state: &mut CheckState, world: 
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn check_core_flow_branches_meet(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, then_branch: &Block, then: &Ty, then_leaves: bool, otherwise: &Block, other: &Ty, other_leaves: bool, span: &Span) -> Ty {
+    if !then_leaves || !other_leaves {
+        let mut given: Vec<CheckArm<'_>> = vec![];
+        if !then_leaves { given.push(CheckArm { tail: tail_value_of(then_branch), ty: then.clone() }); }
+        if !other_leaves { given.push(CheckArm { tail: tail_value_of(otherwise), ty: other.clone() }); }
+        let met = check_core_code_met(state, world, expr, &given);
+        if met.is_some() { return nikaia_std::index::or(met, || Ty::Unknown); }
+    }
     if then_leaves && other_leaves { return Ty::Never; }
     if then == other || other_leaves { return then.clone(); }
     if then_leaves { return other.clone(); }
@@ -993,7 +1020,12 @@ pub(crate) fn check_core_flow_parts(state: &mut CheckState, world: &CheckWorld<'
     check_core_flow_viewed_names(world, pattern, typed, &mut viewed);
     if viewed.is_empty() { return parts; }
     let mut out: collections::BTreeMap<String, Ty> = collections::BTreeMap::new(); #[allow(unused_mut, clippy::redundant_locals)] let mut viewed = viewed;
-    for (name, ty) in parts.iter() { if !nikaia_std::list::contains(&viewed, &name) || state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else { out.insert(nikaia_std::block::Text::from(name.to_string()), view_of_type(ty)); } }
+    for (name, ty) in parts.iter() {
+        if !nikaia_std::list::contains(&viewed, &name) || state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty) { out.insert(nikaia_std::block::Text::from(name.to_string()), ty.clone()); } else {
+            let viewed = if holds_kept_code(ty) { nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()) } else { view_of_type(ty) };
+            out.insert(nikaia_std::block::Text::from(name.to_string()), viewed);
+        }
+    }
     out
 }
 
@@ -1222,7 +1254,8 @@ pub(crate) fn check_core_flow_open_names(state: &mut CheckState, world: &CheckWo
             check_core_flow_open_name(world, pattern, nikaia_std::index::or(numbers.first().copied(), || -1), frame);
             let parts = state.open_tuple_of(world, value);
             if !parts.is_empty() {
-                let name = match match pattern_names(world, pattern).first() {
+                let __nikaia_held_0 = pattern_names(world, pattern);
+                let name = match match __nikaia_held_0.first() {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1264,7 +1297,8 @@ pub(crate) fn check_core_flow_open_name(world: &CheckWorld<'_, '_, '_, '_, '_, '
         _ => false,
     };
     if !one || !an_open_part(number) { return; }
-    let name = match match pattern_names(world, pattern).first() {
+    let __nikaia_held_1 = pattern_names(world, pattern);
+    let name = match match __nikaia_held_1.first() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1712,7 +1746,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     state.a_null_arm_on_a_plain_value(world, &over, value, arms, span);
     state.a_pattern_of_another_type(world, &over, value, arms, span);
     if over_error { state.a_type_that_cannot_arrive(world, &over, value, arms, span); }
-    let met = if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
+    let code: Option<Ty> = if any { check_core_code_met(state, world, expr, &answered) } else { None };
+    let met = if code.is_some() { nikaia_std::index::or(code, || Ty::Unknown) } else if any && agree { seen } else if !any && !arms.is_empty() { Ty::Never } else { check_core_flow_meet(state, world, expr, &answered, span) };
     if state.facts.walk.on { check_steps_joined(state, arms_seen, &met); }
     met
 }

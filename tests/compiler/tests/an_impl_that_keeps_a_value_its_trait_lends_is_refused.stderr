@@ -1,0 +1,17 @@
+error[NK1264]: `Last::put` keeps `e`, which `Sink::put` lends.
+   --> tests/an_impl_that_keeps_a_value_its_trait_lends_is_refused.nika:15:19
+    |
+ 15 | 	fn put(mut self, e: E) {
+    |                   ^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait still has the value after the call.
+    = help: Write `keep e` in `Sink::put` and here, or store a copy with `.clone()`.
+error[NK1264]: `Shelf::add` keeps `item`, which `Store::add` lends.
+   --> tests/an_impl_that_keeps_a_value_its_trait_lends_is_refused.nika:35:19
+    |
+ 35 | 	fn add(mut self, item: T) {
+    |                   ^^^^^^^
+    |
+    = note: A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait still has the value after the call.
+    = help: Write `keep item` in `Store::add` and here, or store a copy with `.clone()`.
+2 type errors

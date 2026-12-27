@@ -1387,6 +1387,12 @@ impl EmitState {
 			i += 1
 			let written = escaped_name(emit_text(world, field.name))
 			let plain = emit_text(world, field.name)
+			// **A second name of a function value is its first** (#5290): the
+			// shorthand `H { g }` after `let g = h` is `H { g: h }`.
+			let named = match self.facts.code_alias_reads.get(field_key(node, fields, field)) {
+				null => written.clone(),
+				first => escaped_name(first),
+			}
 			// **The map a fast map field is given is made fast** (#1607).
 			walk.trusting = trusting || self.fast_slots.contains(f"f:{owner}.{plain}")
 			out.push(written)
@@ -1399,6 +1405,12 @@ impl EmitState {
 			// A box moved through is handed on as it is (#4763).
 			let kept = emit_place_kept_box(self.facts.boxes_kept, field.value)
 			let boxed = self.is_boxed_field(owner, plain) && !kept
+			// **The part the next pass fills** (ADR-tail-calls-v1 D2).
+			if self.emit_tail_is_hole(walk, field.value) {
+				out.push(": ")
+				self.emit_tail_hole(walk, out, boxed, boxed_built)
+				continue
+			}
 			let mut before = around_before.clone()
 			let mut after = around_after.clone()
 			if boxed && walk.here_block && boxed_built != "new" {
@@ -1473,7 +1485,7 @@ impl EmitState {
 					out.push(".clone()")
 				}
 				out.push(after)
-			} else if wrapped || boxed || self.facts.lent_fields.contains(field_key(
+			} else if wrapped || boxed || named != written || self.facts.lent_fields.contains(field_key(
 				node,
 				fields,
 				field,
@@ -1487,18 +1499,18 @@ impl EmitState {
 						// and a wrapper has to be written around the name - which means
 						// writing the pair out. A name bound to `s.bytes` is copied into
 						// a `Bytes` of its own (ADR-320 D11).
-						let mut put = written.clone()
+						let mut put = named.clone()
 						// **A name lent into a `ref` field** (D37), opened where it
 						// is a `T?` of its own (#4290), as the written pair is.
 						let key = field_key(node, fields, field)
 						let opened: String = self.facts.opened_fields.get(key)?.clone() ?? ""
 						if opened != "" {
-							put = f"({written}){opened}"
+							put = f"({named}){opened}"
 						} else if self.facts.lent_fields.contains(key) {
-							put = f"&{written}"
+							put = f"&{named}"
 						}
 						if self.facts.kept_byte_fields.contains((node_key(node), plain.clone())) {
-							put = f"nikaia_std::bytes::Bytes::from({written})"
+							put = f"nikaia_std::bytes::Bytes::from({named})"
 						}
 						// **`P { f }` over a kept function value copies it** (#1031).
 						if self.facts.kept_fn_fields.contains((node_key(node), plain.clone()))
@@ -1506,8 +1518,17 @@ impl EmitState {
 								node_key(node),
 								plain,
 							)) {
-								put = f"{written}.clone()"
+								put = f"{named}.clone()"
 							}
+						// **And one that does less than the field's type allows
+						// is fitted to it** (ADR-277 D7, #5427).
+						let fit: FactCodeFit? = self.facts.fitted_code_fields.get((
+							node_key(node),
+							emit_text(world, field.name),
+						))?.clone()
+						if fit != null {
+							put = f"{{ let __nikaia_kept = {put}; {emit_fitted_kept(fit, fit.optional, host.overlaps_user_code())} }}"
+						}
 						// What is around it is what is around a written value: a `T?`
 						// it is wrapped in, a type it is widened to, its box.
 						out.push(f": {before}{put}{after}")

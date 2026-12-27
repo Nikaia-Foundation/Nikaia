@@ -1,0 +1,23 @@
+// ADR-prover-found-facts-v1: `let mut at = 0` leaves the number's type open
+// until its first use settles it (Part I 2.4), and it settles to a whole number
+// only. So `after`, the result of a call on it, is a number of the bounds walk,
+// and the guard below it proves the index.
+fn seen(text: String) -> bool {
+	let mut at = 0
+	while at < text.bytes.len() {
+		let after = at.saturating_add(3)
+		if after < 0 || after >= text.bytes.len() {
+			break
+		}
+		if text.bytes[after] == 120 {
+			return true
+		}
+		at = after
+	}
+	return false
+}
+
+fn main() throws {
+	println(f"{seen("abcxabxx")}")
+	println(f"{seen("abc")}")
+}

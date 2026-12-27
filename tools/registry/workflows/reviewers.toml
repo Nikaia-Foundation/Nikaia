@@ -1,0 +1,5 @@
+# The GitHub accounts whose approving review accepts what a person decides: a new
+# package, a change of owner, a version withdrawn (ADR-registry-1 D5). It stands
+# in the root of the index, and only the list on `main` counts. With an empty
+# list nobody can accept anything.
+reviewers = []

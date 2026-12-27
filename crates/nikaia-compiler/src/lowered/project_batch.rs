@@ -66,6 +66,12 @@ pub(crate) struct ProjectBatchProgram {
     pub(crate) rust: String,
     pub(crate) sources: Vec<fs::Path>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectBatchProgram {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.sources)
+    }
+}
 
 pub(crate) async fn project_batch_lower<H: ProjectDriveWrapperHost>(host: &H, list: &std::path::Path, no_cache: bool) -> Result<Vec<ProjectBatchProgram>, std::boxed::Box<dyn std::error::Error>> {
     let text = match fs::read_to_string(list, &fs::Root::Anywhere).await {
@@ -89,7 +95,7 @@ pub(crate) async fn project_batch_lower<H: ProjectDriveWrapperHost>(host: &H, li
         if k >= listed.len() as i64 || k >= entries.len() as i64 { continue; }
         let (rust, read, warnings) = match made { Some(__nikaia_value) => __nikaia_value, None => continue };
         let entry = (&entries[nikaia_std::index::at(k)]);
-        host.write_if_changed(&project_batch_warned(entry), &nikaia_std::block::Text::from(warnings.to_string()))?;
+        (match host.write_if_changed(&project_batch_warned(entry), &nikaia_std::block::Text::from(warnings.to_string())) { __nikaia_result => __nikaia_result? });
         programs.push(ProjectBatchProgram { name: nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&listed, (k) as usize) }).to_string()), rust: nikaia_std::block::Text::from(rust.to_string()), sources: read.copy_owned() });
     } } } }
     Ok(programs)
@@ -103,11 +109,11 @@ pub(crate) async fn project_batch_keyed<H: ProjectDriveWrapperHost>(host: &H, li
     };
     let (digest, packages) = project_test_runs_base_read(&base);
     let mut lines: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for program in project_batch_lower(host, list, no_cache).await? {
+    for program in (match project_batch_lower(host, list, no_cache).await { __nikaia_result => __nikaia_result? }) {
         let key = match project_test_runs_key(&digest, &program.rust, &packages) { Some(__nikaia_value) => __nikaia_value, None => continue };
         lines.push_in(format!("{}\t{}\n", program.name, key), nikaia_std::block::place::Block);
     }
-    host.write_if_changed(&nikaia_std::fs::path::with_extension(&(list), std::path::Path::new(&("keys"))), &nikaia_std::block::Text::from(lines.join("")))?;
+    (match host.write_if_changed(&nikaia_std::fs::path::with_extension(&(list), std::path::Path::new(&("keys"))), &nikaia_std::block::Text::from(lines.join(""))) { __nikaia_result => __nikaia_result? });
     Ok(())
 }
 
@@ -115,7 +121,7 @@ pub(crate) async fn project_batch_lowered<H: ProjectDriveWrapperHost>(host: &H, 
     #[allow(unused_mut)] let mut names: Vec<String> = vec![];
     let mut modules: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut names = names;
     let mut sources: Vec<fs::Path> = vec![];
-    for program in project_batch_lower(host, list, no_cache).await? {
+    for program in (match project_batch_lower(host, list, no_cache).await { __nikaia_result => __nikaia_result? }) {
         let module = match project_batch_module(&project_batch_module_name(&program.name), &program.rust) { Some(__nikaia_value) => __nikaia_value, None => continue };
         names.push(nikaia_std::block::Text::from(program.name.to_string()));
         modules.push(module);

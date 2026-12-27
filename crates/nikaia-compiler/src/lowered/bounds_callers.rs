@@ -9,12 +9,24 @@ pub struct BoundsCallerFile {
     pub derived: Vec<String>,
     pub gates: collections::BTreeMap<String, String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BoundsCallerFile {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.source) + nikaia_std::__nikaia_deep_size!(self.refused) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.gates)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CallersSide {
     pub(crate) param: String,
     pub(crate) place: i64,
     pub(crate) of: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallersSide {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.param) + nikaia_std::__nikaia_deep_size!(self.place) + nikaia_std::__nikaia_deep_size!(self.of)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -28,12 +40,24 @@ pub(crate) struct CallersRefusal {
     pub(crate) calls: i64,
     pub(crate) failed: Vec<CallersFailed>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallersRefusal {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.own) + nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.claim) + nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.right) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.failed)
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) struct CallersFailed {
     pub(crate) node: i64,
     pub(crate) at: i64,
     pub(crate) unwalked: bool,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallersFailed {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.node) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.unwalked)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -44,6 +68,12 @@ pub(crate) struct CallersStep {
     pub(crate) unwalked: bool,
     pub(crate) call: Option<CallersCall>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallersStep {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.file) + nikaia_std::__nikaia_deep_size!(self.claim) + nikaia_std::__nikaia_deep_size!(self.at) + nikaia_std::__nikaia_deep_size!(self.unwalked) + nikaia_std::__nikaia_deep_size!(self.call)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct CallersCall {
@@ -51,6 +81,12 @@ pub(crate) struct CallersCall {
     pub(crate) reason: String,
     pub(crate) list: String,
     pub(crate) text: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CallersCall {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.function) + nikaia_std::__nikaia_deep_size!(self.reason) + nikaia_std::__nikaia_deep_size!(self.list) + nikaia_std::__nikaia_deep_size!(self.text)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -294,7 +330,8 @@ pub(crate) fn callers_call_in(function: &str, gate: &str, args: &[FnArg], body: 
             if side.param == "self" && reason == "" && side.of != "length" { reason = reason_field_index(); }
             if side.place < 0 { continue; }
             let value = match handed.get::<usize>(nikaia_std::count::of(side.place)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let read = nikaia_std::index::or(match callers_paths(&refusal.claim, &side.param).first() {
+            let __nikaia_held_0 = callers_paths(&refusal.claim, &side.param);
+            let read = nikaia_std::index::or(match __nikaia_held_0.first() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || nikaia_std::block::Text::from(side.param.to_string()).into());

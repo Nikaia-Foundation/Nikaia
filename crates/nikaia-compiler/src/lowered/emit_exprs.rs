@@ -23,6 +23,12 @@ pub(crate) struct EmitArg {
     pub(crate) name: String,
     pub(crate) ty: Ty,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for EmitArg {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.ty)
+    }
+}
 
 pub(crate) fn emit_argument(contract: &FnContract, i: i64) -> Option<EmitArg> {
     let signature = match match contract.signature.as_ref() {
@@ -194,7 +200,7 @@ impl EmitState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        for param in signature.params.iter() { if param.0 == name && !param.1.is_a_view() && copies_plainly(&param.1) { return true; } }
+        for param in signature.params.iter() { if param.0 == name && !param.1.is_a_view() && copies_plainly(&param.1) && !a_run_parameter(&param.1) { return true; } }
         false
     }
     pub fn slices(&self, index: &Expr) -> bool {

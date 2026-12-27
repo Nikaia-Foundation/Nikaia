@@ -1,0 +1,135 @@
+// A choice of function values is typed by its place and kept there, whatever
+// the place is: one way for all of them (#5522, Part I 5.3).
+
+struct Held {
+	f: fn(i64) -> i64,
+	n: i64,
+}
+
+struct Failing {
+	f: fn(i64) -> i64 throws,
+	n: i64,
+}
+
+fn one(x: i64) -> i64 {
+	return x + 1
+}
+
+fn two(x: i64) -> i64 {
+	return x * 2
+}
+
+fn may(x: i64) -> i64 throws {
+	return x * 3
+}
+
+fn size(s: String) -> i64 {
+	return s.bytes.len()
+}
+
+fn double(s: String) -> i64 {
+	return s.bytes.len() * 2
+}
+
+fn run(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn picked(b: bool) -> fn(i64) -> i64 {
+	if b {
+		let names = [1, 2]
+		fn(x) { x + names.len() }
+	} else {
+		fn(x) { x }
+	}
+}
+
+/// A choice in a list whose type nothing says.
+fn untyped_list(b: bool) throws {
+	for f in [if b { one } else { two }, two] {
+		println(f(5))
+	}
+	for f in [if b { fn(x: i64) { x + 7 } } else { fn(x: i64) { x } }, two] {
+		println(f(5))
+	}
+}
+
+/// A choice in a list declared to hold code that may fail.
+fn failing_list(b: bool) throws {
+	let list: Vec[fn(i64) -> i64 throws] = [if b { may } else { one }, one]
+	for f in list {
+		println(f(5))
+	}
+}
+
+/// A choice of tuples that hold code.
+fn tuples(b: bool) throws {
+	let (f, n) = if b { (one, 1) } else { (two, 2) }
+	println(f(5) + n)
+}
+
+/// A choice put into a field by a `with`.
+fn with_fields(b: bool) throws {
+	let held = Held { f: one, n: 1 }
+	let other = held with { f: if b { fn(x) { x + 7 } } else { one } }
+	println(other.f(5))
+	let failing = Failing { f: one, n: 1 }
+	let next = failing with { f: if b { may } else { one } }
+	println(next.f(5))
+}
+
+/// A lambda takes the names its arm bound.
+fn names_of_an_arm(b: bool) throws {
+	println(run(if b {
+		let names = [1, 2]
+		fn(x) { x + names.len() }
+	} else { fn(x) { x } }))
+	let none: (fn(i64) -> i64)? = null
+	let f = none ?? if b {
+		let names = [1, 2]
+		fn(x) { x + names.len() }
+	} else { fn(x) { x } }
+	println(f(1))
+	let g = if b {
+		let names = [1, 2]
+		let own = fn(x: i64) { x + names.len() }
+		own
+	} else { fn(x: i64) { x } }
+	println(g(1))
+	let last = picked(b)
+	println(last(1))
+}
+
+/// A function that reads its text, in a list and a tuple, beside a choice.
+fn text_read(b: bool) throws {
+	for f in [if b { size } else { double }, double] {
+		println(f("abc"))
+	}
+	for f in [size, if b { size } else { double }] {
+		println(f("abc"))
+	}
+	let (g, n) = if b { (size, 1) } else { (double, 2) }
+	println(g("abc") + n)
+	let pair: (fn(ref String) -> i64, i64) = (double, 1)
+	let (h, m) = pair
+	println(h("abc") + m)
+	let list: Vec[fn(ref String) -> i64] = [size, double]
+	for f in list {
+		println(f("abc"))
+	}
+}
+
+fn main() throws {
+	text_read(true)
+	text_read(false)
+	untyped_list(true)
+	untyped_list(false)
+	failing_list(true)
+	failing_list(false)
+	tuples(true)
+	tuples(false)
+	with_fields(true)
+	with_fields(false)
+	names_of_an_arm(true)
+	names_of_an_arm(false)
+}

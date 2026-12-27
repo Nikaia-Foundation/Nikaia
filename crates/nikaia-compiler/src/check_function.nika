@@ -1938,7 +1938,11 @@ fn check_function_frame[H: CheckHost](
 		}
 		local.changing = arg.mutable
 		if arg.mutable {
-			let copied = !local.ty.is_a_view() && copies_plainly(local.ty)
+			// An `Array[T]` with no length is a run, lent `&mut [T]`, and is
+			// never read whole as a copy (ADR-views-v5 D11, #5288).
+			let copied = !local.ty.is_a_view()
+				&& copies_plainly(local.ty)
+				&& !a_run_parameter(local.ty)
 			state.facts.mut_parameters.insert(id, copied)
 		}
 		// **In a copy, a `comptime` parameter is its value** (ADR-333 D3,
@@ -2205,6 +2209,7 @@ fn check_function_wrap_tail[H: CheckHost](
 	}
 	let nullable = check_function_is_nullable(expected)
 	let branches = check_function_is_branching(value)
+	state.a_proved_list_lent(expected, value)
 	let how = check_widened_slot(state, world, host, shown, expected, value, span)
 	let wrap: FactWrap = how ?? FactWrap::Path
 	let node = id_of(value) as i64
@@ -2570,20 +2575,43 @@ fn check_function_fn[H: CheckHost](
 		if last != null {
 			let value: ref Expr = last ?? return
 			state.leaves_given_out(world, value, "handed back to the caller")
-			// **Code it hands back is kept**, as a `return`'s is (#5056).
-			check_core_kept_values(
-				state,
-				world,
-				expected ?? Ty::Unknown,
-				value,
-				check_function_last_span(body) ?? at.clone(),
-			)
 		}
 	}
+	let mut frame_names: Vec[String] = []
+	if receiver != null {
+		frame_names.push("self")
+	}
+	for arg in args {
+		frame_names.push(world.words.resolve(arg.name).clone())
+	}
+	for option in config {
+		frame_names.push(world.words.resolve(option.name).clone())
+	}
+	let outer_tails = tail_asked(
+		state,
+		world,
+		key,
+		own_name,
+		receiver != null,
+		frame_names,
+		body,
+	)
 	let outer_value = state.flow.tail_value
 	state.flow.tail_value = check_function_tail_value(body)
 	let tail = check_core_block(state, world, host, body)
 	state.flow.tail_value = outer_value
+	tail_judged(
+		state,
+		world,
+		key,
+		own_name,
+		receiver,
+		args,
+		config,
+		frame_names,
+		body,
+		outer_tails,
+	)
 	state.flow.grown_text = outer_grown
 	state.flow.grown_only_text = outer_grown_only
 	state.flow.kept_names = outer_kept

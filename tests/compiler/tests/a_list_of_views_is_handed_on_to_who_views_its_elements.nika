@@ -1,0 +1,58 @@
+// A function that views the elements of a list of views is lent the list for
+// the call alone (ADR-views-v5 D12), so another that is lent the list hands it
+// on, and a list built for the call ends before the views do.
+
+struct Ledger {
+	name: String,
+}
+
+struct Unit {
+	ledger: Ledger,
+	name: String,
+}
+
+impl Unit {
+	fn ledger(ref self) -> ref Ledger {
+		return self.ledger
+	}
+}
+
+struct View {
+	kept: Vec[Ledger],
+}
+
+fn others(here: ref Unit, beside: ref Vec[ref Unit]) -> Vec[ref Ledger] {
+	return beside.iter()
+		.filter(fn(other) { other.ledger.name != here.ledger.name })
+		.map(fn(other) { other.ledger() })
+		.collect()
+}
+
+fn seen(here: ref Unit, beside: ref Vec[ref Unit], view: ref View?) -> Vec[ref Ledger] {
+	return match view {
+		null => others(here, beside),
+		view => view.kept.iter().collect(),
+	}
+}
+
+fn last(beside: ref Vec[ref Unit]) -> ref Unit {
+	return beside[beside.len() - 1]
+}
+
+fn of_the_last(here: ref Unit, two: ref Vec[Unit]) -> ref Unit {
+	let all: Vec[ref Unit] = two.iter().collect()
+	return last(all)
+}
+
+fn main() throws {
+	let one = Unit { ledger: Ledger { name: "one" }, name: "first" }
+	let two = [
+		Unit { ledger: Ledger { name: "two" }, name: "second" },
+		Unit { ledger: Ledger { name: "one" }, name: "third" },
+	]
+	let all: Vec[ref Unit] = two.iter().collect()
+	println(f"{seen(one, all, null).len()}")
+	let view = View { kept: [Ledger { name: "a" }, Ledger { name: "b" }, Ledger { name: "c" }] }
+	println(f"{seen(one, all, view).len()}")
+	println(of_the_last(one, two).name)
+}
