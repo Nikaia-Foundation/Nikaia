@@ -111,6 +111,13 @@ fn check_arguments_owned_literals_bind(
 	}
 }
 
+fn check_arguments_a_plain_some(how: ref FactWrap) -> bool sync {
+	return match how {
+		FactWrap::Constructor => true,
+		else => false,
+	}
+}
+
 fn check_arguments_nullable(ty: ref Ty) -> bool sync {
 	return match ty {
 		Ty::Nullable(_) => true,
@@ -849,7 +856,9 @@ fn check_arguments[H: CheckHost](
 			let own_number = state.flow.open_own_types.contains(wide_named(want))
 				&& state.open_numbers_in(world, value).len() > 0
 			if !own_number {
-				state.constant_fits(world, value, want, span)
+				// The type the call's brackets give the parameter (#5568).
+				let measured = state.flow.bracket_wants.get(at)?.clone() ?? want.clone()
+				state.constant_fits(world, value, measured, span)
 			}
 			// **A walked empty list's element handed to a typed parameter**
 			// says what the list holds (ADR-135 D2, #3458), a lent one too
@@ -986,8 +995,20 @@ fn check_arguments[H: CheckHost](
 			)
 			// **Only a value the callee builds that stays holds it**
 			// (`held_whole`, ADR-views-v5 D5, #3940): a name read again
-			// after the call is handed a copy, not refused.
-			if own && contract.held_whole.contains(name) {
+			// after the call is handed a copy, not refused, where its type has
+			// one: a `File` has none (Part I 4.7).
+			if own
+				&& contract.held_whole.contains(name)
+				&& check_core_call_on_clones(
+					world.parts_beside,
+					state.structs,
+					state.enums,
+					state.enum_payloads,
+					state.struct_parameters,
+					state.type_parameters,
+					world,
+					found_here,
+				) {
 				check_arguments_held_copy(state, value, before)
 			}
 		}
@@ -1106,7 +1127,16 @@ fn check_arguments[H: CheckHost](
 			let var = check_arguments_var_name(declared) ?? continue
 			let nullable = check_arguments_nullable(found_here)
 			let run = run_vars.contains(var)
-			if !found_here.is_a_view() || found_here == text_view || nullable || run {
+			// A view put inside an option (Part I 2.3, #5568) is copied into it,
+			// and the option made for the call is what is lent.
+			let into_option = !nullable
+				&& (nullable_vars.contains(var)
+						|| check_arguments_nullable(state.flow.bracket_wants.get(at)?.clone() ?? Ty::Unknown))
+			if !found_here.is_a_view()
+				|| found_here == text_view
+				|| nullable
+				|| run
+				|| into_option {
 				state.facts.lent_args.insert(id_of(value) as i64)
 			}
 			if var == handed_back
@@ -1115,7 +1145,7 @@ fn check_arguments[H: CheckHost](
 			}
 			if run
 				&& !nullable
-				&& !nullable_vars.contains(var)
+				&& !into_option
 				&& !check_arguments_a_cut(value) {
 				state.facts.lent_slot_runs.insert(id_of(value) as i64)
 				if check_arguments_a_run(found_here, given_here) {
@@ -1333,7 +1363,12 @@ fn check_arguments[H: CheckHost](
 				if lent && !want.is_a_view() && check_arguments_made_a_path(wrap) {
 					state.facts.lent_args.insert(id_of(value) as i64)
 				}
-				state.facts.nullable_args.insert(id_of(value) as i64, wrap)
+				if argument.arm && check_arguments_a_plain_some(wrap) {
+					// An arm is put into the option where it ends.
+					state.some_at_the_tails(value)
+				} else {
+					state.facts.nullable_args.insert(id_of(value) as i64, wrap)
+				}
 			}
 			continue
 		}

@@ -766,6 +766,12 @@ fn a_map_type(name: String) -> bool {
 	return last == "HashMap" || last == "BTreeMap" || last == "Map"
 }
 
+/// The set types whose element the first use that says one decides (#4614).
+fn a_set_type(name: String) -> bool {
+	let last = type_last_segment(name)
+	return last == "HashSet" || last == "BTreeSet"
+}
+
 /// A literal of another kind than `kind` (`bool` or `text`): a number, a
 /// character and `null` are never what a truth value or text wants.
 fn is_a_literal_other_than(expr: ref Expr, kind: String) -> bool {

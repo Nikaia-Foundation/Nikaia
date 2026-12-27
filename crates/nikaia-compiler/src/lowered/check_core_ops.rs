@@ -718,7 +718,14 @@ pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_ops_calls(value: &Expr) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { matches!(each, Expr::Call { .. } | Expr::MethodCall { .. } | Expr::SafeMethod { .. }) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
+pub(crate) fn check_core_ops_a_pending(state: &CheckState, value: &Expr) -> bool {
+    let key = id_of(value) as i64;
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match state.flow.pending_coalesces.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { one.key == key }) { __nikaia_found = true; break; } } __nikaia_found } } })
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_opening(held: &Ty) -> String { if check_core_ops_plain_text(held) { String::from(".as_deref()") } else { String::from(".as_ref()") } }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
@@ -1077,6 +1084,7 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     state.flow.read_a_map = false;
     let lending = state.flow.lending_let;
     state.flow.lending_let = false;
+    let bound_by_let = state.flow.let_value == id_of(expr) as i64;
     let left = check_core_expr(state, world, host, value, span);
     check_core_ops_a_boxed_move(state, world, value, &left);
     let read_now = state.flow.read_a_map;
@@ -1136,6 +1144,10 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
     if nullable && a_copy_by_value(&inner) && check_core_stmt_a_mut_parameter(&state, world, value) { state.facts.view_derefs.insert(node_key(value)); }
     if place && (state.jumps(world, fallback) || jumps_at_the_end(fallback)) && nullable && state.takes_away(world, &inner.unseen()) && (check_core_ops_lent_root(&state, world, value) || check_core_ops_behind_a_view(&state, world, value) || check_core_ops_field_of_a_lent_parameter(&state, world, value)) {
         if check_core_ops_plain_text(&inner) { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_deref()")); } else { state.facts.lent_coalesces.insert(id_of(expr) as i64, String::from(".as_ref()")); }
+        if check_core_ops_a_coalesce(fallback) && !check_core_ops_a_map_read_past_a_jump(&state, world, fallback) && !other.is_a_view() && moves(&other) && a_view_of_type(&inner).is_some() && check_core_ops_same_or_open(&inner, &other) {
+            state.facts.slot_fallbacks.insert(id_of(expr) as i64, check_core_ops_plain_text(&inner));
+            state.flow.in_a_slot.insert(id_of(expr) as i64);
+        }
         return nikaia_std::index::or(a_view_of_type(&inner), || inner.into());
     }
     if place && nullable && check_core_ops_plain_text(&inner) && check_core_ops_lit_str(fallback) && (check_core_ops_behind_a_view(&state, world, value) || check_core_ops_in_a_list_element(&state, value)) {
@@ -1153,9 +1165,23 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         }
     }
     if place {
-        let opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
-        if opened.is_some() { state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span) }); } else {
-            let refused: Vec<CheckFinding> = if leaves || check_core_ops_calls(fallback) { vec![] } else { state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span) };
+        let mut opened: Option<String> = state.a_coalesce_that_may_lend(world, value, &left, fallback, &other);
+        let in_an_element = nullable && !leaves && !jumps_at_the_end(fallback) && state.takes_away(world, &inner.unseen()) && check_core_ops_in_a_list_element(&state, value);
+        let mut made: Option<bool> = None;
+        if opened.is_none() && in_an_element && !inner.is_a_view() && check_core_ops_same_or_open(&inner, &other) {
+            if check_core_ops_a_pending(&state, fallback) { opened = Some(check_core_ops_opening(&inner)); } else if made_in_the_call(fallback) {
+                opened = Some(check_core_ops_opening(&inner));
+                made = Some(check_core_ops_plain_text(&inner));
+            }
+        }
+        if opened.is_some() {
+            state.flow.pending_coalesces.push(CheckPendingCoalesce { key: id_of(expr) as i64, left: id_of(value) as i64, ty: left.clone(), span: Span { start: span.start, end: span.end }, opened: nikaia_std::block::Text::from(nikaia_std::index::or(opened.as_deref(), || "").to_string()), fallback: if check_core_ops_a_field(fallback) || check_core_ops_variable(fallback) { id_of(fallback) as i64 } else { -1 }, fallback_ty: other.clone(), elements: state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span), made });
+            if bound_by_let && in_an_element {
+                let view = a_view_of_type(&inner);
+                if view.is_some() && state.a_pending_coalesce_is_lent(expr) { return nikaia_std::index::or(view, || inner.into()); }
+            }
+        } else {
+            let refused: Vec<CheckFinding> = if leaves || jumps_at_the_end(fallback) { vec![] } else { state.elements_given_to_a_coalesce(world, value, &left, fallback, &other, span) };
             if refused.is_empty() { state.hands_over(world, value, &left, "given to `??`", span); }
             state.findings.extend(refused);
         }
@@ -1693,7 +1719,7 @@ pub(crate) fn check_core_ops_lambda_tail_wrapped<H: CheckHost>(state: &mut Check
     check_core_call_variables_in(&want, &mut vars);
     if !vars.is_empty() { return; }
     let returns: Vec<CheckLambdaReturn> = state.flow.last_lambda_returns.copy_owned();
-    for one in returns.iter() {
+    for one in returns {
         if one.ty.is_never() || check_function_is_nullable(&one.ty) { continue; }
         for value in one.value.iter() { check_function_wrap_tail(state, world, host, &one.ty, &want, value, &one.at); }
     }

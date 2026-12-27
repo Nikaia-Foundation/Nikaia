@@ -268,6 +268,7 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         return None;
     }
     let how = match check_wrap_for(found, want, literal) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if !check_overflow_goes_inside(state, world, &how, value, found, want) { return None; }
     let widen: String = match how {
         FactWrap::Widen(ref into) => nikaia_std::block::Text::from(into.to_string()),
         _ => String::from(""),
@@ -277,6 +278,24 @@ pub(crate) fn check_widened_slot<H: CheckHost>(state: &mut CheckState, world: &C
         if state.narrow_by_width(world, given, &widen, span) || state.widen_operands(world, given, &widen, span) { return None; }
     }
     Some(how)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_overflow_goes_inside(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, how: &FactWrap, value: Option<&Expr>, found: &Ty, want: &Ty) -> bool {
+    let plain = matches!(how, FactWrap::Constructor);
+    let inner = match want {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner },
+        _ => return true,
+    };
+    if !plain || found.is_open() || !wholly_known(inner) { return true; }
+    if check_steps_fits(state, found, inner) || check_steps_fits(state, &unviewed_type(found), &unviewed_type(inner)) || check_steps_fits(state, found, &check_core_call_text_given(inner, found, false)) { return true; }
+    let both_code = matches!((found, inner), (Ty::Fn { .. }, Ty::Fn { .. }));
+    if both_code { return true; }
+    let given = match value { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let item = collected_item(world, found, given);
+    if item.is_some() && collect_builds(state, &match item { Some(__nikaia_value) => __nikaia_value, None => return true }, inner) { return true; }
+    check_float_literal_fits(given, inner) || check_core_call_a_byte(state, world, inner, given).is_some()
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

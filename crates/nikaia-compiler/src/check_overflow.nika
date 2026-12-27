@@ -24,8 +24,8 @@ impl CheckState {
 		let here = span.start as i64
 		if !(op == BinaryOp::Add || op == BinaryOp::Sub || op == BinaryOp::Mul || op == BinaryOp::Div || op == BinaryOp::Rem)
 			|| self.flow.overflowed.contains(here) {
-				return
-			}
+			return
+		}
 		let left = self.constant_of(world, lhs) ?? return
 		let right = self.constant_of(world, rhs) ?? return
 		// An operand past the 65 bits has said so where it was folded.
@@ -389,8 +389,8 @@ fn check_widened_slot[H: CheckHost](
 		}
 		if check_overflow_list_into_nullables(state, given, found, want)
 			|| a_collect_into_an_option(state, world, found, want, given) {
-				return null
-			}
+			return null
+		}
 	}
 	// **A number nothing typed into a slot of a number's `T?` is that number**
 	// (Part I 2.4): `Some(n)`, and its use types it. Anything else of no known
@@ -451,6 +451,9 @@ fn check_widened_slot[H: CheckHost](
 		return null
 	}
 	let how = check_wrap_for(found, want, literal) ?? return null
+	if !check_overflow_goes_inside(state, world, how, value, found, want) {
+		return null
+	}
 	let widen: String = match how {
 		FactWrap::Widen(into) => into.clone(),
 		else => "",
@@ -459,10 +462,57 @@ fn check_widened_slot[H: CheckHost](
 		let given = value ?? return null
 		if state.narrow_by_width(world, given, widen, span)
 			|| state.widen_operands(world, given, widen, span) {
-				return null
-			}
+			return null
+		}
 	}
 	return how
+}
+
+/// **Whether a value goes inside the option it is about to be wrapped in**
+/// (Part I 2.3, #5568): `"a"` goes into no `i64?`, and its position refuses
+/// it. `how` is the wrap chosen for it, and only the plain `Some(…)` is asked,
+/// since every other one converts the value. What the compiler can't tell the
+/// type of is let through.
+fn check_overflow_goes_inside(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	how: ref FactWrap,
+	value: ref Expr?,
+	found: ref Ty,
+	want: ref Ty,
+) -> bool sync {
+	let plain = match how {
+		FactWrap::Constructor => true,
+		else => false,
+	}
+	let inner = match want {
+		Ty::Nullable(inner) => inner,
+		else => return true,
+	}
+	if !plain || found.is_open() || !wholly_known(inner) {
+		return true
+	}
+	if check_steps_fits(state, found, inner)
+		|| check_steps_fits(state, unviewed_type(found), unviewed_type(inner))
+		|| check_steps_fits(state, found, check_core_call_text_given(inner, found, false)) {
+		return true
+	}
+	// Code is held to its type where it is handed over (ADR-277 D7).
+	let both_code = match (found, inner) {
+		(Ty::Fn { .. }, Ty::Fn { .. }) => true,
+		else => false,
+	}
+	if both_code {
+		return true
+	}
+	let given = value ?? return false
+	// A `collect` builds what its place says (ADR-collections-v4 D35, #4734).
+	let item = collected_item(world, found, given)
+	if item != null && collect_builds(state, item ?? return true, inner) {
+		return true
+	}
+	return check_float_literal_fits(given, inner)
+		|| check_core_call_a_byte(state, world, inner, given) != null
 }
 
 /// **A place whose type is wanted only with `T?` inside** (Part I 2.3,
@@ -790,11 +840,11 @@ fn check_overflow_tuple_into_nullables(
 			&& !is_null
 			&& !lent
 			&& decided {
-				state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Constructor)
-				any = true
-			} else if check_overflow_list_into_nullables(state, item, had, part) {
-				any = true
-			}
+			state.facts.wrapped.insert(id_of(item) as i64, FactWrap::Constructor)
+			any = true
+		} else if check_overflow_list_into_nullables(state, item, had, part) {
+			any = true
+		}
 	}
 	return any
 }
