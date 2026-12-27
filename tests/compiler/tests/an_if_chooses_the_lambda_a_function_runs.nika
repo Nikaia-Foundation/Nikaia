@@ -1,0 +1,10 @@
+// An `if` or a `match` chooses the lambda that a function runs.
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn main() throws {
+	let a = 3
+	println(go(if a > 2 { fn(x) { x + a } } else { fn(x) { x } }))
+	println(go(match a { 3 => fn(x) { x + a }, else => fn(x) { x } }))
+}
