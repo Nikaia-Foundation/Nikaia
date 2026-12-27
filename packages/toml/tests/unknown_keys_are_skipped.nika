@@ -1,0 +1,157 @@
+use std::collections
+use toml
+
+// `toml::read_known[File]` skips the keys and tables `File` does not name, at
+// every depth, and refuses what it cannot skip as TOML
+// (ADR-grammar-typed-read-v2 D18, #5404). `toml::read` refuses each of them.
+
+struct Package {
+	name: String,
+	size: i64 = 0,
+}
+
+struct Item {
+	id: i64,
+	part: Part?,
+	parts: Vec[Part]?,
+}
+
+struct Part {
+	path: String,
+}
+
+struct File {
+	package: Package,
+	item: Vec[Item]?,
+	needs: collections::BTreeMap[String, Part]?,
+}
+
+fn first_line(said: String) -> String {
+	return said.lines().next() ?? ""
+}
+
+fn known(text: String) -> String {
+	let file = toml::read_known[File](text) catch {
+		return f"error: {first_line(f"{error}")}"
+	}
+	let mut out = f"{file.package.name} {file.package.size}"
+	for item in file.item ?? [] {
+		out += f" item:{item.id}={item.part?.path ?? "-"}"
+	}
+	for (name, part) in file.needs ?? collections::BTreeMap() {
+		out += f" needs:{name}={part.path}"
+	}
+	return out
+}
+
+/// What `read_known` makes of a text that `read` refuses.
+fn show(text: String) throws {
+	toml::read[File](text) catch {
+		println(known(text))
+		return
+	}
+	println(f"read takes it too: {known(text)}")
+}
+
+/// A value under an unknown key, between two the struct names.
+fn value(written: String) throws {
+	let read = known(f"[package]\nname = \"p\"\nextra = {written}\nsize = 7\n")
+	if read == "p 7" {
+		println(f"skipped: {written}")
+	} else {
+		println(f"{written}: {read}")
+	}
+}
+
+fn main() throws {
+	// The issue's document, and each form in every place it can stand.
+	show("[package]\nname = \"p\"\n\n[rust-library]\nroot = \"rust/lib.rs\"\n")
+	show("title = \"t\"\n[package]\nother = 1 # said\nname = \"p\"\n")
+	show("a.b = 1\n\"a\" . 'c d'.e = [1]\n[package]\nx.y.z = {}\nname = \"p\"\n")
+	show("package = { extra = [1, {}], name = \"p\", a.b = 2, size = 3 }\n")
+	show("[package]\nname = \"p\"\n[package.metadata]\nname = \"q\"\n[package.metadata.docs.rs]\nsize = 9\n[package.other.deep.er]\nsize = 9\n")
+	show("[x]\nname = \"q\"\n[x.package]\nname = \"q\"\n[x.package.b.c]\nsize = 9\n[package]\nname = \"p\"\n[x.d]\n")
+	show("[a.b.c.d]\nsize = 9\n[[a.b.e]]\nsize = 9\n[package]\nname = \"p\"\n[[package.x]]\nname = \"q\"\n[[package.x.y]]\n")
+	show("[[bin]]\nname = \"q\"\n[bin.package]\nname = \"q\"\n[[bin.part]]\nname = \"q\"\n[[bin]]\n[package]\nname = \"p\"\n")
+	show("[[item]]\nid = 1\nname = \"q\"\n[item.u]\nid = 9\n[[item.v]]\nid = 9\n[item.w.x.y]\nid = 9\n[item.part]\npath = \"a\"\nid = 9\n[[item]]\nid = 2\n[package]\nname = \"p\"\n")
+	show("item = [{ id = 1, z = 1 }, { z = 1, id = 2 }]\npackage = { name = \"p\" }\n")
+	show("[package]\nname = \"p\"\n[needs]\na = { path = \"x\", v = 1 }\n[needs.b]\nv = 1\npath = \"y\"\n[needs.b.c.d]\npath = \"z\"\n")
+	show("package = { name = \"p\" }\n[needs.a]\nv = 1\npath = \"x\"\n[needs.b]\npath = \"y\"\n")
+	show("[package]\nname = \"p\"\n")
+	// Every value TOML has.
+	for written in [
+		"\"a \\\" \\u0041\"",
+		"'a \\ b'",
+		"\"\"\"\na \"quoted\" \\\n   line\n[package]\n\"\"\"\"\"",
+		"'''\n[x]\n'a' \\ '''",
+		"+1_000",
+		"0xdead_BEEF",
+		"0o17",
+		"0b1_0",
+		"-0.5e+1_0",
+		"6E2",
+		"-inf",
+		"nan",
+		"true",
+		"1979-05-27T07:32:00.999-07:00",
+		"1979-05-27 07:32:00Z",
+		"1979-05-27",
+		"07:32:00",
+		"[]",
+		"[[1], [\"a\", 1.5], ]",
+		"[ # one\n  1, # two\n  2\n]",
+		"{ a = 1, \"b c\".d = { } }",
+	] {
+		value(written)
+	}
+	// What is not TOML is refused under an unknown key too.
+	for written in [
+		"",
+		"word",
+		"\"open",
+		"\"\\q\"",
+		"\"\"\"open\"\"",
+		"007",
+		"1_",
+		"1__0",
+		".5",
+		"5.",
+		"0x",
+		"0o8",
+		"1979-13-01",
+		"25:00:00",
+		"1 2",
+		"1]",
+		"[1, 2",
+		"[1 2]",
+		"[,]",
+		"[x]",
+		"[[x]]",
+		"{ a }",
+		"{ a = 1, }",
+	] {
+		value(written)
+	}
+	show("[x]\nname = word\n[package]\nname = \"p\"\n")
+	show("[x]\nname\n[package]\nname = \"p\"\n")
+	show("[x\n[package]\nname = \"p\"\n")
+	show("[]\n[package]\nname = \"p\"\n")
+	show("[[x]\n[package]\nname = \"p\"\n")
+	show("a. = 1\n[package]\nname = \"p\"\n")
+	show("package = { name = \"p\", x = word }\n")
+	// What the struct names is read or refused, never skipped.
+	show("[package]\nnome = \"p\"\n")
+	show("[package]\nname = 3\n")
+	show("[package]\nname = \"p\"\nsize = 007\nsize = \"x\"\n")
+	show("[package]\nname = \"p\"\nname = \"q\"\n")
+	show("package.name = \"p\"\n")
+	show("[package]\nname = \"p\"\n[needs]\na.path = \"x\"\n")
+	show("[package]\nname = \"p\"\n[needs]\na = 1\n")
+	show("[package]\nname = \"p\"\n[needs.a.path.b]\nx = 1\n")
+	show("[package]\nname = \"p\"\n[x]\n[package.y]\n")
+	show("[package.y.z]\n[package]\nname = \"p\"\n")
+	show("[package]\nname = \"p\"\n[package.size]\nx = 1\n")
+	show("[package]\nname = \"p\"\n[[item]]\nid = 1\n[[item.parts]]\npath = \"x\"\n")
+	show("[[package]]\nname = \"p\"\n")
+	show("[package]\nname = \"p\"\n[item]\nid = 1\n")
+}

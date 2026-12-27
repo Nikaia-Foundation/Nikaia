@@ -1,0 +1,87 @@
+p 0
+p 0
+p 0
+p 3
+p 0
+p 0
+p 0
+p 0
+p 0 item:1=a item:2=-
+p 0 item:1=- item:2=-
+p 0 needs:a=x needs:b=y
+p 0 needs:a=x needs:b=y
+read takes it too: p 0
+skipped: "a \" \u0041"
+skipped: 'a \ b'
+skipped: """
+a "quoted" \
+   line
+[package]
+"""""
+skipped: '''
+[x]
+'a' \ '''
+skipped: +1_000
+skipped: 0xdead_BEEF
+skipped: 0o17
+skipped: 0b1_0
+skipped: -0.5e+1_0
+skipped: 6E2
+skipped: -inf
+skipped: nan
+skipped: true
+skipped: 1979-05-27T07:32:00.999-07:00
+skipped: 1979-05-27 07:32:00Z
+skipped: 1979-05-27
+skipped: 07:32:00
+skipped: []
+skipped: [[1], ["a", 1.5], ]
+skipped: [ # one
+  1, # two
+  2
+]
+skipped: { a = 1, "b c".d = { } }
+: error: expected one of: `"""`, `"`, `'''`, `'`, `0b`, `0o`, `0x`, `[`, `false`, `inf`, `nan`, `true`, `{`, a digit; found unexpected token `newline` at line 3, column 9
+word: error: expected one of: `"""`, `"`, `'''`, `'`, `0b`, `0o`, `0x`, `[`, `false`, `inf`, `nan`, `true`, `{`, a digit; found unexpected token `word` at line 3, column 9
+"open: error: expected `x != '"' && x != '\\' && x != '\n'`; found unexpected token `size` at line 4, column 1
+"\q": error: `\q` is no escape of TOML at line 3, column 12
+"""open"": error: unexpected end of input, expected `"""` at line 5, column 1
+007: error: expected a digit; found unexpected token `newline` at line 3, column 12
+1_: error: expected a digit; found unexpected token `newline` at line 3, column 11
+1__0: error: expected a digit; found unexpected token `_0` at line 3, column 11
+.5: error: expected one of: `"""`, `"`, `'''`, `'`, `0b`, `0o`, `0x`, `[`, `false`, `inf`, `nan`, `true`, `{`, a digit; found unexpected token `.` at line 3, column 9
+5.: error: expected a digit; found unexpected token `newline` at line 3, column 11
+0x: error: expected a hex digit; found unexpected token `newline` at line 3, column 11
+0o8: error: expected `x >= '0' && x <= '7'`; found unexpected token `newline` at line 3, column 12
+1979-13-01: error: expected `m >= 1 && m <= 12`; found unexpected token `-` at line 3, column 16
+25:00:00: error: expected one of: `h <= 23`, a digit, end of input, line ending; found unexpected token `:` at line 3, column 11
+1 2: error: expected one of: end of input, line ending; found unexpected token `2` at line 3, column 11
+1]: error: expected one of: a digit, end of input, line ending; found unexpected token `]` at line 3, column 10
+[1, 2: error: expected `]`; found unexpected token `size` at line 4, column 1
+[1 2]: error: expected `]`; found unexpected token `2` at line 3, column 12
+[,]: error: expected `]`; found unexpected token `,` at line 3, column 10
+[x]: error: expected `]`; found unexpected token `x` at line 3, column 10
+[[x]]: error: expected `]`; found unexpected token `x` at line 3, column 11
+{ a }: error: expected `=`; found unexpected token `}` at line 3, column 13
+{ a = 1, }: error: expected `x >= 'a' && x <= 'z' || x >= 'A' && x <= 'Z' || x >= '0' && x <= '9' || x ==
+error: expected one of: `"""`, `"`, `'''`, `'`, `0b`, `0o`, `0x`, `[`, `false`, `inf`, `nan`, `true`, `{`, a digit; found unexpected token `word` at line 2, column 8
+error: expected `=`; found unexpected token `newline` at line 2, column 5
+error: the field `package` is missing at line 1, column 1
+error: the field `package` is missing at line 1, column 1
+error: the field `package` is missing at line 1, column 1
+error: expected `x >= 'a' && x <= 'z' || x >= 'A' && x <= 'Z' || x >= '0' && x <= '9' || x ==
+error: expected one of: `"""`, `"`, `'''`, `'`, `.`, `0b`, `0o`, `0x`, `[`, `false`, `inf`, `nan`, `true`, `{`, a digit; found unexpected token `word` at line 1, column 29
+error: the field `name` is missing at line 3, column 1
+error: expected one of: `"`, `'`; found unexpected token `3` at line 2, column 8
+error: expected a digit; found unexpected token `"` at line 4, column 8
+error: the field `name` is given twice at line 3, column 1
+error: expected one of: `=`, `[[`, `[`; found unexpected token `.` at line 1, column 8
+error: expected one of: `=`, `[[`, `[`; found unexpected token `.` at line 4, column 2
+error: expected `{`; found unexpected token `1` at line 4, column 5
+error: expected one of: `=`, `[[`, `[`, a key; found unexpected token `]` at line 3, column 16
+error: expected one of: `=`, `[[`, `[`; found unexpected token `package` at line 4, column 2
+error: expected one of: `=`, `[[`, `[`; found unexpected token `]` at line 1, column 13
+error: expected one of: `=`, `[[`; found unexpected token `[` at line 3, column 1
+error: expected one of: `=`, `[[`, `[`; found unexpected token `]` at line 5, column 13
+error: `[[package]]` names a field that is not a list of tables at line 1, column 12
+error: `[item]` names a list of tables: each element is a `[[item]]` at line 3, column 7

@@ -645,7 +645,7 @@ fn parts_change(
 		} else if at != straight && !parts_leaves(effect.adds) {
 			put = parts_unknown()
 		}
-		let before = walk.slots[at].parts.clone()
+		let before = walk.slots[at].parts
 		let mut now = if put.lost { [] } else { parts_joined(before, put.adds) }
 		if put.sized {
 			now = parts_unsized(now)

@@ -8,6 +8,13 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1856] — 2026-12-27
+
+**A TOML document may be read for the keys a struct names, and `--locked` refuses a `nikaia.lock` that is out of date**
+- `toml::read_known[T](text)` reads the keys and tables the struct names and skips the others; what is skipped must still be TOML. `nikaia publish` reads a manifest with it, so a package with `[build]` sub-tables, `[rust-library]`, `[features]` or `[allow]` can be published (#5404).
+- A value in a grammar rule that only the copy for another type reads is not reported as an unused variable (#5404).
+- A build that finds everything in the cache renews the source hash in `nikaia.lock`, and `--locked` refuses a package whose sources are not the ones its lock records, a path dependency too; it accepted them (#5833).
+
 ## [0.0.1855] — 2026-12-27
 
 **Code that pauses and code that does not may stand in one list, and a list may get a new value under a view**

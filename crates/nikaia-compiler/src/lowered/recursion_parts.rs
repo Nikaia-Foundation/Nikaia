@@ -435,10 +435,10 @@ pub(crate) fn parts_change(walk: &mut PartsWalk, on: &Expr, effect: &PartsEffect
         if !unsafe { nikaia_std::proven::read(&walk.slots, (at) as usize) }.grows { continue; }
         let mut put = effect.clone();
         if sized { put = PartsEffect { adds: parts_never(), sized: true, lost: false }; } else if at != straight && !parts_leaves(&effect.adds) { put = parts_unknown(); }
-        let before = unsafe { nikaia_std::proven::read(&walk.slots, (at) as usize) }.parts.copy_owned();
-        let mut now = if put.lost { vec![] } else { parts_joined(&before, &put.adds) };
+        let before = &unsafe { nikaia_std::proven::read(&walk.slots, (at) as usize) }.parts;
+        let mut now = if put.lost { vec![] } else { parts_joined(before, &put.adds) };
         if put.sized { now = parts_unsized(&now); }
-        if !parts_same(&before, &now) {
+        if !parts_same(before, &now) {
             (*unsafe { nikaia_std::proven::slot(&mut walk.slots, (at) as usize) }).parts = now;
             walk.lowest = walk.lowest.min(at);
         }

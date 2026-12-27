@@ -701,6 +701,13 @@ fn project_check_locked_ledger_changed(path: String, changed: String) -> String 
 	return f"--locked: the contracts changed and {path} does not say so.\nWhat the build inferred and the ledger does not have:\n{changed}\nRun without --locked to record it, and read the diff."
 }
 
+/// **`--locked` and a lock written from other sources** (#5833): `unit` is
+/// the entry file the record at `path` is of, whose hash covers every file of
+/// the program.
+fn project_check_locked_unit(path: String, unit: String) -> String {
+	return f"--locked: {path} does not record {unit} as it is here.\nRun `nikaia build` without --locked to renew it, and commit `nikaia.lock`."
+}
+
 /// **What the check of one unit needs from the compiler**, which stays Rust:
 /// the walks over the parsed file, the renderer, and where a warning goes.
 /// `project.rs`'s `CheckHost` holds the file, the build's facts (`Around`)
