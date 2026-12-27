@@ -1272,8 +1272,6 @@ fn item_contain_themselves(
 	files: ref Vec[ParsedView],
 	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
 ) -> ConstantBoxes {
-	let leafed = item_leafed_enums(files)
-	let mut constant = ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() }
 	// A declared generic type is seen through (ADR-294).
 	let mut generics: collections::BTreeMap[String, ItemGeneric] = collections::BTreeMap()
 	for file in files {
@@ -1314,6 +1312,18 @@ fn item_contain_themselves(
 			members.insert(name.clone(), entry)
 		}
 	}
+	return item_box_what_reaches(members, item_leafed_enums(files), boxed)
+}
+
+/// Records into `boxed` each member of `members` whose type reaches back to
+/// the type that declares it; handed back are those of them that hold one of
+/// `leafed` plainly, whose box takes a constant (ADR-246 D6).
+fn item_box_what_reaches(
+	members: ref collections::BTreeMap[String, Vec[ItemInline]],
+	leafed: ref collections::BTreeSet[String],
+	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> ConstantBoxes {
+	let mut constant = ConstantBoxes { members: collections::BTreeMap(), types: collections::BTreeSet() }
 	let mut holds: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
 	for (name, fields) in members {
 		let mut all: collections::BTreeSet[String] = collections::BTreeSet()
@@ -1346,6 +1356,142 @@ fn item_contain_themselves(
 	return constant
 }
 
+/// **Every type's boxed members, by its name**, recorded into `boxed`: those
+/// of the types `files` declare, and of another package's where `own` has
+/// none of the name. Handed back are those whose box takes a constant
+/// (`item_contain_themselves`).
+pub fn item_boxed_of(
+	files: ref Vec[ParsedView],
+	own: ref Ledger,
+	library: ref Ledger,
+	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> ConstantBoxes {
+	let mut constant = item_contain_themselves(files, boxed)
+	for ledger in [own, library] {
+		let mut elsewhere: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
+		let there = item_contain_themselves_elsewhere(ledger, elsewhere)
+		for (path, members) in elsewhere {
+			let name = path.rsplit("::").next() ?? continue
+			if own.types.contains_key(name) || boxed.contains_key(name) {
+				continue
+			}
+			boxed.insert(name.clone(), members.clone())
+			let leaves = there.members.get(path) ?? continue
+			constant.members.insert(name.clone(), leaves.clone())
+		}
+		for path in there.types {
+			let name = path.rsplit("::").next() ?? continue
+			if !own.types.contains_key(name) {
+				constant.types.insert(name.clone())
+			}
+		}
+	}
+	return constant
+}
+
+/// **The same of another package's types** (#4183), read from what its ledger
+/// says they hold: a package checked without its dependencies' files (a
+/// toolchain package) builds and matches their boxed members too. Named by
+/// the path a program writes, `lib::Tree`.
+fn item_contain_themselves_elsewhere(
+	ledger: ref Ledger,
+	mut boxed: collections::BTreeMap[String, collections::BTreeSet[String]],
+) -> ConstantBoxes {
+	let mut members: collections::BTreeMap[String, Vec[ItemInline]] = collections::BTreeMap()
+	for (name, contract) in ledger.types {
+		if !name.contains("::") {
+			continue
+		}
+		let mut entry: Vec[ItemInline] = []
+		for field in contract.fields {
+			entry.push(item_inline_elsewhere(ledger, field.name.clone(), field.ty))
+		}
+		for variant in contract.variants {
+			for at in 0..<variant.holds.len() {
+				let held = variant.holds[at]
+				let member = if variant.positional {
+					boxed_member(variant.name, at, "")
+				} else {
+					boxed_member(variant.name, -1, held.name)
+				}
+				entry.push(item_inline_elsewhere(ledger, member, held.ty))
+			}
+		}
+		members.insert(name.clone(), entry)
+	}
+	return item_box_what_reaches(members, item_leafed_elsewhere(ledger), boxed)
+}
+
+/// `item_leafed_enums` of the types a ledger writes.
+fn item_leafed_elsewhere(ledger: ref Ledger) -> collections::BTreeSet[String] {
+	let mut leafed: collections::BTreeSet[String] = collections::BTreeSet()
+	for (name, contract) in ledger.types {
+		if name.contains("::") && contract.variants.iter().any(fn(variant) { variant.holds.is_empty() }) {
+			leafed.insert(name.clone())
+		}
+	}
+	for teardown in ["Drop", "Cleanup"] {
+		let ended = ledger.implementations.get(teardown) ?? continue
+		for name in ended {
+			leafed.remove(name)
+		}
+	}
+	return leafed
+}
+
+fn item_inline_elsewhere(ledger: ref Ledger, member: String, ty: ref Ty) -> ItemInline {
+	let mut inline: collections::BTreeSet[String] = collections::BTreeSet()
+	item_held_elsewhere(ledger, ty, inline)
+	let plain = match ty {
+		Ty::Named { name, args, view } if !view && args.is_empty() => name.clone(),
+		else => "",
+	}
+	return ItemInline { member: member, plain: plain, inline: inline }
+}
+
+/// `item_held_inline` of a type a ledger writes.
+fn item_held_elsewhere(ledger: ref Ledger, ty: ref Ty, mut out: collections::BTreeSet[String]) {
+	match ty {
+		Ty::Nullable(inner) => item_held_elsewhere(ledger, inner, out),
+		Ty::Tuple(parts) => {
+			for part in parts {
+				item_held_elsewhere(ledger, part, out)
+			}
+		},
+		Ty::Named { name, args, view } if !view => {
+			if name == "Array" {
+				if args.len() > 0 {
+					item_held_elsewhere(ledger, args[0], out)
+				}
+				return
+			}
+			let contract = ledger.types.get(name) ?? return
+			if contract.params.len() != args.len() || out.contains(name) {
+				return
+			}
+			out.insert(name.clone())
+			// A generic type holds its argument where a member is its parameter.
+			for k in 0..<args.len() {
+				let param = contract.params[k]
+				if contract.fields.iter().any(fn(field) { item_is_parameter(field.ty, param) }) {
+					item_held_elsewhere(ledger, args[k], out)
+				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// Whether `ty` holds the type parameter `param` inline.
+fn item_is_parameter(ty: ref Ty, param: String) -> bool {
+	return match ty {
+		Ty::Nullable(inner) => item_is_parameter(inner, param),
+		Ty::Tuple(parts) => parts.iter().any(fn(part) { item_is_parameter(part, param) }),
+		Ty::Named { name, view, .. } => !view && name == param,
+		else => false,
+	}
+}
+
 impl CheckState {
 	/// **The members each type of the program holds itself through**
 	/// (`item_contain_themselves`, ADR-246 D1), this file's and the ones
@@ -1358,7 +1504,7 @@ impl CheckState {
 				for other in world.beside {
 					files.push(other.clone())
 				}
-				self.facts.constant_boxes = item_contain_themselves(files, self.facts.boxed_members)
+				self.facts.constant_boxes = item_boxed_of(files, world.own, world.library, self.facts.boxed_members)
 			},
 			given => {
 				for (name, members) in given.boxed_members {

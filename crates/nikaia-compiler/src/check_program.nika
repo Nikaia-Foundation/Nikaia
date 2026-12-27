@@ -573,6 +573,9 @@ fn check_program_turns[H: CheckHost](
 		if listing.contains(walker) {
 			turns.extend(check_functions_turns(state, walker, one_type))
 		}
+		if handed.contains(walker) {
+			turns.extend(check_fn_result_turns(state, world.words, item, walker, one_type))
+		}
 	}
 	for turn in turns {
 		let (walker, one_type) = (turn.walks.clone(), turn.on.clone())
@@ -1295,11 +1298,15 @@ fn check_program_declares(world: ref CheckWorld, name: String) -> bool {
 /// (#2685): `files` are the package's every file, and each check is handed
 /// the result (`CheckWorld::package`) instead of working it out again over
 /// the files beside it.
-pub fn check_program_package(files: ref Vec[ParsedView]) -> CheckPackage {
+pub fn check_program_package(
+	files: ref Vec[ParsedView],
+	own: ref Ledger,
+	library: ref Ledger,
+) -> CheckPackage {
 	let none: collections::BTreeMap[String, String] = collections::BTreeMap()
 	let walks_fields = check_program_walks(files, none)
 	let mut boxed_members: collections::BTreeMap[String, collections::BTreeSet[String]] = collections::BTreeMap()
-	let constant_boxes = item_contain_themselves(files, boxed_members)
+	let constant_boxes = item_boxed_of(files, own, library, boxed_members)
 	return CheckPackage {
 		names_read: check_core_names_read(files, true),
 		walks_fields: walks_fields,

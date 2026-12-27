@@ -577,7 +577,7 @@ pub struct CheckWalkedProved {
 
 /// **The passes of the compiler the walk runs once it is over** (ADR-294,
 /// #125, M10): each still Rust where it reads the parsed file whole, so each
-/// is a question to `check/host.rs`, answered with findings.
+/// is a question to `check.nika` of crate `nikaia`, answered with findings.
 pub trait CheckWalkedPasses {
 	/// The DSL parameters a call forgot, and the ones it invented (ADR-grammar-build-time-v1 D12).
 	fn dsl_findings(ref self) -> Vec[CheckFinding] sync

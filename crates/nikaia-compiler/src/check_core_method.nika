@@ -998,6 +998,22 @@ fn check_core_method_held_by_a_flat_end(value: ref Ty) -> Ty? {
 	}
 }
 
+/// A list whose elements are views, of anything but text (its one view is
+/// told by the slot it comes from, #1388) and of what copies by value.
+fn check_core_method_lists_views(on: ref Ty) -> bool sync {
+	return match on {
+		Ty::Named { name, args, .. } => {
+			let base = type_last_segment(name)
+			(base == "Vec" || base == "List")
+				&& args.len() == 1
+				&& args[0].is_a_view()
+				&& !is_text_type(args[0])
+				&& !copies_as_a_view(args[0])
+		},
+		else => false,
+	}
+}
+
 /// Whether `on` is a list of views of text: `Vec[ref String]`, `&[&str]`
 /// below.
 fn check_core_method_views_of_text(on: ref Ty) -> bool {
@@ -1731,6 +1747,11 @@ fn check_core_method_called[H: CheckHost](
 					if copies {
 						state.facts.copied_walks.insert(id_of(expr) as i64)
 					}
+				} else if name == "iter" && args.len() == 0 && check_core_method_lists_views(on) {
+					// **So does a walk of a list of views** (#4183): the list
+					// holds `&P`, its walk hands `&&P`, and the view it holds
+					// copies. A `collect` of the walk is a `Vec[ref P]` again.
+					state.facts.copied_walks.insert(id_of(expr) as i64)
 				}
 		},
 		else => {},

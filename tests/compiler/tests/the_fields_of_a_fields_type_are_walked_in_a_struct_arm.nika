@@ -1,0 +1,30 @@
+// Known defect: `p.ty::fields` is refused inside a `Struct(_)` arm of `match p.ty::kind` (#5802)
+//
+// An arm is checked under the kind its pattern names (Part II 10.3), so the
+// field `x: i64`, which never takes the arm, is not asked for its fields.
+struct In {
+	a: i64,
+	b: i64,
+}
+
+struct Out {
+	one: In,
+	x: i64,
+}
+
+fn walk[T: Struct](_value: T) throws {
+	for p in T::fields {
+		match p.ty::kind {
+			Struct(_) => {
+				for q in p.ty::fields {
+					println(q.name)
+				}
+			},
+			else => println("none"),
+		}
+	}
+}
+
+fn main() throws {
+	walk(Out { one: In { a: 1, b: 2 }, x: 3 })
+}

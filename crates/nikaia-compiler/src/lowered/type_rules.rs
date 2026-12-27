@@ -1086,7 +1086,7 @@ pub(crate) fn tr_rewrite_leaving(words: &winnow_grammar::InternerContext, intern
         let mut in_lambdas: collections::BTreeSet<u32> = collections::BTreeSet::new();
         for expr in tr_in_block(&body, false) {
             match expr {
-                Expr::Closure { body: inner, .. } => { in_lambdas.extend(tr_in_block(inner, false).iter().filter_map(|e| { tr_leaving_id(e) })); },
+                Expr::Closure { body: inner, .. } => { in_lambdas.extend(tr_in_block(inner, false).iter().copied().filter_map(|e| { tr_leaving_id(e) })); },
                 _ => { },
             }
         }
@@ -2831,7 +2831,7 @@ pub(crate) fn tr_lambda_exits(body: &Block) -> collections::BTreeSet<u32> {
     let mut in_lambdas: collections::BTreeSet<u32> = collections::BTreeSet::new();
     for expr in tr_in_block(body, false) {
         match expr {
-            Expr::Closure { body: inner, .. } => { in_lambdas.extend(tr_in_block(inner, false).iter().filter_map(|e| { tr_leaving_id(e) })); },
+            Expr::Closure { body: inner, .. } => { in_lambdas.extend(tr_in_block(inner, false).iter().copied().filter_map(|e| { tr_leaving_id(e) })); },
             _ => { },
         }
     }

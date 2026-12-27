@@ -1130,7 +1130,7 @@ fn check_core_turn_of(state: ref CheckState, named: String) -> CheckUnrolling? {
 	let listed = turn.walks.ends_with("::functions")
 	let bound: String = state.flow.turn_bindings.get(named)?.clone() ?? ""
 	if bound == "" {
-		return if listed { null } else { turn }
+		return if listed || turn.walks.ends_with("::result") { null } else { turn }
 	}
 	// **A parameter of the function the turn is at**
 	// (ADR-function-reflection-v1 D2): the turns that stand at one hold it.
@@ -1184,6 +1184,21 @@ fn check_core_walk_headed(state: ref CheckState, world: ref CheckWorld, iter: re
 		Expr::Field { base, name, .. } if world.words.resolve(name) == "params" => {
 			let held: Ty = state.lookup(check_core_local_named(world, base)) ?? Ty::Unknown
 			return if check_functions_is_listed(held) { "$params" } else { "" }
+		},
+		// **The fields of a function's result are their own turns'**
+		// (ADR-function-reflection-v1 D1), beside those over its parameters.
+		Expr::Path(segments, _) if segments.len() == 3 => {
+			let (ty, member) = check_fn_asked(state, world, segments) ?? return ""
+			return if member == "fields" { ty } else { "" }
+		},
+		Expr::Path(segments, _) if segments.len() == 2 => {
+			let owner: String = state.flow.turn_bindings
+				.get(world.words.resolve(segments[0]))
+				?.clone()
+				?? ""
+			if owner.ends_with("::result") {
+				return owner
+			}
 		},
 		else => {},
 	}
@@ -1691,6 +1706,9 @@ fn check_reflect_path(
 		}
 	}
 	let (ty, member) = check_fn_asked(state, world, segments) ?? return null
+	if member == "fields" && ty.ends_with("::result") {
+		return check_fn_result_fields(state, ty, span)
+	}
 	if member != "kind" && member != "name" && member != "doc" && member != "access" {
 		return null
 	}
@@ -1748,9 +1766,11 @@ fn check_reflect_field_type(
 	// **`field.ty::fields`, where the field's type is a struct** (ADR-type-kinds-v1
 	// D5): walked as `T::fields` is, unrolled.
 	if member == "fields" {
-		// In a turn the field's type is known, and it has to be a struct.
+		// In a turn the field's type is known, and it has to be a struct, but
+		// not in an arm `Struct(…)` of a `match` on its kind, which only a turn
+		// at a struct takes (D4, #5802).
 		let turn: CheckUnrolling? = check_core_turn_of(state, held)
-		if turn != null {
+		if turn != null && !state.walks_fields.contains_key(check_reflect_struct_arm(state, held)) {
 			let at: CheckUnrolling = turn ?? return Ty::Unknown
 			if check_reflect_kind(state, check_reflect_plain(at.field.ty)) != "Struct" {
 				state.a_field_type_has_no_member(member, span)
@@ -1765,6 +1785,13 @@ fn check_reflect_field_type(
 	}
 	state.a_field_type_has_no_member(member, span)
 	return Ty::Unknown
+}
+
+/// **What says that a walk is in an arm `Struct(…)`** of a `match` on
+/// `held.ty::kind` (#5802): of this very binding, not of another of its name.
+fn check_reflect_struct_arm(state: ref CheckState, held: String) -> String sync {
+	let local = state.binding_view(held) ?? return "$struct "
+	return f"$struct #{local.id}"
 }
 
 /// Whether `ty` is a reflected field's, `meta::Field` (Part II 10.3).
@@ -2098,9 +2125,18 @@ fn check_reflect_match[H: CheckHost](
 	}
 	let walked: String = state.walks_fields.get(state.current?.clone() ?? "")?.clone() ?? ""
 	let walks = check_walk_names(walked)
-	let walker: String = if walks.len() < 2 { "" } else {
-		check_core_walk_owner(state, walks, subject)
+	// The fields of a function's result have turns of their own (#4712).
+	let walker: String = if subject.ends_with("::result") {
+		subject
+	} else if walks.len() < 2 { "" } else {
+		check_core_walk_owner(state, walks, subject).clone()
 	}
+	let as_struct: String = if subject == "" {
+		check_reflect_struct_arm(state, check_core_base_named(world, value))
+	} else {
+		f"$struct {subject}"
+	}
+	let struct_before: String? = state.walks_fields.get(as_struct)?.clone()
 	let bound_before: collections::BTreeMap[String, String] = state.flow.turn_bindings.clone()
 	let made = f"$new {subject}"
 	let made_before: String? = state.walks_fields.get(made)?.clone()
@@ -2163,6 +2199,13 @@ fn check_reflect_match[H: CheckHost](
 		} else {
 			state.walks_fields.remove(made)
 		}
+		// In a `Struct` arm the result, or the field's type, has fields,
+		// whichever copy or turn reads it.
+		if case == "Struct" {
+			state.walks_fields.insert(as_struct.clone(), subject.clone())
+		} else if struct_before == null {
+			state.walks_fields.remove(as_struct)
+		}
 		// **A value of the matched type has the arm's type** (ADR-type-kinds-v1
 		// D10), in the guard and the body, and only there.
 		let narrowed_before: Ty? = state.narrowing.kinds.get(subject)?.clone()
@@ -2220,6 +2263,9 @@ fn check_reflect_match[H: CheckHost](
 			before => {
 				state.walks_fields.insert(made.clone(), before.clone())
 			},
+		}
+		if struct_before == null {
+			state.walks_fields.remove(as_struct)
 		}
 		for one in held {
 			state.walks_fields.remove(f"$kind {one.0}")
