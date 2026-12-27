@@ -1,0 +1,50 @@
+// Known defect: `sync(f)` refuses the call of `f` under a name a `let` or an arm gave it (#5739)
+//
+// ADR-288 D31: a call of the parameter `f` is allowed, also through a second
+// name of it (`let g = f`) and the name a `match` arm binds what it holds to.
+fn second(n: i64, f: fn(i64) -> i64) -> i64 sync(f) {
+	let g = f
+	return g(n)
+}
+
+fn third(n: i64, f: fn(i64) -> i64) -> i64 sync(f) {
+	let g = f
+	let h = g
+	return h(n) + g(n)
+}
+
+fn typed(n: i64, f: fn(i64) -> i64) -> i64 sync(f) {
+	let g: fn(i64) -> i64 = f
+	return g(n)
+}
+
+fn arm(n: i64, f: (fn(i64) -> i64)?) -> i64 sync(f) {
+	match f {
+		g => return g(n),
+		null => return 0,
+	}
+}
+
+fn same_name(n: i64, f: (fn(i64) -> i64)?) -> i64 sync(f) {
+	match f {
+		f => return f(n),
+		null => return 0,
+	}
+}
+
+fn narrowed(n: i64, f: (fn(i64) -> i64)?) -> i64 sync(f) {
+	if f != null { return f(n) }
+	return 0
+}
+
+fn changing(n: i64, mut f: fn(i64) -> i64) -> i64 sync(f) { return f(n) }
+
+fn settled(n: i64) -> i64 sync {
+	return second(n, fn(x) { x * 2 }) + arm(n, fn(x) { x * 3 })
+}
+
+fn main() throws {
+	println(f"{second(1, fn(x) { x + 1 })} {third(1, fn(x) { x + 2 })} {typed(1, fn(x) { x + 3 })}")
+	println(f"{arm(1, fn(x) { x + 4 })} {arm(1, null)} {same_name(1, fn(x) { x + 5 })}")
+	println(f"{narrowed(1, fn(x) { x + 6 })} {changing(1, fn(x) { x + 7 })} {settled(1)}")
+}

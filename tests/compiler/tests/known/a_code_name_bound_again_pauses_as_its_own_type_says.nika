@@ -1,0 +1,52 @@
+// Known defect: NK2202 also marks a call of a `sync` code parameter where a later binding of the same name holds code that may pause (#5739)
+//
+// ADR-277 D6: whether a call through code may pause is what the type of that
+// code says, so each call is judged by the binding it stands under, not by its
+// name. `sync(f)` allows the parameter's own calls only (ADR-288 D31).
+struct Row { f: fn(i64) -> i64 }
+
+fn quick(n: i64) -> i64 sync { return n }
+
+fn all(n: i64, f: fn(i64) -> i64 sync, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = f(n)
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn in_a_block(n: i64, f: fn(i64) -> i64 sync, row: Row) -> i64 sync {
+	let mut sum = f(n)
+	if n > 0 {
+		let f = row.f
+		sum += f(n)
+	}
+	return sum + f(n)
+}
+
+fn in_a_hole(n: i64, f: fn(i64) -> i64 sync, fs: Vec[fn(i64) -> i64]) -> String sync {
+	let mut said = f"{f(n)}"
+	for f in fs { said.push_str(f"{f(n)}") }
+	return said
+}
+
+fn like_a_function(n: i64, fs: Vec[fn(i64) -> i64]) -> i64 sync {
+	let mut sum = quick(n)
+	for quick in fs { sum += quick(n) }
+	return sum
+}
+
+fn the_parameter_pauses(n: i64, f: fn(i64) -> i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	let mut sum = f(n)
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn promised(n: i64, f: fn(i64) -> i64, fs: Vec[fn(i64) -> i64]) -> i64 sync(f) {
+	let mut sum = f(n)
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn main() throws {
+	let fs: Vec[fn(i64) -> i64] = [fn(x) { x + 1 }]
+	println(all(1, fn(x) { x * 10 }, fs))
+}

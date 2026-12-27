@@ -1,0 +1,55 @@
+error[NK2202]: `all` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:12:23
+    |
+ 12 | 	for f in fs { sum += f(n) }
+    |                       ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `all`, or move the call out of it.
+error[NK2202]: `in_a_block` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:20:10
+    |
+ 20 | 		sum += f(n)
+    |          ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `in_a_block`, or move the call out of it.
+error[NK2202]: `in_a_hole` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:27:30
+    |
+ 27 | 	for f in fs { said.push_str(f"{f(n)}") }
+    |                              ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `in_a_hole`, or move the call out of it.
+error[NK2202]: `like_a_function` is `sync`, but it calls `quick`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:33:27
+    |
+ 33 | 	for quick in fs { sum += quick(n) }
+    |                           ^^^^^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `quick` isn't declared `sync` in this program.
+    = help: Remove `sync` from `like_a_function`, or move the call out of it.
+error[NK2202]: `the_parameter_pauses` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:38:16
+    |
+ 38 | 	let mut sum = f(n)
+    |                ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `the_parameter_pauses`, or move the call out of it.
+error[NK2202]: `promised` is `sync(f)`, but it calls `f`, which can pause.
+   --> tests/a_code_name_bound_again_pauses_as_its_own_type_says.nika:45:23
+    |
+ 45 | 	for f in fs { sum += f(n) }
+    |                       ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync(f)` from `promised`, or move the call out of it.
+6 calls a `sync` function may not make
