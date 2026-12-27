@@ -82,11 +82,13 @@ pub(crate) struct PartsWalk {
     pub(crate) additions: i64,
     pub(crate) later: i64,
     pub(crate) does: Vec<i64>,
+    pub(crate) tails: collections::BTreeSet<i64>,
+    pub(crate) told: PartsTold,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for PartsWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.there) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.lowest) + nikaia_std::__nikaia_deep_size!(self.effects) + nikaia_std::__nikaia_deep_size!(self.lambdas) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.emits) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.regions) + nikaia_std::__nikaia_deep_size!(self.additions) + nikaia_std::__nikaia_deep_size!(self.later) + nikaia_std::__nikaia_deep_size!(self.does)
+        nikaia_std::__nikaia_deep_size!(self.there) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.locals) + nikaia_std::__nikaia_deep_size!(self.slots) + nikaia_std::__nikaia_deep_size!(self.lowest) + nikaia_std::__nikaia_deep_size!(self.effects) + nikaia_std::__nikaia_deep_size!(self.lambdas) + nikaia_std::__nikaia_deep_size!(self.returned) + nikaia_std::__nikaia_deep_size!(self.emits) + nikaia_std::__nikaia_deep_size!(self.calls) + nikaia_std::__nikaia_deep_size!(self.limits) + nikaia_std::__nikaia_deep_size!(self.seen) + nikaia_std::__nikaia_deep_size!(self.regions) + nikaia_std::__nikaia_deep_size!(self.additions) + nikaia_std::__nikaia_deep_size!(self.later) + nikaia_std::__nikaia_deep_size!(self.does) + nikaia_std::__nikaia_deep_size!(self.tails) + nikaia_std::__nikaia_deep_size!(self.told)
     }
 }
 
@@ -96,19 +98,20 @@ pub(crate) struct PartsAround {
     pub(crate) summaries: Vec<Vec<RecPart>>,
     pub(crate) effects: Vec<Vec<PartsEffect>>,
     pub(crate) does: Vec<Vec<i64>>,
+    pub(crate) told: Vec<PartsTold>,
     pub(crate) constants: collections::BTreeMap<String, i64>,
     pub(crate) copies: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for PartsAround {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.effects) + nikaia_std::__nikaia_deep_size!(self.does) + nikaia_std::__nikaia_deep_size!(self.constants) + nikaia_std::__nikaia_deep_size!(self.copies)
+        nikaia_std::__nikaia_deep_size!(self.index) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.effects) + nikaia_std::__nikaia_deep_size!(self.does) + nikaia_std::__nikaia_deep_size!(self.told) + nikaia_std::__nikaia_deep_size!(self.constants) + nikaia_std::__nikaia_deep_size!(self.copies)
     }
 }
 
 pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&winnow_grammar::InternerContext], facts: &[&CheckFacts], own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) {
     if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.known_cycle.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |on| { on }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
-    let mut around = PartsAround { index: collections::BTreeMap::new(), summaries: vec![], effects: vec![], does: vec![], constants: parts_constants(programs, words), copies: !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.key.ends_with("::clone") }) { __nikaia_found = true; break; } } __nikaia_found } } }) };
+    let mut around = PartsAround { index: collections::BTreeMap::new(), summaries: vec![], effects: vec![], does: vec![], told: vec![], constants: parts_constants(programs, words), copies: !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match graph.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |f| { f.key.ends_with("::clone") }) { __nikaia_found = true; break; } } __nikaia_found } } }) };
     let mut bodies: Vec<&Item> = vec![];
     for program in programs.iter() {
         let program = *program;
@@ -126,6 +129,7 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
     let mut todo: collections::BTreeSet<i64> = collections::BTreeSet::new();
     let mut calls: Vec<collections::BTreeMap<i64, Vec<RecHanded>>> = vec![];
     let mut limits: Vec<Vec<i64>> = vec![];
+    let mut entries: Vec<PartsEntry> = nikaia_std::block::list(nikaia_std::block::place::Block);
     for k in 0..count {
         let key = nikaia_std::block::Text::from(unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key.to_string());
         if around.index.contains_key(nikaia_std::index::as_text(&key)) { twins.insert(nikaia_std::block::Text::from(key.to_string())); }
@@ -133,12 +137,15 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
         around.summaries.push(parts_never());
         around.effects.push(vec![]);
         around.does.push(vec![]);
+        around.told.push(seen_told_start(false));
+        entries.push_in(PartsEntry { asked: !nikaia_std::index::or(graph.known_cycle.get::<usize>(nikaia_std::count::of(rec_known(&graph, k))).copied(), || false), apart: vec![] }, nikaia_std::block::place::Block);
         callers.push(vec![]);
         calls.push(collections::BTreeMap::new());
         limits.push(vec![]);
         todo.insert(k);
     }
     for key in twins.iter() { around.index.remove(nikaia_std::index::as_text(&key)); }
+    for k in 0..count { if !around.index.contains_key(nikaia_std::index::as_text(&unsafe { nikaia_std::proven::read(&graph.functions, (k) as usize) }.key)) && k < entries.len() as i64 { (*unsafe { nikaia_std::proven::slot(&mut entries, (k) as usize) }).asked = true; } }
     for from in 0..count {
         for to in nikaia_std::index::or(match graph.edges.get::<usize>(nikaia_std::count::of(from)) {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -156,7 +163,7 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
             let program = match programs.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let known = match words.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let found = match facts.get::<usize>(nikaia_std::count::of(unit)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let walk = parts_function(item, &rec_owner(&function.key), program, known, found, own, library, &around, &mut |e| { holes_of(unit, e) });
+            let walk = parts_function(item, &rec_owner(&function.key), program, known, found, own, library, &around, match entries.get::<usize>(nikaia_std::count::of(k)) { Some(__nikaia_value) => __nikaia_value, None => continue }, &mut |e| { holes_of(unit, e) });
             let before: Vec<RecPart> = nikaia_std::index::or(match around.summaries.get::<usize>(nikaia_std::count::of(k)) {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
@@ -190,6 +197,32 @@ pub fn recursion_parts(graph: &mut RecGraph, programs: &[&Program], words: &[&wi
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 }, || vec![].into()));
+            }
+            if k >= 0 && k < around.told.len() as i64 {
+                let told = seen_told_joined(unsafe { nikaia_std::proven::read(&around.told, (k) as usize) }, &walk.told);
+                if seen_told_less(unsafe { nikaia_std::proven::read(&around.told, (k) as usize) }, &told) {
+                    { let __nikaia_stored = told; unsafe { nikaia_std::proven::write(&mut around.told, (k) as usize, __nikaia_stored) }; }
+                    todo.extend(nikaia_std::index::or(match callers.get::<usize>(nikaia_std::count::of(k)) {
+                        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                        None => None,
+                    }, || vec![].into()));
+                }
+            }
+            for site in function.sites.iter() {
+                let to = match around.index.get(nikaia_std::index::as_text(&site.callee)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => continue };
+                if to < 0 || to >= entries.len() as i64 || rec_known(&graph, to) != rec_known(&graph, k) { continue; }
+                let handed: Vec<RecHanded> = nikaia_std::index::or(match walk.calls.get(&site.node) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let left = seen_entry(unsafe { nikaia_std::proven::read(&entries, (to) as usize) }, &handed, nikaia_std::index::or(match graph.functions.get::<usize>(nikaia_std::count::of(to)).map(|__nikaia_it| &__nikaia_it.params) {
+                    Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+                    None => None,
+                }, || -1));
+                if unsafe { nikaia_std::proven::read(&entries, (to) as usize) }.asked != left.asked || (unsafe { nikaia_std::proven::read(&entries, (to) as usize) }.apart.len() as i64) != left.apart.len() as i64 {
+                    { let __nikaia_stored = left; unsafe { nikaia_std::proven::write(&mut entries, (to) as usize, __nikaia_stored) }; }
+                    todo.insert(to);
+                }
             }
         }
     }
@@ -325,7 +358,7 @@ pub(crate) fn parts_flat(walk: &PartsWalk) -> Vec<RecPart> {
 }
 
 pub(crate) fn parts_gathered(walk: &PartsWalk, items: &[Vec<RecPart>]) -> Vec<RecPart> {
-    if items.is_empty() { return parts_flat(walk); }
+    if items.is_empty() { return parts_flat(walk).iter().map(move |part| { RecPart { of: part.of, size: if nikaia_std::index::or(walk.there.get::<usize>(nikaia_std::count::of(part.of)).copied(), || false) { PART_KEPT } else { PART_NONE }, height: part.height } }).collect::<Vec<_>>(); }
     let mut all = parts_never();
     for item in items.iter() {
         if parts_leaves(item) { return parts_never(); }
@@ -346,8 +379,8 @@ pub(crate) fn parts_safely(walk: &PartsWalk, on: &[RecPart], given: &[RecPart]) 
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> PartsWalk {
-    let mut walk = PartsWalk { there: vec![], built: vec![], locals: collections::BTreeSet::new(), slots: vec![], lowest: 0, effects: vec![], lambdas: 0, returned: parts_never(), emits: false, calls: collections::BTreeMap::new(), limits: collections::BTreeSet::new(), seen: vec![], regions: vec![], additions: 0, later: 0, does: vec![] };
+pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words: &winnow_grammar::InternerContext, facts: &CheckFacts, own: &Ledger, library: &Ledger, around: &PartsAround, entry: &PartsEntry, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> PartsWalk {
+    let mut walk = PartsWalk { there: vec![], built: vec![], locals: collections::BTreeSet::new(), slots: vec![], lowest: 0, effects: vec![], lambdas: 0, returned: parts_never(), emits: false, calls: collections::BTreeMap::new(), limits: collections::BTreeSet::new(), seen: vec![], regions: vec![], additions: 0, later: 0, does: vec![], tails: collections::BTreeSet::new(), told: seen_told_start(false) };
     match item {
         Item::Fn { receiver, args, config, body, ret_type, .. } => {
             let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
@@ -367,7 +400,7 @@ pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words:
                 let ty = nikaia_std::block::Text::from(words.resolve(arg.ty.name).to_string());
                 let mut named = nikaia_std::block::Text::from(words.resolve(arg.name).to_string());
                 if named.is_empty() { named = nikaia_std::block::Text::from(ty.to_string()); }
-                if arg.mutable { ({ let __nikaia_arg1 = walk.effects.len() as i64; seen_parameter(&mut walk, __nikaia_arg1, &arg.ty, own, words) }); }
+                ({ let __nikaia_arg1 = walk.effects.len() as i64; seen_parameter(&mut walk, __nikaia_arg1, &arg.ty, own, words) });
                 mutable.push(arg.mutable);
                 parts_parameter(&mut walk, &mut env, nikaia_std::block::Text::from(named.to_string()), arg.mutable);
                 let ours = own.types.contains_key(nikaia_std::index::as_text(&ty));
@@ -376,12 +409,18 @@ pub(crate) fn parts_function(item: &Item, owner: &str, program: &Program, words:
                 walk.built.push(parts_built(&arg.ty, own, words));
             }
             for option in config.iter() { walk.locals.insert(nikaia_std::block::Text::from(words.resolve(option.name).to_string())); }
+            seen_entered(&mut walk, entry);
+            seen_tail(&mut walk, body);
             let given = parts_block(&mut walk, body, &env, program, words, facts, own, library, around, &mut *holes_of);
             walk.does = seen_summary(&walk, &mutable);
             walk.returned = parts_joined(&walk.returned, &given);
             if ret_type.is_none() || walk.emits { walk.returned = vec![]; }
+            if walk.seen.is_empty() || ret_type.is_none() || walk.emits { walk.told = seen_told_start(true); }
         },
-        _ => { walk.returned = vec![]; },
+        _ => {
+            walk.returned = vec![];
+            walk.told = seen_told_start(true);
+        },
     }
     walk
 }
@@ -738,11 +777,18 @@ pub(crate) fn parts_block(walk: &mut PartsWalk, block: &Block, env: &collections
         match &stmt.node {
             Stmt::Let { names, value, mutable, mut_names, .. } => {
                 let mutable = *mutable;
+                let additions = walk.additions;
                 let given = parts_expr(walk, value, &here, program, words, facts, own, library, around, &mut &mut *holes_of);
                 let given = if names.len() == 1 { given } else { parts_within(&given, false) };
                 let mut lent: collections::BTreeSet<i64> = collections::BTreeSet::new();
                 parts_lent(value, &here, program, words, facts, own, library, around, &mut lent);
+                let mut found: Vec<PartsBound> = vec![];
+                if names.len() == 1 { found = ({ let __nikaia_arg2 = walk.additions == additions; seen_value(walk, value, __nikaia_arg2, false, &here, program, words, facts, own, library, around) }); }
                 for k in 0..names.len() as i64 { parts_bind(walk, &mut here, nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (k) as usize) }).to_string()), &given, &lent, nikaia_std::index::or(mut_names.get::<usize>(nikaia_std::count::of(k)).copied(), || mutable)); }
+                if names.len() == 1 {
+                    let made = !nikaia_std::index::or(mut_names.first().copied(), || mutable) && seen_made(value, program, words, facts, own, library);
+                    ({ let __nikaia_arg1 = unsafe { nikaia_std::proven::sub::<i64>(walk.slots.len() as i64, 1) }; seen_bind(walk, __nikaia_arg1, &found, made) });
+                }
             },
             Stmt::Comptime { name, .. } => {
                 let name = *name;
@@ -805,13 +851,21 @@ pub(crate) fn parts_block(walk: &mut PartsWalk, block: &Block, env: &collections
             },
             Stmt::Return(value) => {
                 if value.is_some() {
-                    let given = parts_expr(walk, match value { Some(__nikaia_value) => __nikaia_value, None => return vec![] }, &here, program, words, facts, own, library, around, &mut &mut *holes_of);
+                    let handed = match value { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                    let additions = walk.additions;
+                    if walk.lambdas == 0 { walk.tails.insert(node_key(handed)); }
+                    let given = parts_expr(walk, handed, &here, program, words, facts, own, library, around, &mut &mut *holes_of);
+                    ({ let __nikaia_arg3 = walk.additions == additions; seen_tells(walk, handed, &given, __nikaia_arg3, &here, program, words, facts, own, library, around) });
                     parts_returned(walk, &given);
                 }
             },
             Stmt::Break => { },
             Stmt::Continue => { },
-            Stmt::Expr(expr) => { last = parts_expr(walk, expr, &here, program, words, facts, own, library, around, &mut &mut *holes_of); },
+            Stmt::Expr(expr) => {
+                let additions = walk.additions;
+                last = parts_expr(walk, expr, &here, program, words, facts, own, library, around, &mut &mut *holes_of);
+                if walk.tails.contains(&node_key(expr)) { ({ let __nikaia_arg3 = walk.additions == additions; seen_tells(walk, expr, &last, __nikaia_arg3, &here, program, words, facts, own, library, around) }); }
+            },
             Stmt::Emit(expr) => {
                 walk.emits = true;
                 parts_expr(walk, expr, &here, program, words, facts, own, library, around, &mut &mut *holes_of);
@@ -1008,7 +1062,11 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
         Expr::Return(value, _) => {
             let value = nikaia_std::boxed::open(value);
             if value.is_some() {
-                let given = parts_expr(walk, match value { Some(__nikaia_value) => __nikaia_value, None => return vec![] }, env, program, words, facts, own, library, around, &mut &mut *holes_of);
+                let handed = match value { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+                let additions = walk.additions;
+                if walk.lambdas == 0 { walk.tails.insert(node_key(handed)); }
+                let given = parts_expr(walk, handed, env, program, words, facts, own, library, around, &mut &mut *holes_of);
+                ({ let __nikaia_arg3 = walk.additions == additions; seen_tells(walk, handed, &given, __nikaia_arg3, env, program, words, facts, own, library, around) });
                 parts_returned(walk, &given);
             }
             return parts_never();
@@ -1074,15 +1132,22 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
             walk.seen = if seen_ends(handler, true) { through } else { seen_joined(&through, &walk.seen) };
             return parts_joined(&given, &other);
         },
-        Expr::Block(block, _) => { return parts_block(walk, block, env, program, words, facts, own, library, around, &mut &mut *holes_of); },
+        Expr::Block(block, _) => {
+            if walk.tails.contains(&node_key(expr)) { seen_tail(walk, block); }
+            return parts_block(walk, block, env, program, words, facts, own, library, around, &mut &mut *holes_of);
+        },
         Expr::Unsafe(block, _) => { return parts_block(walk, block, env, program, words, facts, own, library, around, &mut &mut *holes_of); },
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
+            if else_branch.is_some() && walk.tails.contains(&node_key(expr)) {
+                seen_tail(walk, then_branch);
+                seen_tail(walk, match else_branch { Some(__nikaia_value) => __nikaia_value, None => return vec![] });
+            }
             let additions = walk.additions;
             parts_expr(walk, cond, env, program, words, facts, own, library, around, &mut &mut *holes_of);
             let quiet = walk.additions == additions;
             let before = walk.seen.copy_owned();
-            seen_when(walk, cond, true, quiet, env, words, facts, around);
+            seen_when(walk, cond, true, quiet, env, program, words, facts, own, library, around);
             let start = walk.slots.copy_owned();
             let mut after: Vec<PartsSlot> = vec![];
             let given = parts_block(walk, then_branch, env, program, words, facts, own, library, around, &mut &mut *holes_of);
@@ -1090,7 +1155,7 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
             walk.slots = start.copy_owned();
             let one = walk.seen.copy_owned();
             walk.seen = before;
-            seen_when(walk, cond, false, quiet, env, words, facts, around);
+            seen_when(walk, cond, false, quiet, env, program, words, facts, own, library, around);
             if else_branch.is_none() {
                 if !seen_ends(then_branch, true) { walk.seen = seen_joined(&one, &walk.seen); }
                 seen_forget(walk, start.len() as i64);
@@ -1107,6 +1172,8 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
+            let hands_back = walk.tails.contains(&node_key(expr));
+            let additions = walk.additions;
             let mut on = parts_expr(walk, value, env, program, words, facts, own, library, around, &mut &mut *holes_of);
             let mut kind = false;
             match value {
@@ -1125,19 +1192,36 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
             let mut out = parts_never();
             let mut before = walk.seen.copy_owned();
             let mut left: Option<Vec<PartsSeen>> = None;
+            let mut quiet = walk.additions == additions;
+            let made = seen_made(value, program, words, facts, own, library);
+            let there = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { arm.guard.is_none() && check_core_flow_a_null_pattern(&arm.pattern) }) { __nikaia_found = true; break; } } __nikaia_found } } });
             for arm in arms.iter() {
                 walk.slots = start.copy_owned();
                 walk.seen = before.copy_owned();
                 let mut inside = env.copy_owned();
                 let mut bound: collections::BTreeSet<String> = collections::BTreeSet::new();
                 parts_pattern(walk, &arm.pattern, &on, &lent, kind, words, &mut inside, &mut bound);
+                match &arm.pattern {
+                    MatchPattern::Path(segments) => {
+                        if segments.len() == 1 {
+                            let found = seen_value(walk, value, quiet, there, env, program, words, facts, own, library, around);
+                            ({ let __nikaia_arg1 = unsafe { nikaia_std::proven::sub::<i64>(walk.slots.len() as i64, 1) }; seen_bind(walk, __nikaia_arg1, &found, made) });
+                        }
+                    },
+                    _ => { },
+                }
+                let additions = walk.additions;
                 if arm.guard.is_some() {
                     let outer = seen_enter(walk);
                     parts_expr(walk, match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return vec![] }, &inside, program, words, facts, own, library, around, &mut &mut *holes_of);
                     seen_leave(walk, &before, &outer);
                     before = walk.seen.copy_owned();
+                    quiet = quiet && walk.additions == additions;
                 }
+                let additions = walk.additions;
+                if hands_back { walk.tails.insert(node_key(&arm.body)); }
                 let given = parts_expr(walk, &arm.body, &inside, program, words, facts, own, library, around, &mut &mut *holes_of);
+                if hands_back { ({ let __nikaia_arg3 = walk.additions == additions; seen_tells(walk, &arm.body, &given, __nikaia_arg3, &inside, program, words, facts, own, library, around) }); }
                 out = parts_joined(&out, &given);
                 parts_meet(&mut after, &walk.slots, start.len() as i64);
                 if !seen_ends_in(&arm.body, true) {
@@ -1161,7 +1245,7 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
             for option in config.iter() { parts_argument(walk, &option.value, &none, &nowhere, false, env, program, words, facts, own, library, around, &mut &mut *holes_of); }
             let mut given_to: Vec<&Expr> = vec![];
             given_to.reserve(args.iter().size_hint().0); for arg in args.iter() { given_to.push(arg); }
-            seen_handed(&walk, &given_to, &mut handed, env, words);
+            seen_handed(&walk, &given_to, &mut handed, env, words, around);
             walk.calls.insert(node_key(expr), handed.copy_owned());
             match func {
                 Expr::Variable(name, _) => {
@@ -1225,7 +1309,7 @@ pub(crate) fn parts_expr(walk: &mut PartsWalk, expr: &Expr, env: &collections::B
                 let quiet = walk.additions == additions;
                 let start = walk.seen.copy_owned();
                 let outer = seen_enter(walk);
-                seen_when(walk, lhs, both, quiet, env, words, facts, around);
+                seen_when(walk, lhs, both, quiet, env, program, words, facts, own, library, around);
                 parts_expr(walk, rhs, env, program, words, facts, own, library, around, &mut &mut *holes_of);
                 seen_leave(walk, &start, &outer);
                 return vec![];
@@ -1283,7 +1367,7 @@ pub(crate) fn parts_method_call(walk: &mut PartsWalk, expr: &Expr, receiver: &Ex
         handed.push(parts_argument(walk, arg, &given, &lent, soon, env, program, words, facts, own, library, around, &mut &mut *holes_of));
     }
     for option in config.iter() { parts_argument(walk, &option.value, &given, &lent, soon, env, program, words, facts, own, library, around, &mut &mut *holes_of); }
-    seen_handed(&walk, &given_to, &mut handed, env, words);
+    seen_handed(&walk, &given_to, &mut handed, env, words, around);
     walk.calls.insert(node_key(expr), handed.copy_owned());
     seen_call(walk, &key, &given_to, &handed, env, program, words, facts, own, library, around);
     if !facts.compares_outside.contains(&(id_of(receiver) as i64)) { parts_put(walk, &key, &given_to, &handed, env, program, words, facts, own, library, around); }

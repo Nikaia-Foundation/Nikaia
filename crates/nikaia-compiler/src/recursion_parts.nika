@@ -101,6 +101,10 @@ struct PartsWalk {
 	later: i64,
 	/// What the body did to each parameter that keeps names.
 	does: Vec[i64],
+	/// The expressions whose value the function hands back, and what it tells
+	/// when it does.
+	tails: collections::BTreeSet[i64],
+	told: PartsTold,
 }
 
 /// What is known of the package, the same for every body.
@@ -112,6 +116,8 @@ struct PartsAround {
 	effects: Vec[Vec[PartsEffect]],
 	/// Whether each only adds to its parameters (`seen_summary`).
 	does: Vec[Vec[i64]],
+	/// What each tells of names it looked for when it comes back.
+	told: Vec[PartsTold],
 	/// The whole numbers the package names (`comptime`).
 	constants: collections::BTreeMap[String, i64],
 	/// Whether every `clone` copies: the package writes none of its own.
@@ -139,6 +145,7 @@ pub fn recursion_parts(
 		summaries: [],
 		effects: [],
 		does: [],
+		told: [],
 		constants: parts_constants(programs, words),
 		copies: !graph.functions.iter().any(fn(f) { f.key.ends_with("::clone") }),
 	}
@@ -163,6 +170,7 @@ pub fn recursion_parts(
 	let mut todo: collections::BTreeSet[i64] = collections::BTreeSet()
 	let mut calls: Vec[collections::BTreeMap[i64, Vec[RecHanded]]] = []
 	let mut limits: Vec[Vec[i64]] = []
+	let mut entries: Vec[PartsEntry] = []
 	for k in 0..<count {
 		let key = graph.functions[k].key.clone()
 		if around.index.contains_key(key) {
@@ -172,6 +180,11 @@ pub fn recursion_parts(
 		around.summaries.push(parts_never())
 		around.effects.push([])
 		around.does.push([])
+		around.told.push(seen_told_start(false))
+		entries.push(PartsEntry {
+			asked: !(graph.known_cycle.get(rec_known(graph, k)) ?? false),
+			apart: [],
+		})
 		callers.push([])
 		calls.push(collections::BTreeMap())
 		limits.push([])
@@ -180,6 +193,11 @@ pub fn recursion_parts(
 	// Two methods of one key: which is called is not known.
 	for key in twins {
 		around.index.remove(key)
+	}
+	for k in 0..<count {
+		if !around.index.contains_key(graph.functions[k].key) && k < entries.len() {
+			entries[k].asked = true
+		}
 	}
 	for from in 0..<count {
 		for to in graph.edges.get(from)?.clone() ?? [] {
@@ -207,6 +225,7 @@ pub fn recursion_parts(
 				own,
 				library,
 				around,
+				entries.get(k) ?? continue,
 				fn(e) { holes_of(unit, e) },
 			)
 			let before: Vec[RecPart] = around.summaries.get(k)?.clone() ?? []
@@ -227,6 +246,29 @@ pub fn recursion_parts(
 			if k >= 0 && k < around.does.len() && around.does[k] != walk.does {
 				around.does[k] = walk.does.clone()
 				todo.extend(callers.get(k)?.clone() ?? [])
+			}
+			if k >= 0 && k < around.told.len() {
+				let told = seen_told_joined(around.told[k], walk.told)
+				if seen_told_less(around.told[k], told) {
+					around.told[k] = told
+					todo.extend(callers.get(k)?.clone() ?? [])
+				}
+			}
+			for site in function.sites {
+				let to = around.index.get(site.callee) ?? continue
+				if to < 0 || to >= entries.len() || rec_known(graph, to) != rec_known(graph, k) {
+					continue
+				}
+				let handed: Vec[RecHanded] = walk.calls.get(site.node)?.clone() ?? []
+				let left = seen_entry(
+					entries[to],
+					handed,
+					graph.functions.get(to)?.params?.len() ?? -1,
+				)
+				if entries[to].asked != left.asked || entries[to].apart.len() != left.apart.len() {
+					entries[to] = left
+					todo.insert(to)
+				}
 			}
 		}
 	}
@@ -419,8 +461,15 @@ fn parts_flat(walk: ref PartsWalk) -> Vec[RecPart] {
 /// What a list or a tuple written out is: as high as its highest element, and
 /// larger than any of them.
 fn parts_gathered(walk: ref PartsWalk, items: ref Vec[Vec[RecPart]]) -> Vec[RecPart] {
+	// Nothing is in it: no larger than what is never `null`.
 	if items.is_empty() {
-		return parts_flat(walk)
+		return parts_flat(walk).iter().map(fn(part) {
+			RecPart {
+				of: part.of,
+				size: if walk.there.get(part.of) ?? false { PART_KEPT } else { PART_NONE },
+				height: part.height,
+			}
+		}).collect()
 	}
 	let mut all = parts_never()
 	for item in items {
@@ -459,6 +508,7 @@ fn parts_function(
 	own: ref Ledger,
 	library: ref Ledger,
 	around: ref PartsAround,
+	entry: ref PartsEntry,
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 ) -> PartsWalk {
 	let mut walk = PartsWalk {
@@ -478,6 +528,8 @@ fn parts_function(
 		additions: 0,
 		later: 0,
 		does: [],
+		tails: collections::BTreeSet(),
+		told: seen_told_start(false),
 	}
 	match item {
 		Item::Fn { receiver, args, config, body, ret_type, .. } => {
@@ -501,9 +553,7 @@ fn parts_function(
 				if named.is_empty() {
 					named = ty.clone()
 				}
-				if arg.mutable {
-					seen_parameter(walk, walk.effects.len(), arg.ty, own, words)
-				}
+				seen_parameter(walk, walk.effects.len(), arg.ty, own, words)
 				mutable.push(arg.mutable)
 				parts_parameter(walk, env, named.clone(), arg.mutable)
 				let ours = own.types.contains_key(ty)
@@ -514,6 +564,8 @@ fn parts_function(
 			for option in config {
 				walk.locals.insert(words.resolve(option.name).clone())
 			}
+			seen_entered(walk, entry)
+			seen_tail(walk, body)
 			let given = parts_block(
 				walk,
 				body,
@@ -531,8 +583,14 @@ fn parts_function(
 			if ret_type == null || walk.emits {
 				walk.returned = []
 			}
+			if walk.seen.is_empty() || ret_type == null || walk.emits {
+				walk.told = seen_told_start(true)
+			}
 		},
-		else => walk.returned = [],
+		else => {
+			walk.returned = []
+			walk.told = seen_told_start(true)
+		},
 	}
 	return walk
 }
@@ -1097,6 +1155,7 @@ fn parts_block(
 		last = parts_never()
 		match stmt.node {
 			Stmt::Let { names, value, mutable, mut_names, .. } => {
+				let additions = walk.additions
 				let given = parts_expr(
 					walk,
 					value,
@@ -1112,6 +1171,22 @@ fn parts_block(
 				let given = if names.len() == 1 { given } else { parts_within(given, false) }
 				let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
 				parts_lent(value, here, program, words, facts, own, library, around, lent)
+				let mut found: Vec[PartsBound] = []
+				if names.len() == 1 {
+					found = seen_value(
+						walk,
+						value,
+						walk.additions == additions,
+						false,
+						here,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+					)
+				}
 				for k in 0..<names.len() {
 					parts_bind(
 						walk,
@@ -1121,6 +1196,11 @@ fn parts_block(
 						lent,
 						mut_names.get(k) ?? mutable,
 					)
+				}
+				if names.len() == 1 {
+					let made = !(mut_names.first() ?? mutable)
+						&& seen_made(value, program, words, facts, own, library)
+					seen_bind(walk, walk.slots.len() - 1, found, made)
 				}
 			},
 			Stmt::Comptime { name, .. } => {
@@ -1298,9 +1378,14 @@ fn parts_block(
 			},
 			Stmt::Return(value) => {
 				if value != null {
+					let handed = value ?? return []
+					let additions = walk.additions
+					if walk.lambdas == 0 {
+						walk.tails.insert(node_key(handed))
+					}
 					let given = parts_expr(
 						walk,
-						value ?? return [],
+						handed,
 						here,
 						program,
 						words,
@@ -1310,12 +1395,26 @@ fn parts_block(
 						around,
 						holes_of,
 					)
+					seen_tells(
+						walk,
+						handed,
+						given,
+						walk.additions == additions,
+						here,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+					)
 					parts_returned(walk, given)
 				}
 			},
 			Stmt::Break => {},
 			Stmt::Continue => {},
 			Stmt::Expr(expr) => {
+				let additions = walk.additions
 				last = parts_expr(
 					walk,
 					expr,
@@ -1328,6 +1427,21 @@ fn parts_block(
 					around,
 					holes_of,
 				)
+				if walk.tails.contains(node_key(expr)) {
+					seen_tells(
+						walk,
+						expr,
+						last,
+						walk.additions == additions,
+						here,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+					)
+				}
 			},
 			Stmt::Emit(expr) => {
 				walk.emits = true
@@ -1668,9 +1782,14 @@ fn parts_expr(
 		},
 		Expr::Return(value, _) => {
 			if value != null {
+				let handed = value ?? return []
+				let additions = walk.additions
+				if walk.lambdas == 0 {
+					walk.tails.insert(node_key(handed))
+				}
 				let given = parts_expr(
 					walk,
-					value ?? return [],
+					handed,
 					env,
 					program,
 					words,
@@ -1679,6 +1798,19 @@ fn parts_expr(
 					library,
 					around,
 					holes_of,
+				)
+				seen_tells(
+					walk,
+					handed,
+					given,
+					walk.additions == additions,
+					env,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
 				)
 				parts_returned(walk, given)
 			}
@@ -1867,6 +1999,9 @@ fn parts_expr(
 			return parts_joined(given, other)
 		},
 		Expr::Block(block, _) => {
+			if walk.tails.contains(node_key(expr)) {
+				seen_tail(walk, block)
+			}
 			return parts_block(
 				walk,
 				block,
@@ -1895,11 +2030,15 @@ fn parts_expr(
 			)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
+			if else_branch != null && walk.tails.contains(node_key(expr)) {
+				seen_tail(walk, then_branch)
+				seen_tail(walk, else_branch ?? return [])
+			}
 			let additions = walk.additions
 			parts_expr(walk, cond, env, program, words, facts, own, library, around, holes_of)
 			let quiet = walk.additions == additions
 			let before = walk.seen.clone()
-			seen_when(walk, cond, true, quiet, env, words, facts, around)
+			seen_when(walk, cond, true, quiet, env, program, words, facts, own, library, around)
 			let start = walk.slots.clone()
 			let mut after: Vec[PartsSlot] = []
 			let given = parts_block(
@@ -1918,7 +2057,7 @@ fn parts_expr(
 			walk.slots = start.clone()
 			let one = walk.seen.clone()
 			walk.seen = before
-			seen_when(walk, cond, false, quiet, env, words, facts, around)
+			seen_when(walk, cond, false, quiet, env, program, words, facts, own, library, around)
 			if else_branch == null {
 				if !seen_ends(then_branch, true) {
 					walk.seen = seen_joined(one, walk.seen)
@@ -1951,6 +2090,8 @@ fn parts_expr(
 			return parts_joined(given, other)
 		},
 		Expr::Match { value, arms, .. } => {
+			let hands_back = walk.tails.contains(node_key(expr))
+			let additions = walk.additions
 			let mut on = parts_expr(
 				walk,
 				value,
@@ -1982,12 +2123,41 @@ fn parts_expr(
 			let mut out = parts_never()
 			let mut before = walk.seen.clone()
 			let mut left: Vec[PartsSeen]? = null
+			// Nothing was put into any since the value was made.
+			let mut quiet = walk.additions == additions
+			let made = seen_made(value, program, words, facts, own, library)
+			// A name takes what the arm of `null` leaves.
+			let there = arms.iter().any(fn(arm) {
+				arm.guard == null && check_core_flow_a_null_pattern(arm.pattern)
+			})
 			for arm in arms {
 				walk.slots = start.clone()
 				walk.seen = before.clone()
 				let mut inside = env.clone()
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 				parts_pattern(walk, arm.pattern, on, lent, kind, words, inside, bound)
+				match arm.pattern {
+					MatchPattern::Path(segments) => {
+						if segments.len() == 1 {
+							let found = seen_value(
+								walk,
+								value,
+								quiet,
+								there,
+								env,
+								program,
+								words,
+								facts,
+								own,
+								library,
+								around,
+							)
+							seen_bind(walk, walk.slots.len() - 1, found, made)
+						}
+					},
+					else => {},
+				}
+				let additions = walk.additions
 				if arm.guard != null {
 					let outer = seen_enter(walk)
 					parts_expr(
@@ -2005,6 +2175,11 @@ fn parts_expr(
 					// The arms behind it are asked after it was.
 					seen_leave(walk, before, outer)
 					before = walk.seen.clone()
+					quiet = quiet && walk.additions == additions
+				}
+				let additions = walk.additions
+				if hands_back {
+					walk.tails.insert(node_key(arm.body))
 				}
 				let given = parts_expr(
 					walk,
@@ -2018,6 +2193,21 @@ fn parts_expr(
 					around,
 					holes_of,
 				)
+				if hands_back {
+					seen_tells(
+						walk,
+						arm.body,
+						given,
+						walk.additions == additions,
+						inside,
+						program,
+						words,
+						facts,
+						own,
+						library,
+						around,
+					)
+				}
 				out = parts_joined(out, given)
 				parts_meet(after, walk.slots, start.len())
 				if !seen_ends_in(arm.body, true) {
@@ -2074,7 +2264,7 @@ fn parts_expr(
 			for arg in args {
 				given_to.push(arg)
 			}
-			seen_handed(walk, given_to, handed, env, words)
+			seen_handed(walk, given_to, handed, env, words, around)
 			walk.calls.insert(node_key(expr), handed.clone())
 			match func {
 				Expr::Variable(name, _) => called = words.resolve(name),
@@ -2202,7 +2392,7 @@ fn parts_expr(
 				let quiet = walk.additions == additions
 				let start = walk.seen.clone()
 				let outer = seen_enter(walk)
-				seen_when(walk, lhs, both, quiet, env, words, facts, around)
+				seen_when(walk, lhs, both, quiet, env, program, words, facts, own, library, around)
 				parts_expr(walk, rhs, env, program, words, facts, own, library, around, holes_of)
 				seen_leave(walk, start, outer)
 				return []
@@ -2326,7 +2516,7 @@ fn parts_method_call(
 			holes_of,
 		)
 	}
-	seen_handed(walk, given_to, handed, env, words)
+	seen_handed(walk, given_to, handed, env, words, around)
 	walk.calls.insert(node_key(expr), handed.clone())
 	seen_call(
 		walk,
