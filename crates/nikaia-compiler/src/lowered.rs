@@ -2368,6 +2368,17 @@ mod foreign_lowered {
 pub use foreign_lowered::*;
 
 #[allow(unsafe_code)]
+mod given_up_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/given_up.rs");
+}
+#[allow(unused_imports)]
+pub use given_up_lowered::*;
+
+#[allow(unsafe_code)]
 mod grammar_decode_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -4247,6 +4258,7 @@ pub mod foreign {
     #[allow(unused_imports)]
     pub use super::{Seen, written_in, foreign_traits_refused, foreign_own_published, foreign_own_refused};
 }
+pub mod given_up {}
 pub mod grammar_decode {
     #[allow(unused_imports)]
     pub use super::{GrDecoded, gr_decode, gr_manifest};
@@ -4794,4 +4806,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "5d6f134783d8ea1e2557c4d06e16b5b47c8b4e368828a2998c78fb8893ce94f2";
+pub const LOWERED_DIGEST: &str = "f470c94a84cb01f5a69baa88941aaeeebcd19676035ed5ea161e9ed569c2a49e";
