@@ -247,7 +247,7 @@ pub(crate) fn inside_actions_in<'a>(pattern: &'a Pattern, out: &mut Vec<&'a Bloc
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn inside_body(units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], at: i64, unit: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, file: &InsideFile, owner: &str, keys: Vec<String>, args: &[FnArg], block: &Block) -> InsideBody {
     #[allow(unused_mut)] let mut body = InsideBody { keys, reads: collections::BTreeSet::new(), methods: collections::BTreeSet::new(), words: vec![], runs: inside_local_run(units, at, unit, block) };
-    let (bound, _) = comptime_bound_in(block, args, unit.words); #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
+    let bound = comptime_names_bound(block, args, unit.words); #[allow(unused_mut, clippy::redundant_locals)] let mut body = body;
     for each in inside_visited(block) {
         match each {
             Expr::Variable(name, _) => {
