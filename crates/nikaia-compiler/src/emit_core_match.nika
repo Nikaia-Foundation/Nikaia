@@ -298,7 +298,7 @@ fn emit_match_subject[H: EmitHost](
 		out.push(reference)
 	} else {
 		let start = out.mark()
-		state.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		state.emit_core_head(world, walk, out, host, value, depth, flow, scope)
 		out.unwrap_deref_from(start)
 	}
 	if list {

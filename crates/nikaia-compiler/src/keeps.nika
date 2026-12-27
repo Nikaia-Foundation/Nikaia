@@ -113,6 +113,9 @@ struct KeepsWalk {
 	/// The locals a `let` declares a `Vec` of views (`keeps_a_list_of_views`):
 	/// a parameter pushed into one is lent there, not kept (#3283).
 	view_lists: collections::BTreeSet[String],
+	/// The locals a `let` declares a view of a run (`keeps_a_view_of_a_run`):
+	/// a parameter assigned to one is lent there, not kept (#5061).
+	run_views: collections::BTreeSet[String],
 	/// The `for`s over a name at its last use (`check_last_walks`).
 	last_walks: collections::BTreeMap[i64, CheckLastWalk],
 	/// **The struct a local was bound to a literal of** (#3822): `let l = L
@@ -149,6 +152,7 @@ pub fn uses_in(
 		grown: grown,
 		declared_views: collections::BTreeSet(),
 		view_lists: collections::BTreeSet(),
+		run_views: collections::BTreeSet(),
 		last_walks: check_last_walks(interner, body),
 		literals: collections::BTreeMap(),
 		bytes_of: collections::BTreeMap(),
@@ -400,6 +404,17 @@ fn keeps_statement(
 		// **A cut written into copies what it is given** (ADR-collections-v4
 		// D44, #3093): `out[a..<b] = src` reads `src` and keeps nothing of it.
 		Stmt::Assign { target: Expr::Index { index: Expr::Range { .. }, .. }, .. } => {}
+		// **A name declared a view of a run looks at what it is assigned**
+		// (ADR-views-v5 D11, #5061), as the `let` does: what happens to the
+		// name decides.
+		Stmt::Assign { target: Expr::Variable(bound, _), op: null, value }
+		if walk.run_views.contains(interner.resolve(bound)) => {
+			let name: String = interner.resolve(bound).clone()
+			let reached = reached_of(value, interner, context, own, library, walk, true)
+			alias(name.clone(), reached, walk.aliases)
+			let viewed = keeps_viewed_of(value, interner, context, own, library, walk)
+			alias(name, viewed, walk.views)
+		}
 		Stmt::Assign { value, .. } => {
 			hand_over(value, interner, holes_of, context, own, library, walk)
 			walk.uses.kept.extend(keeps_viewed_of(value, interner, context, own, library, walk))
@@ -483,6 +498,11 @@ fn keeps_statement(
 				} else {
 					walk.view_lists.remove(interner.resolve(bound))
 				}
+				if names.len() == 1 && keeps_a_view_of_a_run(ty, interner) {
+					walk.run_views.insert(interner.resolve(bound).clone())
+				} else {
+					walk.run_views.remove(interner.resolve(bound))
+				}
 			}
 			// **A list declared to hold views holds them, changed or not**
 			// (ADR-views-v5 D4, #4968): `let mut all: Vec[ref String] = [a]`
@@ -503,8 +523,8 @@ fn keeps_statement(
 			// one is owned: a view cannot be changed (D40). A lent one stays
 			// the reference the author wrote. A call's result that points into
 			// a parameter is a value of its own, and changing it changes no
-			// parameter.
-			if mutable {
+			// parameter. Nor does a `let mut` declared a view of a run (#5061).
+			if mutable && !keeps_a_view_of_a_run(ty, interner) {
 				for name in reached_of(value, interner, context, own, library, walk, false) {
 					if !context.lent.contains(name) {
 						walk.uses.kept.insert(name.clone())
@@ -938,6 +958,15 @@ fn keeps_a_list_of_views(ty: ref Type?, interner: ref winnow_grammar::InternerCo
 		&& declared.generics[0].is_view
 		&& !declared.generics[0].is_nullable
 		&& interner.resolve(declared.name) == "Vec"
+}
+
+// **A `let` that declares a view of a run**, `ref Array[T]` or its `?`
+// (ADR-views-v5 D11, #5061).
+fn keeps_a_view_of_a_run(ty: ref Type?, interner: ref winnow_grammar::InternerContext) -> bool {
+	let declared = ty ?? return false
+	return declared.is_view
+		&& declared.generics.len() == 1
+		&& interner.resolve(declared.name) == ARRAY
 }
 
 // **What a list or a map of views is given is lent there**

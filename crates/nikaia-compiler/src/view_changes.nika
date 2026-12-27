@@ -4770,9 +4770,16 @@ fn vc_stored_in(
 			}
 		}
 		Stmt::Assign { target, value, .. } => {
+			// The value itself, where it is lent to a view of a run (#5061) or to
+			// a field that holds a view (#5211).
 			holder = (root_of(ask.names, target) ?? "").clone()
-			// A field that holds a view is lent the value itself (#5211).
-			vc_lent_part(value, ask, parts)
+			match value {
+				// `q = m.get(k)` looks at what `m` holds.
+				Expr::MethodCall { receiver, .. } if ask.lent_fields.contains(node_key(value)) => {
+					parts.push(receiver.clone())
+				}
+				else => vc_lent_part(value, ask, parts),
+			}
 		}
 		Stmt::Expr(expr) => {
 			match expr {

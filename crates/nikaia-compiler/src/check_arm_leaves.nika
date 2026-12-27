@@ -509,6 +509,56 @@ impl CheckState {
 		}
 	}
 
+	/// **A choice of whole lists or arrays, under a view of a run, is lent arm
+	/// by arm** (ADR-views-v5 D5, D11, #5061), as `lent_choice_viewed` lends one
+	/// of values of the view's own type. False where an arm makes its value, or
+	/// names one that is gone when the choice ends.
+	fn lent_run_choice(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+	) -> bool sync {
+		let (run, optional) = match want {
+			Ty::Nullable(inner) => (inner.clone(), true),
+			else => (want.clone(), false),
+		}
+		if slice_element(run) == null || !is_a_choice(value) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				if !optional {
+					return false
+				}
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				if !ty.fits(run) {
+					return false
+				}
+				continue
+			}
+			if !check_core_stmt_a_whole_run_viewed(ty, run)
+				|| !check_arm_is_a_place(leaf)
+				|| !self.names_what_stands_here(world, leaf) {
+				return false
+			}
+			lent.push(node_key(leaf))
+		}
+		if lent.len() == 0 {
+			return false
+		}
+		self.facts.lent_fields.extend(lent.clone())
+		self.facts.lent_reads.extend(lent)
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		return true
+	}
+
 	/// Whether every way `value` comes out is a place this body was lent: a
 	/// parameter it lends or a part of one, which outlives whatever the body
 	/// puts it into (#5213). A local of the body, or a view of one, does not.

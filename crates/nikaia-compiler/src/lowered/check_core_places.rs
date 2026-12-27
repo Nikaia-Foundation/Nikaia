@@ -1107,7 +1107,7 @@ pub(crate) fn check_core_places_opening(found: &Ty, want: &Ty) -> String {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_places_viewed_as(found: &Ty, want: &Ty) -> bool {
     match want {
-        Ty::Named { name, args, view } => { let view = *view; view && *found == Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false } },
+        Ty::Named { name, args, view } => { let view = *view; view && *found == (Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }) },
         _ => false,
     }
 }

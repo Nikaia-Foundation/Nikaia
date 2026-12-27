@@ -359,7 +359,7 @@ impl CheckState {
             Expr::MethodCall { method, .. } => {
                 let method = *method;
                 let bytes = match list {
-                    Ty::Named { ref args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == Ty::Named { name: String::from("u8"), args: vec![], view: false },
+                    Ty::Named { ref args, .. } => !args.is_empty() && *unsafe { nikaia_std::proven::read(&args, (0) as usize) } == (Ty::Named { name: String::from("u8"), args: vec![], view: false }),
                     _ => true,
                 };
                 if world.words.resolve(method) == "collect" && !bytes { self.a_rebuilding_call_takes(key, node, "the list made for it", tree, span); }
