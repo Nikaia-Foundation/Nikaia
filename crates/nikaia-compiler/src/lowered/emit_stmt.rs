@@ -126,15 +126,16 @@ pub(crate) struct EmitStmtKept {
     pub(crate) placed: bool,
     pub(crate) replaced: bool,
     pub(crate) either: bool,
+    pub(crate) given_up: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitStmtKept {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.optional) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.either)
+        nikaia_std::__nikaia_deep_size!(self.put) + nikaia_std::__nikaia_deep_size!(self.optional) + nikaia_std::__nikaia_deep_size!(self.packed) + nikaia_std::__nikaia_deep_size!(self.holding) + nikaia_std::__nikaia_deep_size!(self.placed) + nikaia_std::__nikaia_deep_size!(self.replaced) + nikaia_std::__nikaia_deep_size!(self.either) + nikaia_std::__nikaia_deep_size!(self.given_up)
     }
 }
 
-pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, optional: false, packed: false, holding: None, placed: false, replaced: false, either: false } }
+pub(crate) fn emit_stmt_kept_none() -> EmitStmtKept { EmitStmtKept { put: None, optional: false, packed: false, holding: None, placed: false, replaced: false, either: false, given_up: false } }
 
 pub(crate) fn emit_stmt_turn_mark(value: &Expr) -> String { format!("__nikaia_mark·{}", node_key(value)) }
 
@@ -159,6 +160,17 @@ impl EmitState {
             },
             _ => true,
         }
+    }
+    pub(crate) fn emit_stmt_a_kept_whole(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &EmitWalk, function: &str, arg: &Expr) -> bool {
+        if !self.emit_stmt_a_kept_name(world, walk, arg) { return false; }
+        let name = match arg {
+            Expr::Variable(name, _) => { let name = *name; emit_text(world, name) },
+            _ => return false,
+        };
+        let at = match walk.kept_names.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => nikaia_std::num::value(__nikaia_value), None => return false };
+        let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let plan = match self.keep_plans.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        plan.opaque_puts.contains(&at)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -747,7 +759,8 @@ impl EmitState {
         let mut holding: Option<i64> = None;
         if plan.element_keepers.contains(nikaia_std::index::as_text(&bound)) { holding = Some(nikaia_std::index::or(plan.widths.get(nikaia_std::index::as_text(&bound)), || 1)); }
         let optional = put.is_some() && plan.optional_puts.contains(&at);
-        EmitStmtKept { put, optional, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), either: plan.either_puts.contains(&at) }
+        let given_up = put.is_some() && plan.given_up.contains(&at);
+        EmitStmtKept { put, optional, packed, holding, placed, replaced: emit_stmt_replaced(plan, at), either: plan.either_puts.contains(&at), given_up }
     }
     pub(crate) fn emit_stmt_held_place(&self, walk: &EmitWalk, function: &str, at: i64, bound: &str) -> Option<(i64, bool)> {
         let key = match self.keep_plan_key(walk, function) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -986,7 +999,11 @@ impl EmitState {
         let inner = EmitScope { bound: nikaia_std::block::Text::from(bound.to_string()), ..scope.clone() };
         let kept = self.emit_stmt_kept(&walk, &scope.function, at, &bound);
         walk.holding = kept.holding;
-        let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() || kept.packed);
+        let mut annotation = self.emit_stmt_annotation(world, walk, host, ty, at, &count, kept.put.is_some() && !kept.given_up || kept.packed);
+        if kept.given_up {
+            let whole = annotation.strip_prefix(": ");
+            if whole.is_some() { annotation = format!(": &{}", nikaia_std::index::or(whole, || "")); }
+        }
         if ty.is_some() && self.facts.mut_view_reads.contains_key(&node_key(value)) {
             let lent = annotation.strip_prefix(": &");
             if lent.is_some() && !annotation.starts_with(": &mut ") { annotation = format!(": &mut {}", nikaia_std::index::or(lent, || "")); }

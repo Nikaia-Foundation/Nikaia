@@ -1408,7 +1408,10 @@ impl EmitState {
 			out.push(")")
 			return
 		}
+		// **A name whose values live in a keep is a view of the one it holds**
+		// (#5725), and is read as the value: a `&Vec` and a `Vec` do not compare.
 		let deref_left = self.facts.compared_views.contains((site, "lhs"))
+			|| self.emit_stmt_a_kept_whole(world, walk, scope.function, lhs)
 		if deref_left {
 			out.push("*")
 		}
@@ -1445,6 +1448,7 @@ impl EmitState {
 		}
 		out.push(f" {symbol} ")
 		let deref_right = self.facts.compared_views.contains((site, "rhs"))
+			|| self.emit_stmt_a_kept_whole(world, walk, scope.function, rhs)
 		if deref_right {
 			out.push("*")
 		}
@@ -1652,7 +1656,8 @@ impl EmitState {
 		// else { return 100 }` left the closure, and 100 became the value. **And
 		// one that calls code handed in** (#5286), whose `.await?` is the
 		// function's as well.
-		let jumps = jumps_at_the_end(fallback) || emit_flow_never_returns(world, self.facts, fallback)
+		let jumps = jumps_at_the_end(fallback)
+			|| emit_flow_never_returns(world, self.facts, fallback)
 		// A chain that ends in a jump needs its slot only where its left side
 		// is lent here (#4627): a map's read is a view on every way.
 		let slotted = self.facts.slot_fallbacks.contains_key(node_key(node))

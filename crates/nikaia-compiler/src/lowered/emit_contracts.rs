@@ -236,10 +236,17 @@ pub fn emit_contracts_state<H: EmitContractsHost, P: EmitHolesHost>(host: &H, pa
     let taking = vc_taking_lambdas(&state.facts);
     let ask = VcAsk { names: words, aliases: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.aliases, items, own: &state.own_contracts.clone(), library, own_methods, library_methods, lent: &state.facts.lent_lets, coalesced: &coalesced, refused, viewed: unsafe { nikaia_std::proven::read(&units, (0) as usize) }.viewed_arms, mut_viewed: &mut_viewed, receiver_views: &state.facts.receiver_views, view_holders: &state.facts.view_holders, entries: &state.facts.entry_views, read_copies: &state.facts.view_derefs, walks: &state.facts.walks, cut_gives: &state.facts.cut_gives, positions: &state.facts.pos_views, lent_fields: &state.facts.lent_fields, callees: &state.facts.method_callees, lent_args: &lent_args, read_ahead: &state.facts.read_ahead, handed_as: &state.facts.handed_as, copied: &state.facts.copied_apart, taking: &taking };
     let answer = vc_analyse(&ask, &mut |e| { emit_holes_literal(parsed, words, e) });
+    let mut give_ups = answer.give_ups;
+    let mut keep_plans: collections::BTreeMap<String, BufferPlan> = if give_ups.kept.is_empty() { collections::BTreeMap::new() } else { state.keep_plans.copy_owned() };
+    let placed = given_up_places(program, &state.facts, &ask, &mut |e| { emit_holes_literal(parsed, words, e) }, &mut give_ups, &mut keep_plans);
     state.facts.view_reads = answer.view_reads;
     state.facts.shared_elements = answer.shared_elements;
     state.facts.shared_ahead = answer.shared_ahead;
-    Some(EmitContractsMade { give_ups: answer.give_ups, state, order_proofs })
+    if placed {
+        emit_contracts_kept_outside(program, &keep_plans, &mut state.facts);
+        state.keep_plans = keep_plans;
+    }
+    Some(EmitContractsMade { give_ups, state, order_proofs })
 }
 
 pub(crate) fn emit_contracts_same_file(a: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, b: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {

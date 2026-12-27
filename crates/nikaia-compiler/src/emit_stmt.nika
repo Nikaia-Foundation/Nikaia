@@ -200,6 +200,9 @@ struct EmitStmtKept {
 	replaced: bool,
 	/// Its value is a call's text of either kind (`either_puts`, #5128).
 	either: bool,
+	/// It is given a new value in a nested block while a view of the old one
+	/// is used (`given_up_places`, #5725).
+	given_up: bool,
 }
 
 fn emit_stmt_kept_none() -> EmitStmtKept {
@@ -211,6 +214,7 @@ fn emit_stmt_kept_none() -> EmitStmtKept {
 		placed: false,
 		replaced: false,
 		either: false,
+		given_up: false,
 	}
 }
 
@@ -250,6 +254,28 @@ impl EmitState {
 			},
 			else => true,
 		}
+	}
+
+	/// Whether `arg` is a kept name whose keep holds it whole
+	/// (`BufferPlan.opaque_puts`), so that it is a `&T` of its value.
+	fn emit_stmt_a_kept_whole(
+		ref self,
+		world: ref EmitWorld,
+		walk: ref EmitWalk,
+		function: String,
+		arg: ref Expr,
+	) -> bool {
+		if !self.emit_stmt_a_kept_name(world, walk, arg) {
+			return false
+		}
+		let name = match arg {
+			Expr::Variable(name, _) => emit_text(world, name),
+			else => return false,
+		}
+		let at = walk.kept_names.get(name) ?? return false
+		let key = self.keep_plan_key(walk, function) ?? return false
+		let plan = self.keep_plans.get(key) ?? return false
+		return plan.opaque_puts.contains(at)
 	}
 
 	/// A block, with `opening` (one line) written before its statements where
@@ -1473,6 +1499,7 @@ impl EmitState {
 			holding = plan.widths.get(bound) ?? 1
 		}
 		let optional = put != null && plan.optional_puts.contains(at)
+		let given_up = put != null && plan.given_up.contains(at)
 		return EmitStmtKept {
 			put: put,
 			optional: optional,
@@ -1481,6 +1508,7 @@ impl EmitState {
 			placed: placed,
 			replaced: emit_stmt_replaced(plan, at),
 			either: plan.either_puts.contains(at),
+			given_up: given_up,
 		}
 	}
 
@@ -1924,8 +1952,17 @@ impl EmitState {
 			ty,
 			at,
 			count,
-			kept.put != null || kept.packed,
+			(kept.put != null && !kept.given_up) || kept.packed,
 		)
+		// **A name given a new value while a view of the old one is used is a
+		// view of its keep** (#5725), and says of what: the numbers of a list
+		// keep the type its `let` writes.
+		if kept.given_up {
+			let whole = annotation.strip_prefix(": ")
+			if whole != null {
+				annotation = f": &{whole ?? ""}"
+			}
+		}
 		// **A view through which the place is changed is a `&mut`**, whatever
 		// type its `let` writes (ADR-views-v5 D5, D18, #3883).
 		if ty != null && self.facts.mut_view_reads.contains_key(node_key(value)) {

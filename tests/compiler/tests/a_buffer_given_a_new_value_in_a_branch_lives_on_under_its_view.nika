@@ -100,6 +100,19 @@ fn mapped(xs: Vec[i64]) throws {
 	println(f"mapped {read.count()} {held.len()}")
 }
 
+fn compared(xs: Vec[i64]) throws {
+	let mut held = [4, 5]
+	let read = held[0..]
+	let mut word = f" a{xs.len()} "
+	let part = word.trim()
+	if xs.len() > 1 {
+		held = [0, 1]
+		word = "b"
+	}
+	println(f"compared {read.len()} {part}")
+	println(f"{held == xs} {xs == held} {held != [3]} {word == "b"}")
+}
+
 fn main() throws {
 	let xs = [0, 1]
 	sliced(xs)
@@ -111,4 +124,5 @@ fn main() throws {
 	trimmed(xs)
 	field(xs)
 	mapped(xs)
+	compared(xs)
 }
