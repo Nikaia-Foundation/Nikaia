@@ -3919,7 +3919,7 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir)
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin)} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
@@ -3948,7 +3948,7 @@ fn drive_pin_scope(paths: Vec[String]) -> bool {
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
 	if drive_repairing() { return "repair" }
-	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+	if drive_pinned(dir) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -3997,7 +3997,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
 	let exe = drive_abs(bin)
-	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
 	if failed != "" { return failed }
 	let ran = process::command(
 		exe,
@@ -6992,7 +6992,7 @@ fn drive_package_scope() -> String throws {
 		let p = line.trim().clone()
 		if p == "" { continue }
 		any = true
-		if drive_docs_path(p.clone()) || p.starts_with("assets/badges/") { continue }
+		if drive_docs_path(p) || p.starts_with("assets/badges/") { continue }
 		if p.starts_with("scripts/") && p.ends_with(".md") { continue }
 		if p.starts_with("tests/compiler/tests/") && p.split("/").count() == 4 { continue }
 		if !drive_script_path(p, run) { return "whole" }
@@ -7065,7 +7065,7 @@ fn drive_package_build(
 	drive_merge_unlock()
 	if code != 0 { return code }
 	let head = drive_package_rev("HEAD")
-	if drive_package_proved(head.clone()) {
+	if drive_package_proved(head) {
 		println(f"PACKAGE {drive_short(head.clone())} was found green by the package's check before: not checked again")
 	} else if !drive_package_green(name, head, drive_package_scope()) {
 		return 1
@@ -7266,7 +7266,7 @@ fn drive_package_check_scripts() -> String throws {
 		"nikaia run scripts/check-adr-refs.nika",
 		f"'{exe}' run scripts/check-adr-refs.nika",
 	)
-	let mut filters = drive_round_filters(changed.clone(), false)
+	let mut filters = drive_round_filters(changed, false)
 	for p in changed {
 		if !p.starts_with("scripts/") || !p.ends_with(".md") { continue }
 		for name in ["agent_", "batch_", "drive_"] {
@@ -7274,7 +7274,7 @@ fn drive_package_check_scripts() -> String throws {
 		}
 	}
 	drive_filters_judged(reds, filters, false)
-	if drive_guide_touched(changed.clone()) { drive_pages_judged(reds, exe) }
+	if drive_guide_touched(changed) { drive_pages_judged(reds, exe) }
 	let began = drive_now()
 	let warned = drive_warnings(changed)
 	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
@@ -8629,7 +8629,7 @@ fn drive_tests_run(args: String) -> String throws {
 		let began = drive_now()
 		let alone = drive_tests_once(own, again)
 		let ended = f"TIMEOUT under load, alone: {if alone == "" { "ok" } else { "RED" }} ({drive_now() - began} s): {slow.join(" ")}"
-		drive_log(ended.clone())
+		drive_log(ended)
 		if others == 0 { out = alone } else { out = f"{out}\n{alone}\n{ended}\n" }
 	}
 	process::command("rm", ["-rf", own]).run()
@@ -12923,7 +12923,7 @@ fn main() throws {
 	if args.len() >= 3 && args[1] == "--queue-met" {
 		let mut numbers: Vec[String] = []
 		for k in 3..<args.len() { numbers.push(args[k].clone()) }
-		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+		for (m, sha) in drive_met_on_queue(args[2], numbers) {
 			println(f"MET #{m} on queue/{drive_queue_lane(args[2])} ({sha})")
 		}
 		return
