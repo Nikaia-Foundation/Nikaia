@@ -1,0 +1,14 @@
+# The program `bench.nika` builds as `tree`, here as the package it checks in:
+# `bench.nika` copies `tree.nika` into a project of its own with its build
+# settings (README, *How it is measured*).
+[package]
+name = "tree"
+version = "0.1.0"
+
+[dependencies]
+json = { path = "../../../packages/json" }
+
+# The file name comes from the command line, as the Rust programs take it
+# (ADR-raw-sinks-1).
+[allow]
+untrusted-paths-read = ["args"]

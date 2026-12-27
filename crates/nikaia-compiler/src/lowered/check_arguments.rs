@@ -111,6 +111,10 @@ pub(crate) fn check_arguments_owned_literals_bind(state: &CheckState, contract: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_a_plain_some(how: &FactWrap) -> bool { matches!(how, FactWrap::Constructor) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -559,7 +563,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let own_number = nikaia_std::list::contains(&state.flow.open_own_types, &wide_named(&want)) && !state.open_numbers_in(world, value).is_empty();
-            if !own_number { state.constant_fits(world, value, Some(&want), span); }
+            if !own_number {
+                let measured = nikaia_std::index::or(match state.flow.bracket_wants.get::<usize>(nikaia_std::count::of(at)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || want.clone().into());
+                state.constant_fits(world, value, Some(&measured), span);
+            }
             check_core_stmt_an_empty_element_typed(state, world, value, &want);
             if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, want_text, found_text) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
@@ -661,9 +671,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let var = match check_arguments_var_name(&declared) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let nullable = check_arguments_nullable(&found_here);
             let run = run_vars.contains(nikaia_std::index::as_text(&var));
-            if !found_here.is_a_view() || found_here == text_view || nullable || run { state.facts.lent_args.insert(id_of(value) as i64); }
+            let into_option = !nullable && (nullable_vars.contains(nikaia_std::index::as_text(&var)) || check_arguments_nullable(&nikaia_std::index::or(match state.flow.bracket_wants.get::<usize>(nikaia_std::count::of(at)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown)));
+            if !found_here.is_a_view() || found_here == text_view || nullable || run || into_option { state.facts.lent_args.insert(id_of(value) as i64); }
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
-            if run && !nullable && !nullable_vars.contains(nikaia_std::index::as_text(&var)) && !check_arguments_a_cut(Some(value)) {
+            if run && !nullable && !into_option && !check_arguments_a_cut(Some(value)) {
                 state.facts.lent_slot_runs.insert(id_of(value) as i64);
                 if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
@@ -747,7 +761,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if lent && !want.is_a_view() && check_arguments_made_a_path(&wrap) { state.facts.lent_args.insert(id_of(value) as i64); }
-                state.facts.nullable_args.insert(id_of(value) as i64, wrap);
+                if argument.arm && check_arguments_a_plain_some(&wrap) { state.some_at_the_tails(value); } else { state.facts.nullable_args.insert(id_of(value) as i64, wrap); }
             }
             continue;
         }

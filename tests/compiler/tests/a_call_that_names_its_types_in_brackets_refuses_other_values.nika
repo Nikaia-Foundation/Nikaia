@@ -1,0 +1,73 @@
+// Known defect: A value of the wrong type for a parameter whose type the brackets of a call name is an internal compiler error (#5568)
+// A value of another type than the brackets name is `NK1102`, as at a
+// parameter declared so (ADR-type-kinds-v1 D9), and one that is no `T` goes
+// into no `T?` (Part I 2.3), declared or named in brackets.
+
+struct User {
+	name: String,
+	age: i64?,
+}
+
+fn made[A, B](_b: B) -> Vec[A] {
+	let all: Vec[A] = []
+	return all
+}
+
+fn kept[A, B](b: B) -> Vec[B] {
+	let all: Vec[A] = []
+	let mut out: Vec[B] = []
+	if all.len() == 0 {
+		out.push(b)
+	}
+	return out
+}
+
+fn listed[A, B](b: Vec[B]) -> i64 {
+	let all: Vec[A] = []
+	return all.len() + b.len()
+}
+
+fn optional[A, B](_b: B?) -> i64 {
+	let all: Vec[A] = []
+	return all.len()
+}
+
+fn makes[A, B](f: fn() -> B) -> i64 {
+	let all: Vec[A] = []
+	let _x = f()
+	return all.len()
+}
+
+fn declared(n: i64?) -> i64 {
+	return n ?? 0
+}
+
+fn main() throws {
+	println(made[i64, String](3).len())
+	println(made[i64, i64]("x").len())
+	println(made[i64, i64?]("x").len())
+	println(made[i64, u8](300).len())
+	let n: i64 = 3
+	println(made[i64, u8](n).len())
+	println(made[i64, f64](n).len())
+	println(made[i64, (i64, String)]((1, 2)).len())
+	println(made[i64, i64](if n == 3 { "a" } else { 3 }).len())
+	let numbers: Vec[i64] = [1, 2]
+	println(listed[i64, String](numbers))
+	println(listed[i64, i64?](numbers))
+	println(optional[i64, String](3))
+	println(makes[i64, String](fn() { 3 }))
+	let shared = Shared(User { name: "s", age: null })
+	println(kept[i64, User](shared).len())
+	let users = [User { name: "u", age: null }]
+	for each in users {
+		println(kept[i64, User](each).len())
+		println(kept[i64, User?](each).len())
+	}
+	println(users.len())
+	println(declared("x"))
+	let user = User { name: "u", age: "x" }
+	println(user.name)
+	let code = fn(x: i64?) { x ?? 1 }
+	println(code("x"))
+}

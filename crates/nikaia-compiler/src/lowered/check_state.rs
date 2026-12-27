@@ -240,11 +240,12 @@ pub struct CheckPendingCoalesce {
     pub fallback: i64,
     pub fallback_ty: Ty,
     pub elements: Vec<CheckFinding>,
+    pub made: Option<bool>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckPendingCoalesce {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.fallback) + nikaia_std::__nikaia_deep_size!(self.fallback_ty) + nikaia_std::__nikaia_deep_size!(self.elements)
+        nikaia_std::__nikaia_deep_size!(self.key) + nikaia_std::__nikaia_deep_size!(self.left) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.opened) + nikaia_std::__nikaia_deep_size!(self.fallback) + nikaia_std::__nikaia_deep_size!(self.fallback_ty) + nikaia_std::__nikaia_deep_size!(self.elements) + nikaia_std::__nikaia_deep_size!(self.made)
     }
 }
 
