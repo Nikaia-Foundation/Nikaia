@@ -1263,8 +1263,11 @@ fn check_core_ops_field_of_a_lent_parameter(
 ) -> bool sync {
 	return match value {
 		Expr::Field { base, .. } => state.a_lent_parameter(world, base),
-		Expr::MethodCall { args, .. } => check_core_ops_a_fields_place(state, world, value)
-			&& state.a_lent_parameter(world, args[0]),
+		Expr::MethodCall { args, .. } => {
+			let held = args.get(0) ?? return false
+			check_core_ops_a_fields_place(state, world, value)
+				&& state.a_lent_parameter(world, held)
+		},
 		else => false,
 	}
 }
@@ -1292,7 +1295,7 @@ fn check_core_ops_behind_a_view(
 			if !check_core_ops_a_fields_place(state, world, value) {
 				return false
 			}
-			let held = args[0]
+			let held = args.get(0) ?? return false
 			if state.a_lent_let(world, held) {
 				return true
 			}

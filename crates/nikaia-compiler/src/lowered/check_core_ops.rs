@@ -695,7 +695,10 @@ pub(crate) fn check_core_ops_lent_root(state: &CheckState, world: &CheckWorld<'_
 pub(crate) fn check_core_ops_field_of_a_lent_parameter(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); state.a_lent_parameter(world, base) },
-        Expr::MethodCall { args, .. } => check_core_ops_a_fields_place(state, world, value) && state.a_lent_parameter(world, (&args[0])),
+        Expr::MethodCall { args, .. } => {
+            let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            check_core_ops_a_fields_place(state, world, value) && state.a_lent_parameter(world, &held)
+        },
         _ => false,
     }
 }
@@ -712,10 +715,10 @@ pub(crate) fn check_core_ops_behind_a_view(state: &CheckState, world: &CheckWorl
         },
         Expr::MethodCall { args, .. } => {
             if !check_core_ops_a_fields_place(state, world, value) { return false; }
-            let held = (&args[0]);
-            if state.a_lent_let(world, held) { return true; }
-            let on = match check_core_ops_place_type(state, world, held) { Some(__nikaia_value) => __nikaia_value, None => return false };
-            on.is_a_view() || check_core_ops_behind_a_view(state, world, held)
+            let held = match args.get(0) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            if state.a_lent_let(world, &held) { return true; }
+            let on = match check_core_ops_place_type(state, world, &held) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            on.is_a_view() || check_core_ops_behind_a_view(state, world, &held)
         },
         _ => false,
     }
