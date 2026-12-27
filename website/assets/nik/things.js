@@ -39,7 +39,7 @@ export function things(THREE, material, shared) {
 
   // A biscuit with chocolate in it; three bites, and crumbs fall.
   const biscuit = () => {
-    const R = 0.072, bites = [[], [[0.9, 0.07, 0.04]], [[0.9, 0.07, 0.04], [1.8, 0.052, 0.046], [0.1, 0.05, 0.036]]];
+    const R = 0.072, bites = [[], [[1.6, 0.074, 0.042]], [[1.6, 0.074, 0.042], [2.35, 0.056, 0.04], [0.9, 0.056, 0.036]]];
     const rim = (a, eaten) => {
       let r = R * (1 + 0.02 * sin(a * 7) + 0.015 * sin(a * 11 + 1));
       for (const [b, away, size] of eaten) for (const [k, f] of [[0, 1], [-0.3, 0.62], [0.3, 0.62]]) {
@@ -61,18 +61,18 @@ export function things(THREE, material, shared) {
       c.add({ p, n, i: ix }, { color: 0xd08a3e, kind: 8 });
       for (const [a, r, s] of [[0.4, 0.045, 1], [1.7, 0.03, 0.8], [2.6, 0.052, 1.1], [3.7, 0.034, 0.9], [4.6, 0.05, 1], [5.6, 0.036, 0.8], [2.1, 0.056, 0.7], [0.9, 0.012, 0.9]]) if (r + 0.008 < rim(a, eaten)) c.add(ball(0.0095 * s, 8), { at: [cos(a) * r, sin(a) * r, 0.0145], size: [1, 0.85, 0.7], color: 0x3b1a0d, kind: 9 });
     }));
-    const whole = new THREE.Group(); whole.scale.setScalar(1.6); whole.add(...states);
+    const whole = new THREE.Group(); whole.scale.setScalar(1.3); whole.add(...states);
     const crumbs = Array.from({ length: 12 }, (_, i) => { const m = mesh((c) => c.add(ball(0.0045 + 0.003 * (i % 3) / 2, 6), { size: [1, 0.7, 0.9], color: 0xc98238, kind: 8 })); m.visible = false; return { m, v: V(), life: 0 }; });
     group.add(whole, ...crumbs.map((c) => c.m));
     let last = 0;
-    return { group, hold: -0.07, set(place, c, dt, t) {
+    return { group, rim: R * 1.3, set(place, c, dt, t, from, turn) {
       const bite = Math.round(c.bite);
       if (bite > last && dt) crumbs.forEach((k, i) => { if (i % 2 === bite % 2 || bite === 3) { k.m.position.copy(place); k.m.position.x += 0.04 * sin(i * 5.1); k.v.set(0.16 * sin(i * 2.4), 0.12 + 0.1 * sin(i * 3.3), 0.22 + 0.12 * cos(i * 1.7)); k.life = 2.5; k.m.visible = true; } });
       last = bite;
       for (const k of crumbs) if (k.life > 0) { k.life -= dt; k.v.y -= 3.2 * dt; k.m.position.addScaledVector(k.v, dt); if (k.m.position.y < 0.06) { k.m.position.y = 0.06; k.v.set(0, 0, 0); } if (k.life <= 0) k.m.visible = false; }
       states.forEach((s, i) => (s.visible = i === bite));
       whole.visible = c.seen > 0.5 && bite < 3;
-      whole.position.copy(place); whole.rotation.set(-0.12, 0.1 * sin(t) + c.turn * PI / 180, 0.1);
+      whole.position.copy(place); whole.quaternion.copy(turn);
     } };
   };
 
