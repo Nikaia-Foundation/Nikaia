@@ -1,0 +1,25 @@
+// Known defect: `contains` with a number written out, asked of a list of `T?`, is accepted and then NK1343 (#5107)
+// A plain value asked of a list of `T?` is found where an element holds it
+// (#5105), and a number nothing typed yet is a plain value.
+
+fn asked(all: ref Vec[i64?]) -> bool {
+	return all.contains(2)
+}
+
+fn main() throws {
+	let a: i64? = 1
+	let none: i64? = null
+	println([a].contains(1))
+	println([a, none].contains(2))
+	println([none].contains(-1))
+	let s = 1
+	println([none, a].contains(s))
+	let f: f64? = 1.5
+	println([f].contains(1.5))
+	let fixed: Array[i64?, 2] = [none, a]
+	println(fixed.contains(1))
+	let small: u8? = 7
+	println([small].contains(7))
+	println(asked([1, 2, null]))
+	println([a].contains(null))
+}

@@ -345,6 +345,8 @@ pub struct CheckFlow {
     pub lent_params: collections::BTreeSet<String>,
     pub lent_text_params: collections::BTreeSet<i64>,
     pub got_elements: collections::BTreeSet<i64>,
+    pub text_references: collections::BTreeSet<i64>,
+    pub chosen_elements: collections::BTreeSet<i64>,
     pub lent_text_lists: collections::BTreeSet<i64>,
     pub stream_lines: collections::BTreeSet<i64>,
     pub walk_lent: bool,

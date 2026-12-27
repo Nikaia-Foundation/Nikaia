@@ -35,9 +35,13 @@ fn main() throws {
 	)
 	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
 	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	// The driver sizes the user's cache with `du` for its cache limit
+	// (drive_cache_limit): the machine's own is no part of this test, and
+	// sizing 2 million files took each round 50 s.
+	fs::write("bin/du", tmp, "#!/bin/sh\necho 0\n")
 	sh(
 		work,
-		"chmod +x bin/cargo target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\njobs\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -A; git commit -q -m change",
+		"chmod +x bin/cargo bin/du target/fast/nikaia; git init -q -b develop; git config user.email t@t; git config user.name t; git config commit.gpgsign false; printf 'bin/\\ntarget/\\nran\\nred\\njobs\\n' > .git/info/exclude; git commit -q --allow-empty -m base; echo a > crates/nikaia/src/check/a.rs; git add -A; git commit -q -m change",
 	)
 	let path = sh(work, "echo $PATH")
 	let cargo = env::var("CARGO") ?? sh(work, "command -v cargo")
@@ -82,8 +86,35 @@ fn main() throws {
 	}
 	// Clippy runs beside the other steps, so its compiles are capped (#5079).
 	println(f"clippy compiles at once: {sh(work, "cat jobs")}")
-	// A step runs only where the batch changes what it reads.
+	// A step the kernel killed beside the others (out of memory) runs again,
+	// alone, and that run is judged.
+	println("== clippy and a check of unproved killed once")
 	fs::write("red", tmp, "")
+	let once = f"\ncase \"$*\" in clippy*) [ -e {work}/killed ] || {{ touch {work}/killed; echo '(signal: 9, SIGKILL: kill)'; exit 101; }} ;; esac\n"
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/") + once)
+	// scripts/unproved.nika says so where a signal ended its `nikaia check`.
+	let child = f"\ncase \"$*\" in *unproved*) [ -e {work}/child ] || {{ touch {work}/child; echo 'src: nikaia check was ended by a signal, with no verdict'; exit 1; }} ;; esac\n"
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/") + child)
+	sh(work, "rm -f ran target/drive-work*")
+	let killed = process::command(
+		toolchain(),
+		["run", drive.clone(), "--", "--merge-check", "HEAD~1"],
+	).dir(work).env("PATH", f"{work}/bin:{path}").env("CARGO", cargo).run()
+	// The two run beside each other: sorted here, without the seconds.
+	let mut judged: Vec[String] = []
+	for line in killed.stdout.split("\n") {
+		if line.starts_with("LOCAL ") && (line.contains("clippy") || line.contains("unproved")) {
+			judged.push(line.split(" (").collect()[0].clone())
+		} else if line.starts_with("CHECK ") {
+			judged.push(line.clone())
+		}
+	}
+	judged.sort()
+	println(judged.join("\n"))
+	println(f"exit {killed.code}, steps run: {sh(work, "wc -l < ran")}")
+	fs::write("bin/cargo", tmp, stub.replace("WORK/", f"{work}/"))
+	fs::write("target/fast/nikaia", tmp, stub.replace("WORK/", f"{work}/"))
+	// A step runs only where the batch changes what it reads.
 	for file in ["notes.nika", "tests/samples/a.nika", "crates/nikaia-std/a.rs"] {
 		sh(
 			work,

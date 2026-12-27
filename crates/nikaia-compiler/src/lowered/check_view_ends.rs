@@ -513,9 +513,9 @@ pub(crate) fn view_ends_exits_in_block(state: &CheckState, world: &CheckWorld<'_
         let mut found = no_list_ends();
         view_ends_in_block(state, world, list, block, false, in_loop, true, &mut found);
         if !found.failed {
-            ends.after.extend(found.after);
-            ends.before.extend(found.before);
-            ends.at.extend(found.at);
+            ends.after.extend_from_slice(&found.after);
+            ends.before.extend_from_slice(&found.before);
+            ends.at.extend_from_slice(&found.at);
             return;
         }
     }

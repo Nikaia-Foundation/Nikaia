@@ -3833,7 +3833,7 @@ pub mod check_binds {
 pub mod check_boundary {}
 pub mod check_boxes {
     #[allow(unused_imports)]
-    pub use super::{CheckDepth};
+    pub use super::{CheckDepth, CheckBoxMoves};
 }
 pub mod check_buildtime {}
 pub mod check_buildtime2 {}

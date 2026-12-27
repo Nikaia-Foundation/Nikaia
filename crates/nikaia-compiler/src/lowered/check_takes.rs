@@ -258,12 +258,18 @@ impl CheckState {
             Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); dotted_path(world, base).is_none() },
             _ => false,
         };
-        if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value)) {
+        if to.starts_with("put into a tuple") && (deep || a_name_or_a_field(value) || self.an_element_of_a_loan(world, value)) {
             self.flow.element_parts_in_tuples.push((node_key(value), refusal));
             return false;
         }
         self.findings.push(refusal);
         true
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_element_of_a_loan(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+        let root = match self.rooted_at(world, value) { Some(__nikaia_value) => __nikaia_value, None => return false };
+        root == "self" || self.lent_here(&root)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -289,13 +295,17 @@ impl CheckState {
         let mut element = value;
         let mut fields: String = String::from("");
         let to_a_fallback = to == "moved by `??`";
+        let into_a_literal = to.starts_with("stored in") || to.starts_with("put into a tuple") || to.starts_with("put into a list");
+        let kept = into_a_literal || to.starts_with("passed to") || to.starts_with("put into a variant");
         let mut peeling = !to.starts_with("given to `??`");
+        let mut peeled = 0;
         while peeling {
             match element {
                 Expr::Field { base, name, .. } => {
                     let base = nikaia_std::boxed::open(base); let name = *name;
                     fields = format!(".{}{}", world.words.resolve(name), fields);
                     element = base;
+                    peeled += 1;
                 },
                 _ => { peeling = false; },
             }
@@ -304,19 +314,20 @@ impl CheckState {
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 if !self.facts.list_indices.contains(&node_key(base)) || self.facts.bytes_cuts.contains(&node_key(element)) { return None; }
-                inside = dotted_path(world, base).is_none();
-                list = nikaia_std::index::or(dotted_path(world, base), || written_expression(world.words, base).into());
-                at = match index {
-                    Expr::LitInt { value: n, negative, .. } => { let n = *n; let negative = *negative; if negative { format!("-{}", n) } else { format!("{}", n) } },
-                    Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
-                    _ => String::from("…"),
-                };
+                match dotted_path(world, base) {
+                    None => {
+                        list = nikaia_std::index::or(an_element_place(world, base), || written_expression(world.words, base).into());
+                        inside = true;
+                    },
+                    Some(ref path) => { list = nikaia_std::block::Text::from(path.to_string()); },
+                }
+                at = an_index_written(world, index);
             },
             _ => { return None; },
         }
         if !inside && !takes_a_made_list(element) {
             let root = match self.rooted_at(world, element) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            if !to_a_fallback && self.ended_binding_read(element).is_none() && (root == "self" || self.lent_here(&root)) { return None; }
+            if !to_a_fallback && !into_a_literal && self.an_element_of_a_loan(world, element) && self.ended_binding_read(element).is_none() && (!kept || root != "self" && peeled < 2) { return None; }
         }
         let element_read = format!("{}[{}]", list, at);
         let read = format!("{}{}", element_read, fields);
@@ -1261,6 +1272,35 @@ pub(crate) fn read_of_it_within(read: &CheckRead, from: i64, end: i64, path: &st
 pub(crate) fn a_copy_said(path: &str, ty: &Ty) -> String {
     if ty.text().ends_with('?') { return format!("{}?.clone()", path); }
     format!("{}.clone()", path)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_element_place(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, place: &Expr) -> Option<String> {
+    match place {
+        Expr::Variable(name, _) => { let name = *name; Some(nikaia_std::block::Text::from(world.words.resolve(name).to_string())) },
+        Expr::Field { base, name, .. } => {
+            let base = nikaia_std::boxed::open(base); let name = *name;
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}.{}", held, world.words.resolve(name)))
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let held = match an_element_place(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}[{}]", held, an_index_written(world, index)))
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn an_index_written(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, index: &Expr) -> String {
+    match index {
+        Expr::LitInt { value, negative, .. } => { let negative = *negative; let value = *value; if negative { format!("-{}", value) } else { format!("{}", value) } },
+        Expr::Variable(name, _) => { let name = *name; nikaia_std::block::Text::from(world.words.resolve(name).to_string()) },
+        _ => String::from("…"),
+    }
 }
 
 pub(crate) const NO_COPY_NOTE: &str = "A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.";

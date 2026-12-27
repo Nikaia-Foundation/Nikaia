@@ -331,7 +331,7 @@ pub(crate) fn check_core_ops_written_texts(side: &Expr) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_read_type(state: &CheckState, side: &Expr, ty: &Ty) -> Ty {
     match ty {
-        Ty::Nullable(_) => { if check_core_stmt_a_kept_read(state, side) { return nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()); } },
+        Ty::Nullable(_) => { if check_core_stmt_a_kept_read(state, side) && !state.a_read_copied_out(side) || check_core_stmt_arms_all_reads(state, side) { return nikaia_std::index::or(a_view_of_type(ty), || ty.clone().into()); } },
         Ty::Named { name, args, view } => {
             let view = *view;
             let items = match side {
@@ -382,6 +382,35 @@ pub(crate) fn check_core_ops_compared_parts(state: &mut CheckState, world: &Chec
         _ => false,
     };
     if apart { state.facts.compared_parts.insert(at.start as i64, parts); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_ops_contained_parts(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, receiver: &Expr, value: &Expr, found: &Ty) {
+    let held = check_core_ops_read_type(&state, receiver, on);
+    let item = match check_overflow_list_item(&held) { Some(__nikaia_value) => __nikaia_value, None => return };
+    if is_text_type(&item) || item.is_open() { return; }
+    if check_core_stmt_a_path(&item) && is_text_type(found) { return; }
+    let put = check_core_stmt_put_in(&state, world, value, found);
+    let asked = check_core_ops_read_type(&state, value, &put);
+    let read = held != *on || asked != put;
+    let whole = match item.unseen() {
+        Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); match asked.unseen() {
+            Ty::Nullable(_) => None,
+            _ => if asked.is_unknown() { None } else { Some(inner.clone()) },
+        } },
+        _ => None,
+    };
+    let parts = if whole.is_some() { FactCompared::Present(nikaia_std::block::Boxed::new_or_constant(check_core_ops_parts(&match whole { Some(__nikaia_value) => __nikaia_value, None => return }, &asked, true, read))) } else { check_core_ops_parts(&item, &asked, true, read) };
+    let apart = match parts {
+        FactCompared::Same => item.is_a_view() && !copies_as_a_view(&item),
+        FactCompared::Right => !matches!(value, Expr::Variable(_, _)),
+        _ => true,
+    };
+    if apart {
+        let how = if check_core_ops_alike(&parts) { FactCompared::Left } else { parts };
+        state.facts.contained_parts.insert(id_of(receiver) as i64, how);
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

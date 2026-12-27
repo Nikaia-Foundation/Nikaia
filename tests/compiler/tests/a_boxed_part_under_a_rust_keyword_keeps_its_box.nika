@@ -1,0 +1,68 @@
+// #4763: a boxed part put back as it is keeps its box, whatever its name. `type`
+// and `move` are words of the language below, and the names an arm leaves shut
+// were not found under them. Nor was one a loop steps along (#4875).
+enum E { Num(i64), Neg(E), Add(E, E) }
+
+fn words(e: E, back: bool) -> E {
+	return match e {
+		E::Num(n) => E::Num(n),
+		E::Neg(type) => if back { E::Neg(type) } else { E::Neg(words(type, back)) },
+		E::Add(move, r) => if back { E::Add(r, move) } else { E::Add(words(move, back), r) },
+	}
+}
+
+fn text(e: E) -> String {
+	return match e {
+		E::Num(n) => f"{n}",
+		E::Neg(type) => f"-{text(type)}",
+		E::Add(l, r) => f"({text(l)}+{text(r)})",
+	}
+}
+
+// A guard that looks into the same part reads it through the box.
+fn first(e: E) -> i64 {
+	return match e {
+		E::Num(n) => n,
+		E::Neg(type) if text(type) == "7" => 70,
+		E::Neg(type) => first(type),
+		E::Add(l, _) => first(l),
+	}
+}
+
+fn made() -> E {
+	return E::Add(E::Neg(E::Num(3)), E::Num(4))
+}
+
+struct Cell { value: i64, next: Cell? }
+
+fn cells(n: i64) -> Cell {
+	let mut out = Cell { value: 0, next: null }
+	for i in 1..<n { out = Cell { value: i, next: out } }
+	return out
+}
+
+fn sum(start: Cell) -> i64 {
+	let mut head = start
+	let mut all = 0
+	while true {
+		match head {
+			Cell { value, next: type } => {
+				all += value
+				match type {
+					null => { return all },
+					rest => { head = rest },
+				}
+			},
+		}
+	}
+	return all
+}
+
+fn main() throws {
+	println(text(words(made(), true)))
+	println(text(words(made(), false)))
+	println(text(words(E::Neg(E::Num(5)), true)))
+	println(first(E::Neg(E::Num(7))))
+	println(first(E::Neg(E::Neg(E::Num(8)))))
+	println(sum(cells(5)))
+}

@@ -99,6 +99,10 @@ reports under *Briefs and reports*.
   minutes check, 16 refresh, 39 check again). `--queue-merge` does it in this
   order; its refresh compiles no program (`--refresh --unbuilt`), so a
   package that does not compile is only noticed in the `--check`.
+  Where `--check` refuses the pins (`refused: the nikaia.lock files pin two
+  versions of one crate`, before the first build), run the `nikaia update`
+  calls it prints, commit the locks and check again; a refresh keeps the pins
+  and does not repair it (#4966).
 
 ## Watching CI
 

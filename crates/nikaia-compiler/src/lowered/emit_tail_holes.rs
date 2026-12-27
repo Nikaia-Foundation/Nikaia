@@ -414,11 +414,14 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     pub(crate) fn emit_tail_hole(&self, walk: &mut EmitWalk, out: &mut EmitOut, boxed: bool, built: &str, end: &str) {
         let within = walk.here_block && built != "new";
-        let reused = if boxed && walk.owned_tree { nikaia_std::index::or(self.facts.tree_slots.get(&walk.tail.holes.hole), || -1) } else { -1 };
-        if reused >= 0 {
+        let reused = if boxed && walk.owned_tree { nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.tree_boxes.get(&walk.tail.holes.hole), || "").to_string()) } else { String::from("") };
+        if reused != "" {
             out.push("{ let __nikaia_fresh = ");
             out.append(&walk.tail.holes.placed.clone());
-            out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused));
+            out.push("; ");
+            if end != "" { out.push(&format!("if {}.is_constant() {{ {} }} else {{ ", reused, emit_box_refilled(&reused, built))); }
+            out.push(&format!("*{} = __nikaia_fresh; {} }}", reused, reused));
+            if end != "" { out.push(" }"); }
             return;
         }
         if boxed { out.push(&format!("nikaia_std::block::Boxed::{}{}{}(", built, if within { "_in" } else { "" }, end)); }

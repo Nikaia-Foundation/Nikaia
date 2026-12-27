@@ -3,7 +3,8 @@
 // `new`, with the line or the reason that stops it, and counts both (Part III
 // 14.1, ADR-views-v5 D39). The program holds one function of each kind:
 // `once` hands its tree over, `twice` reads it again, `longer` builds one node
-// more, `wide` makes larger elements, `handed` has only a parameter to give.
+// more, `wide` makes larger elements, `handed` has only a parameter to give, and
+// `left` takes its tree by value, since it puts a part of it back (#4983).
 use std::env
 use std::fs
 use std::process
@@ -49,6 +50,13 @@ fn main() throws {
 				}
 			}
 
+			fn left(t: Tree) -> Tree {
+				return match t {
+					Tree::Leaf => Tree::Leaf,
+					Tree::Node(l, v, r) => Tree::Node(left(l), v + 1, r),
+				}
+			}
+
 			fn total(t: Tree) -> i64 {
 				return match t {
 					Tree::Leaf => 0,
@@ -71,6 +79,19 @@ fn main() throws {
 			fn more() -> i64 {
 				let t = build(4)
 				let u = longer(t)
+				return total(u)
+			}
+
+			fn stem(depth: i64) -> Tree {
+				if depth == 0 {
+					return Tree::Leaf
+				}
+				return Tree::Node(stem(depth - 1), depth, Tree::Leaf)
+			}
+
+			fn moved() -> i64 {
+				let t = stem(4)
+				let u = left(t)
 				return total(u)
 			}
 
@@ -104,7 +125,7 @@ fn main() throws {
 				let zs = doubled(ys)
 				let small: Vec[i32] = [1, 2]
 				let big = wide(small)
-				println(f\"{once()} {twice()} {more()}\")
+				println(f\"{once()} {twice()} {more()} {moved()}\")
 				println(f\"{xs.len()} {zs.len()} {big.len()} {handed(big)}\")
 			}
 		",

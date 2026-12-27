@@ -63,21 +63,21 @@ impl CheckState {
                     let leaves = self.block_exits(world, block) || self.block_leaves(world, block);
                     if !leaves {
                         let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                        out.extend(self.choice_nodes(world, tail));
+                        out.extend_from_slice(&self.choice_nodes(world, tail));
                     }
                 }
             },
             Expr::Match { arms, .. } => {
                 out.push(node_key(value));
-                for arm in arms.iter() { if !self.leaves(world, &arm.body) { out.extend(self.choice_nodes(world, &arm.body)); } }
+                for arm in arms.iter() { if !self.leaves(world, &arm.body) { out.extend_from_slice(&self.choice_nodes(world, &arm.body)); } }
             },
             Expr::Block(block, _) => {
                 let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return out };
-                out.extend(self.choice_nodes(world, tail));
+                out.extend_from_slice(&self.choice_nodes(world, tail));
             },
             Expr::AsyncGroup(block, _, _, _, _) => {
                 let tail = match tail_value_of(block) { Some(__nikaia_value) => __nikaia_value, None => return out };
-                out.extend(self.choice_nodes(world, tail));
+                out.extend_from_slice(&self.choice_nodes(world, tail));
             },
             _ => { },
         }

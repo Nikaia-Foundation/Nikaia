@@ -1,0 +1,74 @@
+// Known defect: a list literal holding an element read by its index is NK1343 (#5106)
+//
+// What a list keeps is lent, whether the list is owned here, a lent parameter
+// or a field of `self`: an element, or a part of one, put into a list, a tuple
+// or a struct would take it out, so it is NK1131 with a `.clone()` help, and
+// never a move out of a reference that the language below refuses.
+struct Part { ks: Vec[i64] }
+
+struct S { t: Vec[i64], name: String, part: Part, parts: Vec[Part] }
+
+struct Holder { s: S }
+
+struct Owner { all: Vec[S] }
+
+fn made(n: i64) -> S {
+	return S { t: [n], name: f"s{n}", part: Part { ks: [n] }, parts: [Part { ks: [n] }] }
+}
+
+fn count(names: ref Vec[String]) -> i64 {
+	return names.len()
+}
+
+fn in_a_list(all: ref Vec[S]) -> i64 {
+	let q = [all[0]]
+	return q.len()
+}
+
+fn by_a_name(all: ref Vec[S]) -> i64 {
+	let mut n = 0
+	for i in 0..<all.len() {
+		n += [all[i]].len()
+	}
+	return n
+}
+
+fn compared(all: ref Vec[S], other: ref Vec[S]) -> bool {
+	return (all[0].part, 1) == (other[0].part, 1)
+}
+
+fn in_a_struct(all: ref Vec[S]) -> i64 {
+	let held = Holder { s: all[0] }
+	return held.s.t.len()
+}
+
+fn text_of_an_element(all: ref Vec[S]) -> i64 {
+	return count([all[0].name])
+}
+
+fn within_an_element(all: ref Vec[S]) -> i64 {
+	let mut out: Vec[Part] = []
+	out.push(all[0].parts[0])
+	return out.len() + [all[0].parts[0].ks].len()
+}
+
+fn of_any_type[T](all: ref Vec[T]) -> i64 {
+	return [all[0]].len()
+}
+
+impl Owner {
+	fn of_self(ref self) -> i64 {
+		let mut out: Vec[S] = []
+		out.push(self.all[0])
+		return out.len() + [self.all[0]].len()
+	}
+}
+
+fn main() throws {
+	let all = [made(1)]
+	println(in_a_list(all) + by_a_name(all) + in_a_struct(all))
+	println(compared(all, all))
+	println(text_of_an_element(all) + within_an_element(all) + of_any_type(all))
+	println([all[0].part].len())
+	println(Owner { all: all }.of_self())
+}

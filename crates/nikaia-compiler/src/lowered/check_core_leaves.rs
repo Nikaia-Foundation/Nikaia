@@ -293,7 +293,9 @@ pub(crate) fn check_core_a_lent_place_given_away<H: CheckHost>(state: &mut Check
             let list = &local.view_of;
             let of = check_core_leaves_list_of_a_read(list);
             if of.is_some() {
-                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &format!("{}?", list), false, None, span);
+                let chosen = state.flow.chosen_elements.contains(&local.id);
+                let copy = if chosen { nikaia_std::block::Text::from(written.to_string()) } else { format!("{}?", list) };
+                check_core_leaves_an_element_read_given_away(state, &written, nikaia_std::index::or(of.as_deref(), || ""), list, &copy, false, None, span);
                 return;
             }
             #[allow(unused_mut)] let mut notes: Vec<String> = vec![format!("`{}` is the element of `{}` itself, and `{}` belongs to whoever lent it. Giving the element away would take a piece out of something this function doesn't own.", written, list, list)];
@@ -1827,7 +1829,11 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
                 state.facts.wrapped.insert(id_of(given) as i64, wrap);
             }
         } else {
-            if !read_off_a_loan { state.a_map_read_kept(world, &found, &expected, given, span); }
+            if !read_off_a_loan {
+                state.a_map_read_kept(world, &found, &expected, given, span);
+                let text = is_text_type(&expected) || is_text_type(&check_core_ops_inside(&expected));
+                if !refused && !text { state.a_jump_read_kept(world, &expected, given, span); }
+            }
             state.a_proved_list_lent(&expected, std::convert::identity(value));
             let how = check_widened_slot(state, world, host, &found, &expected, std::convert::identity(value), span);
             if how.is_some() {

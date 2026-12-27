@@ -223,15 +223,35 @@ pub(crate) fn check_core_stmt_got_compared(state: &CheckState, world: &CheckWorl
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_put_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
-    if check_core_stmt_got_compared(state, world, value, found) { return nikaia_std::index::or(a_view_of_type(found), || found.clone().into()); }
-    found.clone()
+    if check_core_stmt_got_compared(state, world, value, found) || is_text_type(found) && check_core_ops_lent_text_item(state, world, value) { return nikaia_std::index::or(a_view_of_type(found), || found.clone().into()); }
+    match found {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if a_copy_by_value(inner) { found.clone() } else { check_core_ops_read_type(state, value, found) } },
+        _ => found.clone(),
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_lent_in(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, found: &Ty) -> Ty {
-    if is_text_type(found) && check_core_ops_lent_text_item(state, world, value) { return view_of_type(found); }
-    found.clone()
+pub(crate) fn check_core_stmt_text_part(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, put: &Ty) {
+    match put {
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); if inner.is_a_view() || a_copy_by_value(inner) { state.a_map_read_kept(world, put, put, value, &Span { start: 0u32, end: 0u32 }); }; },
+        _ => { },
+    }
+    if !is_text_type(put) { return; }
+    if check_core_stmt_text_name(&state, world, value) || check_core_ops_lent_text_item(&state, world, value) { state.facts.lent_text_parts.insert(id_of(value) as i64); }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_text_name(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::Variable(name, _) => {
+            let name = *name;
+            let local = match state.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
+            state.flow.text_references.contains(&local.id) || state.flow.lent_text_params.contains(&local.id)
+        },
+        _ => false,
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -251,19 +271,27 @@ pub(crate) fn check_core_stmt_a_kept_read(state: &CheckState, read: &Expr) -> bo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-pub(crate) fn check_core_stmt_elements_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> i64 {
-    if state.jumps(world, value) { return 0; }
+pub(crate) fn check_core_stmt_elements_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> i64 { check_core_stmt_references(state, world, value, false) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_references(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, text: bool) -> i64 {
+    if state.jumps(world, value) || text && check_core_ops_lit_str(value) { return 0; }
+    if text && (check_core_stmt_an_index(value) || check_core_stmt_text_name(state, world, value)) { return 1; }
     let mut tails: Vec<&Expr> = vec![];
     match value {
         Expr::Coalesce { value: read, fallback, .. } => {
             let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
-            if !check_core_stmt_a_kept_read(state, read) { return -1; }
-            if state.leaves(world, fallback) || check_core_stmt_elements_read(state, world, fallback) > 0 { return 1; }
+            if !check_core_stmt_a_kept_read(state, read) && !(text && check_core_stmt_text_name(state, world, read)) { return -1; }
+            if state.leaves(world, fallback) || check_core_stmt_references(state, world, fallback, text) > 0 { return 1; }
             return -1;
         },
         Expr::Match { value: read, arms, .. } => {
             let read = nikaia_std::boxed::open(read);
-            if check_core_stmt_jumps_or_hands_back(state, world, arms) { return if check_core_stmt_a_kept_read(state, read) { 1 } else { -1 }; }
+            if check_core_stmt_jumps_or_hands_back(state, world, arms) {
+                let named = text && check_core_stmt_text_name(state, world, read);
+                return if named || check_core_stmt_a_kept_read(state, read) { 1 } else { -1 };
+            }
             tails.reserve(arms.iter().size_hint().0); for arm in arms.iter() { tails.push(&arm.body); }
         },
         Expr::If { then_branch, else_branch, .. } => {
@@ -276,7 +304,7 @@ pub(crate) fn check_core_stmt_elements_read(state: &CheckState, world: &CheckWor
     let mut got: i64 = 0;
     for tail in tails.iter() {
         let tail = *tail;
-        let found = check_core_stmt_elements_read(state, world, tail);
+        let found = check_core_stmt_references(state, world, tail, text);
         if found < 0 { return -1; }
         got = got.saturating_add(found);
     }
@@ -307,7 +335,6 @@ pub(crate) fn check_core_stmt_got_by_a_match(state: &CheckState, world: &CheckWo
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn check_core_stmt_jumps_or_hands_back(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, arms: &[MatchArm]) -> bool {
     if arms.len() != 2 { return false; }
     let mut jumps = false;
@@ -1609,6 +1636,53 @@ pub(crate) fn check_core_stmt_element_read(state: &CheckState, world: &CheckWorl
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_chosen_read(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> Option<String> {
+    let mut tails: Vec<&Expr> = vec![];
+    match value {
+        Expr::Coalesce { value: read, .. } => { let read = nikaia_std::boxed::open(read); return check_core_stmt_kept_read_shown(state, world, read); },
+        Expr::Match { value: read, arms, .. } => {
+            let read = nikaia_std::boxed::open(read);
+            if check_core_stmt_jumps_or_hands_back(state, world, arms) { return check_core_stmt_kept_read_shown(state, world, read); }
+            tails.reserve(arms.iter().size_hint().0); for arm in arms.iter() { tails.push(&arm.body); }
+        },
+        Expr::If { then_branch, else_branch, .. } => {
+            tails.extend(block_tail(then_branch));
+            tails.extend(block_tail(match else_branch { Some(__nikaia_value) => __nikaia_value, None => return None }));
+        },
+        Expr::Block(block, _) => { tails.extend(block_tail(block)); },
+        _ => { return None; },
+    }
+    for tail in tails.iter() {
+        let tail = *tail;
+        let shown = check_core_stmt_chosen_read(state, world, tail);
+        if shown.is_some() { return std::convert::identity(shown); }
+    }
+    None
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_kept_read_shown(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, read: &Expr) -> Option<String> {
+    if !check_core_stmt_a_kept_read(state, read) { return None; }
+    match read {
+        Expr::MethodCall { receiver, method, args, .. } => {
+            let receiver = nikaia_std::boxed::open(receiver); let method = *method;
+            let held = match dotted_path(world, receiver) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            let name = world.words.resolve(method);
+            let key = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return Some(format!("{}.{}()", held, name)) };
+            Some(format!("{}.{}({})", held, name, check_core_stmt_key_shown(world, &key)))
+        },
+        Expr::Index { base, index, .. } => {
+            let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
+            let held = match dotted_path(world, base) { Some(__nikaia_value) => __nikaia_value, None => return None };
+            Some(format!("{}[{}]", held, check_core_stmt_key_shown(world, index)))
+        },
+        _ => None,
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_stmt_an_element_past_a_jump(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
     match value {
         Expr::Coalesce { value: read, fallback, .. } => { let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback); state.leaves(world, fallback) && check_core_stmt_an_element_read(state, world, read) },
@@ -2396,7 +2470,11 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     let copied_read = a_copy_by_value(&bound) && check_core_stmt_a_read_that_leaves(&state, world, value);
     if copied_read { check_core_stmt_copied_jump_reads(state, value); }
     let mut viewed_past_a_jump = false;
-    if ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && check_core_stmt_an_element_past_a_jump(&state, world, value) && check_core_stmt_a_lent_struct(&state, &bound) {
+    if ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && (reads_elements || check_core_stmt_an_element_past_a_jump(&state, world, value)) && check_core_stmt_a_lent_struct(&state, &bound) {
+        bound = view_of_type(&bound);
+        viewed_past_a_jump = true;
+    }
+    if ty.is_none() && !mutable && names.len() == 1 && shape.is_empty() && is_text_type(&bound) && reads_elements {
         bound = view_of_type(&bound);
         viewed_past_a_jump = true;
     }
@@ -2449,12 +2527,16 @@ pub(crate) fn check_core_stmt_let<H: CheckHost>(state: &mut CheckState, world: &
     }
     if ty.is_none() && names.len() == 1 && shape.is_empty() { state.facts.let_types.insert(id_of(value) as i64, bound.clone()); }
     let mut local = CheckLocal::free(name, bound, id);
-    if !mutable && element_read.is_some() && (state.does_not_copy(world, &local.ty) || viewed_past_a_jump) { local.view_of = nikaia_std::block::Text::from(nikaia_std::index::or(element_read.as_deref(), || "").to_string()); }
+    if !mutable && element_read.is_some() && (state.does_not_copy(world, &local.ty) || viewed_past_a_jump) {
+        local.view_of = nikaia_std::block::Text::from(nikaia_std::index::or(element_read.as_deref(), || "").to_string());
+        if chosen_read { state.flow.chosen_elements.insert(id); }
+    }
     if !mutable && ty.is_none() && names.len() == 1 && shape.is_empty() {
         let text = match local.ty {
             Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); check_owned_text(inner) },
             _ => check_owned_text(&local.ty),
         };
+        if text && local.ty.is_a_view() && check_core_stmt_references(&state, world, value, true) > 0 { state.flow.text_references.insert(id); }
         if check_core_stmt_binds_an_element(&state, world, value, text) { if text { state.flow.lent_text_params.insert(id); } else { state.flow.got_elements.insert(id); } }
     }
     if names.len() == 1 && shape.is_empty() && check_core_ops_holds_lent_text(&state, world, value) { state.flow.lent_text_lists.insert(id); }
