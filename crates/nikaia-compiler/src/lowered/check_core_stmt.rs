@@ -4227,6 +4227,7 @@ pub(crate) fn check_core_stmt_for<H: CheckHost>(state: &mut CheckState, world: &
             Some(word) => format!("{}", world.words.resolve(*word)),
         };
         let id = state.a_new_binding();
+        state.flow.caught_names.insert(id);
         state.scope.push(vec![CheckLocal::free(name, check_core_stmt_step_error(&over), id)]);
         state.flow.loops += 1;
         check_core_stmt_resumes(state, world, &over, block, armed, iter, span);

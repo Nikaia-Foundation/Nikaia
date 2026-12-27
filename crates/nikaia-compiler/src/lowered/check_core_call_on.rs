@@ -1858,6 +1858,7 @@ pub(crate) fn check_core_call_on_described<H: CheckHost>(state: &mut CheckState,
     for at in through.iter() {
         let at = *at;
         if at < expected.len() as i64 { { let __nikaia_stored = check_core_call_on_failing_fn(unsafe { nikaia_std::proven::read(&expected, (at) as usize) }); unsafe { nikaia_std::proven::write(&mut expected, (at) as usize, __nikaia_stored) }; } }
+        if at < args.len() as i64 { state.flow.through_lambdas.insert(id_of(unsafe { nikaia_std::proven::read(&args, (at) as usize) }) as i64); }
     }
     let outer_guarded: Option<CheckGuarded> = match state.flow.guarded.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
@@ -2346,10 +2347,21 @@ pub(crate) fn check_core_call_on_open_answer__fill(state: &mut CheckState, world
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_on_a_caught_error(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr) -> bool {
+    let name = match receiver {
+        Expr::Variable(word, _) => { let word = *word; world.words.resolve(word) },
+        _ => return false,
+    };
+    let local = match state.binding(name) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    state.flow.caught_names.contains(&local.id)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_core_call_on_a_library_error(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str, entry: &str) -> bool {
     if !world.library.types.contains_key(nikaia_std::index::as_text(&name)) || world.library.functions.contains_key(nikaia_std::index::as_text(&(format!("{}::{}", name, entry)))) { return false; }
-    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple131343| {
-        let (_, contract) = __nikaia_tuple131343;
+    check_is_fatal(world.library, name) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.library.functions.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |__nikaia_tuple131829| {
+        let (_, contract) = __nikaia_tuple131829;
         nikaia_std::list::contains(&contract.fails_with, &name)
     }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
@@ -2365,7 +2377,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
             _ => { },
         }
         if an_error {
-            check_core_call_on_reached(state, None);
+            check_core_call_on_reached(state, Some("Error::full"));
             check_core_call_on_quiet(state, receiver);
             return check_core_call_on_named("String");
         }
@@ -2377,7 +2389,7 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         };
         if own_word {
             state.facts.library_error_words.insert(node_key(receiver));
-            check_core_call_on_reached(state, None);
+            check_core_call_on_reached(state, Some(&format!("Error::{}", entry)));
             check_core_call_on_quiet(state, receiver);
             return check_core_call_on_named("String");
         }
@@ -2385,9 +2397,12 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
     let members = several_errors_of(&on);
     if !members.is_empty() {
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
-        check_core_call_on_reached(state, None);
         check_core_call_on_quiet(state, receiver);
-        if (entry == "message" || entry == "full") && args.is_empty() { return check_core_call_on_named("String"); }
+        if (entry == "message" || entry == "full") && args.is_empty() {
+            check_core_call_on_reached(state, Some(&format!("Error::{}", entry)));
+            return check_core_call_on_named("String");
+        }
+        check_core_call_on_reached(state, None);
         let listed = members_named(&members);
         state.findings.push(CheckFinding { severity: CheckSeverity::Error, span: span.clone(), code: String::from("NK1171"), message: format!("This is an error, one of {}, and an error has no method called `{}`.", listed, entry), notes: vec![String::from("What every error has is `message()` and `full()`; what one of them has is reached once a `match` has said which it is.")], help: Some(format!("Take it apart first: `match error {{ … }}`, and call `{}` in the arm of the type that has it.", entry)), labels: vec![], edit: None });
         return Ty::Unknown;
@@ -2439,9 +2454,11 @@ pub(crate) fn check_core_call_on<H: CheckHost>(state: &mut CheckState, world: &C
         }
         for a in args.iter() { check_core_expr(state, world, host, a, span); }
         check_core_call_on_code(state, world, &on, receiver, entry, span);
-        check_core_call_on_reached(state, None);
+        let asked = (entry == "message" || entry == "full") && args.is_empty() && check_core_call_on_a_caught_error(&state, world, receiver);
+        check_core_call_on_reached(state, (if asked { Some(format!("Error::{}", entry)) } else { None }).as_deref());
         state.method_propagates(id_of(receiver) as i64, false);
         state.method_pauses(id_of(receiver) as i64, false);
+        if asked { return check_core_call_on_named("String"); }
         return Ty::Unknown;
     }
     let mut found: Option<CheckResolved<'_>> = resolve_method(world, &format!("{}::{}", type_name, entry));

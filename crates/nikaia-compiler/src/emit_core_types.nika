@@ -740,7 +740,12 @@ impl EmitState {
 			out.push_str(f"nikaia_std::tether::Holding<__Views_{escaped}, {width}>")
 			return out
 		}
-		out.push_str(self.written_name(world, crossings, walk.trusting, name, count))
+		let path = self.written_name(world, crossings, walk.trusting, name, count)
+		// **A supervisor's child is the pool's where tasks run on threads**
+		// (#5911), as `supervisor::child` makes it there.
+		out.push_str(if overlaps && path == "supervisor::Child" { "supervisor::PoolChild" } else {
+			path
+		})
 
 		let mut params: Vec[String] = []
 		// A struct that holds a view carries the input lifetime with it.

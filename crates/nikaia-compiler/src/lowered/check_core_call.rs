@@ -669,6 +669,8 @@ pub(crate) fn check_core_call_unresolved<H: CheckHost>(state: &mut CheckState, w
                     let set = match *nikaia_std::index::get(&world.own.code_throws, &key) { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
                     let mut contract = FnContract::empty();
                     contract.fails_with = set.copy_owned();
+                    let parameter = check_core_call_parameter_of(&state, name); #[allow(clippy::redundant_locals)] let set = set;
+                    if set.is_empty() && parameter != "" { contract.fails_with = vec![format!("from({}::{})", current, parameter)]; }
                     state.may_fail_here(world, host, &key, &contract, span);
                 }
                 if can_throw { state.the_lambda_fails(); }
@@ -1227,8 +1229,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_68444 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_68444).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_68794 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_68794).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }
@@ -1481,7 +1483,7 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
         }
     }
     let open = !args.is_empty() && state.flow.open_calls.contains_key(&(id_of(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) as i64));
-    if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&made) || open) {
+    if check_core_call_hands_back_a_variable(&contract) && (copies_as_a_view(&made) || open || check_core_call_a_tuple_of_copies(&made)) {
         state.facts.copied_results.insert(id_of(func) as i64);
         return unviewed_type(&made);
     }
@@ -1508,6 +1510,13 @@ pub(crate) fn check_core_call_a_run_read(made: &Ty) -> Ty {
     match made {
         Ty::Named { name, args, view } => { let view = *view; if view && (name == "Vec" && args.len() == 1 || name == ARRAY && args.len() == 2) { Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant((*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone()), slice: true, mutable: false } } else { made.clone() } },
         _ => made.clone(),
+    }
+}
+
+pub(crate) fn check_core_call_a_tuple_of_copies(ty: &Ty) -> bool {
+    match ty {
+        Ty::Tuple(parts) => !parts.is_empty() && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |part| { a_copy_by_value(part) || copies_as_a_view(part) || a_plain_str_view(part) || check_core_call_a_tuple_of_copies(part) }) { __nikaia_found = false; break; } } __nikaia_found } } }),
+        _ => false,
     }
 }
 

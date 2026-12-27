@@ -1,0 +1,16 @@
+// `f(1)` over a parameter `f: fn(i64) -> i64 throws` drew NK1343 where no
+// caller hands it code that fails (#5908): the body runs for every caller
+// (ADR-error-sets-1 D1), so the function says `throws` or handles it.
+fn e(f: fn(i64) -> i64 sync throws) -> i64 {
+	return f(1)
+}
+
+fn renamed(f: fn(i64) -> i64 throws) -> i64 {
+	let g = f
+	return g(1)
+}
+
+fn main() throws {
+	println(e(fn(x) { x + 1 }))
+	println(renamed(fn(x) { x + 1 }))
+}

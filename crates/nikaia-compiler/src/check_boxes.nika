@@ -402,8 +402,7 @@ impl CheckState {
 		span: ref Span,
 	) sync {
 		for arm in arms {
-			let a_type = over_error && self.a_type_named_whole(world, arm.pattern) != null
-			if arm.guard == null && catches_everything(arm.pattern) && !a_type {
+			if arm.guard == null && self.an_arm_takes_everything(world, arm.pattern, over_error) {
 				return
 			}
 		}
@@ -423,8 +422,7 @@ impl CheckState {
 		}
 		if over_error {
 			for arm in arms {
-				if arm.guard == null
-					&& (self.a_type_named_whole(world, arm.pattern) ?? "") == name {
+				if arm.guard == null && self.types_named_whole(world, arm.pattern).contains(name) {
 					return
 				}
 			}
@@ -536,6 +534,46 @@ impl CheckState {
 			return written
 		}
 		return null
+	}
+
+	/// The types an arm's pattern names whole, those of each `|` alternative
+	/// among them (#5910).
+	fn types_named_whole(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+	) -> Vec[String] sync {
+		let mut out: Vec[String] = []
+		match pattern {
+			MatchPattern::Or(alternatives) => {
+				for alternative in alternatives {
+					out.extend(self.types_named_whole(world, alternative))
+				}
+			},
+			else => {
+				let named = self.a_type_named_whole(world, pattern) ?? return out
+				out.push(named)
+			},
+		}
+		return out
+	}
+
+	/// **Whether an arm takes whatever arrives**: `else`, or a name that binds
+	/// the value. Over a caught `error` the bare name of a type takes that type
+	/// alone (ADR-357 D1), beside `|` too (#5910).
+	fn an_arm_takes_everything(
+		ref self,
+		world: ref CheckWorld,
+		pattern: ref MatchPattern,
+		over_error: bool,
+	) -> bool sync {
+		return match pattern {
+			MatchPattern::Or(alternatives) => alternatives.iter().any(fn(alternative) {
+				self.an_arm_takes_everything(world, alternative, over_error)
+			}),
+			else => catches_everything(pattern)
+				&& !(over_error && self.a_type_named_whole(world, pattern) != null),
+		}
 	}
 
 	// Every member of a closed set of errors, and each case of one that is an

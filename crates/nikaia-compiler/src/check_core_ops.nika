@@ -2678,6 +2678,7 @@ fn check_core_ops_promised(declared: ref Ty?) -> CheckPromises? sync {
 		Ty::Fn { is_sync, can_throw, .. } => CheckPromises {
 			may_pause: !is_sync,
 			may_fail: can_throw,
+			met_at_call: can_throw,
 		},
 		else => null,
 	}
@@ -2912,12 +2913,12 @@ fn check_core_ops_closure[H: CheckHost](
 			pauses: false,
 			fails: false,
 			caught: false,
-			promised: CheckPromises { may_pause: true, may_fail: true },
+			promised: CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
 		}
 	}
 	if promised != null {
 		let held: CheckPromises = promised?.clone()
-			?? CheckPromises { may_pause: true, may_fail: true }
+			?? CheckPromises { may_pause: true, may_fail: true, met_at_call: false }
 		state.handed_over = CheckHanded {
 			pauses: false,
 			fails: false,

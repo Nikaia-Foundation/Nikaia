@@ -904,6 +904,15 @@ pub struct CheckFlow {
 	/// Whether the body of the lambda checked last was seen to fail, a
 	/// `catch` inside it taken into account (#2736).
 	pub last_lambda_fails: bool,
+	/// **The walk is in a lambda handed over as a value** (ADR-351 D2,
+	/// #5911): its failure is met where the code is called, so the function
+	/// it is written in neither says `throws` for it nor catches it.
+	pub fails_as_a_value: bool,
+	/// The lambdas a `std` step fails through, by their node (#2736): their
+	/// failure is the step's, where it stands.
+	pub through_lambdas: collections::BTreeSet[i64],
+	/// The bindings of `error` the handlers made (#5888).
+	pub caught_names: collections::BTreeSet[i64],
 	/// How many `NK1245`s this walk has said (or stood back for).
 	pub unknown_said: i64,
 	/// What such a list holds, where nothing can change it (D26).
@@ -1335,6 +1344,9 @@ impl CheckFlow {
 			lambda_firsts: collections::BTreeMap(),
 			last_lambda_first: -1,
 			last_lambda_fails: false,
+			fails_as_a_value: false,
+			through_lambdas: collections::BTreeSet(),
+			caught_names: collections::BTreeSet(),
 			unknown_said: 0,
 			list_constants: collections::BTreeMap(),
 			overflowed: collections::BTreeSet(),

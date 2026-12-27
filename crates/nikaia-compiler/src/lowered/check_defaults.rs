@@ -331,7 +331,7 @@ pub(crate) fn check_defaults_item_constants<H: CheckHost>(state: &mut CheckState
 #[inline(always)]
 pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H, gram: &GrammarDef, spec: &FoldSpec, span: &Span) {
     let item = check_defaults_item_of(host, gram, spec);
-    let promised = CheckPromises { may_pause: true, may_fail: true };
+    let promised = CheckPromises { may_pause: true, may_fail: true, met_at_call: false };
     let named: Option<Ty> = state.a_named_fold_part_that_may_pause(world, &spec.init, span);
     let mut built: Ty = Ty::Unknown;
     match &spec.init {

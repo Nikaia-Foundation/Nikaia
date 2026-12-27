@@ -293,19 +293,21 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_type_that_cannot_arrive(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, value: &Expr, arms: &[MatchArm], span: &Span) {
-        let mut members: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        for member in several_errors_of(on) { members.push_in(member.text(), nikaia_std::block::place::Block); }
+        let mut members: Vec<String> = vec![];
+        for member in several_errors_of(on) { members.push(member.text()); }
         if members.is_empty() {
             match on {
-                Ty::Named { name, args, .. } => { if args.is_empty() { members.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } },
+                Ty::Named { name, args, .. } => { if args.is_empty() { members.push(nikaia_std::block::Text::from(name.to_string())); } },
                 _ => { },
             }
         }
         if members.is_empty() { return; }
         let known = self.kind_of_the_matched(on).is_some();
         for arm in arms.iter() {
-            let named = match self.a_type_named_whole(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => match if known { None } else { self.a_struct_pattern_names(world, &arm.pattern) } { Some(__nikaia_value) => __nikaia_value, None => continue } };
-            if nikaia_std::list::contains(&members, &named) { continue; }
+            let mut whole = self.types_named_whole(world, &arm.pattern);
+            if whole.is_empty() && !known { whole.push(match self.a_struct_pattern_names(world, &arm.pattern) { Some(__nikaia_value) => __nikaia_value, None => continue }); }
+            whole.retain(|each| { !nikaia_std::list::contains(&members, &each) });
+            let named = match whole.first() { Some(__nikaia_value) => __nikaia_value, None => continue };
             let written = written_expression(world.words, value);
             let shown = if members.len() == 1 { format!("a `{}`", *unsafe { nikaia_std::proven::read(&members, (0) as usize) }) } else { format!("one of `{}`", nikaia_std::block::Text::from(members.join("`, `"))) };
             self.findings.push(check_refusal("NK1103", span, format!("`{}` is {}, so the pattern `{}` can't match it.", written, shown, named), vec![String::from("Over `error`, an arm's pattern names a type that can arrive at this `catch`, or one of its variants.")], Some(String::from("Name a type that can arrive, or `else => …` for the rest."))));

@@ -278,7 +278,7 @@ pub(crate) fn check_core_args_lambda<H: CheckHost>(state: &mut CheckState, world
                     if result.is_none() { check_core_stmt_tail_catches_unused(state, body); }
                     let outer_std = state.flow.at_a_std_lambda;
                     state.flow.at_a_std_lambda = !declared_here && callee.is_some();
-                    let (came_to, paused) = check_core_lambda(state, world, host, id, params, mutable, body, given, &CheckPromises { may_pause: pauses, may_fail: fails }, span);
+                    let (came_to, paused) = ({ let __nikaia_arg8 = &CheckPromises { may_pause: pauses, may_fail: fails, met_at_call: fails && !state.flow.through_lambdas.contains(&id) }; check_core_lambda(state, world, host, id, params, mutable, body, given, __nikaia_arg8, span) });
                     state.flow.at_a_std_lambda = outer_std;
                     if runs { check_core_args_what_a_lambda_changes(state, id, changed_from, runs_from); } else {
                         let outer: Option<String> = state.an_outer_binding_changed(bound_from, floor);
@@ -783,7 +783,7 @@ pub(crate) fn check_core_args_door_block<H: CheckHost>(state: &mut CheckState, w
     state.flow.at_a_write_door = writing;
     let outer_inside = state.inside_a_door;
     state.inside_a_door = true;
-    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true }, span);
+    check_core_lambda(state, world, host, id, params, mutable, body, &held, &CheckPromises { may_pause: true, may_fail: true, met_at_call: false }, span);
     state.flow.at_a_write_door = outer_door;
     state.inside_a_door = outer_inside;
     if writing { return Ty::Tuple(vec![]); }

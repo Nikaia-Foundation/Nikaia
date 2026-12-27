@@ -27,7 +27,7 @@ impl CheckState {
             outer.unnamed_fatal = outer.unnamed_fatal || guarded.unnamed_fatal;
             self.flow.guarded = Some(outer);
         }
-        if self.flow.throwing || self.flow.caught { return; }
+        if self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value { return; }
         let promised = nikaia_std::index::or(self.handed_over.as_ref().map(|__nikaia_it| &__nikaia_it.promised).as_ref().map(|__nikaia_it| __nikaia_it.may_fail), || true);
         if !promised { return; }
         let mut quoted: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -80,7 +80,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_throw_here(&mut self, thrown: &Ty, span: &Span) {
-        if self.flow.throwing || self.flow.caught || self.inside_an_action.is_some() { return; }
+        if self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value || self.inside_an_action.is_some() { return; }
         let function = match match self.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -132,7 +132,7 @@ impl CheckState {
                 }
             }
         }
-        if contract.fails_with.is_empty() || self.flow.throwing || self.flow.caught { return; }
+        if contract.fails_with.is_empty() || self.flow.throwing || self.flow.caught || self.flow.fails_as_a_value { return; }
         if self.inside_an_action.is_some() { return; }
         let function = match match self.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

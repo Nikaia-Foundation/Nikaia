@@ -94,17 +94,23 @@ impl CheckState {
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
-    pub(crate) fn an_or_pattern_that_binds_unevenly(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, span: &Span) {
+    pub(crate) fn names_an_alternative_binds(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, over_error: bool) -> Vec<String> {
+        if over_error && self.a_type_named_whole(world, pattern).is_some() { return vec![]; }
+        pattern_names(world, pattern)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_or_pattern_that_binds_unevenly(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, over_error: bool, span: &Span) {
         match pattern {
             MatchPattern::Or(alternatives) => {
                 if alternatives.is_empty() { return; }
                 let mut first: collections::BTreeSet<String> = collections::BTreeSet::new();
-                first.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }));
+                first.extend(self.names_an_alternative_binds(world, unsafe { nikaia_std::proven::read(&alternatives, (0) as usize) }, over_error));
                 let mut at: i64 = 1;
                 while at < alternatives.len() as i64 {
                     let _nikaia_turn = nikaia_std::block::Turn::start();
                     let mut names: collections::BTreeSet<String> = collections::BTreeSet::new();
-                    names.extend(pattern_names(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }));
+                    names.extend(self.names_an_alternative_binds(world, unsafe { nikaia_std::proven::read(&alternatives, (at) as usize) }, over_error));
                     if names != first {
                         let mut missing: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
                         for name in first.iter() { if !names.contains(nikaia_std::index::as_text(&name)) { missing.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); } }
@@ -115,11 +121,11 @@ impl CheckState {
                     }
                     at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 }
-                for alternative in alternatives.iter() { self.an_or_pattern_that_binds_unevenly(world, alternative, span); }
+                for alternative in alternatives.iter() { self.an_or_pattern_that_binds_unevenly(world, alternative, over_error, span); }
             },
-            MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, span); } },
-            MatchPattern::List(parts) => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, span); } },
-            MatchPattern::Named { fields, .. } => { for field in fields.iter() { self.an_or_pattern_that_binds_unevenly(world, &field.pat, span); } },
+            MatchPattern::Tuple { parts, .. } => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, false, span); } },
+            MatchPattern::List(parts) => { for part in parts.iter() { self.an_or_pattern_that_binds_unevenly(world, part, false, span); } },
+            MatchPattern::Named { fields, .. } => { for field in fields.iter() { self.an_or_pattern_that_binds_unevenly(world, &field.pat, false, span); } },
             _ => { },
         }
     }

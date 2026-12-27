@@ -1208,6 +1208,13 @@ fn check_core_call_unresolved[H: CheckHost](
 					let set = world.own.code_throws[key] ?? return Ty::Unknown
 					let mut contract = FnContract::empty()
 					contract.fails_with = set.clone()
+					// **A function's own code parameter fails with what any
+					// caller may pass** (ADR-error-sets-1 D1, #5908), though
+					// no caller here hands it code that fails.
+					let parameter = check_core_call_parameter_of(state, name)
+					if set.is_empty() && parameter != "" {
+						contract.fails_with = [f"from({current}::{parameter})"]
+					}
 					state.may_fail_here(world, host, key, contract, span)
 				}
 				// **So does the lambda it stands in** (#5438), whoever calls
@@ -2600,7 +2607,10 @@ fn check_core_call_named_call[H: CheckHost](
 	// back a view of `x`, and a view of a number is the number (ADR-279 D8);
 	// so is a view of an open number, whose type its uses decide (#497).
 	let open = args.len() > 0 && state.flow.open_calls.contains_key(id_of(args[0]) as i64)
-	if check_core_call_hands_back_a_variable(contract) && (copies_as_a_view(made) || open) {
+	// **So is a view of a tuple whose parts are all such words or views of
+	// text** (#5907): `hand((1, "k"))` is that tuple.
+	if check_core_call_hands_back_a_variable(contract)
+		&& (copies_as_a_view(made) || open || check_core_call_a_tuple_of_copies(made)) {
 		state.facts.copied_results.insert(id_of(func) as i64)
 		return unviewed_type(made)
 	}
@@ -2649,6 +2659,20 @@ fn check_core_call_a_run_read(made: ref Ty) -> Ty {
 			made.clone()
 		},
 		else => made.clone(),
+	}
+}
+
+/// Whether `ty` is a tuple that copies: each part a number, a `bool`, a
+/// `char`, a view of text or such a tuple.
+fn check_core_call_a_tuple_of_copies(ty: ref Ty) -> bool {
+	return match ty {
+		Ty::Tuple(parts) => parts.len() > 0 && parts.iter().all(fn(part) {
+			a_copy_by_value(part)
+				|| copies_as_a_view(part)
+				|| a_plain_str_view(part)
+				|| check_core_call_a_tuple_of_copies(part)
+		}),
+		else => false,
 	}
 }
 

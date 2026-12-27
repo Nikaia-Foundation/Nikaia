@@ -3121,6 +3121,9 @@ fn check_core_call_on_described[H: CheckHost](
 		if at < expected.len() {
 			expected[at] = check_core_call_on_failing_fn(expected[at])
 		}
+		if at < args.len() {
+			state.flow.through_lambdas.insert(id_of(args[at]) as i64)
+		}
 	}
 	let outer_guarded: CheckGuarded? = state.flow.guarded?.clone()
 	let outer_caught = state.flow.caught
@@ -3926,6 +3929,20 @@ fn check_core_call_on_open_answer(
 	return result.clone()
 }
 
+/// Whether `receiver` is the `error` a handler was given.
+fn check_core_call_on_a_caught_error(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	receiver: ref Expr,
+) -> bool sync {
+	let name = match receiver {
+		Expr::Variable(word, _) => world.words.resolve(word),
+		else => return false,
+	}
+	let local = state.binding(name) ?? return false
+	return state.flow.caught_names.contains(local.id)
+}
+
 /// Whether `name` is an error of `std`'s, one its functions throw or a fatal
 /// one, whose ledger has no method `entry` of its own.
 fn check_core_call_on_a_library_error(
@@ -3964,7 +3981,7 @@ fn check_core_call_on[H: CheckHost](
 			else => {},
 		}
 		if an_error {
-			check_core_call_on_reached(state, null)
+			check_core_call_on_reached(state, "Error::full")
 			check_core_call_on_quiet(state, receiver)
 			return check_core_call_on_named("String")
 		}
@@ -3978,7 +3995,7 @@ fn check_core_call_on[H: CheckHost](
 		}
 		if own_word {
 			state.facts.library_error_words.insert(node_key(receiver))
-			check_core_call_on_reached(state, null)
+			check_core_call_on_reached(state, f"Error::{entry}")
 			check_core_call_on_quiet(state, receiver)
 			return check_core_call_on_named("String")
 		}
@@ -3989,11 +4006,12 @@ fn check_core_call_on[H: CheckHost](
 		for a in args {
 			check_core_expr(state, world, host, a, span)
 		}
-		check_core_call_on_reached(state, null)
 		check_core_call_on_quiet(state, receiver)
 		if (entry == "message" || entry == "full") && args.len() == 0 {
+			check_core_call_on_reached(state, f"Error::{entry}")
 			return check_core_call_on_named("String")
 		}
+		check_core_call_on_reached(state, null)
 		let listed = members_named(members)
 		state.findings.push(CheckFinding {
 			severity: CheckSeverity::Error,
@@ -4103,9 +4121,18 @@ fn check_core_call_on[H: CheckHost](
 			check_core_expr(state, world, host, a, span)
 		}
 		check_core_call_on_code(state, world, on, receiver, entry, span)
-		check_core_call_on_reached(state, null)
+		// **A caught error answers `Error`'s methods, whatever it is** (Part I
+		// 7.1, #5888): its set is not named in the round `sync` is inferred
+		// from, and the trait promises that they never pause.
+		let asked = (entry == "message" || entry == "full")
+			&& args.len() == 0
+			&& check_core_call_on_a_caught_error(state, world, receiver)
+		check_core_call_on_reached(state, if asked { f"Error::{entry}" } else { null })
 		state.method_propagates(id_of(receiver) as i64, false)
 		state.method_pauses(id_of(receiver) as i64, false)
+		if asked {
+			return check_core_call_on_named("String")
+		}
 		return Ty::Unknown
 	}
 	let mut found: CheckResolved? = resolve_method(world, f"{type_name}::{entry}")

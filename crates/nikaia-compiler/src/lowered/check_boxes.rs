@@ -203,10 +203,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_match_that_misses_a_case_of(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Ty, arms: &[MatchArm], over_error: bool, span: &Span) {
-        for arm in arms.iter() {
-            let a_type = over_error && self.a_type_named_whole(world, &arm.pattern).is_some();
-            if arm.guard.is_none() && catches_everything(&arm.pattern) && !a_type { return; }
-        }
+        for arm in arms.iter() { if arm.guard.is_none() && self.an_arm_takes_everything(world, &arm.pattern, over_error) { return; } }
         let mut name: String = String::from("");
         match on {
             Ty::Named { name: written, args, view } => {
@@ -219,7 +216,7 @@ impl CheckState {
             },
             _ => { return; },
         }
-        if over_error { for arm in arms.iter() { if arm.guard.is_none() && nikaia_std::index::or(self.a_type_named_whole(world, &arm.pattern), || "".into()) == name { return; } } }
+        if over_error { for arm in arms.iter() { if arm.guard.is_none() && nikaia_std::list::contains(&self.types_named_whole(world, &arm.pattern), &name) { return; } } }
         if name == "bool" {
             let mut has_true = false;
             let mut has_false = false;
@@ -288,6 +285,27 @@ impl CheckState {
         if self.structs.contains_key(nikaia_std::index::as_text(&written)) || self.enums.contains_key(nikaia_std::index::as_text(&written)) { return Some(written); }
         if parts.len() >= 2 && (world.library.types.contains_key(nikaia_std::index::as_text(&written)) || world.own.types.contains_key(nikaia_std::index::as_text(&written))) { return Some(written); }
         None
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn types_named_whole(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern) -> Vec<String> {
+        let mut out: Vec<String> = vec![];
+        match pattern {
+            MatchPattern::Or(alternatives) => { for alternative in alternatives.iter() { out.extend(self.types_named_whole(world, alternative)); } },
+            _ => {
+                let named = match self.a_type_named_whole(world, pattern) { Some(__nikaia_value) => __nikaia_value, None => return out };
+                out.push(named);
+            },
+        }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_arm_takes_everything(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, over_error: bool) -> bool {
+        match pattern {
+            MatchPattern::Or(alternatives) => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match alternatives.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alternative| { self.an_arm_takes_everything(world, alternative, over_error) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            _ => catches_everything(pattern) && !(over_error && self.a_type_named_whole(world, pattern).is_some()),
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.

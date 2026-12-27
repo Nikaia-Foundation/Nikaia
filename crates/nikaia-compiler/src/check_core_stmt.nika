@@ -7269,6 +7269,7 @@ fn check_core_stmt_for[H: CheckHost](
 			word => f"{world.words.resolve(word)}",
 		}
 		let id = state.a_new_binding()
+		state.flow.caught_names.insert(id)
 		state.scope.push([CheckLocal::free(name, check_core_stmt_step_error(over), id)])
 		state.flow.loops += 1
 		check_core_stmt_resumes(state, world, over, block, armed, iter, span)

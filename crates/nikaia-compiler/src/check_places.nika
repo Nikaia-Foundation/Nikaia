@@ -371,7 +371,7 @@ impl CheckState {
 		}
 		let mut caught = false
 		for arm in arms {
-			if arm.guard == null && catches_everything(arm.pattern) {
+			if arm.guard == null && self.an_arm_takes_everything(world, arm.pattern, true) {
 				caught = true
 			}
 		}

@@ -2306,7 +2306,10 @@ fn check_core_async_fails(
 			}
 		}
 	}
-	if state.flow.throwing || state.flow.caught || state.inside_an_action != null {
+	if state.flow.throwing
+		|| state.flow.caught
+		|| state.flow.fails_as_a_value
+		|| state.inside_an_action != null {
 		return
 	}
 	if state.current == null {

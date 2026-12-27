@@ -463,7 +463,11 @@ fn check_core_args_lambda[H: CheckHost](
 						mutable,
 						body,
 						given,
-						CheckPromises { may_pause: pauses, may_fail: fails },
+						CheckPromises {
+							may_pause: pauses,
+							may_fail: fails,
+							met_at_call: fails && !state.flow.through_lambdas.contains(id),
+						},
 						span,
 					)
 					state.flow.at_a_std_lambda = outer_std
@@ -1611,7 +1615,7 @@ fn check_core_args_door_block[H: CheckHost](
 		mutable,
 		body,
 		held,
-		CheckPromises { may_pause: true, may_fail: true },
+		CheckPromises { may_pause: true, may_fail: true, met_at_call: false },
 		span,
 	)
 	state.flow.at_a_write_door = outer_door

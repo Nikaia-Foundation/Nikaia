@@ -151,6 +151,9 @@ impl CheckLocal {
 pub struct CheckPromises {
 	pub may_pause: bool,
 	pub may_fail: bool,
+	/// **What the code fails with is met where it is called** (ADR-351 D2):
+	/// the function its lambda is written in does not fail with it.
+	pub met_at_call: bool,
 }
 
 /// What a lambda's body was seen to do (ADR-277 D7), kept beside what the type
