@@ -1238,8 +1238,12 @@ fn derived_claims(
 	// **A dividend of a division by a positive literal** (#3634): a signed
 	// parameter read there asks `0 <= p`, under which the division is its
 	// unsigned twin's; so does one shifted right by a positive literal
-	// (#3626).
-	let mut divided: collections::BTreeSet[String] = collections::BTreeSet()
+	// (#3626), and one a loop over an index starts at (#5220).
+	let mut floored: collections::BTreeSet[String] = collections::BTreeSet()
+	// **A range from a parameter** (#5220), `from..<xs.len()` or `from +
+	// 1..<xs.len()`: its node and the parameter; and the names an index reads.
+	let mut started: Vec[(u32, String)] = []
+	let mut positions: collections::BTreeSet[String] = collections::BTreeSet()
 	// **A list whose length a comparison reads** (#3366): `k < present.len()`.
 	let mut measured: collections::BTreeSet[String] = collections::BTreeSet()
 	// **Two list parameters a literal gives fields by name** (#3262): `Row {
@@ -1271,7 +1275,7 @@ fn derived_claims(
 			Expr::Binary { op, lhs, rhs, .. } => {
 				if (op == BinaryOp::Div || op == BinaryOp::Rem || op == BinaryOp::Shr)
 					&& derived_positive_literal(rhs) {
-					names_in(lhs, words, divided)
+					names_in(lhs, words, floored)
 				}
 				if op == BinaryOp::Lt
 					|| op == BinaryOp::Le
@@ -1310,6 +1314,7 @@ fn derived_claims(
 					else => {},
 				}
 				names_in(index, words, compared)
+				names_in(index, words, positions)
 				let list = match base {
 					Expr::Variable(name, _) => words.resolve(name).clone(),
 					Expr::Field { .. } => if method { path_of(base, words) ?? "" } else { "" },
@@ -1319,7 +1324,27 @@ fn derived_claims(
 					derived_scaled(scaled, list, index, ints, lets, steps, words)
 				}
 			},
+			Expr::Range { start, .. } => {
+				let p = derived_started(start, words) ?? continue
+				if ints.contains(p) {
+					started.push((id_of(e), p))
+				}
+			},
 			else => {},
+		}
+	}
+	// **A loop's start** (#5220): a `for` over such a range, whose binding an
+	// index reads, asks `0 <= p`.
+	if !started.is_empty() && !positions.is_empty() {
+		for (walked, binding) in loops_in_block(body) {
+			if !positions.contains(words.resolve(binding)) {
+				continue
+			}
+			for (range, p) in started {
+				if range == walked {
+					floored.insert(p.clone())
+				}
+			}
 		}
 	}
 	// **A counter a parameter starts** (`let mut i = from`, `let mut i =
@@ -1607,10 +1632,11 @@ fn derived_claims(
 		}
 		claims.push(claim)
 	}
-	// **A floor for a dividend** (#3634), last: a signed parameter the body
-	// divides by a positive literal, where no claim above asks `0 <= p`.
+	// **A floor for a dividend** (#3634) **or a loop's start** (#5220), last:
+	// a signed parameter the body divides by a positive literal, or starts a
+	// loop over an index at, where no claim above asks `0 <= p`.
 	for p in ints {
-		if unsigned.contains(p) || !divided.contains(p) {
+		if unsigned.contains(p) || !floored.contains(p) {
 			continue
 		}
 		let floor = DerivedClaim {
@@ -1660,6 +1686,29 @@ fn derived_measured_in(
 			}
 		},
 		else => {},
+	}
+}
+
+/// **The name a range starts at** (#5220): `p`, or `p` with a number not
+/// below zero added on either side, which `0 <= p` keeps at or above zero.
+fn derived_started(start: ref Expr, words: ref winnow_grammar::InternerContext) -> String? {
+	match start {
+		Expr::Variable(name, _) => return words.resolve(name).clone(),
+		Expr::Binary { op, lhs, rhs, .. } => {
+			if op != BinaryOp::Add {
+				return null
+			}
+			match (lhs, rhs) {
+				(Expr::Variable(name, _), Expr::LitInt { negative, .. }) => {
+					return if negative { null } else { words.resolve(name).clone() }
+				},
+				(Expr::LitInt { negative, .. }, Expr::Variable(name, _)) => {
+					return if negative { null } else { words.resolve(name).clone() }
+				},
+				else => return null,
+			}
+		},
+		else => return null,
 	}
 }
 

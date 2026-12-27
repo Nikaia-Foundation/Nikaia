@@ -542,6 +542,15 @@ shapes; a caller that does not prove it leaves the division as it is. Decided
 as obvious on the same grounds as the widenings above: a new shape for a
 claim the walk proposes, no new rule and no new refusal.
 
+*Widened (#5220):* a parameter a loop starts at proposes `0 <= p`, where `p`,
+or `p` plus a constant not below zero, is the start of the range a `for` walks
+(`for k in from..<items.len()`) and an index in the body reads the loop's
+binding. The range's end bounds `k` above, so nothing else is proposed for the
+start. A counter a `let mut` starts at the parameter (`let mut at = from`) and
+a `while` counts up has the claims of the counter already (#1516). Obvious on
+the same grounds: a new shape for a claim the walk proposes, no new rule and no
+new refusal.
+
 ### D12 — What a function may change is derived from its body.
 
 For every function the walk derives its **frame**: the paths it may write

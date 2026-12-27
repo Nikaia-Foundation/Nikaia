@@ -1489,7 +1489,7 @@ pub(crate) fn is_named(part: &str) -> bool {
 pub(crate) fn matching(c: &[scalar], from: i64, open: scalar, close: scalar) -> i64 {
     let mut depth = 0;
     for at in from..c.len() as i64 {
-        if *(&c[nikaia_std::index::at(at)]) == open { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == close {
+        if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == open { depth += 1; } else if *unsafe { nikaia_std::proven::read(&c, (at) as usize) } == close {
             if depth == 0 { return at; }
             depth -= 1;
         }
