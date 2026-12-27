@@ -256,12 +256,12 @@ impl CheckState {
 				let leaf = node_key(value)
 				self.flow.place_parts.insert(leaf)
 				for (over, body, name) in chain {
-					let mut held: Vec[(i64, i64, String)] = self.flow.part_matches
+					let mut held: Vec[(i64, i64, String)] = self.flow.arm_parts
 						.get(over)
 						?.clone()
 						?? []
 					held.push((leaf, body, name.clone()))
-					self.flow.part_matches.insert(over, held)
+					self.flow.arm_parts.insert(over, held)
 				}
 			},
 		}
@@ -304,7 +304,7 @@ impl CheckState {
 		typed: ref Ty,
 		arms: ref Vec[MatchArm],
 	) -> bool sync {
-		let handed: Vec[(i64, i64, String)] = self.flow.part_matches.get(node_key(over))?.clone()
+		let handed: Vec[(i64, i64, String)] = self.flow.arm_parts.get(node_key(over))?.clone()
 			?? return false
 		let mut kept = false
 		for arm in arms {
@@ -332,7 +332,7 @@ impl CheckState {
 
 	/// A `match` whose subject could not be lent hands on nothing of it.
 	fn a_match_lends_nothing(ref mut self, over: ref Expr) sync {
-		let handed: Vec[(i64, i64, String)] = self.flow.part_matches.get(node_key(over))?.clone()
+		let handed: Vec[(i64, i64, String)] = self.flow.arm_parts.get(node_key(over))?.clone()
 			?? return
 		for (leaf, body, name) in handed {
 			self.flow.place_parts.remove(leaf)
@@ -444,56 +444,6 @@ impl CheckState {
 		return if nulls > 0 { Ty::Nullable(view) } else { view }
 	}
 
-	/// **A choice of whole lists or arrays, under a view of a run, is lent arm
-	/// by arm** (ADR-views-v5 D5, D11, #5061), as `lent_choice_viewed` lends one
-	/// of values of the view's own type. False where an arm makes its value, or
-	/// names one that is gone when the choice ends.
-	fn lent_run_choice(
-		ref mut self,
-		world: ref CheckWorld,
-		value: ref Expr,
-		want: ref Ty,
-	) -> bool sync {
-		let (run, optional) = match want {
-			Ty::Nullable(inner) => (inner.clone(), true),
-			else => (want.clone(), false),
-		}
-		if slice_element(run) == null || !is_a_choice(value) {
-			return false
-		}
-		let mut lent: Vec[i64] = []
-		for leaf in self.value_leaves(world, value) {
-			if ends_in_null(check_peeled(leaf)) {
-				if !optional {
-					return false
-				}
-				continue
-			}
-			let ty = self.arm_type_of(leaf) ?? return false
-			if ty.is_a_view() {
-				if !ty.fits(run) {
-					return false
-				}
-				continue
-			}
-			if !check_core_stmt_a_whole_run_viewed(ty, run)
-				|| !check_arm_is_a_place(leaf)
-				|| !self.names_what_stands_here(world, leaf) {
-				return false
-			}
-			lent.push(node_key(leaf))
-		}
-		if lent.len() == 0 {
-			return false
-		}
-		self.facts.lent_fields.extend(lent.clone())
-		self.facts.lent_reads.extend(lent)
-		for node in self.choice_nodes(world, value) {
-			self.arm_disagreements.remove(node)
-		}
-		return true
-	}
-
 	/// **The places a `??` that may be lent comes to** (ADR-279 D5, #5212): the
 	/// left side and the fallback, or those of the `??` it falls back to. Empty
 	/// where it is not one, or a side of it is gone when the choice ends.
@@ -557,6 +507,56 @@ impl CheckState {
 		} else {
 			self.facts.lent_reads.insert(key)
 		}
+	}
+
+	/// **A choice of whole lists or arrays, under a view of a run, is lent arm
+	/// by arm** (ADR-views-v5 D5, D11, #5061), as `lent_choice_viewed` lends one
+	/// of values of the view's own type. False where an arm makes its value, or
+	/// names one that is gone when the choice ends.
+	fn lent_run_choice(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		want: ref Ty,
+	) -> bool sync {
+		let (run, optional) = match want {
+			Ty::Nullable(inner) => (inner.clone(), true),
+			else => (want.clone(), false),
+		}
+		if slice_element(run) == null || !is_a_choice(value) {
+			return false
+		}
+		let mut lent: Vec[i64] = []
+		for leaf in self.value_leaves(world, value) {
+			if ends_in_null(check_peeled(leaf)) {
+				if !optional {
+					return false
+				}
+				continue
+			}
+			let ty = self.arm_type_of(leaf) ?? return false
+			if ty.is_a_view() {
+				if !ty.fits(run) {
+					return false
+				}
+				continue
+			}
+			if !check_core_stmt_a_whole_run_viewed(ty, run)
+				|| !check_arm_is_a_place(leaf)
+				|| !self.names_what_stands_here(world, leaf) {
+				return false
+			}
+			lent.push(node_key(leaf))
+		}
+		if lent.len() == 0 {
+			return false
+		}
+		self.facts.lent_fields.extend(lent.clone())
+		self.facts.lent_reads.extend(lent)
+		for node in self.choice_nodes(world, value) {
+			self.arm_disagreements.remove(node)
+		}
+		return true
 	}
 
 	/// Whether every way `value` comes out is a place this body was lent: a
@@ -983,7 +983,12 @@ impl CheckState {
 				Expr::Variable(name, _) => {
 					let taken = self.part_read(read) != null
 						&& self.flow.given_leaves.contains_key(node_key(read))
-					if !taken && names.contains(world.words.resolve(name)) {
+					// Copied out, it is the value (#4981).
+					let copied = self.facts.copied_bindings.contains((
+						id_of(body) as i64,
+						world.words.resolve(name).clone(),
+					))
+					if !taken && !copied && names.contains(world.words.resolve(name)) {
 						self.flow.lent_part_leaves.insert(node_key(read))
 					}
 				},

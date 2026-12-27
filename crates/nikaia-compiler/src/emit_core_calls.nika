@@ -3159,10 +3159,13 @@ impl EmitState {
 				let owner = emit_text(world, segments[segments.len() - 2])
 				let variant = emit_text(world, segments[segments.len() - 1])
 				let mut mask: Vec[bool] = []
+				let mut constant: Vec[bool] = []
 				let mut any = false
 				for at in 0..<args.len() {
-					let boxed = self.is_boxed(owner, boxed_member(variant, at, ""))
+					let member = boxed_member(variant, at, "")
+					let boxed = self.is_boxed(owner, member)
 					mask.push(boxed)
+					constant.push(self.is_constant_box(owner, member))
 					if boxed {
 						any = true
 					}
@@ -3179,6 +3182,7 @@ impl EmitState {
 					return false
 				}
 				walk.boxed_args = mask
+				walk.constant_args = constant
 				walk.boxed_placed = self.facts.placed_in_block.contains(node_key(func))
 				walk.boxed_turned = self.facts.placed_in_turn.contains(node_key(func))
 				let mut counts: Vec[Count] = []
@@ -3199,6 +3203,7 @@ impl EmitState {
 				out.push("(")
 				self.emit_core_args(world, walk, out, host, variant, args, [], depth, flow, scope)
 				walk.boxed_args = null
+				walk.constant_args = null
 				walk.boxed_placed = false
 				walk.boxed_turned = false
 				walk.variant_counts = null
@@ -6240,6 +6245,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6260,6 +6266,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6291,6 +6298,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6341,6 +6349,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6369,6 +6378,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6402,6 +6412,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6643,6 +6654,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6669,6 +6681,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6710,6 +6723,7 @@ impl EmitState {
 								given[0],
 								0,
 								[],
+								[],
 								"new",
 								[],
 								[],
@@ -6737,6 +6751,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6756,6 +6771,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6793,6 +6809,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -6814,6 +6831,7 @@ impl EmitState {
 				each.1,
 				each.0,
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -6992,6 +7010,7 @@ impl EmitState {
 					count,
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -7015,6 +7034,7 @@ impl EmitState {
 					list_callee,
 					count,
 					0,
+					[],
 					[],
 					"new",
 					[],
@@ -7184,6 +7204,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7216,6 +7237,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7237,6 +7259,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -7256,6 +7279,7 @@ impl EmitState {
 							callee,
 							args[0],
 							0,
+							[],
 							[],
 							"new",
 							[],
@@ -7455,6 +7479,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7475,6 +7500,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -7596,6 +7622,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7626,6 +7653,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7653,6 +7681,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -7712,6 +7741,7 @@ impl EmitState {
 			args[0],
 			0,
 			[],
+			[],
 			"new",
 			[],
 			[],
@@ -7767,6 +7797,7 @@ impl EmitState {
 				args[1],
 				1,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7797,6 +7828,7 @@ impl EmitState {
 				args[0],
 				0,
 				[],
+				[],
 				"new",
 				[],
 				[],
@@ -7825,6 +7857,7 @@ impl EmitState {
 				method_callee,
 				args[0],
 				0,
+				[],
 				[],
 				"new",
 				[],
@@ -8646,6 +8679,7 @@ impl EmitState {
 					args[0],
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -8702,6 +8736,7 @@ impl EmitState {
 					args[0],
 					0,
 					[],
+					[],
 					"new",
 					[],
 					[],
@@ -8740,6 +8775,7 @@ impl EmitState {
 					callee,
 					args[0],
 					0,
+					[],
 					[],
 					"new",
 					[],
@@ -8945,6 +8981,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -8995,6 +9032,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -9037,6 +9075,7 @@ impl EmitState {
 							args[0],
 							0,
 							[],
+							[],
 							"new",
 							[],
 							[],
@@ -9068,6 +9107,7 @@ impl EmitState {
 							callee,
 							args[0],
 							0,
+							[],
 							[],
 							"new",
 							[],

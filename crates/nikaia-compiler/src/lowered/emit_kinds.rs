@@ -34,6 +34,7 @@ pub enum EmitLifetimes {
     Long,
     Each,
     Within,
+    WithinKept,
     StaticIn,
     SharedIn,
     KeptIn,
@@ -52,7 +53,7 @@ pub enum EmitLifetimes {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitLifetimes {
     fn heap(&self) -> usize {
-        match self { Self::Named => 0, Self::Elided => 0, Self::Inner => 0, Self::Static => 0, Self::Shared => 0, Self::Kept => 0, Self::Shortened => 0, Self::Long => 0, Self::Each => 0, Self::Within => 0, Self::StaticIn => 0, Self::SharedIn => 0, Self::KeptIn => 0, Self::ShortenedIn => 0, Self::LongIn => 0, Self::EachIn => 0, Self::OfInputEach => 0, Self::OfInputElided => 0, Self::OfInputStatic => 0, Self::OfInputShared => 0, Self::OfInputKept => 0, Self::OfInputShortened => 0, Self::OfInputLong => 0, Self::Call => 0 }
+        match self { Self::Named => 0, Self::Elided => 0, Self::Inner => 0, Self::Static => 0, Self::Shared => 0, Self::Kept => 0, Self::Shortened => 0, Self::Long => 0, Self::Each => 0, Self::Within => 0, Self::WithinKept => 0, Self::StaticIn => 0, Self::SharedIn => 0, Self::KeptIn => 0, Self::ShortenedIn => 0, Self::LongIn => 0, Self::EachIn => 0, Self::OfInputEach => 0, Self::OfInputElided => 0, Self::OfInputStatic => 0, Self::OfInputShared => 0, Self::OfInputKept => 0, Self::OfInputShortened => 0, Self::OfInputLong => 0, Self::Call => 0 }
     }
 }
 
@@ -69,6 +70,7 @@ impl EmitLifetimes {
             EmitLifetimes::Long => String::from("&'long "),
             EmitLifetimes::Each => String::from("&'e "),
             EmitLifetimes::Within => String::from("&"),
+            EmitLifetimes::WithinKept => String::from("&"),
             EmitLifetimes::StaticIn => String::from("&'static "),
             EmitLifetimes::SharedIn => String::from("&'r "),
             EmitLifetimes::KeptIn => String::from("&'k "),
@@ -91,6 +93,7 @@ impl EmitLifetimes {
             EmitLifetimes::Long => String::from("'long"),
             EmitLifetimes::Each => String::from("'e"),
             EmitLifetimes::Within => String::from("'r"),
+            EmitLifetimes::WithinKept => String::from("'k"),
             EmitLifetimes::StaticIn => String::from("'a"),
             EmitLifetimes::SharedIn => String::from("'a"),
             EmitLifetimes::KeptIn => String::from("'a"),
@@ -255,23 +258,24 @@ pub struct EmitFlow {
     pub breaks_to: i64,
     pub subject_copies: bool,
     pub returns_out: bool,
+    pub looks: bool,
     pub value_to: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for EmitFlow {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.caught_named) + nikaia_std::__nikaia_deep_size!(self.in_a_place) + nikaia_std::__nikaia_deep_size!(self.arms_are_statements) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.handled_here) + nikaia_std::__nikaia_deep_size!(self.in_lambda) + nikaia_std::__nikaia_deep_size!(self.widen) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.breaks_to) + nikaia_std::__nikaia_deep_size!(self.subject_copies) + nikaia_std::__nikaia_deep_size!(self.returns_out) + nikaia_std::__nikaia_deep_size!(self.value_to)
+        nikaia_std::__nikaia_deep_size!(self.can_throw) + nikaia_std::__nikaia_deep_size!(self.caught) + nikaia_std::__nikaia_deep_size!(self.caught_named) + nikaia_std::__nikaia_deep_size!(self.in_a_place) + nikaia_std::__nikaia_deep_size!(self.arms_are_statements) + nikaia_std::__nikaia_deep_size!(self.statement) + nikaia_std::__nikaia_deep_size!(self.handled_here) + nikaia_std::__nikaia_deep_size!(self.in_lambda) + nikaia_std::__nikaia_deep_size!(self.widen) + nikaia_std::__nikaia_deep_size!(self.inferred) + nikaia_std::__nikaia_deep_size!(self.in_loop) + nikaia_std::__nikaia_deep_size!(self.breaks_to) + nikaia_std::__nikaia_deep_size!(self.subject_copies) + nikaia_std::__nikaia_deep_size!(self.returns_out) + nikaia_std::__nikaia_deep_size!(self.looks) + nikaia_std::__nikaia_deep_size!(self.value_to)
     }
 }
 
 impl EmitFlow {
-    pub fn plain() -> EmitFlow { EmitFlow { can_throw: false, caught: false, caught_named: false, in_a_place: false, arms_are_statements: false, statement: -1, handled_here: false, in_lambda: false, widen: false, inferred: false, in_loop: false, breaks_to: -1, subject_copies: false, returns_out: false, value_to: -1 } }
+    pub fn plain() -> EmitFlow { EmitFlow { can_throw: false, caught: false, caught_named: false, in_a_place: false, arms_are_statements: false, statement: -1, handled_here: false, in_lambda: false, widen: false, inferred: false, in_loop: false, breaks_to: -1, subject_copies: false, returns_out: false, looks: false, value_to: -1 } }
     pub(crate) fn inside_a_loop(self) -> EmitFlow { EmitFlow { in_loop: true, ..self } }
     pub fn guarded(self) -> EmitFlow { EmitFlow { caught: true, ..self } }
     pub(crate) fn joined_here(self) -> EmitFlow { EmitFlow { caught: true, handled_here: true, ..self } }
     pub fn place(self) -> EmitFlow { EmitFlow { in_a_place: true, ..self } }
     pub fn handling(self, named: bool) -> EmitFlow { EmitFlow { caught_named: named, ..self } }
-    pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement: statement, ..self } }
+    pub(crate) fn at(self, statement: i64) -> EmitFlow { EmitFlow { statement, ..self } }
     pub(crate) fn refused_at(&self) -> Option<i64> {
         if self.statement < 0 { return None; }
         Some(self.statement)

@@ -1,0 +1,118 @@
+// **A struct literal that lends a local keeps it for the variable that takes
+// the literal** (ADR-tether-v1 D9, #5140), as `view_of(t)` does: the value of a
+// branch or an arm, a list's element, and what a loop gives a variable.
+
+struct Tree {
+	name: String,
+	n: i64,
+}
+
+struct View {
+	t: ref Tree,
+	n: i64,
+}
+
+fn view_of(t: ref Tree) -> View {
+	return View { t: t, n: 2 }
+}
+
+impl Tree {
+	fn seen(self) -> View {
+		return View { t: self, n: 5 }
+	}
+}
+
+fn tree(n: i64) -> Tree {
+	return Tree { name: f"t{n}", n: n }
+}
+
+fn branches(n: i64) throws {
+	let first = tree(0)
+	let mut v = View { t: first, n: 0 }
+	v = if v.n < n {
+		let t = tree(1)
+		View { t, n: 1 }
+	} else {
+		View { t: first, n: 2 }
+	}
+	println(f"if: {v.t.name} {v.n}")
+	v = match n {
+		1 => {
+			let t = tree(2)
+			View { t: t, n: 3 }
+		},
+		else => v,
+	}
+	println(f"match: {v.t.name} {v.n}")
+	let w = if n == 1 {
+		let t = tree(3)
+		View { t: t, n: 4 }
+	} else {
+		v
+	}
+	println(f"let: {w.t.name} {w.n}")
+}
+
+fn made(n: i64) throws {
+	let first = tree(0)
+	let mut v = View { t: first, n: 0 }
+	if n == 1 {
+		let t = if first.n == 0 { tree(4) } else { tree(5) }
+		v = View { t: t, n: 1 }
+	}
+	println(f"chosen: {v.t.name} {v.n}")
+	if n == 1 {
+		let t = first.clone()
+		v = View { t: t, n: 2 }
+	}
+	println(f"copied: {v.t.name} {v.n} of {first.name}")
+	if n == 1 {
+		let mut t = tree(6)
+		t.name = f"u{t.n}"
+		v = View { t: t, n: 3 }
+	}
+	println(f"changed: {v.t.name} {v.n}")
+	if n == 1 {
+		let t = tree(13)
+		v = t.seen()
+	}
+	println(f"method: {v.t.name} {v.n}")
+}
+
+fn loops() throws {
+	let first = tree(0)
+	let mut v = View { t: first, n: 0 }
+	while v.n < 3 {
+		let t = tree(v.n + 7)
+		v = View { t: t, n: v.n + 1 }
+	}
+	println(f"while: {v.t.name} {v.n}")
+	let mut out: Vec[View] = []
+	for i in 0..<3 {
+		let t = tree(i)
+		out.push(View { t: t, n: i })
+	}
+	for one in out {
+		println(f"pushed: {one.t.name} {one.n}")
+	}
+	let trees = [tree(10), tree(11)]
+	for t in trees {
+		v = View { t: t, n: 2 }
+	}
+	println(f"for: {v.t.name} {v.n}")
+}
+
+fn pushed(mut out: Vec[View]) {
+	let t = tree(12)
+	out.push(View { t: t, n: 2 })
+}
+
+fn main() throws {
+	let first = tree(0)
+	branches(1)
+	made(1)
+	loops()
+	let mut out = [view_of(first)]
+	pushed(out)
+	println(f"parameter: {out[1].t.name}")
+}

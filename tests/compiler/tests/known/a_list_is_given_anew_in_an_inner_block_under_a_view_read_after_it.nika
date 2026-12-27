@@ -1,0 +1,15 @@
+// Known defect: A list given a new value inside an `if` while a view of its old value is read after the `if` is an internal compiler error (NK1343) (#5242)
+
+fn full(k: i64) -> Vec[String] {
+	return [f"x{k}"]
+}
+
+fn main() throws {
+	let mut xs = full(1)
+	let v = xs[0]
+	if xs.len() > 0 {
+		xs = full(2)
+	}
+	println(v)
+	println(xs.len())
+}

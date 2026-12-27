@@ -288,14 +288,15 @@ fn a_std_entrys_lambda_keeps_its_plain_closure() {
 }
 
 /// **A function type outside a parameter is a kept value** (D5): a field, a
-/// result and a `let` are one shared closure below, and nothing is refused
-/// for standing there.
+/// result and a `let` whose name is handed on are one shared closure below,
+/// and nothing is refused for standing there. A `let` that is only called
+/// runs in place (#4870).
 #[test]
 fn a_function_type_outside_a_parameter_is_a_kept_value() {
     for source in [
         "struct Router { handler: fn(i64) -> i64 }\nfn main() { }\n",
         "fn make() -> fn(i64) -> i64 sync { return fn(x) { x } }\nfn main() { }\n",
-        "fn main() throws { let f: fn(i64) -> i64 sync = fn(x) { x + 1 }\n println(f\"{f(1)}\") }\n",
+        "fn make() -> fn(i64) -> i64 sync { let f: fn(i64) -> i64 sync = fn(x) { x + 1 }\n return f }\nfn main() { }\n",
     ] {
         let refused = findings(source);
         assert!(refused.is_empty(), "{source}\n{refused:#?}");

@@ -210,7 +210,9 @@ impl EmitState {
 			// plain arm beside a `null` (`some_tails`): `[w, null]`.
 			let (before, after) = if self.facts.wrapped.contains_key(at) {
 				emit_around(self.facts.wrapped.get(at))
-			} else if self.facts.some_tails.contains(at) { emit_two("Some(", ")") } else {
+			} else if self.facts.some_tails.contains(at) {
+				emit_two(self.some_tail_opens(at), ")")
+			} else {
 				emit_two("", "")
 			}
 			if self.facts.run_option_results.contains(at)
@@ -365,6 +367,12 @@ impl EmitState {
 		return true
 	}
 
+	/// What stands before a plain value beside a `null`: its `Some(`, with the
+	/// `&` inside where the value is lent (ADR-views-v5 D5, #4984).
+	fn some_tail_opens(ref self, at: i64) -> String {
+		return if self.facts.lent_fields.contains(at) { "Some(&" } else { "Some(" }
+	}
+
 	/// A narrowed read of `name`, by the checker's flags in `how`: 1 copied,
 	/// 2 an operand, 4 a struct or a list lent out of the option (#621), 8
 	/// given up where the read hands it to something that keeps it, 16
@@ -488,7 +496,7 @@ impl EmitState {
 		let at = node_key(node)
 		// **A plain arm beside a `null` is `Some`** (`some_tails`).
 		if self.facts.some_tails.contains(at) {
-			out.push("Some(")
+			out.push(self.some_tail_opens(at))
 			self.emit_expr_as_written(world, walk, out, host, node, depth, flow, scope)
 			out.push(")")
 			return
@@ -763,6 +771,12 @@ impl EmitState {
 			if self.facts.counted_cuts.contains(node_key(node))
 				&& self.emit_cut_has_an_owner(world, node, scope) {
 				self.emit_counted_cut(world, walk, out, host, node, depth, flow, scope)
+				return
+			}
+			// **An optional view is copied inside its option** (#4869).
+			if self.facts.optional_text_bytes.contains(node_key(node)) {
+				self.emit_expr_written(world, walk, out, host, node, depth, flow, scope)
+				out.push(".map(nikaia_std::bytes::Bytes::from)")
 				return
 			}
 			out.push("nikaia_std::bytes::Bytes::from(")
@@ -2178,6 +2192,10 @@ impl EmitState {
 	) sync throws {
 		let at = node_key(node)
 		let text = emit_text(world, name)
+		if self.emit_stmt_lent_here(walk, text, at) {
+			out.push(f"(*{self.emit_expr_read_name(world, name, node)})")
+			return
+		}
 		// **A `mut` lambda parameter is an address** (ADR-281 D12), so every
 		// mention of it is dereferenced; a postfix base puts it in
 		// parentheses, and nothing else needs them (#970).

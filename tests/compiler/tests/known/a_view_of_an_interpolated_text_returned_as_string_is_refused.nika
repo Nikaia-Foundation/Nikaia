@@ -1,0 +1,16 @@
+// Known defect: A view of a text interpolated in the same expression is not refused where a `String` is returned: internal compiler error (NK1343) (#5199)
+
+struct One { s: String }
+
+fn cut(n: i64) -> String {
+	return f"b{n} ".trim()
+}
+
+fn held(n: i64) -> One {
+	return One { s: f"b{n} ".trim() }
+}
+
+fn main() throws {
+	println(cut(2))
+	println(held(2).s)
+}

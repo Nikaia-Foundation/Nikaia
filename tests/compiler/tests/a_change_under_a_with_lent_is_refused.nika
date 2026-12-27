@@ -1,0 +1,33 @@
+// **What a `with` lends, and what its base views, may not be changed while
+// the new value is read** (#4865, ADR-views-v5 D9), as under a literal.
+
+struct Tree {
+	n: i64,
+}
+
+struct Pair {
+	a: ref Tree,
+	b: ref Tree,
+}
+
+fn lent(pair: Pair) throws {
+	let mut tree = Tree { n: 1 }
+	let other = pair with { a: tree }
+	tree.n = 5
+	println(other.a.n)
+}
+
+fn of_the_base(c: ref Tree) throws {
+	let a = Tree { n: 1 }
+	let mut b = Tree { n: 2 }
+	let pair = Pair { a: a, b: b }
+	let other = pair with { a: c }
+	b.n = 5
+	println(other.b.n)
+}
+
+fn main() throws {
+	let one = Tree { n: 1 }
+	lent(Pair { a: one, b: one })
+	of_the_base(one)
+}

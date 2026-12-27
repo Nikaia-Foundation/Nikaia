@@ -286,14 +286,14 @@ pub(crate) fn check_core_ops_parts(left: &Ty, right: &Ty, lent: bool, read: bool
     if on_left.is_some() && on_right.is_some() {
         let inner = check_core_ops_parts(nikaia_std::index::or(on_left.as_ref(), || &Ty::Unknown), nikaia_std::index::or(on_right.as_ref(), || &Ty::Unknown), lent, read);
         if !apart && check_core_ops_alike(&inner) { return FactCompared::Same; }
-        return FactCompared::List(nikaia_std::block::Boxed::new(inner));
+        return FactCompared::List(nikaia_std::block::Boxed::new_or_constant(inner));
     }
     match l {
         Ty::Nullable(ref a) => { let a = nikaia_std::boxed::open(a); match r {
             Ty::Nullable(ref b) => {
                 let b = nikaia_std::boxed::open(b);
                 let inner = check_core_ops_parts(a, b, lent, read);
-                return if check_core_ops_alike(&inner) { FactCompared::Same } else { FactCompared::Held(nikaia_std::block::Boxed::new(inner)) };
+                return if check_core_ops_alike(&inner) { FactCompared::Same } else { FactCompared::Held(nikaia_std::block::Boxed::new_or_constant(inner)) };
             },
             _ => { return FactCompared::Same; },
         }; },
@@ -563,7 +563,8 @@ pub(crate) fn check_core_ops_binary<H: CheckHost>(state: &mut CheckState, world:
         walked_right = check_core_ops_proved_expr(state, world, host, lhs, check_core_ops_and(&op), rhs, span);
         state.flow.short_circuited -= 1;
     } else {
-        let wanted_right: Option<Ty> = check_simd_wanted(world, rhs, Some(&value_of_a_copy(&walked_left.unseen())));
+        let beside = value_of_a_copy(&walked_left.unseen());
+        let wanted_right: Option<Ty> = if check_simd_holds_views(&beside) { None } else { check_simd_wanted(world, rhs, Some(&beside)) };
         let made_right = wanted_right.is_some();
         if made_right { state.flow.lambda_expected = wanted_right; }
         walked_right = check_core_expr(state, world, host, rhs, span);
@@ -1416,7 +1417,7 @@ pub(crate) fn check_core_ops_result_closed(result: Option<&Ty>, tail: &Ty) -> Op
     Some(match back {
         Ty::Nullable(_) => match tail {
             Ty::Nullable(_) => tail.clone(),
-            _ => Ty::Nullable(nikaia_std::block::Boxed::new(tail.clone())),
+            _ => Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(tail.clone())),
         },
         _ => tail.clone(),
     })

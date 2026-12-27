@@ -1,0 +1,74 @@
+// A part of a part handed back keeps the parameter the chain starts at (#4867);
+// a number two or three steps deep copies out and keeps nothing.
+
+struct Core { xs: Vec[i64], n: i64 }
+struct In { xs: Vec[i64], one: Vec[i64]?, core: Core, n: i64, m: i64? }
+struct Out { i: In }
+
+fn three(o: Out) -> Vec[i64] {
+	return o.i.core.xs
+}
+
+fn arm(o: Out, b: bool) -> Vec[i64] {
+	return if b { o.i.xs } else { [] }
+}
+
+fn picked(o: Out, n: i64) -> Vec[i64] {
+	return match n {
+		1 => o.i.xs,
+		else => o.i.core.xs,
+	}
+}
+
+// A number copies out: `o` stays with the caller, who reads it again.
+fn number(o: Out) -> i64 {
+	return o.i.core.n + o.i.n
+}
+
+fn number_alone(o: Out) -> i64 {
+	return o.i.n
+}
+
+fn number_in_an_arm(o: Out, b: bool) -> i64 {
+	return if b { o.i.n } else { 0 }
+}
+
+fn number_that_may_miss(o: Out) -> i64? {
+	return o.i.m
+}
+
+fn with_a_fallback(o: Out) -> Vec[i64] {
+	return o.i.one ?? []
+}
+
+fn after_a_jump(o: Out) -> Vec[i64] {
+	let one = o.i.one ?? return []
+	return one
+}
+
+fn changed(o: Out) -> i64 {
+	let mut v = o.i.xs
+	v.push(3)
+	return v.len()
+}
+
+fn out() -> Out {
+	return Out { i: In { xs: [1, 2], one: [6, 7], core: Core { xs: [3, 4, 5], n: 7 }, n: 8, m: 9 } }
+}
+
+fn main() throws {
+	println(three(out()).len())
+	println(arm(out(), true).len())
+	println(arm(out(), false).len())
+	println(picked(out(), 1).len())
+	println(picked(out(), 2).len())
+	println(with_a_fallback(out()).len())
+	println(after_a_jump(out()).len())
+	println(changed(out()))
+	let o = out()
+	println(number(o))
+	println(number_alone(o))
+	println(number_in_an_arm(o, true))
+	println(number_that_may_miss(o) ?? 0)
+	println(o.i.xs.len())
+}

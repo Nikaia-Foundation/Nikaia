@@ -141,7 +141,7 @@ pub(crate) fn comptime_turn_function(turn: &ComptimeTurn, returns: &Type, named:
         args = vec![FnArg { name: intern("_handed"), ty: comptime_plain("F", &mut *intern), mutable: false, is_ref: false, keep: false, is_comptime: false, maybe_comptime: false, from_param: None, span: Span::nowhere(), attributes: vec![] }];
     }
     let t = intern(&walked);
-    #[allow(unused_mut)] let mut nowhere: nikaia_std::func::Kept<dyn ::core::ops::Fn(Stmt) -> Spanned<Stmt> + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |node| { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } }));
+    #[allow(unused_mut)] let mut nowhere = |node: Stmt| -> Spanned<Stmt> { Spanned { node, span: Span::nowhere(), doc: None, attributes: vec![] } };
     let mut handed = returns.clone();
     let mut stmts: Vec<Spanned<Stmt>> = vec![];
     if turn.field == "" {
@@ -1760,7 +1760,7 @@ pub const COMPTIME_VALUE_DIR: &str = "comptime-value";
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn comptime_computed<H: ComptimeComputeHost>(host: &H, here: i64, bound: &str, value: &Expr, ty: &Ty, known: &mut dyn ::core::ops::FnMut(&str) -> Option<BuildValue>, typed: &mut dyn ::core::ops::FnMut(&str) -> Option<Ty>, answered: &mut String) -> CheckComputed {
-    #[allow(unused_mut)] let mut not_here: nikaia_std::func::Kept<dyn ::core::ops::Fn(&str) -> CheckComputed + std::marker::Send + std::marker::Sync> = nikaia_std::func::Kept(std::sync::Arc::new(move |why| { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) }));
+    #[allow(unused_mut)] let mut not_here = |why: &str| -> CheckComputed { CheckComputed::NotHere(nikaia_std::block::Text::from(why.to_string())) };
     let keyed = comptime_remembered_as(host, here, bound, value, &mut &mut *known);
     match host.remembered(here, &keyed, value, ty) {
         None => { },

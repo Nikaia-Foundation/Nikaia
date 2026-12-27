@@ -1150,6 +1150,13 @@ fn check_core_call_unresolved[H: CheckHost](
 				if paused {
 					state.facts.run_lambda_calls.insert(id_of(func) as i64)
 				}
+				// **And the function around it pauses with that call** (#5663),
+				// as it does with one of a kept value: the type a use gave the
+				// lambda says so, not a word of its body.
+				if paused && state.current != null && state.facts.let_lambdas.contains_key(id) {
+					check_core_args_code_said(state, state.current?.clone() ?? "", true, false)
+					state.a_pausing_method_in_a_sync_body(name, FnContract::empty(), span)
+				}
 				// **A parameter of code fails with what its callers hand
 				// it** (ADR-351 D1, D4).
 				let current: String = state.current?.clone() ?? ""

@@ -1,0 +1,12 @@
+// A lambda bound to a name is handed on and called by its name as well (#4870).
+
+fn run(code: fn(i64) -> i64, x: i64) -> i64 {
+	return code(x)
+}
+fn handed(p: String) -> i64 {
+	let code = fn(x) { x + p.bytes.len() }
+	return run(code, 2) + code(1)
+}
+fn main() throws {
+	println(f"{handed("abc")}")
+}
