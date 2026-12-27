@@ -23,7 +23,7 @@ pub(crate) fn emit_read_a_call(expr: &Expr) -> bool {
     }
 }
 
-pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. }) }
+pub(crate) fn emit_read_is_call(expr: &Expr) -> bool { matches!(expr, Expr::Call { .. } | Expr::LitInterpolated { .. }) }
 
 pub(crate) fn emit_read_made_for_the_statement(expr: &Expr, cut: bool) -> bool {
     let mut expr = expr;

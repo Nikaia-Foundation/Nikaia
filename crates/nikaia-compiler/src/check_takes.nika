@@ -524,6 +524,7 @@ impl CheckState {
 			// A lent list's element is `NK1131`'s already (#738), but for a
 			// `??`.
 			if !to_a_fallback
+				&& !inside
 				&& self.ended_binding_read(element) == null
 				&& (root == "self" || self.lent_here(root)) {
 				return null
