@@ -1,0 +1,61 @@
+// A field handed to a call that keeps it is kept, not the field beside it:
+// `walk(e.value, out)` changes nothing that the views `walk(e.key, out)` left
+// in `out` point into.
+enum Value {
+	Text(String),
+	Map(Vec[Pair]),
+}
+
+struct Node {
+	value: Value,
+	tag: String?,
+}
+
+struct Pair {
+	key: Node,
+	value: Node,
+}
+
+struct Event {
+	kind: i64,
+	tag: String?,
+}
+
+// A leaf whose tag is a view of the input: `!a one` is tagged `!a`.
+fn leaf(input: ref String) -> Node {
+	return Node { value: Value::Text(input), tag: input.split(' ').next() }
+}
+
+fn walk(mut n: Node, mut out: Vec[Event]) {
+	match n.value {
+		Value::Map(entries) => {
+			for mut e in entries {
+				walk(e.key, out)
+				walk(e.value, out)
+			}
+		}
+		else => out.push(event(1, n.tag))
+	}
+}
+
+fn event(kind: i64, tag: String?) -> Event {
+	return Event { kind: kind, tag: tag }
+}
+
+fn main() throws {
+	let text = ["!a one", "!b two", "!c three"].join(";")
+	let mut nodes: Vec[Node] = []
+	for piece in text.split(';') {
+		nodes.push(leaf(piece))
+	}
+	let last = nodes.pop() ?? leaf(text)
+	let middle = nodes.pop() ?? leaf(text)
+	let first = nodes.pop() ?? leaf(text)
+	let inner = Node { value: Value::Map([Pair { key: middle, value: last }]), tag: null }
+	let mut top = Node { value: Value::Map([Pair { key: first, value: inner }]), tag: null }
+	let mut out: Vec[Event] = []
+	walk(top, out)
+	for e in out {
+		println(f"{e.kind} {e.tag ?? "-"}")
+	}
+}

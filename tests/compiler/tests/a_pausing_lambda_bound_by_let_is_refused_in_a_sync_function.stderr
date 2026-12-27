@@ -1,0 +1,10 @@
+error[NK2202]: `run` is `sync`, but it calls `waits`, which can pause.
+   --> tests/a_pausing_lambda_bound_by_let_is_refused_in_a_sync_function.nika:10:26
+    |
+ 10 | 	let ask = fn(at: i64) { waits(at) }
+    |                          ^^^^^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `waits` isn't declared `sync` in this program.
+    = help: Remove `sync` from `run`, or move the call out of it.
+1 call a `sync` function may not make

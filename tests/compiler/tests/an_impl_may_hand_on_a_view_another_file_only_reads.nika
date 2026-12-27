@@ -1,0 +1,39 @@
+// ADR-views-v5 D2, D5: what an impl of another package's trait keeps is judged
+// by what stays, also through a function in another file of its package. `sums`
+// puts the view into a struct literal that ends with it and `hands` only passes
+// it on to `sums`, so `Sums` and `Hands` keep nothing their trait lends; `holds`
+// returns the literal, and `Holds` stores it, so `Holds` is refused (NK1264).
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+    let exe = env::current_exe()?.display() ?? ""
+    if !exe.is_empty() { return exe }
+    return "target/fast/nikaia"
+}
+
+fn main() throws {
+    let tmp = fs::scratch()
+    let root = tmp.path().to_text()
+    let nikaia = toolchain()
+    process::command("mkdir", ["-p", f"{root}/lib/src", f"{root}/app/src"]).run()
+    fs::write("lib/nikaia.toml", tmp, "[package]\nname = \"lendlib\"\nversion = \"0.1.0\"\n")
+    fs::write("lib/src/main.nika", tmp, "pub struct Item { pub n: i64 }\n\npub struct Asked { pub item: ref Item, pub by: i64 }\n\npub trait Lent {\n    fn see(mut self, e: ref Item) -> i64\n}\n\npub fn weigh(asked: Asked) -> i64 {\n    return asked.item.n * asked.by\n}\n")
+    fs::write("app/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n\n[dependencies]\nlendlib = { path = \"../lib\" }\n")
+    fs::write("app/src/main.nika", tmp, "use lendlib\n\nstruct Sums { n: i64 }\n\nimpl lendlib::Lent for Sums {\n    fn see(mut self, e: ref lendlib::Item) -> i64 {\n        self.n += sums(e)\n        return self.n + e.n\n    }\n}\n\nstruct Hands { n: i64 }\n\nimpl lendlib::Lent for Hands {\n    fn see(mut self, e: ref lendlib::Item) -> i64 {\n        self.n += hands(e)\n        return self.n + e.n\n    }\n}\n\nfn main() throws {\n    let a = lendlib::Item { n: 4 }\n    let mut s = Sums { n: 1 }\n    let mut h = Hands { n: 2 }\n    println(f\"{s.see(a)} {h.see(a)}\")\n}\n")
+    fs::write("app/src/beside.nika", tmp, "use lendlib\n\npub fn sums(e: ref lendlib::Item) -> i64 {\n    let asked = lendlib::Asked { item: e, by: 10 }\n    return lendlib::weigh(asked)\n}\n\npub fn hands(e: ref lendlib::Item) -> i64 {\n    return sums(e) + 1\n}\n\npub fn holds(e: ref lendlib::Item) -> lendlib::Asked {\n    return lendlib::Asked { item: e, by: 1 }\n}\n")
+    let app = f"{root}/app"
+    let ran = process::command(nikaia, ["run", "src/main.nika"]).dir(app).run()
+    print(ran.stdout)
+    for line in ran.stderr.lines() {
+        if line.starts_with("error") { println(line) }
+    }
+    fs::write("app/src/more.nika", tmp, "use lendlib\n\nstruct Holds { last: lendlib::Asked }\n\nimpl lendlib::Lent for Holds {\n    fn see(mut self, e: ref lendlib::Item) -> i64 {\n        self.last = holds(e)\n        return self.last.by\n    }\n}\n")
+    let refused = process::command(nikaia, ["check", "src/main.nika"]).dir(app).run()
+    for line in f"{refused.stdout}\n{refused.stderr}".lines() {
+        if line.starts_with("error") || line.contains("-->") {
+            println(line.replace(root, "TMP").trim())
+        }
+    }
+}

@@ -80,11 +80,17 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             _ => true,
         }
     }
+    pub(crate) fn copying_part(&self, ty: &'a Ty, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+        match ty {
+            Ty::Named { view: true, .. } => true,
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copying_part(inner, bounds, seen) },
+            _ => self.copying(ty, bounds, seen),
+        }
+    }
     pub(crate) fn all_copy(&self, parts: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
-        for part in parts.iter() { if !part.is_a_view() && !self.copying(part, bounds, seen) { return false; } }
+        for part in parts.iter() { if !self.copying_part(part, bounds, seen) { return false; } }
         true
     }
-    #[inline(always)]
     pub(crate) fn copying_named(&self, name: &str, args: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
         if args.is_empty() && bounds.contains_key(nikaia_std::index::as_text(&name)) {
             let own = match bounds.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -114,7 +120,7 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
             }
             for field in fields.iter() {
                 let given = substitute(&field.ty, &bound);
-                if !given.is_a_view() && !self.copying(&given, bounds, seen) { return false; }
+                if !self.copying_part(&given, bounds, seen) { return false; }
             }
             return true;
         }

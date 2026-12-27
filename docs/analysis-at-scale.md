@@ -126,7 +126,7 @@ user.
 * `NIKAIA_LOWER_TIMES=1` gives wall time only:
   * per `lower-std` phase: parse, ledger, trust, graphs, names, files,
     assemble;
-  * per ledger pass (`InferHost::timed` in `contracts/mod.rs`): check_units,
+  * per ledger pass (`InferHost::timed` in `contracts.nika`): check_units,
     sync, throws, touch, sharing, maps, locks, panics, tether, ...;
   * per file, the check and emit time summed.
 * Instructions per analysis (#2187): `nikaia run scripts/analysis_cost.nika`

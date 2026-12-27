@@ -735,7 +735,7 @@ pub(crate) fn vc_shared_mut(at: i64, callee: &str, method: &str, j: i64, ask: &V
     if at >= 0 { return vc_lent_mut(Some(callee), j, ask); }
     if j < 0 || j > 65535 { return false; }
     let after = unsafe { nikaia_std::proven::add::<i64>(j, 1) };
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vc_methods_in(ask.own, ask.own_methods, method).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { vc_subject_first(one) && vc_mut_param(one, after) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vc_methods_in(ask.library, ask.library_methods, method).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { vc_subject_first(one) && vc_mut_param(one, after) }) { __nikaia_found = true; break; } } __nikaia_found } } })
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vc_methods_in(ask.own, ask.own_methods, method).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { vc_subject_first(one) && vc_mut_param(one, after) }) { __nikaia_found = true; break; } } __nikaia_found } } }) || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match vc_methods_in(ask.library, ask.library_methods, method).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |one| { vc_subject_first(one) && vc_mut_param(one, after) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn vc_mut_param(contract: &FnContract, index: i64) -> bool {
@@ -772,7 +772,7 @@ pub(crate) fn vc_value_read(arg: &Expr, j: i64, callee: &str, method: &str, ask:
 }
 
 pub(crate) fn vc_runs_the_programs(expr: &Expr, walk: &VcWalk, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(expr).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| {
         match each {
             Expr::Call { .. } => true,
             Expr::MethodCall { method, .. } => { let method = *method; !vc_library_method(ask.names.resolve(method), ask) },
@@ -969,7 +969,7 @@ pub(crate) fn vc_index_moves(index: &Expr, arg: &Expr, ask: &VcAsk<'_, '_, '_, '
     let mut nodes: Vec<&Expr> = vec![];
     let mut blocks: Vec<&Block> = vec![];
     if vc_changes(&alone, &name, ask, &mut &mut *holes_of, walk, &mut nodes, &mut blocks) { return true; }
-    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(arg).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| {
+    ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match visited_in_expr(arg).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |each| {
         match each {
             Expr::MethodCall { method, args, .. } => {
                 let method = *method;
@@ -1484,7 +1484,7 @@ pub(crate) fn vc_methods_in<'r>(ledger: &'r Ledger, index: &MethodIndex, method:
 pub(crate) fn vc_methods_all_take_self(method: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let own = vc_methods_in(ask.own, ask.own_methods, method);
     let library = vc_methods_in(ask.library, ask.library_methods, method); #[allow(clippy::redundant_locals)] let own = own;
-    (unsafe { nikaia_std::proven::add::<i64>(own.len() as i64, library.len() as i64) }) > 0 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |contract| { vc_takes_self(contract) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match library.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |contract| { vc_takes_self(contract) }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    (unsafe { nikaia_std::proven::add::<i64>(own.len() as i64, library.len() as i64) }) > 0 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |contract| { vc_takes_self(contract) }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match library.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |contract| { vc_takes_self(contract) }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn vc_takes_self(contract: &FnContract) -> bool {
@@ -1495,7 +1495,7 @@ pub(crate) fn vc_takes_self(contract: &FnContract) -> bool {
 pub(crate) fn vc_methods_all(method: &str, mutates: bool, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
     let own = vc_methods_in(ask.own, ask.own_methods, method);
     let library = vc_methods_in(ask.library, ask.library_methods, method); #[allow(clippy::redundant_locals)] let own = own;
-    (unsafe { nikaia_std::proven::add::<i64>(own.len() as i64, library.len() as i64) }) > 0 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |contract| { contract.mutates == mutates }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match library.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { if !__nikaia_apply(__nikaia_item, |contract| { contract.mutates == mutates }) { __nikaia_found = false; break; } } __nikaia_found } } })
+    (unsafe { nikaia_std::proven::add::<i64>(own.len() as i64, library.len() as i64) }) > 0 && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match own.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |contract| { contract.mutates == mutates }) { __nikaia_found = false; break; } } __nikaia_found } } }) && ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match library.iter() { __nikaia_cursor => { let mut __nikaia_found = true; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if !__nikaia_apply(__nikaia_item, |contract| { contract.mutates == mutates }) { __nikaia_found = false; break; } } __nikaia_found } } })
 }
 
 pub(crate) fn vc_library_method(method: &str, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool { vc_methods_in(ask.own, ask.own_methods, method).is_empty() && !vc_methods_in(ask.library, ask.library_methods, method).is_empty() }
@@ -2984,10 +2984,12 @@ pub(crate) fn vc_kept_by(at: &Span, callee: &str, contract: &FnContract, first: 
         }
         let root = if through { nikaia_std::block::Text::from(match roots.first() { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) } else { nikaia_std::block::Text::from(match root_of(ask.names, unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => continue }.to_string()) };
         if !through && vc_stores_its_elements(signature, held, given) { for view in views.iter() { if view.name == root { for inner in view.roots.iter() { roots.insert(nikaia_std::block::Text::from(inner.to_string())); } } } } else if !through { roots.insert(nikaia_std::block::Text::from(root.to_string())); }
+        let mut parts: collections::BTreeSet<String> = collections::BTreeSet::new();
+        if !through && roots.contains(nikaia_std::index::as_text(&root)) && vc_is_a_place(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }) { parts.insert(vc_lent_path_of(unsafe { nikaia_std::proven::read(&args, (source_at) as usize) }, ask)); }
         if roots.is_empty() { continue; }
         let mut way_out: collections::BTreeMap<String, String> = collections::BTreeMap::new();
         for each in roots.iter() { way_out.insert(nikaia_std::block::Text::from(each.to_string()), if through { format!("`{}` keeps what the views in `{}` point into in `{}`.", callee, source, place) } else { format!("`{}` keeps views of what it was given as `{}` in `{}`.", callee, source, place) }); }
-        out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts: collections::BTreeSet::new(), made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
+        out.push(VcView { name: nikaia_std::block::Text::from(holder.to_string()), roots, parts, made: at.clone(), from: format!("`{}` keeps a view of `{}` in `{}` here", callee, root, holder), way_out, used: None, call: None, callee: None, shown: vec![], help: Some(format!("Use `{}` before this change, or hand `{}` a copy: `{}.clone()`.", holder, callee, root)), looped: false, exclusive: false, entry: false, lent_only: false, unsure: false, pointer: false, into_a_part: false, writes: false, held: vec![], walk: String::from(""), reference: false, captures: collections::BTreeMap::new() });
     }
     out
 }
@@ -3116,14 +3118,16 @@ pub(crate) fn vc_stored_in(stmt: &Stmt, at: &Span, top: bool, loops: &collection
             if top && names.len() == 1 {
                 holder = nikaia_std::block::Text::from(ask.names.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
                 whole = true;
-                vc_lent_parts(value, ask, &mut parts);
-                match value {
-                    Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
-                        let mut ways: Vec<Expr> = vec![];
-                        vc_lent_ways(value, ask, &mut ways);
-                        for way in ways { parts.push((String::from(""), way)); }
-                    },
-                    _ => { },
+                if ask.lent_fields.contains(&node_key(value)) { parts.push((String::from(""), value.clone())); } else {
+                    vc_lent_parts(value, ask, &mut parts);
+                    match value {
+                        Expr::If { .. } | Expr::Match { .. } | Expr::Block(_, _) => {
+                            let mut ways: Vec<Expr> = vec![];
+                            vc_lent_ways(value, ask, &mut ways);
+                            for way in ways { parts.push((String::from(""), way)); }
+                        },
+                        _ => { },
+                    }
                 }
             }
             if !top {
@@ -3597,7 +3601,7 @@ pub(crate) fn vc_given_by(stmt: &Stmt, ask: &VcAsk<'_, '_, '_, '_, '_, '_, '_, '
                     let name = ask.names.resolve(method);
                     if args.len() > 1 {
                         let methods = vc_methods_in(ask.own, ask.own_methods, name);
-                        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |contract| { !contract.stores.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { vc_roots_onto(args, ask, out); }
+                        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match methods.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |contract| { !contract.stores.is_empty() }) { __nikaia_found = true; break; } } __nikaia_found } } }) { vc_roots_onto(args, ask, out); }
                     }
                 },
                 _ => { },

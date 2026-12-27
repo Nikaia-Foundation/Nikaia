@@ -1,0 +1,161 @@
+// A struct that holds a list of a dependency's type that holds a view holds
+// a view itself (#4183): the ledger says which types of another package do.
+// So does a struct that keeps such a struct by `ref`, copied or handed to a
+// dependency's trait method.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if exe.is_empty() {
+		eprintln("no running nikaia among this program's ancestors: run it with `nikaia test` (#1305)")
+		process::exit(2)
+	}
+	return exe
+}
+
+fn package(tmp: ref fs::Root, name: String, dependencies: String, source: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{name}/src"]).run()
+	let head = f"[package]\nname = \"{name}\"\nversion = \"0.1.0\"\n"
+	fs::write(f"{name}/nikaia.toml", tmp, f"{head}\n[dependencies]\n{dependencies}")
+	fs::write(f"{name}/src/main.nika", tmp, source)
+}
+
+fn ran(tmp: ref fs::Root, name: String) throws {
+	let app = f"{tmp.path().to_text()}/{name}"
+	let out = process::command(toolchain(), ["run"]).dir(app).env("RUST_BACKTRACE", "0").run()
+	println(f"{name} (exit {out.code}):\n{out.stdout.trim()}")
+	if out.code != 0 {
+		println(out.stderr.trim())
+	}
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	package(tmp, "lib", "", LIB)
+	package(tmp, "app", "lib = { path = \"../lib\" }\n", APP)
+	package(tmp, "kept", "lib = { path = \"../lib\" }\n", KEPT)
+	ran(tmp, "app")
+	ran(tmp, "kept")
+}
+
+comptime LIB: ref String = "use std::collections
+
+pub struct View {
+	pub words: String,
+	pub names: ref Vec[String],
+}
+
+pub fn view(words: String, names: ref Vec[String]) -> View sync {
+	return View { words: words, names: names }
+}
+
+pub enum Expr {
+	Num(i64),
+	Neg(Expr),
+	Call { func: Expr, args: Vec[Expr], id: u32 },
+	Name(String, u32),
+}
+
+pub struct Keys {
+	pub n: i64,
+}
+
+impl Keys {
+	pub fn made(ref self, func: ref Expr, arity: i64) -> (Vec[i64], Expr) sync {
+		return ([arity + self.n], func.clone())
+	}
+}
+
+pub trait Ask {
+	fn kept(ref self, func: ref Expr, arity: i64) -> (Vec[i64], Expr) sync
+	fn over(ref self, name: String) -> String sync
+}
+
+pub fn asked[A: Ask](ask: ref A, e: ref Expr) -> i64 sync {
+	let (a, _) = ask.kept(e, 2)
+	return a.len()
+}
+
+pub fn why(n: i64) -> String? sync {
+	if n > 3 {
+		return f\"{n} is too many\"
+	}
+	return null
+}
+"
+
+comptime APP: ref String = "use lib
+
+struct Facts {
+	files: Vec[lib::View],
+	n: i64,
+}
+
+impl Facts {
+	fn of(words: ref Vec[String]) -> Facts? sync {
+		let first = words.first() ?? return null
+		let views = words.iter().map(fn(word) { lib::view(word.clone(), words) }).collect()
+		return Facts { files: views, n: if first == \"ab\" { 1 } else { 0 } }
+	}
+}
+
+struct Holder {
+	facts: (ref Facts)?,
+	n: i64,
+}
+
+fn total(h: ref Holder) -> i64 {
+	let facts = h.facts ?? return h.n
+	return facts.files.len() + facts.n
+}
+
+fn main() throws {
+	let words: Vec[String] = [\"ab\", \"cde\"]
+	let facts = Facts::of(words)
+	println(total(Holder { facts: facts, n: 1 }))
+}
+"
+
+comptime KEPT: ref String = "use lib
+
+struct Facts {
+	files: Vec[lib::View],
+	n: i64,
+}
+
+struct Host {
+	facts: ref Facts,
+	keys: ref lib::Keys,
+	file: ref Open,
+}
+
+struct Open {
+	file: Locked[i64],
+}
+
+fn twice(h: Host) -> i64 {
+	let one = h
+	return one.facts.n + h.facts.n
+}
+
+impl lib::Ask for Host {
+	fn kept(ref self, func: ref lib::Expr, arity: i64) -> (Vec[i64], lib::Expr) sync {
+		return self.keys.made(func, arity)
+	}
+
+	fn over(ref self, name: String) -> String sync {
+		return f\"{name}{self.facts.n}\"
+	}
+}
+
+fn main() throws {
+	let facts = Facts { files: [], n: 2 }
+	let keys = lib::Keys { n: 1 }
+	let open = Open { file: Locked(4) }
+	let host = Host { facts: facts, keys: keys, file: open }
+	println(twice(host))
+	println(lib::asked(host, lib::Expr::Num(3)))
+}
+"

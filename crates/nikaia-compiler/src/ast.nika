@@ -1007,7 +1007,7 @@ fn field_key(literal: ref Expr, fields: ref Vec[FieldInit], init: ref FieldInit)
 /// **An id no other node has**, for a node the compiler builds after parsing
 /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D2): a rewrite, a
 /// wrapper. The parser gives its own, in the order it makes its nodes.
-fn fresh_id() -> node_id::NodeId sync {
+pub fn fresh_id() -> node_id::NodeId sync {
 	return node_id::NodeId::fresh()
 }
 
@@ -1682,6 +1682,8 @@ pub enum Pattern {
 	},
 	/// `if(cond)`, `if(cond, "a deeper indentation")`: matches nothing, and
 	/// fails the alternative where `cond` is false (ADR-grammar-syntax-v1 D14).
+	/// `expected` is the text given, or, from the numbering on
+	/// (`node_numbers.nika`), the condition as written in backticks.
 	Guard {
 		cond: Expr,
 		expected: String?,

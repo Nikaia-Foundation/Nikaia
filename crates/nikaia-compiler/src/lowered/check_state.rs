@@ -57,6 +57,7 @@ pub struct CheckLocal {
     pub view_of: String,
     pub without_mut: Option<CheckImmutable>,
     pub changing: bool,
+    pub at_a_door: bool,
     pub built: Option<BuildValue>,
     pub literal: Option<String>,
     pub empty_list: Option<i64>,
@@ -67,12 +68,12 @@ pub struct CheckLocal {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckLocal {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.written_mut) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.view_of) + nikaia_std::__nikaia_deep_size!(self.without_mut) + nikaia_std::__nikaia_deep_size!(self.changing) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.literal) + nikaia_std::__nikaia_deep_size!(self.empty_list) + nikaia_std::__nikaia_deep_size!(self.open_number) + nikaia_std::__nikaia_deep_size!(self.lanes_at_most) + nikaia_std::__nikaia_deep_size!(self.id)
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.written_mut) + nikaia_std::__nikaia_deep_size!(self.ty) + nikaia_std::__nikaia_deep_size!(self.constant) + nikaia_std::__nikaia_deep_size!(self.lent) + nikaia_std::__nikaia_deep_size!(self.view_of) + nikaia_std::__nikaia_deep_size!(self.without_mut) + nikaia_std::__nikaia_deep_size!(self.changing) + nikaia_std::__nikaia_deep_size!(self.at_a_door) + nikaia_std::__nikaia_deep_size!(self.built) + nikaia_std::__nikaia_deep_size!(self.literal) + nikaia_std::__nikaia_deep_size!(self.empty_list) + nikaia_std::__nikaia_deep_size!(self.open_number) + nikaia_std::__nikaia_deep_size!(self.lanes_at_most) + nikaia_std::__nikaia_deep_size!(self.id)
     }
 }
 
 impl CheckLocal {
-    pub fn free(name: String, ty: Ty, id: i64) -> CheckLocal { CheckLocal { name, written_mut: false, ty, constant: None, lent: false, view_of: String::from(""), without_mut: None, changing: false, built: None, literal: None, empty_list: None, open_number: None, lanes_at_most: None, id } }
+    pub fn free(name: String, ty: Ty, id: i64) -> CheckLocal { CheckLocal { name, written_mut: false, ty, constant: None, lent: false, view_of: String::from(""), without_mut: None, changing: false, at_a_door: false, built: None, literal: None, empty_list: None, open_number: None, lanes_at_most: None, id } }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -647,7 +648,7 @@ pub struct CheckMethodCalls {
     pub code_fails: bool,
     pub fields_called: collections::BTreeSet<String>,
     pub sure_called: collections::BTreeSet<String>,
-    pub code_called: collections::BTreeMap<String, bool>,
+    pub code_called: collections::BTreeMap<i64, CheckCodeCalled>,
     pub in_a_task: CheckCallsInATask,
     pub swallowed: collections::BTreeMap<String, collections::BTreeSet<String>>,
     pub joined: collections::BTreeSet<String>,
@@ -658,6 +659,18 @@ pub struct CheckMethodCalls {
 impl nikaia_std::block::DeepSize for CheckMethodCalls {
     fn heap(&self) -> usize {
         nikaia_std::__nikaia_deep_size!(self.resolved) + nikaia_std::__nikaia_deep_size!(self.unresolved) + nikaia_std::__nikaia_deep_size!(self.unanswered) + nikaia_std::__nikaia_deep_size!(self.code_pauses) + nikaia_std::__nikaia_deep_size!(self.code_fails) + nikaia_std::__nikaia_deep_size!(self.fields_called) + nikaia_std::__nikaia_deep_size!(self.sure_called) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.in_a_task) + nikaia_std::__nikaia_deep_size!(self.swallowed) + nikaia_std::__nikaia_deep_size!(self.joined) + nikaia_std::__nikaia_deep_size!(self.unchecked_pointer) + nikaia_std::__nikaia_deep_size!(self.lent_bytes)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckCodeCalled {
+    pub pauses: bool,
+    pub parameter: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCodeCalled {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.pauses) + nikaia_std::__nikaia_deep_size!(self.parameter)
     }
 }
 
