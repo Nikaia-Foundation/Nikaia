@@ -1,0 +1,16 @@
+// Known defect: A struct that holds a view and has to go into the caller's keep ends in NK1343 (#5499)
+struct Pair {
+	a: ref Vec[i64],
+	b: ref Vec[i64],
+}
+struct Other {
+	v: ref Vec[i64],
+	w: Vec[i64],
+}
+fn f(x: ref Vec[i64]) -> Pair {
+	let o = Other { v: x, w: [1, 2, 3, 4] }
+	return Pair { a: o.v, b: o.w }
+}
+fn main() throws {
+	println(f([1]).b.len())
+}
