@@ -1,0 +1,1 @@
+Fact: Core | A check step that fails with an empty message (`nikaia check failed:`) may have been killed for memory, so look at `dmesg | grep 'Killed process'` and run the step alone before looking for a code defect (5e712d43e5, 2026-12-27).
