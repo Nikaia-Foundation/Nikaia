@@ -455,7 +455,7 @@ fn literal_start(lit: ref Tok) -> Start {
 		}
 	}
 	// The text of a byte literal has one scalar a byte (`byte_str_len`).
-	return match bytes.scalars.nth(0) {
+	return match bytes.scalars.next() {
 		b => start_consumes(one_byte(b as i64))
 		null => start_transparent()
 	}

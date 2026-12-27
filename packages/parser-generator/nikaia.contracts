@@ -5228,6 +5228,14 @@ touches = []
 views = ["ts: borrowed", "cx: borrowed"]
 signature = "(ts: ref Vec[Tok], from: i64, cx: ref Scope) -> bool"
 
+[fn."value_handed"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["e: borrowed"]
+signature = "(e: ref Vec[Tok]) -> Vec[Tok]"
+
 [fn."value_params"]
 sync = "inferred"
 locks = "?"

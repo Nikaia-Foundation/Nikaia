@@ -136,6 +136,19 @@ pub fn compile_error(msg: String) -> Vec[Tok] {
 	return q("::core::compile_error!{ #msg }", [("msg", str_lit(msg))])
 }
 
+// A value handed to a rule: a clone, because the call may sit in a closure
+// that runs again - an element of `*` - and a value that is not `Copy` cannot
+// be moved out of it; for a number the clone is the copy. What starts with
+// `&` is made at the call each time and moves nothing, so it goes as it is.
+// (The macro clones the reference too, which Clippy 0.1.100 stops at, "capacity
+// overflow", where it is to an owned value: #3925.)
+fn value_handed(e: ref Vec[Tok]) -> Vec[Tok] {
+	if e.len() > 0 && is_punct_tok(e[0], "&") {
+		return expr_toks(e)
+	}
+	return q("::core::clone::Clone::clone(&(#e))", [("e", expr_toks(e))])
+}
+
 // The arguments of a built-in that wraps patterns (`text(p)`, `dec(p)`), or
 // `null` for one that is a value: those take a pattern, not a value
 // (`pattern_args_error`).
@@ -1011,14 +1024,8 @@ impl Codegen {
 		let pattern = match arg {
 			Argument::Positional(p) => p
 			Argument::Named(_, p) => p
-			// Passed as it is: the parameter's type decides (ADR 26 D2). As
-			// a clone, because the call may sit in a closure that runs again
-			// - an element of `*` - and a value that is not `Copy` cannot be
-			// moved out of it; for a number the clone is the copy.
-			Argument::Value(_, e) => return q(
-				"::core::clone::Clone::clone(&(#e))",
-				[("e", expr_toks(e))],
-			)
+			// Passed as it is: the parameter's type decides (ADR 26 D2).
+			Argument::Value(_, e) => return value_handed(e)
 		}
 
 		match pattern {
@@ -1500,8 +1507,8 @@ impl Codegen {
 						null => []
 					}
 					append(values, q("
-						let #name #ty = ::core::clone::Clone::clone(&(#e));
-					", [("name", ident(param.name)), ("ty", ty), ("e", expr_toks(e))]))
+						let #name #ty = #e;
+					", [("name", ident(param.name)), ("ty", ty), ("e", value_handed(e))]))
 				}
 				Argument::Positional(p) => subst.insert(param.name.clone(), p.clone())
 				Argument::Named(_, p) => subst.insert(param.name.clone(), p.clone())

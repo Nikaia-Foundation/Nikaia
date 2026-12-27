@@ -5236,6 +5236,14 @@ touches = []
 views = ["ts: borrowed", "cx: borrowed"]
 signature = "(ts: ref Vec[parser_generator::Tok], from: i64, cx: ref parser_generator::Scope) -> bool"
 
+[fn."parser_generator::value_handed"]
+sync = "inferred"
+panics = true
+reaches = ["stack"]
+touches = []
+views = ["e: borrowed"]
+signature = "(e: ref Vec[parser_generator::Tok]) -> Vec[parser_generator::Tok]"
+
 [fn."parser_generator::value_params"]
 sync = "inferred"
 locks = "?"
