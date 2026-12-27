@@ -1,0 +1,17 @@
+// A function that gives a tree back from inside a walk draws no warning.
+enum Tree { Leaf(i64), Node(Tree, Tree) }
+fn grown(trees: Vec[Tree]) -> Tree sync {
+	for one in trees {
+		return Tree::Node(one.clone(), Tree::Leaf(2))
+	}
+	return Tree::Leaf(0)
+}
+fn sum(t: Tree) -> i64 sync {
+	return match t {
+		Tree::Leaf(n) => n,
+		Tree::Node(a, b) => sum(a) + sum(b),
+	}
+}
+fn main() throws {
+	println(sum(grown([Tree::Leaf(1)])))
+}

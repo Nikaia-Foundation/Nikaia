@@ -1,0 +1,17 @@
+// A name bound again in an inner block travels with each returned view.
+struct Tree { n: i64 }
+struct V { t: ref Tree }
+
+fn bound_again(on: bool) -> V {
+	let t = Tree { n: 7 }
+	if on {
+		let t = Tree { n: 8 }
+		return V { t }
+	}
+	return V { t }
+}
+
+fn main() throws {
+	println(bound_again(true).t.n)
+	println(bound_again(false).t.n)
+}

@@ -1,0 +1,19 @@
+// An enum with one text payload and one empty variant gives its text back.
+enum Sync {
+	From(String),
+	Plain,
+}
+
+fn from(claim: ref Sync) -> String? sync {
+	match claim {
+		Sync::From(name) => return name,
+		else => return null,
+	}
+}
+
+fn main() throws {
+	let mut s = String()
+	s.push_str("x")
+	let c = Sync::From(s)
+	println(from(c) ?? "none")
+}

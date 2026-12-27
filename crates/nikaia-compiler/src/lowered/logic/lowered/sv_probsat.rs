@@ -196,7 +196,7 @@ impl SvProbsat {
 impl SvSat {
     pub(crate) fn probsat_walk(&mut self) {
         let since = self.stats.propagations - self.walk.propagated;
-        let limit = if since > self.walk.floor { since } else { self.walk.floor } * self.walk.effort / 1000;
+        let limit = (if since > self.walk.floor { since } else { self.walk.floor }) * self.walk.effort / 1000;
         self.walk.propagated = self.stats.propagations;
         self.probsat_load();
         if self.walk.run(limit) {
