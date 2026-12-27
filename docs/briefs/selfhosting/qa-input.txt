@@ -1,0 +1,48 @@
+The suite (the short checks here, or the CI run of this lane's push to develop: the whole workflow) is red: short-checks
+
+Step lines:
+Gate: red short-checks
+
+docs/briefs/selfhosting/suite.log (what failed in each failed job, then its last 200 lines):
+Gate: red short-checks
+nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)
+warnings red: 4 more than the census in 339 files counted
+  scripts/drive.nika NK1350: 9, the census says 5
+    scripts/drive.nika:3922  NK1350  `bin` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:3951  NK1350  `dir` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:4000  NK1350  `exe` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:6995  NK1350  `p` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7068  NK1350  `head` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7269  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:7277  NK1350  `changed` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:8632  NK1350  `ended` is only lent to this call: `.clone()` copies it only to lend the copy.
+    scripts/drive.nika:12926  NK1350  `args` is only lent to this call: `.clone()` copies it only to lend the copy.
+fix each new warning; never add it to the census
+
+Unpushed commits (git log HEAD ^origin/develop; briefs and reports are never among them):
+eb8f6f8d53 Merge develop into the self-hosting lane
+c41651e7a8 Regenerate the self-hosted badge after the merge
+9a9382cc58 Merge develop into the self-hosting lane
+6b92f4bd9b Merge the lane's views change (#5668) into the merge with develop 0.0.1848
+64c7c9b478 Merge develop (0.0.1848) into the self-hosting lane
+ac0f38880a views: a view stored through a lent lock is recorded and tied to what the lock holds
+7ce0aa56e6 tests: a function that stores a view through a lent lock, as a known defect
+5391d7c689 Merge branch 'develop' of https://github.com/Nikaia-Foundation/Nikaia into develop
+baebdc1212 views: an argument of a call on a field that holds views ties only where the call stores it
+3cda9974e2 ADR-tuple-assignment-v1: a tuple on the left of = assigns each part to its place
+82ee32360e Known defect: a walk over a list the subject views ties a parameter it only reads
+5bf528f6f7 ledgers: regenerate for the tree under test
+8805a0d90d badges: regenerate for the tree under test
+6ad6b7b438 Merge origin/develop into the self-hosting lane
+2d7a1064ee Merge origin/develop into the self-hosting lane
+59cdedfe1d The walk's version is 61.3: bounds.rs names the ledger's types by their new path
+5d268aab88 Move the ledger's inference and std's ledger entries of crates/nikaia into Nikaia
+f89167d420 A value a call answers and owns ties no parameter to the subject that keeps it
+d1e64551aa Four checker and lowering gaps the ledger's move met: views collected again, a drain in a write door, a let-bound lambda in sync, a reach through a shared handle
+6811fa2a91 The checker is written in Nikaia: `check/*.rs` is gone
+
+Briefs and reports of this batch (docs/briefs/selfhosting/unpushed.txt, untracked working files):
+docs/briefs/selfhosting/issue-5668.md
+docs/briefs/selfhosting/issue-5668.md.report.md
+docs/briefs/selfhosting/issue-5668.md
+docs/briefs/selfhosting/issue-5668.md.report.md
