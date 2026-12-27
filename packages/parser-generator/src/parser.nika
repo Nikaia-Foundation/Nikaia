@@ -658,7 +658,7 @@ pub fn is_rule_type(ty: ref Vec[Tok]) -> bool {
 	return last == "Rule"
 }
 
-pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition throws {
+pub fn parse_grammar(keep ts: Vec[Tok]) -> GrammarDefinition sync throws {
 	let mut s = stream(ts)
 	let mut cx = Scope { values: [] }
 	let mut imports: Vec[ImportedGrammar] = []
