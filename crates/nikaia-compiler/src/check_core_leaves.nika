@@ -2870,6 +2870,11 @@ fn check_core_returns[H: CheckHost](
 		}
 	}
 	state.flow.lambda_expected = null
+	// What a lambda's `return` hands back is read while the names of its
+	// block stand, as a block's last value is (#5116).
+	if value != null && state.flow.lambda_returns.len() > 0 {
+		state.a_block_comes_to(world, value ?? return)
+	}
 	// **A lambda's `return` is the lambda's** (#758): recorded, and checked
 	// against its other results when the body is done.
 	let inside = state.flow.lambda_returns.len() as i64
@@ -2877,9 +2882,6 @@ fn check_core_returns[H: CheckHost](
 		let mut written: Vec[Expr] = []
 		if value != null {
 			let given = value ?? return
-			// Read while the names of its block stand, as a block's last
-			// value is (#5116).
-			state.a_block_comes_to(world, given)
 			written.push(given.clone())
 		}
 		if lambda_view {

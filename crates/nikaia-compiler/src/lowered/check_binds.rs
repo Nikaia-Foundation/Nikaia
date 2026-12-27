@@ -78,15 +78,17 @@ impl CheckState {
                 _ => { },
             }
         }
-        let mut opens: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
-        if shape.is_empty() { opens = self.open_tuple_of(world, value); }
+        let opens: Vec<i64> = self.open_shape_parts(&self.open_tuple_of(world, value), shape);
         for index in 0..names.len() as i64 {
             let bound = nikaia_std::block::Text::from(world.words.resolve(*unsafe { nikaia_std::proven::read(&names, (index) as usize) }).to_string());
             self.nameable(&bound, span, "a `let`");
             let number: i64 = if (*(&parts[(index) as usize])).is_open() { nikaia_std::index::or(opens.get::<usize>(nikaia_std::count::of(index)).copied(), || -1) } else { -1 };
             if an_open_part(number) {
                 self.lent_lets.remove(&(nikaia_std::block::Text::from(bound.to_string()), frame));
-                if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }
+                if lent && bound != "_" { self.facts.read_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); } else if a_lambda_s && shape.len() > 1 && !mutable && bound != "_" {
+                    self.facts.copied_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string())));
+                    self.open_part_typed(number);
+                }
             } else {
                 self.a_tuple_part_is_lent(lent, &bound, unsafe { nikaia_std::proven::read(&parts, (index) as usize) }, at, frame);
                 if a_lambda_s && shape.len() > 1 && !mutable && bound != "_" && a_copy_by_value(unsafe { nikaia_std::proven::read(&parts, (index) as usize) }) && !(*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).is_open() { self.facts.copied_tuple_parts.insert((at, nikaia_std::block::Text::from(bound.to_string()))); }

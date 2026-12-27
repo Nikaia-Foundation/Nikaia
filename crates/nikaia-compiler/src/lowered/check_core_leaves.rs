@@ -1770,16 +1770,16 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         }, || Ty::Unknown)) { state.facts.run_option_results.insert(node_key(given)); }
     }
     state.flow.lambda_expected = None;
+    if value.is_some() && !state.flow.lambda_returns.is_empty() { state.a_block_comes_to(world, match value { Some(__nikaia_value) => __nikaia_value, None => return }); }
     let inside = state.flow.lambda_returns.len() as i64;
     if inside > 0 {
         let mut written: Vec<Expr> = vec![];
         if value.is_some() {
             let given = match value { Some(__nikaia_value) => __nikaia_value, None => return };
-            state.a_block_comes_to(world, given);
             written.push(given.clone());
         }
         if lambda_view { found = check_core_lambda_lent(&found); }
-        state.flow.lambda_returns[nikaia_std::index::at(unsafe { nikaia_std::proven::sub::<i64>(inside, 1) })].push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written });
+        (*unsafe { nikaia_std::proven::slot(&mut state.flow.lambda_returns, (nikaia_std::proven::sub::<i64>(inside, 1)) as usize) }).push(CheckLambdaReturn { ty: found, at: Span { start: span.start, end: span.end }, value: written });
         return;
     }
     check_pos_returned(state, world, value, span);

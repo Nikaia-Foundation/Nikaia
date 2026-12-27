@@ -1282,8 +1282,33 @@ pub(crate) fn check_core_flow_open_names(state: &mut CheckState, world: &CheckWo
                 let place = at.saturating_add(past);
                 if place < 0 { continue; }
                 let here = written.get::<usize>(nikaia_std::count::of(place)).copied();
-                if here.is_some() { check_core_flow_open_names(state, world, part, match here { Some(__nikaia_value) => __nikaia_value, None => return }, frame); } else { check_core_flow_open_name(world, part, nikaia_std::index::or(numbers.get::<usize>(nikaia_std::count::of(place)).copied(), || -1), frame); }
+                if here.is_some() { check_core_flow_open_names(state, world, part, match here { Some(__nikaia_value) => __nikaia_value, None => return }, frame); } else { check_core_flow_open_part(state, world, part, nikaia_std::index::or(numbers.get::<usize>(nikaia_std::count::of(place)).copied(), || -1), frame); }
             } } } }
+        },
+        _ => { },
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_flow_open_part(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, number: i64, frame: &mut Vec<CheckLocal>) {
+    let inner = state.open_nest_of(number);
+    if inner.is_empty() {
+        check_core_flow_open_name(world, pattern, number, frame);
+        return;
+    }
+    match pattern {
+        MatchPattern::Path(_) => {
+            let __nikaia_held_1 = pattern_names(world, pattern);
+            let name = match match __nikaia_held_1.first() {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => return };
+            for local in frame.iter() { if local.name == name { state.flow.open_parts.insert(local.id, inner.copy_owned()); } }
+        },
+        MatchPattern::Tuple { path, parts } => {
+            if !path.is_empty() || ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |part| { pattern_is_rest(part) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return; }
+            for (part, one) in parts.iter().zip(inner.iter().copied()) { check_core_flow_open_part(state, world, part, one, frame); }
         },
         _ => { },
     }
@@ -1298,8 +1323,8 @@ pub(crate) fn check_core_flow_open_name(world: &CheckWorld<'_, '_, '_, '_, '_, '
         _ => false,
     };
     if !one || !an_open_part(number) { return; }
-    let __nikaia_held_1 = pattern_names(world, pattern);
-    let name = match match __nikaia_held_1.first() {
+    let __nikaia_held_2 = pattern_names(world, pattern);
+    let name = match match __nikaia_held_2.first() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return };

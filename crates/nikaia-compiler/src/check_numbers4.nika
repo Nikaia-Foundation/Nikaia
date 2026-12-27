@@ -142,22 +142,68 @@ impl CheckState {
 	/// and not a slice of it.
 	/// `p.0` of a tuple written in numbers: the open number that part is.
 	fn open_part_of(ref self, world: ref CheckWorld, expr: ref Expr) -> i64? sync {
-		let field: String = match expr {
-			Expr::Field { name, .. } => world.words.resolve(name).clone(),
-			else => return null,
+		let part = self.open_part_named(world, expr)
+		return if an_open_part(part) { part } else { null }
+	}
+
+	/// The part of a tuple of open numbers a field names, a number or a tuple
+	/// of them (`open_nests`), or -1.
+	fn open_part_named(ref self, world: ref CheckWorld, expr: ref Expr) -> i64 sync {
+		return match expr {
+			Expr::Field { base, name, .. } => {
+				let field: String = world.words.resolve(name).clone()
+				for (i, part) in self.open_tuple_of(world, base).iter().enumerate() {
+					if f"{i}" == field {
+						return part
+					}
+				}
+				-1
+			},
+			else => -1,
 		}
-		let parts: Vec[i64] = match expr {
-			Expr::Field { base, .. } => self.open_tuple_of(world, base),
-			else => return null,
+	}
+
+	/// **The open numbers of a tuple inside a tuple** (#5243), part by part;
+	/// `[]` for any other part.
+	fn open_nest_of(ref self, part: i64) -> Vec[i64] sync {
+		if !an_open_nest(part) {
+			return []
 		}
-		let mut i = 0
-		for at in parts {
-			if f"{i}" == field && an_open_part(at) {
-				return at
+		return self.open_part_roots(self.flow.open_nests.get(OPEN_NEST.saturating_sub(part))?.clone() ?? [])
+	}
+
+	/// The part a tuple of those parts is inside another tuple, -1 where it
+	/// holds no open number.
+	fn open_nested(ref mut self, parts: Vec[i64]) -> i64 sync {
+		if !open_parts_held(parts) {
+			return -1
+		}
+		let at = self.flow.open_nests.len()
+		self.flow.open_nests.push(parts)
+		return OPEN_NEST.saturating_sub(at)
+	}
+
+	/// **The parts a nested pattern binds, in the order of its names**
+	/// (#5243): `((a, b), c)` of `((1, 2), 3)`, by the pattern's `shape`.
+	fn open_shape_parts(ref self, parts: ref Vec[i64], shape: ref Vec[i64]) -> Vec[i64] sync {
+		if shape.len() == 0 || !open_parts_held(parts) {
+			return parts.clone()
+		}
+		let mut out: Vec[i64] = []
+		// What is still to be matched, the next part last.
+		let mut pending: Vec[i64] = parts.iter().rev().collect()
+		for width in shape.iter().skip(1) {
+			let part = pending.pop() ?? -1
+			if width == 0 {
+				out.push(part)
+				continue
 			}
-			i += 1
+			let inner = self.open_nest_of(part)
+			for i in (0..<width).rev() {
+				pending.push(inner.get(i) ?? -1)
+			}
 		}
-		return null
+		return out
 	}
 
 	/// **The open numbers a tuple's parts are** (#4950), `-1` for a part that
@@ -177,6 +223,8 @@ impl CheckState {
 			Expr::MethodCall { receiver, .. } => self.open_answer_parts(receiver),
 			Expr::SafeMethod { receiver, .. } => self.open_answer_parts(receiver),
 			Expr::Coalesce { value, .. } => self.open_tuple_of(world, value),
+			// **A tuple inside a tuple** (#5243): `p.0` of `((1, 2), 3)`.
+			Expr::Field { .. } => self.open_nest_of(self.open_part_named(world, expr)),
 			else => [],
 		}
 	}
@@ -228,7 +276,7 @@ impl CheckState {
 	/// Each part's number as it is joined now (`open_root`).
 	fn open_part_roots(ref self, parts: ref Vec[i64]) -> Vec[i64] sync {
 		return parts.iter().map(fn(part) {
-			if an_open_part(part) { self.open_root(part) } else { -1 }
+			if an_open_part(part) { self.open_root(part) } else { part }
 		}).collect()
 	}
 
@@ -239,6 +287,18 @@ impl CheckState {
 		ref mut self,
 		world: ref CheckWorld,
 		items: ref Vec[Expr],
+		name: String,
+		span: ref Span,
+	) -> Vec[i64] sync {
+		return self.open_tuples_in(world, items.iter().collect(), f"{name}[…]", span)
+	}
+
+	/// The open numbers the parts of these tuples are, `name` what a message
+	/// calls one of them.
+	fn open_tuples_in(
+		ref mut self,
+		world: ref CheckWorld,
+		items: Vec[ref Expr],
 		name: String,
 		span: ref Span,
 	) -> Vec[i64] sync {
@@ -268,7 +328,7 @@ impl CheckState {
 								self.open_number_given(world, number, part, span)
 							} else {
 								number = self.literals_placed(world, part, span)
-								self.open_number_named(number, f"{name}[…].{i}")
+								self.open_number_named(number, f"{name}.{i}")
 							}
 						},
 						else => {
@@ -281,10 +341,28 @@ impl CheckState {
 						},
 					}
 				}
+			} else {
+				// **A part that is a tuple in every one has its own** (#5243).
+				let mut inner: Vec[i64] = []
+				for item in items {
+					let held = match item {
+						Expr::Tuple(parts, _) => {
+							let part = parts.get(i) ?? continue
+							self.open_tuples_in(world, [part], f"{name}.{i}", span)
+						},
+						else => self.open_nest_of(self.open_tuple_of(world, item).get(i) ?? -1),
+					}
+					if held.len() == 0 {
+						inner = []
+						break
+					}
+					inner = self.open_parts_met(inner, Ty::Unknown, held, Ty::Unknown, span)
+				}
+				number = self.open_nested(inner)
 			}
 			out.push(number)
 		}
-		return if out.iter().any(fn(part) { an_open_part(part) }) { out } else { [] }
+		return if open_parts_held(out) { out } else { [] }
 	}
 
 	/// How many parts a tuple has whose numbers may be open: one written out,
@@ -319,10 +397,25 @@ impl CheckState {
 		let held = self.open_tuple_of(world, value)
 		for i in 0..<numbers.len() {
 			let number = numbers.get(i) ?? continue
+			let given = types.get(i) ?? continue
+			// **A tuple inside it, part by part** (#5243).
+			if an_open_nest(number) {
+				let inner = self.open_nest_of(number)
+				match value {
+					Expr::Tuple(parts, _) => {
+						let part = parts.get(i) ?? continue
+						self.open_tuple_given(world, inner, part, given, span)
+					},
+					else => {
+						let other = self.open_nest_of(held.get(i) ?? -1)
+						self.open_parts_met(inner, Ty::Unknown, other, given, span)
+					},
+				}
+				continue
+			}
 			if !an_open_part(number) {
 				continue
 			}
-			let given = types.get(i) ?? continue
 			let ty = integer_named(value_of_a_copy(given.unseen()))
 			let from: i64 = held.get(i) ?? -1
 			if ty != null {
@@ -379,6 +472,11 @@ impl CheckState {
 			},
 		}
 		for (number, want) in numbers.iter().zip(wants.iter()) {
+			let inner = self.open_nest_of(number)
+			if inner.len() > 0 {
+				self.open_parts_met(inner, Ty::Unknown, [], want, at)
+				continue
+			}
 			let ty = integer_named(value_of_a_copy(want.unseen())) ?? continue
 			if an_open_part(number) {
 				self.add_ask(number, ty, at, beside)
@@ -855,7 +953,22 @@ fn number_signed_twin(ty: String) -> String sync {
 /// where it is none. The entry of literals no `let` binds is below that
 /// (`literals_placed`).
 fn an_open_part(part: i64) -> bool sync {
-	return part != -1
+	return part != -1 && !an_open_nest(part)
+}
+
+/// The key of the first tuple inside a tuple (`open_nests`), below that of
+/// every open number: the lowest of those is `open_low_half`'s.
+comptime OPEN_NEST: i64 = -(1 << 62) - 1
+
+/// Whether a tuple's part is itself a tuple that holds open numbers (#5243):
+/// its parts are in `open_nests`.
+fn an_open_nest(part: i64) -> bool sync {
+	return part <= OPEN_NEST
+}
+
+/// Whether some part of a tuple is an open number or holds one.
+fn open_parts_held(parts: ref Vec[i64]) -> bool sync {
+	return parts.iter().any(fn(part) { part != -1 })
 }
 
 /// The type a list type holds `levels` lists further in: `Vec[Vec[u8]]` one
@@ -1216,6 +1329,12 @@ impl CheckState {
 			self.flow.open_numbers.insert(head, entry)
 		}
 		return true
+	}
+
+	/// The open number's type is written, whatever asks for it (ADR-285 D4).
+	fn open_part_typed(ref mut self, number: i64) sync {
+		let mut entry = self.flow.open_numbers.get(self.open_root(number)) ?? return
+		entry.typed = true
 	}
 
 	fn add_ask(ref mut self, number: i64, ty: String, at: ref Span, beside: bool) sync {
@@ -1594,14 +1713,13 @@ impl CheckState {
 				return -1
 			} else {
 				for (a, b) in first.iter().zip(parts.iter()) {
-					if an_open_part(a) && an_open_part(b) {
-						same.push([a, b])
-					}
+					same.push([a, b])
 				}
 			}
 		}
 		for both in same {
-			self.open_numbers_joined(both)
+			let (a, b) = (both.get(0) ?? continue, both.get(1) ?? continue)
+			self.open_parts_met([a], Ty::Unknown, [b], Ty::Unknown, Span { start: 0, end: 0 })
 		}
 		return held
 	}
@@ -1977,10 +2095,7 @@ impl CheckState {
 			},
 			Expr::Tuple(parts, _) => {
 				self.a_block_comes_to(world, arg)
-				let out: Vec[i64] = parts.iter().map(fn(part) {
-					self.open_tail_value(world, part, span) ?? -1
-				}).collect()
-				return if out.iter().any(fn(part) { an_open_part(part) }) { out } else { [] }
+				return self.open_tail_parts(world, parts, span)
 			},
 			else => {},
 		}
@@ -2043,14 +2158,24 @@ impl CheckState {
 		for i in 0..<width {
 			let one: i64 = left.get(i) ?? -1
 			let other: i64 = right.get(i) ?? -1
-			if an_open_part(one) && an_open_part(other) {
+			let both = [self.open_nest_of(one), self.open_nest_of(other)]
+			if both[0].len() > 0 || both[1].len() > 0 {
+				// **A tuple inside each, part by part** (#5243).
+				self.open_parts_met(
+					both[0],
+					open_part_type(left_ty, i, width),
+					both[1],
+					open_part_type(right_ty, i, width),
+					at,
+				)
+			} else if an_open_part(one) && an_open_part(other) {
 				self.open_numbers_joined([one, other])
 			} else if an_open_part(one) {
 				self.open_part_asked(one, open_part_type(right_ty, i, width), at)
 			} else if an_open_part(other) {
 				self.open_part_asked(other, open_part_type(left_ty, i, width), at)
 			}
-			out.push(if an_open_part(one) { one } else { other })
+			out.push(if one != -1 { one } else { other })
 		}
 		return out
 	}
@@ -2242,7 +2367,7 @@ impl CheckState {
 		let arguments = call_arguments(signature)
 		match made {
 			Ty::Tuple(parts) => {
-				if parts.len() != 2 || pairs.len() > 0 {
+				if parts.len() != 2 {
 					return
 				}
 				let mut out: Vec[i64] = []
@@ -2250,21 +2375,24 @@ impl CheckState {
 					let name = open_walk_named(part) ?? ""
 					let mut number: i64 = -1
 					if name == held && !open_walk_a_view(part) {
-						number = items ?? -1
+						// **A pair of a pair** (#5243): `zip` of a `zip`.
+						number = items ?? self.open_nested(pairs.clone())
 					} else if name != "" {
 						let mut at = 0
 						for arg in args {
 							if at < arguments.len() as i64
 								&& (open_walk_seq_of(arguments[at].1) ?? "") == name {
 								let given = self.open_item_parts(world, arg, span)
-								number = if given.len() == 1 { given.first() ?? -1 } else { -1 }
+								number = if given.len() == 1 { given.first() ?? -1 } else {
+									self.open_nested(given)
+								}
 							}
 							at += 1
 						}
 					}
 					out.push(number)
 				}
-				if out.iter().any(fn(part) { an_open_part(part) }) {
+				if open_parts_held(out) {
 					self.flow.walk_pair = out
 				}
 				return
@@ -2444,20 +2572,48 @@ impl CheckState {
 		match lambda {
 			Expr::Closure { body, .. } => {
 				let last = body.stmts.last() ?? return out
+				let mut ends: Vec[ref Expr] = []
 				for tail in block_tail(body) {
-					match tail {
-						Expr::Tuple(parts, _) => {
-							for part in parts {
-								out.push(self.open_tail_value(world, part, last.span) ?? -1)
-							}
-						},
-						else => {},
+					ends.extend(number_branches_of_value(tail) ?? [tail])
+				}
+				let gives = self.flow.lambda_gives[id_of(lambda) as i64]?.clone() ?? []
+				for one in gives {
+					for value in one.value {
+						ends.extend(number_branches_of_value(value) ?? [value])
 					}
+				}
+				for end in ends {
+					let parts: Vec[i64] = match end {
+						Expr::Tuple(parts, _) => self.open_tail_parts(world, parts, last.span),
+						else => continue,
+					}
+					out = self.open_parts_met(out, Ty::Unknown, parts, Ty::Unknown, last.span)
 				}
 			},
 			else => {},
 		}
-		return if out.iter().any(fn(part) { an_open_part(part) }) { out } else { [] }
+		return out
+	}
+
+	/// The open numbers the parts of a tuple written out come to, a tuple
+	/// inside it too (#5243); `[]` where none is one.
+	fn open_tail_parts(
+		ref mut self,
+		world: ref CheckWorld,
+		parts: ref Vec[Expr],
+		span: ref Span,
+	) -> Vec[i64] sync {
+		let mut out: Vec[i64] = []
+		for part in parts {
+			out.push(match part {
+				Expr::Tuple(inner, _) => {
+					let held = self.open_tail_parts(world, inner, span)
+					self.open_nested(held)
+				},
+				else => self.open_tail_value(world, part, span) ?? -1,
+			})
+		}
+		return if open_parts_held(out) { out } else { [] }
 	}
 
 	/// The open number a lambda's value, or a part of it, is.

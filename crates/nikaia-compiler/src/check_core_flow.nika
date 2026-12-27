@@ -2027,8 +2027,43 @@ fn check_core_flow_open_names(
 				if here != null {
 					check_core_flow_open_names(state, world, part, here ?? return, frame)
 				} else {
-					check_core_flow_open_name(world, part, numbers.get(place) ?? -1, frame)
+					check_core_flow_open_part(state, world, part, numbers.get(place) ?? -1, frame)
 				}
+			}
+		},
+		else => {},
+	}
+}
+
+/// **A part of a tuple of open numbers, and of one inside it** (#5243):
+/// `match p { ((a, b), c) => … }`.
+fn check_core_flow_open_part(
+	mut state: CheckState,
+	world: ref CheckWorld,
+	pattern: ref MatchPattern,
+	number: i64,
+	mut frame: Vec[CheckLocal],
+) sync {
+	let inner = state.open_nest_of(number)
+	if inner.len() == 0 {
+		check_core_flow_open_name(world, pattern, number, frame)
+		return
+	}
+	match pattern {
+		MatchPattern::Path(_) => {
+			let name = pattern_names(world, pattern).first()?.clone() ?? return
+			for local in frame {
+				if local.name == name {
+					state.flow.open_parts.insert(local.id, inner.clone())
+				}
+			}
+		},
+		MatchPattern::Tuple { path, parts } => {
+			if path.len() > 0 || parts.iter().any(fn(part) { pattern_is_rest(part) }) {
+				return
+			}
+			for (part, one) in parts.iter().zip(inner.iter()) {
+				check_core_flow_open_part(state, world, part, one, frame)
 			}
 		},
 		else => {},

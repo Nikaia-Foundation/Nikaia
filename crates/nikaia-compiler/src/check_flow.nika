@@ -648,6 +648,10 @@ pub struct CheckFlow {
 	/// **A tuple written in numbers** (#837): the binding and, per part, the
 	/// entry of `open_numbers` it is, or -1.
 	pub open_parts: collections::BTreeMap[i64, Vec[i64]],
+	/// **The tuples of open numbers inside another tuple** (#5243), each
+	/// part's entry of `open_numbers`: the part that is one names it by its
+	/// place here (`open_nested`), in every list of parts below and above.
+	pub open_nests: Vec[Vec[i64]],
 	/// **A list of tuples written in numbers** (#4950): the binding and, per
 	/// part, the entry of `open_numbers` that part of every tuple is, or -1.
 	pub open_tuple_lists: collections::BTreeMap[i64, Vec[i64]],
@@ -1254,6 +1258,7 @@ impl CheckFlow {
 			open_levels: collections::BTreeMap(),
 			open_keys: collections::BTreeMap(),
 			open_parts: collections::BTreeMap(),
+			open_nests: [],
 			open_tuple_lists: collections::BTreeMap(),
 			open_fields: collections::BTreeMap(),
 			open_map_parts: collections::BTreeMap(),
