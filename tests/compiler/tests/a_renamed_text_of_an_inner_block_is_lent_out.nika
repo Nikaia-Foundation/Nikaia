@@ -1,0 +1,19 @@
+// A text renamed in an inner block is lent to a struct outside it.
+struct Tree {
+	name: String,
+}
+
+struct View {
+	t: ref Tree,
+}
+
+fn main() throws {
+	let first = Tree { name: f"a{1}" }
+	let mut v = View { t: first }
+	if v.t.name == "a1" {
+		let t = Tree { name: f"b{1}" }
+		let m = t
+		v = View { t: m }
+	}
+	println(v.t.name)
+}

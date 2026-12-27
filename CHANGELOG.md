@@ -8,6 +8,16 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1846] — 2026-12-26
+
+**Six lanes land together: function values of every kind, more bounds proved, warnings and the driver's checks**
+- A function or method named by its path is a value like one named by its bare name (#4911); a function value bound by `let` or chosen keeps its type, a named lambda keeps its own result type, and all function values are built one way (#5522).
+- A call of handed-in code leaves nothing of its failure in the statement around it (#5286), and a run of elements binds a bare type variable as a view (#5288).
+- A `match` arm on a fatal type also takes it from a supervised child.
+- The bounds prover knows a field of a list's elements as a position, and `check --bounds` names the reason where such a field may change (#5520).
+- The counts of `nikaia check` stop at their largest value, and warnings no longer fall on code that is right (#4692, #4733).
+- The driver's mark check compiles in as many jobs as the memory holds and runs again alone if it was red beside others; the short checks' clippy is capped (#5079).
+
 ## [0.0.1845] — 2026-12-26
 
 **Eleven lanes land together: views and moves that ended in an internal compiler error, more bounds proved, and the syntax tree as small binary files**

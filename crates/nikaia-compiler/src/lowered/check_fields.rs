@@ -61,14 +61,14 @@ impl CheckState {
                 if self.facts.list_indices.contains(&node_key(held)) || self.facts.map_indices.contains(&node_key(held)) { return Some(true); }
                 None
             },
-            Expr::MethodCall { receiver, .. } => {
-                let receiver = nikaia_std::boxed::open(receiver);
+            Expr::MethodCall { receiver, method, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver); let method = *method;
                 let callee: String = match match self.facts.method_callees.get(&node_key(receiver)) {
                     Some(__nikaia_it) => Some(__nikaia_it.clone()),
                     None => None,
                 } { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if world.own.functions.contains_key(nikaia_std::index::as_text(&callee)) { return Some(false); }
-                let lends = nikaia_std::list::contains(&vec!["Vec::first", "Vec::last", "Vec::get", "HashMap::get", "BTreeMap::get", "collections::HashMap::get", "collections::BTreeMap::get"], &callee);
+                let lends = nikaia_std::list::contains(&vec!["get", "first", "last"], &world.words.resolve(method)) && world.library.functions.contains_key(nikaia_std::index::as_text(&callee));
                 if lends { Some(true) } else { None }
             },
             _ => None,

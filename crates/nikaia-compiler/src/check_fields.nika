@@ -93,8 +93,8 @@ impl CheckState {
 		return self.a_safe_reach(world, base, declared.ty, inner.is_a_view())
 	}
 
-	/// **Whether a read lends what it finds, by what it calls** (#5563): a
-	/// list's or a map's `get`, `first` or `last`, or an element read in
+	/// **Whether a read lends what it finds, by what it calls** (#5563,
+	/// #5290): `get`, `first` or `last` of `std`, or an element read in
 	/// brackets, also of one nothing names; a method of the program's own by
 	/// one of these names hands back what it made. Null for any other read.
 	fn a_lending_read(ref self, world: ref CheckWorld, base: ref Expr) -> bool? sync {
@@ -106,21 +106,14 @@ impl CheckState {
 				}
 				null
 			},
-			Expr::MethodCall { receiver, .. } => {
+			Expr::MethodCall { receiver, method, .. } => {
 				let callee: String = self.facts.method_callees.get(node_key(receiver))?.clone()
 					?? return null
 				if world.own.functions.contains_key(callee) {
 					return false
 				}
-				let lends = [
-					"Vec::first",
-					"Vec::last",
-					"Vec::get",
-					"HashMap::get",
-					"BTreeMap::get",
-					"collections::HashMap::get",
-					"collections::BTreeMap::get",
-				].contains(callee)
+				let lends = ["get", "first", "last"].contains(world.words.resolve(method))
+					&& world.library.functions.contains_key(callee)
 				if lends { true } else { null }
 			},
 			else => null,

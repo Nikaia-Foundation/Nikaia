@@ -1,0 +1,12 @@
+// Known defect: A lambda that hands back a view of a temporary stops as NK1343 (#5489)
+
+fn text(n: i64) -> String {
+	return f"a b{n}"
+}
+
+fn main() throws {
+	let g = fn(k: i64) { return text(k).trim() }
+	println(g(2))
+	let h = fn(k: i64) { text(k).trim() }
+	println(h(2))
+}

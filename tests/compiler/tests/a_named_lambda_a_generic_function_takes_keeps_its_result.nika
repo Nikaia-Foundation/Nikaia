@@ -1,0 +1,38 @@
+// A lambda bound by `let` whose first use is a generic code parameter keeps
+// the result its body gives, so a later call of the name, a step it names and
+// the other arm of an `if` know what it hands back (#4704).
+struct Proved { n: i64 }
+
+fn under[T](at: i64, job: fn() -> T) -> T {
+	job()
+}
+
+fn each_of[T](ats: ref Vec[i64], job: fn(i64) -> T) -> Vec[T] {
+	let mut out: Vec[T] = []
+	for at in ats {
+		out.push(job(at))
+	}
+	out
+}
+
+fn all(ats: ref Vec[i64], many: bool) -> Vec[Proved] {
+	let one = fn(at: i64) {
+		let k = at + 1
+		under(at, fn() { Proved { n: k } })
+	}
+	let proved: Vec[Proved] = if many { each_of(ats, one) } else { ats.iter().map(one).collect() }
+	proved
+}
+
+fn first(ats: ref Vec[i64]) -> i64 {
+	let one = fn(at: i64) { Proved { n: at * 10 } }
+	let every = each_of(ats, one)
+	let again = one(7)
+	every[0].n + again.n
+}
+
+fn main() throws {
+	println(all([1, 2], false)[1].n)
+	println(all([1, 2], true)[1].n)
+	println(first([1, 2]))
+}

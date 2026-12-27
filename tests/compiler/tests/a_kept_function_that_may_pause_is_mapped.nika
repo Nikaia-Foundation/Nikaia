@@ -1,0 +1,9 @@
+// Known defect: A step refuses a kept function value whose type may pause (#5289)
+fn twice(n: i64) -> i64 { return n * 2 }
+
+fn main() throws {
+	let xs = [1, 2, 3]
+	let f: fn(i64) -> i64 = twice
+	let ys: Vec[i64] = xs.iter().map(f).collect()
+	println(ys.len())
+}

@@ -1,0 +1,18 @@
+// A parameter of an enum without payloads is one arm of an `if` and is read again after it.
+enum Tail { Value, Statement, Return }
+struct W { n: i64 }
+impl W {
+	fn word(ref self, t: Tail) -> i64 {
+		return match t { Tail::Value => 1, Tail::Statement => 2, else => 3 }
+	}
+	fn emit(ref mut self, tail: Tail, last: bool, other: i64?) -> i64 {
+		let then_tail = if last { Tail::Statement } else { tail }
+		let a = self.word(then_tail)
+		let b = other ?? return a
+		return a + self.word(tail) + b
+	}
+}
+fn main() throws {
+	let mut w = W { n: 1 }
+	println(f"{w.emit(Tail::Value, true, null)} {w.emit(Tail::Return, false, 2)}")
+}
