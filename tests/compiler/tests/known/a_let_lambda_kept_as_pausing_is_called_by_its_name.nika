@@ -1,0 +1,11 @@
+// Known defect: A lambda of an untyped `let` that a typed `let` keeps as a pausing `fn(i64) -> i64` and that is also called by its own name stops in rustc (#5663)
+fn main() throws {
+	let g = fn(x: i64) { x + 1 }
+	println(g(4))
+	let h: fn(i64) -> i64 = g
+	println(h(1))
+	let k = fn(x: i64) { x + 1 }
+	let l: fn(i64) -> i64 = k
+	println(l(1))
+	println(k(4))
+}
