@@ -12,6 +12,12 @@ pub struct ProjectLowerArtifacts {
     pub keepers: collections::BTreeMap<String, collections::BTreeMap<String, Vec<String>>>,
     pub theirs: Vec<String>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectLowerArtifacts {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.warnings) + nikaia_std::__nikaia_deep_size!(self.promise) + nikaia_std::__nikaia_deep_size!(self.lost) + nikaia_std::__nikaia_deep_size!(self.keepers) + nikaia_std::__nikaia_deep_size!(self.theirs)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProjectLowerOut {
@@ -21,7 +27,14 @@ pub struct ProjectLowerOut {
     pub sources: Vec<fs::Path>,
     pub reused: bool,
     pub notes: String,
+    pub moved: String,
     pub warnings: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ProjectLowerOut {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.rust) + nikaia_std::__nikaia_deep_size!(self.ledger) + nikaia_std::__nikaia_deep_size!(self.derived) + nikaia_std::__nikaia_deep_size!(self.sources) + nikaia_std::__nikaia_deep_size!(self.reused) + nikaia_std::__nikaia_deep_size!(self.notes) + nikaia_std::__nikaia_deep_size!(self.moved) + nikaia_std::__nikaia_deep_size!(self.warnings)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -29,11 +42,23 @@ pub struct CheckUnit {
     pub path: String,
     pub dependency: bool,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckUnit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.path) + nikaia_std::__nikaia_deep_size!(self.dependency)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum UnitSaid {
     Warned(String),
     Refused(String),
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for UnitSaid {
+    fn heap(&self) -> usize {
+        match self { Self::Warned(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Refused(f0) => nikaia_std::__nikaia_deep_size!(*f0) }
+    }
 }
 
 pub trait ProjectLowerHost {
@@ -116,14 +141,12 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
             artifacts
         },
     };
-    let mut notes = nikaia_std::block::Text::from(made.promise.to_string());
+    let notes = nikaia_std::block::Text::from(made.promise.to_string());
+    let mut moved: String = String::from("");
     if in_project {
         match host.committed_ledger() {
             None => { },
-            Some(ref committed) => {
-                let lost = lost_sync_against(&made.lost, committed);
-                notes = format!("{}{}", lost, notes);
-            },
+            Some(ref committed) => { moved = lost_sync_against(&made.lost, committed); },
         }
     }
     if in_project {
@@ -134,13 +157,13 @@ pub async fn project_lower_reading<H: ProjectLowerHost>(host: &H, in_project: bo
                     None => { },
                     Some(ref now) => {
                         let changed = host.changed_contracts(now, committed, &made.keepers, &made.theirs);
-                        notes = format!("{}{}", changed, notes);
+                        moved = format!("{}{}", changed, moved);
                     },
                 }
             },
         }
     }
-    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, warnings: made.warnings })
+    Ok(ProjectLowerOut { rust: made.rust, ledger: made.ledger, derived: made.derived, sources, reused, notes, moved, warnings: made.warnings })
 }
 
 pub(crate) async fn project_lower_made<H: ProjectLowerHost>(host: &H) -> Result<ProjectLowerArtifacts, std::boxed::Box<dyn std::error::Error>> {
@@ -182,10 +205,12 @@ pub async fn project_lower_check<H: ProjectLowerHost>(host: &H) -> Result<String
 pub(crate) async fn project_lower_check_units<H: ProjectLowerHost>(host: &H, units: &[CheckUnit]) -> Result<String, std::boxed::Box<dyn std::error::Error>> {
     let mut digest = nikaia_std::block::Text::new_in(nikaia_std::block::place::Block);
     let batch = host.in_a_batch();
-    if !batch {
-        let ats: Vec<i64> = (nikaia_std::range::span(0, units.len() as i64)).collect::<Vec<_>>();
-        if ats.len() > 1 { host.check_ahead(&ats); }
-    }
+    let mut ahead: Vec<i64> = vec![];
+    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, unit) = __nikaia_item; 
+        if !batch || !unit.dependency { ahead.push(at as i64); }
+    } } } }
+    if ahead.len() > 1 { host.check_ahead(&ahead); }
     if batch {
         let mut all = String::from("");
         { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match units.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {

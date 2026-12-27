@@ -11,6 +11,12 @@ impl<'a> SvNlRun<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for SvNlRun<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.run) + nikaia_std::__nikaia_deep_size!(self.lemmas) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
+}
 
 pub(crate) fn sv_nl_rounds() -> i64 { 24 }
 

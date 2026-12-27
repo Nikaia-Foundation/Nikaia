@@ -6,6 +6,12 @@ pub struct CheckRaised {
     pub steps: Option<u64>,
     pub ram: Option<u64>,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckRaised {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.steps) + nikaia_std::__nikaia_deep_size!(self.ram)
+    }
+}
 
 pub(crate) fn kind_a_bound_name(name: &str) -> bool { name == "steps" || name == "ram" }
 

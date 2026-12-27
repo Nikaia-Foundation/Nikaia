@@ -13,6 +13,12 @@ pub enum BuildValue {
     Struct { name: String, fields: collections::BTreeMap<String, BuildValue> },
     Constant { constructor: String, parts: Vec<BuildValue> },
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for BuildValue {
+    fn heap(&self) -> usize {
+        match self { Self::Int(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Float(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Bool(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::List(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Text(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Variant { ty, variant, payload } => nikaia_std::__nikaia_deep_size!(*ty) + nikaia_std::__nikaia_deep_size!(*variant) + nikaia_std::__nikaia_deep_size!(*payload), Self::Tuple(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Struct { name, fields } => nikaia_std::__nikaia_deep_size!(*name) + nikaia_std::__nikaia_deep_size!(*fields), Self::Constant { constructor, parts } => nikaia_std::__nikaia_deep_size!(*constructor) + nikaia_std::__nikaia_deep_size!(*parts) }
+    }
+}
 
 pub(crate) fn operated(op: &BinaryOp, left: &BuildValue, right: &BuildValue) -> Option<BuildValue> {
     match left {
@@ -105,6 +111,12 @@ pub enum ElementRead {
     Found(BuildValue),
     OutOfBounds { at: Integer, len: i64 },
     Unreadable,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for ElementRead {
+    fn heap(&self) -> usize {
+        match self { Self::Found(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::OutOfBounds { at, len } => nikaia_std::__nikaia_deep_size!(*at) + nikaia_std::__nikaia_deep_size!(*len), Self::Unreadable => 0 }
+    }
 }
 
 pub(crate) fn element_at(on: &BuildValue, at: &BuildValue) -> ElementRead {

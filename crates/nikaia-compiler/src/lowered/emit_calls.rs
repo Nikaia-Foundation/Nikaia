@@ -2,6 +2,10 @@
 // Edit emit_calls.nika in the directory above, not this file.
 
 pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &Expr) -> Option<String> {
+    let mut func = func;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match func {
         Expr::Variable(name, _) => {
             let name = *name;
@@ -17,11 +21,17 @@ pub(crate) fn call_written_name(words: &winnow_grammar::InternerContext, func: &
         },
         Expr::Index { base, .. } => {
             let base = nikaia_std::boxed::open(base);
-            return call_written_name(words, base);
+            return break '__nikaia_again base;
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            func = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn call_pausing_key(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, func: &Expr) -> Option<String> {
@@ -63,6 +73,10 @@ pub(crate) fn call_can_fail(words: &winnow_grammar::InternerContext, aliases: &c
 }
 
 pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, expr: &Expr) -> Option<String> {
+    let mut expr = expr;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Call { func, .. } => {
             let func = nikaia_std::boxed::open(func);
@@ -71,15 +85,21 @@ pub(crate) fn call_callee_name(words: &winnow_grammar::InternerContext, aliases:
         },
         Expr::Try(inner, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            return call_callee_name(words, aliases, inner);
+            return break '__nikaia_again inner;
         },
         Expr::Async(inner, _, _, _, _) => {
             let inner = nikaia_std::boxed::open(inner);
-            return call_callee_name(words, aliases, inner);
+            return break '__nikaia_again inner;
         },
         _ => { },
     }
     None
+} };
+        #[allow(unused_assignments)]
+        {
+            expr = __nikaia_next;
+        }
+    }
 }
 
 pub(crate) fn call_joined_throws(words: &winnow_grammar::InternerContext, aliases: &collections::BTreeMap<String, String>, own: &Ledger, library: &Ledger, branches: &[&Expr]) -> Vec<String> {

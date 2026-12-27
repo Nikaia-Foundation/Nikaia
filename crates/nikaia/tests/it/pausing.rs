@@ -196,6 +196,7 @@ fn a_main_that_cannot_pause_is_called_directly() {
 /// `show` and `longest` are both recursive and both pausing, so the corpus had
 /// the edge on the day the step landed. `rustc` says *"recursion in an async fn
 /// requires boxing"* about the generated file, which is the C.1 class.
+/// Something follows the call: the last thing a function does is a loop (#4761).
 #[test]
 fn a_recursive_pausing_call_is_boxed() {
     let dir = common::scratch_dir("pausing-recursion");
@@ -208,6 +209,7 @@ fn a_recursive_pausing_call_is_boxed() {
          \x20   let text = io::read()\n\
          \x20   println(f\"{n} {text.len()}\")\n\
          \x20   countdown(n - 1)\n\
+         \x20   println(\"back\")\n\
          }\n\
          \n\
          fn main() throws {\n\

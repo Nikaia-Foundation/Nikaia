@@ -381,6 +381,11 @@ fn prove_walked(
 		free_functions: prove_free_functions(program, words),
 		rule_loops: collections::BTreeMap(),
 		reshaped: collections::BTreeSet(),
+		ordered: collections::BTreeMap(),
+		changed_inside: [],
+		choosing: -1,
+		choosing_at: 0,
+		chosen: [],
 		past_exit: collections::BTreeSet(),
 		related: collections::BTreeMap(),
 	}

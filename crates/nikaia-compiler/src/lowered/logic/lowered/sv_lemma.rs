@@ -15,6 +15,12 @@ impl<'a> SvLemma<'a> {
     #[allow(dead_code)]
     pub(crate) fn __owned(self) -> Self { self }
 }
+#[automatically_derived]
+impl<'a> nikaia_std::block::DeepSize for SvLemma<'a> {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.schema) + nikaia_std::__nikaia_deep_size!(self.def) + nikaia_std::__nikaia_deep_size!(self.other) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.sa) + nikaia_std::__nikaia_deep_size!(self.sb)
+    }
+}
 
 pub(crate) fn sv_lemma(schema: &str, def: i64) -> SvLemma<'_> { SvLemma { schema, def, other: -1, a: sv_int(0), b: sv_int(0), sa: 0, sb: 0 } }
 
@@ -191,6 +197,12 @@ pub(crate) enum SvNlValue {
     Value(SvRat),
     Free,
     Overflow,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvNlValue {
+    fn heap(&self) -> usize {
+        match self { Self::Value(f0) => nikaia_std::__nikaia_deep_size!(*f0), Self::Free => 0, Self::Overflow => 0 }
+    }
 }
 
 pub(crate) fn sv_nl_value(t: &SvNl, values: &collections::BTreeMap<String, SvRat>) -> SvNlValue {

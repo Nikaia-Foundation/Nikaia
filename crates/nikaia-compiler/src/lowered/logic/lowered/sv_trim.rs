@@ -25,6 +25,12 @@ pub(crate) struct SvTrimScan {
     pub(crate) columns: i64,
     pub(crate) end: i64,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvTrimScan {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.first) + nikaia_std::__nikaia_deep_size!(self.first_atom) + nikaia_std::__nikaia_deep_size!(self.entries) + nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.columns) + nikaia_std::__nikaia_deep_size!(self.end)
+    }
+}
 
 pub(crate) fn sv_trim_scan(query: &SvQuery, log: &SvSteps) -> Option<SvTrimScan> {
     let atoms0 = query.atoms.len() as i64;

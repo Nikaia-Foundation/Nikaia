@@ -14,19 +14,21 @@ pub(crate) const STD_MODULES: [&str; 7] = ["cli", "collections", "channel", "for
 pub fn types_checked(names: &winnow_grammar::InternerContext, items: &[Spanned<Item>], own: &Ledger, library: &Ledger, declared: &collections::BTreeSet<String>, impl_parameters: &[Vec<String>], views: &collections::BTreeSet<String>) -> Vec<Finding> {
     let mut found: Vec<Finding> = vec![];
     declared_once_in(names, items, &mut found);
-    let known = known_names(own, library, declared);
+    let mut here = known_names(own, library, declared);
     let traits = known_traits(names, items, own, library);
     let plain = types_plain_enums(names, items);
     let mut settled = views.copy_owned();
     types_built_in_text(names, items, &mut settled);
     for k in 0..items.len() as i64 {
-        let mut here = known.copy_owned();
-        here.extend(generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node));
-        here.extend((*(&impl_parameters[(k) as usize])).iter().cloned());
+        let _nikaia_turn = nikaia_std::block::Turn::start();
+        let mut added: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Turn);
+        for parameter in generic_names(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node) { if here.insert(nikaia_std::block::Text::from(parameter.to_string())) { added.push_in(parameter, nikaia_std::block::place::Block); } }
+        for parameter in (*(&impl_parameters[(k) as usize])).iter() { if here.insert(nikaia_std::block::Text::from(parameter.to_string())) { added.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block); } }
         bounds_of(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &traits, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         trait_arguments_written(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         item_types(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, &here, &plain, &settled, own, items, "", &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
         inherent_at_home(names, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.node, library, declared, &unsafe { nikaia_std::proven::read(&items, (k) as usize) }.span, &mut found);
+        for parameter in added.iter() { here.remove(nikaia_std::index::as_text(&parameter)); }
     }
     found
 }

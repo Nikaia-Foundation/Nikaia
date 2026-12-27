@@ -8,11 +8,23 @@ pub struct SvGate {
     pub b: u32,
     pub kind: u32,
 }
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvGate {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.out) + nikaia_std::__nikaia_deep_size!(self.a) + nikaia_std::__nikaia_deep_size!(self.b) + nikaia_std::__nikaia_deep_size!(self.kind)
+    }
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SvCircuit {
     pub atoms: u32,
     pub gates: Vec<SvGate>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvCircuit {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.atoms) + nikaia_std::__nikaia_deep_size!(self.gates)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -22,6 +34,12 @@ pub struct SvAlgAnswer {
     pub log: String,
     pub model: Vec<bool>,
     pub why: String,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for SvAlgAnswer {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.verdict) + nikaia_std::__nikaia_deep_size!(self.dimacs) + nikaia_std::__nikaia_deep_size!(self.log) + nikaia_std::__nikaia_deep_size!(self.model) + nikaia_std::__nikaia_deep_size!(self.why)
+    }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

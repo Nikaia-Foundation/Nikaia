@@ -1,0 +1,140 @@
+// Known defect: A list or a tuple made of literals and handed whole to a function value (#5156)
+// A `let` without a type bound to a list or a tuple of text literals holds
+// text of its own where it is handed whole to a function value, by a
+// parameter, a `let` or a function field (#5156). A tuple does so too where
+// it goes into a declared one: a function's parameter, its result, a field,
+// a list.
+struct Step {
+	list: fn(mut Vec[String]) sync,
+	pair: fn(mut (String, i64)) sync,
+}
+
+struct Held {
+	step: Step,
+	pair: (String, i64),
+}
+
+fn by_parameter(run: fn(mut Vec[String])) throws {
+	let mut names = ["ab"]
+	run(names)
+	println(names[0])
+}
+
+fn pair_by_parameter(run: fn(mut (String, i64))) throws {
+	let mut p = ("ab", 1)
+	run(p)
+	println(f"{p.0} {p.1}")
+}
+
+fn a_list_of_pairs(run: fn(mut Vec[(String, i64)])) throws {
+	let mut pairs = [("ab", 1), ("cd", 2)]
+	run(pairs)
+	println(f"{pairs[0].0} {pairs[1].0}")
+}
+
+fn nested(run: fn(mut Vec[Vec[String]]), two: fn(mut (Vec[String], i64))) throws {
+	let mut lists = [["ab"], ["cd"]]
+	run(lists)
+	println(f"{lists[0][0]} {lists[1][0]}")
+	let mut part = (["ef"], 1)
+	two(part)
+	println(part.0[0])
+}
+
+/// A name bound to a literal and put into either is text of its own.
+fn of_names(run: fn(mut Vec[String]), two: fn(mut (String, String))) throws {
+	let first = "ab"
+	let mut names = [first, "cd"]
+	run(names)
+	let second = "ab"
+	let mut p = (second, "ef")
+	two(p)
+	println(f"{names[0]} {p.0} {p.1}")
+}
+
+/// Filled before the call and after it.
+fn filled(run: fn(mut Vec[String])) throws {
+	let mut names = []
+	names.push("ab")
+	run(names)
+	names.push("cd")
+	println(f"{names[0]} {names[1]}")
+}
+
+fn lent(count: fn(Vec[String]) -> i64, second: fn((String, i64)) -> i64) throws {
+	let names = ["ab", "cd"]
+	let written: Vec[String] = ["ef"]
+	let p = ("gh", 7)
+	println(f"{count(names)} {count(written)} {second(p)} {names[1]}")
+}
+
+fn kept(count: fn(keep Vec[String]) -> i64, second: fn(keep (String, i64)) -> i64) throws {
+	let names = ["ab", "cd"]
+	println(count(names.clone()))
+	println(count(names))
+	println(second(("ab", 3)))
+	let p = ("ab", 4)
+	println(second(p))
+}
+
+fn change(mut p: (String, i64)) {
+	p.0.push_str("x")
+}
+
+fn hand_back(keep p: (String, i64)) -> (String, i64) {
+	p
+}
+
+fn made(n: i64) -> (String, i64) {
+	let short = ("ab", 1)
+	if n > 3 {
+		return (f"n{n}", n)
+	}
+	return short
+}
+
+fn main() throws {
+	by_parameter(fn(mut t) { t[0].push_str("xyz") })
+	pair_by_parameter(fn(mut t) { t.0.push_str("xyz") })
+	a_list_of_pairs(fn(mut t) { t[1].0.push_str("xyz") })
+	nested(fn(mut t) { t[1][0].push_str("x") }, fn(mut t) { t.0[0].push_str("y") })
+	of_names(fn(mut t) { t[0].push_str("x") }, fn(mut t) { t.1.push_str("y") })
+	filled(fn(mut t) { t[0].push_str("x") })
+	lent(fn(t) { t.len() }, fn(t) { t.1 })
+	kept(fn(t) { t.len() }, fn(t) { t.1 })
+
+	let step = Step {
+		list: fn(mut t) { t[0].push_str("xyz") },
+		pair: fn(mut p) { p.0.push_str("x") },
+	}
+	let mut names = ["ab"]
+	step.list(names)
+	println(names[0])
+	let mut p = ("ab", 1)
+	step.pair(p)
+	println(p.0)
+
+	let run: fn(mut Vec[String]) = fn(mut t) { t[0].push_str("q") }
+	let mut others = ["ab"]
+	run(others)
+	println(others[0])
+
+	let mut q = ("ab", 1)
+	change(q)
+	println(q.0)
+	let back = ("cd", 1)
+	println(hand_back(back).0)
+	println(f"{made(2).0} {made(5).0}")
+	let mut pairs: Vec[(String, i64)] = [(f"n{names.len()}", 1)]
+	let pushed = ("ab", 2)
+	pairs.push(pushed)
+	pairs[1].0.push_str("z")
+	println(pairs[1].0)
+	let stored = ("ef", 3)
+	let mut held = Held { step: step, pair: stored }
+	held.pair.0.push_str("z")
+	println(held.pair.0)
+	let mut inner = ["gh"]
+	held.step.list(inner)
+	println(inner[0])
+}

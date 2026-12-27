@@ -1,0 +1,247 @@
+# GENERATED from `nikaia.toml`. Do not edit - it is rewritten by every build.
+# One member per Nikaia package (ADR-286 D19); the profile is the root's,
+# because a member's would be ignored.
+
+[workspace]
+resolver = "2"
+members = ["solver_rod", "logic"]
+default-members = ["solver_rod"]
+
+[profile.dev]
+overflow-checks = false
+debug-assertions = false
+debug = 0
+panic = "unwind"
+
+[profile.dev.package.nikaia-std]
+opt-level = 3
+
+[profile.dev.package.solver_rod]
+overflow-checks = true
+
+[profile.dev.package.logic]
+overflow-checks = true
+
+# `std`'s dependency tree, optimized as `std` is (ADR-002 D7).
+
+[profile.dev.package.ahash]
+opt-level = 3
+
+[profile.dev.package.aho-corasick]
+opt-level = 3
+
+[profile.dev.package.allocator-api2]
+opt-level = 3
+
+[profile.dev.package.bitflags]
+opt-level = 3
+
+[profile.dev.package.byte-blocks]
+opt-level = 3
+
+[profile.dev.package.byte-window]
+opt-level = 3
+
+[profile.dev.package.c-boundary]
+opt-level = 3
+
+[profile.dev.package.c-text]
+opt-level = 3
+
+[profile.dev.package.cfg-if]
+opt-level = 3
+
+[profile.dev.package.checked-text]
+opt-level = 3
+
+[profile.dev.package.child-usage]
+opt-level = 3
+
+[profile.dev.package.crc32c]
+opt-level = 3
+
+[profile.dev.package.crossbeam-deque]
+opt-level = 3
+
+[profile.dev.package.crossbeam-epoch]
+opt-level = 3
+
+[profile.dev.package.crossbeam-utils]
+opt-level = 3
+
+[profile.dev.package.dashmap]
+opt-level = 3
+
+[profile.dev.package.either]
+opt-level = 3
+
+[profile.dev.package.file-ring]
+opt-level = 3
+
+[profile.dev.package.float-lanes]
+opt-level = 3
+
+[profile.dev.package.getrandom]
+opt-level = 3
+
+[profile.dev.package.hashbrown]
+opt-level = 3
+
+[profile.dev.package.io-uring]
+opt-level = 3
+
+[profile.dev.package.joined-borrow]
+opt-level = 3
+
+[profile.dev.package.lasso]
+opt-level = 3
+
+[profile.dev.package.libc]
+opt-level = 3
+
+[profile.dev.package.linux-raw-sys]
+opt-level = 3
+
+[profile.dev.package.lock_api]
+opt-level = 3
+
+[profile.dev.package.low-bits]
+opt-level = 3
+
+[profile.dev.package.memchr]
+opt-level = 3
+
+[profile.dev.package.memmap2]
+opt-level = 3
+
+[profile.dev.package.moved-task]
+opt-level = 3
+
+[profile.dev.package.once_cell]
+opt-level = 3
+
+[profile.dev.package.openssl-probe]
+opt-level = 3
+
+[profile.dev.package.parking_lot_core]
+opt-level = 3
+
+[profile.dev.package.polled]
+opt-level = 3
+
+[profile.dev.package.polling]
+opt-level = 3
+
+[profile.dev.package.privileged-start]
+opt-level = 3
+
+[profile.dev.package.proc-macro2]
+opt-level = 3
+
+[profile.dev.package.proven-index]
+opt-level = 3
+
+[profile.dev.package.quote]
+opt-level = 3
+
+[profile.dev.package.rayon]
+opt-level = 3
+
+[profile.dev.package.rayon-core]
+opt-level = 3
+
+[profile.dev.package.ref-or-box]
+opt-level = 3
+
+[profile.dev.package.regex-automata]
+opt-level = 3
+
+[profile.dev.package.regex-syntax]
+opt-level = 3
+
+[profile.dev.package.register-hint]
+opt-level = 3
+
+[profile.dev.package.ring]
+opt-level = 3
+
+[profile.dev.package.rustix]
+opt-level = 3
+
+[profile.dev.package.rustls]
+opt-level = 3
+
+[profile.dev.package.rustls-native-certs]
+opt-level = 3
+
+[profile.dev.package.rustls-pki-types]
+opt-level = 3
+
+[profile.dev.package.rustls-webpki]
+opt-level = 3
+
+[profile.dev.package.scopeguard]
+opt-level = 3
+
+[profile.dev.package.sha256-ni]
+opt-level = 3
+
+[profile.dev.package.shared-bytes]
+opt-level = 3
+
+[profile.dev.package.simdutf8]
+opt-level = 3
+
+[profile.dev.package.single-lock]
+opt-level = 3
+
+[profile.dev.package.smallvec]
+opt-level = 3
+
+[profile.dev.package.sockets]
+opt-level = 3
+
+[profile.dev.package.stand-in]
+opt-level = 3
+
+[profile.dev.package.subtle]
+opt-level = 3
+
+[profile.dev.package.task-block]
+opt-level = 3
+
+[profile.dev.package.tether]
+opt-level = 3
+
+[profile.dev.package.text-key]
+opt-level = 3
+
+[profile.dev.package.tinyvec]
+opt-level = 3
+
+[profile.dev.package.unicode-ident]
+opt-level = 3
+
+[profile.dev.package.unicode-normalization]
+opt-level = 3
+
+[profile.dev.package.unicode-segmentation]
+opt-level = 3
+
+[profile.dev.package.untrusted]
+opt-level = 3
+
+[profile.dev.package.winnow]
+opt-level = 3
+
+[profile.dev.package.winnow-grammar]
+opt-level = 3
+
+[profile.dev.package.winnow-grammar-rt]
+opt-level = 3
+
+[profile.dev.package.zerocopy]
+opt-level = 3
+
+[profile.dev.package.zeroize]
+opt-level = 3
