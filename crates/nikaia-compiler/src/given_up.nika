@@ -1,0 +1,591 @@
+// **A buffer given a new value in a block nested below its `let`, while a
+// view of the old value is still used** (ADR-views-v5 D9, #5725): the old
+// value lives on, so each value goes into a keep declared beside the `let`,
+// and the name is a view of the one it holds now.
+//
+// `buffers.nika` plans this from `view_changes`' answer without the checker's
+// facts, so it knows a view a call hands back (`longest(x, y)`), and not one
+// the checker finds: a slice, `xs.iter()`, `t.trim()`. The emitter asks
+// `view_changes` with those facts, and what it says here goes into the plans.
+//
+// **A keep lends its values, it does not change them**: a name changed in
+// place, or handed over whole, after its first new value stays as it was.
+
+use std::collections
+
+/// What the uses of one such buffer say, read in the block of its `let`.
+struct GivenUp {
+	/// The buffer's `let`, and the name it binds.
+	at: i64,
+	name: String,
+	/// What it holds, as the checker or the program says.
+	ty: Ty,
+	/// The statement of the `let`'s own block being read.
+	top: i64,
+	/// Whether every use so far only reads it.
+	lends: bool,
+	/// The statement of the `let`'s own block that changes it in place last.
+	changed: i64?,
+	/// Each new value: the statement of the `let`'s own block that holds the
+	/// assignment, and the assignment's own.
+	given: Vec[(i64, i64)],
+	/// Whether each value it holds is a list of text literals, and whether
+	/// one of them is no text of its own.
+	literals: bool,
+	borrowed: bool,
+}
+
+/// **The keep plans, with the buffers `view_changes` gives up in a nested
+/// block** (`give_ups.kept`) that they do not place yet; whether any was
+/// added. An assignment such a name gets is then no binding of its own.
+fn given_up_places(
+	program: ref Program,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut give_ups: VcGiveUps,
+	mut plans: collections::BTreeMap[String, BufferPlan],
+) -> bool sync {
+	if give_ups.kept.is_empty() {
+		return false
+	}
+	let wanted: Vec[i64] = give_ups.kept.keys().collect()
+	let mut placed = false
+	for item in program.items {
+		match item.node {
+			Item::Fn { name, body, .. } => {
+				let key = key_of_function(name, "", ask.names)
+				placed = given_up_in(key, body, wanted, facts, ask, holes_of, give_ups, plans)
+					|| placed
+			},
+			Item::Impl { target, methods, .. } => {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, body, .. } => {
+							let key = key_of_function(
+								name,
+								ask.names.resolve(target.name),
+								ask.names,
+							)
+							placed = given_up_in(
+								key,
+								body,
+								wanted,
+								facts,
+								ask,
+								holes_of,
+								give_ups,
+								plans,
+							)
+								|| placed
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return placed
+}
+
+/// `given_up_places` for one function, by the key of its plan.
+fn given_up_in(
+	key: String,
+	body: ref Block,
+	wanted: ref Vec[i64],
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut give_ups: VcGiveUps,
+	mut plans: collections::BTreeMap[String, BufferPlan],
+) -> bool sync {
+	let mut plan = plans.get(key)?.clone() ?? return false
+	let mut placed = false
+	for block in check_visit_blocks_within(body) {
+		for j in 0..<block.stmts.len() {
+			let at = block.stmts[j].span.start as i64
+			if !wanted.contains(at) || plan.puts.contains_key(at) {
+				continue
+			}
+			let found = given_up_read_from(block, j, facts, ask, holes_of) ?? continue
+			if !given_up_fits(found, ask) {
+				continue
+			}
+			let after = found.changed
+			plan.puts.insert(at, KeepAt::Local(at))
+			plan.opaque_puts.insert(at)
+			plan.given_up.insert(at)
+			plan.local_keeps.insert(at)
+			if after != null {
+				plan.late_puts.insert(
+					at,
+					LatePut { after: after ?? at, name: found.name.clone(), reassigned: true },
+				)
+			}
+			for (_, statement) in found.given {
+				plan.reputs.insert(statement, KeepAt::Local(at))
+				give_ups.rebound.remove(statement)
+			}
+			give_ups.unmuted.remove(at)
+			placed = true
+		}
+	}
+	if placed {
+		plans.insert(key.clone(), plan)
+	}
+	return placed
+}
+
+/// The uses of what the `let` at `block.stmts[j]` binds, or null where it is
+/// no `let` of one name whose type is known.
+fn given_up_read_from(
+	block: ref Block,
+	j: i64,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+) -> GivenUp? sync {
+	let stmt = block.stmts.get(j) ?? return null
+	let (names, value, ty) = match stmt.node {
+		Stmt::Let { names, value, ty, .. } => (names, value, ty),
+		else => return null,
+	}
+	if names.len() != 1 {
+		return null
+	}
+	let bound = names.first() ?? return null
+	let held = match ty {
+		null => facts.let_types.get(node_key(value))?.clone() ?? return null,
+		written => written_ty(ask.names, ask.aliases, written),
+	}
+	let mut found = GivenUp {
+		at: stmt.span.start as i64,
+		name: ask.names.resolve(bound).clone(),
+		ty: held,
+		top: stmt.span.start as i64,
+		lends: true,
+		changed: null,
+		given: [],
+		literals: given_up_literals(value),
+		borrowed: given_up_borrowed(value, ask),
+	}
+	for k in j + 1..<block.stmts.len() {
+		let next = block.stmts.get(k) ?? break
+		found.top = next.span.start as i64
+		given_up_stmt(next, facts, ask, holes_of, found)
+	}
+	return found
+}
+
+/// Whether a keep can hold the buffer: it is only read from its first new
+/// value on, and its values hold no view, which a keep cannot take.
+fn given_up_fits(found: ref GivenUp, ask: ref VcAsk) -> bool sync {
+	if !found.lends || found.given.is_empty() {
+		return false
+	}
+	let changed = found.changed
+	if changed != null && found.given.iter().any(fn(one) { one.0 <= (changed ?? 0) }) {
+		return false
+	}
+	if found.literals && changed == null {
+		return true
+	}
+	let seen: Vec[String] = []
+	return !found.borrowed && given_up_owned(found.ty, ask, seen)
+}
+
+/// Whether a value of this type is all its own: numbers, text, the
+/// collections of `std` over such, and a struct of the program's own that
+/// holds only such.
+fn given_up_owned(ty: ref Ty, ask: ref VcAsk, seen: ref Vec[String]) -> bool sync {
+	return match ty {
+		Ty::OpenInteger => true,
+		Ty::Tuple(parts) => parts.iter().all(fn(part) { given_up_owned(part, ask, seen) }),
+		Ty::Nullable(inner) => given_up_owned(inner, ask, seen),
+		Ty::Named { view: true, .. } => false,
+		Ty::Named { name, args, .. } => {
+			if !args.iter().all(fn(arg) { given_up_owned(arg, ask, seen) }) {
+				return false
+			}
+			if given_up_plain(name) || name == "String" || seen.contains(name) {
+				return true
+			}
+			let short = name.strip_prefix("collections::") ?? name
+			if short == "Vec"
+				|| short == "HashMap"
+				|| short == "BTreeMap"
+				|| short == "HashSet"
+				|| short == "BTreeSet" {
+				return args.len() > 0
+			}
+			let declared = ask.own.types.get(name) ?? return false
+			if declared.fields.is_empty()
+				|| !declared.variants.is_empty()
+				|| !declared.mixed.is_empty()
+				|| !declared.tethered.is_empty() {
+				return false
+			}
+			let mut inside = seen.clone()
+			inside.push(name.clone())
+			declared.fields.iter().all(fn(field) { given_up_owned(field.ty, ask, inside) })
+		},
+		else => false,
+	}
+}
+
+/// A type that copies and is written in one word.
+fn given_up_plain(name: String) -> bool sync {
+	return a_number_name(name) || name == "bool" || name == "char"
+}
+
+/// Whether a value is a list of text literals, the program's own text.
+fn given_up_literals(value: ref Expr) -> bool sync {
+	return match value {
+		Expr::ListLit { items, .. } => !items.is_empty() && items.iter().all(fn(item) {
+			match item {
+				Expr::LitStr { .. } => true,
+				else => false,
+			}
+		}),
+		else => false,
+	}
+}
+
+/// Whether the value of the `let` is text that is not made there: a literal,
+/// or one of either kind. A literal assigned to a name that owns its text
+/// becomes a text of its own.
+fn given_up_borrowed(value: ref Expr, ask: ref VcAsk) -> bool sync {
+	return match value {
+		Expr::LitStr { .. } => true,
+		else => given_up_either(value, ask),
+	}
+}
+
+fn given_up_either(value: ref Expr, ask: ref VcAsk) -> bool sync {
+	return match value {
+		Expr::MethodCall { method, .. } => ask.names.resolve(method) == "into_either",
+		else => false,
+	}
+}
+
+/// Whether `expr` is the name itself, and not another of its spelling.
+fn given_up_is(
+	expr: ref Expr,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	found: ref GivenUp,
+) -> bool sync {
+	let name = match expr {
+		Expr::Variable(name, _) => ask.names.resolve(name),
+		else => return false,
+	}
+	if name != found.name {
+		return false
+	}
+	let declared = facts.declared.get(node_key(expr)) ?? return true
+	return match declared {
+		CheckDeclared::Binding(id) => {
+			let (span, _) = facts.bound_at.get(id) ?? return true
+			span.start as i64 == found.at
+		},
+		else => true,
+	}
+}
+
+/// Whether `expr` is a part of the name's value: `held.name`, `held[0].name`.
+fn given_up_part(
+	expr: ref Expr,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	found: ref GivenUp,
+) -> bool sync {
+	return match expr {
+		Expr::Field { base, .. } => given_up_is(base, facts, ask, found)
+			|| given_up_part(base, facts, ask, found),
+		Expr::SafeField { base, .. } => given_up_is(base, facts, ask, found)
+			|| given_up_part(base, facts, ask, found),
+		Expr::Index { base, .. } => given_up_is(base, facts, ask, found)
+			|| given_up_part(base, facts, ask, found),
+		else => false,
+	}
+}
+
+fn given_up_stmt(
+	stmt: ref Spanned[Stmt],
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	let at = stmt.span.start as i64
+	match stmt.node {
+		Stmt::Let { value, .. } => {
+			let lent = facts.lent_lets.contains(at) && given_up_part(value, facts, ask, found)
+			given_up_value(value, lent, facts, ask, holes_of, found)
+		},
+		Stmt::Comptime { value, .. } => given_up_value(value, false, facts, ask, holes_of, found),
+		Stmt::Assign { target, op, value } => {
+			if given_up_is(target, facts, ask, found) {
+				if op == null {
+					found.given.push((found.top, at))
+					found.literals = found.literals && given_up_literals(value)
+					found.borrowed = found.borrowed || given_up_either(value, ask)
+				} else {
+					found.changed = found.top
+				}
+			} else {
+				if given_up_part(target, facts, ask, found) {
+					found.changed = found.top
+				}
+				given_up_read(target, facts, ask, holes_of, found)
+			}
+			given_up_value(value, false, facts, ask, holes_of, found)
+		},
+		Stmt::For { iter, body, handler, .. } => {
+			let lent = !facts.owned_loops.contains(at)
+			given_up_value(iter, lent, facts, ask, holes_of, found)
+			given_up_block(body, facts, ask, holes_of, found)
+			match handler {
+				null => {},
+				caught => given_up_block(caught, facts, ask, holes_of, found),
+			}
+		},
+		Stmt::While { cond, body, .. } => {
+			given_up_value(cond, false, facts, ask, holes_of, found)
+			given_up_block(body, facts, ask, holes_of, found)
+		},
+		Stmt::Return(value) => {
+			given_up_value(value ?? return, false, facts, ask, holes_of, found)
+		},
+		Stmt::Expr(value) => given_up_value(value, false, facts, ask, holes_of, found),
+		Stmt::Emit(value) => given_up_value(value, false, facts, ask, holes_of, found),
+		Stmt::Break => {},
+		Stmt::Continue => {},
+	}
+}
+
+fn given_up_block(
+	block: ref Block,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	for stmt in block.stmts {
+		given_up_stmt(stmt, facts, ask, holes_of, found)
+	}
+}
+
+/// An expression whose value goes somewhere: the name itself is handed over
+/// there, and so is a field of it that does not copy, unless it is `lent`.
+/// An element is never moved out of its list.
+fn given_up_value(
+	expr: ref Expr,
+	lent: bool,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	if given_up_is(expr, facts, ask, found) {
+		found.lends = found.lends && lent
+		return
+	}
+	if given_up_part(expr, facts, ask, found) {
+		let stays = lent || match expr {
+			Expr::Index { .. } => true,
+			else => given_up_copies(expr, facts, ask, found),
+		}
+		found.lends = found.lends && stays
+	}
+	given_up_read(expr, facts, ask, holes_of, found)
+}
+
+/// Whether a field of the name's value copies: `held.count`,
+/// `held.place.line`.
+fn given_up_copies(
+	expr: ref Expr,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	found: ref GivenUp,
+) -> bool sync {
+	let ty = given_up_type(expr, facts, ask, found) ?? return false
+	return match ty {
+		Ty::Named { name, view: false, .. } => given_up_plain(name),
+		else => false,
+	}
+}
+
+/// The type of the name, or of a field reached through fields alone; null for
+/// any other part.
+fn given_up_type(
+	expr: ref Expr,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	found: ref GivenUp,
+) -> Ty? sync {
+	if given_up_is(expr, facts, ask, found) {
+		return found.ty.clone()
+	}
+	let (base, name) = match expr {
+		Expr::Field { base, name, .. } => (base, ask.names.resolve(name)),
+		else => return null,
+	}
+	let held = given_up_type(base, facts, ask, found) ?? return null
+	let owner = match held {
+		Ty::Named { name, .. } => name,
+		else => return null,
+	}
+	let declared = ask.own.types.get(owner) ?? return null
+	for field in declared.fields {
+		if field.name == name {
+			return field.ty.clone()
+		}
+	}
+	return null
+}
+
+/// An expression that is only read where it stands, and what it holds.
+fn given_up_read(
+	expr: ref Expr,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	if check_visit_has_holes(expr) {
+		for hole in holes_of(expr) {
+			given_up_read(hole, facts, ask, holes_of, found)
+		}
+	}
+	match expr {
+		Expr::Variable(_, _) => return,
+		Expr::Field { base, .. } => {
+			given_up_read(base, facts, ask, holes_of, found)
+			return
+		},
+		Expr::SafeField { base, .. } => {
+			given_up_read(base, facts, ask, holes_of, found)
+			return
+		},
+		Expr::Index { base, index, .. } => {
+			given_up_read(base, facts, ask, holes_of, found)
+			given_up_value(index, false, facts, ask, holes_of, found)
+			return
+		},
+		Expr::MethodCall { receiver, method, args, config, .. } => {
+			given_up_receiver(receiver, ask.names.resolve(method), facts, ask, holes_of, found)
+			given_up_args(args, facts, ask, holes_of, found)
+			for setting in config {
+				given_up_value(setting.value, false, facts, ask, holes_of, found)
+			}
+		},
+		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			given_up_receiver(receiver, ask.names.resolve(method), facts, ask, holes_of, found)
+			given_up_args(args, facts, ask, holes_of, found)
+			for setting in config {
+				given_up_value(setting.value, false, facts, ask, holes_of, found)
+			}
+		},
+		Expr::Call { func, args, config, .. } => {
+			given_up_value(func, false, facts, ask, holes_of, found)
+			given_up_args(args, facts, ask, holes_of, found)
+			for setting in config {
+				given_up_value(setting.value, false, facts, ask, holes_of, found)
+			}
+		},
+		// A comparison reads both its sides.
+		Expr::Binary { op, lhs, rhs, .. } => {
+			given_up_value(lhs, op.is_comparison(), facts, ask, holes_of, found)
+			given_up_value(rhs, op.is_comparison(), facts, ask, holes_of, found)
+			return
+		},
+		// What code that runs elsewhere or later takes with it is not asked.
+		Expr::Closure { .. } => {
+			given_up_unasked(expr, ask, holes_of, found)
+			return
+		},
+		Expr::Spawn { .. } => {
+			given_up_unasked(expr, ask, holes_of, found)
+			return
+		},
+		Expr::Async(_, _, _, _, _) => {
+			given_up_unasked(expr, ask, holes_of, found)
+			return
+		},
+		Expr::AsyncGroup(_, _, _, _, _) => {
+			given_up_unasked(expr, ask, holes_of, found)
+			return
+		},
+		else => {
+			for child in check_visit_children(expr) {
+				given_up_value(child, false, facts, ask, holes_of, found)
+			}
+		},
+	}
+	let mut blocks: Vec[ref Block] = []
+	check_visit_own_blocks_into(expr, blocks)
+	for block in blocks {
+		given_up_block(block, facts, ask, holes_of, found)
+	}
+}
+
+fn given_up_unasked(
+	expr: ref Expr,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	if vc_names_in(expr, found.name, ask, holes_of) {
+		found.lends = false
+	}
+}
+
+fn given_up_args(
+	args: ref Vec[Expr],
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	for arg in args {
+		let node = node_key(arg)
+		if facts.mut_args.contains(node)
+			&& (given_up_is(arg, facts, ask, found) || given_up_part(arg, facts, ask, found)) {
+			found.changed = found.top
+			given_up_read(arg, facts, ask, holes_of, found)
+			continue
+		}
+		given_up_value(arg, facts.lent_args.contains(node), facts, ask, holes_of, found)
+	}
+}
+
+/// What a method is called on: read, changed, or handed to it whole.
+fn given_up_receiver(
+	receiver: ref Expr,
+	method: String,
+	facts: ref CheckFacts,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut found: GivenUp,
+) sync {
+	if given_up_is(receiver, facts, ask, found) || given_up_part(receiver, facts, ask, found) {
+		let node = node_key(receiver)
+		let taken = facts.consumed_last_uses.contains(node) || given_up_takes(node, facts, ask)
+		if facts.mut_receivers.contains(node) || !vc_methods_all(method, false, ask) {
+			found.changed = found.top
+		} else if taken {
+			found.lends = false
+		}
+	}
+	given_up_read(receiver, facts, ask, holes_of, found)
+}
+
+/// Whether the method called on the receiver `node` takes it whole, or is
+/// none the ledgers know.
+fn given_up_takes(node: i64, facts: ref CheckFacts, ask: ref VcAsk) -> bool sync {
+	let key = facts.method_callees.get(node) ?? return true
+	let contract = ask.own.functions[key] ?? ask.library.functions[key] ?? return true
+	return vc_takes_self(contract)
+}

@@ -62,6 +62,14 @@ fn run(dir: String, nikaia: String, args: Vec[String]) throws {
 	println(f"exit {out.code}")
 }
 
+// Two links under `tree` that are no file of it, as
+// `packages/parser-generator/oracle/crate` is: one leads out of the tree, one
+// nowhere. The walk passes over both.
+fn links(base: String) throws {
+	process::command("ln", ["-s", "../..", "tree/packages/out"]).dir(base.clone()).run()
+	process::command("ln", ["-s", "nowhere", "tree/packages/gone"]).dir(base).run()
+}
+
 fn main() throws {
 	let repo = root()
 	let nikaia = toolchain()
@@ -100,6 +108,7 @@ fn main() throws {
 	put(tree, "crates/nikaia-compiler/src/x.nika", "// ADR~901 D4 in the compiler\n")
 	put(tree, "docs/history/adr/README.md", "ADR~901 D3 is archived.\n")
 	put(tree, "src/main.nika", "// ADR~901 D3 outside the searched files\n")
+	links(base)
 	run(base, nikaia, ["table.txt", "--root", "tree", "--dry-run"])
 	show(tree, "docs/notes.md")
 	run(base, nikaia, ["table.txt", "--root", "tree"])

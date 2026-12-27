@@ -640,7 +640,7 @@ grammar! {
             -> { }
           | "E-"
             -> { }
-          | c:any if(pg_number_char(c))
+          | c:any if(pg_number_char(c), "`pg_number_char(c)`")
             -> { }
 
         rule F_TEXT -> String =
@@ -4260,7 +4260,7 @@ grammar! {
             -> { }
           | "E-"
             -> { }
-          | c:any if(pg_number_char(c))
+          | c:any if(pg_number_char(c), "`pg_number_char(c)`")
             -> { }
 
         rule F_TEXT -> String =

@@ -1190,7 +1190,17 @@ fn parse_atom(mut s: Stream, mut cx: Scope) -> ModelPattern throws {
 		let body = parse_pattern(content, cx)
 		content.punct(",")
 		let sync_ = parse_pattern(content, cx)
-		return ModelPattern::Recover(binding, body, sync_)
+		let mut make: Vec[Tok]? = null
+		if content.peek_punct(",") {
+			content.punct(",")
+			make = parse_expr(content)
+		}
+		if !content.is_empty() {
+			throw content.error(
+				"expected `recover(rule, sync)` or `recover(rule, sync, |error, range| value)`",
+			)
+		}
+		return ModelPattern::Recover(binding, body, sync_, make)
 	}
 	if s.peek_word(0, "if") {
 		if binding != null {
@@ -1673,10 +1683,11 @@ fn resolve_walk(
 			}
 			ModelPattern::Fold(g)
 		}
-		ModelPattern::Recover(b, body, sync_) => ModelPattern::Recover(
+		ModelPattern::Recover(b, body, sync_, make) => ModelPattern::Recover(
 			b?.clone(),
 			resolve_walk(body, names, typed),
 			resolve_walk(sync_, names, typed),
+			make?.clone(),
 		)
 		else => p.clone()
 	}

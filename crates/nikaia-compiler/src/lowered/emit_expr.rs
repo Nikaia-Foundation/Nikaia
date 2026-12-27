@@ -53,7 +53,14 @@ impl EmitState {
             self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
             walk.fitting = around;
             let optional = fit.as_ref().unwrap().optional || self.facts.wrapped.contains_key(&at) || self.facts.some_tails.contains(&at);
-            out.push(&format!("; {} }}", emit_fitted_kept(fit.as_ref().unwrap(), optional, host.overlaps_user_code())));
+            let fails = match self.facts.kept_code_types.get(&at) {
+                None => false,
+                Some(Ty::Fn { can_throw, .. }) => { let can_throw = *can_throw; can_throw },
+                _ => false,
+            };
+            let named = self.emit_kept_code_type(host, at, fit.as_ref().unwrap().pauses, fails, false, &vec![]);
+            let made = emit_fitted_kept(fit.as_ref().unwrap(), optional, host.overlaps_user_code(), (named).as_deref());
+            out.push(&format!("; {} }}", made));
             return Ok(());
         }
         if walk.weighing != at && world.weights.contains_key(&at) {
