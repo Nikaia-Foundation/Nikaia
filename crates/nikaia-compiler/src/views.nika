@@ -202,7 +202,7 @@ fn a_receiver_with_a_view(asked: ref Asked, ty: ref Ty) -> bool {
 // number `at` (#5051): for a receiver whose type the walk does not know. `std`
 // has none by the name, and a method with no signature says nothing. Asked at
 // the call that needs it: few calls hand a struct of views on.
-fn every_method_reads(asked: ref Asked, called: ref str, at: i64) -> bool {
+fn every_method_reads(asked: ref Asked, called: String, at: i64) -> bool {
 	let method = f"::{called}"
 	for (key, _) in asked.library.functions {
 		if key.ends_with(method) {

@@ -78,7 +78,12 @@ pub(crate) fn is_a_container_name(callee: &str) -> bool {
     is_a_map_name(&name)
 }
 
-pub(crate) fn plain_string(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { names.resolve(ty.name) == "String" && ty.generics.is_empty() && !ty.is_view && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
+pub(crate) fn written_as_text(names: &winnow_grammar::InternerContext, ty: &Type) -> bool {
+    let name = names.resolve(ty.name);
+    name == TEXT || name == TEXT_VIEW
+}
+
+pub(crate) fn plain_string(names: &winnow_grammar::InternerContext, ty: &Type) -> bool { written_as_text(names, ty) && ty.generics.is_empty() && !ty.is_view && !ty.is_tuple && !ty.is_slice && (*ty.code).is_none() }
 
 pub(crate) fn container_of(names: &winnow_grammar::InternerContext, ty: &Type) -> Option<String> {
     if ty.is_view || ty.is_tuple || (*ty.code).is_some() { return None; }
