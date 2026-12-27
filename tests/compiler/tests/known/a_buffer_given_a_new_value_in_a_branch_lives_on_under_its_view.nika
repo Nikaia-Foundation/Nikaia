@@ -1,0 +1,114 @@
+// Known defect: A list given a new value in a branch while a view of the old one is still read is refused by rustc (NK1343) (#5725)
+//
+// Giving a value up is not changing it (Part I 6.6, ADR-views-v5 D9): the old
+// one lives on while the view of it is used, in a branch as outside one.
+use std::collections
+
+struct Bag {
+	name: String,
+	items: Vec[i64],
+}
+
+fn sliced(xs: Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let read = held[0..]
+	if xs.len() > 1 {
+		held = [1]
+	}
+	println(f"sliced {read.len()} {held.len()}")
+}
+
+fn walked(xs: Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let read = held.iter()
+	if xs.len() > 1 {
+		held = [1]
+	}
+	println(f"walked {read.count()} {held.len()}")
+}
+
+fn matched(xs: Vec[i64]) throws {
+	let mut held: Vec[i64] = [3000000000, 5, 6]
+	let read = held[0..]
+	match xs.len() {
+		2 => { held = [1] }
+		else => {}
+	}
+	println(f"matched {read[0] + read[1]} {held[0]}")
+}
+
+// Filled before the view is taken, and in a loop many times given up.
+fn looped(xs: Vec[i64]) throws {
+	let mut held: Vec[i64] = []
+	for x in xs { held.push(x) }
+	let read = held[0..]
+	for i in 0..<3 {
+		held = [i, i, i]
+	}
+	println(f"looped {read.len()} {held.len()} {held[2]}")
+}
+
+// The view is of whichever value the turn finds.
+fn turned() throws {
+	let mut held = [4, 5, 6]
+	let mut total = 0
+	for i in 0..<3 {
+		let read = held[0..]
+		if i > 0 {
+			held = [i]
+		}
+		total += read.len()
+	}
+	println(f"turned {total} {held.len()}")
+}
+
+fn element(xs: Vec[i64]) throws {
+	let mut held = [f"a{xs.len()}", f"b{xs.len()}"]
+	let read = held[0]
+	if xs.len() > 1 {
+		held = [f"c{xs.len()}"]
+	}
+	println(f"element {read} {held[0]}")
+	for h in held { println(h) }
+}
+
+fn trimmed(xs: Vec[i64]) throws {
+	let mut held = f" abc{xs.len()} "
+	let read = held.trim()
+	if xs.len() > 1 {
+		held = f"x{xs.len()}"
+	}
+	println(f"trimmed {read} {held}")
+}
+
+fn field(xs: Vec[i64]) throws {
+	let mut held = Bag { name: f"n{xs.len()}", items: [1, 2] }
+	let read = held.items[0..]
+	if xs.len() > 1 {
+		held = Bag { name: f"m{xs.len()}", items: [3] }
+	}
+	println(f"field {read.len()} {held.items.len()} {held.name}")
+}
+
+fn mapped(xs: Vec[i64]) throws {
+	let mut held: collections::BTreeMap[i64, String] = collections::BTreeMap()
+	held.insert(1, f"a{xs.len()}")
+	let read = held.keys()
+	if xs.len() > 1 {
+		held = collections::BTreeMap()
+	}
+	println(f"mapped {read.count()} {held.len()}")
+}
+
+fn main() throws {
+	let xs = [0, 1]
+	sliced(xs)
+	walked(xs)
+	matched(xs)
+	looped(xs)
+	turned()
+	element(xs)
+	trimmed(xs)
+	field(xs)
+	mapped(xs)
+}
