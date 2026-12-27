@@ -177,7 +177,7 @@ export async function open(section) {
   const SLOPE = 0.62, one = all.length === 1, whole = () => ({ target: midst(entry).add(V(tall() ? 1.5 : 0, 0.4, 0)), dist: frameOf((entry.w * SCALE + 4.6) * (tall() ? 0.95 : 1), entry.h * SCALE + 3, 0.5), yaw: tall() ? 0.5 : -0.24, pitch: tall() ? 0.5 : 0.42 });
   const VIEWS = {
     world: { look: () => one ? whole() : all.length < 5 ? { target: V((plain.x0 + plain.x1) / 2, 0, (plain.z0 + plain.z1) / 2 + (tall() ? 1 : 0.6)), dist: frameOf(plain.x1 - plain.x0 - (tall() ? 4 : 2), plain.z1 - plain.z0 + (tall() ? 4 : 0), 0.82), yaw: tall() ? 0 : -0.1, pitch: 0.82 } : { target: V((plain.x0 + plain.x1) / 2, 0, 6), dist: frameOf(plain.x1 - plain.x0 + 14, plain.z1 - plain.z0 + 6, 0.85), yaw: 0, pitch: 0.85 } },
-    gate: { look: () => { if (claim) { const a = claim.yard.x - 1.1, b = claim.slot.x + 1.4, [x, z] = claim.net.at((a + b) / 2, claim.yard.z - 0.7); return { target: V(x, FLOOR + 0.45, z), dist: frameOf((b - a) * SCALE * (tall() ? 0.68 : 0.9), 1, 0.5), yaw: tall() ? -0.72 : 0.1, pitch: tall() ? 0.55 : 0.5 }; } const [x, z] = entry.at(tall() ? -0.6 : 1, entry.gate[1]); return { target: V(x, FLOOR + 0.6, z), dist: 7.5 * wideBy(), yaw: 0.3, pitch: 0.42 }; } },
+    gate: { look: () => { if (claim) { const a = claim.yard.x - 1.1, b = claim.slot.x + 1.4, [x, z] = claim.net.at((a + b) / 2, claim.yard.z - 0.7); return { target: V(x, FLOOR + 0.45, z), dist: frameOf((b - a) * SCALE * (tall() ? 0.68 : 0.9), 1, 0.5), yaw: tall() ? -0.72 : 0.1, pitch: tall() ? 0.55 : 0.5 }; } const net = tour.gate, [x, z] = net.at(tall() ? -0.6 : 1, net.gate[1]); return { target: V(x, FLOOR + 0.6, z), dist: 7.5 * wideBy(), yaw: 0.3, pitch: 0.42 }; } },
     machines: { look: () => one ? whole() : ({ target: tour.eye.clone(), dist: 6.6 * wideBy(), yaw: 0.12, pitch: SLOPE }) },
     run: { look: () => one ? whole() : ({ target: at.target.clone(), dist: at.dist, yaw: at.yaw, pitch: at.pitch }) },
   };
@@ -194,6 +194,7 @@ export async function open(section) {
     const to = VIEWS[name].look();
     section.querySelectorAll("[data-view]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.view === name));
     $("from").hidden = true; $("code").hidden = true;
+    { const more = !one && (name === "machines" || (name === "gate" && !claim && all.length > 1)); for (const [b, word] of [[$("prev"), "Previous"], [$("next"), "Next"]]) { b.hidden = !more; b.setAttribute("aria-label", `${word} ${name === "gate" ? "gate" : "machine"}`); } }
     const was = view; view = name; follow = name === "run" && !one; flight = null; hold = null;
     if (name !== was) { if ((name === "machines" && !(shows_ && tour.done)) || name === "gate" && !shows_) tour.begin(); if (name === "gate") tour.step(0, true); if (one && name === "run") run.again(); }
     if (name === "machines") Object.assign(to, VIEWS.machines.look());
@@ -319,13 +320,12 @@ export async function open(section) {
     if (one && view === "machines" && tour.round > 0 && !touched) go("run", false);
     if (one && view === "run" && run.rounds > 0 && !touched && (rested += dt) > 3) { rested = 0; go("machines", false); }
     // Whoever looked round by hand and lets go is taken along again.
-    if (story && touched && !fingers.size && (idle += dt) > 12) { touched = false; idle = 0; story.auto = true; go(story.runs ? "run" : ["see", "end"].includes(story.phase) ? "world" : "gate"); }
+    if (story && touched && !fingers.size && (idle += dt) > 40) { touched = false; idle = 0; story.auto = true; go(story.runs ? "run" : ["see", "end"].includes(story.phase) ? "world" : "gate"); }
     story?.step(dt);
-    // Left alone, the page shows one after the other: the land, its gate, Nik on
+    // As long as nobody steers, the page shows one after the other: the land, its gate, Nik on
     // the checker's way, and the program running.
     if (shows_ && !flight && !hop) {
-      if (touched) { if (!fingers.size && (idle += dt) > 12) { touched = false; idle = 0; go(view); } }
-      else if ((rested += dt) > LASTS[view] || (view === "run" && run.rounds > ran)) { rested = 0; go({ world: "gate", gate: "machines", machines: "run", run: "world" }[view]); ran = run.rounds; }
+      if ((rested += dt) > LASTS[view] || (view === "run" && run.rounds > ran)) { rested = 0; go({ world: "gate", gate: "machines", machines: "run", run: "world" }[view]); ran = run.rounds; }
     }
     const live = !stuck && (view === "run" || (view === "world" && !one));
     if (!stuck && (live || !one) && (!story || story.runs)) for (let i = 0; i < GOES; i++) { run.step(dt * EACH); if (follow) chase(dt * EACH); }
@@ -354,18 +354,20 @@ export async function open(section) {
 
   // ---- moving freely
   let touched = false; const R = WIDE / 2 + 20;
+  // As on a map: one finger moves over the land, two bring it nearer, turn and
+  // tilt it. A mouse turns, and moves with the right button or Shift.
   const fingers = new Map();
-  const free = () => { idle = 0; flight = null; follow = false; touched = true; if (story) story.auto = false; };
-  const pan = (dx, dy) => { const k = (at.dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight, s = Math.sin(at.yaw), c = Math.cos(at.yaw); at.target.x = clamp(at.target.x - (dx * c + dy * s) * k, -R, R); at.target.z = clamp(at.target.z + (dx * s - dy * c) * k, -R, R); at.target.y = mix(at.target.y, high(at.target.x, at.target.z) + 1, 0.12); };
+  const free = () => { idle = 0; flight = null; follow = shows_ = false; touched = true; if (story) story.auto = false; };
+  const pan = (dx, dy) => { const k = (at.dist * 2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight, s = Math.sin(at.yaw), c = Math.cos(at.yaw); dy /= Math.max(0.4, Math.sin(at.pitch)); at.target.x = clamp(at.target.x - (dx * c + dy * s) * k, -R, R); at.target.z = clamp(at.target.z + (dx * s - dy * c) * k, -R, R); at.target.y = mix(at.target.y, high(at.target.x, at.target.z) + 1, 0.12); };
   const spin = (dx, dy) => { at.yaw -= dx * 0.005; at.pitch = clamp(at.pitch + dy * 0.004, 0.03, 1.5); };
   const zoom = (k) => { at.dist = clamp(at.dist * k, 2, MOST); };
-  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.button === 2 || e.shiftKey }); });
+  canvas.addEventListener("pointerdown", (e) => { canvas.setPointerCapture(e.pointerId); fingers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, pan: e.pointerType === "touch" || e.button === 2 || e.shiftKey }); });
   canvas.addEventListener("pointermove", (e) => {
     const f = fingers.get(e.pointerId); if (!f) return;
     const dx = e.clientX - f.x, dy = e.clientY - f.y;
     if (Math.hypot(e.clientX - f.sx, e.clientY - f.sy) < 5 && fingers.size < 2) return;
     free();
-    if (fingers.size === 2) { const o = [...fingers.values()].find((x) => x !== f), was = Math.hypot(f.x - o.x, f.y - o.y), is = Math.hypot(e.clientX - o.x, e.clientY - o.y); zoom(was / Math.max(is, 1)); pan(dx / 2, dy / 2); }
+    if (fingers.size === 2) { const o = [...fingers.values()].find((x) => x !== f), was = Math.hypot(f.x - o.x, f.y - o.y), is = Math.hypot(e.clientX - o.x, e.clientY - o.y); zoom(was / Math.max(is, 1)); at.yaw += turn(Math.atan2(f.y - o.y, f.x - o.x), Math.atan2(e.clientY - o.y, e.clientX - o.x)); spin(0, dy / 2); }
     else if (f.pan) pan(dx, dy); else spin(dx, dy);
     f.x = e.clientX; f.y = e.clientY; f.far = true;
   });
@@ -377,8 +379,24 @@ export async function open(section) {
     const { origin: o, direction: d } = ray.ray; let slot = null;
     for (let y = 1.6 * SCALE + FLOOR; !slot && y >= FLOOR - 0.01; y -= 0.1) { const k = (y - o.y) / d.y; if (k > 0) slot = works.find(o.x + d.x * k, o.z + d.z * k); }
     $("code").hidden = !slot;
-    if (slot) { const told = tour.about(slot, landOf(slot)); $("line").textContent = landOf(slot).code || told.code; $("what").textContent = told.text; }
+    if (slot) { visit(slot); const told = tour.about(slot, landOf(slot)); $("line").textContent = landOf(slot).code || told.code; $("what").textContent = told.text; $("code").hidden = false; }
   }
+  // Nik goes to the machine that is tapped, or to the next one, and stays there.
+  function visit(slot) {
+    if (one || view === "run") return;
+    const k = tour.stops.findIndex((s) => s.slot === slot);
+    shows_ = touched = false; if (story) story.auto = false;
+    if (view !== "machines") go("machines");
+    if (k >= 0) { tour.stand(k, true); return fly(VIEWS.machines.look(), true, 3); }
+    touched = true; const [x, z] = slot.net.at(slot.x, slot.z); fly({ ...VIEWS.machines.look(), target: V(x, FLOOR + 0.5, z) }, true, 3);
+  }
+  function turnTo(by) {
+    shows_ = touched = false; if (story) story.auto = false;
+    if (view === "gate") { const nets_ = all.filter((n) => n.gate); tour.gate = nets_[(nets_.indexOf(tour.gate) + by + nets_.length) % nets_.length]; tour.step(0, true); }
+    else { const n = tour.stops.length; if (!n) return; tour.stand((tour.done + by + n) % n, true); }
+    $("code").hidden = true; const to = VIEWS[view].look(); if (calm) { Object.assign(at, to); flight = hop = null; frame(0); } else fly(to, true, 3);
+  }
+  $("prev").addEventListener("click", () => turnTo(-1)); $("next").addEventListener("click", () => turnTo(1));
   const landOf = (slot) => { let n = slot.node; while (n && !codes.get(n.id)?.code) n = slot.net.all.get(n.up); return codes.get(n?.id) ?? { code: "" }; };
   const up = (e) => { const f = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (e.type === "pointerup" && f && !f.far && !fingers.size) tap(e.clientX, e.clientY); };
   canvas.addEventListener("pointerup", up); canvas.addEventListener("pointercancel", up); canvas.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -433,5 +451,5 @@ export async function open(section) {
   };
   requestAnimationFrame(tick);
   // For pictures: one frame of one place, at a moment that is given.
-  window.world = { renderer, scene, go: (name) => { touched = false; go(name, true); frame(0); frame(0.02); }, frame, at, camera, THREE, skip, body, get run() { return run; }, get works() { return works; }, get nets() { return nets; }, get tour() { return tour; }, get claim() { return claim; }, get view() { return view; }, story, info: () => renderer.info.render };
+  window.world = { renderer, scene, swap, go: (name) => { touched = false; go(name, true); frame(0); frame(0.02); }, frame, at, camera, THREE, skip, body, get run() { return run; }, get works() { return works; }, get nets() { return nets; }, get tour() { return tour; }, get claim() { return claim; }, get view() { return view; }, story, info: () => renderer.info.render };
 }

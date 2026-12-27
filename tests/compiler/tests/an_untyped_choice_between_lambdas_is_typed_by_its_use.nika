@@ -1,0 +1,143 @@
+// Known defect: An `if` between two lambdas bound by an untyped `let` is an internal compiler error (#5262)
+//! A choice between lambdas bound by a `let` without a type is of the first
+//! function type the rest of the block gives it to, as a lambda alone is
+//! (Part I 5.3, ADR-lambdas-v2 D5): a parameter, a field, the function's
+//! result, a `let` that writes its type or a place assigned.
+
+struct Step {
+	run: fn(i64) -> i64,
+}
+
+struct Reader {
+	n: i64,
+}
+
+impl Reader {
+	fn read(ref self, f: fn(i64) -> i64) -> i64 {
+		return f(self.n)
+	}
+}
+
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1)
+}
+
+fn say(f: fn(ref String) -> String) -> String {
+	return f("hi")
+}
+
+fn apply_to[T](v: T, f: fn(T) -> T) -> T {
+	return f(v)
+}
+
+fn ask(f: fn() -> i64) -> i64 {
+	return f()
+}
+
+fn keeping(keep f: fn(i64) -> i64) -> Step {
+	return Step { run: f }
+}
+
+fn returned(a: i64) -> fn(i64) -> i64 {
+	let g = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+	return g
+}
+
+fn last(a: i64) -> fn(i64) -> i64 {
+	let g = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+	g
+}
+
+fn maybe(a: i64) -> (fn(i64) -> i64)? {
+	let g = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+	if a > 9 {
+		return null
+	}
+	return g
+}
+
+fn not_the_lambdas_return(a: i64) -> fn(i64) -> i64 {
+	let g = if a > 2 { fn() { a } } else { fn() { 1 } }
+	let q: fn(i64) -> i64 = fn(x) { return x + ask(g) }
+	return q
+}
+
+fn main() throws {
+	let a = 3
+	let g = if a > 2 { fn(x) { x + a } } else { fn(x) { x } }
+	println(go(g))
+	println(go(g))
+	println(g(7))
+
+	let matched = match a {
+		1 => fn(x) { x },
+		3 => fn(x) { x * 20 },
+		else => fn(x) { x + a },
+	}
+	println(go(matched))
+
+	let deep = if a > 5 { fn(x) { x } } else if a > 2 { fn(x) { x + 30 } } else { fn(x) { 0 } }
+	println(go(deep))
+
+	let block = {
+		let b = a + 1
+		fn(x) { x + b }
+	}
+	println(go(block))
+
+	let named = if a > 2 { go_on } else { fn(x) { x } }
+	println(go(named))
+
+	let text = if a > 2 { fn(x) { x + "!" } } else { fn(x) { x + "?" } }
+	println(say(text))
+
+	let field = if a > 2 { fn(x) { x + 50 } } else { fn(x) { x } }
+	let step = Step { run: field }
+	println(step.run(1))
+
+	let kept = if a > 2 { fn(x) { x + 60 } } else { fn(x) { x } }
+	println(go(keeping(kept).run))
+
+	let method = if a > 2 { fn(x) { x + 70 } } else { fn(x) { x } }
+	println(Reader { n: 1 }.read(method))
+
+	let second = if a > 2 { fn(x) { x + 80 } } else { fn(x) { x } }
+	let other = second
+	println(go(other))
+
+	println(go(returned(a)))
+	println(go(last(a)))
+	let m = maybe(a) ?? return
+	println(m(1))
+	println(go(not_the_lambdas_return(a)))
+
+	let given = if a > 2 { fn(x) { x + 90 } } else { fn(x) { x } }
+	let typed: fn(i64) -> i64 = given
+	println(typed(1))
+
+	let assigned = if a > 2 { fn(x) { x + 100 } } else { fn(x) { x } }
+	let mut place: fn(i64) -> i64 = fn(x) { 0 }
+	if a > 1 {
+		place = assigned
+	}
+	println(place(1))
+
+	let element = if a > 2 { fn(x) { x + 110 } } else { fn(x) { x } }
+	let all: Vec[fn(i64) -> i64] = [element, fn(x) { 0 }]
+	for f in all {
+		println(f(1))
+	}
+
+	let mut changed = if a > 2 { fn(x) { x + 120 } } else { fn(x) { x } }
+	println(go(changed))
+	changed = fn(x) { x * 5 }
+	println(go(changed))
+
+	let n: i64 = 5
+	let generic = if a > 2 { fn(x) { x + 130 } } else { fn(x) { x } }
+	println(apply_to(n, generic))
+}
+
+fn go_on(x: i64) -> i64 {
+	return x + 40
+}

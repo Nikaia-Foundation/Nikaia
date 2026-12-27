@@ -1,0 +1,17 @@
+// A field typed `fn(i64) -> i64 sync` read into a name is called from a `sync`
+// function, as the field itself is (#1118).
+struct Holder {
+	run: fn(i64) -> i64 sync,
+}
+
+fn through_a_name(b: ref Holder) -> i64 sync {
+	let r = b.run
+	return r(1)
+}
+
+fn at_once(b: ref Holder) -> i64 sync { return b.run(1) }
+
+fn main() throws {
+	let b = Holder { run: fn(x) { x + 1 } }
+	println(f"{through_a_name(b)} {at_once(b)}")
+}

@@ -1,0 +1,13 @@
+// The last value of a lambda is no field of a list the lambda made, read
+// through `first()?.` and `??`; a function's `return` is told the same (#5577).
+struct Made { name: String }
+
+fn mades(n: i64) -> Vec[Made] { return [Made { name: f"m{n}" }] }
+
+fn named(n: i64) -> String { return mades(n).first()?.name ?? "" }
+
+fn main() throws {
+	let o = [1, 2].map(fn(n) { mades(n).first()?.name ?? "" })
+	println(o[0])
+	println(named(1))
+}

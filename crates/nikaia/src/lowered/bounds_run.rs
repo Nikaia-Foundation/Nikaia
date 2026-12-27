@@ -119,7 +119,7 @@ pub(crate) fn bounds_across_of(parsed: &Parsed) -> Across { parsed.bounds.state.
 pub fn bounds_found_rows(parsed: &Parsed) -> Vec<(String, String)> {
     let mut rows: Vec<(String, String)> = vec![];
     let own = match bounds_across_of(parsed).own { Some(__nikaia_value) => __nikaia_value, None => return rows };
-    rows.reserve(own.returns.iter().size_hint().0); for (name, found) in own.returns.iter() { rows.push((nikaia_std::block::Text::from(name.to_string()), format!("{:?}", found))); }
+    rows.reserve(own.returns.iter().size_hint().0); for (name, found) in own.returns.iter() { rows.push((nikaia_std::block::Text::from(name.to_string()), format!("{:?}", found))); } ::core::mem::drop(own);
     rows
 }
 

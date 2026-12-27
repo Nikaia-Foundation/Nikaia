@@ -19,11 +19,13 @@ pub struct SpreadPlan {
     pub widths: collections::BTreeMap<i64, SpreadWidth>,
     pub parts: Vec<winnow_grammar::Symbol>,
     pub names: Vec<winnow_grammar::Symbol>,
+    pub choices: collections::BTreeMap<i64, ChoiceNames>,
+    pub lazy: Vec<winnow_grammar::Symbol>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SpreadPlan {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.names)
+        nikaia_std::__nikaia_deep_size!(self.word) + nikaia_std::__nikaia_deep_size!(self.widths) + nikaia_std::__nikaia_deep_size!(self.parts) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.lazy)
     }
 }
 
@@ -43,8 +45,13 @@ impl nikaia_std::block::DeepSize for SpreadCall {
 pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar::Symbol, widths: collections::BTreeMap<i64, SpreadWidth>) -> SpreadPlan {
     let mut wide: i64 = 0;
     let mut named: i64 = 0;
-    for (_, found) in widths.iter() {
-        let found = *found;
+    let mut choices: collections::BTreeMap<i64, ChoiceNames> = collections::BTreeMap::new();
+    for (at, found) in widths.iter() {
+        let at = *at;let found = *found;
+        if found.width < 0 {
+            choices.insert(at, choice_names(&mut *intern, at, found.width, found.names));
+            continue;
+        }
         wide = wide.max(found.width);
         named = named.max(found.names);
     }
@@ -53,7 +60,9 @@ pub fn spread_plan(intern: &mut impl ::core::ops::FnMut(&str) -> winnow_grammar:
     for i in 0..wide { parts.push(intern(&format!("{}", i))); }
     let mut names: Vec<winnow_grammar::Symbol> = vec![];
     for i in 0..named { names.push(intern(&format!("__spread{}", i))); }
-    SpreadPlan { word, widths, parts, names }
+    let mut lazy: Vec<winnow_grammar::Symbol> = vec![];
+    lazy.reserve(LAZY_STEPS.iter().size_hint().0); for step in LAZY_STEPS.iter() { lazy.push(intern(step)); }
+    SpreadPlan { word, widths, parts, names, choices, lazy }
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

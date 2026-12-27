@@ -267,12 +267,13 @@ fn emit_match_subject[H: EmitHost](
 	// A slice is reached through the reference by itself.
 	// **A `T?` of views of values that copy is matched as the values**
 	// (ADR-231 D1, `copied_walks`).
-	// A method call copies by itself (`emit_core_calls`).
-	let a_call = match value {
+	// A method call copies by itself (`emit_core_calls`), and so does a read
+	// in `copied_reads` (`emit_expr`).
+	let by_itself = match value {
 		Expr::MethodCall { .. } => true,
-		else => false,
+		else => state.facts.copied_reads.contains(node_key(value)),
 	}
-	let copied = !list && copied_view && !a_call
+	let copied = !list && copied_view && !by_itself
 	if list {
 		out.push("&(")
 	} else if copied {

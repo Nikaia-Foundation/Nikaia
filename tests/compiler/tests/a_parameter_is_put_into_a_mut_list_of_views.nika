@@ -1,0 +1,33 @@
+// A parameter pushed into a `mut` list of views: `Bytes` written without
+// `ref` (#5270), and a view whose trait method says `from` (#5483).
+struct E { n: i64 }
+
+trait N { fn feed(ref self, e: ref E, mut out: Vec[ref E] from e) }
+
+struct A { n: i64 }
+
+impl N for A {
+	fn feed(ref self, e: ref E, mut out: Vec[ref E] from e) { out.push(e) }
+}
+
+fn fill(mut c: Vec[ref Bytes], r: Bytes) { c.push(r) }
+
+fn of_bytes() throws {
+	let s: Bytes = "abc".bytes.clone()
+	let mut c: Vec[ref Bytes] = []
+	fill(c, s)
+	println(f"{c.len()} {c[0].len()}")
+}
+
+fn by_a_trait() throws {
+	let e = E { n: 3 }
+	let a = A { n: 0 }
+	let mut out: Vec[ref E] = []
+	a.feed(e, out)
+	println(f"{out.len()} {out[0].n}")
+}
+
+fn main() throws {
+	of_bytes()
+	by_a_trait()
+}

@@ -132,7 +132,7 @@ pub(crate) async fn cr_std_tree_key(dir: &std::path::Path, base: &str, triple: &
             Err(_error) => { continue; },
         };
         { use ::core::fmt::Write as _; let _ = text.write_fmt(format_args!("member {}\n{}", member, read)); };
-    }
+    } ::core::mem::drop(members);
     let std_manifests = cr_std_manifests(dir, &text).await;
     text.push_str(&std_manifests);
     hash::sha256_hex(text.as_bytes())

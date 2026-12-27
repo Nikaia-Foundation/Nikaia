@@ -192,7 +192,7 @@ pub(crate) fn described_crossing(ty: &Ty, name: &str, args: &[Ty], walking: &Wal
     for field in contract.fields.iter() {
         let answer = name_the_field(&field.name, crossing_walk(&field.ty, walking, seen, depth - 1));
         worst = worst_of(worst, answer);
-    }
+    } ::core::mem::drop(contract);
     seen.remove(nikaia_std::index::as_text(&name));
     worst
 }
@@ -229,7 +229,7 @@ pub(crate) fn field_named_at(field: &str, part: &str, at: Option<&str>, why: Ref
 pub(crate) fn ledger_type(name: &str, own: &Ledger, library: &Ledger) -> Option<TypeContract> {
     let suffix = format!("::{}", name);
     let mine = in_one_ledger(name, &suffix, own);
-    if mine.is_some() { return std::convert::identity(mine); }
+    if mine.is_some() { return std::convert::identity(mine); } ::core::mem::drop(mine);
     in_one_ledger(name, &suffix, library)
 }
 
@@ -238,7 +238,7 @@ pub(crate) fn in_one_ledger(name: &str, suffix: &str, ledger: &Ledger) -> Option
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     };
-    if whole.is_some() { return std::convert::identity(whole); }
+    if whole.is_some() { return std::convert::identity(whole); } ::core::mem::drop(whole);
     for (key, contract) in ledger.types.iter() { if key.ends_with(::core::convert::AsRef::<str>::as_ref(suffix)) { return Some(contract.clone()); } }
     None
 }

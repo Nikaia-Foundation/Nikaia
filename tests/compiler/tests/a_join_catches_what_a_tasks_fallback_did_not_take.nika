@@ -1,0 +1,33 @@
+// A `catch` around `h.join()` takes the task's failure, beside a fallback
+// written at the start of the task (#2790).
+struct Bad {}
+
+impl Error for Bad {
+	fn message(ref self) -> String { return "bad" }
+}
+
+fn fails(n: i64) -> i64 throws {
+	if n > 1 { throw Bad {} }
+	return n
+}
+
+fn main() throws {
+	let h = async(handle) fn { fails(2) } catch {
+		println("fallback")
+		7
+	}
+	let n = h.join() catch {
+		println(f"join caught {error}")
+		9
+	}
+	println(n)
+	let d = async(detached) fn { fails(2) } catch {
+		println("fallback")
+		7
+	}
+	let m = d.join() catch {
+		println(f"join caught {error}")
+		8
+	}
+	println(m)
+}

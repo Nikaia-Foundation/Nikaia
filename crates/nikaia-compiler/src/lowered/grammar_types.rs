@@ -1134,7 +1134,7 @@ pub(crate) fn grammar_types_choose(value: &Expr, arms: &[GrammarArm], span: &Spa
         for name in names.iter() {
             if index < parts.len() as i64 && name != "_" { inner.insert(nikaia_std::block::Text::from(name.to_string()), (*unsafe { nikaia_std::proven::read(&parts, (index) as usize) }).clone()); }
             index = unsafe { nikaia_std::proven::add::<i64>(index, 1) };
-        }
+        } ::core::mem::drop(names);
         let reason: Option<String> = grammar_types_refused_why(&arm.alts, words);
         if reason.is_some() {
             let why: String = nikaia_std::index::or(reason, || "".into());
@@ -1229,7 +1229,7 @@ pub(crate) fn grammar_types_members(built: &Type, value: winnow_grammar::Symbol,
             work.queue.push(GrammarTypesWanted { call: GrammarTypesCall { owner, rule: value, types, function: false }, from: work.from, path });
         }
         out.push(GrammarMember { name: intern(&field.name), ty: fty, value: rule });
-    }
+    } ::core::mem::drop(known);
     out
 }
 
@@ -1837,7 +1837,7 @@ pub(crate) fn grammar_types_ask(expr: &mut Expr, words: &winnow_grammar::Interne
             #[allow(irrefutable_let_patterns)] let Expr::Call { args, config, id, .. } = std::mem::replace(expr, Expr::LitNull(Default::default())) else { unreachable!("the pattern matched it") };
             *expr = Expr::Call { func: nikaia_std::block::Boxed::new(to), args, config, id };
         },
-        _ => { },
+        _ => { ::core::mem::drop(to); },
     }
     walk.call_ids.push(call_id);
     walk.calls.push(match asked.call { Some(__nikaia_value) => __nikaia_value, None => return });

@@ -1,0 +1,26 @@
+// A method that takes `ref self` neither changes a field nor calls a method
+// that changes its subject (#4103).
+struct C {
+	n: i64,
+}
+
+impl C {
+	fn bump(ref mut self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+
+	fn look(ref self) -> i64 {
+		return self.bump()
+	}
+
+	fn raise(ref self) -> i64 {
+		self.n += 1
+		return self.n
+	}
+}
+
+fn main() throws {
+	let mut c = C { n: 1 }
+	println(f"{c.look()} {c.raise()}")
+}

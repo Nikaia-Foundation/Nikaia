@@ -459,7 +459,7 @@ pub(crate) fn landed_reads_decided(state: &mut CheckState, world: &CheckWorld<'_
             let of = *of;
             if of == one.binding { state.flow.clone_loans.push((nikaia_std::block::Text::from(viewer.to_string()), one.onto)); }
         }
-    }
+    } ::core::mem::drop(loans);
     let blocks = check_visit_blocks_within(body);
     let mut reads: collections::BTreeMap<i64, Vec<i64>> = collections::BTreeMap::new();
     for (key, index) in state.flow.read_index.iter() {

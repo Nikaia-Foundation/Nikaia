@@ -1,0 +1,13 @@
+// A function declared `-> String` hands back text of its own, though its body
+// returns a literal, so a parameter that keeps its text takes it (#1067).
+fn limit() -> String { return "5G" }
+
+fn keep(v: Vec[String], s: String) -> i64 {
+	let mut w = v.clone()
+	w.push(s)
+	return w.len()
+}
+
+fn main() throws {
+	println(f"{keep([], limit())}")
+}

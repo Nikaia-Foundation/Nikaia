@@ -1,0 +1,19 @@
+// A cut of a local `Bytes` as the last line of a body is handed back as the
+// same cut after `return` is (#5272).
+use std::fs
+
+fn tail(root: ref fs::Root) -> Bytes throws {
+	let whole = fs::read("page", root)
+	whole[5..<6]
+}
+
+fn returned(root: ref fs::Root) -> Bytes throws {
+	let whole = fs::read("page", root)
+	return whole[5..<6]
+}
+
+fn main() throws {
+	let root = fs::scratch()
+	fs::write("page", root, "Oslo;3")
+	println(f"{tail(root).text()} {returned(root).text()}")
+}
