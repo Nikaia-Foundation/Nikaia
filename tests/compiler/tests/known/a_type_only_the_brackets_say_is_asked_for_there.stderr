@@ -1,0 +1,33 @@
+error[NK1245]: The compiler can't tell what type `make()` is.
+   --> tests/a_type_only_the_brackets_say_is_asked_for_there.nika:25:2
+    |
+ 25 | 	let listed: Vec[Point] = [make()]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: No argument of `make` says what its `T` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6).
+    = help: Write the type in brackets: `make[MyType](…)`.
+error[NK1245]: The compiler can't tell what type `make()` is.
+   --> tests/a_type_only_the_brackets_say_is_asked_for_there.nika:26:2
+    |
+ 26 | 	let single: Point = make()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: No argument of `make` says what its `T` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6).
+    = help: Write the type in brackets: `make[MyType](…)`.
+error[NK1245]: The compiler can't tell what type `second(3)` is.
+   --> tests/a_type_only_the_brackets_say_is_asked_for_there.nika:27:2
+    |
+ 27 | 	let other: Point = second(3)
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: No argument of `second` says what its `B` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6).
+    = help: Write the type in brackets: `second[A, B](…)`.
+error[NK1245]: The compiler can't tell what type `Shelf::first()` is.
+   --> tests/a_type_only_the_brackets_say_is_asked_for_there.nika:28:2
+    |
+ 28 | 	let shelved: Point = Shelf::first()
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: No argument of `Shelf::first` says what its `T` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6).
+    = help: Write the type in brackets: `Shelf::first[MyType](…)`.
+4 type errors

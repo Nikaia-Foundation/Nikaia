@@ -1,0 +1,30 @@
+// Known defect: a list's element type does not reach a call in it, and the help says to write it on the `let` (#5945)
+struct Point {
+	x: i64,
+}
+
+struct Shelf {
+	size: i64,
+}
+
+impl Shelf {
+	fn first[T]() -> T {
+		panic("empty")
+	}
+}
+
+fn make[T]() -> T {
+	panic("nothing made")
+}
+
+fn second[A, B](_a: A) -> B {
+	panic("nothing made")
+}
+
+fn main() throws {
+	let listed: Vec[Point] = [make()]
+	let single: Point = make()
+	let other: Point = second(3)
+	let shelved: Point = Shelf::first()
+	println(f"{listed.len()} {single.x} {other.x} {shelved.x} {Shelf { size: 1 }.size}")
+}
