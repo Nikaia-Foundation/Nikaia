@@ -562,6 +562,7 @@ pub fn comptime_unit_without_its_constants(
 	typed: fn(ref String) -> Ty? sync,
 	intern: fn(ref String) -> winnow_grammar::Symbol sync,
 ) -> bool {
+	comptime_methods_apart(items)
 	for item in source {
 		match item.node {
 			Item::Comptime { name, ty: declared, public, .. } => {
@@ -739,7 +740,10 @@ fn comptime_names_read(
 	words: ref winnow_grammar::InternerContext,
 	mut out: collections::BTreeSet[String],
 ) {
-	let (bound, called) = comptime_bound_in(body, args, words)
+	let bound = comptime_names_bound(body, args, words)
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
+	comptime_names_called(body, words, called)
+	comptime_methods_called(body, words, called)
 	let mut named: collections::BTreeSet[String] = collections::BTreeSet()
 	names_in_block(body, words, named)
 	for name in named {
@@ -749,13 +753,13 @@ fn comptime_names_read(
 	}
 }
 
-/// The names a function's `body` binds, `args` among them, and the functions and
-/// methods it calls by a name.
-fn comptime_bound_in(
+/// The names a function's `args` and `body` bind: a parameter, a `let`, a
+/// `for`, a lambda's parameter, a pattern's name.
+fn comptime_names_bound(
 	body: ref Block,
 	args: ref Vec[FnArg],
 	words: ref winnow_grammar::InternerContext,
-) -> (collections::BTreeSet[String], collections::BTreeSet[String]) {
+) -> collections::BTreeSet[String] {
 	let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 	for arg in args {
 		bound.insert(words.resolve(arg.name).clone())
@@ -769,7 +773,6 @@ fn comptime_bound_in(
 			}
 		}
 	}
-	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	for each in visited_in_block(body) {
 		match each {
 			Expr::Closure { params, .. } => comptime_note_bound(params, words, bound),
@@ -780,19 +783,45 @@ fn comptime_bound_in(
 					bound.extend(taken)
 				}
 			},
+			else => {},
+		}
+	}
+	return bound
+}
+
+/// The functions `body` calls by a bare name, added to `out`.
+fn comptime_names_called(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for each in visited_in_block(body) {
+		match each {
 			Expr::Call { func: Expr::Variable(name, _), .. } => {
-				called.insert(words.resolve(name).clone())
-			},
-			Expr::MethodCall { method, .. } => {
-				called.insert(words.resolve(method).clone())
-			},
-			Expr::SafeMethod { method, .. } => {
-				called.insert(words.resolve(method).clone())
+				out.insert(words.resolve(name).clone())
 			},
 			else => {},
 		}
 	}
-	return (bound, called)
+}
+
+/// The methods `body` calls on a value, added to `out`.
+fn comptime_methods_called(
+	body: ref Block,
+	words: ref winnow_grammar::InternerContext,
+	mut out: collections::BTreeSet[String],
+) {
+	for each in visited_in_block(body) {
+		match each {
+			Expr::MethodCall { method, .. } => {
+				out.insert(words.resolve(method).clone())
+			},
+			Expr::SafeMethod { method, .. } => {
+				out.insert(words.resolve(method).clone())
+			},
+			else => {},
+		}
+	}
 }
 
 /// The names of `names`, added to `bound`.
@@ -873,12 +902,105 @@ pub fn comptime_value_fn_names(
 /// word shared by accident keeps an item more, never one less. `import` marks
 /// a `use` line: it carries nothing a unit without another kept item needs.
 /// `block_over` is the grammar the item's first `dsl` block over one names.
+///
+/// **A function that holds a `comptime` of its own is reached only by its
+/// name** (#5014): its value is the program's and not this run's, so a word
+/// shared by accident would refuse a run that never calls it. `holds` are the
+/// names that call such an item (a function's, or an `impl`'s methods and its
+/// trait; empty for any other item) and `through` the trait of such an `impl`.
+/// `sure` is `reads` without what the item binds itself, or, in a grammar,
+/// without its own rules; `called` are the methods it calls on a value.
 pub struct ComptimePiece {
 	pub names: Vec[String],
 	pub owner: String,
 	pub reads: collections::BTreeSet[String],
 	pub import: bool,
 	pub block_over: String?,
+	pub holds: Vec[String],
+	pub through: String,
+	pub sure: collections::BTreeSet[String],
+	pub called: collections::BTreeSet[String],
+}
+
+/// **Each method that holds a `comptime` of its own in an `impl` of its own**
+/// (#5014), so that a run that reaches the type and not the method leaves the
+/// method out. An `impl` of a trait stays whole.
+pub fn comptime_methods_apart(mut items: Vec[Spanned[Item]]) {
+	if !items.iter().any(fn(item) { comptime_has_method_apart(item.node) }) {
+		return
+	}
+	let mut out: Vec[Spanned[Item]] = []
+	for item in items.drain() {
+		if !comptime_has_method_apart(item.node) {
+			out.push(item)
+			continue
+		}
+		match item.node {
+			Item::Impl { trait_name, target, methods, words: said, bounds, trait_args, generics, types } => {
+				let mut left: Vec[Spanned[Item]] = []
+				for method in methods {
+					if !comptime_holds_own(method.node) {
+						left.push(method.clone())
+						continue
+					}
+					let node = Item::Impl {
+						trait_name: null,
+						target: target.clone(),
+						methods: [method.clone()],
+						words: said.clone(),
+						bounds: bounds.clone(),
+						trait_args: trait_args.clone(),
+						generics: generics.clone(),
+						types: [],
+					}
+					out.push(Spanned { node: node, span: item.span, doc: null, attributes: [] })
+				}
+				let node = Item::Impl {
+					trait_name: trait_name,
+					target: target,
+					methods: left,
+					words: said,
+					bounds: bounds,
+					trait_args: trait_args,
+					generics: generics,
+					types: types,
+				}
+				out.push(Spanned {
+					node: node,
+					span: item.span,
+					doc: item.doc,
+					attributes: item.attributes,
+				})
+			},
+			else => {},
+		}
+	}
+	items.extend(out)
+}
+
+// Whether `item` is a type's own `impl` with a method that holds a `comptime`.
+fn comptime_has_method_apart(item: ref Item) -> bool {
+	return match item {
+		Item::Impl { trait_name: null, methods, .. } => methods.iter().any(fn(method) {
+			comptime_holds_own(method.node)
+		}),
+		else => false,
+	}
+}
+
+// Whether `item` is a function with a `comptime` in its body.
+fn comptime_holds_own(item: ref Item) -> bool {
+	return match item {
+		Item::Fn { body, .. } => check_visit_blocks_within(body).iter().any(fn(block) {
+			block.stmts.iter().any(fn(stmt) {
+				match stmt.node {
+					Stmt::Comptime { .. } => true,
+					else => false,
+				}
+			})
+		}),
+		else => false,
+	}
 }
 
 /// The items of one unit as the reach counts them, in order.
@@ -898,6 +1020,29 @@ pub fn comptime_pieces(
 /// and an item reached adds what it reads, until nothing more is reached.
 /// Whether each piece is kept, unit by unit.
 pub fn comptime_reach_kept(pieces: ref Vec[Vec[ComptimePiece]]) -> Vec[Vec[bool]] sync {
+	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+	roots.insert(VALUE_FN.clone())
+	roots.insert("main")
+	return comptime_reach_from(pieces, roots)
+}
+
+/// **What a run of the grammar `named` reaches** (#5014), as `comptime_reach_kept`: its
+/// rules, their types and what their actions call. A function that runs the
+/// grammar itself is none of it.
+pub fn comptime_reach_of_grammar(
+	pieces: ref Vec[Vec[ComptimePiece]],
+	named: String,
+) -> Vec[Vec[bool]] sync {
+	let mut roots: collections::BTreeSet[String] = collections::BTreeSet()
+	comptime_reach_word(named, roots)
+	return comptime_reach_from(pieces, roots)
+}
+
+// What the names of `roots` reach over every unit's `pieces`.
+fn comptime_reach_from(
+	pieces: ref Vec[Vec[ComptimePiece]],
+	roots: ref collections::BTreeSet[String],
+) -> Vec[Vec[bool]] sync {
 	let mut declared: collections::BTreeSet[String] = collections::BTreeSet()
 	for unit in pieces {
 		for piece in unit {
@@ -906,9 +1051,9 @@ pub fn comptime_reach_kept(pieces: ref Vec[Vec[ComptimePiece]]) -> Vec[Vec[bool]
 			}
 		}
 	}
-	let mut reached: collections::BTreeSet[String] = collections::BTreeSet()
-	reached.insert(VALUE_FN)
-	reached.insert("main")
+	let mut reached: collections::BTreeSet[String] = roots.clone()
+	let mut sure: collections::BTreeSet[String] = roots.clone()
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut kept: Vec[Vec[bool]] = []
 	for unit in pieces {
 		let mut marks: Vec[bool] = []
@@ -932,11 +1077,24 @@ pub fn comptime_reach_kept(pieces: ref Vec[Vec[ComptimePiece]]) -> Vec[Vec[bool]
 						reached.contains(name)
 					}),
 				}
-				if reaches {
+				// A trait no item declares is `std`'s or a package's, which may
+				// call its methods by itself.
+				let by_name = piece.holds.is_empty()
+					|| (!piece.through.is_empty() && !declared.contains(piece.through))
+					|| piece.holds.iter().any(fn(name) {
+						sure.contains(name) || (!piece.owner.is_empty() && called.contains(name))
+					})
+				if reaches && by_name {
 					kept[at][piece_at] = true
 					grew = true
 					for name in piece.reads {
 						reached.insert(name.clone())
+					}
+					for name in piece.sure {
+						sure.insert(name.clone())
+					}
+					for name in piece.called {
+						called.insert(name.clone())
 					}
 				}
 			}
@@ -967,6 +1125,11 @@ fn comptime_piece(
 	let mut owner: String = ""
 	let mut reads: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut import = false
+	let mut holds: Vec[String] = []
+	let mut through: String = ""
+	// Filled where it differs from `reads`.
+	let mut sure: collections::BTreeSet[String]? = null
+	let mut called: collections::BTreeSet[String] = collections::BTreeSet()
 	comptime_reach_attributes(words, item.attributes, reads)
 	match item.node {
 		Item::Fn { name, .. } => {
@@ -974,7 +1137,13 @@ fn comptime_piece(
 				null => {},
 				name => names.push(words.resolve(name).clone()),
 			}
+			if name != null && comptime_holds_own(item.node) {
+				holds.push(a_symbols_text(words, name))
+			}
+			let mut certain = reads.clone()
 			comptime_reach_fn(words, item.node, reads)
+			comptime_reach_fn_surely(words, item.node, certain, called)
+			sure = certain
 		},
 		Item::Enum { name, variants, .. } => {
 			names.push(words.resolve(name).clone())
@@ -1009,10 +1178,26 @@ fn comptime_piece(
 			comptime_reach_type(words, target, reads)
 			comptime_reach_generics(words, generics, reads)
 			comptime_reach_generics(words, bounds, reads)
+			if methods.iter().any(fn(method) { comptime_holds_own(method.node) }) {
+				for method in methods {
+					match method.node {
+						Item::Fn { name, .. } => holds.push(a_symbols_text(words, name)),
+						else => {},
+					}
+				}
+				if trait_name != null {
+					through = a_symbols_text(words, trait_name)
+					holds.push(through.clone())
+				}
+			}
+			let mut certain = reads.clone()
 			for method in methods {
 				comptime_reach_attributes(words, method.attributes, reads)
+				comptime_reach_attributes(words, method.attributes, certain)
 				comptime_reach_fn(words, method.node, reads)
+				comptime_reach_fn_surely(words, method.node, certain, called)
 			}
+			sure = certain
 		},
 		Item::Trait { name, methods, .. } => {
 			names.push(words.resolve(name).clone())
@@ -1041,6 +1226,9 @@ fn comptime_piece(
 		},
 		Item::Grammar(def) => {
 			names.push(words.resolve(def.name).clone())
+			let mut certain = reads.clone()
+			comptime_reach_grammar_surely(words, def, certain, called)
+			sure = certain
 			for rule in def.rules {
 				names.push(words.resolve(rule.name).clone())
 				comptime_reach_maybe_type(words, rule.ret_type, reads)
@@ -1076,8 +1264,12 @@ fn comptime_piece(
 	return ComptimePiece {
 		names: names,
 		owner: owner,
+		sure: sure ?? reads.clone(),
 		reads: reads,
 		import: import,
+		holds: holds,
+		through: through,
+		called: called,
 		block_over: comptime_grammar_run_by(item.node, words),
 	}
 }
@@ -1303,6 +1495,111 @@ fn comptime_reach_fn(
 			comptime_reach_maybe_type(words, ret_type, out)
 			comptime_reach_block(words, body, out)
 		},
+		else => {},
+	}
+}
+
+// What `comptime_reach_fn` finds without the names the function binds and
+// does not call (`ComptimePiece::sure`), and the methods it calls.
+fn comptime_reach_fn_surely(
+	words: ref winnow_grammar::InternerContext,
+	item: ref Item,
+	mut out: collections::BTreeSet[String],
+	mut called: collections::BTreeSet[String],
+) {
+	match item {
+		Item::Fn { generics, args, config, ret_type, body, .. } => {
+			comptime_reach_generics(words, generics, out)
+			comptime_reach_args(words, args, out)
+			comptime_reach_config(words, config, out)
+			comptime_reach_maybe_type(words, ret_type, out)
+			let bound = comptime_names_bound(body, args, words)
+			comptime_reach_body_surely(words, body, bound, out)
+			comptime_methods_called(body, words, called)
+		},
+		else => {},
+	}
+}
+
+// What `body` reads but for a name of `bound` it does not call.
+fn comptime_reach_body_surely(
+	words: ref winnow_grammar::InternerContext,
+	body: ref Block,
+	bound: ref collections::BTreeSet[String],
+	mut out: collections::BTreeSet[String],
+) {
+	let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+	comptime_reach_block(words, body, read)
+	for name in read {
+		if !bound.contains(name) {
+			out.insert(name.clone())
+		}
+	}
+	comptime_names_called(body, words, out)
+}
+
+// What a grammar reads outside itself: a name in a pattern that is one of its
+// own rules is that rule, and one an action binds or its pattern bound is that
+// value.
+fn comptime_reach_grammar_surely(
+	words: ref winnow_grammar::InternerContext,
+	def: ref GrammarDef,
+	mut out: collections::BTreeSet[String],
+	mut called: collections::BTreeSet[String],
+) {
+	let own: collections::BTreeSet[String] = def.rules.iter().map(fn(rule) {
+		words.resolve(rule.name).clone()
+	}).collect()
+	for rule in def.rules {
+		comptime_reach_maybe_type(words, rule.ret_type, out)
+		comptime_reach_args(words, rule.args, out)
+		comptime_reach_config(words, rule.config, out)
+		comptime_reach_generics(words, rule.generics, out)
+		for alt in rule.alts {
+			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
+			comptime_reach_rule_pattern(words, alt.pattern.node, read)
+			for name in read {
+				if !own.contains(name) {
+					out.insert(name.clone())
+				}
+			}
+			match alt.action {
+				null => {},
+				action => {
+					let mut bound = comptime_names_bound(action, rule.args, words)
+					comptime_rule_binds(words, alt.pattern.node, bound)
+					comptime_reach_body_surely(words, action, bound, out)
+					comptime_methods_called(action, words, called)
+				},
+			}
+		}
+	}
+}
+
+// The names a rule's pattern binds for its action.
+fn comptime_rule_binds(
+	words: ref winnow_grammar::InternerContext,
+	pattern: ref Pattern,
+	mut out: collections::BTreeSet[String],
+) {
+	match pattern {
+		Pattern::Seq(parts) => {
+			for part in parts {
+				comptime_rule_binds(words, part.node, out)
+			}
+		},
+		Pattern::Choice(parts) => {
+			for part in parts {
+				comptime_rule_binds(words, part.node, out)
+			}
+		},
+		Pattern::Bind { name, pat } => {
+			out.insert(words.resolve(name).clone())
+			comptime_rule_binds(words, pat.node, out)
+		},
+		Pattern::Repeat { pat, .. } => comptime_rule_binds(words, pat.node, out),
+		Pattern::Group(inner) => comptime_rule_binds(words, inner.node, out),
+		Pattern::Counted { pat, .. } => comptime_rule_binds(words, pat.node, out),
 		else => {},
 	}
 }

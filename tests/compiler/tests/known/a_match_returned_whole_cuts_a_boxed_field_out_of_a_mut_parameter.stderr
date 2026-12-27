@@ -1,0 +1,10 @@
+error[NK2108]: This `return` leaves `c.next` without `rest`.
+  --> tests/a_match_returned_whole_cuts_a_boxed_field_out_of_a_mut_parameter.nika:7:11
+   |
+ 7 | 		rest => rest,
+   |           ^^^^ leaves the function with the part still out
+   |           ---- taken out of `c.next` here
+   |
+   = note: `c.next` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `rest` was handed back, and nothing has put it back.
+   = help: Assign `c.next` (or the part) before the function is left, or build the value by value with `fn f(c.next: T) -> T`.
+

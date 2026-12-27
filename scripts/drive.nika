@@ -2945,17 +2945,41 @@ fn drive_watched() -> Vec[String] {
 fn drive_warnings(paths: Vec[String]) -> String throws {
 	let exe = drive_exe()
 	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
-	for p in paths {
-		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) {
-			args.push(p.clone())
-		}
-	}
+	for p in drive_warnings_of(paths) { args.push(p.clone()) }
 	if exe == "" || args.len() == 3 { return "" }
 	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
 	let out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	if out.ok { return "" }
 	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n"
 		+ drive_tail(out.stdout + out.stderr, 60)
+}
+
+// Those of PATHS drive_warnings counts: the `.nika` files that are there.
+fn drive_warnings_of(paths: Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for p in paths {
+		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) {
+			out.push(p.clone())
+		}
+	}
+	return out
+}
+
+// drive_warnings as a step beside others (drive_beside_start), for a package:
+// the files changed since develop go through a list, one line of a shell being
+// too short for all the test programs.
+fn drive_warnings_beside(exe: String) -> Vec[DriveBeside] throws {
+	let paths = drive_warnings_of(drive_changed_since("refs/remotes/origin/develop", "HEAD"))
+	if paths.len() == 0 { return [] }
+	drive_log(f"LOCAL warnings ({paths.len()} .nika files)")
+	// Left there: the step reads it again where the kernel killed it.
+	let list = "target/drive-warnings.list"
+	fs::write(list, drive_here(), paths.join("\n") + "\n")
+	return [drive_beside_start(
+		"warnings",
+		"nikaia run scripts/warnings.nika",
+		f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} xargs -a {list} -d '\\n' '{exe}' run scripts/warnings.nika --",
+	)]
 }
 
 // What CI checks on develop, run before the push (owner, 2026-12-20: develop
@@ -3085,11 +3109,11 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		drive_pages_judged(reds, exe.clone())
 	}
 	// Beside the ledger check, which builds two directories at once and still
-	// ends sooner so than one after another: the unproved checks and the perf
-	// gate, a compiler build and instruction counts, which the machine's load
-	// does not change. Neither has a time limit a busy machine could trip; the
-	// tests and the page examples have, so they ran before (those of
-	// logic-sound go here, below).
+	// ends sooner so than one after another: a package's warnings census, the
+	// unproved checks and the perf gate, a compiler build and instruction
+	// counts, which the machine's load does not change. None has a time limit a
+	// busy machine could trip; the tests and the page examples have, so they ran
+	// before (those of logic-sound go here, below).
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
@@ -3098,6 +3122,9 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	let mut late: Vec[(String, String)] = []
 	// Those the kernel killed beside the others, run again alone at the end.
 	let mut alone: Vec[(String, String)] = []
+	if whole {
+		for step in drive_warnings_beside(exe) { beside.push(step) }
+	}
 	if whole || drive_unproved_touched(paths) {
 		drive_log("LOCAL unproved checks")
 		beside.push(drive_beside_start(
@@ -3340,7 +3367,10 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 // of the compiler's sources was killed so in two checks for a mark (3.8 GB,
 // 2026-12-27). A crash of its own comes back alone and is red there.
 fn drive_killed_beside(said: String) -> bool {
-	return said.contains("signal: 9, SIGKILL") || said.contains("nikaia check failed (exit -1,")
+	return said.contains("signal: 9, SIGKILL")
+		// How `xargs` says it.
+		|| said.contains("terminated by signal 9")
+		|| said.contains("nikaia check failed (exit -1,")
 }
 
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
@@ -7247,10 +7277,9 @@ fn drive_package_check() -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
 	if reds.len() > 0 { return drive_reds_said(reds) }
-	let changed = drive_changed_since("refs/remotes/origin/develop", "HEAD")
 	// A test program names itself as a filter, and an area's or a kind's
 	// choose the ones that have to run here: only the changed ones by name.
-	let mut paths: Vec[String] = changed.clone()
+	let mut paths = drive_changed_since("refs/remotes/origin/develop", "HEAD")
 	for p in process::command("git", ["ls-files"]).run().stdout.split("\n") {
 		if p != "" && !p.starts_with("tests/compiler/tests/") { paths.push(p.clone()) }
 	}
@@ -7259,9 +7288,6 @@ fn drive_package_check() -> String throws {
 	drive_package_programs(reds, exe)
 	for red in drive_watch_tests(paths, true) { reds.push(red) }
 	drive_clippy_newest(reds)
-	let began = drive_now()
-	let warned = drive_warnings(changed)
-	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
 	return drive_reds_said(reds)
 }
 

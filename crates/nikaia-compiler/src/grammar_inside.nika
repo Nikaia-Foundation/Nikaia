@@ -373,7 +373,7 @@ fn inside_body(
 		words: [],
 		runs: inside_local_run(units, at, unit, block),
 	}
-	let (bound, _) = comptime_bound_in(block, args, unit.words)
+	let bound = comptime_names_bound(block, args, unit.words)
 	for each in inside_visited(block) {
 		match each {
 			Expr::Variable(name, _) => {

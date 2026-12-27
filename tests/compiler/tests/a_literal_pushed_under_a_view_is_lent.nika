@@ -1,0 +1,17 @@
+// A literal is static text: a list of views lends it, so a view that may
+// read it goes on beside the list (ADR-views-v5 D9).
+fn longest(a: String, b: String) -> String {
+	if a.bytes.len() >= b.bytes.len() {
+		return a
+	}
+	return b
+}
+
+fn main() throws {
+	let x = "ab"
+	let y = "short"
+	let r = longest(x, y)
+	let mut v: Vec[String] = []
+	v.push(y)
+	println(f"{r} {v.len()}")
+}

@@ -1,0 +1,23 @@
+// A part that copies beside a fresh value takes nothing of the parameter
+// (#4868), where a part that moves would (a_part_whose_enum_holds_a_list_is_given_up).
+
+enum Kind { A, B }
+struct In { kind: Kind, name: String }
+struct Out { i: In }
+
+fn kind(i: In, given: bool) -> Kind {
+	return if given { i.kind } else { Kind::A }
+}
+
+fn deep(o: Out, given: bool) -> Kind {
+	return if given { o.i.kind } else { Kind::A }
+}
+
+fn main() throws {
+	let i = In { kind: Kind::B, name: "x" }
+	println(kind(i, true) == Kind::B)
+	println(i.name)
+	let o = Out { i: i }
+	println(deep(o, false) == Kind::A)
+	println(o.i.name)
+}

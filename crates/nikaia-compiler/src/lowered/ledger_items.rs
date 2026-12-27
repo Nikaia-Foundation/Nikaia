@@ -128,7 +128,7 @@ pub(crate) fn extern_run_parameters(signature: Option<Signature>) -> Option<Sign
 pub(crate) fn extern_run_parameter(ty: &Ty) -> Ty {
     match ty {
         Ty::Nullable(run) => { let run = nikaia_std::boxed::open(run); match run {
-            Ty::Pointed { item, slice, mutable } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; Ty::Pointed { item: nikaia_std::block::Boxed::new(Ty::Nullable(nikaia_std::block::Boxed::new(item.clone()))), slice: true, mutable } },
+            Ty::Pointed { item, slice, mutable } if { let slice = *slice; slice } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; Ty::Pointed { item: nikaia_std::block::Boxed::new_or_constant(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(item.clone()))), slice: true, mutable } },
             _ => ty.clone(),
         } },
         _ => ty.clone(),
@@ -155,7 +155,7 @@ pub(crate) fn declared_grammar(words: &winnow_grammar::InternerContext, aliases:
         if rule.stream && result.is_some() {
             let item = nikaia_std::index::or(result, || Ty::Unknown);
             contract.step_throws = vec![String::from("ParseError")];
-            result = Some(Ty::Seq { item: nikaia_std::block::Boxed::new(item), is_sync: true, pauses: false, fails: vec![String::from("ParseError")], resumes: vec![], parallel: false, shape: Shape { failing_items: true, ..Shape::none() } });
+            result = Some(Ty::Seq { item: nikaia_std::block::Boxed::new_or_constant(item), is_sync: true, pauses: false, fails: vec![String::from("ParseError")], resumes: vec![], parallel: false, shape: Shape { failing_items: true, ..Shape::none() } });
         }
         let mut params: Vec<(String, Ty)> = vec![(String::from("input"), Ty::Unknown)];
         params.reserve(rule.args.iter().size_hint().0); for arg in rule.args.iter() { params.push((nikaia_std::block::Text::from(words.resolve(arg.name).to_string()), written_ty(words, aliases, &arg.ty))); }
