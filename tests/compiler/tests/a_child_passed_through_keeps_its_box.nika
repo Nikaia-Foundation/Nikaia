@@ -1,9 +1,9 @@
 // #4763 (ADR-246 D2, D3): a name an arm binds out of a boxed part and only
 // moves whole into a boxed part of the variant it builds keeps its box. The
 // arm does not open it and the part does not box it again, so rebuilding
-// the left spine of a tree at depth 2 asks for the two boxes of the new
-// spine, not one more for each child passed through, and none for the leaves
-// without values (ADR-246 D6).
+// the left spine of a tree at depth 2 asks for the new node's box, not one more for
+// each child passed through, none for the spine, which works in the old boxes
+// (#4983), and none for the leaves without values (ADR-246 D6).
 use std::mem
 
 enum Tree {

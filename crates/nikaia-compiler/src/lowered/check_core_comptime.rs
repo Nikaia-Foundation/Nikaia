@@ -591,7 +591,7 @@ pub(crate) fn check_core_comptime_can_fail(state: &mut CheckState, world: &Check
     if !met.fallible { return false; }
     let forbidden = comptime_culprit(world.words, value, world.own, &mut |key| {
         let contract = match world.own.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => match world.library.functions.get(nikaia_std::index::as_text(&key)) { Some(__nikaia_value) => __nikaia_value, None => return false } };
-        bt_may_not_run(&contract).is_some()
+        bt_may_not_run(contract).is_some()
     });
     if forbidden.is_some() { return false; }
     let (grammars, _) = host_grammars_and_enums(world);

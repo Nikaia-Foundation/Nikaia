@@ -1,0 +1,31 @@
+pages: exit 0
+search text:
+base85n 1.0.0: Text for bytes
+tempo 1.0.0: Durations as TEXT
+textwrap 1.0.0: Lines of a width
+exit 0
+as in the checkout: true
+search BASE85:
+base85n 1.0.0: Text for bytes
+exit 0
+as in the checkout: true
+search red:
+bars 1.0.0: A \u{1b}[31mred\u{1b}[0m bar
+exit 0
+as in the checkout: true
+search gone:
+gone (no version offered): No version is left
+exit 0
+as in the checkout: true
+search nowhere:
+no package's name or description holds `nowhere`
+exit 1
+as in the checkout: true
+package.toml: `[package]` names a list of tables: each element is a `[[package]]` at line 1, column 10
+exit 1
+name.toml: \u{1b}[2Jtext: no name of a package
+exit 1
+version.toml: text: version 1\u{1b}[2J is not in semver's spelling
+exit 1
+no such file or directory: missing.toml
+exit 1

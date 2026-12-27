@@ -878,7 +878,6 @@ impl compiler::CheckWalkedPasses for Host {
 			facts.map_indices,
 			compiler::prove_failures(facts),
 		)
-		let ledgers = [self.own, self.library]
 		let claims: collections::BTreeSet[(i64, i64)] = facts.claims.keys().cloned().collect()
 		let proved = prove::prove(
 			self.parsed,
@@ -890,7 +889,7 @@ impl compiler::CheckWalkedPasses for Host {
 			fn(call, callee, args) {
 				self.run_for_a_claim(call, callee, args, comptimes.by_name)
 			},
-			fn() { bounds_found_walked(self.parsed, self.beside, facts, ledgers).returns },
+			fn() { bounds_related(self.parsed, self.beside, facts, self.own, self.library) },
 		)
 		return compiler::CheckWalkedProved {
 			findings: proved.findings,

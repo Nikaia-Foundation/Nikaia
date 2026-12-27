@@ -12,9 +12,9 @@
 // --tsv`, `benches/yaml/bench.nika -- --tsv`, `benches/brc/brc.nika --
 // --tsv`, `benches/vcf/vcf.nika -- --tsv`); `variant` is `speed` (the game's safe Nikaia program,
 // `speed.nika`), `speed-unsafe` (its unsafe one, `speed-unsafe.nika`, where an
-// `assume` pays), `checks-off` (the yaml package in Nikaia,
-// which drops only the overflow checks the compiler proves, #3291; the name
-// is kept for the history, whose older days also hold `checks-on`), a 1BRC Nikaia program (`1brc.nika`,
+// `assume` pays), `nikaia` (the yaml package in Nikaia,
+// in its default build; before 2026-12-25 named `checks-off`, and the older
+// days also hold `checks-on`, #3291), a 1BRC Nikaia program (`1brc.nika`,
 // `naive.nika`, `fast.nika`, `fast-unsafe.nika`, suite `brc`, case the codegen
 // units, 1 or 16, or `16-v3`, 16 units at `x86-64-v3`, #3292, #3544),
 // `size:VARIANT` (the program of VARIANT, its tokens in place of the
@@ -68,8 +68,8 @@
 // And `DIR/progress.html`, the home page's last section (#3658): the bars of
 // the counts of suites `proved` (`proved compiler indexes|operations P N`,
 // which `proved` writes from `scripts/proved.nika`'s summary), `leading`
-// (`leading LEVEL safe W N`, which `leading` writes from a run's game and
-// 1BRC rows) and `self-hosted` (`self-hosted compiler lines NIKAIA ALL`,
+// (`leading FAMILY safe W N`, one per family of benchmarks, which `leading`
+// writes from a run's game, 1BRC, VCF, solver and YAML rows) and `self-hosted` (`self-hosted compiler lines NIKAIA ALL`,
 // `tools/self-hosting.nika -- --tsv`), each from the newest day that holds
 // it, with that day and commit; empty while H holds none.
 // The same H gives the same bytes.
@@ -498,7 +498,9 @@ fn points(rows: Vec[Row]) -> Vec[Point] {
 			continue
 		}
 		if is_yaml(r.suite) {
-			if r.variant == "checks-off" || is_rust(r.suite, r.variant) {
+			if is_yaml_nikaia(r.variant) {
+				out.push(point(r.date, r.suite, r.case, "nikaia", r.instructions, false))
+			} else if is_rust(r.suite, r.variant) {
 				out.push(point(r.date, r.suite, r.case, r.variant, r.instructions, false))
 			}
 			continue
@@ -629,7 +631,14 @@ fn amount(n: i64, unit: i64) -> String {
 // A line of Nikaia's own, drawn in the first and third colours; the
 // others' are in the second and fourth.
 fn is_ours(line: String) -> bool {
-	return line.starts_with("nikaia-") || line == "ours" || line == "checks-off"
+	return line.starts_with("nikaia-") || line == "ours" || line == "nikaia"
+}
+
+// The YAML row of Nikaia's default build: `nikaia`, or `checks-off`, the name
+// `benches/yaml/bench.nika` gave it until 2026-12-25 (before 2026-12-13 a
+// build with the checks off, drawn on the same line).
+fn is_yaml_nikaia(variant: String) -> bool {
+	return variant == "nikaia" || variant == "checks-off"
 }
 
 // The lines a panel of `suite` may have, in the order of its legend; YAML's
@@ -641,7 +650,7 @@ fn lines_of(suite: String, shown: Vec[Point]) -> Vec[String] {
 	if is_vcf(suite) { return ["nikaia-vcf", "rust-control", "bcftools"] }
 	let mut out: Vec[String] = []
 	if is_yaml(suite) {
-		out.push("checks-off")
+		out.push("nikaia")
 	}
 	for p in shown {
 		if !out.contains(p.line) {
@@ -660,7 +669,7 @@ fn line_label(line: String) -> String {
 	if line == "c" { return "C (gcc)" }
 	if line == "cpp" { return "C++ (g++)" }
 	if line == "ours" { return "Nikaia solver" }
-	if line == "checks-off" { return "Nikaia" }
+	if line == "nikaia" { return "Nikaia" }
 	if line == "nikaia-16" { return "Nikaia, 16 codegen units" }
 	if line == "nikaia-1" { return "Nikaia, 1 codegen unit" }
 	if line == "rust-16" { return "Rust, 16 codegen units" }
@@ -1969,7 +1978,7 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 		let mut off: Row? = null
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case { continue }
-			if r.variant == "checks-off" {
+			if is_yaml_nikaia(r.variant) && (off == null || r.variant == "nikaia") {
 				off = r.clone()
 			}
 		}
@@ -1978,7 +1987,7 @@ fn yaml_table(rows: Vec[Row], newest: String) -> String {
 			c => marked_cell(c.instructions, best),
 		}
 		out.push_str(
-			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "checks-off"))}{NO_WORD_CELL}{count_cells(off)}{shown}</tr>\n",
+			f"<tr>{word_cell(case)}{word_cell(yaml_program(suite, "nikaia"))}{NO_WORD_CELL}{count_cells(off)}{shown}</tr>\n",
 		)
 		for r in rows {
 			if r.date != newest || r.suite != suite || r.case != case || is_nikaia(r.variant) {
@@ -2287,14 +2296,76 @@ fn is_safe_brc(variant: String) -> bool {
 	return variant.ends_with(".nika") && !variant.ends_with("-unsafe.nika")
 }
 
-// `leading --run R`: the rows of bar 2 from the run R: per CPU level
-// `leading LEVEL safe W N`, of the N benchmarks counted at LEVEL (a problem
-// of the Benchmarks Game, 1BRC) the W where a safe Nikaia program runs fewer
-// instructions than the fastest Rust program of the benchmark at that level.
-// The game's safe program is `speed`, its fastest Rust entry `rust`; 1BRC's
-// are the fewest of its safe Nikaia programs and of its Rust programs over
-// the cases of the level (the C++ entry is no Rust program). A run without
-// the rows of both is refused.
+// The families of benchmarks the home page's bar 2 counts, in its order: the
+// key of each `leading` row and the bar's label.
+fn leading_families() -> Vec[(String, String)] {
+	return [
+		("game", "Benchmarks Game"),
+		("brc", "1BRC"),
+		("vcf", "VCF"),
+		("solver", "SMT solver"),
+		("yaml", "YAML"),
+	]
+}
+
+// The fewest instructions of `variants` for `suite` and `case` in `rows`,
+// else 0.
+fn fewest(rows: Vec[Row], suite: String, case: String, variants: Vec[String]) -> i64 {
+	let mut least = 0
+	for r in rows {
+		if r.suite != suite
+			|| r.case != case
+			|| r.instructions <= 0
+			|| !variants.contains(r.variant) {
+			continue
+		}
+		if least == 0 || r.instructions < least { least = r.instructions }
+	}
+	return least
+}
+
+// The benchmarks of a family in `rows` (`(suite, case)`, each once) and,
+// beside the safe Nikaia program `ours` and the opposing programs `theirs`,
+// how many it counts (both sides counted) and how many Nikaia wins.
+fn family_count(
+	rows: Vec[Row],
+	of: fn(String) -> bool,
+	skip: String,
+	ours: String,
+	theirs: Vec[String],
+) -> (i64, i64) {
+	let mut cases: Vec[(String, String)] = []
+	for r in rows {
+		if !of(r.suite) || r.case == skip { continue }
+		let key = (r.suite.clone(), r.case.clone())
+		if !cases.contains(key) { cases.push(key) }
+	}
+	let mut counted = 0
+	let mut won = 0
+	for (suite, case) in cases {
+		let mine = fewest(rows, suite, case, [ours.clone()])
+		let best = fewest(rows, suite, case, theirs)
+		if mine <= 0 || best <= 0 { continue }
+		counted += 1
+		if mine < best { won += 1 }
+	}
+	return (won, counted)
+}
+
+// `leading --run R`: the rows of bar 2 from the run R, one per family of
+// benchmarks, `leading FAMILY safe W N`: of the N benchmarks of FAMILY the
+// W where a safe Nikaia program runs fewer instructions than the fastest
+// program of the opposing side. `game` counts each problem of the
+// Benchmarks Game, `speed` against the fastest Rust entry `rust`; `brc`
+// 1BRC once, at `x86-64-v3` (the level the game is counted at), the fewest
+// of its safe Nikaia programs against the fewest of its Rust programs (the
+// C++ entry is no Rust program); `vcf` nikaia-vcf against the Rust control
+// and bcftools; `solver` each logic (not `all`, which sums them) of our
+// solver `ours` against z3 and cvc5; `yaml` each input of each `yaml-*`
+// suite, the yaml package's default build `nikaia` against the Rust
+// libraries, never the `checks-off` or `checks-on` rows. A family whose
+// rows the run lacks has no row; a run without the rows of the game or of
+// 1BRC is refused.
 fn leading(words: Vec[String]) throws {
 	let run = needed(words, "--run")
 	let mut rows: Vec[Row] = []
@@ -2326,48 +2397,59 @@ fn leading(words: Vec[String]) throws {
 		fail(f"{run} lacks the rows of the game or of 1BRC, so it gives no count of the benchmarks Nikaia leads")
 	}
 	let mut out = String()
-	for level in ["x86-64", "x86-64-v3"] {
-		let mut counted = 0
-		let mut won = 0
-		let mut cases: Vec[String] = []
-		for r in rows {
-			if is_game(r.suite) && !cases.contains(r.case) {
-				cases.push(r.case.clone())
-			}
+	let game = family_count(rows, is_game, String(), "speed", ["rust"])
+	let mut ours = 0
+	let mut theirs = 0
+	for r in rows {
+		if !is_brc(r.suite) || r.instructions <= 0 || level_of(r.suite, r.case) != "x86-64-v3" {
+			continue
 		}
-		if level == "x86-64-v3" {
-			for c in cases {
-				let ours = count_of(rows, String(), "game", c, "speed")
-				let theirs = count_of(rows, String(), "game", c, "rust")
-				if ours <= 0 || theirs <= 0 { continue }
-				counted += 1
-				if ours < theirs { won += 1 }
-			}
+		if is_safe_brc(r.variant) && (ours == 0 || r.instructions < ours) {
+			ours = r.instructions
+		} else if is_rust(r.suite, r.variant) && (theirs == 0 || r.instructions < theirs) {
+			theirs = r.instructions
 		}
-		let mut ours = 0
-		let mut theirs = 0
-		for r in rows {
-			if !is_brc(r.suite) || r.instructions <= 0 || level_of(r.suite, r.case) != level {
-				continue
-			}
-			if is_safe_brc(r.variant) && (ours == 0 || r.instructions < ours) {
-				ours = r.instructions
-			} else if is_rust(r.suite, r.variant) && (theirs == 0 || r.instructions < theirs) {
-				theirs = r.instructions
-			}
-		}
-		if ours > 0 && theirs > 0 {
-			counted += 1
-			if ours < theirs { won += 1 }
-		}
-		if counted > 0 {
-			out.push_str(f"leading\t{level}\tsafe\t{won}\t{counted}\n")
+	}
+	let brc = if ours > 0 && theirs > 0 { (if ours < theirs { 1 } else { 0 }, 1) } else { (0, 0) }
+	let vcf = family_count(rows, is_vcf, String(), "nikaia", ["rust", "bcftools"])
+	let solver = family_count(rows, is_solver, "all", "ours", ["z3", "cvc5"])
+	let yaml = family_count(
+		rows,
+		is_yaml,
+		String(),
+		"nikaia",
+		["libyaml", "saphyr-parser", "serde_yaml", "saphyr"],
+	)
+	for (family, count) in [("game", game), ("brc", brc), ("vcf", vcf), ("solver", solver), ("yaml", yaml)] {
+		if count.1 > 0 {
+			out.push_str(f"leading\t{family}\tsafe\t{count.0}\t{count.1}\n")
 		}
 	}
 	if out.is_empty() {
-		fail(f"{run} holds no benchmark with a safe Nikaia program and a Rust one")
+		fail(f"{run} holds no benchmark with a safe Nikaia program and an opposing one")
 	}
 	print(out)
+}
+
+// What a family's safe Nikaia program meets in the text of bar 2.
+fn leading_against(family: String) -> String {
+	if family == "game" { return "the fastest Rust entry in each problem of the Benchmarks Game" }
+	if family == "brc" { return "the fastest Rust program in 1BRC" }
+	if family == "vcf" {
+		return "the same algorithm in Rust and bcftools stats in the VCF statistics"
+	}
+	if family == "solver" { return "z3 and cvc5 in each SMT-LIB logic of the solver" }
+	return "the Rust YAML libraries on each input of the yaml package"
+}
+
+// `words` joined as running text: `a`, `a and b`, `a, b and c`.
+fn and_list(words: Vec[String]) -> String {
+	let mut out = String()
+	for i in 0..<words.len() {
+		if i > 0 { out.push_str(if i + 1 == words.len() { " and " } else { ", " }) }
+		out.push_str(words[i])
+	}
+	return out
 }
 
 // `n` of `total` in percent with one decimal, rounded half up: `79.9`.
@@ -2440,24 +2522,40 @@ fn progress(rows: Vec[Row]) -> String {
 		))
 	}
 	let (leads, _) = newest_of(rows, "leading")
-	if leads.len() > 0 {
-		let mut bars = String()
-		for level in ["x86-64", "x86-64-v3"] {
-			for r in leads {
-				if r.case != level { continue }
-				let share = tenths(r.instructions, r.mispredicted)
-				bars.push_str(bar_row(
-					r.case,
-					f"{r.case}: {r.instructions} of {r.mispredicted} benchmarks",
-					share,
-					f"{r.instructions} of {r.mispredicted}",
-				))
+	let mut bars = String()
+	let mut against: Vec[String] = []
+	let mut at_v3: Vec[String] = []
+	let mut others = false
+	for (family, label) in leading_families() {
+		for r in leads {
+			if r.case != family { continue }
+			bars.push_str(bar_row(
+				label,
+				f"{label}: {r.instructions} of {r.mispredicted} benchmarks",
+				tenths(r.instructions, r.mispredicted),
+				f"{r.instructions} of {r.mispredicted}",
+			))
+			against.push(leading_against(family))
+			if family == "game" {
+				at_v3.push("The Benchmarks Game")
+			} else if family == "brc" {
+				at_v3.push("1BRC")
+			} else {
+				others = true
 			}
+		}
+	}
+	if !bars.is_empty() {
+		let mut levels = "They are counted at the CPU level x86-64"
+		if at_v3.len() > 0 {
+			let verb = if at_v3.len() > 1 { "are" } else { "is" }
+			let rest = if others { ", the others at x86-64" } else { "" }
+			levels = f"{and_list(at_v3)} {verb} counted at the CPU level x86-64-v3{rest}"
 		}
 		out.push_str(bar_figure(
 			"leading",
 			"Benchmarks where Nikaia leads",
-			"Of the Benchmarks Game problems and 1BRC, counted once per CPU level, those where a safe Nikaia program runs fewer instructions than the fastest Rust program of the benchmark at that level (<a href=\"/research/performance/\">performance</a>).",
+			f"In each family of benchmarks, those where a safe Nikaia program runs fewer instructions than the fastest program of the opposing side. Nikaia meets {and_list(against)}. {levels} (<a href=\"/research/performance/\">performance</a>).",
 			leads[0],
 			bars,
 		))

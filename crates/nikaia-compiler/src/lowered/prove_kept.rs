@@ -10,11 +10,12 @@ pub struct ProveLedgered {
     pub published: collections::BTreeMap<String, Published>,
     pub asked: collections::BTreeSet<String>,
     pub summaries: collections::BTreeMap<String, Ensured>,
+    pub open: bool,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProveLedgered {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.summaries)
+        nikaia_std::__nikaia_deep_size!(self.published) + nikaia_std::__nikaia_deep_size!(self.asked) + nikaia_std::__nikaia_deep_size!(self.summaries) + nikaia_std::__nikaia_deep_size!(self.open)
     }
 }
 
@@ -122,7 +123,7 @@ pub fn prove_part_ledger(told: &ProveTold, part: &ProvePart, own: &Ledger) -> Le
 pub fn prove_reads(tree: String, checked: &str, invariants: &str, rules: &str, own: String, library: String) -> Vec<FactsRead> { vec![FactsRead { name: String::from("tree"), told: Some(tree) }, FactsRead { name: String::from("checked"), told: Some(facts_digest(checked)) }, FactsRead { name: String::from("invariants"), told: Some(facts_digest(invariants)) }, FactsRead { name: String::from("rules"), told: Some(facts_digest(rules)) }, FactsRead { name: String::from("ledger"), told: Some(own) }, FactsRead { name: String::from("library"), told: Some(library) }] }
 
 pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
-    let mut out: String = String::from("requires 1\n");
+    let mut out = format!("requires 2\nopen {}\n", found.open);
     for (name, p) in found.published.iter() {
         bf_list(&mut out, "publish", &vec![nikaia_std::block::Text::from(name.to_string())]);
         bf_list(&mut out, "requires", &p.requires);
@@ -150,7 +151,7 @@ pub fn prove_ledgered_text(found: &ProveLedgered) -> String {
 }
 
 pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
-    let mut out = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new() };
+    let mut out = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: false };
     let mut published: String = String::from("");
     let mut p = Published::nothing();
     let mut summary: String = String::from("");
@@ -161,7 +162,7 @@ pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
     let mut first = true;
     for line in nikaia_std::text::text_lines(&text) {
         if first {
-            if ::core::convert::AsRef::<str>::as_ref(&(line)) != ::core::convert::AsRef::<str>::as_ref(&("requires 1")) { return None; }
+            if ::core::convert::AsRef::<str>::as_ref(&(line)) != ::core::convert::AsRef::<str>::as_ref(&("requires 2")) { return None; }
             first = false;
             continue;
         }
@@ -174,7 +175,7 @@ pub fn prove_ledgered_of_text(text: &str) -> Option<ProveLedgered> {
             condition = vec![];
             in_condition = false;
         }
-        if tag == "publish" && words.len() == 2 {
+        if tag == "open" && words.len() == 2 { out.open = *unsafe { nikaia_std::proven::read(&words, (1) as usize) } == "true"; } else if tag == "publish" && words.len() == 2 {
             if published != "" { out.published.insert(nikaia_std::block::Text::from(published.to_string()), p.clone()); }
             published = nikaia_std::block::Text::from((*unsafe { nikaia_std::proven::read(&words, (1) as usize) }).to_string());
             p = Published::nothing();
@@ -269,7 +270,7 @@ pub(crate) fn pk_term_of(words: &[String]) -> Option<logic::SolverTerm> {
 }
 
 pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Error>> {
-    let mut found = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new() };
+    let mut found = ProveLedgered { published: collections::BTreeMap::new(), asked: collections::BTreeSet::new(), summaries: collections::BTreeMap::new(), open: true };
     let mut stated = Published::nothing();
     stated.requires.push(String::from("i < xs.len()"));
     stated.ensures.push(String::from(""));
@@ -291,7 +292,7 @@ pub(crate) fn __nikaia_test_0() -> Result<(), std::boxed::Box<dyn std::error::Er
         },
     }
     match (&(prove_ledgered_of_text("found 1\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"found 1\\n\") == null)", None, &[("prove_ledgered_of_text(\"found 1\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
-    match (&(prove_ledgered_of_text("requires 1\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"requires 1\\n\") == null)", None, &[("prove_ledgered_of_text(\"requires 1\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
+    match (&(prove_ledgered_of_text("requires 2\n")), ) { (__nikaia_left, ) => if !((*__nikaia_left).is_none()) { nikaia_std::abort::assertion_failed("assert(prove_ledgered_of_text(\"requires 2\\n\") == null)", None, &[("prove_ledgered_of_text(\"requires 2\\n\")", (&&nikaia_std::abort::Operand(&((*__nikaia_left)))).shown()), ]) } };
     Ok(())
 }
 

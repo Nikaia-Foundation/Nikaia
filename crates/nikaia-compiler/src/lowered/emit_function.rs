@@ -1777,12 +1777,12 @@ pub(crate) fn emit_bound_or_assigned(body: &Block) -> Vec<u32> {
     let mut out: Vec<u32> = emit_bound_or_assigned_here(body);
     for each in visited_in_block(body) {
         match each {
-            Expr::Block(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
-            Expr::Unsafe(inner, _) => { out.extend(emit_bound_or_assigned_here(inner)); },
+            Expr::Block(inner, _) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
+            Expr::Unsafe(inner, _) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
             Expr::If { then_branch, else_branch, .. } => {
-                out.extend(emit_bound_or_assigned_here(then_branch));
+                out.extend_from_slice(&emit_bound_or_assigned_here(then_branch));
                 match else_branch {
-                    Some(inner) => { out.extend(emit_bound_or_assigned_here(inner)); },
+                    Some(inner) => { out.extend_from_slice(&emit_bound_or_assigned_here(inner)); },
                     None => { },
                 }
             },
@@ -1799,13 +1799,13 @@ pub(crate) fn emit_bound_or_assigned_here(block: &Block) -> Vec<u32> {
             Stmt::Let { value, .. } => { out.push(id_of(value)); },
             Stmt::Assign { target, .. } => { out.push(id_of(target)); },
             Stmt::For { body, handler, .. } => {
-                out.extend(emit_bound_or_assigned_here(body));
+                out.extend_from_slice(&emit_bound_or_assigned_here(body));
                 match handler {
                     None => { },
-                    Some(caught) => { out.extend(emit_bound_or_assigned_here(caught)); },
+                    Some(caught) => { out.extend_from_slice(&emit_bound_or_assigned_here(caught)); },
                 }
             },
-            Stmt::While { body, .. } => { out.extend(emit_bound_or_assigned_here(body)); },
+            Stmt::While { body, .. } => { out.extend_from_slice(&emit_bound_or_assigned_here(body)); },
             _ => { },
         }
     }

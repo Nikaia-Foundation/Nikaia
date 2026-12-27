@@ -174,7 +174,7 @@ pub(crate) fn sv_xor_line(source: &mut String, settings: &str, stats: bool) -> S
     };
     *source = String::from("");
     let out = sv_dimacs_file_line(&cnf, budget, rows, gather, concat, steps, minimize, sym, bva, elim, walk, keep, stats);
-    if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("wrong (answered against the stated {}) ", expect), ::core::convert::AsRef::<str>::as_ref(&*out))); }
+    if out.starts_with("sat") && expect == "unsat" || out.starts_with("unsat") && expect == "sat" { return nikaia_std::block::Text::from(nikaia_std::concat::plus(format!("wrong (answered against the stated {}) ", expect), out)); }
     out
 }
 

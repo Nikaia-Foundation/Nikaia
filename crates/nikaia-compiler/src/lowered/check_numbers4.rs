@@ -408,35 +408,35 @@ impl CheckState {
                     for at in nikaia_std::index::or(match calls {
                         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
                         None => None,
-                    }, || vec![].into()) { out.extend(self.open_numbers_in(world, (&args[nikaia_std::index::at(at)]))); }
+                    }, || vec![].into()) { out.extend_from_slice(&self.open_numbers_in(world, (&args[nikaia_std::index::at(at)]))); }
                 }
             },
             Expr::SafeMethod { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let held = self.open_answer_of(receiver);
-                if self.a_method_of_a_number(receiver) { out.extend(self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); }
+                if self.a_method_of_a_number(receiver) { out.extend_from_slice(&self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); }
             },
             Expr::MethodCall { receiver, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver);
                 let held = self.open_answer_of(receiver);
-                if self.a_method_of_a_number(receiver) { out.extend(self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); } else {
+                if self.a_method_of_a_number(receiver) { out.extend_from_slice(&self.open_numbers_in(world, receiver)); } else if held.is_some() { out.push(nikaia_std::index::or(held, || 0)); } else {
                     let item = *nikaia_std::index::get(&self.flow.open_items, &(id_of(expr) as i64));
                     if item.is_some() { out.push(self.open_root(nikaia_std::index::or(item, || 0))); }
                 }
             },
-            Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_at_an_end(world, tail)); } },
-            Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_at_an_end(world, tail)); } },
-            Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend(self.open_numbers_in(world, tail)); } },
+            Expr::If { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_at_an_end(world, tail)); } },
+            Expr::Match { .. } => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_at_an_end(world, tail)); } },
+            Expr::Async(..) => { for tail in nikaia_std::index::or(number_branches(expr), || vec![].into()) { out.extend_from_slice(&self.open_numbers_in(world, tail)); } },
             Expr::Binary { op, lhs, rhs, .. } => {
                 let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
                 if an_operation_of_one_type(op) {
-                    out.extend(self.open_numbers_in(world, lhs));
-                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { out.extend(self.open_numbers_in(world, rhs)); }
+                    out.extend_from_slice(&self.open_numbers_in(world, lhs));
+                    if *op != BinaryOp::Shl && *op != BinaryOp::Shr { out.extend_from_slice(&self.open_numbers_in(world, rhs)); }
                 }
             },
             Expr::Unary { op, expr, .. } => {
                 let expr = nikaia_std::boxed::open(expr);
-                if *op == UnaryOp::Neg || *op == UnaryOp::Not { out.extend(self.open_numbers_in(world, expr)); }
+                if *op == UnaryOp::Neg || *op == UnaryOp::Not { out.extend_from_slice(&self.open_numbers_in(world, expr)); }
             },
             Expr::Coalesce { value, fallback, .. } => {
                 let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
@@ -446,8 +446,8 @@ impl CheckState {
                 } else {
                     let held = self.open_numbers_in(world, value);
                     if !held.is_empty() {
-                        out.extend(held);
-                        out.extend(self.open_numbers_in(world, fallback));
+                        out.extend_from_slice(&held);
+                        out.extend_from_slice(&self.open_numbers_in(world, fallback));
                     }
                 }
             },
@@ -859,7 +859,7 @@ impl CheckState {
         let mut numbers: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Block);
         for value in values.iter() {
             let value = *value;
-            numbers.extend_in(self.open_numbers_in(world, value), nikaia_std::block::place::Block);
+            numbers.extend_from_slice_in(&self.open_numbers_in(world, value), nikaia_std::block::place::Block);
         }
         if numbers.is_empty() { return; }
         let head = self.open_root(*unsafe { nikaia_std::proven::read(&numbers, (0) as usize) });

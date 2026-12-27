@@ -4248,7 +4248,7 @@ pub(crate) fn rsrc_callee(asked: &Asked<'_, '_, '_>, known: &collections::BTreeM
         if !rsrc_ty_holds_view(asked, &result) { return rsrc_none(); }
     }
     if contract.borrows.is_empty() {
-        if !positional.is_empty() && rsrc_result_is_receivers(asked, &signature) { return rsrc_unwhole_all(unsafe { nikaia_std::proven::read(&positional, (0) as usize) }); }
+        if !positional.is_empty() && rsrc_result_is_receivers(asked.own, asked.library, &signature) { return rsrc_unwhole_all(unsafe { nikaia_std::proven::read(&positional, (0) as usize) }); }
         return everything.copy_owned();
     }
     let mut out = rsrc_none();
@@ -4271,7 +4271,7 @@ pub(crate) fn rsrc_written_paths(contract: &FnContract) -> Vec<(String, String)>
     out
 }
 
-pub(crate) fn rsrc_result_is_receivers(asked: &Asked<'_, '_, '_>, signature: &Signature) -> bool {
+pub(crate) fn rsrc_result_is_receivers(own: &Ledger, library: &Ledger, signature: &Signature) -> bool {
     let result = match match signature.result.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -4283,7 +4283,7 @@ pub(crate) fn rsrc_result_is_receivers(asked: &Asked<'_, '_, '_>, signature: &Si
     let mut receiver: Vec<String> = vec![];
     rsrc_ty_names(&unsafe { nikaia_std::proven::read(&signature.params, (0) as usize) }.1, &mut receiver);
     for name in wanted.iter() {
-        let generic = !rsrc_plain_name(name) && !name.contains("::") && !asked.own.types.contains_key(nikaia_std::index::as_text(&name)) && !asked.library.types.contains_key(nikaia_std::index::as_text(&name));
+        let generic = !rsrc_plain_name(name) && !name.contains("::") && !own.types.contains_key(nikaia_std::index::as_text(&name)) && !library.types.contains_key(nikaia_std::index::as_text(&name));
         if generic {
             generics += 1;
             if !nikaia_std::list::contains(&receiver, &name) { return false; }

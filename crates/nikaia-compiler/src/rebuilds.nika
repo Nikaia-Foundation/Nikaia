@@ -629,6 +629,7 @@ impl CheckState {
 			whose: whose,
 			why: why,
 			read: -1,
+			taken: false,
 			larger: old > 0 && made > old,
 			unsized: !rebuilds_a_tree(contract) && !alike && (old == 0 || made == 0),
 		})

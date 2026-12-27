@@ -1,0 +1,66 @@
+// Known defect: a list or tuple bound to a name that holds the option of a `get` is typed as if it held values (#5256)
+//
+// **Two containers are equal where what they hold is** (ADR-081 D1), whichever
+// of the two holds views: what `[all.get(0)] == [b]` says in place, `==` and
+// `contains` say of a name bound to the list or the tuple.
+use std::collections
+
+struct S { t: Vec[i64] }
+
+fn s(n: i64) -> S {
+	return S { t: [n] }
+}
+
+fn listed(all: ref Vec[S]) -> bool {
+	let l = [all.get(0)]
+	let b: S? = s(1)
+	return l == [b]
+}
+
+fn contained(all: ref Vec[S]) -> bool {
+	let l = [all.get(0)]
+	let b: S? = s(1)
+	return l.contains(b) && l.contains(s(1)) && !l.contains(s(2)) && l.contains(all.get(0))
+}
+
+fn paired(all: ref Vec[S]) -> bool {
+	let p = (all.get(0), 1)
+	let b: S? = s(1)
+	return p == (b, 1)
+}
+
+fn from_a_map(m: ref collections::HashMap[i64, S]) -> bool {
+	let l = [m.get(1), m[1]]
+	let b: S? = s(1)
+	let c: S? = s(1)
+	return l == [b, c]
+}
+
+fn nested(all: ref Vec[S]) -> bool {
+	let l = [[all.first()]]
+	let k = l
+	let b: S? = s(1)
+	return k == [[b]]
+}
+
+fn walked(all: ref Vec[S]) -> bool {
+	let l = [all.get(0), null]
+	let mut c = 0
+	for x in l {
+		if x != null {
+			c += x.t.len()
+		}
+	}
+	return c == 1
+}
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, S] = collections::HashMap()
+	m.insert(1, s(1))
+	println(listed([s(1)]))
+	println(contained([s(1)]))
+	println(paired([s(1)]))
+	println(from_a_map(m))
+	println(nested([s(1)]))
+	println(walked([s(1)]))
+}

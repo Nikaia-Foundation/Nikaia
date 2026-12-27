@@ -141,7 +141,7 @@ pub fn attr_is(attr: ref Vec[Tok], name: String) -> bool {
 // forms `#[frame = "\n"]` / `#[frame("\n")]` are rejected with a pointer to
 // the keyed one, so that no second positional meaning has to be invented
 // later.
-pub fn frame_attr(rule: ref Rule) -> FrameAttr? throws {
+pub fn frame_attr(rule: ref Rule) -> FrameAttr? sync throws {
 	let mut found: FrameAttr? = null
 	for attr in rule.attrs {
 		if !attr_is(attr, "frame") {
@@ -316,7 +316,7 @@ pub fn frame_end_name() -> String {
 pub fn frame_check(
 	g: ref GrammarDefinition,
 	builtins: ref collections::HashSet[String],
-) -> Frames throws {
+) -> Frames sync throws {
 	let mut out = frames_new()
 	let mut user_rules: collections::HashSet[String] = collections::HashSet()
 	for r in g.rules {

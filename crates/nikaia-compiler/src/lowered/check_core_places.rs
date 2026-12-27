@@ -602,6 +602,7 @@ pub(crate) fn check_core_places_a_declared_field<H: CheckHost>(state: &mut Check
     if value.is_some() {
         let read: &Expr = match value { Some(__nikaia_value) => __nikaia_value, None => return true };
         state.a_map_read_kept(world, &found, &want, read, span);
+        state.a_jump_read_kept(world, &want, read, span);
     }
     state.a_proved_list_lent(&want, value);
     let how: Option<FactWrap> = check_widened_slot(state, world, host, &found, &want, value, span);

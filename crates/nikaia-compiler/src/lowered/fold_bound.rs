@@ -1809,13 +1809,13 @@ pub fn fb_fold_counters<H: FbHost>(host: &H, ix: &FbIndex<'_, '_, '_>, uses: &Fb
             None => None,
         };
         let mut sites: Vec<i64> = nikaia_std::block::list(nikaia_std::block::place::Turn);
-        sites.extend_in(fb_vec_of(&step.sites, field), nikaia_std::block::place::Turn);
-        sites.extend_in(fb_vec_of(&merge.sites, field), nikaia_std::block::place::Turn);
-        sites.extend_in(fb_vec_of(&init.sites, field), nikaia_std::block::place::Turn);
+        sites.extend_from_slice_in(&fb_vec_of(&step.sites, field), nikaia_std::block::place::Turn);
+        sites.extend_from_slice_in(&fb_vec_of(&merge.sites, field), nikaia_std::block::place::Turn);
+        sites.extend_from_slice_in(&fb_vec_of(&init.sites, field), nikaia_std::block::place::Turn);
         for site in sites.iter() {
             let site = *site;
             let ty = match arithmetic.get(&site) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            let room = match fb_range(&ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let room = match fb_range(ty) { Some(__nikaia_value) => __nikaia_value, None => continue };
             if room.below == 0u64 && lowered { continue; }
             let fits = match bound {
                 None => false,

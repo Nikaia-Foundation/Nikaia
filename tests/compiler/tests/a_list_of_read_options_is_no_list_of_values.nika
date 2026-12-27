@@ -1,0 +1,12 @@
+// **A list of read options is refused where one of values is declared**
+// (#5256): the read lends what the list keeps, and was NK1343.
+struct S { t: Vec[i64] }
+
+fn kept(all: ref Vec[S]) -> Vec[S?] {
+	let l: Vec[S?] = [all.get(0)]
+	return l
+}
+
+fn main() throws {
+	println(kept([S { t: [1] }]).len())
+}

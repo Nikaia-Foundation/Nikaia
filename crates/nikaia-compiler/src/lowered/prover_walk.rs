@@ -30,11 +30,12 @@ pub struct ProverWalk {
     pub chosen: Vec<ProverArm>,
     pub past_exit: collections::BTreeSet<i64>,
     pub related: collections::BTreeMap<String, Vec<PostClaim>>,
+    pub related_params: collections::BTreeMap<String, Vec<String>>,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for ProverWalk {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.raw_sites) + nikaia_std::__nikaia_deep_size!(self.raw_calls) + nikaia_std::__nikaia_deep_size!(self.raw_relays) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.free_functions) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.reshaped) + nikaia_std::__nikaia_deep_size!(self.ordered) + nikaia_std::__nikaia_deep_size!(self.changed_inside) + nikaia_std::__nikaia_deep_size!(self.choosing) + nikaia_std::__nikaia_deep_size!(self.choosing_at) + nikaia_std::__nikaia_deep_size!(self.chosen) + nikaia_std::__nikaia_deep_size!(self.past_exit) + nikaia_std::__nikaia_deep_size!(self.related)
+        nikaia_std::__nikaia_deep_size!(self.state) + nikaia_std::__nikaia_deep_size!(self.arena) + nikaia_std::__nikaia_deep_size!(self.held) + nikaia_std::__nikaia_deep_size!(self.reaches) + nikaia_std::__nikaia_deep_size!(self.findings) + nikaia_std::__nikaia_deep_size!(self.claims) + nikaia_std::__nikaia_deep_size!(self.std_claims) + nikaia_std::__nikaia_deep_size!(self.outside) + nikaia_std::__nikaia_deep_size!(self.raw_paths) + nikaia_std::__nikaia_deep_size!(self.raw_sites) + nikaia_std::__nikaia_deep_size!(self.raw_calls) + nikaia_std::__nikaia_deep_size!(self.raw_relays) + nikaia_std::__nikaia_deep_size!(self.leaving) + nikaia_std::__nikaia_deep_size!(self.free_functions) + nikaia_std::__nikaia_deep_size!(self.rule_loops) + nikaia_std::__nikaia_deep_size!(self.reshaped) + nikaia_std::__nikaia_deep_size!(self.ordered) + nikaia_std::__nikaia_deep_size!(self.changed_inside) + nikaia_std::__nikaia_deep_size!(self.choosing) + nikaia_std::__nikaia_deep_size!(self.choosing_at) + nikaia_std::__nikaia_deep_size!(self.chosen) + nikaia_std::__nikaia_deep_size!(self.past_exit) + nikaia_std::__nikaia_deep_size!(self.related) + nikaia_std::__nikaia_deep_size!(self.related_params)
     }
 }
 
@@ -749,7 +750,7 @@ pub(crate) fn prover_stmt(walk: &mut ProverWalk, stmt: &Spanned<Stmt>, scope: &m
             if !again.is_empty() {
                 prover_followed_again(walk, &mut inner, &again);
                 prover_followed_again(walk, scope, &again);
-                ({ let __nikaia_arg0 = prover_settled_facts(walk, cond, true, &mut inner, program, words); inner.facts.extend(__nikaia_arg0) });
+                ({ let __nikaia_arg0 = prover_settled_facts(walk, cond, true, &mut inner, program, words); inner.facts.extend_from_slice(&__nikaia_arg0) });
             }
             let around = walk.state.step_leaves;
             walk.state.step_leaves = false;
@@ -1440,10 +1441,10 @@ pub(crate) fn prover_let(walk: &mut ProverWalk, names: &[winnow_grammar::Symbol]
                 let callee = nikaia_std::index::or_maybe(prover_own_method_callee(receiver, method, nested, words), || prover_method_callee(&walk, receiver));
                 if callee.is_some() {
                     let c = nikaia_std::index::or(callee, || "".into());
-                    let target = prover_summed_function(program, words, &c);
-                    if target.is_some() {
+                    let whole = prover_method_whole(&walk, &c, program, words);
+                    if whole.is_some() {
                         let bound = nikaia_std::block::Text::from(words.resolve(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }).to_string());
-                        called_whole = nikaia_std::index::or(target.as_ref().map(|__nikaia_it| __nikaia_it.whole_result), || false);
+                        called_whole = nikaia_std::index::or(whole, || false);
                         called_facts = prover_related_of(walk, &c, args, config, &bound, &scope, program, words);
                         called_summed = prover_summed(walk, &c, args, config, &bound, &scope, program, words, &written_of(value));
                         called = true;
@@ -1779,8 +1780,8 @@ pub(crate) fn prover_call_results(walk: &mut ProverWalk, expr: &Expr, top: bool,
             if config.is_empty() && prover_min_max(walk, expr, receiver, method, args, scope, program, words, own, &mut &mut *unaliased, &mut &mut *condition, &mut &mut *written_of) { return; }
             if top { return; }
             let callee = match prover_method_callee(&walk, receiver) { Some(__nikaia_value) => __nikaia_value, None => return };
-            let target = match prover_summed_function(program, words, &callee) { Some(__nikaia_value) => __nikaia_value, None => return };
-            if !target.whole_result { return; } ::core::mem::drop(target);
+            let whole = match prover_method_whole(&walk, &callee, program, words) { Some(__nikaia_value) => __nikaia_value, None => return };
+            if !whole { return; }
             let name = call_result_name(expr);
             scope.rebind(&walk.arena, &name);
             let facts = prover_related_of(walk, &callee, args, config, &name, &scope, program, words);
@@ -2522,8 +2523,8 @@ pub(crate) fn prover_if(walk: &mut ProverWalk, cond: &Expr, then_branch: &Block,
     let mut else_facts = prover_branch_facts(walk, cond, &scope, words, false, fails);
     if !again.is_empty() {
         prover_followed_again(walk, scope, &again);
-        then_facts.extend(prover_settled_facts(walk, cond, true, scope, program, words));
-        else_facts.extend(prover_settled_facts(walk, cond, false, scope, program, words));
+        then_facts.extend_from_slice(&prover_settled_facts(walk, cond, true, scope, program, words));
+        else_facts.extend_from_slice(&prover_settled_facts(walk, cond, false, scope, program, words));
     } ::core::mem::drop(again);
     let mut then_scope = scope.clone();
     then_scope.facts.extend(then_facts.iter().cloned());
@@ -2639,7 +2640,7 @@ pub(crate) fn prover_condition_parts(walk: &mut ProverWalk, cond: &Expr, holds: 
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if *op == BinaryOp::And && holds || *op == BinaryOp::Or && !holds {
                 let mut parts = prover_condition_parts(walk, lhs, holds, scope, words);
-                parts.extend(prover_condition_parts(walk, rhs, holds, scope, words));
+                parts.extend_from_slice(&prover_condition_parts(walk, rhs, holds, scope, words));
                 return parts;
             }
         },
@@ -3333,7 +3334,7 @@ pub(crate) fn prover_settled_facts(walk: &mut ProverWalk, cond: &Expr, holds: bo
             let lhs = nikaia_std::boxed::open(lhs); let rhs = nikaia_std::boxed::open(rhs);
             if holds && *op == BinaryOp::And || !holds && *op == BinaryOp::Or {
                 let mut facts = prover_settled_facts(walk, rhs, holds, scope, program, words);
-                if prover_changed_by(walk, rhs, &scope, true, program, words).is_empty() { facts.extend(prover_settled_facts(walk, lhs, holds, scope, program, words)); }
+                if prover_changed_by(walk, rhs, &scope, true, program, words).is_empty() { facts.extend_from_slice(&prover_settled_facts(walk, lhs, holds, scope, program, words)); }
                 return facts;
             }
         },
@@ -3760,7 +3761,7 @@ pub(crate) fn prover_calls_here(walk: &mut ProverWalk, expr: &Expr, span: Span, 
             let mut side = scope.clone();
             let mut reached = claim_term(lhs, words, &mut |name| { scope.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, scope, name) }, &mut walk.arena.nodes);
             if reached.is_some() && *op == BinaryOp::Or { reached = Some(walk.arena.not(nikaia_std::index::or(reached, || 0))); }
-            side.facts.extend(prover_branch_facts(walk, lhs, scope, words, *op == BinaryOp::And, reached));
+            side.facts.extend_from_slice(&prover_branch_facts(walk, lhs, scope, words, *op == BinaryOp::And, reached));
             side.exact = side.exact && reached.is_some();
             side.on_the_path(&mut walk.arena, reached);
             prover_calls_in(walk, rhs, span, &side, at, program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
@@ -4359,7 +4360,7 @@ pub(crate) fn raw_sink_unstated(state: &ProverState, callee: &str, params: &[Str
         if claim.computed.is_none() && claim.origin.is_none() {
             for sink in sinks.iter() {
                 let param = match params.get::<usize>(nikaia_std::count::of(sink.index)) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if sink.stated && raw_sink_states_guard(&sink.guard, &claim.written, &param) { stated = true; }
+                if sink.stated && raw_sink_states_guard(&sink.guard, &claim.written, param) { stated = true; }
             }
         }
         if !stated { kept.push(claim.clone()); }
@@ -5286,7 +5287,7 @@ pub(crate) fn prover_let_few_words(walk: &ProverWalk, ty: Option<&Type>, span: &
         return t.generics.is_empty() && raw_sink_few_words(words.resolve(t.name), program, words);
     }
     let inferred = match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    raw_sink_few_words(&inferred, program, words)
+    raw_sink_few_words(inferred, program, words)
 }
 
 pub(crate) fn raw_sink_guarded(walk: &mut ProverWalk, part: &Expr, predicate: &str, scope: &ProverScope, words: &winnow_grammar::InternerContext, ask: &mut impl ::core::ops::FnMut(&logic::TermArena, &[i64], i64) -> SolverAnswer) -> bool {
@@ -5800,17 +5801,17 @@ pub(crate) fn prover_blocks_here(walk: &mut ProverWalk, expr: &Expr, scope: &Pro
             let mut else_facts = prover_branch_facts(walk, cond, &past, words, false, fails);
             if !again.is_empty() {
                 prover_followed_again(walk, &mut past, &again);
-                then_facts.extend(prover_settled_facts(walk, cond, true, &mut past, program, words));
-                else_facts.extend(prover_settled_facts(walk, cond, false, &mut past, program, words));
+                then_facts.extend_from_slice(&prover_settled_facts(walk, cond, true, &mut past, program, words));
+                else_facts.extend_from_slice(&prover_settled_facts(walk, cond, false, &mut past, program, words));
             }
             let mut then_scope = past.clone();
-            then_scope.facts.extend(then_facts);
+            then_scope.facts.extend_from_slice(&then_facts);
             then_scope.exact = then_scope.exact && holds.is_some();
             then_scope.on_the_path(&mut walk.arena, holds);
             let then_leaves = prover_block(walk, then_branch, &mut then_scope, &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition);
             let mut else_scope = past;
             let mut else_leaves = false;
-            if else_branch.is_some() { else_leaves = prover_else(walk, Option::as_ref(else_branch), &mut else_scope, fails, &else_facts, &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else if chosen { else_scope.facts.extend(else_facts); }
+            if else_branch.is_some() { else_leaves = prover_else(walk, Option::as_ref(else_branch), &mut else_scope, fails, &else_facts, &at.inside(false), program, words, own, library, &mut &mut *ask, &mut &mut *model, &mut &mut *escape, &mut &mut *holes_of, &mut &mut *unaliased, &mut &mut *written_of, &mut &mut *condition); } else if chosen { else_scope.facts.extend_from_slice(&else_facts); }
             if chosen {
                 let mut then_assigns = assigned_in(then_branch, words);
                 prover_lengths_changed(&mut then_assigns, then_branch, scope, &walk.state.readers, words);
@@ -6990,12 +6991,19 @@ pub(crate) fn prover_postconditions_of(walk: &mut ProverWalk, callee: &str, args
         let function = match free_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
         let all = arguments_in_order(&function, args, config, words);
         let mut out = postconditions_for(&mut walk.arena, &nikaia_std::index::or(posts, || vec![].into()), &function.params, &all, bound, scope, words, &walk.state.pinned);
-        out.extend(prover_related_of(walk, callee, args, config, bound, scope, program, words));
+        out.extend_from_slice(&prover_related_of(walk, callee, args, config, bound, scope, program, words));
         return out;
     }
-    if walk.related.contains_key(nikaia_std::index::as_text(&callee)) { return prover_related_of(walk, callee, args, config, bound, scope, program, words); }
-    let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
-    postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned)
+    let mut out = prover_related_of(walk, callee, args, config, bound, scope, program, words);
+    if walk.related.contains_key(nikaia_std::index::as_text(&callee)) && !walk.related_params.contains_key(nikaia_std::index::as_text(&callee)) { return out; }
+    let foreign = match prover_foreign_contract(walk, callee, own, &mut *condition) { Some(__nikaia_value) => __nikaia_value, None => return out };
+    out.extend_from_slice(&postconditions_for(&mut walk.arena, &foreign.ensures, &foreign.params, args, bound, scope, words, &walk.state.pinned));
+    out
+}
+
+pub(crate) fn prover_method_whole(walk: &ProverWalk, callee: &str, program: &Program, words: &winnow_grammar::InternerContext) -> Option<bool> {
+    if walk.related_params.contains_key(nikaia_std::index::as_text(&callee)) { return Some(true); }
+    prover_summed_function(program, words, callee).as_ref().map(|__nikaia_it| __nikaia_it.whole_result)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -7004,6 +7012,13 @@ pub(crate) fn prover_related_of(walk: &mut ProverWalk, callee: &str, args: &[Exp
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
+    match match walk.related_params.get(nikaia_std::index::as_text(&callee)) {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } {
+        None => { },
+        Some(ref params) => { return postconditions_for(&mut walk.arena, &posts, params, args, bound, scope, words, &walk.state.pinned); },
+    }
     let function = match prover_summed_function(program, words, callee) { Some(__nikaia_value) => __nikaia_value, None => return vec![] };
     let all = arguments_in_order(&function, args, config, words);
     postconditions_for(&mut walk.arena, &posts, &function.params, &all, bound, scope, words, &walk.state.pinned)
@@ -8289,10 +8304,10 @@ pub(crate) fn prover_declared_params(program: &Program, words: &winnow_grammar::
 pub(crate) fn prover_let_typed(walk: &ProverWalk, ty: Option<&Type>, span: &Span, words: &winnow_grammar::InternerContext, asked: i64) -> bool {
     if ty.is_some() { return prover_typed(std::convert::identity(ty), words, asked); }
     let inferred = match walk.state.whole_lets.get(&(span.start as i64)) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if asked == 0 { return is_whole_number(&inferred); }
-    if asked == 1 { return is_whole_number(&inferred) && inferred.starts_with('u'); }
-    if asked == 2 { return has_a_length(&inferred); }
-    a_map_type(&inferred)
+    if asked == 0 { return is_whole_number(inferred); }
+    if asked == 1 { return is_whole_number(inferred) && inferred.starts_with('u'); }
+    if asked == 2 { return has_a_length(inferred); }
+    a_map_type(inferred)
 }
 
 pub(crate) fn prover_typed(ty: Option<&Type>, words: &winnow_grammar::InternerContext, asked: i64) -> bool {

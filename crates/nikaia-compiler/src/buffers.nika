@@ -8163,15 +8163,21 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 	let mut any = false
 	for key in method_keys(ask.own_methods, method) {
 		let contract = ask.own.functions[key] ?? return null
+		if a_free_function(contract) {
+			continue
+		}
 		any = true
-		if !sources_of_a_method(contract, out) {
+		if !sources_of_a_result(contract, ask, out) {
 			return null
 		}
 	}
 	for key in method_keys(ask.library_methods, method) {
 		let contract = ask.library.functions[key] ?? return null
+		if a_free_function(contract) {
+			continue
+		}
 		any = true
-		if !sources_of_a_method(contract, out) {
+		if !sources_of_a_result(contract, ask, out) {
 			return null
 		}
 	}
@@ -8179,6 +8185,44 @@ fn method_sources(ask: ref BufferAsk, method: String) -> collections::BTreeSet[i
 		return null
 	}
 	return out
+}
+
+// Whether a ledger entry is no method, though its name ends as one's does:
+// `fs::remove` is not what `m.remove(key)` calls.
+fn a_free_function(contract: ref FnContract) -> bool {
+	let signature = contract.signature ?? return false
+	return !signature.takes_a_receiver()
+}
+
+// `sources_of_a_method`, and where the contract names no source, what its
+// types say: a result that is the receiver's own (`remove(key) -> V?` hands
+// back what the map held, #4966) or holds no view is from no argument. Code
+// handed over may answer with a view of anything it captured.
+fn sources_of_a_result(
+	contract: ref FnContract,
+	ask: ref BufferAsk,
+	mut into: collections::BTreeSet[i64],
+) -> bool {
+	if !contract.borrows.is_empty() {
+		return sources_of_a_method(contract, into)
+	}
+	let signature = contract.signature ?? return false
+	if signature.params.is_empty() || signature.params[0].0 != "self" {
+		return false
+	}
+	let result = signature.result ?? return false
+	for (_, ty) in signature.params {
+		match ty {
+			Ty::Fn { .. } => return false,
+			else => {},
+		}
+	}
+	if !rsrc_result_is_receivers(ask.own, ask.library, signature)
+		&& !holds_no_view(result, ask, []) {
+		return false
+	}
+	into.insert(-1)
+	return true
 }
 
 // Adds the positions a method's result is from to `into` (`-1` the
