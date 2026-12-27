@@ -141,17 +141,19 @@ pub(crate) fn keep_marks_written(receiver: Option<&Receiver>, args: &[FnArg]) ->
 
 pub(crate) fn keep_marks_of_traits(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, beside: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>]) -> collections::BTreeMap<String, Vec<bool>> {
     let mut marks: collections::BTreeMap<String, Vec<bool>> = collections::BTreeMap::new();
-    keep_marks_traits_of(view, &mut marks);
-    for other in beside.iter() { keep_marks_traits_of(other, &mut marks); }
+    let mut declared: collections::BTreeSet<String> = collections::BTreeSet::new();
+    keep_marks_traits_of(view, &mut declared, &mut marks);
+    for other in beside.iter() { keep_marks_traits_of(other, &mut declared, &mut marks); }
     marks
 }
 
-pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
+pub(crate) fn keep_marks_traits_of(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, declared: &mut collections::BTreeSet<String>, marks: &mut collections::BTreeMap<String, Vec<bool>>) {
     for item in view.items.iter() {
         match &item.node {
             Item::Trait { name, methods, .. } => {
                 let name = *name;
                 let owner = view.text(name);
+                if !declared.insert(nikaia_std::block::Text::from(owner.to_string())) { continue; }
                 for method in methods.iter() {
                     let called = view.text(method.node.name);
                     marks.insert(format!("{}::{}", owner, called), keep_marks_row((method.node.receiver).as_ref(), &method.node.args));
