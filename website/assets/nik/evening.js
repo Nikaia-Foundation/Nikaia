@@ -6,8 +6,9 @@ import { BALLS, LIGHT, PLACE, ROOM_FRAGMENT, ROOM_VERTEX } from "./light.js";
 import { cast } from "./cast.js";
 import { plates } from "./plates.js";
 import { Play } from "./acts.js";
-import { CHANNELS, players } from "./figures.js";
+import { CHANNELS, HA, players } from "./figures.js";
 import { things } from "./things.js";
+import { noises } from "./noises.js";
 
 const { sin, cos, PI, min, max, sqrt, pow, hypot, exp } = Math, TAU = 2 * PI;
 const SHELLS = 28, SIZE = 0.3;
@@ -27,11 +28,18 @@ class Lamp extends Object.getPrototypeOf(THREE.DirectionalLight) {
 // `hands` lets the reader turn it and tap the three.
 export async function open(section) {
   const canvas = section.querySelector("canvas"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const s = await room(canvas, still), part = (name) => section.querySelector(`#nik-${name}`), go = part("go"), again = part("again");
+  const s = await room(canvas, still), part = (name) => section.querySelector(`#nik-${name}`), go = part("go"), again = part("again"), sound = part("sound");
   hands(canvas, s);
   if (!still) {
     go.addEventListener("click", () => { s.running = !s.running; go.textContent = s.running ? "Pause" : "Go on"; });
     again.addEventListener("click", () => { s.begin("story"); if (!s.running) go.click(); });
+    let loud = false;
+    sound.addEventListener("click", async () => {
+      sound.disabled = true;
+      try { await s.sound(!loud); loud = !loud; sound.textContent = loud ? "Sound off" : "Sound on"; }
+      catch (error) { console.error(error); sound.textContent = "Sound did not load, try again"; }
+      sound.disabled = false;
+    });
     part("tools").hidden = false;
   }
   return s;
@@ -181,25 +189,25 @@ export async function room(canvas, still = false) {
   const miss = (name) => { throw new Error(`no place ${name}`); };
   const spot = (name, me, out) => {
     const [a, ...rest] = name.split(".");
-    out.d.set(0, 0, 0);
+    out.d.set(0, 0, 0); out.rim = 0;
     if (a === "viewer") out.p.copy(goal);
     else if (a === "meet") {
       // Between the two, where both can reach.
       const [x, y] = rest.map((n) => who[n]), s = x.group.getWorldPosition(new THREE.Vector3()), e = y.group.getWorldPosition(new THREE.Vector3()), far = s.distanceTo(e);
-      out.p.copy(s).lerp(e, (0.16 + x.reach) / (0.16 + x.reach + 0.3 + y.reach)); out.p.y = 0.56; out.p.z += 0.44;
+      out.p.copy(s).lerp(e, (0.16 + x.reach) / (0.16 + x.reach + 0.3 + y.reach)); out.p.y = 0.56; out.p.z += 0.44; out.rim = what[rest[2]]?.rim ?? 0; out.p.x += Math.sign(s.x - e.x) * out.rim * 0.6;
     } else if (who[a]) out.p.fromArray(who[a].spots[rest.join(".")] ?? miss(name)).applyMatrix4(who[a].group.matrixWorld);
     else if (rest[0] === "left" || rest[0] === "right") { find(play1.get(a + ".at", at1, "nik.lap"), me, out); out.p.x += (rest[0] === "left" ? 1 : -1) * what[a].half[0]; out.p.y -= 0.012; out.p.z -= 0.02; return out; }
-    else { find(play1.get(a + ".at", at1, "nik.pocket.left"), me, out); if (what[a].hold) out.p.y -= what[a].hold; return out; }
+    else { find(play1.get(a + ".at", at1, "nik.pocket.left"), me, out); if (what[a].hold) out.p.y -= what[a].hold; out.rim = what[a].rim ?? 0; return out; }
     const dirs = me?.dirs; if (dirs) out.d.fromArray(dirs[a === "meet" ? "meet" : rest[0]] ?? dirs.rest);
     return out;
   };
   const find = (value, me, out) => {
     if (typeof value === "string") return spot(value, me, out);
-    const b = { p: new THREE.Vector3(), d: new THREE.Vector3() };
-    find(value[0], me, out); find(value[1], me, b); out.p.lerp(b.p, value[2]); out.d.lerp(b.d, value[2]);
+    const b = point();
+    find(value[0], me, out); find(value[1], me, b); out.p.lerp(b.p, value[2]); out.d.lerp(b.d, value[2]); out.rim += (b.rim - out.rim) * value[2];
     return out;
   };
-  const point = () => ({ p: new THREE.Vector3(), d: new THREE.Vector3() }), looks = point(), left = point(), right = point(), values = { ...CHANNELS };
+  const point = () => ({ p: new THREE.Vector3(), d: new THREE.Vector3(), rim: 0 }), looks = point(), left = point(), right = point(), values = { ...CHANNELS };
   // What burns smokes and sheds ash, and a dragon smokes from the nose before
   // and after a sneeze.
   const pocket = point(), from = new THREE.Vector3(), way = new THREE.Vector3(), due = { flame: 0, smoke: 0, ash: 0, nose: 0 };
@@ -216,12 +224,17 @@ export async function room(canvas, still = false) {
     from.fromArray(me.spots[r > 0.5 ? "nostril.left" : "nostril.right"]).applyMatrix4(me.group.matrixWorld);
     smoke.add(from, way.set((r > 0.5 ? 1 : -1) * 0.10, 0.04 + 0.1 * r, 0.34 * much).applyQuaternion(me.group.quaternion), 0.026 + 0.016 * r, 1.2 + 0.8 * r, 0.85);
   });
+  // A stiff thing turns with the hand that holds it, and goes over into the
+  // turn of the next hand.
+  const turns = Object.fromEntries(Object.keys(what).map((n) => [n, new THREE.Quaternion()])), opened = {};
   const perform = (dt) => {
     for (const [name, me] of Object.entries(who)) {
       for (const c in CHANNELS) values[c] = play1.get(`${name}.${c}`, at1);
+      values.shake = sin((at1 - (play1.marks[`${name}.laugh`] ?? 0)) / HA[name] * TAU);
       find(play1.get(name + ".look", at1, "viewer"), null, looks);
-      for (const [side, out] of [["left", left], ["right", right]]) { find(play1.get(`${name}.${side}`, at1, `${name}.rest.${side}`), me, out); out.pinch = [play1.get(`${name}.${side}`, at1, "")].flat(9).every((v) => v === +v || what[v]) ? 1 : 0; if (!me.dirs) out.d = null; else { const h = play1.get(`${name}.${side}`, at1, ""); out.open = Array.isArray(h) ? 0.3 : /rest/.test(h) || !h ? 0.06 : 0.02; } }
+      for (const [side, out] of [["left", left], ["right", right]]) { find(play1.get(`${name}.${side}`, at1, `${name}.rest.${side}`), me, out); out.pinch = [play1.get(`${name}.${side}`, at1, "")].flat(9).every((v) => v === +v || what[v]) ? 1 : 0; if (!me.dirs) out.d = null; else { const h = play1.get(`${name}.${side}`, at1, ""), way = Array.isArray(h), key = name + side, to = out.rim > 0.01 ? (way ? 0.62 : 0.3) : way ? 0.3 : /rest/.test(h) || !h ? 0.06 : 0.02; out.open = opened[key] = (opened[key] ?? to) + (to - (opened[key] ?? to)) * (1 - exp(-dt * 11)); } }
       me.act(values, looks.p, { left, right }, clock);
+      for (const side of ["left", "right"]) { const h = play1.get(`${name}.${side}`, at1, ""); if (what[h]?.rim) turns[h].slerp(me.turns[side], 1 - exp(-dt * 14)); }
       if (values.fume > 0.01) nose(me, values.fume, dt);
       left.d ??= new THREE.Vector3(); right.d ??= new THREE.Vector3();
     }
@@ -237,7 +250,7 @@ export async function room(canvas, still = false) {
       }
       const out = play1.get(name + ".from", at1, "");
       if (out) spot(out, null, pocket);
-      one.set(looks.p, c, dt, clock, out ? pocket.p : null);
+      one.set(looks.p, c, dt, clock, out ? pocket.p : null, turns[name]);
       if (one.edge) smoulder(one, c.burn, dt);
     }
   };
@@ -315,7 +328,7 @@ export async function room(canvas, still = false) {
     return best;
   };
   const touch = (name) => {
-    if (name === "fire") puff = 0.8;
+    if (name === "fire") { puff = 0.8; heard?.play("flare", 0.5, "fire"); }
     else if (at1 >= play1.length - 0.01 && scripts[name]) { play1 = new Play(actions, scripts[name]); at1 = 0; }
   };
   play("idle");
@@ -323,17 +336,27 @@ export async function room(canvas, still = false) {
   size();
   await renderer.compileAsync(scene, camera);
   // The story waits until enough of the room is in view.
-  let run = true, seen = false;
+  let run = true, seen = false, heard = null;
+  const PLACES = { nik: body.position, crab: crab.group.position, dragon: dragon.group.position, fire: new THREE.Vector3(...PLACE.fire), window: new THREE.Vector3(...PLACE.window) };
+  const side = (place) => clamp(v.copy(PLACES[place]).project(camera).x * 0.6, -0.8, 0.8);
   new IntersectionObserver((all) => { const e = all.at(-1); seen = e.isIntersecting; if (e.intersectionRatio >= 0.5) begun = true; }, { threshold: [0, 0.5] }).observe(canvas);
   renderer.setAnimationLoop((now) => {
     const dt = min(0.05, (now - last) / 1000 || 0.016); last = now;
-    if (!seen || !run || document.hidden) return;
+    const live = seen && run && !document.hidden;
+    heard?.follow(play1, at1, live, side);
+    if (!live) return;
     if (still && drawn) return;
     frame(still ? 0 : dt); drawn = true;
   });
   return {
     frame, eye, touch, who, what, get at() { return at1; }, set at(t) { at1 = t; }, begin(name) { play1 = new Play(actions, scripts[name]); at1 = 0; }, hit, hatAt, scene, camera, renderer, crew, body, bones, place, target, size, fire, tree, key,
     look(p) { pointer = p; },
+    /** Turns the sound on or off. The noises are loaded the first time. */
+    async sound(on) {
+      if (heard) heard.on = on;
+      else if (on) heard = await noises(["flare", ...Object.values(scripts).flatMap((s) => s.say ? new Play(actions, s).sounds : []).map((s) => s.name)], scripts.air);
+    },
+    get heard() { return heard; },
     turn(dx, dy) { eye.yaw = clamp(eye.yaw - dx, -0.1, 0.11); eye.pitch = clamp(eye.pitch + dy, -0.04, 0.08); drawn = false; if (still) frame(1); },
     zoom(f) { eye.zoom = clamp(eye.zoom * f, 0.5, 1.0); drawn = false; if (still) frame(1); },
     get running() { return run; }, set running(on) { run = on; },

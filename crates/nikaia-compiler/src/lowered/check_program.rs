@@ -208,7 +208,7 @@ pub(crate) fn check_program_instantiations_beside<H: CheckHost>(state: &mut Chec
     if !writes { return; }
     for at in 0..world.beside.len() as i64 {
         if at == world.here_at || unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }.package != world.here.package { continue; }
-        let said = host.instantiations_beside(at, &state.modules);
+        let said = host.instantiations_beside(at, &state.modules, &collections::BTreeMap::new());
         for (key, fields) in said.unrolled.iter() {
             if check_core_grammar_beside(world, &key.0) { continue; }
             for one in key.1.split(" & ") { if !check_fn_is_key(one) { check_core_part(state, world, &parse(one), false); } }
@@ -237,7 +237,7 @@ pub(crate) fn check_program_grammars_beside<H: CheckHost>(state: &mut CheckState
         if at == world.here_at || !check_core_names_any(unsafe { nikaia_std::proven::read(&world.beside, (at) as usize) }, &mine) { continue; }
         let mut bytes: collections::BTreeSet<String> = collections::BTreeSet::new();
         let mut text: collections::BTreeSet<String> = collections::BTreeSet::new();
-        let entered = host.instantiations_beside(at, &state.modules);
+        let entered = host.instantiations_beside(at, &state.modules, &collections::BTreeMap::new());
         for ((name, kind), _) in entered.unrolled.iter() {
             if mine.contains(nikaia_std::index::as_text(&name)) {
                 state.facts.grammars_entered_beside.insert(nikaia_std::block::Text::from(name.to_string()));
@@ -518,11 +518,19 @@ pub(crate) fn check_program_unroll<H: CheckHost>(state: &mut CheckState, world: 
 // this was written - see `contracts::sync`.
 pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) {
     let mut walked: collections::BTreeSet<(String, String)> = collections::BTreeSet::new();
+    let mut beside: Option<CheckCopiesBeside> = None;
     loop {
         let _nikaia_turn = nikaia_std::block::Turn::start();
         let mut pending: Vec<CheckValueCopy> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         for ((name, suffix), values) in state.facts.value_copy_built.iter() { if !walked.contains(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string()))) { pending.push_in(CheckValueCopy { function: nikaia_std::block::Text::from(name.to_string()), suffix: nikaia_std::block::Text::from(suffix.to_string()), values: values.copy_owned() }, nikaia_std::block::place::Block); } }
-        if pending.is_empty() { break; }
+        if pending.is_empty() {
+            if state.flow.harvesting || world.beside.is_empty() || state.comptime_params.is_empty() { break; }
+            let mut asked = nikaia_std::index::or(beside, || CheckCopiesBeside::of(world));
+            let grew = asked.ask(state, world, host);
+            beside = Some(asked);
+            if !grew { break; }
+            continue;
+        }
         for copy in pending.iter() {
             walked.insert((nikaia_std::block::Text::from(copy.function.to_string()), nikaia_std::block::Text::from(copy.suffix.to_string())));
             for item in world.here.items.iter() {
@@ -554,6 +562,68 @@ pub(crate) fn check_program_value_copies<H: CheckHost>(state: &mut CheckState, w
                 }
             }
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct CheckCopiesBeside {
+    pub(crate) declared: Vec<collections::BTreeSet<String>>,
+    pub(crate) names: collections::BTreeSet<String>,
+    pub(crate) files: collections::BTreeSet<i64>,
+    pub(crate) copies: collections::BTreeSet<(i64, String, String)>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckCopiesBeside {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.declared) + nikaia_std::__nikaia_deep_size!(self.names) + nikaia_std::__nikaia_deep_size!(self.files) + nikaia_std::__nikaia_deep_size!(self.copies)
+    }
+}
+
+impl CheckCopiesBeside {
+    pub(crate) fn of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> CheckCopiesBeside {
+        let mut out = CheckCopiesBeside { declared: vec![], names: collections::BTreeSet::new(), files: collections::BTreeSet::new(), copies: collections::BTreeSet::new() };
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, file) = __nikaia_item; 
+            let mut keys: collections::BTreeSet<String> = collections::BTreeSet::new();
+            if file.package == world.here.package {
+                for (key, _) in check_core_comptime_params_in(file) {
+                    out.names.insert(nikaia_std::block::Text::from(type_last_segment(&key).to_string()));
+                    if (at as i64) != world.here_at { keys.insert(nikaia_std::block::Text::from(key.to_string())); }
+                }
+            }
+            out.declared.push(keys);
+        } } } }
+        out
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn ask<H: CheckHost>(&mut self, state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, host: &H) -> bool {
+        let mut grew = false;
+        { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match world.beside.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
+            let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (place, file) = __nikaia_item; 
+            let at = place as i64;
+            if at == world.here_at || file.package != world.here.package { continue; }
+            let own = match self.declared.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => continue };
+            let mut copies: collections::BTreeMap<(String, String), collections::BTreeMap<String, BuildValue>> = collections::BTreeMap::new();
+            let mut fresh = false;
+            for (key, built) in state.facts.value_copy_built.iter() {
+                if own.contains(nikaia_std::index::as_text(&key.0)) {
+                    if self.copies.insert((at, nikaia_std::block::Text::from(key.0.to_string()), nikaia_std::block::Text::from(key.1.to_string()))) { fresh = true; }
+                    copies.insert(key.clone(), built.copy_owned());
+                }
+            }
+            let first = self.files.insert(at);
+            if !fresh && !(first && check_core_names_any(file, &self.names)) { continue; }
+            let said = host.instantiations_beside(at, &state.modules, &copies);
+            for (key, values) in said.value_copies.iter() { if !state.facts.value_copies.contains_key(key) { state.facts.value_copies.insert(key.clone(), values.copy_owned()); } }
+            for (key, built) in said.value_copy_built.iter() {
+                if !state.facts.value_copy_built.contains_key(key) {
+                    state.facts.value_copy_built.insert(key.clone(), built.copy_owned());
+                    grew = true;
+                }
+            }
+        } } } }
+        grew
     }
 }
 

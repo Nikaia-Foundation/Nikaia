@@ -1,0 +1,103 @@
+error[NK2305]: `held` is changed here, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:23:2
+    |
+ 22 | 	let read = [0, 1].iter().map(fn(x) { plain(held, 1).wrapping_add(x) })
+    |      ---- the lambda bound here reads `held`
+ 23 | 	held.clear()
+    |  ^^^^ `held` changes here
+ 24 | 	println(f"{read.sum()}")
+    |             ---- `read` is used here, after the change
+    |
+    = help: Use `read` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `held` is changed here, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:31:2
+    |
+ 30 | 	let read = first.map(fn(x) { x + 1 })
+    |      ---- the lambda bound here reads `held`
+ 31 | 	held.push(1)
+    |  ^^^^ `held` changes here
+ 32 | 	println(f"{read.sum()}")
+    |             ---- `read` is used here, after the change
+    |
+    = help: Use `read` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `n` is changed here, but `f` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:38:2
+    |
+ 37 | 	let f = fn(x: i64) { n + x }
+    |      - the lambda bound here reads `n`
+ 38 | 	n += 1
+    |  ^ `n` changes here
+ 39 | 	println(f"{f(1)} {n}")
+    |          - `f` is used here, after the change
+    |
+    = help: Use `f` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `t` is changed here, but `f` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:45:2
+    |
+ 44 | 	let f = fn(x: i64) { f"{t}{x}" }
+    |      - the lambda bound here reads `t`
+ 45 | 	t = f"new{2}"
+    |  ^ `t` changes here
+ 46 | 	println(f"{f(1)} {t}")
+    |          - `f` is used here, after the change
+    |
+    = help: Use `f` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `b` is changed here, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:52:2
+    |
+ 51 | 	let read = xs.iter().map(fn(x) { b.items.len() + x })
+    |      ---- the lambda bound here reads `b`
+ 52 | 	b.items.clear()
+    |  ^ `b` changes here
+ 53 | 	println(f"{read.sum()} {b.n}")
+    |             ---- `read` is used here, after the change
+    |
+    = help: Use `read` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `held` is changed here, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:60:2
+    |
+ 59 | 	let read = xs.iter().map(fn(x) { v.len() + x })
+    |      ---- the lambda bound here reads `v`, whose data `held` holds
+ 60 | 	held.clear()
+    |  ^^^^ `held` changes here
+ 61 | 	println(f"{read.sum()}")
+    |             ---- `read` is used here, after the change
+    |
+    = help: Use `read` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `held` is changed here, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:68:3
+    |
+ 66 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+    ...
+ 68 | 		held.clear()
+    |   ^^^^ `held` changes here
+    ...
+ 70 | 	println(f"{read.sum()}")
+    |             ---- `read` is used here, after the change
+    |
+    = help: Use `read` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda.
+error[NK2305]: `take` gets `held`, but `read` reads it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:77:7
+    |
+ 76 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 77 | 	take(held, all)
+    |       ^^^^ `take` keeps `held` and may change or discard it
+ 78 | 	println(f"{read.sum()} {all.len()}")
+    |             ---- `read` is read here
+    |
+    = help: Use `read` first, or hand `take` a copy: `take(held.clone())`.
+error[NK2305]: `total` is read here, but `sums` changes it when it runs and is used later.
+   --> tests/a_change_of_what_a_kept_lambda_reads_is_refused.nika:87:13
+    |
+ 83 | 	let sums = xs.iter().map(fn(x) {
+    |      ---- the lambda bound here changes `total`
+    ...
+ 87 | 	println(f"{total}")
+    |             ^^^^^ `total` is read here
+ 88 | 	println(f"{sums.sum()}")
+    |             ---- `sums` is used here, after the read
+    |
+    = help: Read `total` before `sums` is bound, or after its last use.
+9 changes to data a view still to be used may point into

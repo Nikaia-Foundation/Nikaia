@@ -1310,7 +1310,13 @@ pub(crate) fn check_core_call_named_call<H: CheckHost>(state: &mut CheckState, w
     let declared_here = have && world.own.functions.contains_key(nikaia_std::index::as_text(&key));
     let in_nikaia = have && check_core_call_in_nikaia(world, &key);
     if declared_here && !key.contains("::") { check_core_field_copies(state, world, &key, (callee).as_ref(), args); }
-    if !key.contains("::") && state.comptime_params.contains_key(nikaia_std::index::as_text(&key)) { check_core_value_copies(state, world, host, &key, func, args, span, None); }
+    if !key.contains("::") {
+        let taken = check_core_comptime_taken(&state, world, &key);
+        if taken.is_some() {
+            let into = match taken { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
+            check_core_value_copies(state, world, host, &key, &into, func, args, span, None);
+        }
+    }
     if key.contains("::") && nikaia_std::index::or(match callee.as_ref().and_then(|__nikaia_it| __nikaia_it.signature.as_ref()).as_ref().map(|__nikaia_it| &__nikaia_it.comptime_params) {
         Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
         None => None,
@@ -1535,7 +1541,10 @@ pub(crate) fn check_core_free_call<H: CheckHost>(state: &mut CheckState, world: 
         },
     }
     state.declared_callee(world, func, &name);
-    if check_core_call_is_variable(func) { state.a_code_alias_read(&name, id_of(func) as i64); }
+    if check_core_call_is_variable(func) {
+        state.a_code_alias_read(&name, id_of(func) as i64);
+        state.a_code_called(&name, span);
+    }
     if check_core_call_is_variable(func) && !state.run_code.contains(nikaia_std::index::as_text(&name)) {
         let mut looked: Ty = nikaia_std::index::or(state.lookup(&name), || Ty::Unknown);
         match looked {

@@ -314,7 +314,7 @@ fn check_program_instantiations_beside[H: CheckHost](
 		if at == world.here_at || world.beside[at].package != world.here.package {
 			continue
 		}
-		let said = host.instantiations_beside(at, state.modules)
+		let said = host.instantiations_beside(at, state.modules, collections::BTreeMap())
 		for (key, fields) in said.unrolled {
 			// A grammar entered beside is no copy of a walk (#4977).
 			if check_core_grammar_beside(world, key.0) {
@@ -373,7 +373,7 @@ fn check_program_grammars_beside[H: CheckHost](
 		}
 		let mut bytes: collections::BTreeSet[String] = collections::BTreeSet()
 		let mut text: collections::BTreeSet[String] = collections::BTreeSet()
-		let entered = host.instantiations_beside(at, state.modules)
+		let entered = host.instantiations_beside(at, state.modules, collections::BTreeMap())
 		for ((name, kind), _) in entered.unrolled {
 			if mine.contains(name) {
 				state.facts.grammars_entered_beside.insert(name.clone())
@@ -769,14 +769,16 @@ fn check_program_unroll[H: CheckHost](
 /// #4105): "inside, the parameter is a constant", so the body is walked once
 /// per copy with each such parameter bound to its value, and a `comptime` that
 /// reads one is worked out there. What a copy calls with its values asks for
-/// more copies, walked in the next round. What the walk of the function as
-/// written already said is not said again.
+/// more copies, walked in the next round, and so does what the package's other
+/// files call. What the walk of the function as written already said is not
+/// said again.
 fn check_program_value_copies[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
 ) sync {
 	let mut walked: collections::BTreeSet[(String, String)] = collections::BTreeSet()
+	let mut beside: CheckCopiesBeside? = null
 	while true {
 		let mut pending: Vec[CheckValueCopy] = []
 		for ((name, suffix), values) in state.facts.value_copy_built {
@@ -789,7 +791,20 @@ fn check_program_value_copies[H: CheckHost](
 			}
 		}
 		if pending.len() == 0 {
-			break
+			// **The calls in the package's other files** (#4987), which are asked
+			// for only where this one declares such a function.
+			if state.flow.harvesting
+				|| world.beside.len() == 0
+				|| state.comptime_params.is_empty() {
+				break
+			}
+			let mut asked = beside ?? CheckCopiesBeside::of(world)
+			let grew = asked.ask(state, world, host)
+			beside = asked
+			if !grew {
+				break
+			}
+			continue
 		}
 		for copy in pending {
 			walked.insert((copy.function.clone(), copy.suffix.clone()))
@@ -840,6 +855,92 @@ fn check_program_value_copies[H: CheckHost](
 				}
 			}
 		}
+	}
+}
+
+/// **What the package's other files say of the copies of this file's
+/// functions** (ADR-333 D3, Part I 9.1, #4987): a copy is written by the file
+/// that declares the function, and which there are is decided at the calls. A
+/// copy of another file's function may call one of this file's with its own
+/// value, so each file is asked again with the copies of its functions that
+/// came up since.
+struct CheckCopiesBeside {
+	/// The functions with a `comptime` parameter each file declares, by its
+	/// place in `beside`; none for this file and one of another package.
+	declared: Vec[collections::BTreeSet[String]],
+	/// The last part of each such name, this file's too: what a call writes.
+	names: collections::BTreeSet[String],
+	/// The files asked, and the copies each was asked with.
+	files: collections::BTreeSet[i64],
+	copies: collections::BTreeSet[(i64, String, String)],
+}
+
+impl CheckCopiesBeside {
+	fn of(world: ref CheckWorld) -> CheckCopiesBeside {
+		let mut out = CheckCopiesBeside {
+			declared: [],
+			names: collections::BTreeSet(),
+			files: collections::BTreeSet(),
+			copies: collections::BTreeSet(),
+		}
+		for (at, file) in world.beside.iter().enumerate() {
+			let mut keys: collections::BTreeSet[String] = collections::BTreeSet()
+			if file.package == world.here.package {
+				for (key, _) in check_core_comptime_params_in(file) {
+					out.names.insert(type_last_segment(key).clone())
+					if at as i64 != world.here_at {
+						keys.insert(key.clone())
+					}
+				}
+			}
+			out.declared.push(keys)
+		}
+		return out
+	}
+
+	/// Asks each file that may call one, and one asked before again where a
+	/// copy of its functions is new; whether a copy came up nothing here knew.
+	fn ask[H: CheckHost](
+		mut self,
+		mut state: CheckState,
+		world: ref CheckWorld,
+		host: ref H,
+	) -> bool sync {
+		let mut grew = false
+		for (place, file) in world.beside.iter().enumerate() {
+			let at = place as i64
+			if at == world.here_at || file.package != world.here.package {
+				continue
+			}
+			let own = self.declared.get(at) ?? continue
+			let mut copies: collections::BTreeMap[(String, String), collections::BTreeMap[String, BuildValue]] = collections::BTreeMap()
+			let mut fresh = false
+			for (key, built) in state.facts.value_copy_built {
+				if own.contains(key.0) {
+					if self.copies.insert((at, key.0.clone(), key.1.clone())) {
+						fresh = true
+					}
+					copies.insert(key.clone(), built.clone())
+				}
+			}
+			let first = self.files.insert(at)
+			if !fresh && !(first && check_core_names_any(file, self.names)) {
+				continue
+			}
+			let said = host.instantiations_beside(at, state.modules, copies)
+			for (key, values) in said.value_copies {
+				if !state.facts.value_copies.contains_key(key) {
+					state.facts.value_copies.insert(key.clone(), values.clone())
+				}
+			}
+			for (key, built) in said.value_copy_built {
+				if !state.facts.value_copy_built.contains_key(key) {
+					state.facts.value_copy_built.insert(key.clone(), built.clone())
+					grew = true
+				}
+			}
+		}
+		return grew
 	}
 }
 

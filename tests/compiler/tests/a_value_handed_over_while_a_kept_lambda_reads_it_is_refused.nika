@@ -1,0 +1,146 @@
+// Known defect: a value moved away while a kept lambda still reads it is refused by rustc, not by Nikaia (#5724)
+//
+// A use of a name that keeps a lambda is a read of what the lambda borrows, so
+// a value handed over between the two is used after it is gone (Part I 6.5):
+// by a `let`, an assignment or a literal, whole or in part, in an arm, and
+// where the name that is used goes on from the one that keeps the lambda.
+
+struct Box {
+	items: Vec[i64],
+	n: i64,
+}
+
+fn by_a_let(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = held
+	println(f"{read.sum()} {u.len()}")
+}
+
+fn into_a_struct(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = Box { items: held, n: 1 }
+	println(f"{read.sum()} {u.items.len()} {u.n}")
+}
+
+fn into_a_struct_by_its_name(xs: ref Vec[i64]) throws {
+	let items = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { items.len() + x })
+	let u = Box { items, n: 1 }
+	println(f"{read.sum()} {u.items.len()} {u.n}")
+}
+
+fn into_a_list(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = [held]
+	println(f"{read.sum()} {u.len()}")
+}
+
+fn into_a_tuple(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = (held, 1)
+	println(f"{read.sum()} {u.1}")
+}
+
+fn by_an_assignment(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let mut y = [1]
+	println(f"{y.len()}")
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	y = held
+	println(f"{read.sum()} {y.len()}")
+}
+
+fn into_an_element(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let mut all = [[1]]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	all[0] = held
+	println(f"{read.sum()} {all.len()}")
+}
+
+fn a_part() throws {
+	let b = Box { items: [4, 5, 6], n: 2 }
+	let mut y = [1]
+	println(f"{y.len()} {b.n}")
+	let f = fn(x: i64) { b.items.len() + x }
+	y = b.items
+	println(f"{f(1)} {y.len()}")
+}
+
+fn the_whole_of_a_part_read() throws {
+	let b = Box { items: [4, 5, 6], n: 2 }
+	let f = fn(x: i64) { b.n + x }
+	let u = b
+	println(f"{f(1)} {u.items.len()}")
+}
+
+fn a_text() throws {
+	let mut t = String()
+	t.push_str("abc")
+	let f = fn(x: i64) { t.bytes.len() + x }
+	let u = t
+	println(f"{f(1)} {u}")
+}
+
+fn out_of_an_arm(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	let u = if xs.len() > 1 { held } else { [1] }
+	println(f"{read.sum()} {u.len()}")
+}
+
+fn in_a_branch(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	if xs.len() > 1 {
+		let u = held
+		println(f"{u.len()}")
+	}
+	println(f"{read.sum()}")
+}
+
+fn a_step_of_a_step(xs: ref Vec[i64]) throws {
+	let held = [4, 5, 6]
+	let first = xs.iter().map(fn(x) { held.len() + x })
+	let read = first.filter(fn(x) { x > 0 })
+	let u = held
+	println(f"{read.sum()} {u.len()}")
+}
+
+fn a_lambda_in_a_lambda() throws {
+	let held = [4, 5, 6]
+	let f = fn(x: i64) { held.len() + x }
+	let g = fn(x: i64) { f(x) + 1 }
+	let u = held
+	println(f"{g(1)} {u.len()}")
+}
+
+fn one_of_a_tuple() throws {
+	let held = [4, 5, 6]
+	let (a, f) = (1, fn(x: i64) { held.len() + x })
+	let u = held
+	println(f"{f(1)} {a} {u.len()}")
+}
+
+fn main() throws {
+	let xs = [1, 2]
+	by_a_let(xs)
+	into_a_struct(xs)
+	into_a_struct_by_its_name(xs)
+	into_a_list(xs)
+	into_a_tuple(xs)
+	by_an_assignment(xs)
+	into_an_element(xs)
+	a_part()
+	the_whole_of_a_part_read()
+	a_text()
+	out_of_an_arm(xs)
+	in_a_branch(xs)
+	a_step_of_a_step(xs)
+	a_lambda_in_a_lambda()
+	one_of_a_tuple()
+}

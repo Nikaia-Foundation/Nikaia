@@ -7,6 +7,7 @@
 // through the hub `check_core_expr`.
 
 use std::collections
+use std::hash
 use std::regex
 
 /// Which shape a computed value has: 0 none, 1 an integer, 2 a float, 3 a
@@ -1430,13 +1431,13 @@ fn check_core_value_copies[H: CheckHost](
 	world: ref CheckWorld,
 	host: ref H,
 	name: String,
+	taken: ref CheckComptimeTaken,
 	func: ref Expr,
 	args: ref Vec[Expr],
 	span: ref Span,
 	receiver: ref Expr?,
 ) sync {
-	let slots: Vec[i64] = state.comptime_params.get(name)?.clone() ?? []
-	let params: Vec[FnArg] = check_core_comptime_fn_args(world, name)
+	let params = taken.params
 	let mut values: Vec[(String, String, String)] = []
 	let mut built: collections::BTreeMap[String, BuildValue] = collections::BTreeMap()
 	let mut whole = true
@@ -1444,11 +1445,11 @@ fn check_core_value_copies[H: CheckHost](
 	// D1, #4115) is one more value of the copy, named `self`.
 	if receiver != null {
 		let on = receiver ?? return
-		if check_core_receiver_maybe(world, name) && check_core_known_by_rule(state, world, on) {
+		if taken.receiver && check_core_known_by_rule(state, world, on) {
 			check_core_receiver_value(state, world, host, on, span, values, built)
 		}
 	}
-	for slot in slots {
+	for slot in taken.slots {
 		if slot >= args.len() as i64 || slot >= params.len() as i64 {
 			whole = false
 			continue
@@ -1565,7 +1566,9 @@ fn check_core_value_copies[H: CheckHost](
 
 /// **The copy a call goes to** (ADR-333 D3): one copy per distinct set of
 /// values, a call with the values of an earlier one goes to its copy. `at`
-/// is the node the emitter writes the call's name at.
+/// is the node the emitter writes the call's name at. The copy is named by its
+/// values, not counted: the call may stand in another file than the function
+/// (#4987), and both files give the copy one name.
 fn check_core_record_copy(
 	mut state: CheckState,
 	name: String,
@@ -1573,23 +1576,17 @@ fn check_core_record_copy(
 	values: Vec[(String, String, String)],
 	built: collections::BTreeMap[String, BuildValue],
 ) sync {
-	let mut count: i64 = 0
-	let mut found: String? = null
-	for ((function, suffix), made) in state.facts.value_copies {
-		if function == name {
-			if made == values {
-				found = suffix.clone()
-				break
-			}
-			count += 1
-		}
+	let mut said = String()
+	for (parameter, below, written) in values {
+		said.push_str(f"{parameter}: {below} = {written}\n")
 	}
-	let mut suffix = f"__comptime_{count}"
-	if found != null {
-		suffix = found ?? ""
-	} else {
-		state.facts.value_copies.insert((name.clone(), suffix.clone()), values)
-		state.facts.value_copy_built.insert((name.clone(), suffix.clone()), built)
+	let digest = hash::sha256_hex(said.bytes().collect())
+	let short: String = digest.scalars.take(12).collect()
+	let suffix = f"__comptime_{short}"
+	let key = (name.clone(), suffix.clone())
+	if !state.facts.value_copies.contains_key(key) {
+		state.facts.value_copies.insert(key.clone(), values)
+		state.facts.value_copy_built.insert(key, built)
 	}
 	// **A call inside a copy goes to the copy for its own values** (#4105):
 	// the copies of one body may call different ones.
@@ -1639,6 +1636,150 @@ fn check_core_receiver_value[H: CheckHost](
 	if came_to != null {
 		built.insert("self", came_to ?? return)
 	}
+}
+
+/// **What a call of a function with a `comptime` parameter is held to**
+/// (ADR-333 D3, ADR-specialization-1 D1).
+struct CheckComptimeTaken {
+	/// Its parameters, spelled in this file's words.
+	params: Vec[FnArg],
+	/// Those of them that are `comptime` or `comptime?`, by their place.
+	slots: Vec[i64],
+	/// Whether it is a method with a `comptime? self`.
+	receiver: bool,
+}
+
+/// The places of the parameters among `args` a copy may bind: `comptime`
+/// (ADR-333 D3) and `comptime?` (ADR-specialization-1 D1), where a call with a
+/// build-time value goes to its copy. A reflected field is `comptime` by its
+/// type and has copies of its own (Part II 10.3).
+fn check_core_comptime_slots(file: ref ParsedView, args: ref Vec[FnArg]) -> Vec[i64] {
+	let mut slots: Vec[i64] = []
+	for (at, each) in args.iter().enumerate() {
+		let marked = each.is_comptime || each.maybe_comptime
+		if marked && file.text(each.ty.name) != "meta::Field" {
+			slots.push(at as i64)
+		}
+	}
+	return slots
+}
+
+/// **The functions of `file` with a `comptime` parameter**, each with the
+/// places of those: a function by its name, a method as `Type::method`
+/// (#4115), where a `comptime? self` alone marks it too, with no place.
+fn check_core_comptime_params_in(
+	file: ref ParsedView,
+) -> collections::BTreeMap[String, Vec[i64]] {
+	let mut found: collections::BTreeMap[String, Vec[i64]] = collections::BTreeMap()
+	for item in file.items {
+		match item.node {
+			Item::Fn { name, args, .. } => {
+				let called = name ?? continue
+				let slots = check_core_comptime_slots(file, args)
+				if slots.len() > 0 {
+					found.insert(file.text(called), slots)
+				}
+			},
+			Item::Impl { target, methods, trait_name: null, .. } => {
+				let owner = file.text(target.name)
+				for method in methods {
+					match method.node {
+						Item::Fn { name: written, args, receiver, .. } => {
+							let called = written ?? continue
+							let slots = check_core_comptime_slots(file, args)
+							if slots.len() > 0 || (receiver?.maybe_comptime ?? false) {
+								found.insert(f"{owner}::{file.text(called)}", slots)
+							}
+						},
+						else => {},
+					}
+				}
+			},
+			else => {},
+		}
+	}
+	return found
+}
+
+/// What a call of `key` is held to, where that is a function of the package
+/// with a `comptime` parameter: of this file, or of another one, which are one
+/// namespace (Part I 9.1, #4987). `null` for any other callee.
+fn check_core_comptime_taken(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	key: String,
+) -> CheckComptimeTaken? {
+	let here = state.comptime_params.get(key)
+	if here != null {
+		return CheckComptimeTaken {
+			params: check_core_comptime_fn_args(world, key),
+			slots: here?.clone() ?? [],
+			receiver: check_core_receiver_maybe(world, key),
+		}
+	}
+	return match world.callees.get(key) {
+		null => {
+			let package = world.package ?? return null
+			let callee = package.callees.get(key) ?? return null
+			check_core_comptime_taken_in(world, world.package_files, callee)
+		},
+		callee => check_core_comptime_taken_in(world, world.beside, callee),
+	}
+}
+
+/// The same for the function `callee` says stands in one of `files`.
+fn check_core_comptime_taken_in(
+	world: ref CheckWorld,
+	files: ref Vec[ParsedView],
+	callee: ref CheckCallee,
+) -> CheckComptimeTaken? {
+	if callee.file < 0 {
+		return null
+	}
+	let file = files.get(callee.file) ?? return null
+	if file.package != world.here.package {
+		return null
+	}
+	let item = file.items.get(callee.item) ?? return null
+	return match item.node {
+		Item::Fn { args, .. } => check_core_comptime_taken_of(world, file, args, false),
+		Item::Impl { methods, trait_name: null, .. } => {
+			let method = methods.get(callee.method) ?? return null
+			match method.node {
+				Item::Fn { args, receiver, .. } => check_core_comptime_taken_of(
+					world,
+					file,
+					args,
+					receiver?.maybe_comptime ?? false,
+				),
+				else => null,
+			}
+		},
+		else => null,
+	}
+}
+
+/// The parameters `args` of a function of `file`, respelled in this file's
+/// words; `null` where none is `comptime`.
+fn check_core_comptime_taken_of(
+	world: ref CheckWorld,
+	file: ref ParsedView,
+	args: ref Vec[FnArg],
+	receiver: bool,
+) -> CheckComptimeTaken? {
+	let slots = check_core_comptime_slots(file, args)
+	if slots.len() == 0 && !receiver {
+		return null
+	}
+	let mut params: Vec[FnArg] = []
+	for each in args {
+		let mut param = each.clone()
+		param.name = world.words.intern_string(file.text(each.name))
+		let ty = written_ty(file.words, file.aliases, each.ty)
+		param.ty = check_fn_written_type(world.words, ty) ?? return null
+		params.push(param)
+	}
+	return CheckComptimeTaken { params: params, slots: slots, receiver: receiver }
 }
 
 /// Whether `key` (`Type::method`) names a method of this file with a

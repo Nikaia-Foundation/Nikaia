@@ -1,0 +1,101 @@
+// Known defect: A function with a `comptime` value parameter cannot be called from another file of its package (#4987)
+// The files of a package are one namespace (Part I 9.1), so a function whose
+// parameter is `comptime` (ADR-333 D3) or `comptime?` (ADR-specialization-1
+// D1) is called from any of them: the file that declares it writes a copy for
+// each set of values, whichever file's call gives it. Each program below is
+// split over files; it prints what its one-file version prints.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn write(tmp: ref fs::Root, app: String, file: String, text: String) throws {
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/{app}/src"]).run()
+	fs::write(f"{app}/nikaia.toml", tmp, "[package]\nname = \"app\"\nversion = \"0.1.0\"\n")
+	fs::write(f"{app}/src/{file}", tmp, text)
+}
+
+fn said(tmp: ref fs::Root, app: String) throws {
+	let at = tmp.path().to_text()
+	let out = process::command(toolchain(), ["run"]).dir(f"{at}/{app}").run()
+	println(f"{app}: {out.stdout.replace(at, "TMP")}exit {out.code}")
+	if out.code != 0 { println(out.stderr.replace(at, "TMP")) }
+}
+
+fn main() throws {
+	let tmp = fs::scratch()
+	// The call in one file, the function in another.
+	write(tmp, "issue", "main.nika", "fn main() throws { println(rep(3, \"a\")) }\n")
+	write(
+		tmp,
+		"issue",
+		"w.nika",
+		"fn rep(comptime n: i64, s: String) -> String { return f\"{s}{n}\" }\n",
+	)
+	said(tmp, "issue")
+	// Another value: the file that declares the function did not change, and
+	// writes the copy the call now asks for.
+	write(tmp, "issue", "main.nika", "fn main() throws { println(rep(4, \"a\") + rep(5, \"b\")) }\n")
+	said(tmp, "issue")
+	// The same value from two files, a `comptime` of the body that reads the
+	// parameter, a `comptime` as the argument, text, a struct of a third
+	// file, two parameters, `throws`, and a copy that calls a copy.
+	write(
+		tmp,
+		"shapes",
+		"main.nika",
+		"comptime K = 7\nfn main() throws {\n\tprintln(f\"{rep(3, \"a\")} {rep(3, \"b\")} {rep(K + 1, \"c\")} {own(3)}\")\n\tprintln(f\"{chain(4)} {chain(5)} {across(2)}\")\n\tcomptime P = Pt { x: 1, y: 2 }\n\tprintln(f\"{shout(\"hi\")} {sum(P)} {signed(true, 2)} {signed(false, 2)}\")\n\tprintln(f\"{checked(2) catch { -1 }} {checked(1) catch { -1 }}\")\n}\nfn own(comptime n: i64) -> String { return rep(n, \"own\") }\n",
+	)
+	write(
+		tmp,
+		"shapes",
+		"w.nika",
+		"struct Bad { m: String }\nimpl Error for Bad { fn message(ref self) -> String { return self.m.clone() } }\nfn rep(comptime n: i64, s: String) -> String {\n\tcomptime D = n * 2\n\treturn f\"{s}{n}/{D}\"\n}\nfn chain(comptime n: i64) -> i64 { return link(n + 1) + 1 }\nfn across(comptime n: i64) -> i64 { return there(n) }\nfn checked(comptime n: i64) -> i64 throws {\n\tif n == 1 { throw Bad { m: \"one\" } }\n\treturn n\n}\n",
+	)
+	write(
+		tmp,
+		"shapes",
+		"x.nika",
+		"struct Pt { x: i64, y: i64 }\nfn link(comptime n: i64) -> i64 { return n * 10 }\nfn there(comptime n: i64) -> i64 { return back(n + 1) }\nfn sum(comptime p: Pt) -> i64 { return p.x + p.y }\nfn signed(comptime on: bool, comptime n: i64) -> i64 {\n\tif on { return n }\n\treturn -n\n}\nfn shout(comptime s: String) -> String { return f\"{s}!{s.bytes.len()}\" }\n",
+	)
+	write(
+		tmp,
+		"shapes",
+		"y.nika",
+		"fn back(comptime n: i64) -> i64 { return link(n) + n + rep(3, \"y\").bytes.len() }\n",
+	)
+	said(tmp, "shapes")
+	// `comptime?`, a method's `comptime` parameter and a `comptime? self`.
+	write(
+		tmp,
+		"maybe",
+		"main.nika",
+		"use std::text\nfn main() throws {\n\tlet k = text::parse_i64(\"21\") ?? 0\n\tprintln(f\"{maybe(3)} {maybe(k)}\")\n\tlet q = Pat { n: 4 }\n\tcomptime P = Pat { n: 3 }\n\tprintln(f\"{q.plus(2)} {P.scaled(2)} {q.scaled(2)} {q.scaled(k)} {P.size()} {q.size()}\")\n}\n",
+	)
+	write(
+		tmp,
+		"maybe",
+		"w.nika",
+		"struct Pat { n: i64 }\nimpl Pat {\n\tfn plus(self, comptime by: i64) -> i64 { return self.n + by }\n\tfn scaled(comptime? self, comptime? k: i64) -> i64 { return self.n * k }\n\tfn size(comptime? self) -> i64 { return self.n }\n}\nfn maybe(comptime? n: i64) -> i64 { return n + 1 }\n",
+	)
+	said(tmp, "maybe")
+	// A value known only while the program runs is refused at the call.
+	write(
+		tmp,
+		"refused",
+		"main.nika",
+		"use std::text\nfn main() throws {\n\tlet k = text::parse_i64(\"21\") ?? 0\n\tprintln(rep(k, \"a\"))\n}\n",
+	)
+	write(
+		tmp,
+		"refused",
+		"w.nika",
+		"fn rep(comptime n: i64, s: String) -> String { return f\"{s}{n}\" }\n",
+	)
+	said(tmp, "refused")
+}

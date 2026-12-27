@@ -1,0 +1,24 @@
+issue: a3
+exit 0
+issue: a4b5
+exit 0
+shapes: a3/6 b3/6 c8/16 own3/6
+51 61 37
+hi!2 3 2 -2
+2 -1
+exit 0
+maybe: 4 22
+6 6 8 84 3 4
+exit 0
+refused: exit 1
+error[NK1127]: The argument of the `comptime` parameter `n` of `rep` can't be computed while the program is built.
+  --> TMP/refused/src/main.nika:4:14
+   |
+ 4 | 	println(rep(k, "a"))
+   |              ^
+   |
+   = note: A `comptime` has to be computed while the program is built.
+   = note: At build time the compiler can compute numbers, `bool`s, text, lists, structs and enum variants: literals, `f"…"`, arithmetic and comparisons, `if`, `for` over a range, `while`, and calls to your own functions and methods made of those.
+   = help: Hand `n` a literal, a `comptime` or a call the build may run, or drop `comptime` from the parameter to take a value computed while the program runs.
+1 type error
+

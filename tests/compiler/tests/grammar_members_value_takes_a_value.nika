@@ -1,0 +1,32 @@
+// The rule a `members` gives its fields takes values, as any rule call
+// does (ADR-grammar-typed-read-v2 D3, ADR-grammar-syntax-v1 D12; #5678).
+struct Inner {
+	a: i64,
+}
+
+struct Outer {
+	inner: Inner,
+	x: i64 = 0,
+}
+
+grammar J {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T](false) eof -> { v }
+	entry rule read_known[T] -> T = v:Value[T](true) eof -> { v }
+	rule Ch -> i64 = x:any if(x != '"') -> { 1 }
+	rule Key -> String = "\"" s:text(Ch*) "\"" ":" -> { s }
+	rule Skip = digit+ -> { }
+	rule Value[T](lax: bool) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Struct(_) => v:Object[T](lax) -> { v }
+	}
+	rule Object[S: Struct](lax: bool) -> S = if(lax) "{" m:members[S](Key, Value[_](lax), ","; unknown: Skip) "}" -> { m } | if(!lax) "{" m:members[S](Key, Value[_](lax), ",") "}" -> {
+		m
+	}
+}
+fn main() throws {
+	println(f"{J::read_known[Outer]("{\"inner\":{\"a\":1,\"q\":3},\"z\":2}").inner.a}")
+	println(f"{J::read[Outer]("{\"inner\":{\"a\":1,\"q\":3}}").inner.a}") catch {
+		println(f"{error}".lines().next() ?? "")
+	}
+}
