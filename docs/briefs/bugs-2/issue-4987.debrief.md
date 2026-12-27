@@ -1,0 +1,3 @@
+Fact: Lowering and lower-std | A copy for `comptime` values is named `__comptime_` plus 12 hex digits of a digest of its values (694839b94c, 2026-12-27), so a test must not pin a counter such as `__comptime_0`.
+Fact: Lowering and lower-std | Each file has its own interner, so a declaration read from `world.beside` needs its names re-interned (`world.words.intern_string`) and its types respelled (`written_ty`, then `check_fn_written_type`) before this file's walk uses them, as `check_core_comptime_taken_of` does.
+Fact: Core | A `cargo build --profile fast -p nikaia` after changes to ten compiler `.nika` files took 25m 53s beside the driver's checks (2026-12-27, 694839b94c), so probe every shape on the old binary first.
