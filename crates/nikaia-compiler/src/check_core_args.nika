@@ -930,6 +930,7 @@ fn check_core_arguments_given[H: CheckHost](
 	expected: ref Vec[Ty],
 	declared_here: bool,
 	callee: ref FnContract?,
+	brackets: ref collections::BTreeMap[String, Ty],
 	span: ref Span,
 ) -> Vec[Ty] sync {
 	let mut out: Vec[Ty] = []
@@ -943,8 +944,10 @@ fn check_core_arguments_given[H: CheckHost](
 			// **A lambda handed to an own generic function is handed what
 			// the arguments before it bound** (#1504): `twice(row, fn(v) {
 			// v.name })` reads `v` as the `ref Row` its `fn(T)` lends.
-			let wanted = if declared_here && !bound.is_empty() {
-				substitute(expected[at], bound)
+			// **The types in the call's brackets say it too** (#5568), a text
+			// as the arguments before it hold it.
+			let wanted = if declared_here && !(bound.is_empty() && brackets.is_empty()) {
+				substitute(expected[at], check_core_call_bound_by_brackets(bound, brackets))
 			} else {
 				expected[at].clone()
 			}
@@ -1066,7 +1069,8 @@ fn check_core_arguments_to_code[H: CheckHost](
 				let lacks_mut = lent_mut(params[at]) != null
 					&& state.a_lent_text_parameter(world, arg, found, expected[at]) != null
 				if !lacks_mut {
-					check_core_argument_to_code_fits(
+					state.constant_fits(world, arg, expected[at], span)
+					check_core_argument_fits(
 						state,
 						world,
 						host,
@@ -1074,7 +1078,8 @@ fn check_core_arguments_to_code[H: CheckHost](
 						found,
 						expected[at],
 						name,
-						at + 1,
+						f"argument {at + 1}",
+						null,
 						span,
 					)
 				}
@@ -1110,7 +1115,10 @@ fn check_core_argument_written_out(
 /// fit is `NK1102`, as at a named call, and a plain value where the type asks
 /// for its `T?` is wrapped (Part I 2.3). Whether it is lent or kept is
 /// `check_core_call_lent`'s; a function handed to code is the lambda walk's.
-fn check_core_argument_to_code_fits[H: CheckHost](
+/// An argument of a call that names its types in brackets is held to them the
+/// same way (#5568). `slot` names the parameter, and `declared` is the note
+/// that says where its type stands.
+fn check_core_argument_fits[H: CheckHost](
 	mut state: CheckState,
 	world: ref CheckWorld,
 	host: ref H,
@@ -1118,10 +1126,10 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 	given_type: ref Ty,
 	want: ref Ty,
 	name: String,
-	nth: i64,
+	slot: String,
+	declared: String?,
 	span: ref Span,
 ) sync {
-	state.constant_fits(world, arg, want, span)
 	if want.is_unknown()
 		|| state.an_open_number_where_none_fits(
 			world,
@@ -1131,7 +1139,7 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			span,
 			"argument",
 			fn(found_text, want_text) {
-				f"`{name}` expects argument {nth} to be `{want_text}`, but you're passing `{found_text}`."
+				f"`{name}` expects {slot} to be `{want_text}`, but you're passing `{found_text}`."
 			},
 		) {
 			return
@@ -1152,11 +1160,18 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 			return
 		}
 	}
-	if found.is_open()
-		|| check_steps_fits(state, found, want)
-		|| check_steps_fits(state, unviewed_type(found), unviewed_type(want)) {
-		return
+	// **A place widened only inside** (Part I 2.3, #3518) is refused, a
+	// `Vec[C]` for a `Vec[C?]`; a list written out holds the `T?`s (#700).
+	let inside = check_overflow_widened_inside(world, arg, found, want)
+	if !inside {
+		check_overflow_list_into_nullables(state, arg, found, want)
 	}
+	if !inside
+		&& (found.is_open()
+				|| check_steps_fits(state, found, want)
+				|| check_steps_fits(state, unviewed_type(found), unviewed_type(want))) {
+					return
+				}
 	let both_code = match found {
 		Ty::Fn { .. } => match want {
 			Ty::Fn { .. } => true,
@@ -1173,7 +1188,9 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 		state.facts.nullable_args.insert(id_of(arg) as i64, wrap)
 		return
 	}
-	if state.fits_through_deref(world, found, want) {
+	// Said here, not at the call around this one.
+	state.flow.widened_inside.remove(span.start as i64)
+	if !inside && state.fits_through_deref(world, found, want) {
 		return
 	}
 	let mut handed = found
@@ -1191,11 +1208,12 @@ fn check_core_argument_to_code_fits[H: CheckHost](
 		"NK1102",
 		check_span_at(world, arg, span),
 		spoken_in(
-			f"`{name}` expects argument {nth} to be `{wanted.text()}`, but you're passing `{handed.text()}`.",
+			f"`{name}` expects {slot} to be `{wanted.text()}`, but you're passing `{handed.text()}`.",
 			wanted,
 			handed,
 		),
-		[f"Its type takes a `{wanted.shown()}` there: a function type's parameters are typed as a signature's (Part I 5.4)."],
+		[declared
+				?? f"Its type takes a `{wanted.shown()}` there: a function type's parameters are typed as a signature's (Part I 5.4)."],
 		shown_in(way_out_of_a_mismatch(handed, wanted), wanted, handed),
 	))
 }
@@ -2263,6 +2281,20 @@ fn check_core_args_a_sure_call(
 ) sync {
 	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
 	calls.sure_called.insert(key.clone())
+	state.methods.insert(current.clone(), calls)
+}
+
+/// Record that the function being walked calls the code `name` holds, and
+/// whether its type lets it pause.
+fn check_core_args_code_called(
+	mut state: CheckState,
+	current: String,
+	name: String,
+	pauses: bool,
+) sync {
+	let mut calls: CheckMethodCalls = state.methods.remove(current) ?? CheckMethodCalls::empty()
+	let before = calls.code_called.get(name) ?? false
+	calls.code_called.insert(name.clone(), before || pauses)
 	state.methods.insert(current.clone(), calls)
 }
 

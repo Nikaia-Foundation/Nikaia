@@ -219,7 +219,7 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
             out.reserve(args.iter().size_hint().0); for arg in args.iter() {
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
                 if here && keep_marks_trait_marks(traits, &at_trait, at) { continue; }
-                if arg.keep || arg.mutable || (*arg.ty.code).is_some() { continue; }
+                if arg.keep || arg.mutable { continue; }
                 if !here && !arg.ty.is_view { continue; }
                 let ty = written_ty(view.words, view.aliases, &arg.ty);
                 let parameter = view.text(arg.name);
@@ -227,19 +227,21 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }, || "".into());
+                let is_code = (*arg.ty.code).is_some();
                 let holds_a_view = ty.is_a_view() || keeps_a_held_view(&ty, own, library);
                 if !holds_a_view {
                     let contract = match *nikaia_std::index::get(&own.functions, &(format!("{}::{}", subject, called))) { Some(__nikaia_value) => __nikaia_value, None => continue };
-                    if !nikaia_std::list::contains(&contract.keeps, &parameter) || keep_marks_fed_into(view, body, args, &parameter).is_some() || keep_marks_a_copy(view, beside, own, library, &ty) { continue; }
+                    if !nikaia_std::list::contains(&contract.keeps, &parameter) || !is_code && keep_marks_fed_into(view, body, args, &parameter).is_some() || keep_marks_a_copy(view, beside, own, library, &ty) { continue; }
                 }
                 let into = keep_marks_stored_in(own, &format!("{}::{}", subject, called), &parameter);
-                if !into.is_empty() { if !into.contains("self") { continue; } } else if !keep_marks_body_keeps(view, method, (match target {
+                if !into.is_empty() { if !into.contains("self") { continue; } } else if !is_code && !keep_marks_body_keeps(view, method, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
                     None => None,
                 }).as_deref(), &parameter, own, library, &indexes, resolved, &mut *holes_of) { continue; }
                 let place = if here { format!("in `{}` and here", at_trait) } else { format!("in `{}`, which its package declares, and here", at_trait) };
                 let hands = if holds_a_view { "hands over a view that may end with the call" } else { "still has the value after the call" };
-                out.push(check_refusal("NK1264", &arg.span, format!("`{}::{}` keeps `{}`, which `{}` lends.", subject, called, parameter, at_trait), vec![format!("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {}.", hands)], Some(format!("Write `keep {}` {}, or store a copy with `.clone()`.", parameter, place))));
+                let instead = if is_code { ", or run it here" } else { ", or store a copy with `.clone()`" };
+                out.push(check_refusal("NK1264", &arg.span, format!("`{}::{}` keeps `{}`, which `{}` lends.", subject, called, parameter, at_trait), vec![format!("A trait's signature fixes `keep` for every implementation (ADR-views-v5 D2): a caller through the trait {}.", hands)], Some(format!("Write `keep {}` {}{}.", parameter, place, instead))));
             }
         },
         _ => { },
@@ -328,7 +330,7 @@ pub(crate) fn keep_marks_fed_without_from(view: &ParsedView<'_, '_, '_, '_, '_, 
                 let parameter = view.text(arg.name);
                 let lent = !*unsafe { nikaia_std::proven::read(&marks, (nikaia_std::proven::add::<i64>(at, 1)) as usize) } && !arg.mutable && !arg.keep;
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-                if !lent || !nikaia_std::list::contains(&contract.keeps, &parameter) { continue; }
+                if !lent || (*arg.ty.code).is_some() || !nikaia_std::list::contains(&contract.keeps, &parameter) { continue; }
                 if keep_marks_fed_into(view, body, args, &parameter).is_none() { continue; }
                 if !arg.ty.is_view && keep_marks_a_copy(view, beside, own, library, &written_ty(view.words, view.aliases, &arg.ty)) { continue; }
                 for expr in visited_in_block(body) {
@@ -544,7 +546,7 @@ pub(crate) fn keep_marks_callee_keeps(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
     if !keeps_its(callee, at, &settling, own, library) { return false; }
     let contract = match *nikaia_std::index::get(&own.functions, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
     let parameter = match parameter_at(contract, at) { Some(__nikaia_value) => __nikaia_value, None => return true };
-    let (item, target) = match keep_marks_declared(view, callee) { Some(__nikaia_value) => __nikaia_value, None => return true };
+    let (item, target) = match keep_marks_declared(view, callee) { Some(__nikaia_value) => __nikaia_value, None => return !nikaia_std::list::contains(&contract.held_whole, &parameter) };
     match item.node {
         Item::Fn { ref args, .. } => { for arg in args.iter() { if view.text(arg.name) == parameter && arg.keep { return true; } } },
         _ => { return true; },
