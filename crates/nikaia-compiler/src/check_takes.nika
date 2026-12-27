@@ -18,6 +18,14 @@ pub struct CheckUse {
 	pub index: i64,
 }
 
+/// The use of a name that keeps a lambda, after a taking of what the lambda
+/// reads (#5724): where, the name, and the `let` that bound it.
+struct CheckKeptUse {
+	at: i64,
+	name: String,
+	made: Span,
+}
+
 // One report of parts that are missing at one place: the subject, the place the
 // way out stands at (or the end of the function), the way out's index in the
 // list of ways (-1 for the end), and the parts, by index.
@@ -755,6 +763,267 @@ impl CheckState {
 		return CheckUse { at: used, path: self.reads_on_paths[best].path.clone(), index: best }
 	}
 
+	/// **What a `let` keeps of lambdas** (Part I 6.6, #5724): its name runs
+	/// them later, so its uses are reads of what they borrow. A tuple literal
+	/// is asked part by part.
+	fn lambdas_kept_by_names(
+		ref mut self,
+		world: ref CheckWorld,
+		names: ref Vec[winnow_grammar::Symbol],
+		value: ref Expr,
+		span: ref Span,
+	) sync {
+		if names.len() == 1 {
+			self.lambdas_kept_by(world, names, 0, value, span)
+			return
+		}
+		match value {
+			Expr::Tuple(items, _) => {
+				for (at, item) in items.iter().enumerate() {
+					self.lambdas_kept_by(world, names, at, item, span)
+				}
+			},
+			else => {},
+		}
+	}
+
+	fn lambdas_kept_by(
+		ref mut self,
+		world: ref CheckWorld,
+		names: ref Vec[winnow_grammar::Symbol],
+		at: i64,
+		value: ref Expr,
+		span: ref Span,
+	) sync {
+		let mut lambdas: Vec[(i64, i64, i64)] = []
+		let mut others: Vec[i64] = []
+		self.lambdas_kept_in(world, value, lambdas, others)
+		if lambdas.is_empty() && others.is_empty() {
+			return
+		}
+		let name = world.words.resolve(names.get(at) ?? return).clone()
+		let binding = self.binding_id(name) ?? return
+		self.flow.keepers.push(CheckKeeper {
+			name: name,
+			binding: binding,
+			span: span.clone(),
+			choices: self.branch.clone(),
+			lambdas: lambdas,
+			others: others,
+		})
+	}
+
+	/// The lambdas `value` keeps to run later: itself, those of the steps of
+	/// a walk, and the names that keep some already.
+	fn lambdas_kept_in(
+		ref self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		mut lambdas: Vec[(i64, i64, i64)],
+		mut others: Vec[i64],
+	) sync {
+		match value {
+			Expr::Closure { body, .. } => {
+				let first = body.stmts.first() ?? return
+				let last = body.stmts.last() ?? return
+				lambdas.push((node_key(value), first.span.start as i64, last.span.end as i64))
+			},
+			Expr::MethodCall { receiver, args, .. } => {
+				if self.facts.walks.contains(node_key(value)) {
+					self.lambdas_kept_in(world, receiver, lambdas, others)
+					for arg in args {
+						self.lambdas_kept_in(world, arg, lambdas, others)
+					}
+				}
+			},
+			Expr::Block(block, _) => {
+				self.lambdas_kept_in(world, tail_value_of(block) ?? return, lambdas, others)
+			},
+			Expr::Variable(symbol, _) => {
+				let binding = self.binding_id(world.words.resolve(symbol)) ?? return
+				if self.flow.keepers.iter().any(fn(one) { one.binding == binding }) {
+					others.push(binding)
+				}
+			},
+			else => {},
+		}
+	}
+
+	/// **The first use after a taking of a name whose lambda reads what was
+	/// taken** (Part I 6.5, 6.6, #5724): `r` in `r.sum()`, after `let r =
+	/// xs.iter().map(fn(x) { held.len() + x })` and `let u = held`. The lambda
+	/// names `held` before the taking, and reads it when `r` is used.
+	fn kept_use_after(ref self, taken: ref CheckTaken) -> CheckKeptUse? sync {
+		let binding = taken.binding ?? return null
+		let mut best: CheckKeptUse? = null
+		for one in self.flow.keepers {
+			if (one.span.start as i64) >= taken.from
+				|| choices_apart(one.choices, taken.choices)
+				|| !self.a_lambda_borrows(one, taken.path, binding, taken.from) {
+				continue
+			}
+			let used = self.keeper_used_after(one, taken) ?? continue
+			if best == null || best.at > used.at {
+				best = used
+			}
+		}
+		return best
+	}
+
+	/// Whether a lambda `one` keeps borrows `path`: it reads it, and does not
+	/// take what it reads with it (Part I 5.4). A taking inside the lambda is
+	/// of its own parameter or local, or its own run's: `fn(node) { N { node } }`.
+	fn a_lambda_borrows(
+		ref self,
+		one: ref CheckKeeper,
+		path: String,
+		binding: i64,
+		from: i64,
+	) -> bool sync {
+		return one.lambdas.iter().any(fn(lambda) {
+			(from < lambda.1 || from >= lambda.2)
+				&& !self.facts.moving_lambdas.contains(lambda.0)
+				&& !self.facts.kept_lambdas.contains_key(lambda.0)
+				&& self.read_within(lambda.1, lambda.2, path, binding)
+		})
+	}
+
+	/// Whether a statement between two bytes reads `path`, or calls it.
+	fn read_within(ref self, from: i64, end: i64, path: String, binding: i64) -> bool sync {
+		return self.reads_on_paths.iter().any(fn(read) {
+			read_of_it_within(read, from, end, path, binding)
+		})
+			|| self.flow.code_calls.iter().any(fn(read) {
+				read_of_it_within(read, from, end, path, binding)
+			})
+	}
+
+	/// The first use after `taken` of the keeper `one`, by its own name or by
+	/// one that goes on from it: `let s = r.filter(…)`.
+	fn keeper_used_after(
+		ref self,
+		one: ref CheckKeeper,
+		taken: ref CheckTaken,
+	) -> CheckKeptUse? sync {
+		let mut asked = taken.clone()
+		asked.path = one.name.clone()
+		asked.binding = one.binding
+		let mut at: i64? = self.first_read_after(asked)?.at
+		let called = self.first_call_after(asked)
+		if called != null && (at == null || at > called) {
+			at = called
+		}
+		let mut first: CheckKeptUse? = null
+		if at != null {
+			first = CheckKeptUse { at: at, name: one.name.clone(), made: one.span.clone() }
+		}
+		for next in self.flow.keepers {
+			if next.span.start <= one.span.start {
+				continue
+			}
+			let runs_it = next.lambdas.iter().any(fn(lambda) {
+				self.read_within(lambda.1, lambda.2, one.name, one.binding)
+			})
+			if !runs_it && !next.others.contains(one.binding) {
+				continue
+			}
+			let used = self.keeper_used_after(next, taken) ?? continue
+			if first == null || first.at > used.at {
+				first = used
+			}
+		}
+		return first
+	}
+
+	/// **A local that is code is called** at `span` (#5724), after the reads
+	/// walked so far.
+	fn a_code_called(ref mut self, name: String, span: ref Span) sync {
+		let binding = self.binding_id(name) ?? return
+		self.flow.code_calls.push(CheckRead {
+			path: name.clone(),
+			at: span.start as i64,
+			choices: self.branch.clone(),
+			seq: self.read_seq,
+			binding: binding,
+		})
+	}
+
+	/// Where the code `taken` names is first called after it, on a path that
+	/// passes both.
+	fn first_call_after(ref self, taken: ref CheckTaken) -> i64? sync {
+		let mut first: i64? = null
+		for call in self.flow.code_calls {
+			let later = call.at > taken.at
+				|| (call.seq >= taken.seq
+						&& (call.at == taken.from || call.at == taken.at))
+			if later
+				&& call.binding == taken.binding
+				&& !choices_apart(taken.choices, call.choices)
+				&& (taken.until == null || call.at < (taken.until ?? 0))
+				&& (first == null || first > call.at) {
+				first = call.at
+			}
+		}
+		return first
+	}
+
+	/// **`NK2105` at the hand-over itself** (#5724): `taken` is read once more
+	/// when the lambda a name keeps runs. Not a `let` over a part that lends
+	/// it, which takes nothing (ADR-views-v5 D5).
+	fn a_value_a_lambda_reads_handed_over(ref mut self, taken: ref CheckTaken) sync {
+		if taken.path.contains(".") && self.facts.lent_lets.contains(taken.from) {
+			return
+		}
+		let used = self.kept_use_after(taken) ?? return
+		if taken.copy_at >= 0 {
+			self.facts.held_copies.insert(taken.copy_at)
+			return
+		}
+		let name = taken.path
+		let span = Span { start: taken.from as u32, end: taken.at as u32 }
+		let mut finding = check_refusal(
+			"NK2105",
+			span,
+			f"`{name}` is {taken.to}, but `{used.name}` reads it when it runs and is used later.",
+			[
+				f"`{name}` is a `{taken.ty.shown()}`, so it's handed over itself, not a copy, and the lambda would find it gone.",
+			],
+			if check_core_method_task_handle(taken.ty) {
+				f"Use `{used.name}` before this."
+			} else {
+				f"Use `{used.name}` before this, or hand over a copy: `{a_copy_said(name, taken.ty)}`."
+			},
+		)
+		let root = a_root_segment(name)
+		finding.labels = [
+			CheckLabel {
+				span: span.clone(),
+				word: root.clone(),
+				text: f"`{name}` is handed over here",
+				main: true,
+			},
+			CheckLabel {
+				span: used.made.clone(),
+				word: used.name.clone(),
+				text: f"the lambda bound here reads `{root}`",
+				main: false,
+			},
+			CheckLabel {
+				span: Span { start: used.at as u32, end: used.at as u32 },
+				word: used.name.clone(),
+				text: f"`{used.name}` is used here, after the hand-over",
+				main: false,
+			},
+		]
+		self.flow.kept_moves.push((taken.from, taken.at, finding))
+	}
+
+	/// **Whether a read is still to come of what `taken` reads**, by its name
+	/// or by a lambda a name keeps.
+	fn read_again_after(ref self, taken: ref CheckTaken) -> bool sync {
+		return self.first_read_after(taken) != null || self.kept_use_after(taken) != null
+	}
+
 	/// **Whether `read` stands in another arm than the value that was taken**
 	/// (ADR-collections-v4 D41): `match n { 2 => q, else => both(q) }` hands
 	/// `q` over where the whole `match` is, outside its arms, but the read it
@@ -1317,7 +1586,7 @@ impl CheckState {
 		for one in pending {
 			if self.facts.landed_reads.contains_key(one.node)
 				|| self.read_beside(one.taken)
-				|| self.first_read_after(one.taken) != null {
+				|| self.read_again_after(one.taken) {
 				self.facts.lent_concatenated.insert(one.node)
 			}
 		}
@@ -1511,7 +1780,7 @@ impl CheckState {
 			}
 			if self.facts.landed_reads.contains_key(one.node)
 				|| (!one.task && self.read_later_beside(one.taken))
-				|| self.first_read_after(one.taken) != null {
+				|| self.read_again_after(one.taken) {
 				continue
 			}
 			if one.text && one.task {
@@ -1585,8 +1854,14 @@ impl CheckState {
 	fn data_handed_over_is_used_again(ref mut self, world: ref CheckWorld) sync {
 		let mut said: collections::BTreeSet[i64] = collections::BTreeSet()
 		let mut found: Vec[CheckFinding] = []
+		let mut unread: Vec[CheckTaken] = []
 		for taken in self.handed {
-			let used = self.first_read_after(taken) ?? continue
+			let used = self.first_read_after(taken) ?? {
+				if !self.flow.keepers.is_empty() {
+					unread.push(taken.clone())
+				}
+				continue
+			}
 			// **A callee that only builds a value that stays is handed a
 			// copy** (`held_whole`, ADR-views-v5 D5, #3940): it does not
 			// keep the argument, and the Rust that takes it whole is given
@@ -1658,6 +1933,9 @@ impl CheckState {
 				},
 			}
 			found.push(finding)
+		}
+		for taken in unread {
+			self.a_value_a_lambda_reads_handed_over(taken)
 		}
 		self.handed = []
 		self.gives = []
@@ -2157,6 +2435,20 @@ fn an_item_text(ty: ref Ty) -> String {
 		Ty::Seq { item, .. } => item.text(),
 		else => if the_command_line(ty) { "String" } else { "?" },
 	}
+}
+
+/// Whether `read` is one of `path` in a statement between two bytes.
+fn read_of_it_within(
+	read: ref CheckRead,
+	from: i64,
+	end: i64,
+	path: String,
+	binding: i64,
+) -> bool {
+	return read.at >= from
+		&& read.at < end
+		&& (read.binding ?? -1) == binding
+		&& a_path_overlaps(read.path, path)
 }
 
 // The copy of `path` the help of `NK2105` suggests: `t?.clone()` for an

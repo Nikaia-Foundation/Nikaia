@@ -305,7 +305,7 @@ impl CheckState {
         let mut texts: Vec<String> = vec![];
         for name in lambda_names(world, params, body) {
             let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => continue };
-            if local.written_mut || local.changing { return None; }
+            if local.written_mut || local.changing || name == "self" && self.changing_self { return None; }
             if is_text_type(&local.ty) && !local.ty.is_a_view() && !local.lent && local.view_of == "" { texts.push(nikaia_std::block::Text::from(name.to_string())); } else if self.a_kept_value_read(&name, &local) {
                 let read = self.a_captured_name(&own, &name);
                 if !nikaia_std::list::contains(&texts, &read) { texts.push(read); }

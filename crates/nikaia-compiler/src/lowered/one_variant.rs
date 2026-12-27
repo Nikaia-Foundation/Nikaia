@@ -190,10 +190,19 @@ pub(crate) fn ov_rule_pattern(pattern: &mut Pattern, words: &winnow_grammar::Int
             ov_maybe(&mut *high, words, &mut &mut *intern, aliases, enums, found);
         },
         Pattern::Guard { cond, .. } => { ov_expr(&mut *cond, words, &mut &mut *intern, aliases, enums, found); },
-        Pattern::Members { key, sep, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep);
+        Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             ov_rule_pattern(&mut key.node, words, &mut &mut *intern, aliases, enums, found);
-            break '__nikaia_again &mut sep.node;
+            ov_rule_pattern(&mut value.node, words, &mut &mut *intern, aliases, enums, found);
+            ov_rule_pattern(&mut sep.node, words, &mut &mut *intern, aliases, enums, found);
+            match on_null {
+                Some(one) => { let mut one = one; ov_rule_pattern(&mut one.node, words, &mut &mut *intern, aliases, enums, found); },
+                None => { },
+            }
+            match on_unknown {
+                Some(one) => { let mut one = one; break '__nikaia_again &mut one.node; },
+                None => { },
+            }
         },
         Pattern::Fold(spec) => {
             ov_all(&mut spec.args, words, &mut &mut *intern, aliases, enums, found);

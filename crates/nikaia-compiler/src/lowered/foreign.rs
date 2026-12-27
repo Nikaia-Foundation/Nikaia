@@ -172,7 +172,7 @@ pub(crate) fn expression_paths(expr: &Expr, span: &Span, names: &winnow_grammar:
         let __nikaia_next: &Expr = '__nikaia_again: { return {
     match expr {
         Expr::Spawn { .. } => { found.seen.push(Seen::Spawn { span: span.clone() }); },
-        Expr::Dsl { .. } => { found.seen.push(Seen::Opaque { span: span.clone() }); },
+        Expr::Dsl { .. } if !dsl_is_a_value(names, expr) => { found.seen.push(Seen::Opaque { span: span.clone() }); },
         Expr::Select(_, _, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("select"), span: span.clone() }); },
         Expr::Async(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },
         Expr::AsyncGroup(_, _, _, _, _) => { found.seen.push(Seen::Joins { construct: String::from("async"), span: span.clone() }); },

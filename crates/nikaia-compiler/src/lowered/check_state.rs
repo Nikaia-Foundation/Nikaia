@@ -262,6 +262,22 @@ impl nikaia_std::block::DeepSize for CheckPendingConcat {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct CheckKeeper {
+    pub name: String,
+    pub binding: i64,
+    pub span: Span,
+    pub choices: Vec<(i64, i64)>,
+    pub lambdas: Vec<(i64, i64, i64)>,
+    pub others: Vec<i64>,
+}
+#[automatically_derived]
+impl nikaia_std::block::DeepSize for CheckKeeper {
+    fn heap(&self) -> usize {
+        nikaia_std::__nikaia_deep_size!(self.name) + nikaia_std::__nikaia_deep_size!(self.binding) + nikaia_std::__nikaia_deep_size!(self.span) + nikaia_std::__nikaia_deep_size!(self.choices) + nikaia_std::__nikaia_deep_size!(self.lambdas) + nikaia_std::__nikaia_deep_size!(self.others)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CheckPendingHandle {
     pub node: i64,
     pub field: String,

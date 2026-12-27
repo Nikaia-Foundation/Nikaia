@@ -1,0 +1,29 @@
+2 5 805
+42 7 50
+error[NK1178]: `Inner` would run inside `Outer::m`, which is still running.
+   --> TMP/src/main.nika:10:2
+    |
+ 10 | 	comptime w: i64 = Outer::m("1")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself.
+    = help: Run the inner grammar in a `comptime` of its own, and use its value here.
+1 type error
+error[NK1178]: `Inner::n` would run inside `Outer::m`, which is still running.
+   --> TMP/src/main.nika:10:2
+    |
+ 10 | 	comptime w: i64 = Outer::m("1")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself.
+    = help: Run the inner grammar in a `comptime` of its own, and use its value here.
+1 type error
+error[NK1178]: `Inner` would run inside `Outer::m`, which is still running.
+   --> TMP/src/main.nika:10:2
+    |
+ 10 | 	comptime w: i64 = Outer::m("1")
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: Running a grammar at build time compiles its parser, so one inside another would start the compiler inside itself.
+    = help: Run the inner grammar in a `comptime` of its own, and use its value here.
+1 type error

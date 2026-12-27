@@ -26,7 +26,13 @@
 // * `workflows --index CHECKOUT` compares the workflows of the index with the
 //   ones in `tools/registry/workflows/` (`workflows.nika`) and names each file
 //   that differs, is missing, or is there without one here, and an index's
-//   `reviewers.toml` that is missing or no list of accounts, exit status 1.
+//   `reviewers.toml` that is missing or no list of accounts, exit status 1;
+// * `pages --index CHECKOUT --out DIR` writes the pages of
+//   packages.nikaia-lang.org to DIR (`pages.nika`), which should be new: what is
+//   already in it stays;
+// * `search WORD --index CHECKOUT` prints the name, the newest version offered
+//   and the description of each package whose name or description holds WORD, in
+//   any case (`search.nika`); where none does, it says so, exit status 1.
 //
 // An index file that is not one, and a package that cannot be published, are
 // refused on standard error, exit status 1; so is the verdict `refuse`, which
@@ -93,6 +99,21 @@ fn main() throws {
 			println(line)
 		}
 		if !lines.is_empty() {
+			process::exit(1)
+		}
+		return
+	}
+	if command == "pages" && args.len() == 6 && args[2] == "--index" && args[4] == "--out" {
+		pages(args[3].clone(), args[5].clone()) catch { refuse(f"{error}") }
+		return
+	}
+	if command == "search" && args.len() == 5 && args[3] == "--index" {
+		let found = search(args[2], args[4].clone()) catch { refuse(f"{error}") }
+		for line in found {
+			println(line)
+		}
+		if found.is_empty() {
+			println(f"no package's name or description holds `{args[2]}`")
 			process::exit(1)
 		}
 		return
@@ -179,6 +200,6 @@ fn publish_words(args: ref Vec[String]) -> (String, String, bool) throws {
 }
 
 fn usage() -> never throws {
-	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT")
+	eprintln("usage: nikaia run --project tools/registry -- format FILE | add FILE ENTRY | publish [DIR] --index CHECKOUT [--dry-run] | check --index CHECKOUT --base COMMIT --package NAME --author LOGIN --keys FILE [--since SECONDS] [--reviews FILE --head COMMIT] [--out FILE] [--static] | workflows --index CHECKOUT | pages --index CHECKOUT --out DIR | search WORD --index CHECKOUT")
 	process::exit(2)
 }

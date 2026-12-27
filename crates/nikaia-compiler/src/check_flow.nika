@@ -427,6 +427,15 @@ pub struct CheckFlow {
 	pub pending_concatenations: Vec[CheckPendingConcat],
 	/// Handles handed on by value, duplicated if read again (#1502).
 	pub pending_handles: Vec[CheckPendingHandle],
+	/// The names of this body that keep a lambda for later (#5724).
+	pub keepers: Vec[CheckKeeper],
+	/// The calls of a local that is code, `f` in `f(1)`, which are no reads of
+	/// the name in `reads_on_paths` (#5724).
+	pub code_calls: Vec[CheckRead],
+	/// The `NK2105`s of a value handed over while such a name is still used,
+	/// with the bytes the taking starts and ends at: said where no `NK2305`
+	/// refuses the same hand-over (#5724).
+	pub kept_moves: Vec[(i64, i64, CheckFinding)],
 	/// Whether the function starts an `async` task: one borrows the handles
 	/// it is handed until its group ends, so none is moved there (#1502).
 	pub starts_async: bool,
@@ -1170,6 +1179,9 @@ impl CheckFlow {
 			pending_coalesces: Vec(),
 			pending_concatenations: Vec(),
 			pending_handles: Vec(),
+			keepers: Vec(),
+			code_calls: Vec(),
+			kept_moves: Vec(),
 			starts_async: false,
 			declared_options: collections::BTreeSet(),
 			writing_index: false,

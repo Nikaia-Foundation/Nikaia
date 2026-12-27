@@ -455,6 +455,10 @@ impl EmitState {
 	) sync throws {
 		let called = emit_text(world, name)
 		out.push(called.clone())
+		// `Skip()` of a rule that takes nothing is `Skip`.
+		if walk.grammar_rules.contains(called) && !walk.grammar_values.contains_key(called) {
+			return
+		}
 		let found: GrammarRule? = walk.grammar_values.get(called.clone())?.clone()
 		let rule = found
 			?? throw EmitRefused {
@@ -521,6 +525,12 @@ impl EmitState {
 		config: ref Vec[ConfigArg],
 	) sync throws {
 		let called = emit_text(world, name)
+		// **A rule whose values are all options may be named alone**: each
+		// is its default (ADR-grammar-syntax-v1 D12).
+		if args.len() == 0 && walk.grammar_values.contains_key(called) {
+			self.emit_pattern_call(world, walk, out, host, name, [], [])
+			return
+		}
 		if called == "list" && generics.len() == 0 && args.len() == 2 {
 			// **A list of the values a typed read builds** (#2495) reads each
 			// item by a marker rule, whose name on a failure's stack says
@@ -975,7 +985,22 @@ fn emit_texts_a_guard_reads(
 fn emit_guard_reads(world: ref EmitWorld, pattern: ref Pattern, name: String) -> bool {
 	return match pattern {
 		Pattern::Choose { .. } => false,
-		Pattern::Members { .. } => false,
+		// The values its rules are called with are handed at the call (#2602).
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => emit_guard_reads(
+			world,
+			key.node,
+			name,
+		)
+			|| emit_guard_reads(world, value.node, name)
+			|| emit_guard_reads(world, sep.node, name)
+			|| match on_null {
+			one => emit_guard_reads(world, one.node, name),
+			null => false,
+		}
+			|| match on_unknown {
+			one => emit_guard_reads(world, one.node, name),
+			null => false,
+		},
 		Pattern::Guard { cond, .. } => emit_mentions(world, cond, name),
 		// **A rule's values and a bound read it as a guard does** (#3197):
 		// the backend writes them where the action's prelude is out of

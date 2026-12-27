@@ -4402,6 +4402,7 @@ pub(crate) fn check_core_stmt<H: CheckHost>(state: &mut CheckState, world: &Chec
             check_core_stmt_a_stream_let(state, world, names, shape, mutable, (ty).as_ref(), value, span);
             check_core_stmt_a_pending_task(state, world, names, value);
             check_core_stmt_an_any_order_lock(state, world, names, value);
+            if shape.is_empty() { state.lambdas_kept_by_names(world, names, value, span); }
             typed
         },
         Stmt::Comptime { name, ty, value, bounds } => { let name = *name; check_core_comptime_binding(state, world, host, name, (ty).as_ref(), value, bounds, span) },
@@ -4626,6 +4627,7 @@ pub(crate) fn check_core_stmt_lambda_by_use<H: CheckHost>(state: &CheckState, wo
                 let t: &Type = match ty { Some(__nikaia_value) => __nikaia_value, None => return None };
                 if !check_core_stmt_a_type_run_in_place(t) { return None; }
                 if mutable || !check_core_stmt_only_called(world, host, &bound, value, block, at) { return None; }
+                if check_core_stmt_changed_in_use(world, bound, value, block, at) { return None; }
                 let written: Ty = written_ty(world.words, world.here.aliases, t);
                 return match written {
                     Ty::Fn { .. } => Some(written.clone()),
@@ -4716,6 +4718,38 @@ pub(crate) fn check_core_stmt_only_called<H: CheckHost>(world: &CheckWorld<'_, '
         _ => { return false; },
     }
     !check_core_stmt_goes_on(world, host, name, block, at)
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn check_core_stmt_changed_in_use(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: String, value: &Expr, block: &Block, at: i64) -> bool {
+    let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
+    names_in(value, world.words, &mut read);
+    let mut called: collections::BTreeSet<String> = collections::BTreeSet::new();
+    called.insert(name);
+    let mut changed = false;
+    let mut i = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+    while i < block.stmts.len() as i64 {
+        let stmt = &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node;
+        changed = changed || check_core_stmt_assigns_any(world, stmt, &read);
+        if changed && reread_stmt_mentions_any(world.words, stmt, &called) { return true; }
+        let second: String = check_core_stmt_let_name(world, stmt);
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match called.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |each| { check_core_stmt_second_name(world, each, stmt) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { called.insert(second); }
+        i = unsafe { nikaia_std::proven::add::<i64>(i, 1) };
+    }
+    false
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn check_core_stmt_assigns_any(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt, names: &collections::BTreeSet<String>) -> bool {
+    match stmt {
+        Stmt::Assign { target, .. } => { if reread_mentions_any(world.words, target, names) { return true; } },
+        _ => { },
+    }
+    for inner in check_visit_stmt_blocks(stmt) { for each in inner.stmts.iter() { if check_core_stmt_assigns_any(world, &each.node, names) { return true; } } }
+    false
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

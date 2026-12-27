@@ -1440,16 +1440,16 @@ fn grammar_types_calls_in(
 			}
 		},
 		Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
-			out.insert(f"{words.resolve(value)}")
-			for one in [on_null, on_unknown] {
-				let named = one ?? continue
-				out.insert(f"{words.resolve(named)}")
-			}
 			for field in fields {
 				out.insert(f"{words.resolve(field.value)}")
 			}
 			grammar_types_calls_in(key.node, words, out)
+			grammar_types_calls_in(value.node, words, out)
 			grammar_types_calls_in(sep.node, words, out)
+			for one in [on_null, on_unknown] {
+				let named = one ?? continue
+				grammar_types_calls_in(named.node, words, out)
+			}
 		},
 		else => {},
 	}
@@ -1884,6 +1884,37 @@ fn grammar_types_put_exprs(
 	return out
 }
 
+/// The rule a `members[S]` names by `Value[_]`, `null:` or `unknown:`: the
+/// name of the reference or the call the parser made of it.
+pub fn members_rule_name(pattern: ref Pattern) -> winnow_grammar::Symbol? {
+	return match pattern {
+		Pattern::Ref { name, .. } => name,
+		Pattern::Call { name, .. } => name,
+		else => null,
+	}
+}
+
+/// The value rule of a `members[S]` as the copy `name` one field takes, with
+/// the values it is called with.
+pub fn members_value_as(
+	value: ref Spanned[Pattern],
+	name: winnow_grammar::Symbol,
+) -> Spanned[Pattern] {
+	let mut copy = value.clone()
+	match value.node {
+		Pattern::Call { generics, args, config, .. } => {
+			copy.node = Pattern::Call {
+				name: name,
+				generics: generics.clone(),
+				args: args.clone(),
+				config: config.clone(),
+			}
+		},
+		else => copy.node = Pattern::Ref { name: name, generics: [], args: [], config: [] },
+	}
+	return copy
+}
+
 /// **The fields a `members[S]` builds** (ADR-grammar-typed-read-v2 D3): each field of
 /// the struct `S` with the copy of the value rule for its type, which is
 /// queued. An `S` that isn't a declared struct is `NK1164`, as a type a
@@ -2111,10 +2142,37 @@ fn grammar_types_pattern(
 		Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
 			let built = grammar_types_put(ty, bound, words)
 			let key2 = grammar_types_pattern(key, bound, generic, owner, words, intern, work)
+			let value2 = grammar_types_pattern(value, bound, generic, owner, words, intern, work)
 			let sep2 = grammar_types_pattern(sep, bound, generic, owner, words, intern, work)
+			let mut on_null2: Spanned[Pattern]? = null
+			match on_null {
+				one => on_null2 = grammar_types_pattern(
+					one,
+					bound,
+					generic,
+					owner,
+					words,
+					intern,
+					work,
+				),
+				null => {},
+			}
+			let mut on_unknown2: Spanned[Pattern]? = null
+			match on_unknown {
+				one => on_unknown2 = grammar_types_pattern(
+					one,
+					bound,
+					generic,
+					owner,
+					words,
+					intern,
+					work,
+				),
+				null => {},
+			}
 			let members = grammar_types_members(
 				built,
-				value,
+				members_rule_name(value.node) ?? owner,
 				pattern.span,
 				generic,
 				owner,
@@ -2125,10 +2183,10 @@ fn grammar_types_pattern(
 			copy.node = Pattern::Members {
 				ty: built,
 				key: key2,
-				value: value,
+				value: value2,
 				sep: sep2,
-				on_null: on_null,
-				on_unknown: on_unknown,
+				on_null: on_null2,
+				on_unknown: on_unknown2,
 				on_name: on_name,
 				fields: members,
 			}
