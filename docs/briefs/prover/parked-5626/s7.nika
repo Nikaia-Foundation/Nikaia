@@ -1,0 +1,7 @@
+fn main() throws {
+	let mut total = 0
+	let xs = [1, 2]
+	let r = xs.iter().map(fn(x) { total += x; total })
+	total = 7
+	println(f"{r.sum()} {total} {xs.len()}")
+}
