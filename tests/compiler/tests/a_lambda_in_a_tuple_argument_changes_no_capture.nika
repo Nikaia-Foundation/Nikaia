@@ -1,0 +1,16 @@
+// A lambda written in a tuple argument is kept, so it takes a copy of what it
+// captures: a change of it is refused (NK2101), as in a tuple a `let` binds
+// (#5738).
+fn paired(n: i64, pair: (fn(i64) -> i64 sync, i64)) -> i64 {
+	let (f, k) = pair
+	return f(n) + k
+}
+
+fn main() throws {
+	let mut c = 0
+	println(paired(1, (fn(x) {
+		c += x
+		x
+	}, 100)))
+	println(c)
+}

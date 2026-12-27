@@ -1,0 +1,183 @@
+error[NK2105]: `held` is bound to `u` by a `let`, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:16:10
+    |
+ 15 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 16 | 	let u = held
+    |          ^^^^ `held` is handed over here
+ 17 | 	println(f"{read.sum()} {u.len()}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is stored in `Box.items`, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:23:23
+    |
+ 22 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 23 | 	let u = Box { items: held, n: 1 }
+    |                       ^^^^ `held` is handed over here
+ 24 | 	println(f"{read.sum()} {u.items.len()} {u.n}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `items` is stored in `Box.items`, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:30:16
+    |
+ 29 | 	let read = xs.iter().map(fn(x) { items.len() + x })
+    |      ---- the lambda bound here reads `items`
+ 30 | 	let u = Box { items, n: 1 }
+    |                ^^^^^ `items` is handed over here
+ 31 | 	println(f"{read.sum()} {u.items.len()} {u.n}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `items` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `items.clone()`.
+error[NK2105]: `held` is put into a list, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:37:11
+    |
+ 36 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 37 | 	let u = [held]
+    |           ^^^^ `held` is handed over here
+ 38 | 	println(f"{read.sum()} {u.len()}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is put into a tuple, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:44:11
+    |
+ 43 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 44 | 	let u = (held, 1)
+    |           ^^^^ `held` is handed over here
+ 45 | 	println(f"{read.sum()} {u.1}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is assigned to another name, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:53:6
+    |
+ 52 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 53 | 	y = held
+    |      ^^^^ `held` is handed over here
+ 54 | 	println(f"{read.sum()} {y.len()}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is written into a container, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:61:11
+    |
+ 60 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 61 | 	all[0] = held
+    |           ^^^^ `held` is handed over here
+ 62 | 	println(f"{read.sum()} {all.len()}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `b.items` is assigned to another name, but `f` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:70:6
+    |
+ 69 | 	let f = fn(x: i64) { b.items.len() + x }
+    |      - the lambda bound here reads `b`
+ 70 | 	y = b.items
+    |      ^ `b.items` is handed over here
+ 71 | 	println(f"{f(1)} {y.len()}")
+    |          - `f` is used here, after the hand-over
+    |
+    = note: `b.items` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `f` before this, or hand over a copy: `b.items.clone()`.
+error[NK2105]: `b` is bound to `u` by a `let`, but `f` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:77:10
+    |
+ 76 | 	let f = fn(x: i64) { b.n + x }
+    |      - the lambda bound here reads `b`
+ 77 | 	let u = b
+    |          ^ `b` is handed over here
+ 78 | 	println(f"{f(1)} {u.items.len()}")
+    |          - `f` is used here, after the hand-over
+    |
+    = note: `b` is a `Box`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `f` before this, or hand over a copy: `b.clone()`.
+error[NK2105]: `t` is bound to `u` by a `let`, but `f` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:85:10
+    |
+ 84 | 	let f = fn(x: i64) { t.bytes.len() + x }
+    |      - the lambda bound here reads `t`
+ 85 | 	let u = t
+    |          ^ `t` is handed over here
+ 86 | 	println(f"{f(1)} {u}")
+    |          - `f` is used here, after the hand-over
+    |
+    = note: `t` is a `String`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `f` before this, or hand over a copy: `t.clone()`.
+error[NK2105]: `held` is bound to `u` by a `let`, but `read` reads it when it runs and is used later.
+   --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:92:28
+    |
+ 91 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+    |      ---- the lambda bound here reads `held`
+ 92 | 	let u = if xs.len() > 1 { held } else { [1] }
+    |                            ^^^^ `held` is handed over here
+ 93 | 	println(f"{read.sum()} {u.len()}")
+    |             ---- `read` is used here, after the hand-over
+    |
+    = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+    = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is bound to `u` by a `let`, but `read` reads it when it runs and is used later.
+    --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:100:11
+     |
+  98 | 	let read = xs.iter().map(fn(x) { held.len() + x })
+     |      ---- the lambda bound here reads `held`
+     ...
+ 100 | 		let u = held
+     |           ^^^^ `held` is handed over here
+     ...
+ 103 | 	println(f"{read.sum()}")
+     |             ---- `read` is used here, after the hand-over
+     |
+     = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+     = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is bound to `u` by a `let`, but `read` reads it when it runs and is used later.
+    --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:110:10
+     |
+ 109 | 	let read = first.filter(fn(x) { x > 0 })
+     |      ---- the lambda bound here reads `held`
+ 110 | 	let u = held
+     |          ^^^^ `held` is handed over here
+ 111 | 	println(f"{read.sum()} {u.len()}")
+     |             ---- `read` is used here, after the hand-over
+     |
+     = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+     = help: Use `read` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is bound to `u` by a `let`, but `g` reads it when it runs and is used later.
+    --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:118:10
+     |
+ 117 | 	let g = fn(x: i64) { f(x) + 1 }
+     |      - the lambda bound here reads `held`
+ 118 | 	let u = held
+     |          ^^^^ `held` is handed over here
+ 119 | 	println(f"{g(1)} {u.len()}")
+     |             - `g` is used here, after the hand-over
+     |
+     = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+     = help: Use `g` before this, or hand over a copy: `held.clone()`.
+error[NK2105]: `held` is bound to `u` by a `let`, but `f` reads it when it runs and is used later.
+    --> tests/a_value_handed_over_while_a_kept_lambda_reads_it_is_refused.nika:125:10
+     |
+ 124 | 	let (a, f) = (1, fn(x: i64) { held.len() + x })
+     |          - the lambda bound here reads `held`
+ 125 | 	let u = held
+     |          ^^^^ `held` is handed over here
+ 126 | 	println(f"{f(1)} {a} {u.len()}")
+     |          - `f` is used here, after the hand-over
+     |
+     = note: `held` is a `Vec[i64]`, so it's handed over itself, not a copy, and the lambda would find it gone.
+     = help: Use `f` before this, or hand over a copy: `held.clone()`.
+

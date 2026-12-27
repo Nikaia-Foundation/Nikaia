@@ -200,6 +200,14 @@ impl Render for String {
     }
 }
 
+/// The text a program's values own: Nikaia's `String` is a block's text
+/// (ADR-327 D4), a field, a list's element or a local built there (#4613).
+impl Render for crate::block::Text {
+    fn render(&self) -> Cow<'_, str> {
+        escape(self)
+    }
+}
+
 impl<T: Render + ?Sized> Render for &T {
     fn render(&self) -> Cow<'_, str> {
         (**self).render()

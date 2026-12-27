@@ -1,0 +1,8 @@
+error[NK1102]: The value for `lax` here is `i64`, but it has to be `bool`.
+   --> tests/grammar_members_value_of_another_type.nika:22:65
+    |
+ 22 | 	rule Object[S: Struct](lax: bool) -> S = "{" m:members[S](Key, Value[_](3), ","; unknown: Skip(lax)) "}" -> {
+    |                                                                 ^^^^^^^^^^^
+    |
+    = help: Make it a `bool`, or change the declaration to `i64`.
+1 type error
