@@ -3468,6 +3468,60 @@ fn check_core_call_variables_in(ty: ref Ty, mut found: Vec[String]) sync {
 	}
 }
 
+/// **A call whose result is a type parameter that only its brackets could
+/// say** (Part I 4.6, ADR-type-kinds-v1 D9), `make()` of `fn make[T]() -> T`:
+/// the function as written, the parameter, and the call's form with brackets.
+/// `null` for any other expression, and where the form is not decided (a
+/// type's own function with several type parameters, D9).
+fn check_core_call_only_brackets_say(
+	state: ref CheckState,
+	world: ref CheckWorld,
+	expr: ref Expr,
+) -> (String, String, String)? sync {
+	let func: ref Expr = match expr {
+		Expr::Call { func, .. } => func,
+		else => return null,
+	}
+	let mut pathed = false
+	let name: String = match func {
+		Expr::Variable(word, _) => world.words.resolve(word).clone(),
+		Expr::Path(segments, _) => {
+			pathed = true
+			world.here.unaliased(check_core_call_joined(world, segments))
+		},
+		else => return null,
+	}
+	if !pathed && state.lookup(name) != null {
+		return null
+	}
+	let resolved: CheckResolved = resolve_call(world, name) ?? return null
+	if resolved.key != name {
+		return null
+	}
+	let signature: Signature = resolved.contract.signature?.clone() ?? return null
+	let result: Ty = signature.result?.clone() ?? return null
+	let unsaid: String = match result {
+		Ty::Var { name: parameter, .. } => parameter.clone(),
+		else => return null,
+	}
+	let parameters: Vec[String] = if pathed {
+		signature_type_variables(signature)
+	} else {
+		check_core_call_type_parameters(world, name)
+	}
+	if !parameters.contains(unsaid) || check_core_call_param_names(signature, unsaid) {
+		return null
+	}
+	let owner = name.rsplit_once("::")?.0 ?? ""
+	if parameters.len() > 1
+		&& (world.own.types.contains_key(owner) || world.library.types.contains_key(owner)) {
+		return null
+	}
+	let written = written_expression(world.words, func)
+	let types = if parameters.len() == 1 { "MyType" } else { parameters.join(", ") }
+	return (written.clone(), unsaid, f"{written}[{types}](…)")
+}
+
 /// Whether a value parameter's type names the type parameter `parameter`.
 fn check_core_call_param_names(signature: ref Signature, parameter: String) -> bool sync {
 	for param in signature.params {

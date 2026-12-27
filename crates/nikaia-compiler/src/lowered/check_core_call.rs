@@ -2034,6 +2034,46 @@ pub(crate) fn check_core_call_variables_in(ty: &Ty, found: &mut Vec<String>) {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_core_call_only_brackets_say(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr) -> Option<(String, String, String)> {
+    let func: &Expr = match expr {
+        Expr::Call { func, .. } => { let func = nikaia_std::boxed::open(func); func },
+        _ => return None,
+    };
+    let mut pathed = false;
+    let name: String = match func {
+        Expr::Variable(word, _) => { let word = *word; nikaia_std::block::Text::from(world.words.resolve(word).to_string()) },
+        Expr::Path(segments, _) => {
+            pathed = true;
+            world.here.unaliased(&check_core_call_joined(world, segments))
+        },
+        _ => return None,
+    };
+    if !pathed && state.lookup(&name).is_some() { return None; }
+    let resolved: CheckResolved<'_> = match resolve_call(world, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    if resolved.key != name { return None; }
+    let signature: Signature = match match resolved.contract.signature.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let result: Ty = match match signature.result.as_ref() {
+        Some(__nikaia_it) => Some(__nikaia_it.clone()),
+        None => None,
+    } { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let unsaid: String = match result {
+        Ty::Var { name: ref parameter, .. } => nikaia_std::block::Text::from(parameter.to_string()),
+        _ => return None,
+    };
+    let parameters: Vec<String> = if pathed { signature_type_variables(&signature) } else { check_core_call_type_parameters(world, &name) };
+    if !nikaia_std::list::contains(&parameters, &unsaid) || check_core_call_param_names(&signature, &unsaid) { return None; }
+    let owner = nikaia_std::index::or(name.rsplit_once("::").as_ref().map(|__nikaia_it| __nikaia_it.0), || ""); #[allow(clippy::redundant_locals)] let parameters = parameters;
+    if parameters.len() > 1 && (world.own.types.contains_key(nikaia_std::index::as_text(&owner)) || world.library.types.contains_key(nikaia_std::index::as_text(&owner))) { return None; }
+    let written = written_expression(world.words, func);
+    let types = if parameters.len() == 1 { String::from("MyType") } else { nikaia_std::block::Text::from(parameters.join(", ")) };
+    Some((nikaia_std::block::Text::from(written.to_string()), unsaid, format!("{}[{}](…)", written, types)))
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 #[inline(always)]
 pub(crate) fn check_core_call_param_names(signature: &Signature, parameter: &str) -> bool {
     for param in signature.params.iter() { if param.0 != "" && check_core_call_ty_names(&param.1, parameter) { return true; } }

@@ -1,4 +1,4 @@
-// Known defect: a list's element type does not reach a call in it, and the help says to write it on the `let` (#5945)
+// A type parameter no argument names is asked for in the call's brackets; the place does not say it (Part I 4.6, #5945)
 struct Point {
 	x: i64,
 }

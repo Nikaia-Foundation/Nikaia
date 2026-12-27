@@ -457,6 +457,12 @@ impl CheckState {
         }
         let shown = arith_shown(&written_expression(world.words, expr));
         self.flow.unknown_said += 1;
+        let unsaid = check_core_call_only_brackets_say(self, world, expr);
+        if unsaid.is_some() {
+            let (called, parameter, bracketed) = match unsaid { Some(__nikaia_value) => __nikaia_value, None => return };
+            self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", shown), vec![format!("No argument of `{}` says what its `{}` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6).", called, parameter)], Some(format!("Write the type in brackets: `{}`.", bracketed))));
+            return;
+        }
         self.findings.push(check_refusal("NK1245", span, format!("The compiler can't tell what type `{}` is.", shown), vec![String::from("What is not known is not checked, so a type nothing can tell is refused rather than left to the language below.")], Some(String::from("Write the type down where the value is made, such as `let x: T = …`, or pass it to a parameter that declares one."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

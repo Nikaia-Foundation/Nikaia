@@ -896,6 +896,20 @@ impl CheckState {
 		}
 		let shown = arith_shown(written_expression(world.words, expr))
 		self.flow.unknown_said += 1
+		// **Where only the brackets could say it, the help asks for them**
+		// (#5945): a type written on the `let` does not reach the call.
+		let unsaid = check_core_call_only_brackets_say(self, world, expr)
+		if unsaid != null {
+			let (called, parameter, bracketed) = unsaid ?? return
+			self.findings.push(check_refusal(
+				"NK1245",
+				span,
+				f"The compiler can't tell what type `{shown}` is.",
+				[f"No argument of `{called}` says what its `{parameter}` is, and the place the call stands in doesn't either: a type parameter is filled from the arguments or the brackets of the call (Part I 4.6)."],
+				f"Write the type in brackets: `{bracketed}`.",
+			))
+			return
+		}
 		self.findings.push(check_refusal(
 			"NK1245",
 			span,
