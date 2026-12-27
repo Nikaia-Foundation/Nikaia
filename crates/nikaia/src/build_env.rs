@@ -37,3 +37,9 @@ pub fn runtime_winnow() -> String {
 pub fn runtime_winnow_grammar() -> String {
     env!("NIKAIA_RUNTIME_WINNOW_GRAMMAR").to_string()
 }
+
+/// This compiler's version, the Cargo package's: what a ledger's header
+/// records it by.
+pub fn package_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}

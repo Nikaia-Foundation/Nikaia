@@ -23,8 +23,6 @@ use nikaia_std::block::names::{String, ToText, Vec, format, vec};
 // It emits a [`SourceMap`] alongside the code, because a transpiler that only
 // emits code can only be told about errors in a file nobody wrote (ADR-300).
 
-use std::collections::HashSet;
-
 use anyhow::Result;
 
 mod host;
@@ -387,7 +385,7 @@ pub fn emit_program_beside(
     parsed: &Parsed,
     beside: &[&Parsed],
     build: Build,
-    contracts: &std::sync::Arc<crate::contracts::Ledger>,
+    contracts: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
 ) -> Result<Lowered> {
     let trust = crate::trust::trust_analyse(parsed, std_ledger());
     Emitter::with_contracts(
@@ -396,7 +394,7 @@ pub fn emit_program_beside(
         build,
         trust.provenance,
         contracts,
-        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
         &Reads::none().building_nowhere(),
         None,
         PackageTables::default(),
@@ -411,7 +409,7 @@ pub fn emit_program_beside(
 pub fn emit_program_inferred(
     parsed: &Parsed,
     build: Build,
-    own: crate::contracts::Ledger,
+    own: nikaia_compiler::ty::Ledger,
     checked: &[crate::check::Checked],
 ) -> Result<Lowered> {
     let trust = crate::trust::trust_analyse_checked(parsed, std_ledger(), checked);
@@ -421,7 +419,7 @@ pub fn emit_program_inferred(
         build,
         trust.provenance,
         &std::sync::Arc::new(own),
-        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
         &Reads::none().building_nowhere(),
         None,
         PackageTables::default(),
@@ -453,7 +451,7 @@ pub fn emit_program_reading(parsed: &Parsed, build: Build, reads: &Reads) -> Res
 pub fn emit_program_with_trust(
     parsed: &Parsed,
     build: Build,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
 ) -> Result<Lowered> {
     emit_alone(parsed, build, provenance, &Reads::none().building_nowhere())
 }
@@ -466,7 +464,7 @@ pub fn emit_program_with_trust(
 fn emit_alone(
     parsed: &Parsed,
     build: Build,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
     reads: &Reads,
 ) -> Result<Lowered> {
     let own = std::sync::Arc::new(crate::contracts::infer(parsed));
@@ -476,7 +474,7 @@ fn emit_alone(
         build,
         provenance,
         &own,
-        &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+        &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
         reads,
         None,
         PackageTables::default(),
@@ -490,8 +488,8 @@ fn emit_alone(
 pub fn emit_std_against(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &std::sync::Arc<crate::contracts::Ledger>,
-    described: &std::sync::Arc<crate::contracts::Ledger>,
+    own: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
+    described: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
 ) -> Result<Lowered> {
     // Named rather than defaulted: the default is the machine this runs on,
     // and the committed text must not depend on where it was lowered.
@@ -530,15 +528,15 @@ pub fn emit_std_against(
 pub fn emit_std_items_against_at(
     parsed: &Parsed,
     beside: &[&Parsed],
-    own: &std::sync::Arc<crate::contracts::Ledger>,
-    described: &std::sync::Arc<crate::contracts::Ledger>,
+    own: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
+    described: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
     build: Build,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
     // **The facts of the check that already ran on this file**, when it ran
     // exactly as the emitter's own would (`check::propagation_against`: the
     // same `beside`, `own`, library, no modules, nothing newly, no reads), so
     // the checker walks the file once and not twice. `None` runs it here.
-    checked: Option<crate::check::CheckFacts>,
+    checked: Option<nikaia_compiler::check_facts::CheckFacts>,
     tables: PackageTables<'_>,
 ) -> Result<Lowered> {
     Emitter::with_contracts(
@@ -569,11 +567,11 @@ pub fn emit_module_body_at(
     // `check::propagation_against`.
     beside: &[&Parsed],
     build: Build,
-    provenance: crate::contracts::Provenance,
-    contracts: &std::sync::Arc<crate::contracts::Ledger>,
+    provenance: nikaia_compiler::ty::Provenance,
+    contracts: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
     // **The described crates' boundary** (ADR-rust-boundary-1 D20), for whether a call into
     // one can fail. Empty where the program declares none.
-    described: &std::sync::Arc<crate::contracts::Ledger>,
+    described: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
     entry: bool,
     // **And what it may read**, for the same reason one line up: the check the
     // emitter runs has to be the check that refused, or the two halves
@@ -581,7 +579,7 @@ pub fn emit_module_body_at(
     reads: &Reads,
     // The facts of a check already run as `check::propagation_against` would
     // run it, or `None` for the emitter to run it.
-    checked: Option<crate::check::CheckFacts>,
+    checked: Option<nikaia_compiler::check_facts::CheckFacts>,
     // **The calls whose path from outside is checked where they run**
     // (ADR-raw-sinks-1 D7), by the id of the root the call writes, opened
     // as `Dir(".")` instead: what the check let through under
@@ -605,13 +603,13 @@ pub fn emit_module_body_at(
 /// keyed hash, because the map arrives there with std's hasher.
 pub fn barrier_names(
     units: &[&Parsed],
-    described: &crate::contracts::Ledger,
+    described: &nikaia_compiler::ty::Ledger,
 ) -> std::collections::BTreeSet<String> {
     seeds_of(units, described).barrier_names()
 }
 
 /// The map seeds of `units`, with the functions of the described crates.
-pub fn seeds_of(units: &[&Parsed], described: &crate::contracts::Ledger) -> seeds::Seeds {
+pub fn seeds_of(units: &[&Parsed], described: &nikaia_compiler::ty::Ledger) -> seeds::Seeds {
     seeds::Seeds::read_with(
         units,
         &nikaia_compiler::emit_tables::emit_tables_described_maps(described),
@@ -647,8 +645,8 @@ pub fn needs_of(parsed: &Parsed) -> Needs {
 /// program, and the tests read the same file - so failing to parse it here
 /// means treating the input as untrusted, which is the safe direction
 /// (ADR-010 D1) and never a silent upgrade.
-pub(crate) fn std_ledger() -> &'static crate::contracts::Ledger {
-    crate::contracts::std_ledger()
+pub(crate) fn std_ledger() -> &'static nikaia_compiler::ty::Ledger {
+    crate::build_state::std_ledger()
 }
 
 /// **[`std_ledger`]'s functions by a method's name, made once** (#4388): the
@@ -743,7 +741,7 @@ struct Emitter<'p> {
     /// **What a give-up lowers to** (ADR-views-v5 D9, `view_changes`): an
     /// assignment that becomes a binding of its own, and the `let`s that need
     /// no `mut` because of it.
-    give_ups: crate::view_changes::GiveUps,
+    give_ups: nikaia_compiler::view_changes::VcGiveUps,
     /// **The counters `bounds::proven` already found never negative**, by
     /// where the body stands (`bounds::body_key`, `Proven::nonnegative_locals`).
     nonnegative_bodies:
@@ -812,17 +810,17 @@ impl<'p> Emitter<'p> {
         parsed: &'p Parsed,
         beside: &[&Parsed],
         build: Build,
-        provenance: crate::contracts::Provenance,
+        provenance: nikaia_compiler::ty::Provenance,
         // Both ledgers are the caller's, and counted: a package's files share
         // them, and the emitter's state holds no copy.
-        own_contracts: &std::sync::Arc<crate::contracts::Ledger>,
+        own_contracts: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
         // **The described crates' boundary** (ADR-rust-boundary-1 D20): whether a call into
         // one can fail, and what it keeps, which the propagation below asks.
-        described: &std::sync::Arc<crate::contracts::Ledger>,
+        described: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
         reads: &Reads,
         // The facts of a check already run as `propagation_against` would run
         // it (`emit_std_items_against_at`).
-        checked: Option<crate::check::CheckFacts>,
+        checked: Option<nikaia_compiler::check_facts::CheckFacts>,
         tables: PackageTables<'p>,
     ) -> Self {
         let seeds_of = tables.seeds.cloned().unwrap_or_else(|| {
@@ -876,12 +874,12 @@ impl<'p> Emitter<'p> {
                 leaves_values: build.leaves_values,
                 bounds_removed: build.bounds == crate::bounds::BoundsChecks::Removed,
                 overflow_removed: build.overflow == crate::bounds::OverflowChecks::Removed,
-                trusted: provenance == crate::contracts::Provenance::Trusted,
+                trusted: provenance == nikaia_compiler::ty::Provenance::Trusted,
                 crate_root: build.crate_root.to_text(),
                 offered_to_rust: build.offered_to_rust,
                 a_copy: parsed.copied_from.is_some(),
                 every_item_public: build.every_item_public,
-                environment_untrusted: crate::contracts::environment_is_untrusted(),
+                environment_untrusted: crate::build_state::environment_is_untrusted(),
                 kani: build.kani,
             },
             tables.graphs.cloned(),
@@ -1015,9 +1013,9 @@ struct ContractsHost<'a> {
     parsed: &'a Parsed,
     beside: &'a [&'a Parsed],
     units: &'a [&'a Parsed],
-    described: &'a crate::contracts::Ledger,
+    described: &'a nikaia_compiler::ty::Ledger,
     reads: &'a Reads,
-    library: &'a crate::contracts::Ledger,
+    library: &'a nikaia_compiler::ty::Ledger,
     build: &'a Build,
     seeds: &'a seeds::Seeds,
     // The package's, where it was made once (`PackageTables::results`).
@@ -1032,24 +1030,9 @@ struct ContractsHost<'a> {
 impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
     fn propagation_leaving_values(
         &self,
-        own: &crate::contracts::Ledger,
+        own: &nikaia_compiler::ty::Ledger,
         own_methods: &nikaia_compiler::ty::MethodIndex,
-    ) -> crate::check::CheckFacts {
-        crate::check::propagation_leaving_values(
-            self.parsed,
-            self.beside,
-            own,
-            self.described,
-            self.reads,
-            own_methods,
-        )
-    }
-
-    fn propagation_against(
-        &self,
-        own: &crate::contracts::Ledger,
-        own_methods: &nikaia_compiler::ty::MethodIndex,
-    ) -> crate::check::CheckFacts {
+    ) -> nikaia_compiler::check_facts::CheckFacts {
         crate::check::propagation_against_indexed(
             self.parsed,
             self.beside,
@@ -1057,14 +1040,31 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
             self.described,
             self.reads,
             own_methods,
+            false,
+        )
+    }
+
+    fn propagation_against(
+        &self,
+        own: &nikaia_compiler::ty::Ledger,
+        own_methods: &nikaia_compiler::ty::MethodIndex,
+    ) -> nikaia_compiler::check_facts::CheckFacts {
+        crate::check::propagation_against_indexed(
+            self.parsed,
+            self.beside,
+            own,
+            self.described,
+            self.reads,
+            own_methods,
+            true,
         )
     }
 
     fn proven(
         &self,
-        facts: &crate::check::CheckFacts,
-        published: &crate::contracts::Ledger,
-        own: &crate::contracts::Ledger,
+        facts: &nikaia_compiler::check_facts::CheckFacts,
+        published: &nikaia_compiler::ty::Ledger,
+        own: &nikaia_compiler::ty::Ledger,
     ) -> nikaia_compiler::emit_contracts::EmitContractsProven {
         // **The ledger's proof of the unit, where it asked the same**
         // (ADR-prover-loops-v1 D16), else proved here.
@@ -1088,8 +1088,8 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
 
     fn shared(
         &self,
-        own: &crate::contracts::Ledger,
-        facts: &crate::check::CheckFacts,
+        own: &nikaia_compiler::ty::Ledger,
+        facts: &nikaia_compiler::check_facts::CheckFacts,
     ) -> nikaia_compiler::sharing::Sharing {
         crate::ledger_columns::sharing_analyse_beside(
             self.parsed,
@@ -1115,9 +1115,20 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
 
     fn carries_input(
         &self,
-        own: &crate::contracts::Ledger,
+        own: &nikaia_compiler::ty::Ledger,
     ) -> std::collections::BTreeMap<i64, std::collections::BTreeSet<String>> {
-        crate::views::carried(self.parsed, own, self.library, self.results)
+        // **With the described Rust**, as the check's scan reads it: a method
+        // of a described crate keeps what its ledger's `keeps` says (#818).
+        let library = match self.described.functions.is_empty() {
+            true => std::borrow::Cow::Borrowed(self.library),
+            false => {
+                let mut library = self.library.clone();
+                library.types.extend(self.described.types.clone());
+                library.functions.extend(self.described.functions.clone());
+                std::borrow::Cow::Owned(library)
+            }
+        };
+        crate::views::carried(self.parsed, own, &library, self.results)
             .into_iter()
             .map(|(at, symbols)| {
                 (
@@ -1133,13 +1144,17 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
 
     fn buffer_plans(
         &self,
-        own: &crate::contracts::Ledger,
+        own: &nikaia_compiler::ty::Ledger,
         own_methods: &nikaia_compiler::ty::MethodIndex,
         library_methods: &nikaia_compiler::ty::MethodIndex,
     ) -> Vec<nikaia_compiler::buffers::BufferPlan> {
         crate::ledger_columns::keep_buffer_plans_indexed(
             self.parsed,
-            Some(&crate::ledger_columns::keep_beside(self.units)),
+            Some(&crate::ledger_columns::keep_beside(
+                self.units,
+                own,
+                self.library,
+            )),
             own,
             self.library,
             own_methods,
@@ -1158,32 +1173,6 @@ impl nikaia_compiler::emit_contracts::EmitContractsHost for ContractsHost<'_> {
 
 // --- Free helpers ---
 
-/// **The same, with the types another file of the package declares**
-/// (Part I 9.1, #544): `outside` names the ones known to hold a view, so a
-/// struct here that holds an `enum` declared beside this file holds a view
-/// too. By name, because a `Symbol` belongs to the parse that interned it.
-pub(crate) fn borrowing_structs_beside(
-    parsed: &Parsed,
-    outside: &std::collections::BTreeSet<String>,
-) -> HashSet<Symbol> {
-    nikaia_compiler::emit_tables::emit_tables_borrowing_structs_beside(
-        &parsed.interner,
-        &parsed.program.items,
-        outside,
-    )
-    .into_iter()
-    .collect()
-}
-
-/// Every view-holding type the files of a package declare, by name: each
-/// file's [`borrowing_structs_beside`] read against what the others found,
-/// until nothing more is found - a struct in one file can hold an `enum` of a
-/// second that holds a struct of a third.
-pub(crate) fn package_borrowing(units: &[&Parsed]) -> std::collections::BTreeSet<String> {
-    let views: Vec<_> = units.iter().map(|p| p.view()).collect();
-    nikaia_compiler::emit_tables::emit_tables_package_borrowing(&views)
-}
-
 /// **Every task an `async` form starts**, for `--overlaps`
 /// ([ADR-async-v7](../../../../docs/specification/adr/adr-async-v7.md) D32): the
 /// report is `tools/order.nika`'s; what it reads is the check's record of each
@@ -1194,14 +1183,14 @@ pub fn task_report(
     parsed: &Parsed,
     source: &str,
     build: Build,
-    contracts: &std::sync::Arc<crate::contracts::Ledger>,
+    contracts: &std::sync::Arc<nikaia_compiler::ty::Ledger>,
 ) -> String {
-    let described = std::sync::Arc::new(crate::contracts::Ledger::blank());
+    let described = std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank());
     let emitter = Emitter::with_contracts(
         parsed,
         &[],
         build,
-        crate::contracts::Provenance::Trusted,
+        nikaia_compiler::ty::Provenance::Trusted,
         contracts,
         &described,
         &Reads::none(),
@@ -1248,46 +1237,6 @@ pub(crate) fn format_of(parts: &[crate::ast::FPart]) -> String {
 /// call this until they move.
 pub(crate) fn literal_expressions(parsed: &Parsed, expr: &Expr) -> Vec<Expr> {
     nikaia_compiler::emit_holes::emit_holes_literal(parsed, &parsed.interner, expr)
-}
-
-/// **The parsed file is what the walks over holes ask**
-/// (`tools/emit_holes.nika`): a template's hole parsed once per text at one
-/// site, and an `f"…"`'s hole with what the tier pass hands over inside it.
-impl nikaia_compiler::emit_holes::EmitHolesHost for Parsed {
-    fn hole(&self, site: u32, text: &str) -> nikaia_compiler::emit_holes::EmitHole {
-        match Parsed::hole(self, site, text) {
-            Ok(expr) => nikaia_compiler::emit_holes::EmitHole::Parsed(expr),
-            Err(error) => nikaia_compiler::emit_holes::EmitHole::Refused(error.to_text()),
-        }
-    }
-
-    fn wrapped_hole(&self, at: u32, hole: &Expr) -> Option<Expr> {
-        let wraps = self.hole_wraps.get(&at)?;
-        Some(nikaia_compiler::text_tiers_write::tier_hole_wrapped(
-            hole, wraps,
-        ))
-    }
-
-    fn cached_holes(&self) -> std::collections::BTreeMap<(i64, String), Expr> {
-        crate::Parsed::cached_holes(self)
-            .into_iter()
-            .map(|((site, text), expr)| ((site as i64, text), expr))
-            .collect()
-    }
-
-    fn cached_kept_calls(
-        &self,
-    ) -> std::collections::BTreeMap<(String, i64), nikaia_compiler::emit_state::EmitKeptCall> {
-        crate::Parsed::cached_kept_calls(self)
-            .into_iter()
-            .map(|(key, (names, call))| {
-                (
-                    key,
-                    nikaia_compiler::emit_state::EmitKeptCall { names, call },
-                )
-            })
-            .collect()
-    }
 }
 
 // ---------------------------------------------------------------------------

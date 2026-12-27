@@ -33,10 +33,13 @@ fn findings(source: &str, newly: &[(&str, &[&str])]) -> Vec<Finding> {
     let parsed = parse_to_ast(source).expect("the source parses");
     let own = nikaia::contracts::infer(&parsed);
     let library = nikaia_compiler::ledger::read(STD).expect("std's shipped ledger parses");
-    let newly: Newly = newly
-        .iter()
-        .map(|(name, errors)| (name.to_text(), errors.iter().map(|e| e.to_text()).collect()))
-        .collect();
+    let newly = Newly {
+        thrown: newly
+            .iter()
+            .map(|(name, errors)| (name.to_text(), errors.iter().map(|e| e.to_text()).collect()))
+            .collect(),
+        ..Newly::new()
+    };
     check::check_against(
         &parsed,
         &[],
