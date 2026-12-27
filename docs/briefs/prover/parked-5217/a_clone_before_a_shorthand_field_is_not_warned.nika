@@ -1,0 +1,43 @@
+// **A `.clone()` before `P { a }` is needed** (`NK1350`): the shorthand reads
+// `a` after it, as `P { a: a }` does. One of two arms moves the name, and
+// a literal walked in a loop reads what the loop makes.
+struct Pair { one: Vec[i64], two: Vec[i64] }
+
+fn both(mut out: Vec[Pair], given: ref Vec[i64]) {
+	let one = given.clone()
+	let mut two = one.clone()
+	two.push(1)
+	out.push(Pair { one, two })
+}
+
+fn either(first: bool, given: ref Vec[i64]) -> Pair {
+	let one = given.clone()
+	if first {
+		return Pair { one, two: [] }
+	}
+	let two: Vec[i64] = [7]
+	return Pair { one, two }
+}
+
+fn changed(given: ref Vec[i64]) -> Pair {
+	let two = given.clone()
+	let one = two.clone()
+	let empty = Pair { one: [], two: [] }
+	return empty with { one, two }
+}
+
+fn main() throws {
+	let mut out: Vec[Pair] = []
+	for n in 0..<2 {
+		let one = [n]
+		let two = [n, n]
+		out.push(Pair { one, two })
+	}
+	both(out, [1, 2])
+	out.push(either(true, [3]))
+	out.push(either(false, [4]))
+	out.push(changed([5, 6, 7]))
+	for pair in out {
+		println(f"{pair.one.len()} {pair.two.len()}")
+	}
+}

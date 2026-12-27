@@ -1,0 +1,3 @@
+/home/user/Nikaia/docs/briefs/prover/issue-5724.md
+docs/briefs/prover/qa/qa-task.md
+/home/user/Nikaia/docs/briefs/prover/issue-5725.md
