@@ -1,0 +1,37 @@
+error[NK2202]: `walked` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_sync_function_that_calls_pausing_code_out_of_a_value_is_refused.nika:10:23
+    |
+ 10 | 	for f in fs { sum += f(n) }
+    |                       ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `walked`, or move the call out of it.
+error[NK2202]: `like_a_parameter` is `sync`, but it calls `f`, which can pause.
+   --> tests/a_sync_function_that_calls_pausing_code_out_of_a_value_is_refused.nika:16:23
+    |
+ 16 | 	for f in fs { sum += f(n) }
+    |                       ^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `f` isn't declared `sync` in this program.
+    = help: Remove `sync` from `like_a_parameter`, or move the call out of it.
+error[NK2202]: `like_a_function` is `sync`, but it calls `quick`, which can pause.
+   --> tests/a_sync_function_that_calls_pausing_code_out_of_a_value_is_refused.nika:22:27
+    |
+ 22 | 	for quick in fs { sum += quick(n) }
+    |                           ^^^^^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `quick` isn't declared `sync` in this program.
+    = help: Remove `sync` from `like_a_function`, or move the call out of it.
+error[NK2202]: `like_panic` is `sync`, but it calls `panic`, which can pause.
+   --> tests/a_sync_function_that_calls_pausing_code_out_of_a_value_is_refused.nika:28:27
+    |
+ 28 | 	for panic in fs { sum += panic(n) }
+    |                           ^^^^^ this can pause
+    |
+    = note: A `sync` function promises that it never pauses and does no I/O.
+    = note: `panic` isn't declared `sync` in this program.
+    = help: Remove `sync` from `like_panic`, or move the call out of it.
+4 calls a `sync` function may not make

@@ -193,7 +193,7 @@ impl nikaia_std::block::DeepSize for SyncNoted {
 
 pub fn sync_infer(ledger: &mut Ledger, units: &[ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>], library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(i64, &Expr) -> Vec<Expr>) -> SyncNoted {
     let methods: collections::BTreeMap<String, MethodsCalled> = resolved.iter().map(|entry| { (nikaia_std::block::Text::from(entry.0.to_string()), MethodsCalled { resolved: entry.1.resolved.copy_owned(), unseen: entry.1.unresolved || entry.1.code_pauses, fields: collections::BTreeSet::new(), swallowed: collections::BTreeMap::new() }) }).collect();
-    let mut graph = SyncGraph { methods, nodes: collections::BTreeMap::new(), unit: 0 };
+    let mut graph = SyncGraph { methods, code_called: code_called_of(resolved), nodes: collections::BTreeMap::new(), unit: 0 };
     for unit in 0..units.len() as i64 {
         let view = unsafe { nikaia_std::proven::read(&units, (unit) as usize) };
         graph.unit = unit;
@@ -250,13 +250,14 @@ impl nikaia_std::block::DeepSize for SyncNode {
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SyncGraph {
     pub methods: collections::BTreeMap<String, MethodsCalled>,
+    pub code_called: collections::BTreeMap<String, collections::BTreeMap<String, bool>>,
     pub nodes: collections::BTreeMap<String, SyncNode>,
     pub unit: i64,
 }
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for SyncGraph {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.unit)
+        nikaia_std::__nikaia_deep_size!(self.methods) + nikaia_std::__nikaia_deep_size!(self.code_called) + nikaia_std::__nikaia_deep_size!(self.nodes) + nikaia_std::__nikaia_deep_size!(self.unit)
     }
 }
 
@@ -266,7 +267,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
             Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
                 let key = key_of_function((name).as_ref(), "", names);
-                let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
+                let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_known(&code_of(generics, args, body, names), *nikaia_std::index::get(&graph.code_called, &key)), names, own, library, graph.unit);
                 sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                 declared_sync(is_sync, sync_by, &mut node);
                 graph.nodes.insert(key, node);
@@ -279,7 +280,7 @@ pub fn unit_sync(items: &[Spanned<Item>], names: &winnow_grammar::InternerContex
                         Item::Fn { name, generics, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
                             let key = key_of_function((name).as_ref(), &owner, names);
-                            let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_of(generics, args, body, names), names, own, library, graph.unit);
+                            let mut node = sync_node(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), items, &code_known(&code_of(generics, args, body, names), *nikaia_std::index::get(&graph.code_called, &key)), names, own, library, graph.unit);
                             sync_methods(*nikaia_std::index::get(&graph.methods, &key), own, library, &mut node);
                             declared_sync(is_sync, sync_by, &mut node);
                             declared_by((trait_name).as_ref(), &key_of_function((name).as_ref(), "", names), names, own, library, &mut node);
@@ -338,6 +339,23 @@ pub(crate) fn code_of(generics: &[GenericParam], args: &[FnArg], body: &Block, n
     }
     code_bound_in(body, names, &mut code);
     code
+}
+
+pub(crate) fn code_called_of(resolved: &collections::BTreeMap<String, CheckMethodCalls>) -> collections::BTreeMap<String, collections::BTreeMap<String, bool>> {
+    let mut called: collections::BTreeMap<String, collections::BTreeMap<String, bool>> = collections::BTreeMap::new();
+    for (key, calls) in resolved.iter() { if !calls.code_called.is_empty() { called.insert(nikaia_std::block::Text::from(key.to_string()), calls.code_called.copy_owned()); } }
+    called
+}
+
+#[inline(always)]
+pub(crate) fn code_known(code: &collections::BTreeMap<String, bool>, called: Option<&collections::BTreeMap<String, bool>>) -> collections::BTreeMap<String, bool> {
+    let mut known = code.copy_owned();
+    let seen = match called { Some(__nikaia_value) => __nikaia_value, None => return known };
+    for (name, pauses) in seen.iter() {
+        let pauses = *pauses;
+        if pauses == known.contains_key(nikaia_std::index::as_text(&name)) { known.insert(nikaia_std::block::Text::from(name.to_string()), pauses); }
+    }
+    known
 }
 
 pub(crate) fn code_bound_in(block: &Block, names: &winnow_grammar::InternerContext, code: &mut collections::BTreeMap<String, bool>) {
@@ -499,19 +517,20 @@ impl nikaia_std::block::DeepSize for Promise {
     }
 }
 
-pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
-    let mut found = unit_violations(view.items, view.words, &mut |name| { view.unaliased(name) }, &mut *holes_of, own, library);
+pub fn sync_violations(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, own: &Ledger, library: &Ledger, resolved: &collections::BTreeMap<String, CheckMethodCalls>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> Vec<Violation> {
+    let mut found = unit_violations(view.items, view.words, &mut |name| { view.unaliased(name) }, &mut *holes_of, own, library, &code_called_of(resolved));
     found.sort_by_key(|v| { v.span.start });
     found
 }
 
-pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger) -> Vec<Violation> {
+pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::InternerContext, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, own: &Ledger, library: &Ledger, code_called: &collections::BTreeMap<String, collections::BTreeMap<String, bool>>) -> Vec<Violation> {
     let mut found: Vec<Violation> = vec![];
     for item in items.iter() {
         match &item.node {
             Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                 let is_sync = *is_sync; let name = *name;
-                let promise = match promise_of(&key_of_function((name).as_ref(), "", names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                let key = key_of_function((name).as_ref(), "", names);
+                let promise = match promise_of(&key, args, body, is_sync, sync_by, *nikaia_std::index::get(&code_called, &key), own, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
                 violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, items, names, own, library, &mut found);
             },
             Item::Impl { target, methods, .. } => {
@@ -520,7 +539,8 @@ pub(crate) fn unit_violations(items: &[Spanned<Item>], names: &winnow_grammar::I
                     match &method.node {
                         Item::Fn { name, args, body, is_sync, sync_by, .. } => {
                             let is_sync = *is_sync; let name = *name;
-                            let promise = match promise_of(&key_of_function((name).as_ref(), &owner, names), args, body, is_sync, sync_by, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                            let key = key_of_function((name).as_ref(), &owner, names);
+                            let promise = match promise_of(&key, args, body, is_sync, sync_by, *nikaia_std::index::get(&code_called, &key), own, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
                             violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, items, names, own, library, &mut found);
                         },
                         _ => { },
@@ -557,7 +577,7 @@ pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, 
                     let name = *name;
                     let key = key_of_function((name).as_ref(), "", names);
                     if key == *one {
-                        let promise = match promise_of(&key, args, body, true, &vec![], names) { Some(__nikaia_value) => __nikaia_value, None => continue };
+                        let promise = match promise_of(&key, args, body, true, &vec![], None, own, names) { Some(__nikaia_value) => __nikaia_value, None => continue };
                         let mut found: Vec<Violation> = vec![];
                         violations_in(&seen_through(seen_in(body, names, &mut *unaliased, &mut *holes_of, &mut |__nikaia_a0| no_root(__nikaia_a0), false), args, body, names), &promise, &program.items, names, own, library, &mut found);
                         pauses = !found.is_empty();
@@ -571,7 +591,8 @@ pub fn unit_pausing(program: &Program, names: &winnow_grammar::InternerContext, 
     answers
 }
 
-pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bool, sync_by: &[winnow_grammar::Symbol], names: &winnow_grammar::InternerContext) -> Option<Promise> {
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bool, sync_by: &[winnow_grammar::Symbol], called: Option<&collections::BTreeMap<String, bool>>, own: &Ledger, names: &winnow_grammar::InternerContext) -> Option<Promise> {
     if !is_sync && sync_by.is_empty() { return None; }
     let mut allowed: collections::BTreeSet<String> = collections::BTreeSet::new();
     let mut kept: collections::BTreeMap<String, bool> = collections::BTreeMap::new();
@@ -590,6 +611,18 @@ pub(crate) fn promise_of(caller: &str, args: &[FnArg], body: &Block, is_sync: bo
         named.push_in(parameter, nikaia_std::block::place::Block);
     }
     code_bound_in(body, names, &mut kept);
+    let seen: collections::BTreeMap<String, bool> = nikaia_std::index::or(match called {
+        Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
+        None => None,
+    }, || collections::BTreeMap::new().into()); #[allow(unused_mut, clippy::redundant_locals)] let mut named = named;
+    for (name, pauses) in seen.iter() {
+        let pauses = *pauses;
+        if nikaia_std::list::contains(&named, &name) { continue; }
+        if pauses || !(kept.contains_key(nikaia_std::index::as_text(&name)) || own.functions.contains_key(nikaia_std::index::as_text(&name))) {
+            kept.insert(nikaia_std::block::Text::from(name.to_string()), pauses);
+            allowed.remove(nikaia_std::index::as_text(&name));
+        }
+    }
     for (local, pauses) in kept.iter() {
         let pauses = *pauses;
         if !pauses { allowed.insert(nikaia_std::block::Text::from(local.to_string())); }
@@ -608,6 +641,10 @@ pub(crate) fn violations_in(seen: &[Seen], promise: &Promise, items: &[Spanned<I
             Seen::Joins { construct, span } => { found.push(violation(promise, span, construct, false, false, true)); },
             Seen::Call { name, span, .. } => {
                 if !name.contains("::") && promise.allowed.contains(nikaia_std::index::as_text(&name)) { continue; }
+                if nikaia_std::index::or(promise.code.get(nikaia_std::index::as_text(&name)), || false) {
+                    found.push(violation(promise, span, name, false, false, false));
+                    continue;
+                }
                 pausing_call((callee_named(names, nikaia_std::block::Text::from(name.to_string()), own, library, items)).as_ref(), span, promise, own, library, found);
             },
             Seen::Spawn { span } => { pausing_call(Some(&Callee::Opaque(None)), span, promise, own, library, found); },

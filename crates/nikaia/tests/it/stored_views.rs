@@ -610,39 +610,38 @@ impl Holder {
 }
 
 /// #585: a local struct read only through its fields keeps nothing; one that
-/// leaves - returned, handed to a kept list, stored in another struct - still
-/// keeps the view it holds. One handed back through a `let` lends its
-/// parameter, as `return Holder { name: s }` does
+/// is handed to a function that keeps it still keeps the view it holds. One
+/// pushed into a `mut` parameter's list (ADR-tether-v1 D27), handed back
+/// through a `let`, or in a field of the struct handed back (ADR-views-v5 D8,
+/// #5500), lends its parameter, as `return Holder { name: s }` does
 /// ([ADR-text-representation-v2](../../../docs/specification/adr/adr-text-representation-v2.md) D5, D12, #678).
 #[test]
 fn a_local_struct_keeps_a_view_only_where_it_leaves() {
     let head = "struct Holder {\n    name: String,\n}\n\nstruct Outer {\n    held: Holder,\n}\n\n";
     let local = "fn two(s: ref String) -> i64 {\n    let h = Holder { name: s }\n    return h.name.len()\n}\n";
     assert!(findings(&format!("{head}{local}")).is_empty());
-    let handed_back =
-        "fn keep(s: ref String) -> Holder {\n    let h = Holder { name: s }\n    return h\n}\n";
-    assert!(
-        findings(&format!("{head}{handed_back}")).is_empty(),
-        "{:#?}",
-        findings(&format!("{head}{handed_back}"))
-    );
-    for leaves in [
+    for handed_back in [
         "fn keep(s: ref String, mut l: Vec[Holder]) {\n    let h = Holder { name: s }\n    l.push(h)\n}\n",
+        "fn keep(s: ref String) -> Holder {\n    let h = Holder { name: s }\n    return h\n}\n",
         "fn keep(s: ref String) -> Outer {\n    let h = Holder { name: s }\n    return Outer { held: h }\n}\n",
     ] {
-        let found = one(&format!("{head}{leaves}"));
-        assert!(
-            found.message.contains("keeps `s`"),
-            "{leaves}: {}",
-            found.message
-        );
+        let found = findings(&format!("{head}{handed_back}"));
+        assert!(found.is_empty(), "{handed_back}: {found:#?}");
     }
+    let leaves = "fn put(h: Holder, mut l: Vec[Holder]) {\n    l.push(h)\n}\n\nfn keep(s: ref String, mut l: Vec[Holder]) {\n    let h = Holder { name: s }\n    put(h, l)\n}\n";
+    let found = one(&format!("{head}{leaves}"));
+    assert!(
+        found.message.contains("keeps `s`"),
+        "{leaves}: {}",
+        found.message
+    );
 }
 
 /// #813: a view stored into a struct bound by a local `let` is kept only where
 /// that struct leaves; a call on it by `ref self` keeps nothing, nor does a free
-/// function that does not keep it (#1152). Returned, handed to a call that
-/// keeps it or into a task, it still keeps the view.
+/// function that does not keep it (#1152), nor the struct handed back that
+/// holds it (ADR-views-v5 D8, #5500). Handed to a call that keeps it or into a
+/// task, it still keeps the view.
 #[test]
 fn a_view_in_a_local_struct_called_on_keeps_nothing() {
     let head = "struct W { k: i64 }\nstruct Held { pub ws: ref Vec[ref W] }\nstruct H { w: ref W, n: i64 }\n\nimpl H {\n    fn get(ref self) -> i64 { return self.w.k + self.n }\n}\n\n";
@@ -651,8 +650,10 @@ fn a_view_in_a_local_struct_called_on_keeps_nothing() {
     assert!(found.is_empty(), "{found:#?}");
     let rust = lowered(&format!("{head}{local}"));
     assert!(rust.contains("fn run"), "{rust}");
+    let handed_back = "struct Outer { h: H }\n\nfn run(held: ref Held, at: i64) -> Outer {\n    let b = H { w: held.ws[at], n: 1 }\n    return Outer { h: b }\n}\n";
+    let found = findings(&format!("{head}{handed_back}"));
+    assert!(found.is_empty(), "{found:#?}");
     for leaves in [
-        "struct Outer { h: H }\n\nfn run(held: ref Held, at: i64) -> Outer {\n    let b = H { w: held.ws[at], n: 1 }\n    return Outer { h: b }\n}\n",
         "fn keep(x: H, mut into: Vec[H]) {\n    into.push(x)\n}\n\nfn run(held: ref Held, at: i64, mut into: Vec[H]) {\n    let b = H { w: held.ws[at], n: 1 }\n    keep(b, into)\n}\n",
         "fn run(held: ref Held, at: i64) {\n    let b = H { w: held.ws[at], n: 1 }\n    async(detached) fn { b.get() }\n}\n",
     ] {

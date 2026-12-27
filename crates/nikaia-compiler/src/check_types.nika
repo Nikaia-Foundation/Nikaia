@@ -659,7 +659,7 @@ fn element_walked(over: ref Ty, bindings: i64) -> Ty {
 					} else {
 						Ty::Unknown
 					}
-			} else if args.len() > 0 && !view && name == ARRAY {
+			} else if args.len() > 0 && name == ARRAY {
 				args[0].clone()
 			} else if args.len() == 0 && last == "Bytes" {
 				// **A `Bytes` is walked byte by byte** (ADR-320 D7), so a
@@ -736,6 +736,8 @@ fn parts_walked(over: ref Ty, bindings: i64) -> Vec[Ty] {
 								}
 		}
 		Ty::Seq { item, .. } => tuple_parts(item),
+		// A view of a run, as `element_walked` reads it (#5661).
+		Ty::Pointed { item, slice: true, mutable: false } => tuple_parts(item),
 		else => [],
 	}
 }
@@ -764,6 +766,12 @@ fn wholly_known(ty: ref Ty) -> bool {
 fn a_map_type(name: String) -> bool {
 	let last = type_last_segment(name)
 	return last == "HashMap" || last == "BTreeMap" || last == "Map"
+}
+
+/// The set types whose element the first use that says one decides (#4614).
+fn a_set_type(name: String) -> bool {
+	let last = type_last_segment(name)
+	return last == "HashSet" || last == "BTreeSet"
 }
 
 /// A literal of another kind than `kind` (`bool` or `text`): a number, a

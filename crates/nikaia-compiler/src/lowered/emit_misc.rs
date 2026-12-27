@@ -78,43 +78,18 @@ pub(crate) fn emit_takes_a_maybe_value_in(world: &EmitWorld<'_, '_, '_, '_, '_, 
 
 pub(crate) fn emit_has_value_copies(facts: &CheckFacts, key: &str) -> bool { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match facts.value_copies.keys() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |made| { made.0 == key }) { __nikaia_found = true; break; } } __nikaia_found } } }) }
 
-pub(crate) fn emit_bound_slots_of(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, facts: &CheckFacts, name: &str, suffix: &str) -> Vec<i64> {
-    let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-    for ((written, made), values) in facts.value_copies.iter() { if written == name && made == suffix { names.reserve_in(values.iter().size_hint().0, nikaia_std::block::place::Block); for (parameter, _, _) in values.iter() { names.push_in(nikaia_std::block::Text::from(parameter.to_string()), nikaia_std::block::place::Block); } } }
+pub(crate) fn emit_bound_slots_of(contracts: &Ledger, facts: &CheckFacts, name: &str, suffix: &str) -> Vec<i64> {
     let mut slots: Vec<i64> = vec![];
-    { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match emit_fn_args_named(world, name).iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; for __nikaia_item in __nikaia_cursor {
-        let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let (at, each) = __nikaia_item; 
-        let bound = each.maybe_comptime && nikaia_std::list::contains(&names, &emit_text(world, each.name));
-        if emit_a_value_parameter(world, each) || bound { slots.push(at); }
-    } } } }
-    slots
-}
-
-pub(crate) fn emit_fn_args_named(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> Vec<FnArg> {
-    for item in world.items.iter() {
-        match &item.node {
-            Item::Fn { name: written, args, .. } => {
-                let written = *written;
-                let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                if emit_text(world, called) == name { return args.copy_owned(); }
-            },
-            Item::Impl { target, methods, trait_name: None, .. } => {
-                let owner = emit_text(world, target.name);
-                for method in methods.iter() {
-                    match &method.node {
-                        Item::Fn { name: written, args, .. } => {
-                            let written = *written;
-                            let called = match written { Some(__nikaia_value) => __nikaia_value, None => continue };
-                            if ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(owner)), ::core::convert::AsRef::<str>::as_ref(&(emit_text(world, called))), ::core::convert::AsRef::<str>::as_ref(&(name)), ) { (__nikaia_f0, __nikaia_f2, __nikaia_t, ) => __nikaia_t.len() == __nikaia_f0.len() + "::".len() + __nikaia_f2.len() && __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix("::")).and_then(|__nikaia_r| __nikaia_r.strip_prefix(__nikaia_f2)).is_some() }) { return args.copy_owned(); }
-                        },
-                        _ => { },
-                    }
-                }
-            },
-            _ => { },
-        }
+    let values = match facts.value_copies.get(&(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::Text::from(suffix.to_string()))) { Some(__nikaia_value) => __nikaia_value, None => return slots };
+    let contract = match contracts.functions.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return slots };
+    let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return slots };
+    let mut at: i64 = 0;
+    for param in signature.params.iter() {
+        if param.0 == "self" { continue; }
+        if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match values.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |bound| { bound.0 == param.0 }) { __nikaia_found = true; break; } } __nikaia_found } } }) { slots.push(at); }
+        at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
     }
-    vec![]
+    slots
 }
 
 pub(crate) fn emit_a_value_parameter(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, each: &FnArg) -> bool { each.is_comptime && emit_text(world, each.ty.name) != "meta::Field" }
@@ -212,6 +187,7 @@ impl EmitState {
                 return self.facts.run_code_fails.contains(&node_key(func)) || call_can_fail(world.words, world.aliases, &self.own_contracts, world.library, &self.described, func);
             },
             Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
+            Expr::SafeMethod { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); return self.method_can_fail(node_key(receiver)) },
             _ => return false,
         }
     }
@@ -227,10 +203,14 @@ impl EmitState {
                 _ => { },
             }
         }
+        let reached = match guarded {
+            Expr::SafeMethod { .. } => !self.facts.plain_reaches.contains(&node_key(guarded)),
+            _ => false,
+        };
         let top = node_key(guarded);
         for each in visited_in_expr(guarded) {
             let key = node_key(each);
-            if key != top && !apart.contains(&key) && self.emit_call_fails(world, each) { return true; }
+            if (key != top || reached) && !apart.contains(&key) && self.emit_call_fails(world, each) { return true; }
             if !apart.contains(&key) && self.facts.caught_steps.contains(&key) { return true; }
             if !apart.contains(&key) && emit_a_listed_call(&self.facts, each) { return true; }
             if !apart.contains(&key) && nikaia_std::index::or(self.raw_path_checks.get(&key), || 0) < 0 { return true; }

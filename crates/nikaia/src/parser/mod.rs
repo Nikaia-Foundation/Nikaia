@@ -329,11 +329,33 @@ fn body_entries<M, T>(entries: Vec<BodyEntry<M, T>>) -> (Vec<M>, Vec<T>) {
 /// by name (ADR-associated-types-v1 D4).
 type BoundArg = (Option<ast::Type>, Option<ast::FixedType>);
 
-#[derive(Clone, Copy)]
 enum MembersOption {
-    Null,
-    Unknown,
-    Name,
+    Null(ast::Spanned<ast::Pattern>),
+    Unknown(ast::Spanned<ast::Pattern>),
+    Name(Symbol),
+}
+
+/// A rule `members` is given by its name, with the values it is called with.
+fn members_rule(
+    name: Symbol,
+    values: Option<(Vec<ast::Expr>, Vec<ast::ConfigArg>)>,
+    at: ast::Span,
+) -> ast::Spanned<ast::Pattern> {
+    let pattern = match values {
+        Some((args, config)) => ast::Pattern::Call {
+            name,
+            generics: Vec::new(),
+            args,
+            config,
+        },
+        None => ast::Pattern::Ref {
+            name,
+            generics: Vec::new(),
+            args: Vec::new(),
+            config: Vec::new(),
+        },
+    };
+    ast::Spanned::new(pattern, at)
 }
 
 /// **A parsed program together with the interner that produced its
@@ -3332,26 +3354,26 @@ grammar! {
         // filled by the copy for a known `S` (`grammar_types.nika`). `name:`
         // names a build-time function over a `meta::Field` (D4).
         rule g_members -> Spanned<Pattern> @=
-            "members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" ","
+            "members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:g_members_value ","
             sep:g_choice options:g_members_options? ","? ")" -> {
                 let mut null = None;
                 let mut unknown = None;
                 let mut name = None;
-                for (which, r) in options.unwrap_or_default() {
-                    match which {
-                        MembersOption::Null => null = Some(r),
-                        MembersOption::Unknown => unknown = Some(r),
-                        MembersOption::Name => name = Some(r),
+                for option in options.unwrap_or_default() {
+                    match option {
+                        MembersOption::Null(r) => null = Some(r),
+                        MembersOption::Unknown(r) => unknown = Some(r),
+                        MembersOption::Name(r) => name = Some(r),
                     }
                 }
                 Spanned::new(
                     Pattern::Members {
                         ty,
                         key: nikaia_std::block::Boxed::new(key),
-                        value,
+                        value: nikaia_std::block::Boxed::new(value),
                         sep: nikaia_std::block::Boxed::new(sep),
-                        on_null: null,
-                        on_unknown: unknown,
+                        on_null: nikaia_std::block::Boxed::new(null),
+                        on_unknown: nikaia_std::block::Boxed::new(unknown),
                         on_name: name,
                         fields: Vec::new(),
                     },
@@ -3359,19 +3381,29 @@ grammar! {
                 )
             }
 
-        rule g_members_options -> Vec<(MembersOption, Symbol)> =
+        // The value rule and the rules of `null:` and `unknown:` are called
+        // with values as any rule is (ADR-grammar-syntax-v1 D12).
+        rule g_members_value -> Spanned<Pattern> @=
+            name:NAME "[" UNDERSCORE "]" values:called? -> {
+                members_rule(name, values, _state.user().cut(_span))
+            }
+
+        rule g_members_rule -> Spanned<Pattern> @=
+            name:NAME values:called? -> { members_rule(name, values, _state.user().cut(_span)) }
+
+        rule g_members_options -> Vec<MembersOption> =
             ";" head:g_members_option tail:g_members_option_tail* -> {
                 let mut all = vec![head];
                 all.extend(tail);
                 all
             }
 
-        rule g_members_option_tail -> (MembersOption, Symbol) = "," o:g_members_option -> { o }
+        rule g_members_option_tail -> MembersOption = "," o:g_members_option -> { o }
 
-        rule g_members_option -> (MembersOption, Symbol) =
-            KW_NULL ":" r:NAME -> { (MembersOption::Null, r) }
-          | "unknown" not(ident) ":" r:NAME -> { (MembersOption::Unknown, r) }
-          | "name" not(ident) ":" r:NAME -> { (MembersOption::Name, r) }
+        rule g_members_option -> MembersOption =
+            KW_NULL ":" r:g_members_rule -> { MembersOption::Null(r) }
+          | "unknown" not(ident) ":" r:g_members_rule -> { MembersOption::Unknown(r) }
+          | "name" not(ident) ":" r:NAME -> { MembersOption::Name(r) }
 
         rule g_group -> Spanned<Pattern> @=
             "(" p:g_choice ")" -> {

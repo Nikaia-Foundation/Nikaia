@@ -289,6 +289,12 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	// ADR-037 D7: which count each `Shared` value gets. Computed over the
 	// whole unit, because a count belongs to an allocation and a handle's
 	// class may reach into another function.
+	// What goes into a keep is held at the atomic one (#5447), so the plans
+	// are made first; the facts carry a copy only where one keeps something.
+	let mut plans = checked_plans ?? host.buffer_plans(own_contracts, own_methods, library_methods)
+	if plans.iter().any(fn(plan) { !plan.puts.is_empty() || !plan.calls.is_empty() }) {
+		propagation.keep_plans = plans.clone()
+	}
 	let shared = host.shared(own_contracts, propagation)
 
 	// ADR-055 D6.
@@ -325,11 +331,7 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let unchecked = build.bounds_removed || build.overflow_removed
 	let fold_callees = emit_holes_fold_callees(parsed, words, tables.grammars)
 	let loop_callees = emit_holes_loop_callees(parsed, words, items)
-	let keep_plans: collections::BTreeMap[String, BufferPlan] = (checked_plans ?? host.buffer_plans(
-		own_contracts,
-		own_methods,
-		library_methods,
-	))
+	let keep_plans: collections::BTreeMap[String, BufferPlan] = plans
 		.drain()
 		.map(fn(plan) {
 			(plan.key.clone(), plan)
@@ -561,6 +563,8 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 	let coalesced = vc_coalesced(state.facts)
 	let mut_viewed = vc_mut_viewed(state.facts)
 	let lent_args = vc_lent_args(state.facts)
+	let lent_fields = vc_lent_fields(state.facts, units[0].viewed_arms)
+	let taking = vc_taking_lambdas(state.facts)
 	let ask = VcAsk {
 		names: words,
 		aliases: units[0].aliases,
@@ -581,12 +585,14 @@ pub fn emit_contracts_state[H: EmitContractsHost, P: EmitHolesHost](
 		walks: state.facts.walks,
 		cut_gives: state.facts.cut_gives,
 		positions: state.facts.pos_views,
-		lent_fields: state.facts.lent_fields,
+		lent_fields: lent_fields,
 		callees: state.facts.method_callees,
 		lent_args: lent_args,
 		read_ahead: state.facts.read_ahead,
+		copied_views: state.facts.copied_views,
 		handed_as: state.facts.handed_as,
 		copied: state.facts.copied_apart,
+		taking: taking,
 	}
 	// The walk reads the state, so it is done before the state moves.
 	let answer = vc_analyse(ask, fn(e) { emit_holes_literal(parsed, words, e) })

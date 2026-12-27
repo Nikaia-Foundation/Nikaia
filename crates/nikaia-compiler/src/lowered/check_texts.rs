@@ -418,7 +418,7 @@ impl CheckState {
                     }
                 }
                 let built = match answered { Some(__nikaia_value) => __nikaia_value, None => return None };
-                if nullable { return Some(Ty::Nullable(nikaia_std::block::Boxed::new(built))); }
+                if nullable { return Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(built))); }
                 return Some(built);
             },
         }

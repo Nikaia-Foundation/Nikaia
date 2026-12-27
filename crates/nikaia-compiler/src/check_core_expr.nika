@@ -201,6 +201,7 @@ fn check_core_expr[H: CheckHost](
 	if state.flow.tails.on {
 		tail_walked(state, expr, ty)
 	}
+	state.a_made_value_noted(world, expr, ty)
 	if step >= 0 {
 		check_steps_leave(state, step, ty)
 	}
@@ -586,6 +587,9 @@ fn check_core_value_of[H: CheckHost](
 			// #3984), kept by the read for a leaf asked after its block.
 			if bound_id != null && state.text_bytes_lets.contains(bound_id ?? return read) {
 				state.flow.text_bytes_reads.insert(node_key(expr))
+				if check_function_is_nullable(read) {
+					state.facts.optional_text_bytes.insert(node_key(expr))
+				}
 			}
 			if bound_id != null && state.flow.made_elements.contains(bound_id ?? return read) {
 				state.flow.made_element_reads.insert(node_key(expr))
@@ -718,7 +722,12 @@ fn check_core_value_of[H: CheckHost](
 		},
 		Expr::SafeField { base, name, .. } => {
 			check_core_expr_a_made_base(state, base)
-			check_core_field(state, world, host, expr, true, base, name, span)
+			let read = check_core_field(state, world, host, expr, true, base, name, span)
+			// **`s?.bytes` is an optional view** (ADR-320 D11, #4869).
+			if state.facts.text_bytes.contains(node_key(expr)) {
+				state.facts.optional_text_bytes.insert(node_key(expr))
+			}
+			read
 		},
 		Expr::StructLit { name, fields, .. } => check_core_struct_literal(
 			state,
@@ -1241,8 +1250,13 @@ fn check_core_expr_sent(
 	came_to: ref Ty,
 ) sync {
 	for arg in args {
-		let pauses = state.facts.kept_runs[id_of(arg) as i64]?.pauses ?? false
-		if pauses {
+		let at = id_of(arg) as i64
+		let pauses = state.facts.kept_runs[at]?.pauses ?? false
+		// One a later use may still keep (#5663) is read only where it does.
+		let waits = state.flow.lambda_runs.values().any fn(runs) {
+			runs.iter().any fn(run) { run.0 == at }
+		}
+		if pauses || waits {
 			state.facts.sent_results.insert(callee, came_to.clone())
 		}
 	}

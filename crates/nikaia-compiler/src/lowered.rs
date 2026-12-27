@@ -1818,6 +1818,17 @@ mod emit_core_calls_lowered {
 pub use emit_core_calls_lowered::*;
 
 #[allow(unsafe_code)]
+mod emit_core_caught_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/emit_core_caught.rs");
+}
+#[allow(unused_imports)]
+pub use emit_core_caught_lowered::*;
+
+#[allow(unsafe_code)]
 mod emit_core_flow_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -2366,6 +2377,17 @@ mod grammar_decode_lowered {
 }
 #[allow(unused_imports)]
 pub use grammar_decode_lowered::*;
+
+#[allow(unsafe_code)]
+mod grammar_inside_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/grammar_inside.rs");
+}
+#[allow(unused_imports)]
+pub use grammar_inside_lowered::*;
 
 #[allow(unsafe_code)]
 mod grammar_packages_lowered {
@@ -3204,6 +3226,17 @@ mod render_lowered {
 pub use render_lowered::*;
 
 #[allow(unsafe_code)]
+mod reuse_report_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/reuse_report.rs");
+}
+#[allow(unused_imports)]
+pub use reuse_report_lowered::*;
+
+#[allow(unsafe_code)]
 mod rust_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3703,7 +3736,7 @@ pub mod bounds_walk {
 }
 pub mod buffers {
     #[allow(unused_imports)]
-    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, BufferAsk, buffer_plans, counted_keeps};
+    pub use super::{Escape, Source, KeepAt, BufferPlan, StreamLoop, StreamChannel, LatePut, PartPut, BufferAsk, buffer_plans, counted_keeps};
 }
 pub mod build_eval {
     #[allow(unused_imports)]
@@ -3844,7 +3877,7 @@ pub mod check_extern {
 }
 pub mod check_facts {
     #[allow(unused_imports)]
-    pub use super::{FactCodeFit, FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
+    pub use super::{FactCodeFit, FactWrap, FactCompared, FactKeyForm, FactViewed, FactNarrowing, FactPausing, FactKeptRun, CheckPosText, FactClaim, CheckAsyncWaitAt, CheckAsyncWait, ConstantBoxes, HandedAs, CheckFacts, CheckRace, PointerOperation, check_claims_report};
 }
 pub mod check_fallible {
     #[allow(unused_imports)]
@@ -3853,7 +3886,7 @@ pub mod check_fallible {
 pub mod check_fields {}
 pub mod check_flow {
     #[allow(unused_imports)]
-    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
+    pub use super::{CheckConstant, CheckOpenNumber, CheckOpenChar, CheckUnsignedSlot, CheckUnrolling, CheckValueCopy, CheckHome, CheckLambdaReturn, CheckLambdaLet, CheckPartMatch, CheckFlow, CheckLanesPending, CheckPlaceClone, CheckClone};
 }
 pub mod check_function {
     #[allow(unused_imports)]
@@ -3942,7 +3975,7 @@ pub mod check_simd {}
 pub mod check_spread {}
 pub mod check_state {
     #[allow(unused_imports)]
-    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
+    pub use super::{CheckKind, CheckImmutable, CheckReadOnlyView, CheckLocal, CheckPromises, CheckHanded, CheckGuarded, CheckTaken, CheckRead, CheckPartOut, CheckGive, CheckPendingCleanup, CheckWayOut, CheckPendingCoalesce, CheckPendingConcat, CheckKeeper, CheckPendingHandle, CheckRepeats, CheckHeldTaking, CheckSeverity, CheckLabel, CheckFinding, CheckEdit, CheckEditPart, CheckWorld, CheckCallee, CheckPackage, CheckNamesRead, CheckCallsInATask, CheckMethodCalls, CheckCodeArg, CheckCodeAlias, CheckCodeName, CheckCodeRebound, CheckStoredCode, CheckState};
 }
 pub mod check_steps {
     #[allow(unused_imports)]
@@ -4009,7 +4042,7 @@ pub mod comptime_driver {
 }
 pub mod comptime_tree {
     #[allow(unused_imports)]
-    pub use super::{VALUE_FN, NOT_COMPUTED_YET, comptime_keeps, comptime_sub_program, TURN_MARK, comptime_unit_without_its_constants, comptime_drop_readers, comptime_constants_of, comptime_readers_dropped, comptime_value_fn_names, ComptimePiece, comptime_pieces, comptime_reach_kept, comptime_items_kept, comptime_unit_carries, comptime_declared_of, comptime_as_built, ComptimeLowerHost, comptime_lowered_units, comptime_without_foreign, comptime_dependency_modules, comptime_by_package, COMPTIME_NOT_LOWERED, COMPTIME_NOT_READ, COMPTIME_NOT_CARRIED, NOWHERE, ComptimeDriven, COMPTIME_RUSTC_SAID, COMPTIME_STOPPED_AT, ComptimeLowered, ComptimeRefusal, ComptimeDeclared, ComptimeComputeHost, comptime_value_computed, COMPTIME_VALUE_DIR};
+    pub use super::{VALUE_FN, NOT_COMPUTED_YET, comptime_keeps, comptime_sub_program, TURN_MARK, comptime_unit_without_its_constants, comptime_drop_readers, comptime_constants_of, comptime_readers_dropped, comptime_value_fn_names, ComptimePiece, comptime_methods_apart, comptime_pieces, comptime_reach_kept, comptime_reach_of_grammar, comptime_items_kept, comptime_unit_carries, comptime_declared_of, comptime_as_built, ComptimeLowerHost, comptime_lowered_units, comptime_without_foreign, comptime_dependency_modules, comptime_by_package, COMPTIME_NOT_LOWERED, COMPTIME_NOT_READ, COMPTIME_NOT_CARRIED, NOWHERE, ComptimeDriven, COMPTIME_RUSTC_SAID, COMPTIME_STOPPED_AT, ComptimeLowered, ComptimeRefusal, ComptimeDeclared, ComptimeComputeHost, comptime_value_computed, COMPTIME_VALUE_DIR};
 }
 pub mod constructs {
     #[allow(unused_imports)]
@@ -4049,7 +4082,7 @@ pub mod diffs {
 }
 pub mod dsl {
     #[allow(unused_imports)]
-    pub use super::{parameters, is_deferred, type_name, check};
+    pub use super::{parameters, is_deferred, dsl_is_a_value, type_name, check};
 }
 pub mod dump {
     #[allow(unused_imports)]
@@ -4071,6 +4104,7 @@ pub mod emit_core_below {
     pub use super::{EmitHeldFound};
 }
 pub mod emit_core_calls {}
+pub mod emit_core_caught {}
 pub mod emit_core_flow {}
 pub mod emit_core_leaves {}
 pub mod emit_core_match {}
@@ -4148,7 +4182,7 @@ pub mod emit_seeds {
 }
 pub mod emit_state {
     #[allow(unused_imports)]
-    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitWalk, EmitCopied};
+    pub use super::{EmitPair, EmitKeptCall, EmitWorld, EmitState, EmitLent, EmitWalk, EmitCopied};
 }
 pub mod emit_stmt {}
 pub mod emit_sums {}
@@ -4217,6 +4251,10 @@ pub mod grammar_decode {
     #[allow(unused_imports)]
     pub use super::{GrDecoded, gr_decode, gr_manifest};
 }
+pub mod grammar_inside {
+    #[allow(unused_imports)]
+    pub use super::{grammar_inside_gone, grammar_inside_refusal, grammar_inside_without};
+}
 pub mod grammar_packages {
     #[allow(unused_imports)]
     pub use super::{grammar_packages_copied, grammar_packages_called, grammar_packages_made, grammar_packages_taken};
@@ -4227,7 +4265,7 @@ pub mod grammar_run {
 }
 pub mod grammar_types {
     #[allow(unused_imports)]
-    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, GrammarTypesAsked};
+    pub use super::{GrammarTypesCall, GrammarTypesRefusal, GrammarTypesExpanded, GrammarTypesStruct, GrammarTypesField, GrammarTypesShared, GrammarTypesPackage, grammar_types_package, grammar_types_needed, grammar_types_beside, grammar_types_forwards_beside, grammar_types_read, grammar_types_forwards, grammar_types_functions, grammar_types_call, grammar_types_walked, grammar_types_copied_elsewhere, grammar_types_may_be_copied, grammar_types_paths_called, grammar_types_copied_beside, grammar_types_take, grammar_types_handed_on, grammar_types_asked_of_package, grammar_types_copy, grammar_types_asked_words, members_rule_name, members_value_as, GrammarTypesAsked};
 }
 pub mod integers {
     #[allow(unused_imports)]
@@ -4489,7 +4527,7 @@ pub mod prover_walk {
 }
 pub mod rebuild_trees {
     #[allow(unused_imports)]
-    pub use super::{CheckTreeCall};
+    pub use super::{CheckTreeCall, CheckReuseNote};
 }
 pub mod rebuilds {
     #[allow(unused_imports)]
@@ -4515,6 +4553,10 @@ pub mod render {
     #[allow(unused_imports)]
     pub use super::{Marked, Shown, rendered, rendered_in, Pause, paused, Relayed, relayed};
 }
+pub mod reuse_report {
+    #[allow(unused_imports)]
+    pub use super::{reuse_report};
+}
 pub mod rust {
     #[allow(unused_imports)]
     pub use super::{Part, Fun, Rec, Group, RustItem, Found, Called, Rust, file};
@@ -4525,7 +4567,7 @@ pub mod rustc_words {
 }
 pub mod sharing {
     #[allow(unused_imports)]
-    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, KEEP, keeps_count_of};
+    pub use super::{Fallback, every_fallback, Decision, Sharing, Instancing, no_instancing, HandedOn, sharing_report, box_sites_report, slot, unseen, rust_name, lock_name, FIELDS, Handle, Forced, Slots, a_slot_can_be_shared, sharing_outside, decided, SharingWalk, SharingMoves, sharing_moves_unknown, sharing_moves_of, sharing_of, sharing_slots, KEEP, keeps_count_of};
 }
 pub mod signature {
     #[allow(unused_imports)]
@@ -4752,4 +4794,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "6baf29f869710aed10e0ea025372355bf5d64f876677ef485405e8db7d6c564a";
+pub const LOWERED_DIGEST: &str = "679f1306255ccd09558c72756482c6a5634a716494978970f9f566308de493c5";

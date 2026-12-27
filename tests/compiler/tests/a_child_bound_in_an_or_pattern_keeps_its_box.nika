@@ -1,8 +1,8 @@
 // #4763 (ADR-246 D2, D3): a child each alternative of an or-pattern binds out
 // of a boxed part of the same type stays shut while it is only moved: the
 // branch that puts it back takes the box bare. Inserting 1 under 3 under 5
-// asks for the two boxes of the new leaf and one for each node rebuilt on
-// the spine; the weighted sum shows each child in its place.
+// asks for one box for each node rebuilt on the spine, none for the leaves
+// without values (ADR-246 D6); the weighted sum shows each child in its place.
 use std::mem
 
 enum Tree { Leaf, Red(Tree, i64, Tree), Black(Tree, i64, Tree) }

@@ -429,8 +429,9 @@ impl CheckState {
 		for name in lambda_names(world, params, body) {
 			let local = self.binding(name) ?? continue
 			// A `mut` parameter is the caller's place below, not a copy to
-			// take along: it is borrowed, as a `let mut` is (#4971).
-			if local.written_mut || local.changing {
+			// take along: it is borrowed, as a `let mut` is (#4971). So is the
+			// `self` of a `mut self` method (#5626).
+			if local.written_mut || local.changing || name == "self" && self.changing_self {
 				return null
 			}
 			if is_text_type(local.ty)
@@ -558,7 +559,7 @@ impl CheckState {
 					continue
 				}
 				owned.push(name.clone())
-				self.taken_by_a_task_in_a_loop(name, ty, who, span)
+				self.taken_by_a_task_in_a_loop(world, name, ty, who, span)
 				self.moved_into_a_task.push((
 					name.clone(),
 					ty,
@@ -695,7 +696,7 @@ impl CheckState {
 					self.a_lent_place_kept(local, who, span)
 					continue
 				}
-				self.taken_by_a_task_in_a_loop(name, local.ty, who, span)
+				self.taken_by_a_task_in_a_loop(world, name, local.ty, who, span)
 				self.moved_into_a_task.push((
 					name.clone(),
 					local.ty.clone(),
@@ -846,6 +847,10 @@ impl CheckState {
 		ty: ref Ty,
 		at: ref Span,
 	) sync {
+		// Said already, of what the lambda made (#5489).
+		if self.flow.made_refused.contains(node_key(value)) {
+			return
+		}
 		// **Text a list keeps is a view of it** (#3945), as in a function.
 		let mut kept = false
 		for leaf in self.value_leaves(world, value) {
@@ -961,6 +966,435 @@ impl CheckState {
 			"returns",
 			fn(was, want) { f"This lambda returns `{was}`, but `{wanted}` returns `{want}`." },
 		)
+	}
+}
+
+impl CheckState {
+	/// **What a lambda's body makes, and the views into it** (#5489): noted by
+	/// node as each expression in a lambda is typed. `made_here` holds a value
+	/// made there, or a part of one, that a view points into;
+	/// `made_views` holds a view into such a value, with its type. Only what is
+	/// sure is noted: a call nothing describes notes nothing.
+	fn a_made_value_noted(ref mut self, world: ref CheckWorld, expr: ref Expr, ty: ref Ty) sync {
+		if self.flow.lambda_frames.is_empty() {
+			return
+		}
+		let node = node_key(expr)
+		self.flow.made_here.remove(node)
+		self.flow.made_views.remove(node)
+		self.flow.made_walks.remove(node)
+		let holds = match ty {
+			Ty::Seq { .. } => true,
+			else => holds_a_view(ty) || self.copy_holds_a_view(ty),
+		}
+		let mut made = false
+		let mut viewed = false
+		// Whether a view may be one where the type names the value viewed, and
+		// whether the expression is a name.
+		let mut lent = false
+		let mut a_name = false
+		match expr {
+			Expr::Variable(name, _) => {
+				a_name = true
+				let (a_value, a_view) = self.a_made_name(world.words.resolve(name))
+				made = a_value
+				viewed = a_view
+			},
+			Expr::Call { .. } => {
+				let (at, borrows, marked) = self.flow.call_points
+				if at == node {
+					made = !borrows || marked
+					viewed = marked
+					lent = true
+				}
+			},
+			Expr::MethodCall { receiver, args, .. } => {
+				let (a_value, a_view) = self.a_made_method(world, receiver, args, ty)
+				made = a_value
+				viewed = a_view
+				lent = true
+				if a_view && !self.its_items_point_in(world, receiver, args) {
+					self.flow.made_walks.insert(node)
+				}
+			},
+			Expr::SafeMethod { receiver, args, .. } => {
+				let (a_value, a_view) = self.a_made_method(world, receiver, args, ty)
+				made = a_value
+				viewed = a_view
+				lent = true
+				if a_view && !self.its_items_point_in(world, receiver, args) {
+					self.flow.made_walks.insert(node)
+				}
+			},
+			// A view a field holds points into what it was made from.
+			Expr::Field { base, .. } => {
+				made = self.points_into_made(base)
+				viewed = self.flow.made_views.contains_key(node_key(base))
+			},
+			Expr::SafeField { base, .. } => {
+				made = self.points_into_made(base)
+				viewed = self.flow.made_views.contains_key(node_key(base))
+			},
+			Expr::Index { base, .. } => {
+				made = self.points_into_made(base)
+				viewed = self.flow.made_views.contains_key(node_key(base))
+			},
+			Expr::LitInterpolated { .. } => { made = true },
+			Expr::Binary { op, .. } => {
+				made = match op {
+					BinaryOp::Add => is_text_type(ty),
+					else => false,
+				}
+			},
+			Expr::StructLit { fields, .. } => {
+				made = true
+				for init in fields {
+					let given = init.value ?? continue
+					viewed = viewed || self.flow.made_views.contains_key(node_key(given))
+				}
+			},
+			else => {
+				for side in made_sides(expr) {
+					made = made || self.points_into_made(side)
+					viewed = viewed || self.flow.made_views.contains_key(node_key(side))
+				}
+				lent = match expr {
+					Expr::Coalesce { .. } => true,
+					else => false,
+				}
+			},
+		}
+		if viewed && holds {
+			self.flow.made_views.insert(node, ty.clone())
+		} else if viewed && lent && self.takes_away(world, ty) {
+			// A part lent out of it, `names(k).first()`, though its type does
+			// not say so.
+			self.flow.made_views.insert(node, view_of_type(ty))
+		} else if made && a_name {
+			// A name that holds one owns it, whatever its first value was.
+			self.flow.made_here.insert(node)
+		} else if made && !holds && !is_a_handle(ty) && self.takes_away(world, ty) {
+			self.flow.made_here.insert(node)
+		}
+	}
+
+	/// Whether a view of this value points into something the lambda made.
+	fn points_into_made(ref self, value: ref Expr) -> bool sync {
+		let node = node_key(value)
+		return self.flow.made_here.contains(node) || self.flow.made_views.contains_key(node)
+	}
+
+	/// What a name bound in the innermost lambda's body holds: a value made
+	/// there, or a view into one. A name from outside the lambda outlives it.
+	fn a_made_name(ref self, name: String) -> (bool, bool) sync {
+		let frame = self.flow.lambda_frames.last() ?? return (false, false)
+		if self.frame_of(name) <= frame {
+			return (false, false)
+		}
+		let id = self.binding_id(name) ?? return (false, false)
+		return (self.flow.made_names.contains(id), self.flow.made_view_names.contains(id))
+	}
+
+	/// What a method's result is of its receiver and its arguments, by the
+	/// contract of the method called.
+	fn a_made_method(
+		ref self,
+		world: ref CheckWorld,
+		receiver: ref Expr,
+		args: ref Vec[Expr],
+		ty: ref Ty,
+	) -> (bool, bool) sync {
+		let key = self.facts.method_callees.get(node_key(receiver)) ?? return (false, false)
+		let contract = ledger_function(world, key) ?? return (false, false)
+		let on_a_view = self.flow.made_views.contains_key(node_key(receiver))
+		if contract.borrows.is_empty() {
+			// **A step hands on what it walks** (`filter`, `nth`, `collect`), and
+			// a lazy one holds it: of `std`'s methods, one whose signature names
+			// no second type a lambda could bring in.
+			let lazy = match ty {
+				Ty::Seq { .. } => true,
+				else => false,
+			}
+			let one_type = (contract.signature?.type_params?.len() ?? 2) == 1
+			// A list collected of a walk whose items are from elsewhere is free of
+			// what was walked.
+			let handed_on = on_a_view
+				&& (lazy || one_type && !self.flow.made_walks.contains(node_key(receiver)))
+				&& !world.own.functions.contains_key(key)
+			return (true, handed_on)
+		}
+		let of_self = contract.borrows.contains("self") && self.points_into_made(receiver)
+		let marked = of_self || self.an_argument_points_into_made(contract, args, 1)
+		return (marked, marked)
+	}
+
+	/// **Whether the items of a step's walk point into what it walks**: a step
+	/// that takes a lambda with a second type, `map`, hands on what the lambda
+	/// does, so only where that is read off the lambda's own parameter.
+	fn its_items_point_in(
+		ref self,
+		world: ref CheckWorld,
+		receiver: ref Expr,
+		args: ref Vec[Expr],
+	) -> bool sync {
+		let key = self.facts.method_callees.get(node_key(receiver)) ?? return true
+		let contract = ledger_function(world, key) ?? return true
+		if !contract.borrows.is_empty() {
+			return true
+		}
+		if self.flow.made_walks.contains(node_key(receiver)) {
+			return false
+		}
+		if (contract.signature?.type_params?.len() ?? 2) == 1 {
+			return true
+		}
+		let step = args.first() ?? return false
+		return match step {
+			Expr::Closure { params, body, .. } => block_tail(body).iter().any(fn(value) {
+				made_rooted_at(world, value, params)
+			}),
+			else => false,
+		}
+	}
+
+	/// Whether an argument for a parameter the result views points into what
+	/// the lambda made. `skip` is the receiver's place in the signature.
+	fn an_argument_points_into_made(
+		ref self,
+		contract: ref FnContract,
+		args: ref Vec[Expr],
+		skip: i64,
+	) -> bool sync {
+		let signature = contract.signature ?? return false
+		let mut some = false
+		let mut every = true
+		for (param, arg) in signature.params.iter().skip(skip).zip(args.iter()) {
+			if contract.borrows.contains(param.0) {
+				let marked = self.points_into_made(arg)
+				some = some || marked
+				every = every && marked
+			}
+		}
+		// Where each view has its own source (`left: from a`), which one a
+		// field reads is not asked.
+		return some && (every || contract.returns.is_empty())
+	}
+
+	/// **What a described call's result points into** is noted while its
+	/// contract is at hand, for the call's own node (`a_made_value_noted`).
+	fn a_call_points_into(ref mut self, contract: ref FnContract, args: ref Vec[Expr]) sync {
+		if self.flow.lambda_frames.is_empty() {
+			return
+		}
+		let marked = self.an_argument_points_into_made(contract, args, 0)
+		self.flow.call_points = (self.flow.expression, !contract.borrows.is_empty(), marked)
+	}
+
+	/// **A name bound to what a lambda made, or to a view into it**, by the
+	/// `let` of one name.
+	fn a_made_let(ref mut self, world: ref CheckWorld, stmt: ref Stmt) sync {
+		if self.flow.lambda_frames.is_empty() {
+			return
+		}
+		match stmt {
+			Stmt::Let { names, shape, value, .. } => {
+				let name = names.first() ?? return
+				if names.len() == 1 && shape.is_empty() {
+					self.a_made_binding(world.words.resolve(name), value)
+				}
+			},
+			// A name given another value holds or views what that one does.
+			Stmt::Assign { target, value, .. } => {
+				let name = match target {
+					Expr::Variable(name, _) => world.words.resolve(name),
+					else => return,
+				}
+				let id = self.binding_id(name) ?? return
+				self.flow.made_view_names.remove(id)
+				self.a_made_binding(name, value)
+			},
+			else => {},
+		}
+	}
+
+	fn a_made_binding(ref mut self, name: String, value: ref Expr) sync {
+		let id = self.binding_id(name) ?? return
+		if self.flow.made_views.contains_key(node_key(value)) {
+			self.flow.made_view_names.insert(id)
+		} else if self.flow.made_here.contains(node_key(value)) {
+			self.flow.made_names.insert(id)
+		}
+	}
+
+	/// **What a `for` binds is a part of what it walks**, asked with the head's
+	/// names in scope.
+	fn a_made_walk(
+		ref mut self,
+		world: ref CheckWorld,
+		bindings: ref Vec[winnow_grammar::Symbol],
+		iter: ref Expr,
+	) sync {
+		if self.flow.lambda_frames.is_empty() {
+			return
+		}
+		for name in bindings {
+			self.a_made_binding(world.words.resolve(name), iter)
+		}
+	}
+
+	/// **`NK1104`: a lambda hands back a view of what it made itself** (#5489):
+	/// `fn(k) { text(k).trim() }`. A named function's caller keeps the buffer for
+	/// it; whoever calls a lambda has no place to, so no tether is possible and
+	/// the view is refused with `.clone()` as the way out (Part I 6.6,
+	/// ADR-tether-v1 D3). Not asked where the lambda's value is dropped.
+	fn a_lambda_hands_back_a_view_of_its_own(
+		ref mut self,
+		world: ref CheckWorld,
+		body: ref Block,
+		span: ref Span,
+	) sync {
+		if self.flow.made_views.is_empty() {
+			return
+		}
+		if !a_body_never_ends(body) {
+			for value in block_tail(body) {
+				self.a_made_view_handed_back(world, value, span)
+			}
+		}
+		let returned: Vec[CheckLambdaReturn] = self.flow.last_lambda_returns.clone()
+		for one in returned {
+			for value in one.value {
+				self.a_made_view_handed_back(world, value, one.at)
+			}
+		}
+	}
+
+	fn a_made_view_handed_back(
+		ref mut self,
+		world: ref CheckWorld,
+		value: ref Expr,
+		span: ref Span,
+	) sync {
+		for leaf in self.value_leaves(world, value) {
+			let parts = made_parts(leaf)
+			if parts.len() > 0 {
+				for part in parts {
+					self.a_made_view_handed_back(world, part, span)
+				}
+				continue
+			}
+			let ty: Ty = self.flow.made_views.get(node_key(leaf))?.clone() ?? continue
+			self.flow.made_refused.insert(node_key(leaf))
+			self.flow.made_refused.insert(node_key(value))
+			self.findings.push(check_refusal(
+				"NK1104",
+				check_span_at(world, leaf, span),
+				made_view_said(ty),
+				["What a lambda makes is gone when the lambda ends, so nothing it returns may point into it."],
+				made_view_help(ty),
+			))
+		}
+	}
+}
+
+/// The values an expression comes to one of, or hands on: what a mark of one
+/// is a mark of the whole.
+fn made_sides(expr: ref Expr) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::Coalesce { value, fallback, .. } => {
+			out.push(value)
+			out.push(fallback)
+		},
+		Expr::TryCatch { expr: guarded, handler, .. } => {
+			out.push(guarded)
+			out.extend(block_tail(handler))
+		},
+		Expr::Try(inner, _) => out.push(inner),
+		Expr::If { then_branch, else_branch, .. } => {
+			out.extend(block_tail(then_branch))
+			let otherwise = else_branch ?? return out
+			out.extend(block_tail(otherwise))
+		},
+		Expr::Match { arms, .. } => {
+			for arm in arms {
+				out.push(arm.body)
+			}
+		},
+		Expr::Block(block, _) => out.extend(block_tail(block)),
+		Expr::Unsafe(block, _) => out.extend(block_tail(block)),
+		else => return made_parts(expr),
+	}
+	return out
+}
+
+/// The parts of a value written where it is handed back, each refused alone:
+/// a tuple's, a list's and a struct literal's.
+fn made_parts(expr: ref Expr) -> Vec[ref Expr] sync {
+	let mut out: Vec[ref Expr] = []
+	match expr {
+		Expr::Tuple(items, _) => {
+			for item in items {
+				out.push(item)
+			}
+		},
+		Expr::ListLit { items, .. } => {
+			for item in items {
+				out.push(item)
+			}
+		},
+		Expr::StructLit { fields, .. } => {
+			for init in fields {
+				let given = init.value ?? continue
+				out.push(given)
+			}
+		},
+		else => {},
+	}
+	return out
+}
+
+/// Whether a value is read off one of a lambda's parameters: `w.trim()`,
+/// `w.name`, `w.strip_prefix("a") ?? w`.
+fn made_rooted_at(
+	world: ref CheckWorld,
+	value: ref Expr,
+	params: ref Vec[winnow_grammar::Symbol],
+) -> bool sync {
+	return match value {
+		Expr::Variable(name, _) => params.contains(name),
+		Expr::MethodCall { receiver, method, .. } => world.words.resolve(method) != "clone"
+			&& made_rooted_at(world, receiver, params),
+		Expr::Field { base, .. } => made_rooted_at(world, base, params),
+		Expr::Index { base, .. } => made_rooted_at(world, base, params),
+		else => made_sides(value).iter().any(fn(side) { made_rooted_at(world, side, params) }),
+	}
+}
+
+fn made_view_said(ty: ref Ty) -> String sync {
+	return match ty {
+		Ty::Seq { .. } => "This lambda returns a walk (`Seq`): it points into a value the lambda made itself.",
+		else => spoken_in(
+			f"This lambda returns `{ty.text()}`: it points into a value the lambda made itself.",
+			ty,
+			null,
+		),
+	}
+}
+
+/// The way out of a view into what a lambda made, by its type.
+fn made_view_help(ty: ref Ty) -> String sync {
+	return match ty {
+		Ty::Nullable(_) => "Hand back a copy with `?.clone()`.",
+		Ty::Seq { item, .. } => if holds_a_view(item) {
+			f"Hand back a list of copies: `.map(fn(item) {{ item.clone() }}).collect()`."
+		} else {
+			"Hand back a list of its own with `.collect()`."
+		},
+		Ty::Named { view: false, args, .. } if args.len()
+			> 0 => f"Copy each item before it goes in: `.map(fn(item) {{ item.clone() }})` before `.collect()`.",
+		Ty::Named { view: false, .. } => "Let it hold text of its own, copied with `.clone()` where it is put in.",
+		else => "Hand back a copy with `.clone()`.",
 	}
 }
 

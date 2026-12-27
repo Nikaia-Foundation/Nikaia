@@ -38,7 +38,7 @@ pub(crate) fn a_view_of_type(inner: &Ty) -> Option<Ty> {
         Ty::Nullable(held) => {
             let held = nikaia_std::boxed::open(held);
             let viewed = match a_view_of_type(held) { Some(__nikaia_value) => __nikaia_value, None => return None };
-            Some(Ty::Nullable(nikaia_std::block::Boxed::new(viewed)))
+            Some(Ty::Nullable(nikaia_std::block::Boxed::new_or_constant(viewed)))
         },
         Ty::Pointed { .. } => if inner.is_a_view() { Some(inner.clone()) } else { None },
         Ty::Unknown => Some(Ty::Unknown),
@@ -389,9 +389,8 @@ pub(crate) fn element_walked(over: &Ty, bindings: i64) -> Ty {
     if bindings != 1 { return Ty::Unknown; }
     match over {
         Ty::Named { name, args, view } => {
-            let view = *view;
             let last = type_last_segment(name);
-            if args.len() == 1 { if last == "Vec" || last == "List" || last == "BTreeSet" || last == "HashSet" || name == ARRAY { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { Ty::Unknown } } else if !args.is_empty() && !view && name == ARRAY { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else if args.is_empty() && last == "Bytes" { Ty::Named { name: String::from("u8"), args: vec![], view: false } } else if the_command_line(over) { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { Ty::Unknown }
+            if args.len() == 1 { if last == "Vec" || last == "List" || last == "BTreeSet" || last == "HashSet" || name == ARRAY { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else { Ty::Unknown } } else if !args.is_empty() && name == ARRAY { (*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone() } else if args.is_empty() && last == "Bytes" { Ty::Named { name: String::from("u8"), args: vec![], view: false } } else if the_command_line(over) { Ty::Named { name: String::from("String"), args: vec![], view: false } } else { Ty::Unknown }
         },
         Ty::Pointed { item, slice, mutable } => { let item = nikaia_std::boxed::open(item); let mutable = *mutable; let slice = *slice; if slice && !mutable { item.clone() } else { Ty::Unknown } },
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); item.clone() },
@@ -423,6 +422,7 @@ pub(crate) fn parts_walked(over: &Ty, bindings: i64) -> Vec<Ty> {
             if (last == "HashMap" || last == "Map" || last == "BTreeMap" || last == "TrustedMap") && args.len() == 2 && bindings == 2 { vec![(*unsafe { nikaia_std::proven::read(&args, (0) as usize) }).clone(), (*unsafe { nikaia_std::proven::read(&args, (1) as usize) }).clone()] } else if (last == "Vec" || last == "List" || last == "BTreeSet" || last == "HashSet") && args.len() == 1 || name == ARRAY && !args.is_empty() { tuple_parts(unsafe { nikaia_std::proven::read(&args, (0) as usize) }) } else { vec![] }
         },
         Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); tuple_parts(item) },
+        Ty::Pointed { item, slice: true, mutable: false } => { let item = nikaia_std::boxed::open(item); tuple_parts(item) },
         _ => vec![],
     }
 }
@@ -457,6 +457,11 @@ pub(crate) fn wholly_known(ty: &Ty) -> bool {
 pub(crate) fn a_map_type(name: &str) -> bool {
     let last = type_last_segment(name);
     last == "HashMap" || last == "BTreeMap" || last == "Map"
+}
+
+pub(crate) fn a_set_type(name: &str) -> bool {
+    let last = type_last_segment(name);
+    last == "HashSet" || last == "BTreeSet"
 }
 
 pub(crate) fn is_a_literal_other_than(expr: &Expr, kind: &str) -> bool {

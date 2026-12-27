@@ -1,0 +1,114 @@
+// A `sync` function calls code read out of a value of `sync` code (#5660).
+//
+// ADR-277 D6: a call through code pauses only where the type of the code lets
+// it. `fn(i64) -> i64 sync` never pauses, wherever the code was read from: an
+// element, a map's value, a field, a variant's part, a tuple's part, a call's
+// result or a lambda's parameter. A function without `sync` that does the
+// same (`sum`) keeps the claim its body earns, so a `sync` one may call it.
+use std::collections
+
+struct Steps { all: Vec[fn(i64) -> i64 sync], one: fn(i64) -> i64 sync }
+
+enum Op { Run(fn(i64) -> i64 sync), Stop }
+
+impl Steps {
+	fn each(ref self, n: i64) -> i64 sync {
+		let mut sum = 0
+		for f in self.all { sum += f(n) }
+		return sum
+	}
+	fn first(ref self, n: i64) -> i64 sync {
+		let f = self.one
+		return f(n)
+	}
+}
+
+fn walked(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn counted(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	let mut sum = 0
+	for (i, f) in fs.iter().enumerate() { sum += f(n) + i }
+	return sum
+}
+
+fn got(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	let f = fs.get(0) ?? return 0
+	return f(n)
+}
+
+fn matched(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	return match fs.get(0) {
+		f => f(n),
+		null => 0,
+	}
+}
+
+fn mapped(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	return fs.iter().map(fn(f) { f(n) }).sum()
+}
+
+fn written(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> String sync {
+	let mut said = String()
+	for f in fs { said.push_str(f"<{f(n)}>") }
+	return said
+}
+
+fn named(n: i64, fs: collections::HashMap[String, fn(i64) -> i64 sync]) -> i64 sync {
+	let f = fs.get("a") ?? return 0
+	return f(n)
+}
+
+fn part(n: i64, op: Op) -> i64 sync {
+	return match op {
+		Op::Run(f) => f(n),
+		Op::Stop => 0,
+	}
+}
+
+fn paired(n: i64, pair: (fn(i64) -> i64 sync, i64)) -> i64 sync {
+	let (f, k) = pair
+	return f(n) + k
+}
+
+fn adding(by: i64) -> fn(i64) -> i64 sync {
+	return fn(x) { x + by }
+}
+
+fn made(n: i64) -> i64 sync {
+	let f = adding(9)
+	return f(n)
+}
+
+fn sum(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 {
+	let mut sum = 0
+	for f in fs { sum += f(n) }
+	return sum
+}
+
+fn through(n: i64, fs: Vec[fn(i64) -> i64 sync]) -> i64 sync {
+	return sum(n, fs)
+}
+
+fn steps() -> Vec[fn(i64) -> i64 sync] {
+	let mut fs: Vec[fn(i64) -> i64 sync] = []
+	fs.push(fn(x) { x + 1 })
+	fs.push(fn(x) { x * 10 })
+	return fs
+}
+
+fn main() throws {
+	let fs = steps()
+	println(f"{walked(1, fs)} {counted(1, fs)} {got(1, fs)} {matched(1, fs)} {mapped(1, fs)}")
+	println(f"{written(1, fs)} {through(1, fs)} {made(1)}")
+	let mut names: collections::HashMap[String, fn(i64) -> i64 sync] = collections::HashMap()
+	names.insert("a", fn(x) { x + 2 })
+	println(named(1, names))
+	println(f"{part(1, Op::Run(fn(x) { x + 3 }))} {part(1, Op::Stop)}")
+	println(paired(1, (adding(4), 100)))
+	let held = Steps { all: steps(), one: fn(x) { x + 5 } }
+	println(f"{held.each(1)} {held.first(1)}")
+}

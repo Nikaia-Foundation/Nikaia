@@ -1,0 +1,40 @@
+// A value put into a keep is one any thread may drop, so the `Shared` in it,
+// at any depth, gets the atomic count and the report names the keep (ADR-037
+// D6, D7, #5447). The struct next to it, never put into a keep, keeps its
+// plain count.
+struct Tree {
+	name: String,
+	n: Shared[i64],
+}
+
+struct Outer {
+	label: String,
+	tree: Tree,
+}
+
+struct View {
+	of: ref Outer,
+}
+
+struct Near {
+	name: String,
+	n: Shared[i64],
+}
+
+struct Beside {
+	of: ref Near,
+}
+
+fn main() throws {
+	let first = Outer { label: "a", tree: Tree { name: "a", n: Shared(1) } }
+	let mut held = View { of: first }
+	for i in 0..<2 {
+		let made = Outer { label: f"b{i}", tree: Tree { name: "b", n: Shared(2) } }
+		held = View { of: made }
+	}
+	let count = Shared(4)
+	let near = Near { name: "near", n: count }
+	let beside = Beside { of: near }
+	println(held.of.label)
+	println(f"{beside.of.name} {beside.of.n}")
+}

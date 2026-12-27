@@ -61,7 +61,8 @@
 // `--found-issues DIR NAME N` (REPORT on stdin), `--found-alike FOUND` (the open
 // Founds on stdin, drive_found_alike), `--found-moved DIR` (labels and body on
 // stdin, drive_found_moved), `--queue-first NUMBERS FOUNDS PENDING` (each
-// comma-separated, BATCH on stdin, drive_queue_first),
+// comma-separated, BATCH on stdin, drive_queue_first), `--queue-cut NUMBERS`
+// (comma-separated, BATCH on stdin, drive_queue_cut_first),
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
 // Loops on `cycle.nika -- DIR` and acts on its lines, one agent at a time;
@@ -328,7 +329,12 @@
 // re-lowered <paths>`; then the same from our side, then with the compiler of
 // their commit built with the merged `std.contracts`, #5253); one in the line of
 // `WALK_VERSION` alone, raised by both sides, is settled above both (`MERGE
-// walk version <ours>, <theirs>: <new>`, drive_walk_settle); any other is
+// walk version <ours>, <theirs>: <new>`, drive_walk_settle); one in a compiler
+// test's `.bounds` is blessed again (`MERGE re-blessed <tests>: <paths>`), and
+// one in a package's ledger of unproved checks, `nikaia.unproved`, is counted
+// again from the lower of both sides' totals (`MERGE re-counted <package>:
+// <counts>`, drive_unproved_refresh, #5671), a count above it stopping the
+// merge as any other conflict; any other is
 // never left open in the shared checkout (2026-10-31: both lanes write
 // docs/briefs/, and the checkout stayed mid-rebase until fixed by hand): the
 // conflicted paths are noted, `git merge --abort` (HEAD and the autostash
@@ -1375,7 +1381,7 @@ fn drive_only_merges(shared: Vec[String]) -> bool throws {
 		if !diff.ok { return false }
 		for l in diff.stdout.split("\n") {
 			let p = l.trim().clone()
-			if p == "" || drive_is_generated(p) || drive_is_expectation(p) { continue }
+			if p == "" || drive_is_generated(p) || drive_is_remade(p) { continue }
 			// The walk version as the merge itself settles it (drive_walk_settle).
 			if p == drive_walk_file() {
 				let (settled, _) = drive_walk_settled(drive_file_at(plain, p)) ?? ("", "")
@@ -2944,17 +2950,41 @@ fn drive_watched() -> Vec[String] {
 fn drive_warnings(paths: Vec[String]) -> String throws {
 	let exe = drive_exe()
 	let mut args: Vec[String] = ["run", "scripts/warnings.nika", "--"]
-	for p in paths {
-		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) {
-			args.push(p.clone())
-		}
-	}
+	for p in drive_warnings_of(paths) { args.push(p.clone()) }
 	if exe == "" || args.len() == 3 { return "" }
 	drive_log(f"LOCAL warnings ({args.len() - 3} .nika files)")
 	let out = process::command(exe, args).env("NIKAIA_CACHE_LIMIT", drive_cache_limit()).run()
 	if out.ok { return "" }
 	return "nikaia run scripts/warnings.nika (a Nikaia warning above docs/warnings.baseline: fix it, never add it to the census)\n"
 		+ drive_tail(out.stdout + out.stderr, 60)
+}
+
+// Those of PATHS drive_warnings counts: the `.nika` files that are there.
+fn drive_warnings_of(paths: Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for p in paths {
+		if p.ends_with(".nika") && process::is_operand(p) && fs::exists(p, drive_here()) {
+			out.push(p.clone())
+		}
+	}
+	return out
+}
+
+// drive_warnings as a step beside others (drive_beside_start), for a package:
+// the files changed since develop go through a list, one line of a shell being
+// too short for all the test programs.
+fn drive_warnings_beside(exe: String) -> Vec[DriveBeside] throws {
+	let paths = drive_warnings_of(drive_changed_since("refs/remotes/origin/develop", "HEAD"))
+	if paths.len() == 0 { return [] }
+	drive_log(f"LOCAL warnings ({paths.len()} .nika files)")
+	// Left there: the step reads it again where the kernel killed it.
+	let list = "target/drive-warnings.list"
+	fs::write(list, drive_here(), paths.join("\n") + "\n")
+	return [drive_beside_start(
+		"warnings",
+		"nikaia run scripts/warnings.nika",
+		f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} xargs -a {list} -d '\\n' '{exe}' run scripts/warnings.nika --",
+	)]
 }
 
 // What CI checks on develop, run before the push (owner, 2026-12-20: develop
@@ -3084,11 +3114,11 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 		drive_pages_judged(reds, exe.clone())
 	}
 	// Beside the ledger check, which builds two directories at once and still
-	// ends sooner so than one after another: the unproved checks and the perf
-	// gate, a compiler build and instruction counts, which the machine's load
-	// does not change. Neither has a time limit a busy machine could trip; the
-	// tests and the page examples have, so they ran before (those of
-	// logic-sound go here, below).
+	// ends sooner so than one after another: a package's warnings census, the
+	// unproved checks and the perf gate, a compiler build and instruction
+	// counts, which the machine's load does not change. None has a time limit a
+	// busy machine could trip; the tests and the page examples have, so they ran
+	// before (those of logic-sound go here, below).
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
@@ -3097,6 +3127,9 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	let mut late: Vec[(String, String)] = []
 	// Those the kernel killed beside the others, run again alone at the end.
 	let mut alone: Vec[(String, String)] = []
+	if whole {
+		for step in drive_warnings_beside(exe) { beside.push(step) }
+	}
 	if whole || drive_unproved_touched(paths) {
 		drive_log("LOCAL unproved checks")
 		beside.push(drive_beside_start(
@@ -3333,8 +3366,18 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 	}
 }
 
+// Whether SAID tells of a step the kernel ended: Cargo's words, or those of
+// scripts/unproved.nika, whose killed check leaves no signal number.
+fn drive_killed(said: String) -> bool {
+	// The second is how `xargs` says it.
+	return said.contains("signal: 9, SIGKILL")
+		|| said.contains("terminated by signal 9")
+		|| said.contains("nikaia check was ended by a signal")
+		|| said.contains("nikaia check failed (exit -1,")
+}
+
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
-// them out. One the kernel killed for want of memory (SIGKILL) is not red:
+// them out. One the kernel killed for want of memory (drive_killed) is not red:
 // it goes to ALONE, to run again once the others are done (clippy was killed
 // beside the workspace tests three times on 2026-12-26, green each time alone).
 fn drive_beside_judged(
@@ -3353,7 +3396,7 @@ fn drive_beside_judged(
 		// The suite and the merges build into target/fast and the tree target,
 		// never target/release (#3668).
 		if b.name == "perfgate" { drive_drop_incremental("target/release", "the perf gate") }
-		if !ok && said.contains("signal: 9, SIGKILL") {
+		if !ok && drive_killed(said) {
 			drive_log(f"LOCAL {b.title} killed by the kernel beside the other steps: runs again alone")
 			alone.push((b.title.clone(), b.command.clone()))
 			continue
@@ -3547,7 +3590,7 @@ fn drive_heavy_tests() -> Vec[String] throws {
 // HEAD an ancestor of it (no local commits): a fast-forward, which leaves no
 // merge commit for the suite to test; else drive_merge_fetched with LOWER,
 // BUILD and BADGES, as for a rejected push (regenerated, a conflict only in
-// the lowered files re-lowered, any other aborted and escalated with CAUSE).
+// the lowered files, a `.bounds` or a `nikaia.unproved` settled, any other aborted and escalated with CAUSE).
 // Then `MERGE <sha8> pulled <n> commits`. A failed fetch prints `MERGE
 // skipped: git fetch origin develop failed` and merges nothing. Returns the
 // `scripts/*.nika` the merge brought, space-separated, "" for none.
@@ -3647,7 +3690,7 @@ fn drive_pull_develop(
 
 // The sources in which merging B into A conflicts, asked of git without
 // touching the checkout; a file the merge writes again (drive_is_generated,
-// drive_is_expectation) is none, nor is a walk version the merge settles
+// drive_is_remade) is none, nor is a walk version the merge settles
 // (drive_walk_settle).
 fn drive_merge_sources(a: String, b: String) -> Vec[String] throws {
 	let mut out: Vec[String] = []
@@ -3659,7 +3702,7 @@ fn drive_merge_sources(a: String, b: String) -> Vec[String] throws {
 	let lines: Vec[String] = merged.stdout.trim().split("\n").collect()
 	for k in 1..<lines.len() {
 		let p = lines[k].trim().clone()
-		if p != "" && !drive_is_generated(p) && !drive_is_expectation(p) { out.push(p) }
+		if p != "" && !drive_is_generated(p) && !drive_is_remade(p) { out.push(p) }
 	}
 	if drive_walk_alone_in(drive_operand(lines[0].trim().clone()), out) { out.clear() }
 	return out
@@ -3919,7 +3962,7 @@ fn drive_pin_say(dry: bool, dir: String) throws {
 	let bin = drive_pin_binary(dir)
 	drive_say(
 		dry,
-		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin.clone())} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
+		f"pinned ({dir}/pin.txt, #4192): no merge of origin/develop before an issue, the suite or the push ({kept}); agents run with {drive_parent(bin)} first on PATH and a brief section on testing under the pin; a landing that leaves crates/, std/ and the Cargo manifests and locks alone is short-checked with {bin} alone by nikaia test in {package} and the compiler tests solver_ and prover_ (SUITE <sha8> pinned: <n> passed); --repin {dir} renews the pin, --handover {dir} runs on HEAD's built compiler, before the integration, the watched tests, nikaia test --std, lowered_digest_names_its_set and solver_ and prover_",
 	)
 }
 
@@ -3948,7 +3991,7 @@ fn drive_pin_scope(paths: Vec[String]) -> bool {
 fn drive_short_kind(dir: String, paths: Vec[String]) -> String throws {
 	if drive_docs_only(paths) { return "docs" }
 	if drive_repairing() { return "repair" }
-	if drive_pinned(dir.clone()) && drive_pin_scope(paths) { return "pinned" }
+	if drive_pinned(dir) && drive_pin_scope(paths) { return "pinned" }
 	if drive_scripts_only(paths) { return "scripts" }
 	return "full"
 }
@@ -3997,7 +4040,7 @@ fn drive_pin_tests(dir: String, sha: String) -> String throws {
 		return f"the pinned compiler {bin} is missing: run scripts/drive.nika -- --repin {dir}"
 	}
 	let exe = drive_abs(bin)
-	let (failed, passed) = drive_package_tests(exe.clone(), drive_pin_package(dir))
+	let (failed, passed) = drive_package_tests(exe, drive_pin_package(dir))
 	if failed != "" { return failed }
 	let ran = process::command(
 		exe,
@@ -4295,7 +4338,8 @@ fn drive_suite_done() -> bool throws {
 // merge is committed, so the regeneration below never meets them). A clean
 // merge is regenerated by drive_merge_regenerate with the commands LOWER,
 // BUILD and BADGES (#1333); a conflict only in the generated lowered files is
-// resolved by drive_merge_relower; one in the walk version alone is settled
+// resolved by drive_merge_relower, as is one in a package's ledger of unproved
+// checks (drive_unproved_settle, #5671); one in the walk version alone is settled
 // first (drive_walk_settle, #4962); a merge git refused for generated files in
 // the way moves them aside and is tried once more (#1820); any other conflict,
 // or a failed resolution, aborts and escalates. All under the merge lock
@@ -4339,6 +4383,22 @@ fn drive_autostash_settle(cause: String) throws {
 	).run().stdout.trim().clone()
 	if sources.len() > 0 {
 		drive_escalate(f"{cause}, the merge is committed, but putting the uncommitted files back conflicted in {sources.join(" ")}: resolve them by hand, stash {stash} keeps the uncommitted side")
+	}
+	// A lowered set names its files in its index (`LOWERED_DIGEST`), so one
+	// conflict in it takes HEAD's copy of the whole set: the files the
+	// autostash put back beside HEAD's index would be a set no index names.
+	for dir in drive_lowered_dirs() {
+		let index = dir + ".rs"
+		let within = dir + "/"
+		if !generated.iter().any(fn(p) { p == index || p.starts_with(within) }) { continue }
+		let added = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in added.split("\n") {
+			if path != "" { process::command("git", ["rm", "-q", "-f", "--", "./" + path]).run() }
+		}
+		let changed = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=MD", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in changed.split("\n") {
+			if path != "" && !generated.iter().any(fn(p) { p == path }) { generated.push(path.clone()) }
+		}
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
 	for p in generated { take.push("./" + p) }
@@ -4400,6 +4460,8 @@ fn drive_merge_try(
 	// merged tree (a `packages/logic/nikaia.lock` conflict, 2026-11-20).
 	// A conflicted bounds expectation of a compiler test (drive_is_expectation)
 	// takes their side too and is blessed again with the merged compiler.
+	// A conflicted ledger of unproved checks (drive_is_unproved) takes the lower
+	// of both sides' totals and is counted again with the merged compiler.
 	// The walk's version alone is settled (drive_walk_settle), and the rest is
 	// a merge without a conflict in sources.
 	let mut sources: Vec[String] = []
@@ -4407,7 +4469,7 @@ fn drive_merge_try(
 	for p in unmerged.split(" ") {
 		if drive_is_generated(p) {
 			lowered = true
-		} else if !drive_is_expectation(p) {
+		} else if !drive_is_remade(p) {
 			sources.push(p.clone())
 		}
 	}
@@ -4464,6 +4526,113 @@ fn drive_is_generated(path: String) -> bool throws {
 // conflict in it is settled by blessing the test with the merged compiler.
 fn drive_is_expectation(path: String) -> bool {
 	return path.starts_with("tests/compiler/tests/") && path.ends_with(".bounds")
+}
+
+// True for a package's ledger of its unproved checks, `DIR/nikaia.unproved`
+// (scripts/unproved.nika): a ratchet, so not a file any lowering may simply
+// write again (drive_is_generated). A merge conflict in it is settled at the
+// lower of both sides' totals (drive_unproved_settle), and `--refresh` then
+// counts the merged tree against them.
+fn drive_is_unproved(path: String) -> bool {
+	return path == "nikaia.unproved" || path.ends_with("/nikaia.unproved")
+}
+
+// True for a file that is not generated, yet whose merge conflict the merge
+// settles by writing it again with the merged compiler.
+fn drive_is_remade(path: String) -> bool {
+	return drive_is_expectation(path) || drive_is_unproved(path)
+}
+
+// The counts of the line of an unproved ledger that starts with NAME (`KIND`
+// or `file PATH`); empty where TEXT has none.
+fn drive_unproved_counts(text: String, name: String) -> Vec[i64] {
+	let mut counts: Vec[i64] = []
+	for line in text.split("\n") {
+		let rest = line.strip_prefix(f"{name} ") ?? continue
+		for word in rest.split(" ") { counts.push(text::parse_i64(word) ?? return []) }
+		return counts
+	}
+	return counts
+}
+
+// The unproved ledger a merge of OURS and THEIRS starts its count from: for
+// each kind the lower total, and for each file the lower counts (a file a side
+// does not list has none there), so that what `--refresh` names as grown grew
+// above both sides. Their header and sites, which `--refresh` writes again.
+// Null where a side lacks a total, as one that deleted the ledger does.
+fn drive_unproved_settled(ours: String, theirs: String) -> String? {
+	let mut out: Vec[String] = []
+	let mut totals = 0
+	for line in theirs.split("\n") {
+		let words: Vec[String] = line.split(" ").collect()
+		let is_total = words.len() == 2 && words[0] != "#"
+		if !is_total && (words.len() != 6 || words[0] != "file") {
+			out.push(line.clone())
+			continue
+		}
+		let name = if is_total { words[0].clone() } else { f"file {words[1]}" }
+		let mine = drive_unproved_counts(ours, name)
+		if is_total {
+			if mine.len() != 1 { return null }
+			totals += 1
+		}
+		let mut settled = name.clone()
+		for (k, count) in drive_unproved_counts(theirs, name).iter().enumerate() {
+			settled = f"{settled} {count.min(mine.get(k) ?? 0)}"
+		}
+		out.push(settled)
+	}
+	if totals == 0 { return null }
+	return out.join("\n")
+}
+
+// Writes the unproved ledger PATH of the open merge as drive_unproved_settled
+// has it; false, and nothing written, where it has none.
+fn drive_unproved_settle(path: String) -> bool throws {
+	let settled = drive_unproved_settled(
+		drive_file_at("HEAD", path),
+		drive_file_at("MERGE_HEAD", path),
+	)
+		?? return false
+	fs::write(path, drive_here(), settled)
+	return true
+}
+
+// Counts the unproved checks of the package DIR of the merged tree in the
+// worktree WT with its compiler EXE, against the ledger the merge settled
+// (`scripts/unproved.nika -- --refresh`, which never raises it), and writes
+// the ledger there. The counts to log, and "" or why the merge stops: each
+// kind whose count is above the ledger's, both counts, and the files that grew.
+fn drive_unproved_refresh(wt: String, exe: String, dir: String) -> (String, String) throws {
+	// The worktree's sysroot, as in drive_ledgers_refresh_on.
+	let mut sysroot: String = ""
+	if fs::exists(f"{drive_tree_dir()}/crates/nikaia-std/Cargo.toml", drive_here()) {
+		sysroot = f"NIKAIA_SYSROOT='{wt}/crates' "
+	}
+	let ran = process::command(
+		"sh",
+		[
+			"-c",
+			f"cd '{wt}' && {sysroot}'{exe}' run scripts/unproved.nika -- --refresh --package '{dir}'",
+		],
+	).run()
+	let lines: Vec[String] = ran.stdout.trim_end().split("\n").collect()
+	let first = lines.first() ?? ""
+	if ran.ok {
+		let counts = first.strip_prefix(f"{dir}: ") ?? first
+		return ((counts.strip_suffix(": current") ?? counts).clone(), "")
+	}
+	let grew = first.strip_prefix(f"{dir}: grew: ") ?? ""
+	if grew == "" {
+		drive_log(drive_tail(ran.stdout + ran.stderr, 30))
+		return ("", f"counting the unproved checks of {dir} failed")
+	}
+	let mut files: Vec[String] = []
+	for line in lines.iter().skip(1) {
+		if line.starts_with("  each is listed by ") { break }
+		files.push(line.trim().clone())
+	}
+	return ("", f"the unproved checks of {dir} grew: {grew}, in {files.join("; ")}")
 }
 
 fn drive_all_generated(paths: Vec[String]) -> bool throws {
@@ -4605,7 +4774,9 @@ fn drive_lowered_print(dir: String) -> String throws {
 
 // A merge that conflicted only in the generated lowered files (#1430): they
 // are output of `lower-std`, so the conflict has one mechanical resolution.
-// Takes their side of each conflicting hunk (#2078), then drive_merge_regenerate
+// Takes their side of each conflicting hunk (#2078), and of a ledger of
+// unproved checks the lower of both sides' totals (drive_unproved_settle,
+// #5671), then drive_merge_regenerate
 // lowers (from our side when theirs fails, #2253, with the compiler of their
 // commit and the merged `std.contracts` when ours fails too, #2432, #5253),
 // regenerates the badges and commits.
@@ -4620,6 +4791,12 @@ fn drive_merge_relower(
 	badges: String,
 ) throws {
 	for p in unmerged.split(" ") {
+		if drive_is_unproved(p) {
+			if !drive_unproved_settle(p) {
+				drive_merge_abort_paths(cause, unmerged, f"one side of {p} has not every total")
+			}
+			continue
+		}
 		if drive_merge_hunks(p, "theirs") { continue }
 		let took = process::command("git", ["checkout", "--theirs", "--", "./" + p]).run()
 		if !took.ok {
@@ -4678,7 +4855,10 @@ fn drive_merge_hunks(p: String, side: String) -> bool throws {
 // holds the other agents' modified sources. The lowered paths they changed
 // there are copied into the checkout and staged, nothing else, and runs BADGES
 // on an export of the staged tree (as drive_badges does on HEAD, #1348),
-// staging the changed `assets/badges/*.svg`, then the ledgers of the merged
+// staging the changed `assets/badges/*.svg`; before them each package whose
+// ledger of unproved checks conflicted is counted (drive_unproved_refresh,
+// #5671) and its ledger staged, and a count above the lower of both sides'
+// totals aborts; then the ledgers of the merged
 // tree (drive_ledgers_refresh, #1591), staging the changed ledger files. Then
 // commits the merge, with the
 // regenerated files in it (the autostash is applied after that commit), and
@@ -4721,7 +4901,14 @@ fn drive_merge_regenerate(
 			if name != "" && !bless.contains(name) { bless.push(name) }
 		}
 	}
-	if bless.len() == 0 {
+	// The packages whose ledger of unproved checks conflicted: counted again
+	// with that compiler too, and no fast path, as neither side counted the
+	// merged tree.
+	let mut recount: Vec[String] = []
+	for p in unmerged.split(" ") {
+		if drive_is_unproved(p) { recount.push(drive_parent(p)) }
+	}
+	if bless.len() == 0 && recount.len() == 0 {
 		let fast = drive_merge_one_side(cause, unmerged, badges)
 		if fast { return }
 	}
@@ -4862,6 +5049,7 @@ fn drive_merge_regenerate(
 			side = "emitter"
 			times.push("their emitter")
 			for p in unmerged.split(" ") {
+				if drive_is_unproved(p) { continue }
 				let theirs_has = process::command(
 					"git",
 					["cat-file", "-e", f"MERGE_HEAD:{p}"],
@@ -4921,6 +5109,8 @@ fn drive_merge_regenerate(
 		side = "ours"
 		times.push("ours")
 		for p in unmerged.split(" ") {
+			// The ledger of unproved checks holds both sides' lower totals.
+			if drive_is_unproved(p) { continue }
 			if drive_merge_hunks(p, "ours") {
 				let added = process::command("git", ["add", "--", "./" + p]).run()
 				if added.ok { continue }
@@ -5087,6 +5277,38 @@ fn drive_merge_regenerate(
 		}
 		let what = if reblessed.len() == 0 { "nothing changed" } else { reblessed.join(" ") }
 		drive_log(f"MERGE re-blessed {bless.join(" ")}: {what}")
+	}
+	// The unproved checks of the merged tree, counted in the worktree with the
+	// same compiler, against the lower of both sides' totals.
+	if recount.len() > 0 {
+		at = drive_now()
+		let exe = drive_abs(drive_tree_target()) + "/fast/nikaia"
+		if build != drive_merge_build() || !fs::exists(exe, drive_here()) {
+			drive_merge_abort_paths(
+				cause,
+				unmerged,
+				"counting the unproved checks failed (no compiler built from the merged tree)",
+			)
+		}
+		let mut recounted: Vec[String] = []
+		for dir in recount {
+			let (counts, why) = drive_unproved_refresh(wt, exe, dir)
+			if why != "" { drive_merge_abort_paths(cause, unmerged, why) }
+			let ledger = f"{dir}/nikaia.unproved"
+			if !process::command("cp", [f"{wt}/{ledger}", "./" + ledger]).run().ok
+				|| !process::command("git", ["add", "--", "./" + ledger]).run().ok {
+				drive_merge_abort_paths(
+					cause,
+					unmerged,
+					f"taking {ledger} from the worktree failed",
+				)
+			}
+			drive_log(f"MERGE re-counted {dir}: {counts}")
+			recounted.push(ledger.clone())
+			changed.push(ledger)
+		}
+		drive_tree_stage(wt, recounted)
+		times.push(f"unproved {drive_now() - at}s")
 	}
 	let tree = process::command("git", ["write-tree"]).run()
 	if !tree.ok { drive_merge_abort_paths(cause, unmerged, "git write-tree of the merge failed") }
@@ -6558,9 +6780,10 @@ fn drive_check_run(body: String, log: String) -> String throws {
 fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	if code.starts_with("stopped: ") { return ("incomplete", code) }
 	if code == "0" && drive_tail(out.trim(), 1).trim() == "CHECK green" { return ("green", "") }
-	for l in ["No space left on device", "Cannot allocate memory", "signal: 9, SIGKILL"] {
+	for l in ["No space left on device", "Cannot allocate memory"] {
 		if out.contains(l) { return ("incomplete", l.clone()) }
 	}
+	if drive_killed(out) { return ("incomplete", "a step ended by a signal") }
 	let mut red: String = ""
 	let mut next = false
 	for l in out.split("\n") {
@@ -6992,7 +7215,7 @@ fn drive_package_scope() -> String throws {
 		let p = line.trim().clone()
 		if p == "" { continue }
 		any = true
-		if drive_docs_path(p.clone()) || p.starts_with("assets/badges/") { continue }
+		if drive_docs_path(p) || p.starts_with("assets/badges/") { continue }
 		if p.starts_with("scripts/") && p.ends_with(".md") { continue }
 		if p.starts_with("tests/compiler/tests/") && p.split("/").count() == 4 { continue }
 		if !drive_script_path(p, run) { return "whole" }
@@ -7065,7 +7288,7 @@ fn drive_package_build(
 	drive_merge_unlock()
 	if code != 0 { return code }
 	let head = drive_package_rev("HEAD")
-	if drive_package_proved(head.clone()) {
+	if drive_package_proved(head) {
 		println(f"PACKAGE {drive_short(head.clone())} was found green by the package's check before: not checked again")
 	} else if !drive_package_green(name, head, drive_package_scope()) {
 		return 1
@@ -7221,10 +7444,9 @@ fn drive_package_check() -> String throws {
 	let mut reds: Vec[(String, String)] = []
 	drive_plain(reds, "cargo build", "cargo build -q --profile fast -p nikaia")
 	if reds.len() > 0 { return drive_reds_said(reds) }
-	let changed = drive_changed_since("refs/remotes/origin/develop", "HEAD")
 	// A test program names itself as a filter, and an area's or a kind's
 	// choose the ones that have to run here: only the changed ones by name.
-	let mut paths: Vec[String] = changed.clone()
+	let mut paths = drive_changed_since("refs/remotes/origin/develop", "HEAD")
 	for p in process::command("git", ["ls-files"]).run().stdout.split("\n") {
 		if p != "" && !p.starts_with("tests/compiler/tests/") { paths.push(p.clone()) }
 	}
@@ -7233,9 +7455,6 @@ fn drive_package_check() -> String throws {
 	drive_package_programs(reds, exe)
 	for red in drive_watch_tests(paths, true) { reds.push(red) }
 	drive_clippy_newest(reds)
-	let began = drive_now()
-	let warned = drive_warnings(changed)
-	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
 	return drive_reds_said(reds)
 }
 
@@ -7266,7 +7485,7 @@ fn drive_package_check_scripts() -> String throws {
 		"nikaia run scripts/check-adr-refs.nika",
 		f"'{exe}' run scripts/check-adr-refs.nika",
 	)
-	let mut filters = drive_round_filters(changed.clone(), false)
+	let mut filters = drive_round_filters(changed, false)
 	for p in changed {
 		if !p.starts_with("scripts/") || !p.ends_with(".md") { continue }
 		for name in ["agent_", "batch_", "drive_"] {
@@ -7274,7 +7493,7 @@ fn drive_package_check_scripts() -> String throws {
 		}
 	}
 	drive_filters_judged(reds, filters, false)
-	if drive_guide_touched(changed.clone()) { drive_pages_judged(reds, exe) }
+	if drive_guide_touched(changed) { drive_pages_judged(reds, exe) }
 	let began = drive_now()
 	let warned = drive_warnings(changed)
 	drive_judged(reds, "nikaia run scripts/warnings.nika", warned == "", warned, warned, began)
@@ -8629,7 +8848,7 @@ fn drive_tests_run(args: String) -> String throws {
 		let began = drive_now()
 		let alone = drive_tests_once(own, again)
 		let ended = f"TIMEOUT under load, alone: {if alone == "" { "ok" } else { "RED" }} ({drive_now() - began} s): {slow.join(" ")}"
-		drive_log(ended.clone())
+		drive_log(ended)
 		if others == 0 { out = alone } else { out = f"{out}\n{alone}\n{ended}\n" }
 	}
 	process::command("rm", ["-rf", own]).run()
@@ -11093,6 +11312,35 @@ fn drive_queue_first(
 	return drive_queue_add(first + tail.join("\n"), numbers)
 }
 
+// BATCH with the `#N` lines of CUT (the issues whose run was cut off,
+// drive_cut_off) first, in their order: such a run left its half of the work
+// uncommitted in the checkout, and every merge has to lay it aside until the
+// issue is finished, so it goes before a lane's Founds as well.
+fn drive_queue_cut_first(batch: String, cut: Vec[String]) -> String {
+	let mut head: Vec[String] = []
+	let mut tail: Vec[String] = []
+	for l in batch.split("\n") {
+		let w = l.trim().clone()
+		if w == "" { continue }
+		let words: Vec[String] = w.split(" ").collect()
+		let n = (words[0].strip_prefix("#") ?? "").clone()
+		if n != "" && cut.contains(n) { head.push(l.clone()) } else { tail.push(l.clone()) }
+	}
+	head.extend(tail)
+	return drive_queue_add(head.join("\n"), [])
+}
+
+// The issues of PENDING (drive_queued_pending) whose run in DIR was cut off: its
+// brief's `.running` is still there (drive_builder removes it with the
+// follow-up). No run is under way where this is asked.
+fn drive_cut_off(dir: String, pending: Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for n in pending {
+		if fs::exists(f"{dir}/issue-{n}.md.running", drive_here()) { out.push(n.clone()) }
+	}
+	return out
+}
+
 // Moves the report of brief NAME in DIR aside, to the first free
 // `NAME.run<k>.report.md` (the name drive_last_report reads), so the brief
 // runs again once queued again, and its waits still hold it until then: the
@@ -12088,14 +12336,16 @@ fn drive_queue_issues(dir: String, area: String) throws {
 			numbers.push(n)
 		}
 	}
-	if numbers.len() == 0 { return }
+	let pending = drive_queued_pending(dir)
+	let cut = drive_cut_off(dir, pending)
+	if numbers.len() == 0 && cut.len() == 0 { return }
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
 	let mut founds: Vec[String] = []
 	for (n, body) in bodies {
 		if body.starts_with(drive_found_prefix()) { founds.push(n.clone()) }
 	}
-	let new = drive_queue_first(old, numbers, founds, drive_queued_pending(dir))
+	let new = drive_queue_cut_first(drive_queue_first(old, numbers, founds, pending), cut)
 	if new == old || new == "" { return }
 	fs::write(path, drive_here(), new.clone())
 	let before = drive_queue_add(old, [])
@@ -12923,7 +13173,7 @@ fn main() throws {
 	if args.len() >= 3 && args[1] == "--queue-met" {
 		let mut numbers: Vec[String] = []
 		for k in 3..<args.len() { numbers.push(args[k].clone()) }
-		for (m, sha) in drive_met_on_queue(args[2].clone(), numbers) {
+		for (m, sha) in drive_met_on_queue(args[2], numbers) {
 			println(f"MET #{m} on queue/{drive_queue_lane(args[2])} ({sha})")
 		}
 		return
@@ -13045,6 +13295,12 @@ fn main() throws {
 			lists[1].clone(),
 			lists[2].clone(),
 		))
+		return
+	}
+	if args.len() == 3 && args[1] == "--queue-cut" {
+		let mut cut: Vec[String] = []
+		for n in args[2].split(",") { cut.push(n.clone()) }
+		print(drive_queue_cut_first(drive_stdin(), cut))
 		return
 	}
 	// Each issue drive_found_file would file from the report (on stdin) of run
@@ -13250,6 +13506,10 @@ fn main() throws {
 		// EXIT is the absolute path drive_waiter_start wrote, below the
 		// working directory: joined again under its root (ADR-raw-sinks-1 D18).
 		drive_ci_wait(args[2], args[3], drive_abs(args[4]), on)
+		return
+	}
+	if args.len() == 2 && args[1] == "--killed-beside" {
+		println(if drive_killed(drive_stdin()) { "again alone" } else { "red" })
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {

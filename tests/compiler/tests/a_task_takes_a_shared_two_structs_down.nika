@@ -1,0 +1,29 @@
+// A task that uses a value reaches every `Shared` in it (ADR-037 D6), through
+// a struct in a struct and through the result of a call (#5447).
+struct Tree {
+	name: String,
+	n: Shared[i64],
+}
+
+struct Outer {
+	label: String,
+	tree: Tree,
+}
+
+struct Leaf {
+	name: String,
+	n: Shared[i64],
+}
+
+fn made() -> Leaf {
+	return Leaf { name: "leaf", n: Shared(3) }
+}
+
+fn main() throws {
+	let nested = Outer { label: "nested", tree: Tree { name: "b", n: Shared(2) } }
+	let one = async(detached) fn { return f"{nested.tree.name} {nested.tree.n}" }
+	println(one.join())
+	let leaf = made()
+	let other = async(detached) fn { return f"{leaf.name} {leaf.n}" }
+	println(other.join())
+}

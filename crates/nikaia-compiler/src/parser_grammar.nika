@@ -1504,17 +1504,18 @@ grammar ParserGrammar {
 
 	// `members[S](key, value, sep; null: N, unknown: U)`
 	// (ADR-grammar-typed-read-v2 D3, D4): `value` is a rule with `_` for its
-	// type.
+	// type. It and the rules of `null:` and `unknown:` are called with values
+	// as any rule is (`g_members_value`, `g_members_rule`).
 	rule g_members -> Spanned[Pattern] =
-		range:span("members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:NAME "[" UNDERSCORE "]" "," sep:g_choice options:g_members_options? ","? ")") -> {
-			let mut on_null: winnow_grammar::Symbol? = null
-			let mut on_unknown: winnow_grammar::Symbol? = null
+		range:span("members" not(ident) "[" => ty:type_ref "]" "(" key:g_choice "," value:g_members_value "," sep:g_choice options:g_members_options? ","? ")") -> {
+			let mut on_null: Spanned[Pattern]? = null
+			let mut on_unknown: Spanned[Pattern]? = null
 			let mut on_name: winnow_grammar::Symbol? = null
-			for (which, r) in options ?? [] {
-				match which {
-					PgMembersOption::Null => { on_null = r }
-					PgMembersOption::Unknown => { on_unknown = r }
-					PgMembersOption::Name => { on_name = r }
+			for option in options ?? [] {
+				match option {
+					PgMembersOption::Null(r) => { on_null = r }
+					PgMembersOption::Unknown(r) => { on_unknown = r }
+					PgMembersOption::Name(r) => { on_name = r }
 				}
 			}
 			Spanned(
@@ -1532,17 +1533,24 @@ grammar ParserGrammar {
 			)
 		}
 
-	rule g_members_options -> Vec[(PgMembersOption, winnow_grammar::Symbol)] = ";" head:g_members_option tail:g_members_option_tail
-		* -> { pg_cons(head, tail) }
+	rule g_members_value -> Spanned[Pattern] =
+		range:span(name:NAME "[" UNDERSCORE "]" values:called?) -> {
+			pg_members_rule(name, values, pg_span(range))
+		}
 
-	rule g_members_option_tail -> (PgMembersOption, winnow_grammar::Symbol) = "," o:g_members_option -> {
-		o
+	rule g_members_rule -> Spanned[Pattern] = range:span(name:NAME values:called?) -> {
+		pg_members_rule(name, values, pg_span(range))
 	}
 
-	rule g_members_option -> (PgMembersOption, winnow_grammar::Symbol) =
-		KW_NULL ":" r:NAME -> { (PgMembersOption::Null, r) }
-		| "unknown" not(ident) ":" r:NAME -> { (PgMembersOption::Unknown, r) }
-		| "name" not(ident) ":" r:NAME -> { (PgMembersOption::Name, r) }
+	rule g_members_options -> Vec[PgMembersOption] = ";" head:g_members_option tail:g_members_option_tail
+		* -> { pg_cons(head, tail) }
+
+	rule g_members_option_tail -> PgMembersOption = "," o:g_members_option -> { o }
+
+	rule g_members_option -> PgMembersOption =
+		KW_NULL ":" r:g_members_rule -> { PgMembersOption::Null(r) }
+		| "unknown" not(ident) ":" r:g_members_rule -> { PgMembersOption::Unknown(r) }
+		| "name" not(ident) ":" r:NAME -> { PgMembersOption::Name(r) }
 
 	rule g_group -> Spanned[Pattern] = range:span("(" p:g_choice ")") -> {
 		Spanned(Pattern::Group(p), pg_span(range))
@@ -1945,7 +1953,9 @@ grammar ParserGrammar {
 			e
 		}
 
-	rule coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:coalesce_fallback_bare) -> { pg_at(e, range) }
+	rule coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:coalesce_fallback_bare) -> {
+		pg_at(e, range)
+	}
 
 	rule coalesce_fallback_bare -> Expr =
 		head:unary_expr tail:coalesce_tail? not(subtract_minus) -> {
@@ -2406,7 +2416,9 @@ grammar ParserGrammar {
 			e
 		}
 
-	rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:head_coalesce_fallback_bare) -> { pg_at(e, range) }
+	rule head_coalesce_fallback -> Expr # "one value, or an expression in brackets" = range:span(e:head_coalesce_fallback_bare) -> {
+		pg_at(e, range)
+	}
 
 	rule head_coalesce_fallback_bare -> Expr =
 		head:head_unary tail:head_coalesce_tail? -> {
@@ -3570,12 +3582,31 @@ impl PgBounds {
 	}
 }
 
-// Which option of `members[T](...; null: f, unknown: f, name: f)` a pair
-// sets (ADR-grammar-typed-read-v2 D4).
+// One option of `members[T](...; null: r, unknown: r, name: f)`
+// (ADR-grammar-typed-read-v2 D4): a rule, called with values or not, or the
+// function that names a field.
 enum PgMembersOption {
-	Null,
-	Unknown,
-	Name,
+	Null(Spanned[Pattern]),
+	Unknown(Spanned[Pattern]),
+	Name(winnow_grammar::Symbol),
+}
+
+// A rule `members` is given by its name, with the values it is called with.
+fn pg_members_rule(
+	name: winnow_grammar::Symbol,
+	values: (Vec[Expr], Vec[ConfigArg])?,
+	at: Span,
+) -> Spanned[Pattern] {
+	match values {
+		null => return Spanned(Pattern::Ref { name: name, generics: [], args: [], config: [] }, at),
+		given => {
+			let (args, config) = given
+			return Spanned(
+				Pattern::Call { name: name, generics: [], args: args, config: config },
+				at,
+			)
+		},
+	}
 }
 
 // What follows a bound's comma, `{1,}` or `{1,3}`.

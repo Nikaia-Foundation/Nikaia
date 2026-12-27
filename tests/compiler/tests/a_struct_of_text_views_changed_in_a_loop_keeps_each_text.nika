@@ -1,0 +1,25 @@
+// **A variable of a struct of views given a new text on each turn**
+// (ADR-tether-v1 D9, #5140): the texts stay in the function's keep, and the
+// struct's fields are read from the struct itself.
+
+struct Line {
+	text: String,
+	n: i64,
+}
+
+fn line(text: ref String) -> Line {
+	return Line { text: text, n: 1 }
+}
+
+fn main() throws {
+	let first = f"a{1}"
+	let mut by_literal = Line { text: first, n: 0 }
+	let mut by_call = line(first)
+	for i in 0..<3 {
+		let t = f"b{i}"
+		by_literal = Line { text: t, n: i }
+		let u = f"c{i}"
+		by_call = line(u)
+	}
+	println(f"{by_literal.text} {by_literal.n} {by_call.text} {by_call.n}")
+}

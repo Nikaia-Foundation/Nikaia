@@ -180,62 +180,31 @@ fn emit_has_value_copies(facts: ref CheckFacts, key: String) -> bool {
 	return facts.value_copies.keys().any(fn(made) { made.0 == key })
 }
 
-/// Where the function of this unit called `name` takes the parameters its
-/// copy `suffix` binds: its `comptime` ones and the `comptime?` ones the
-/// copy was made for (ADR-specialization-1 D1).
+/// Where the function `name` of the package takes the parameters its copy
+/// `suffix` binds: its `comptime` ones and the `comptime?` ones the copy was
+/// made for (ADR-specialization-1 D1). Its contract says where, since the
+/// function may stand in another file (#4987).
 fn emit_bound_slots_of(
-	world: ref EmitWorld,
+	contracts: ref Ledger,
 	facts: ref CheckFacts,
 	name: String,
 	suffix: String,
 ) -> Vec[i64] {
-	let mut names: Vec[String] = []
-	for ((written, made), values) in facts.value_copies {
-		if written == name && made == suffix {
-			for (parameter, _, _) in values {
-				names.push(parameter.clone())
-			}
-		}
-	}
 	let mut slots: Vec[i64] = []
-	for (at, each) in emit_fn_args_named(world, name).iter().enumerate() {
-		let bound = each.maybe_comptime && names.contains(emit_text(world, each.name))
-		if emit_a_value_parameter(world, each) || bound {
+	let values = facts.value_copies.get((name.clone(), suffix.clone())) ?? return slots
+	let contract = contracts.functions.get(name) ?? return slots
+	let signature = contract.signature ?? return slots
+	let mut at: i64 = 0
+	for param in signature.params {
+		if param.0 == "self" {
+			continue
+		}
+		if values.iter().any(fn(bound) { bound.0 == param.0 }) {
 			slots.push(at)
 		}
+		at += 1
 	}
 	return slots
-}
-
-/// The parameters of the function of this unit called `name`, or of its
-/// method keyed `Type::method` (#4115).
-fn emit_fn_args_named(world: ref EmitWorld, name: String) -> Vec[FnArg] {
-	for item in world.items {
-		match item.node {
-			Item::Fn { name: written, args, .. } => {
-				let called = written ?? continue
-				if emit_text(world, called) == name {
-					return args.clone()
-				}
-			},
-			Item::Impl { target, methods, trait_name: null, .. } => {
-				let owner = emit_text(world, target.name)
-				for method in methods {
-					match method.node {
-						Item::Fn { name: written, args, .. } => {
-							let called = written ?? continue
-							if f"{owner}::{emit_text(world, called)}" == name {
-								return args.clone()
-							}
-						},
-						else => {},
-					}
-				}
-			},
-			else => {},
-		}
-	}
-	return []
 }
 
 /// Whether `each` is a `comptime` value parameter (ADR-333 D3), which a copy
@@ -389,6 +358,7 @@ impl EmitState {
 					)
 			},
 			Expr::MethodCall { receiver, .. } => return self.method_can_fail(node_key(receiver)),
+			Expr::SafeMethod { receiver, .. } => return self.method_can_fail(node_key(receiver)),
 			else => return false,
 		}
 	}
@@ -415,10 +385,17 @@ impl EmitState {
 				else => {},
 			}
 		}
+		// **A call after a `?.` is inside the option it is reached through**
+		// (#5063), so its failure leaves the `match` the reach is written as,
+		// where the guarded expression is that call itself too.
+		let reached = match guarded {
+			Expr::SafeMethod { .. } => !self.facts.plain_reaches.contains(node_key(guarded)),
+			else => false,
+		}
 		let top = node_key(guarded)
 		for each in visited_in_expr(guarded) {
 			let key = node_key(each)
-			if key != top && !apart.contains(key) && self.emit_call_fails(world, each) {
+			if (key != top || reached) && !apart.contains(key) && self.emit_call_fails(world, each) {
 				return true
 			}
 			// **A `for` whose step can fail leaves with it too** (#5147).

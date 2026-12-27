@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part II: Advanced Features & Metaprogramming**
-**Version:** 0.0.1848 (Draft)
+**Version:** 0.0.1853 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -782,7 +782,9 @@ pub grammar Json {
 **`members[S]` builds a struct, and the compiler owns it** ([ADR-grammar-typed-read-v2](adr/adr-grammar-typed-read-v2.md) D3-D5).
 `members[S](key, value, sep; name:, null:, unknown:)` reads members `key value`
 separated by `sep`, in any order, and yields an `S`. `value` is a rule with
-`_` for its type, applied with each field's type. `name:` is a build-time
+`_` for its type, applied with each field's type. A rule named here that takes
+values is called with them, `Value[_](lax)`, `unknown: Skip(lax)`, so a choice
+made at the entry reaches the structs inside. `name:` is a build-time
 function over a reflected field giving its name in the input, or `null` for a
 field the input never names; the format reads its own attributes there
 (`f.attribute(Name)`). Left out, `name:` is the field's own name, `null:`

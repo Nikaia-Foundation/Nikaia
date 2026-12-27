@@ -1,0 +1,19 @@
+error[NK2105]: You're using `f` again, but it was passed to `hold`, which keeps it.
+   --> tests/a_value_without_a_copy_or_marked_keep_is_not_read_again.nika:30:2
+    |
+ 30 | 	f.flush()
+    |  ^
+    |
+    = note: `f` is a `fs::File`, so it's handed over itself.
+    = note: A task's handle, a lock, a socket, a file, a child process, a byte stream and a channel's receiving end have no copy, and neither has a value that holds one of them or a channel's sender.
+    = help: Use `f` before it's handed over, or have the function that takes it hand it back.
+error[NK2105]: You're using `e.name`, but `e` was passed to `ask`, which keeps it.
+   --> tests/a_value_without_a_copy_or_marked_keep_is_not_read_again.nika:33:2
+    |
+ 33 | 	println(e.name)
+    |  ^
+    |
+    = note: `e` is an `E`, so it's handed over itself, not a copy. Nikaia never copies behind your back, because a copy costs as much as the value is large.
+    = note: Numbers, `bool`s, `scalar`s and views would be fine: they're copied.
+    = help: If both need it, hand over a copy: `e.clone()`.
+

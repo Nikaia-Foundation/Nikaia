@@ -1,0 +1,9 @@
+// Known defect: A text changed while the list collected from its pieces is still read is an internal compiler error instead of NK2305 (#5146)
+
+fn main() throws {
+	let mut text = f"ab{1}"
+	let v = text.split("b").collect()
+	text.push_str("c")
+	println(v.len())
+	println(text)
+}

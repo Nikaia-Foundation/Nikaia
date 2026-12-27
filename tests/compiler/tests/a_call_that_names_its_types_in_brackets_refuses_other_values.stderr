@@ -1,0 +1,151 @@
+error[NK1102]: `made` expects `_b` to be `String`, but you're passing `i64`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:46:28
+    |
+ 46 | 	println(made[i64, String](3).len())
+    |                            ^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `String`, or change the declaration to `i64`.
+error[NK1102]: `made` expects `_b` to be `i64`, but you're passing a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:47:25
+    |
+ 47 | 	println(made[i64, i64]("x").len())
+    |                         ^^^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Make it an `i64`.
+error[NK1102]: `made` expects `_b` to be `i64?`, but you're passing a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:48:26
+    |
+ 48 | 	println(made[i64, i64?]("x").len())
+    |                          ^^^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Make it an `i64?`.
+error[NK1116]: `300` doesn't fit in a `u8`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:49:2
+    |
+ 49 | 	println(made[i64, u8](300).len())
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: A `u8` holds 0 to 255.
+    = help: A `u8` is one byte. Use `i32` or `i64` where the number is a count rather than a byte.
+error[NK1102]: `made` expects `_b` to be `u8`, but you're passing `i64`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:51:24
+    |
+ 51 | 	println(made[i64, u8](n).len())
+    |                        ^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Convert it with `as u8`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1102]: `made` expects `_b` to be `f64`, but you're passing `i64`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:52:25
+    |
+ 52 | 	println(made[i64, f64](n).len())
+    |                         ^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Convert it with `as f64`. A number goes into another type on its own only where every value it can hold fits.
+error[NK1102]: `made` expects `_b` to be `(i64, String)`, but you're passing `(i64, i64)`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:53:35
+    |
+ 53 | 	println(made[i64, (i64, String)]((1, 2)).len())
+    |                                   ^^^^^^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `(i64, String)`, or change the declaration to `(i64, i64)`.
+error[NK1102]: `made` expects `_b` to be `i64`, but you're passing a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:54:37
+    |
+ 54 | 	println(made[i64, i64](if n == 3 { "a" } else { 3 }).len())
+    |                                     ^^^
+    |
+    = note: It's declared as `made(_b: $B) -> Vec[$A]`, and the brackets of the call say what its type parameters are.
+    = help: Make it an `i64`.
+error[NK1102]: `listed` expects `b` to be `Vec[String]`, but you're passing `Vec[i64]`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:56:30
+    |
+ 56 | 	println(listed[i64, String](numbers))
+    |                              ^^^^^^^
+    |
+    = note: It's declared as `listed[A](b: Vec[$B]) -> i64`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `Vec[String]`, or change the declaration to `Vec[i64]`.
+error[NK1102]: `listed` expects `b` to be `Vec[i64?]`, but you're passing `Vec[i64]`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:57:28
+    |
+ 57 | 	println(listed[i64, i64?](numbers))
+    |                            ^^^^^^^
+    |
+    = note: It's declared as `listed[A](b: Vec[$B]) -> i64`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `Vec[i64?]`, or change the declaration to `Vec[i64]`.
+error[NK1102]: `optional` expects `_b` to be `String?`, but you're passing `i64`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:58:32
+    |
+ 58 | 	println(optional[i64, String](3))
+    |                                ^
+    |
+    = note: It's declared as `optional[A](_b: $B?) -> i64`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `String?`, or change the declaration to `i64`.
+error[NK1104]: This lambda returns `i64`, but `fn() -> String` returns `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:59:36
+    |
+ 59 | 	println(makes[i64, String](fn() { 3 }))
+    |                                    ^
+    |
+    = help: Make it a `String`, or change the declaration to `i64`.
+error[NK1102]: `kept` expects `b` to be `User`, but you're passing `Shared[User]`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:61:26
+    |
+ 61 | 	println(kept[i64, User](shared).len())
+    |                          ^^^^^^
+    |
+    = note: It's declared as `kept[A](b: $B) -> Vec[$B]`, and the brackets of the call say what its type parameters are.
+    = help: Make it a `User`, or change the declaration to `Shared[User]`.
+error[NK1102]: `kept` expects `b` to be a `User` of its own here, but you're passing a view of a `User`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:64:27
+    |
+ 64 | 		println(kept[i64, User](each).len())
+    |                           ^^^^
+    ...
+ 67 | 	println(users.len())
+    |          ----- `users` is read here
+    |
+    = note: This is a view: it points into a `User` that something else owns.
+    = note: `kept` keeps its `b` after the call returns, so it needs a `User` of its own.
+    = help: Write `.clone()` to copy it here. `users` is read again further on (marked); without that read, the loop would hand its elements over.
+error[NK1102]: `kept` expects `b` to be a `User` of its own here, but you're passing a view of a `User`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:65:28
+    |
+ 65 | 		println(kept[i64, User?](each).len())
+    |                            ^^^^
+    ...
+ 67 | 	println(users.len())
+    |          ----- `users` is read here
+    |
+    = note: This is a view: it points into a `User` that something else owns.
+    = note: `kept` keeps its `b` after the call returns, so it needs a `User` of its own.
+    = help: Write `.clone()` to copy it here. `users` is read again further on (marked); without that read, the loop would hand its elements over.
+error[NK1102]: `declared` expects `n` to be `i64?`, but you're passing a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:68:19
+    |
+ 68 | 	println(declared("x"))
+    |                   ^^^
+    |
+    = note: It's declared as `declared(n: i64?) -> i64`.
+    = help: Make it an `i64?`.
+error[NK1106]: `User.age` holds `i64?`, but you're giving it a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:69:36
+    |
+ 69 | 	let user = User { name: "u", age: "x" }
+    |                                    ^^^
+    |
+    = help: Make it an `i64?`.
+error[NK1102]: `code` expects argument 1 to be `i64?`, but you're passing a view of a `String`.
+   --> tests/a_call_that_names_its_types_in_brackets_refuses_other_values.nika:72:15
+    |
+ 72 | 	println(code("x"))
+    |               ^^^
+    |
+    = note: Its type takes an `i64?` there: a function type's parameters are typed as a signature's (Part I 5.4).
+    = help: Make it an `i64?`.
+18 type errors

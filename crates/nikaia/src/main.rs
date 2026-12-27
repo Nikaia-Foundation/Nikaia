@@ -245,6 +245,15 @@ pub struct Cli {
     #[arg(long, global = true)]
     pub constructs: bool,
 
+    /// Report where a function that builds a list or a tree works in the
+    /// memory of the value it consumes, and where it makes a new one: the
+    /// line and the reason, then the count of both
+    /// ([ADR-views-v5](../../../docs/specification/adr/adr-views-v5.md) D39).
+    ///
+    /// Like `--asserts`, it explains a decision rather than changing one.
+    #[arg(long, global = true)]
+    pub reuse: bool,
+
     /// Print every loop and every recursion of the program, by file and line:
     /// *ends*, with the measure that shows it and where it came from; *meant
     /// to run forever* (`while true`); or *unknown*, with the names it
@@ -793,6 +802,7 @@ fn explanations(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        reuse: args.reuse,
         terminates: args.terminates,
         stack: args.stack,
         races: races_asked(args),
@@ -1232,6 +1242,7 @@ fn reports_asked(args: &Cli) -> project::Explain {
         bounds: args.bounds,
         order_free: args.order_free,
         constructs: args.constructs,
+        reuse: args.reuse,
         terminates: args.terminates,
         stack: args.stack,
         races: races_asked(args),

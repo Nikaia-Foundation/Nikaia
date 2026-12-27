@@ -979,6 +979,13 @@ fn node_key(expr: ref Expr) -> i64 sync {
 	return id_of(expr) as i64
 }
 
+/// **Where `whole_arms` holds the parameters of the lambda `node`** (#5218):
+/// below zero, since the lambda may be an arm's body too and an arm's names
+/// lie under that node.
+fn lambda_wholes_key(node: i64) -> i64 sync {
+	return -1 - node
+}
+
 /// The key a pass keeps what a field of `literal` is given under: its value's
 /// [`node_key`], and for the shorthand (`Pair { left }`, Part I 4.1), which has
 /// no node of its own, a negative number no node has, made of the literal and
@@ -1694,17 +1701,19 @@ pub enum Pattern {
 	/// ([ADR-grammar-typed-read-v2](../../../docs/specification/adr/adr-grammar-typed-read-v2.md) D3,
 	/// D5, Part II 10.8). `value` is the rule written with `_` for its type;
 	/// `on_null` and `on_unknown` the rules the options `null:` and
-	/// `unknown:` name, `on_name` the build-time function over a
+	/// `unknown:` name. Each of the three is a `Ref` without types and
+	/// arguments or, called with values, a `Call`; its values are the same
+	/// for every field. `on_name` is the build-time function over a
 	/// `meta::Field` the option `name:` names (D4). `fields` is empty
 	/// after parsing: the copy for a known `S` fills it, one per field with
 	/// the copy of `value` for its type (`grammar_types.nika`).
 	Members {
 		ty: Type,
 		key: Spanned[Pattern],
-		value: winnow_grammar::Symbol,
+		value: Spanned[Pattern],
 		sep: Spanned[Pattern],
-		on_null: winnow_grammar::Symbol?,
-		on_unknown: winnow_grammar::Symbol?,
+		on_null: Spanned[Pattern]?,
+		on_unknown: Spanned[Pattern]?,
 		on_name: winnow_grammar::Symbol?,
 		fields: Vec[GrammarMember],
 	},

@@ -111,6 +111,10 @@ pub(crate) fn check_arguments_owned_literals_bind(state: &CheckState, contract: 
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn check_arguments_a_plain_some(how: &FactWrap) -> bool { matches!(how, FactWrap::Constructor) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn check_arguments_nullable(ty: &Ty) -> bool { matches!(ty, Ty::Nullable(_)) }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -431,12 +435,14 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             }
             if check_steps_fits(state, found_option, &option.ty) { continue; }
             if at < state.flow.option_literals.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_literals, (at) as usize) } && a_plain_string(&option.ty) {
-                state.facts.owned_texts.insert(*(&state.flow.option_values[nikaia_std::index::at(at)]));
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                state.facts.owned_texts.insert(value);
                 continue;
             }
             if at < state.flow.option_literals.len() as i64 && *unsafe { nikaia_std::proven::read(&state.flow.option_literals, (at) as usize) } && check_arguments_a_plain_string_option(&option.ty) {
-                state.facts.owned_texts.insert(*(&state.flow.option_values[nikaia_std::index::at(at)]));
-                state.facts.nullable_args.insert(*unsafe { nikaia_std::proven::read(&state.flow.option_values, (at) as usize) }, FactWrap::Constructor);
+                let value = match state.flow.option_values.get::<usize>(nikaia_std::count::of(at)).copied() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                state.facts.owned_texts.insert(value);
+                state.facts.nullable_args.insert(value, FactWrap::Constructor);
                 continue;
             }
             if at < state.flow.option_values.len() as i64 && option.ty.is_a_view() && !found_option.is_a_view() && check_steps_fits(state, found_option, &option.ty.owned()) {
@@ -480,7 +486,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }
         if arms.is_empty() {
-            let here: Option<&Expr> = if at < given.len() as i64 { Some(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
+            let here: Option<&Expr> = if at < given.len() as i64 { Some(&&*unsafe { nikaia_std::proven::read(&given, (at) as usize) }) } else { None };
             expanded.push_in(CheckArgument { at, arm: false, given: here, found: found_here }, nikaia_std::block::place::Block);
             continue;
         }
@@ -559,7 +565,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         if given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let own_number = nikaia_std::list::contains(&state.flow.open_own_types, &wide_named(&want)) && !state.open_numbers_in(world, value).is_empty();
-            if !own_number { state.constant_fits(world, value, Some(&want), span); }
+            if !own_number {
+                let measured = nikaia_std::index::or(match state.flow.bracket_wants.get::<usize>(nikaia_std::count::of(at)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || want.clone().into());
+                state.constant_fits(world, value, Some(&measured), span);
+            }
             check_core_stmt_an_empty_element_typed(state, world, value, &want);
             if state.an_open_number_where_none_fits(world, &found_here, &want, value, span, "argument", &mut |found_text, want_text| { format!("`{}` expects `{}` to be `{}`, but you're passing `{}`.", key, name, want_text, found_text) }) { continue; }
             let receiver = check_arguments_literal_receiver(value);
@@ -611,12 +623,22 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 _ => false,
             },
         };
-        let bound_view = read_field && at < state.flow.call_expected.len() as i64 && (*(&state.flow.call_expected[nikaia_std::index::at(at)])).is_a_view() && unviewed_type((&state.flow.call_expected[nikaia_std::index::at(at)])) == found_here;
+        let mut takes_a_view = false;
+        let mut bound_view = false;
+        if at < state.flow.call_expected.len() as i64 {
+            let slot = (&state.flow.call_expected[nikaia_std::index::at(at)]);
+            takes_a_view = slot.is_a_view();
+            bound_view = read_field && takes_a_view && unviewed_type(slot) == found_here;
+        }
+        if kept && takes_a_view && given_here.is_some() {
+            let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
+            state.facts.listed_views.insert(node_key(value));
+        }
         if kept && !bound_view && !want.is_a_view() && !nikaia_std::list::contains(&signature.mutable, &name) && !state.foreign_names.contains(nikaia_std::index::as_text(&written)) && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
             let before = state.handed.len() as i64;
             state.hands_over(world, value, &found_here, &format!("passed to `{}`, which keeps it", written), span);
-            if own && nikaia_std::list::contains(&contract.held_whole, &name) { check_arguments_held_copy(state, value, before); }
+            if own && nikaia_std::list::contains(&contract.held_whole, &name) && check_core_call_on_clones(&world.parts_beside, &state.structs, &state.enums, &state.enum_payloads, &state.struct_parameters, &state.type_parameters, world, &found_here) { check_arguments_held_copy(state, value, before); }
         }
         if kept && !want.is_a_view() && given_here.is_some() {
             let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
@@ -661,9 +683,13 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             let var = match check_arguments_var_name(&declared) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let nullable = check_arguments_nullable(&found_here);
             let run = run_vars.contains(nikaia_std::index::as_text(&var));
-            if !found_here.is_a_view() || found_here == text_view || nullable || run { state.facts.lent_args.insert(id_of(value) as i64); }
+            let into_option = !nullable && (nullable_vars.contains(nikaia_std::index::as_text(&var)) || check_arguments_nullable(&nikaia_std::index::or(match state.flow.bracket_wants.get::<usize>(nikaia_std::count::of(at)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            }, || Ty::Unknown)));
+            if !found_here.is_a_view() || found_here == text_view || nullable || run || into_option { state.facts.lent_args.insert(id_of(value) as i64); }
             if var == handed_back && (run || viewed_vars.contains(nikaia_std::index::as_text(&var)) || nullable && found_here.is_a_view()) { state.facts.viewed_text_calls.insert(span.start as i64); }
-            if run && !nullable && !nullable_vars.contains(nikaia_std::index::as_text(&var)) && !check_arguments_a_cut(Some(value)) {
+            if run && !nullable && !into_option && !check_arguments_a_cut(Some(value)) {
                 state.facts.lent_slot_runs.insert(id_of(value) as i64);
                 if check_arguments_a_run(&found_here, given_here) { state.facts.lent_run_views.insert(id_of(value) as i64); }
             }
@@ -690,7 +716,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
             continue;
         }
         if views_into_text(&found_here, &want) && (either_param(&world.here, key, at) || nikaia_std::list::contains(&contract.mixed, &name)) {
-            if argument.arm && at < given.len() as i64 && check_arguments_a_choice((&given[nikaia_std::index::at(at)])) && given_here.is_some() { state.note_mixed(world, (&given[nikaia_std::index::at(at)]), check_arguments_nullable(&want)); } else if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
+            if argument.arm && at >= 0 && at < given.len() as i64 && check_arguments_a_choice(unsafe { nikaia_std::proven::read(&given, (at) as usize) }) && given_here.is_some() { state.note_mixed(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }, check_arguments_nullable(&want)); } else if given_here.is_some() && check_arguments_nullable(&want) && !check_arguments_nullable(&found_here) {
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 state.facts.nullable_args.insert(id_of(value) as i64, FactWrap::Constructor);
             }
@@ -747,7 +773,7 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
                 let value = match given_here { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => continue };
                 if lent && !want.is_a_view() && check_arguments_made_a_path(&wrap) { state.facts.lent_args.insert(id_of(value) as i64); }
-                state.facts.nullable_args.insert(id_of(value) as i64, wrap);
+                if argument.arm && check_arguments_a_plain_some(&wrap) { state.some_at_the_tails(value); } else { state.facts.nullable_args.insert(id_of(value) as i64, wrap); }
             }
             continue;
         }

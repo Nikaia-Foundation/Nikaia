@@ -735,7 +735,13 @@ impl CheckState {
 
 	/// A read of a name, recorded once per expression and statement.
 	fn a_read(ref mut self, expr: ref Expr, path: String, span: ref Span) sync {
-		let key = (id_of(expr) as i64, span.start as i64)
+		self.a_read_at(id_of(expr) as i64, path, span)
+	}
+
+	/// The same under the key of what reads it: a field written by its name
+	/// alone has no expression (`field_key`).
+	fn a_read_at(ref mut self, node: i64, path: String, span: ref Span) sync {
+		let key = (node, span.start as i64)
 		if self.flow.read_index.contains_key(key) {
 			return
 		}
@@ -843,9 +849,8 @@ impl CheckState {
 	/// (#4969), where its frame still stands: what it comes to, where the
 	/// function hands that back or a `let` binds it to a name the body keeps
 	/// (ADR-views-v5 D23, #5076); and a part it reads once the place has a new
-	/// value, which only a part taken out before can still be. An arm over a
-	/// part of an outer arm (`within`) that takes one of its own parts takes
-	/// it out of that part as well.
+	/// value, which only a part taken out before can still be. `within` is the
+	/// part of an outer arm it matched, or -1.
 	fn parts_an_arm_gives_out(
 		ref mut self,
 		world: ref CheckWorld,
@@ -927,9 +932,21 @@ impl CheckState {
 			}
 		}
 		self.flow.parts_given_out.extend(late)
-		if within < 0 {
+	}
+
+	/// **An arm over a part of an outer arm (`within`) that takes one of its
+	/// own parts and can't take it out of the place itself** (#4875) takes it
+	/// out of that part, and the outer arm opens the place (#4969).
+	fn parts_taken_through_the_outer_arm(
+		ref mut self,
+		subject: String,
+		within: i64,
+		handed_from: i64,
+	) sync {
+		if self.scope.len() == 0 || handed_from < 0 {
 			return
 		}
+		let frame = self.scope[self.scope.len() - 1].clone()
 		for local in frame {
 			if !self.flow.in_place_parts.contains(local.id) {
 				continue
@@ -1054,6 +1071,26 @@ impl CheckState {
 		if !any {
 			return
 		}
+		// The parts of a `match` over one of the parts, nested in the arm, are
+		// parts of a value now, and no longer missing in the place.
+		let mut values: collections::BTreeSet[i64] = collections::BTreeSet()
+		for local in frame {
+			values.insert(local.id)
+		}
+		let mut inside: collections::BTreeSet[i64] = collections::BTreeSet()
+		for (outer, inner) in self.narrowing.in_place_inner {
+			if values.contains(outer) {
+				values.insert(inner)
+				inside.insert(inner)
+			}
+		}
+		let mut missing: Vec[CheckPartOut] = []
+		for one in self.parts_out {
+			if !inside.contains(one.binding) {
+				missing.push(one.clone())
+			}
+		}
+		self.parts_out = missing
 		// **They are values here** (#5075), those of a nested arm over one of
 		// them too: a part assigned is no `&mut` written through.
 		for (target, part) in self.flow.parts_assigned {
@@ -1066,17 +1103,22 @@ impl CheckState {
 			}
 		}
 		let node = id_of(body) as i64
+		// The guard and a pattern that looks inside a box keep the arm as it
+		// was: both are read before the arm opens anything.
+		// **The place of a `T?` holds `null` meanwhile** (#4875).
 		let placeholder = self.a_placeholder(world, subject) ?? return
 		self.facts.taking_arms.insert(node, placeholder)
 		// The parts are values here, not references: nothing to copy out.
 		// So are the parts of a `match` over one of them, nested in the arm.
 		let mut nested: collections::BTreeSet[i64] = collections::BTreeSet()
 		for (part_binding, arm) in self.narrowing.in_place_arms {
-			for (_, binding) in found {
-				if binding == part_binding {
-					let added = nested.insert(arm)
-				}
+			if values.contains(part_binding) {
+				let added = nested.insert(arm)
 			}
+		}
+		// Such an arm takes a value apart, and leaves nothing in a place.
+		for arm in nested {
+			self.facts.taking_arms.remove(arm)
 		}
 		let mut kept: collections::BTreeSet[(i64, String)] = collections::BTreeSet()
 		// **A guard is asked before they are taken** (#1136): it still reads

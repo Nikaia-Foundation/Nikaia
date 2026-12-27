@@ -62,6 +62,8 @@ pub struct CheckNarrowing {
     pub lent_part_refs: collections::BTreeSet<i64>,
     pub got_refs: collections::BTreeSet<i64>,
     pub in_place_arms: Vec<(i64, i64)>,
+    pub in_place_paths: collections::BTreeMap<i64, String>,
+    pub in_place_inner: Vec<(i64, i64)>,
     pub kinds: collections::BTreeMap<String, Ty>,
     pub tests: collections::BTreeMap<String, String>,
     pub kind_reads: collections::BTreeMap<i64, (String, Ty)>,
@@ -69,12 +71,12 @@ pub struct CheckNarrowing {
 #[automatically_derived]
 impl nikaia_std::block::DeepSize for CheckNarrowing {
     fn heap(&self) -> usize {
-        nikaia_std::__nikaia_deep_size!(self.narrows) + nikaia_std::__nikaia_deep_size!(self.lost_reads) + nikaia_std::__nikaia_deep_size!(self.not_paths) + nikaia_std::__nikaia_deep_size!(self.maybe_reads) + nikaia_std::__nikaia_deep_size!(self.operand_reads) + nikaia_std::__nikaia_deep_size!(self.compared_reads) + nikaia_std::__nikaia_deep_size!(self.handed_at) + nikaia_std::__nikaia_deep_size!(self.path_reads) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.walls) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.option_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_refs) + nikaia_std::__nikaia_deep_size!(self.lent_part_refs) + nikaia_std::__nikaia_deep_size!(self.got_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_arms) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.tests) + nikaia_std::__nikaia_deep_size!(self.kind_reads)
+        nikaia_std::__nikaia_deep_size!(self.narrows) + nikaia_std::__nikaia_deep_size!(self.lost_reads) + nikaia_std::__nikaia_deep_size!(self.not_paths) + nikaia_std::__nikaia_deep_size!(self.maybe_reads) + nikaia_std::__nikaia_deep_size!(self.operand_reads) + nikaia_std::__nikaia_deep_size!(self.compared_reads) + nikaia_std::__nikaia_deep_size!(self.handed_at) + nikaia_std::__nikaia_deep_size!(self.path_reads) + nikaia_std::__nikaia_deep_size!(self.turns) + nikaia_std::__nikaia_deep_size!(self.walls) + nikaia_std::__nikaia_deep_size!(self.target) + nikaia_std::__nikaia_deep_size!(self.option_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_refs) + nikaia_std::__nikaia_deep_size!(self.lent_part_refs) + nikaia_std::__nikaia_deep_size!(self.got_refs) + nikaia_std::__nikaia_deep_size!(self.in_place_arms) + nikaia_std::__nikaia_deep_size!(self.in_place_paths) + nikaia_std::__nikaia_deep_size!(self.in_place_inner) + nikaia_std::__nikaia_deep_size!(self.kinds) + nikaia_std::__nikaia_deep_size!(self.tests) + nikaia_std::__nikaia_deep_size!(self.kind_reads)
     }
 }
 
 impl CheckNarrowing {
-    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), compared_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
+    pub fn nothing() -> CheckNarrowing { CheckNarrowing { narrows: collections::BTreeMap::new(), lost_reads: collections::BTreeMap::new(), not_paths: collections::BTreeMap::new(), maybe_reads: collections::BTreeSet::new(), operand_reads: collections::BTreeSet::new(), compared_reads: collections::BTreeSet::new(), handed_at: vec![], path_reads: vec![], turns: vec![], walls: vec![], target: -1, option_refs: collections::BTreeSet::new(), in_place_refs: collections::BTreeSet::new(), lent_part_refs: collections::BTreeSet::new(), got_refs: collections::BTreeSet::new(), in_place_arms: vec![], in_place_paths: collections::BTreeMap::new(), in_place_inner: vec![], kinds: collections::BTreeMap::new(), tests: collections::BTreeMap::new(), kind_reads: collections::BTreeMap::new() } }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -215,7 +217,7 @@ pub(crate) fn check_narrow_proved_from_here(state: &mut CheckState, world: &Chec
     if state.scope.is_empty() { return; }
     let frame = unsafe { nikaia_std::proven::sub::<i64>(state.scope.len() as i64, 1) };
     let markers = check_narrow_proofs_for(state, &names, frame);
-    for marker in markers.iter() { state.scope[nikaia_std::index::at(frame)].push(marker.clone()); }
+    for marker in markers.iter() { (*unsafe { nikaia_std::proven::slot(&mut state.scope, (frame) as usize) }).push(marker.clone()); }
 }
 
 pub(crate) fn check_narrow_ends(path: &str, written: &str) -> bool { path == written || ::core::convert::identity(match (::core::convert::AsRef::<str>::as_ref(&(path)), ::core::convert::AsRef::<str>::as_ref(&(written)), ) { (__nikaia_t, __nikaia_f0, ) => __nikaia_t.strip_prefix(__nikaia_f0).and_then(|__nikaia_r| __nikaia_r.strip_prefix(".")).is_some() }) }

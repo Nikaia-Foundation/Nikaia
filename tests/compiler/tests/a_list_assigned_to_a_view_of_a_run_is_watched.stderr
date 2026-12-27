@@ -1,0 +1,57 @@
+error[NK2305]: `v` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_list_assigned_to_a_view_of_a_run_is_watched.nika:10:2
+    |
+  9 | 	q = v
+    |  - `q` keeps a view into `v` here
+ 10 | 	v.push(4)
+    |  ^ `v` changes here
+ 11 | 	println(f"{q?.len() ?? 0}")
+    |             - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `v` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_list_assigned_to_a_view_of_a_run_is_watched.nika:21:2
+    |
+ 18 | 	if v.len() > 2 {
+    |  - `q` keeps a view into `v` here
+    ...
+ 21 | 	v.push(4)
+    |  ^ `v` changes here
+ 22 | 	println(f"{q.len()}")
+    |             - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `v` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_list_assigned_to_a_view_of_a_run_is_watched.nika:29:2
+    |
+ 28 | 	q = v[0..]
+    |  - `q` keeps a view into `v` here
+ 29 | 	v.push(4)
+    |  ^ `v` changes here
+ 30 | 	println(f"{q?.len() ?? 0}")
+    |             - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `v` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_list_assigned_to_a_view_of_a_run_is_watched.nika:37:2
+    |
+ 36 | 	let q: ref Array[i64] = if v.len() > 1 { w } else { v }
+    |      - `q` keeps a view into `v` here
+ 37 | 	v.push(3)
+    |  ^ `v` changes here
+ 38 | 	println(f"{q.len()}")
+    |             - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+error[NK2305]: `m` is changed here, but `q` may point into its data and is used later.
+   --> tests/a_list_assigned_to_a_view_of_a_run_is_watched.nika:46:2
+    |
+ 45 | 	q = m.get("a")
+    |  - `q` keeps a view into `m` here
+ 46 | 	m.insert("b", [1])
+    |  ^ `m` changes here
+ 47 | 	println(f"{q?.len() ?? 0}")
+    |             - `q` is used here, after the change
+    |
+    = help: Use `q` before this change, or put a copy of the text into it with `.clone()`.
+5 changes to data a view still to be used may point into

@@ -3066,6 +3066,7 @@ pub fn check(
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
         before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
+        methods: std::cell::RefCell::new(BTreeMap::new()),
         violations: std::cell::RefCell::new(Vec::new()),
     };
     let said = project_check::project_check_check(
@@ -3115,6 +3116,8 @@ struct CheckHost<'a> {
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
     facts: std::cell::RefCell<Option<check::CheckFacts>>,
+    /// What the walk saw each function call, for `sync::check`.
+    methods: std::cell::RefCell<BTreeMap<String, check::MethodCalls>>,
     /// What `sync::check` found, named by index on the Nikaia side.
     violations: std::cell::RefCell<Vec<nikaia_compiler::sync::Violation>>,
 }
@@ -3135,6 +3138,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             )
         });
         *self.facts.borrow_mut() = Some(checked.facts);
+        *self.methods.borrow_mut() = checked.methods;
         checked.findings
     }
 
@@ -3205,7 +3209,12 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
     }
 
     fn sync_violations(&self) -> i64 {
-        let violations = crate::ledger_columns::sync_check(self.parsed, self.own, &self.library);
+        let violations = crate::ledger_columns::sync_check(
+            self.parsed,
+            self.own,
+            &self.library,
+            &self.methods.borrow(),
+        );
         let count = violations.len() as i64;
         *self.violations.borrow_mut() = violations;
         count
@@ -3390,6 +3399,9 @@ pub struct Explain {
     pub races: bool,
     /// #3666's report: each syntax construct a file uses, with its line.
     pub constructs: bool,
+    /// #4762's report: where a function works in the memory of the value it
+    /// consumes, and why where it does not (ADR-views-v5 D39).
+    pub reuse: bool,
     /// ADR-termination-v1 D4's report: every loop and recursion, and whether
     /// a measure shows it ends.
     pub terminates: bool,
@@ -3447,6 +3459,7 @@ impl Explain {
             self.trust,
             self.order_free,
             self.constructs,
+            self.reuse,
             self.terminates,
             self.stack,
             self.races
@@ -3511,6 +3524,20 @@ pub fn explain_keeping(
         }
         false => Vec::new(),
     };
+    let sharing = match kinds.iter().any(|kind| kind == "sharing") {
+        true => {
+            let units: Vec<&crate::parser::Parsed> =
+                program.units.iter().map(|unit| &unit.parsed).collect();
+            modules::PackageSharing::of(
+                program,
+                &units,
+                reads,
+                &nikaia_compiler::ty::method_index(&program.contracts),
+                settings.build.crossings_are_possible(),
+            )
+        }
+        false => modules::PackageSharing::default(),
+    };
     // **Whole-program reports, made once** (ADR-termination-v1, #1577): over
     // the program's own files; another package's functions are a library's.
     let recursion = match want.terminates || want.stack {
@@ -3521,6 +3548,7 @@ pub fn explain_keeping(
         program,
         settings,
         reads,
+        sharing,
         library: crate::contracts::std_ledger(),
         newly,
         kept: RefCell::new(BTreeMap::new()),
@@ -3545,6 +3573,8 @@ struct ExplainHost<'a> {
     newly: check::Newly,
     /// What `--bounds` checked of each own unit, for the build (#727).
     kept: RefCell<BTreeMap<usize, check::Checked>>,
+    /// What each package's files agree on, for `--sharing` (#5602).
+    sharing: modules::PackageSharing,
     /// Each unit's `--tethers` report, made ahead in parallel (#3112).
     tethers: Vec<String>,
     /// Each unit's `--terminates` and `--stack` reports, made ahead.
@@ -3687,7 +3717,7 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                     tasks
                 }
             }
-            "sharing" => crate::ledger_columns::sharing_report(
+            "sharing" => crate::ledger_columns::sharing_report_beside(
                 &unit.parsed,
                 &program.contracts,
                 library,
@@ -3696,12 +3726,24 @@ impl project_check::ProjectCheckExplainHost for ExplainHost<'_> {
                 // D2, #1502); an explanation runs before it, so it asks the
                 // check's walk the emitter asks.
                 Some(&self.propagation(at as usize)),
+                self.sharing
+                    .outside(&unit.package)
+                    .unwrap_or(&BTreeSet::new()),
             ),
             // The constructs the parser read (#3666); the walk is Nikaia's.
             "constructs" => nikaia_compiler::constructs_report(
                 &unit.parsed.program,
                 &unit.parsed.expr_spans,
                 &unit.source,
+            ),
+            // What the check's walk recorded, handed through as it is
+            // (ADR-views-v5 D39, ADR-platform-layer-v1).
+            "reuse" => nikaia_compiler::reuse_report(
+                &unit.parsed.view(),
+                &program.contracts,
+                &self.propagation(at as usize),
+                &unit.source,
+                unit.path.display().to_text(),
             ),
             // Made ahead, on every core (#3112).
             "tethers" => self.tethers[at as usize].clone(),
