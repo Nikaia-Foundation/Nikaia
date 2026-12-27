@@ -399,9 +399,9 @@ pub struct SyncNode {
 /// it files each body's answers under (ADR-288), and the unit being walked.
 pub struct SyncGraph {
 	pub methods: collections::BTreeMap[String, MethodsCalled],
-	/// The names each body calls as code, and whether that code may pause, as
-	/// the type checker saw them (`CheckMethodCalls::code_called`).
-	pub code_called: collections::BTreeMap[String, collections::BTreeMap[String, bool]],
+	/// The calls of code each body makes, as the type checker saw them
+	/// (`CheckMethodCalls::code_called`).
+	pub code_called: collections::BTreeMap[String, collections::BTreeMap[i64, CheckCodeCalled]],
 	pub nodes: collections::BTreeMap[String, SyncNode],
 	pub unit: i64,
 }
@@ -429,7 +429,8 @@ pub fn unit_sync(
 						names,
 					),
 					items,
-					code_known(code_of(generics, args, body, names), graph.code_called[key]),
+					code_of(generics, args, body, names),
+					graph.code_called[key],
 					names,
 					own,
 					library,
@@ -453,10 +454,8 @@ pub fn unit_sync(
 									names,
 								),
 								items,
-								code_known(
-									code_of(generics, args, body, names),
-									graph.code_called[key],
-								),
+								code_of(generics, args, body, names),
+								graph.code_called[key],
 								names,
 								own,
 								library,
@@ -594,35 +593,18 @@ fn code_of(
 }
 
 // **What the type checker saw called as code**, by the function: only its type
-// says what an element of a list, a field or a call's result holds (#5660).
+// says what an element of a list, a field or a call's result holds (#5660), and
+// only the scope a call stands in which binding its name is (#5739).
 fn code_called_of(
 	resolved: ref collections::BTreeMap[String, CheckMethodCalls],
-) -> collections::BTreeMap[String, collections::BTreeMap[String, bool]] {
-	let mut called: collections::BTreeMap[String, collections::BTreeMap[String, bool]] = collections::BTreeMap()
+) -> collections::BTreeMap[String, collections::BTreeMap[i64, CheckCodeCalled]] {
+	let mut called: collections::BTreeMap[String, collections::BTreeMap[i64, CheckCodeCalled]] = collections::BTreeMap()
 	for (key, calls) in resolved {
 		if calls.code_called.len() > 0 {
 			called.insert(key.clone(), calls.code_called.clone())
 		}
 	}
 	return called
-}
-
-// `code` with what the type checker saw called as code: a call of code that
-// never pauses is no call of a name nothing describes, and a name of `code`
-// may pause where a binding that shadows it does. Any other that may pause is
-// left out, since `code_pauses` takes the claim away already.
-fn code_known(
-	code: collections::BTreeMap[String, bool],
-	called: ref collections::BTreeMap[String, bool]?,
-) -> collections::BTreeMap[String, bool] {
-	let mut known = code.clone()
-	let seen = called ?? return known
-	for (name, pauses) in seen {
-		if pauses == known.contains_key(name) {
-			known.insert(name.clone(), pauses)
-		}
-	}
-	return known
 }
 
 // **Code bound to a local is that code under another name** (#1117): `let r =
@@ -702,18 +684,20 @@ fn code_source(
 	}
 }
 
-// What one body does to its own claim: the calls the walk met, each by the
-// one resolution every analysis shares (`callee_named`, ADR-288).
+// What one body does to its own claim: the calls the walk met, each as the
+// type checker saw it where it is one of code (`called`), else by the one
+// resolution every analysis shares (`callee_named`, ADR-288).
 fn sync_node(
 	seen: ref Vec[Seen],
 	items: ref Vec[Spanned[Item]],
 	code: ref collections::BTreeMap[String, bool],
+	called: ref collections::BTreeMap[i64, CheckCodeCalled]?,
 	names: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
 	library: ref Ledger,
 	unit: i64,
 ) -> SyncNode {
-	let mut node = SyncNode {
+	let mut found = SyncNode {
 		reach: SyncReach {
 			blocked: false,
 			calls: collections::BTreeSet(),
@@ -727,42 +711,41 @@ fn sync_node(
 		match one {
 			// A `select` and an `async` group join on the executor (ADR-292 D16).
 			Seen::Joins { construct, span } => {
-				node.reach.blocked = true
-				first_site(span, f"an `{construct}` block", node)
+				found.reach.blocked = true
+				first_site(span, f"an `{construct}` block", found)
 			}
-			Seen::Call { name, span, .. } => {
-				let callee = callee_named(names, name.clone(), own, library, items)
-				if hidden_by_pausing_code(callee, name, code) {
-					opaque_call(name.clone(), span, code, node)
+			Seen::Call { name, node, span, .. } => {
+				match called?.get(node) {
+					known => code_call(known, name, span, found),
+					null => sync_call(
+						callee_named(names, name.clone(), own, library, items),
+						span,
+						code,
+						found,
+					),
 				}
-				sync_call(callee, span, code, node)
 			}
-			Seen::Spawn { span } => sync_call(Callee::Opaque(null), span, code, node),
-			Seen::Opaque { span } => sync_call(Callee::Opaque(null), span, code, node),
+			Seen::Spawn { span } => sync_call(Callee::Opaque(null), span, code, found),
+			Seen::Opaque { span } => sync_call(Callee::Opaque(null), span, code, found),
 			else => {},
 		}
 	}
-	node.reach.pauses_here = node.site != null
-	return node
+	found.reach.pauses_here = found.site != null
+	return found
 }
 
-/// **Whether a name that resolves to a function is also code of the body that
-/// may pause** (`code_of`): a parameter named `print` hides the `print` of
-/// `std`, so what it may do counts. The function the name resolves to counts
-/// as well, since the walk does not say whether a call stands above the `let`
-/// that takes the name.
-fn hidden_by_pausing_code(
-	callee: ref Callee?,
-	name: String,
-	code: ref collections::BTreeMap[String, bool],
-) -> bool {
-	if !(code.get(name) ?? false) {
-		return false
+// A call of code the type checker saw: code that never pauses takes nothing
+// away, a parameter's lambda decides (ADR-288 D29), and any other code that
+// may pause does.
+fn code_call(called: ref CheckCodeCalled, name: String, span: ref Span, mut node: SyncNode) {
+	if !called.pauses {
+		return
 	}
-	let known = callee ?? return true
-	return match known {
-		Callee::Opaque(_) => false,
-		else => true,
+	first_site(span, f"`{name}`", node)
+	if called.parameter.is_empty() {
+		node.reach.blocked = true
+	} else {
+		node.reach.through_code.insert(called.parameter.clone())
 	}
 }
 
@@ -873,13 +856,17 @@ pub struct Violation {
 
 // What a `sync` function promised, and the code parameters whose calls the
 // promise allows: one whose type says `sync` (Part I 5.4 C) and one `sync(f)`
-// names (ADR-288 D31) are the caller's to answer for. `code` is every name the
-// body has for code, and whether that code may pause (`code_of`).
+// names (ADR-288 D31) are the caller's to answer for. `called` is what the type
+// checker saw of each call of code, and `named` the parameters `sync(f)` names;
+// `allowed` and `code`, every name the body has for code and whether that code
+// may pause (`code_of`), answer for a call it did not see.
 struct Promise {
 	caller: String,
 	promise: String,
 	allowed: collections::BTreeSet[String],
 	code: collections::BTreeMap[String, bool],
+	called: collections::BTreeMap[i64, CheckCodeCalled],
+	named: Vec[String],
 }
 
 /// **Every call a `sync` function of one unit makes that the ledgers say can
@@ -915,7 +902,7 @@ fn unit_violations(
 	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	own: ref Ledger,
 	library: ref Ledger,
-	code_called: ref collections::BTreeMap[String, collections::BTreeMap[String, bool]],
+	code_called: ref collections::BTreeMap[String, collections::BTreeMap[i64, CheckCodeCalled]],
 ) -> Vec[Violation] {
 	let mut found: Vec[Violation] = []
 	for item in items {
@@ -929,7 +916,6 @@ fn unit_violations(
 					is_sync,
 					sync_by,
 					code_called[key],
-					own,
 					names,
 				)
 					?? continue
@@ -961,7 +947,6 @@ fn unit_violations(
 								is_sync,
 								sync_by,
 								code_called[key],
-								own,
 								names,
 							)
 								?? continue
@@ -1029,7 +1014,7 @@ pub fn unit_pausing(
 				Item::Fn { name, args, body, .. } => {
 					let key = key_of_function(name, "", names)
 					if key == one {
-						let promise = promise_of(key, args, body, true, [], null, own, names)
+						let promise = promise_of(key, args, body, true, [], null, names)
 							?? continue
 						let mut found: Vec[Violation] = []
 						violations_in(
@@ -1063,8 +1048,7 @@ fn promise_of(
 	body: ref Block,
 	is_sync: bool,
 	sync_by: ref Vec[winnow_grammar::Symbol],
-	called: ref collections::BTreeMap[String, bool]?,
-	own: ref Ledger,
+	called: ref collections::BTreeMap[i64, CheckCodeCalled]?,
 	names: ref winnow_grammar::InternerContext,
 ) -> Promise? {
 	if !is_sync && sync_by.len() == 0 {
@@ -1089,21 +1073,6 @@ fn promise_of(
 	}
 	// The locals bound to such code are kept with it (#1117).
 	code_bound_in(body, names, kept)
-	// **What the type checker saw called as code is that code** (#5660), and
-	// may pause where one call by the name may; a parameter `sync(f)` names
-	// stays the caller's to answer for. Code that never pauses named like a
-	// function of the package is left to that function, which the body may
-	// call as well.
-	let seen: collections::BTreeMap[String, bool] = called?.clone() ?? collections::BTreeMap()
-	for (name, pauses) in seen {
-		if named.contains(name) {
-			continue
-		}
-		if pauses || !(kept.contains_key(name) || own.functions.contains_key(name)) {
-			kept.insert(name.clone(), pauses)
-			allowed.remove(name)
-		}
-	}
 	for (local, pauses) in kept {
 		if !pauses {
 			allowed.insert(local.clone())
@@ -1114,7 +1083,14 @@ fn promise_of(
 		let joined = named.join(", ")
 		promise = f"sync({joined})"
 	}
-	return Promise { caller: caller.clone(), promise: promise, allowed: allowed, code: kept }
+	return Promise {
+		caller: caller.clone(),
+		promise: promise,
+		allowed: allowed,
+		code: kept,
+		called: called?.clone() ?? collections::BTreeMap(),
+		named: named,
+	}
 }
 
 fn violations_in(
@@ -1136,7 +1112,20 @@ fn violations_in(
 				false,
 				true,
 			)),
-			Seen::Call { name, span, .. } => {
+			Seen::Call { name, node, span, .. } => {
+				// **A call of code is what its own binding holds** (#5739):
+				// the parameter `sync(f)` names stays the caller's to answer
+				// for, by whatever name, and other code that may pause does
+				// not, also under the parameter's name.
+				match promise.called.get(node) {
+					known => {
+						if known.pauses && !promise.named.contains(known.parameter) {
+							found.push(violation(promise, span, name, false, false, false))
+						}
+						continue
+					},
+					null => {},
+				}
 				// A code parameter the promise names is the caller's to keep.
 				if !name.contains("::") && promise.allowed.contains(name) {
 					continue

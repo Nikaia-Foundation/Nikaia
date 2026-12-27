@@ -1,0 +1,9 @@
+error[NK1154]: This list mixes `fn(i64) -> i64` and `fn(String) -> i64 sync`, but a list holds one type.
+   --> tests/a_list_of_code_of_two_types_is_refused.nika:11:2
+    |
+ 11 | 	let a = [fn(x: i64) { x + 1 }, slow, fn(s: String) { s.bytes.len() }]
+    |  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: The first element with a known type sets the type for the rest.
+    = help: Convert the element that doesn't fit, or use two lists.
+1 type error

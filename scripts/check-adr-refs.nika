@@ -35,6 +35,7 @@
 use std::cli
 use std::collections
 use std::fs
+use std::io
 use std::path
 use std::process
 use std::regex
@@ -134,7 +135,16 @@ fn refs_walk(root: fs::Root, dir: String, mut out: Vec[String]) throws {
 		let mut rel = name.clone()
 		if !dir.is_empty() { rel = f"{dir}/{name}" }
 		if !path::is_below(rel) { continue }
-		if fs::metadata(rel, root).is_dir() {
+		// A link that leads out of the root, or nowhere, is no file of the
+		// tree (`packages/parser-generator/oracle/crate`): it is passed over.
+		let about = fs::metadata(rel, root) catch {
+			match error {
+				io::IoError::Outside(_) => continue,
+				io::IoError::NotFound(_) => continue,
+				else => throw error,
+			}
+		}
+		if about.is_dir() {
 			refs_walk(root.clone(), rel, out)
 		} else if refs_searched(rel) {
 			out.push(rel)

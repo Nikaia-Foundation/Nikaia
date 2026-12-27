@@ -217,7 +217,7 @@ fn collect_from_pattern(p: ref ModelPattern, mut kws: collections::HashSet[Strin
 		ModelPattern::Plus(i) => collect_from_pattern(i, kws)
 		ModelPattern::Bounded(i, _, _, _) => collect_from_pattern(i, kws)
 		ModelPattern::SpanBinding(i, _) => collect_from_pattern(i, kws)
-		ModelPattern::Recover(_, body, sync_) => {
+		ModelPattern::Recover(_, body, sync_, _) => {
 			collect_from_pattern(body, kws)
 			collect_from_pattern(sync_, kws)
 		}
@@ -300,7 +300,7 @@ pub fn analysis_collect_bindings(patterns: ref Vec[ModelPattern]) -> Vec[String]
 				bindings.push(ident.clone())
 				extend_bindings(bindings, inner)
 			}
-			ModelPattern::Recover(b, body, _) => match b {
+			ModelPattern::Recover(b, body, _, _) => match b {
 				n => bindings.push(n.clone())
 				null => extend_bindings(bindings, body)
 			}
@@ -469,7 +469,7 @@ pub fn get_simple_peek(
 		ModelPattern::Plus(inner) => get_simple_peek(inner, kws)
 		ModelPattern::Bounded(inner, _, _, _) => get_simple_peek(inner, kws)
 		ModelPattern::SpanBinding(inner, _) => get_simple_peek(inner, kws)
-		ModelPattern::Recover(_, body, _) => get_simple_peek(body, kws)
+		ModelPattern::Recover(_, body, _, _) => get_simple_peek(body, kws)
 		ModelPattern::Group(_, alts) => {
 			if alts.len() == 1 && alts[0].seq.len() > 0 {
 				return get_simple_peek(alts[0].seq[0], kws)
@@ -507,7 +507,7 @@ pub fn get_peek_token_string(patterns: ref Vec[ModelPattern]) -> String? {
 		ModelPattern::Plus(inner) => get_peek_token_string([inner.clone()])
 		ModelPattern::Bounded(inner, _, _, _) => get_peek_token_string([inner.clone()])
 		ModelPattern::SpanBinding(inner, _) => get_peek_token_string([inner.clone()])
-		ModelPattern::Recover(_, body, _) => get_peek_token_string([body.clone()])
+		ModelPattern::Recover(_, body, _, _) => get_peek_token_string([body.clone()])
 		ModelPattern::Group(_, alts) => {
 			if alts.len() == 1 {
 				return get_peek_token_string(alts[0].seq)
@@ -665,7 +665,7 @@ pub fn is_nullable(pattern: ref ModelPattern) -> bool {
 		// its element is.
 		ModelPattern::Bounded(q, min, _, _) => min == 0 || is_nullable(q)
 		ModelPattern::SpanBinding(inner, _) => is_nullable(inner)
-		ModelPattern::Recover(_, _, _) => true
+		ModelPattern::Recover(_, _, _, _) => true
 		ModelPattern::Peek(_, _) => true
 		ModelPattern::Not(_) => true
 		ModelPattern::Until(_, _, _) => true
@@ -770,7 +770,7 @@ fn is_pattern_nullable_precise(
 		// Peek/Not consume nothing
 		ModelPattern::Optional(_) => true
 		ModelPattern::Repeat(_) => true
-		ModelPattern::Recover(_, _, _) => true
+		ModelPattern::Recover(_, _, _, _) => true
 		ModelPattern::Peek(_, _) => true
 		ModelPattern::Not(_) => true
 		ModelPattern::Until(_, _, _) => true
@@ -960,7 +960,7 @@ fn nullable_dep(
 			collect_nullable_deps([inner.clone()], nullable_rules, deps)
 			true
 		}
-		ModelPattern::Recover(_, body, _) => {
+		ModelPattern::Recover(_, body, _, _) => {
 			collect_nullable_deps([body.clone()], nullable_rules, deps)
 			true
 		}
@@ -1083,7 +1083,7 @@ fn collect_called_rules(patterns: ref Vec[ModelPattern], mut out: Vec[String]) {
 					null => {}
 				}
 			}
-			ModelPattern::Recover(_, body, sync_) => {
+			ModelPattern::Recover(_, body, sync_, _) => {
 				collect_called_rules([body.clone()], out)
 				collect_called_rules([sync_.clone()], out)
 			}
@@ -1282,7 +1282,7 @@ fn collect_first_from_pattern(
 			inner_first(inner, first_sets, nullable_rules, acc)
 			true
 		}
-		ModelPattern::Recover(_, body, _) => {
+		ModelPattern::Recover(_, body, _, _) => {
 			inner_first(body, first_sets, nullable_rules, acc)
 			true
 		}
@@ -1378,6 +1378,17 @@ fn arguments_structure_eq(args1: ref Vec[Argument], args2: ref Vec[Argument]) ->
 }
 
 // Computed bounds are the same only when written the same.
+// The closures of two `recover(…)`: both absent, or both written the same.
+fn same_make(m1: ref Vec[Tok]?, m2: ref Vec[Tok]?) -> bool {
+	return match m1 {
+		x => match m2 {
+			y => toks_eq(x, y)
+			null => false
+		}
+		null => m2 == null
+	}
+}
+
 fn same_dyn_bounds(d1: ref DynBounds?, d2: ref DynBounds?) -> bool {
 	return match d1 {
 		x => match d2 {
@@ -1496,8 +1507,10 @@ fn pattern_structure_eq(q1: ref ModelPattern, q2: ref ModelPattern) -> bool {
 				&& pattern_structure_eq(i1, i2)
 			else => false
 		}
-		ModelPattern::Recover(_, b1, s1) => match p2 {
-			ModelPattern::Recover(_, b2, s2) => pattern_structure_eq(b1, b2)
+		// A closure is the same only when written the same.
+		ModelPattern::Recover(_, b1, s1, m1) => match p2 {
+			ModelPattern::Recover(_, b2, s2, m2) => same_make(m1, m2)
+				&& pattern_structure_eq(b1, b2)
 				&& pattern_structure_eq(s1, s2)
 			else => false
 		}
