@@ -66,7 +66,7 @@ export const EYE_VERTEX = `varying vec3 vO,vN;
 void main(){vO=normalize(normal);vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`;
 
 // Pupil, iris with fibres, two highlights and the lid, all painted on a ball.
-export const EYE_FRAGMENT = `uniform vec3 gaze,lid,tint; uniform float closed; varying vec3 vO,vN;
+export const EYE_FRAGMENT = `uniform vec3 gaze,lid,tint; uniform float closed,joy; varying vec3 vO,vN;
 float rnd(float x){return fract(sin(x*91.7)*4375.5);}
 float noise(float x,float p){float i=floor(x),f=fract(x);return mix(rnd(mod(i,p)),rnd(mod(i+1.,p)),f*f*(3.-2.*f));}
 void main(){
@@ -85,8 +85,14 @@ void main(){
   c=mix(c,vec3(.95),smoothstep(e,-e,length(n.xy-vec2(.30,-.34))-.095));
   float g=mix(1.15,-1.1,closed)-o.x*o.x*.12*closed;
   float d=o.y-g;
-  c=mix(c,lid*(.42+.75*max(n.y*.6+n.z*.55,0.))*(.86+.28*noise(q*90.+w*3.,90.)),smoothstep(-.01,.01,d));
+  c=mix(c,lid*(.5+.55*max(n.y*.55+n.z*.6,0.))*(.93+.14*noise(o.x*70.+o.y*9.+90.,299.)),smoothstep(-.01,.01,d));
   c=mix(c,vec3(.02,.012,.01),(1.-smoothstep(.0,.05,abs(d)))*step(.02,closed));
+  // A smile lifts the cheek over the eye from below.
+  float u=mix(-1.25,.42,joy)-o.x*o.x*mix(.4,.95,joy)-o.y;
+  c=mix(c,lid*(.5+.55*max(n.y*.55+n.z*.6,0.))*(.93+.14*noise(o.x*70.+o.y*9.+90.,299.)),smoothstep(-.01,.01,u));
+  c=mix(c,vec3(.02,.012,.01),(1.-smoothstep(.02,mix(.045,.085,joy),abs(u)))*step(.02,joy));
+  // Laughing, only the line of the lashes is left.
+  c=mix(c,lid*(.5+.55*max(n.y*.55+n.z*.6,0.))*(.93+.14*noise(o.x*70.+o.y*9.+90.,299.)),smoothstep(.75,1.,joy)*smoothstep(.0,.03,-u-.07));
   gl_FragColor=vec4(c*mix(vec3(1.),tint,.6),1.);
   #include <colorspace_fragment>
 }`;
