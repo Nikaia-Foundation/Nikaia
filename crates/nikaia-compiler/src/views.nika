@@ -2203,7 +2203,7 @@ fn note_typed(mut here: Here, name: String, ty: Ty) {
 
 // What `name` was noted to be last.
 fn noted_type(here: ref Here, name: String) -> Ty {
-	for (local, ty) in here.made.iter().rev() {
+	for (local, ty, _) in here.made.iter().rev() {
 		if local == name {
 			return ty.clone()
 		}
