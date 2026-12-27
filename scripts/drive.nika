@@ -2970,21 +2970,21 @@ fn drive_warnings_of(paths: Vec[String]) -> Vec[String] throws {
 	return out
 }
 
-// drive_warnings as a step beside others (drive_beside_start), for a package:
+// drive_warnings as a step beside others (drive_beside_feed), for a package:
 // the files changed since develop go through a list, one line of a shell being
 // too short for all the test programs.
-fn drive_warnings_beside(exe: String) -> Vec[DriveBeside] throws {
+fn drive_warnings_beside(exe: String) -> Vec[DriveWaiting] throws {
 	let paths = drive_warnings_of(drive_changed_since("refs/remotes/origin/develop", "HEAD"))
 	if paths.len() == 0 { return [] }
-	drive_log(f"LOCAL warnings ({paths.len()} .nika files)")
 	// Left there: the step reads it again where the kernel killed it.
 	let list = "target/drive-warnings.list"
 	fs::write(list, drive_here(), paths.join("\n") + "\n")
-	return [drive_beside_start(
-		"warnings",
-		"nikaia run scripts/warnings.nika",
-		f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} xargs -a {list} -d '\\n' '{exe}' run scripts/warnings.nika --",
-	)]
+	return [DriveWaiting {
+		name: "warnings",
+		title: "nikaia run scripts/warnings.nika",
+		command: f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} xargs -a {list} -d '\\n' '{exe}' run scripts/warnings.nika --",
+		gb: 3,
+	}]
 }
 
 // What CI checks on develop, run before the push (owner, 2026-12-20: develop
@@ -3122,65 +3122,70 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 	// The gate counts with the driver's compiler first (`--running`) and builds
 	// the release one only where a row is over its limit or less than 1 %
 	// below: that build alone was six of the round's forty minutes (2026-12-23).
+	// All at once took more memory than the machine has (13 GB for four of them
+	// on 2026-12-27, and the kernel ended the unproved checks): each waits until
+	// what it takes at its highest fits beside those that run (drive_beside_feed).
+	let mut waiting: Vec[DriveWaiting] = []
 	let mut beside: Vec[DriveBeside] = []
+	let room = drive_beside_room()
 	// Theirs go last in the report, whenever they end.
 	let mut late: Vec[(String, String)] = []
 	// Those the kernel killed beside the others, run again alone at the end.
 	let mut alone: Vec[(String, String)] = []
 	if whole {
-		for step in drive_warnings_beside(exe) { beside.push(step) }
+		for step in drive_warnings_beside(exe) { waiting.push(step) }
 	}
 	if whole || drive_unproved_touched(paths) {
-		drive_log("LOCAL unproved checks")
-		beside.push(drive_beside_start(
-			"unproved",
-			"nikaia run scripts/unproved.nika -- --check",
-			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/unproved.nika -- --check",
-		))
+		waiting.push(DriveWaiting {
+			name: "unproved",
+			title: "nikaia run scripts/unproved.nika -- --check",
+			command: f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/unproved.nika -- --check",
+			gb: 4,
+		})
 	}
 	// Its tests take seconds of the 300 each may, so a busy machine trips none.
 	if whole || drive_sound_touched(paths) {
-		drive_log("LOCAL packages/logic-sound")
-		beside.push(drive_beside_start(
-			"logic-sound",
-			"nikaia test --project packages/logic-sound",
-			drive_sound_command(exe),
-		))
+		waiting.push(DriveWaiting {
+			name: "logic-sound",
+			title: "nikaia test --project packages/logic-sound",
+			command: drive_sound_command(exe),
+			gb: 3,
+		})
 	}
 	if whole || drive_perf_touched(paths) {
-		drive_log(f"LOCAL perfgate {drive_perf_rows()}")
-		beside.push(drive_beside_start(
-			"perfgate",
-			f"nikaia run scripts/perfgate.nika -- --only {drive_perf_rows()}",
-			f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}",
-		))
+		waiting.push(DriveWaiting {
+			name: "perfgate",
+			title: f"nikaia run scripts/perfgate.nika -- --only {drive_perf_rows()}",
+			command: f"NIKAIA_CACHE_LIMIT={drive_cache_limit()} '{exe}' run scripts/perfgate.nika -- --running --only {drive_perf_rows()}",
+			gb: 3,
+		})
 	}
 	// Three Cargo runs: where two want one target directory, Cargo's lock makes
 	// the second wait.
 	if whole || drive_workspace_touched(paths) {
-		drive_log("LOCAL tests of the other workspace crates")
-		beside.push(drive_beside_start(
-			"workspace",
-			"cargo test --workspace --exclude nikaia",
-			"cargo test -q --workspace --exclude nikaia --profile fast --tests",
-		))
-		drive_log("LOCAL clippy")
+		waiting.push(DriveWaiting {
+			name: "workspace",
+			title: "cargo test --workspace --exclude nikaia",
+			command: "cargo test -q --workspace --exclude nikaia --profile fast --tests",
+			gb: 2,
+		})
 		// Its compiles at once are capped as the mark's check caps them (#5079):
 		// it runs beside the other steps, and four of them were killed.
 		let cores = text::parse_i64(process::command("nproc", []).run().stdout.trim()) ?? 2
-		beside.push(drive_beside_start(
-			"clippy",
-			"cargo clippy --all-targets",
-			f"cargo clippy -q --all-targets -j ${{CARGO_BUILD_JOBS:-{drive_check_builds(cores)}}} -- -D warnings",
-		))
+		waiting.push(DriveWaiting {
+			name: "clippy",
+			title: "cargo clippy --all-targets",
+			command: f"cargo clippy -q --all-targets -j ${{CARGO_BUILD_JOBS:-{drive_check_builds(cores)}}} -- -D warnings",
+			gb: 4,
+		})
 	}
 	if whole || drive_wasm_touched(paths) {
-		drive_log("LOCAL std for wasm32")
-		beside.push(drive_beside_start(
-			"wasm",
-			"cargo check -p nikaia-std --target wasm32-unknown-unknown",
-			"CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo check -q -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown",
-		))
+		waiting.push(DriveWaiting {
+			name: "wasm",
+			title: "cargo check -p nikaia-std --target wasm32-unknown-unknown",
+			command: "CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo check -q -p nikaia-std --no-default-features --features reentrancy-check --target wasm32-unknown-unknown",
+			gb: 1,
+		})
 	}
 	// `--check` answers nothing new for a directory whose refresh failed, and
 	// the work gate needs the log of a green check.
@@ -3213,6 +3218,7 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 			f"env -u NIKAIA_DUMP_ACCEPTED NIKAIA_CACHE_LIMIT={drive_cache_limit()} NIKAIA_WORK_LOG='{log}' '{exe}' run scripts/ledgers.nika -- --check --exe '{drive_abs(exe)}'",
 		)
 		while check.try_wait() == null {
+			drive_beside_feed(waiting, beside, room - 3)
 			drive_beside_judged(late, alone, beside)
 			process::command("sleep", ["1"]).run()
 		}
@@ -3256,7 +3262,8 @@ fn drive_watch_tests(paths: Vec[String], whole: bool) -> Vec[(String, String)] t
 				began,
 			)
 		}
-	while beside.len() > 0 {
+	while waiting.len() + beside.len() > 0 {
+		drive_beside_feed(waiting, beside, room)
 		drive_beside_judged(late, alone, beside)
 		if beside.len() > 0 { process::command("sleep", ["1"]).run() }
 	}
@@ -3354,15 +3361,58 @@ struct DriveBeside {
 	began: i64,
 	step: process::Child,
 	command: String,
+	gb: i64,
 }
 
-fn drive_beside_start(name: String, title: String, command: String) -> DriveBeside throws {
-	return DriveBeside {
-		name: name.clone(),
-		title: title,
-		began: drive_now(),
-		step: drive_step_start(name, command),
-		command: command.clone(),
+// A step that waits for room beside the others, and the GB of memory it takes
+// at its highest.
+struct DriveWaiting { name: String, title: String, command: String, gb: i64 }
+
+// The GB the steps of a round may take together: what the machine has less 3,
+// for the system, the driver and an agent beside it.
+fn drive_beside_room() -> i64 throws {
+	let said = process::command(
+		"awk",
+		["/^MemTotal:/ { print int($2 / 1048576) }", "/proc/meminfo"],
+	).run().stdout.trim().clone()
+	return (text::parse_i64(said) ?? 0) - 3
+}
+
+// Which of the steps that wait, each taking its GB of SIZES, starts next with
+// LEFT GB free beside RUNNING others; null where none may yet.
+fn drive_beside_next(sizes: ref Vec[i64], left: i64, running: i64) -> i64? {
+	if sizes.len() == 0 { return null }
+	if running == 0 { return 0 }
+	for (i, gb) in sizes.iter().enumerate() {
+		if gb <= left { return i }
+	}
+	return null
+}
+
+// Starts those of WAITING that fit into ROOM GB beside the steps BESIDE, in
+// their order, a small one before a large one that does not fit yet. With
+// nothing beside, the first starts whatever it takes.
+fn drive_beside_feed(
+	mut waiting: ref Vec[DriveWaiting],
+	mut beside: ref Vec[DriveBeside],
+	room: i64,
+) throws {
+	let mut left = room
+	for b in beside { left -= b.gb }
+	while waiting.len() > 0 {
+		let sizes: Vec[i64] = waiting.iter().map(fn(w) { w.gb }).collect()
+		let at = drive_beside_next(sizes, left, beside.len()) ?? return
+		let w = waiting.remove(at)
+		drive_log(f"LOCAL {w.title}")
+		left -= w.gb
+		beside.push(DriveBeside {
+			name: w.name.clone(),
+			title: w.title.clone(),
+			began: drive_now(),
+			step: drive_step_start(w.name.clone(), w.command.clone()),
+			command: w.command.clone(),
+			gb: w.gb,
+		})
 	}
 }
 
@@ -4391,13 +4441,39 @@ fn drive_autostash_settle(cause: String) throws {
 		let index = dir + ".rs"
 		let within = dir + "/"
 		if !generated.iter().any(fn(p) { p == index || p.starts_with(within) }) { continue }
-		let added = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		let added = process::command(
+			"git",
+			[
+				"diff",
+				"--name-only",
+				"--no-renames",
+				"--diff-filter=A",
+				"HEAD",
+				"--",
+				"./" + dir,
+				"./" + index,
+			],
+		).run().stdout.trim().clone()
 		for path in added.split("\n") {
 			if path != "" { process::command("git", ["rm", "-q", "-f", "--", "./" + path]).run() }
 		}
-		let changed = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=MD", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		let changed = process::command(
+			"git",
+			[
+				"diff",
+				"--name-only",
+				"--no-renames",
+				"--diff-filter=MD",
+				"HEAD",
+				"--",
+				"./" + dir,
+				"./" + index,
+			],
+		).run().stdout.trim().clone()
 		for path in changed.split("\n") {
-			if path != "" && !generated.iter().any(fn(p) { p == path }) { generated.push(path.clone()) }
+			if path != "" && !generated.iter().any(fn(p) { p == path }) {
+				generated.push(path.clone())
+			}
 		}
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
@@ -13510,6 +13586,16 @@ fn main() throws {
 	}
 	if args.len() == 2 && args[1] == "--killed-beside" {
 		println(if drive_killed(drive_stdin()) { "again alone" } else { "red" })
+		return
+	}
+	if args.len() > 4 && args[1] == "--beside-next" {
+		let mut sizes: Vec[i64] = []
+		for a in args.iter().skip(4) { sizes.push(text::parse_i64(a) ?? 0) }
+		let left = text::parse_i64(args[2]) ?? 0
+		match drive_beside_next(sizes, left, text::parse_i64(args[3]) ?? 0) {
+			null => println("none"),
+			at => println(f"{at}"),
+		}
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {
