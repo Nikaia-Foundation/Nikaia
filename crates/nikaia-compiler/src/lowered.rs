@@ -4682,7 +4682,7 @@ pub mod threads {
 }
 pub mod throws {
     #[allow(unused_imports)]
-    pub use super::{AS_VALUE, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, error_type, Thrown, Contribution, raw_sink_error};
+    pub use super::{AS_VALUE, SUPERVISED, throws_supervised, MethodsCalled, ThrowsGraph, throws_graph, throws_places, throws_record, unit_throws, throws_answers_a_trait, throws_given, error_type, Thrown, Contribution, raw_sink_error};
 }
 pub mod tiers {}
 pub mod toml {

@@ -1121,7 +1121,11 @@ pub(crate) fn check_core_ops_coalesce<H: CheckHost>(state: &mut CheckState, worl
         if inner.is_open() && !numbers.is_empty() {
             let number: i64 = nikaia_std::index::or(numbers.first().copied(), || 0);
             state.number_asked(world, value, &other, span, true);
-            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); }
+            if other.is_open() && state.number_shaped(world, fallback) { state.open_number_given(world, number, fallback, span); } else if check_core_ops_nullable(&other) {
+                let mut both: Vec<i64> = vec![number];
+                both.extend(state.open_numbers_in(world, fallback));
+                state.open_numbers_joined(&both);
+            }
         }
         let parts = state.open_tuple_of(world, value);
         if !parts.is_empty() { state.open_tuple_given(world, &parts, fallback, &other, span); }
