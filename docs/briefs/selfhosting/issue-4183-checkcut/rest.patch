@@ -1,0 +1,489 @@
+--- a/crates/nikaia/src/ledger_columns.nika
++++ b/crates/nikaia/src/ledger_columns.nika
+@@ -42,7 +42,7 @@
+ pub fn locks_free_calls(
+ 	parsed: ref Parsed,
+ 	body: ref compiler::Block,
+-) -> collections::BTreeSet[String] {
++) -> collections::BTreeSet[String] sync {
+ 	return compiler::free_calls(body, parsed.interner, fn(name) {
+ 		return parsed.unaliased(name)
+ 	}, fn(expr) {
+@@ -116,7 +116,7 @@
+ 	library: ref compiler::Ledger,
+ 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+ 	stored: ref collections::BTreeMap[String, compiler::CheckStoredCode],
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ ) {
+ 	let mut graph = compiler::throws_graph(ledger, library, resolved)
+ 	let fatal = graph.fatal.clone()
+@@ -561,7 +561,7 @@
+ 
+ /// **What the units of a package declare about views, together**: the
+ /// structs and enums that hold one, every struct and every variant.
+-pub fn keep_beside(units: ref Vec[ref Parsed]) -> compiler::KeepContext {
++pub fn keep_beside(units: ref Vec[ref Parsed]) -> compiler::KeepContext sync {
+ 	let views = units.iter().map(fn(parsed) { return parsed.view() }).collect()
+ 	let mut all = compiler::KeepContext {
+ 		borrowing: compiler::emit_tables_package_borrowing(views),
+@@ -603,7 +603,7 @@
+ 	library: ref compiler::Ledger,
+ 	own_methods: ref compiler::MethodIndex,
+ 	library_methods: ref compiler::MethodIndex,
+-) -> Vec[compiler::BufferPlan] {
++) -> Vec[compiler::BufferPlan] sync {
+ 	let context = keep_context(parsed, beside)
+ 	let given_up = keep_given_up(parsed, ledger, library, own_methods, library_methods)
+ 	return keep_plans_on(parsed, context, given_up, ledger, library, own_methods, library_methods)
+@@ -700,7 +700,7 @@
+ 	expr: ref compiler::Expr,
+ 	own: ref compiler::Ledger,
+ 	library: ref compiler::Ledger,
+-) -> compiler::Buffer {
++) -> compiler::Buffer sync {
+ 	let asked = compiler::Asked { names: parsed.interner, own: own, library: library }
+ 	if compiler::a_mixed_call(expr, asked, fn(name) { return parsed.unaliased(name) }) {
+ 		return compiler::Buffer::None
+@@ -734,7 +734,7 @@
+ }
+ 
+ /// The refusals of a unit's buffer plans, as the checker's findings.
+-pub fn tether_refusals_of(mut plans: Vec[compiler::BufferPlan]) -> Vec[compiler::CheckFinding] {
++pub fn tether_refusals_of(mut plans: Vec[compiler::BufferPlan]) -> Vec[compiler::CheckFinding] sync {
+ 	return plans.drain().flat_map(fn(plan) { return plan.refusals }).map(fn(found) {
+ 		return finding_of(found)
+ 	}).collect()
+--- a/crates/nikaia/src/panics.nika
++++ b/crates/nikaia/src/panics.nika
+@@ -21,7 +21,7 @@
+ 	units: ref Vec[ref Parsed],
+ 	/// The parse a unit is lowered as, where that is another one.
+ 	proved_as: ref Vec[(ref Parsed)?],
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	own: ref compiler::Ledger,
+ 	library: ref compiler::Ledger,
+ 	kept: ref KeptSummaries,
+@@ -79,7 +79,7 @@
+ 	walked_as: ref Vec[(ref Parsed)?],
+ 	library: ref compiler::Ledger,
+ 	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	kept: ref KeptSummaries,
+ ) {
+ 	let mut graph = compiler::PanicsGraph {
+@@ -149,7 +149,7 @@
+ /// What unit `at`'s walk reads of its check, and of its proof, where one was
+ /// asked for (`asked`).
+ fn panics_facts(
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	at: i64,
+ 	proven: ref bounds::Proven,
+ 	asked: bool,
+@@ -171,7 +171,7 @@
+ 
+ /// What unit `at`'s check found, or `empty` where it was not checked.
+ fn panics_checked(
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	at: i64,
+ 	empty: ref compiler::CheckFacts,
+ ) -> ref compiler::CheckFacts from checked | empty {
+@@ -188,7 +188,7 @@
+ 	proved_as: ref Vec[(ref Parsed)?],
+ 	walked_as: ref Vec[(ref Parsed)?],
+ 	library: ref compiler::Ledger,
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	kept: ref KeptSummaries,
+ 	worth: ref Vec[i64],
+ ) -> PanicsProofs {
+@@ -566,7 +566,7 @@
+ 	ledger: ref compiler::Ledger,
+ 	units: ref Vec[ref Parsed],
+ 	library: ref compiler::Ledger,
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ 	parallel: bool,
+ 	mut kept: KeptSummaries,
+ ) -> Vec[compiler::UnitPreconditions] {
+--- a/crates/nikaia/src/parsed.nika
++++ b/crates/nikaia/src/parsed.nika
+@@ -120,19 +120,6 @@
+ 		return compiler::parsed_kept_function_text(func, self.interner)
+ 	}
+ 
+-	/// Every hole parsed so far, by the site and the text: what the emitter
+-	/// is handed once the checker has read the file.
+-	pub fn cached_holes(ref self) -> collections::BTreeMap[(u32, String), compiler::Expr] sync {
+-		return self.holes.access(fn(holes) { holes.clone() })
+-	}
+-
+-	/// Every call built for a function kept as a value, by name and arity.
+-	pub fn cached_kept_calls(
+-		ref self,
+-	) -> collections::BTreeMap[(String, i64), (Vec[winnow_grammar::Symbol], compiler::Expr)] sync {
+-		return self.kept_calls.access(fn(calls) { calls.clone() })
+-	}
+-
+ 	/// The text an identifier was interned from.
+ 	pub fn text(ref self, sym: winnow_grammar::Symbol) -> ref String sync {
+ 		return self.interner.resolve(sym)
+@@ -264,3 +251,45 @@
+ 	}
+ 	return compiler::Provenance::Trusted
+ }
++
++/// **The parsed file is what the walks over holes ask**: a template's hole
++/// parsed once per text at one site, and an `f"…"`'s hole with what the tier
++/// pass hands over inside it.
++impl compiler::EmitHolesHost for Parsed {
++	fn hole(ref self, site: u32, text: String) -> compiler::EmitHole sync {
++		let parsed = self.parsed_hole(site, text) catch {
++			return compiler::EmitHole::Refused(f"{error}")
++		}
++		return compiler::EmitHole::Parsed(parsed)
++	}
++
++	fn wrapped_hole(ref self, at: u32, hole: ref compiler::Expr) -> compiler::Expr? sync {
++		let wraps = self.hole_wraps.get(at) ?? return null
++		return compiler::tier_hole_wrapped(hole, wraps)
++	}
++
++	fn cached_holes(ref self) -> collections::BTreeMap[(i64, String), compiler::Expr] sync {
++		return self.holes.access(fn(holes) {
++			let all: collections::BTreeMap[(i64, String), compiler::Expr] = holes.iter().map(
++				fn(((site, text), expr)) { ((site as i64, text.clone()), expr.clone()) },
++			).collect()
++			all
++		})
++	}
++
++	fn cached_kept_calls(
++		ref self,
++	) -> collections::BTreeMap[(String, i64), compiler::EmitKeptCall] sync {
++		return self.kept_calls.access(fn(kept) {
++			let all: collections::BTreeMap[(String, i64), compiler::EmitKeptCall] = kept
++				.iter()
++				.map(fn((key, (names, call))) {
++					(
++						key.clone(),
++						compiler::EmitKeptCall { names: names.clone(), call: call.clone() },
++					)
++				}).collect()
++			all
++		})
++	}
++}
+--- a/crates/nikaia/src/trust.nika
++++ b/crates/nikaia/src/trust.nika
+@@ -70,7 +70,7 @@
+ pub fn trust_analyse_package_checked(
+ 	package: ref Vec[ref Parsed],
+ 	library: ref compiler::Ledger,
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ ) -> Trust {
+ 	return trust_join(package, -1, library, checked)
+ }
+@@ -80,7 +80,7 @@
+ pub fn trust_analyse_checked(
+ 	parsed: ref Parsed,
+ 	library: ref compiler::Ledger,
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ ) -> Trust {
+ 	return trust_join([parsed], -1, library, checked)
+ }
+@@ -101,7 +101,7 @@
+ fn trust_checked(
+ 	package: ref Vec[ref Parsed],
+ 	library: ref compiler::Ledger,
+-) -> Vec[check::Checked] {
++) -> Vec[Checked] {
+ 	let (_, checked, _) = contracts::infer_package_with(package, [], [], [], library, true, false)
+ 	return checked
+ }
+@@ -112,7 +112,7 @@
+ 	package: ref Vec[ref Parsed],
+ 	own: i64,
+ 	library: ref compiler::Ledger,
+-	checked: ref Vec[check::Checked],
++	checked: ref Vec[Checked],
+ ) -> Trust {
+ 	let mut reasons: Vec[TrustReason] = []
+ 	let mut roots: Vec[TrustRoot] = []
+--- a/crates/nikaia/contracts/crate.contracts
++++ b/crates/nikaia/contracts/crate.contracts
+@@ -213,13 +213,6 @@
+ signature = "(parsed: ref Parsed, expr: ref compiler::Expr) -> Vec[compiler::Expr]"
+ 
+ 
+-# **What one pass of the checker learned** (`check/mod.rs`): its findings,
+-# the facts the emitter reads, and what each function calls through a
+-# method or a stored function field.
+-[type."check::Checked"]
+-pub = false
+-fields = ["pub findings: Vec[compiler::CheckFinding]", "pub facts: compiler::CheckFacts", "pub methods: collections::BTreeMap[String, compiler::CheckMethodCalls]", "pub stored_code: collections::BTreeMap[String, compiler::CheckStoredCode]"]
+-
+ # Whether this build is at `raw-sinks = "warn"` (ADR-raw-sinks-1 D3, D7):
+ # set once when the settings are resolved.
+ [fn."contracts::raw_sinks_are_warn"]
+@@ -251,14 +244,14 @@
+ sync = true
+ touches = []
+ throws = []
+-signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[check::Checked], compiler::ModulesNoted)"
++signature = "(units: ref Vec[ref Parsed], beside: ref Vec[ref Parsed], proved_as: ref Vec[(ref Parsed)?], walked_as: ref Vec[(ref Parsed)?], library: ref compiler::Ledger, parallel: bool, told: bool) -> (compiler::Ledger, Vec[Checked], compiler::ModulesNoted)"
+ 
+ # **What the bounds walk proved of a unit** (`bounds.rs`): the index nodes,
+ # the arithmetic and the negations no check is left for, and what its calls
+ # proved of the other files' functions.
+ [type."bounds::Proven"]
+ pub = false
+-fields = ["pub indices: collections::HashSet[i64]", "pub arithmetic: collections::HashSet[i64]", "pub negations: collections::HashSet[i64]", "pub across: collections::BTreeMap[String, Vec[String]]"]
++fields = ["pub indices: collections::HashSet[i64]", "pub arithmetic: collections::HashSet[i64]", "pub negations: collections::HashSet[i64]", "pub nonnegative: collections::HashSet[i64]", "pub across: collections::BTreeMap[String, Vec[String]]"]
+ 
+ # Nothing proved.
+ [fn."bounds::Proven::default"]
+@@ -331,7 +324,7 @@
+ # their result summaries and the ledger's keys whose contract a call read.
+ [type."prove::Proved"]
+ pub = false
+-fields = ["pub published: collections::BTreeMap[String, compiler::Published]", "pub summaries: collections::BTreeMap[String, compiler::Ensured]", "pub asked: collections::BTreeSet[String]"]
++fields = ["pub published: collections::BTreeMap[String, compiler::Published]", "pub summaries: collections::BTreeMap[String, compiler::Ensured]", "pub asked: collections::BTreeSet[String]", "pub findings: Vec[compiler::CheckFinding]", "pub held: collections::BTreeMap[(i64, i64), compiler::ClaimHeld]", "pub entries: collections::BTreeMap[String, Vec[compiler::PreconditionCheck]]", "pub reaches: collections::BTreeMap[(String, String), compiler::CallReach]", "pub std_claims: collections::BTreeMap[(i64, i64), String]", "pub outside: collections::BTreeMap[(i64, String), compiler::OutsideIndex]", "pub raw_paths: collections::BTreeMap[i64, compiler::RawPathCheck]"]
+ 
+ # Every `assert` of a unit proved with no call run while it is built.
+ [fn."prove::prove_unrun"]
+@@ -385,3 +378,217 @@
+ touches = []
+ throws = []
+ signature = "(parsed: ref Parsed) -> Vec[String]"
++
++# What a build's `comptime` may read (`assets.rs`): the allowlist, and where
++# build-time code is compiled.
++[type."assets::Reads"]
++pub = false
++
++# Nothing may be read.
++[fn."assets::Reads::none"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "() -> assets::Reads"
++
++# A file the allowlist names, noted as read, or why it may not be.
++[fn."assets::Reads::read"]
++pub = false
++sync = true
++touches = []
++throws = ["compiler::Denied"]
++signature = "(ref self, path: ref String) -> String"
++
++# Where build-time code is compiled.
++[fn."assets::Reads::build_time_dir"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "(ref self) -> ref grammar_run::BuildTimeDir"
++
++# The directory build-time code is compiled in, or none (`grammar_run.rs`).
++[type."grammar_run::BuildTimeDir"]
++pub = false
++
++# Whether there is one.
++[fn."grammar_run::BuildTimeDir::somewhere"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "(ref self) -> bool"
++
++# What a run there may spend.
++[fn."grammar_run::BuildTimeDir::bounds"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "(ref self) -> comptime_run::Bounds"
++
++# What a build-time run may spend (`comptime_run.rs`).
++[type."comptime_run::Bounds"]
++pub = false
++fields = ["pub steps: u64", "pub bytes: u64"]
++
++# A program's digests, made once for every `comptime` of a file.
++[type."comptime_run::ProgramKeys"]
++pub = false
++
++# None made yet.
++[fn."comptime_run::ProgramKeys::default"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "() -> comptime_run::ProgramKeys"
++
++# **A `comptime` compiled and run**, or taken from the user cache.
++[fn."comptime_run::compute"]
++pub = false
++sync = true
++touches = []
++throws = []
++keeps = ["bounds"]
++signature = "(files: ref Vec[ref Parsed], here: i64, bound: String, value: ref compiler::Expr, ty: ref compiler::Ty, known: ref collections::BTreeMap[String, compiler::BuildValue], typed: ref collections::BTreeMap[String, compiler::Ty], library: ref compiler::Ledger, build_time_dir: ref grammar_run::BuildTimeDir, bounds: comptime_run::Bounds, outer: (ref compiler::Ledger)?, keys: ref comptime_run::ProgramKeys) -> compiler::CheckComputed"
++
++# The CPU level the build names, empty for the baseline.
++[fn."comptime_run::cpu_level"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "() -> String"
++
++# The CPU architecture the build names, this machine's where it names none.
++[fn."comptime_run::cpu_arch"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "() -> String"
++
++# A value worked out by the evaluator, over a file's constants and `known`
++# (`build_eval_host.rs`).
++[fn."build_eval_host::evaluate"]
++pub = false
++sync = true
++touches = []
++throws = ["compiler::BtRefusal"]
++signature = "(expr: ref compiler::Expr, parsed: ref Parsed, beside: ref Vec[ref Parsed], reads: ref assets::Reads, known: ref collections::BTreeMap[String, compiler::BuildValue]) -> compiler::BuildValue"
++
++# What the walk proves of a file, `nonnegative` asked besides.
++[fn."bounds::proven"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger], nonnegative: ref collections::BTreeSet[i64], through_loops: bool) -> bounds::Proven"
++
++# What a file's walks over fields and returns find, walked now.
++[fn."bounds::found_walked"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], facts: ref compiler::CheckFacts, ledgers: ref Vec[ref compiler::Ledger]) -> compiler::BoundsFound"
++
++# **Every `assert` of a unit proved**: `run` computes a call a claim reads
++# where `runs` says the build can, `related` finds how results relate.
++[fn."prove::prove"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed, own: ref compiler::Ledger, library: ref compiler::Ledger, claims: ref collections::BTreeSet[(i64, i64)], comptimes: ref compiler::ProveComptimes, runs: bool, run: fn(ref compiler::Expr, ref String, ref Vec[i64]) -> compiler::ProveClaimRun sync, related: fn() -> collections::BTreeMap[String, compiler::BoundsReturns] sync) -> prove::Proved"
++
++# A walk of the checker begins: the build's step count, where it counts.
++[fn."proofs::walk_begins"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "() -> i64?"
++
++# A walk ends: what it made, counted for `parsed`.
++[fn."proofs::walk_ends"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed, made_for: String, began: i64, mut made: compiler::CheckSteps)"
++
++# One hole's expression, parsed once and kept.
++[fn."parser::Parsed::parsed_hole"]
++pub = false
++sync = true
++touches = []
++throws = ["anyhow::Error"]
++signature = "(ref self, site: u32, text: ref String) -> compiler::Expr"
++
++# The call a kept function makes, with names of its own.
++[fn."parser::Parsed::kept_function_call"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(ref self, func: ref compiler::Expr, arity: i64, receiver: bool) -> (Vec[winnow_grammar::Symbol], compiler::Expr)"
++
++# A file's own ledger, inferred.
++[fn."contracts::infer"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed) -> compiler::Ledger"
++
++# `std`'s ledger with its described Rust.
++[fn."contracts::std_library"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "() -> compiler::Ledger"
++
++# The program's tasks as the race reports name them, set once a build.
++[fn."contracts::program_races_table"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "() -> Vec[String]"
++
++# What `--asserts` says of a file's derived bounds, and the rules it used.
++[fn."bounds_report::derived"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(parsed: ref Parsed, beside: ref Vec[ref Parsed], source: String, checked: ref Checked, own: ref compiler::Ledger, library: ref compiler::Ledger, through_loops: bool) -> (Vec[String], Vec[String])"
++
++# An integer literal with a node of its own.
++[fn."ast::int_literal"]
++pub = false
++panics = false
++sync = true
++touches = []
++throws = []
++signature = "(value: u64, negative: bool) -> compiler::Expr"
++
++# The symbol of a text, interned now where it is not yet.
++[fn."winnow_grammar::InternerContext::intern_string"]
++pub = false
++sync = true
++touches = []
++throws = []
++signature = "(self: ref winnow_grammar::InternerContext, text: ref String) -> winnow_grammar::Symbol"
+--- a/crates/nikaia-compiler/src/ast.nika
++++ b/crates/nikaia-compiler/src/ast.nika
+@@ -1000,7 +1000,7 @@
+ /// **An id no other node has**, for a node the compiler builds after parsing
+ /// ([ADR-340](../../../docs/specification/adr/adr-340.md) D2): a rewrite, a
+ /// wrapper. The parser gives its own, in the order it makes its nodes.
+-fn fresh_id() -> node_id::NodeId sync {
++pub fn fresh_id() -> node_id::NodeId sync {
+ 	return node_id::NodeId::fresh()
+ }
+ 
