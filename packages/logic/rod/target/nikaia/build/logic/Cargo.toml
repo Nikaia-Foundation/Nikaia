@@ -11,7 +11,7 @@ rust-version = "1.96"
 
 [lib]
 name = "logic"
-path = "/home/user/nikaia/packages/logic/src/main.nika"
+path = "/home/user/Nikaia/packages/logic/src/main.nika"
 
 [dependencies]
-nikaia-std = { path = "/home/user/nikaia/crates/nikaia-std" }
+nikaia-std = { path = "/home/user/Nikaia/crates/nikaia-std" }

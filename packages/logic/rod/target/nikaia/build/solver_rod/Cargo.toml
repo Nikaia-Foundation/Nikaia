@@ -10,9 +10,9 @@ edition = "2024"
 rust-version = "1.96"
 
 [[bin]]
-name = "solver_rod-b607d16f0f4396d0"
-path = "/home/user/nikaia/packages/logic/rod/src/main.nika"
+name = "solver_rod-ae8c364b2591b19f"
+path = "/home/user/Nikaia/packages/logic/rod/src/main.nika"
 
 [dependencies]
 logic = { package = "logic", path = "../logic" }
-nikaia-std = { path = "/home/user/nikaia/crates/nikaia-std" }
+nikaia-std = { path = "/home/user/Nikaia/crates/nikaia-std" }

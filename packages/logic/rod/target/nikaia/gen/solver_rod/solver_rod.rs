@@ -26,8 +26,8 @@ async fn __nikaia_main() -> Result<(), nikaia_std::error::Thrown<io::IoError>> {
     let engine = nikaia_std::block::Text::from((*(&args[nikaia_std::index::at(from)])).to_string());
     { fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { mut __nikaia_cursor => { let __nikaia_skip: usize = nikaia_std::count::of(unsafe { nikaia_std::proven::add::<i64>(from, 1) }); if __nikaia_skip > 0 { let _ = __nikaia_cursor.nth(__nikaia_skip - 1); } for __nikaia_item in __nikaia_cursor {
         let path = __nikaia_item; 
-        let source = fs::read_to_string(std::path::Path::new(&(nikaia_std::block::Text::from(path.to_string()))), &fs::Root::Anywhere).await?;
-        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(logic::sv_line_stats(&source, &engine, stats)))), false, true)?;
+        let mut source = fs::read_to_string(std::path::Path::new(&(nikaia_std::block::Text::from(path.to_string()))), &fs::Root::Anywhere).await?;
+        nikaia_std::io::print_bytes(str::as_bytes(::core::convert::AsRef::<str>::as_ref(&(logic::sv_file_line(&mut source, &engine, stats)))), false, true)?;
     } } } }
     Ok(())
 }
@@ -41,6 +41,8 @@ async fn __nikaia_main() -> Result<(), nikaia_std::error::Thrown<io::IoError>> {
 fn main() -> Result<(), nikaia_std::error::Thrown<io::IoError>> {
     nikaia_std::abort::report_in_nikaia_terms(__NIKAIA_SITES);
     nikaia_std::env::stop_a_privileged_start();
+    nikaia_std::rt::stack::raise();
+    nikaia_std::rt::stack::install_threads();
     nikaia_std::rt::install_io();
     nikaia_std::rt::install_admission();
     nikaia_std::rt::install_pool();
@@ -60,7 +62,7 @@ static NIKAIA_HEAP: nikaia_std::block::Counting = nikaia_std::block::Counting;
 #[doc(hidden)]
 pub const __NIKAIA_PLACES: nikaia_std::abort::Places = nikaia_std::abort::Places {
 file: file!(),
-files: &["/home/user/nikaia/packages/logic/rod/src/main.nika", ],
+files: &["/home/user/Nikaia/packages/logic/rod/src/main.nika", ],
 sites: &[
     (13, 0, 9),
     (17, 0, 10),

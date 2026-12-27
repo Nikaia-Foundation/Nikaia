@@ -1,4 +1,4 @@
-389d5af0969d7a431c34fac053b6093337ab2bd410a2d972664e02b3cfc605f7
+59f385315f5bc45cd425268af54e2b41340a17947afb3e47b5256b2b48bfbd0e
 ahash
 aho-corasick
 allocator-api2
@@ -58,6 +58,8 @@ simdutf8
 single-lock
 smallvec
 sockets
+stack-limit
+stack-return
 stand-in
 subtle
 task-block

@@ -201,6 +201,12 @@ opt-level = 3
 [profile.dev.package.sockets]
 opt-level = 3
 
+[profile.dev.package.stack-limit]
+opt-level = 3
+
+[profile.dev.package.stack-return]
+opt-level = 3
+
 [profile.dev.package.stand-in]
 opt-level = 3
 
