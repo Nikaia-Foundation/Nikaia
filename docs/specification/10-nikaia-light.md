@@ -3697,6 +3697,14 @@ y.push_str("er")            // NK2305: `r` may point into `y` (`longest`: `retur
 println(r)
 ```
 
+**A name that keeps a lambda is such a view of what the lambda reads**: a lazy
+step (`let read = xs.iter().map(fn(x) { held.len() + x })`) and a lambda bound
+by a `let` run it later, so until the last use of the name, what the lambda
+borrows (5.4 A) is not changed, given a new value or handed to a new owner, and
+what the lambda changes is not read either (`NK2305`). Use the name first, or
+read what the lambda needs into a name of its own before the change. What a kept
+lambda takes with it (5.4 C) is free.
+
 **What a map's `or_insert` hands back holds the map while it is used**
 ([ADR-views-v5](adr/adr-views-v5.md) D38): with `let id = m.entry(k).or_insert(v)`
 of a value that does not copy, the map is neither changed nor read before the

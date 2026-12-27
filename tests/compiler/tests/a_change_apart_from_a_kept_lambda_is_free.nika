@@ -1,0 +1,86 @@
+// A lambda keeps only what it reads, and only until the last use of the name
+// that keeps it (Part I 6.6, #5626): before, after and beside that the program
+// changes what it likes.
+
+struct Box {
+	items: Vec[i64],
+	n: i64,
+}
+
+fn after_the_last_use(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x })
+	println(f"{read.sum()}")
+	held.clear()
+	println(f"{held.len()}")
+}
+
+fn collected(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let read = xs.iter().map(fn(x) { held.len() + x }).collect()
+	held.clear()
+	println(f"{read.len()} {held.len()}")
+}
+
+fn another_field(xs: ref Vec[i64]) throws {
+	let mut b = Box { items: [1, 2], n: 3 }
+	let read = xs.iter().map(fn(x) { b.items.len() + x })
+	b.n = 5
+	println(f"{read.sum()} {b.n}")
+}
+
+fn a_name_of_its_own(xs: ref Vec[i64]) throws {
+	let mut held = [4, 5, 6]
+	let count = held.len()
+	let read = xs.iter().map(fn(held) { count + held })
+	held.clear()
+	println(f"{read.sum()} {held.len()}")
+}
+
+fn a_new_name() throws {
+	let n = 4
+	let f = fn(x: i64) { n + x }
+	let mut n = 5
+	n += 1
+	println(f"{f(1)} {n}")
+}
+
+fn in_a_loop() throws {
+	let mut held = [4]
+	let mut k = 0
+	while k < 3 {
+		held.push(k)
+		let f = fn(x: i64) { held.len() + x }
+		println(f"{f(1)}")
+		k += 1
+	}
+}
+
+fn taken_along() throws {
+	let mut n = 3
+	let f: fn(i64) -> i64 sync = fn(x) { x + n }
+	n = 9
+	println(f"{f(1)} {n}")
+}
+
+fn changed_in_place(xs: ref Vec[i64]) throws {
+	let mut total = 0
+	let sums = xs.iter().map(fn(x) {
+		total += x
+		total
+	})
+	let all = sums.sum()
+	println(f"{all} {total}")
+}
+
+fn main() throws {
+	let xs = [1, 2]
+	after_the_last_use(xs)
+	collected(xs)
+	another_field(xs)
+	a_name_of_its_own(xs)
+	a_new_name()
+	in_a_loop()
+	taken_along()
+	changed_in_place(xs)
+}

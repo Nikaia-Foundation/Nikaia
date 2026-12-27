@@ -125,6 +125,19 @@ pub struct VcAsk {
 	/// The names and calls read as a copy that holds no view, by their
 	/// nodes (`copied_apart`, ADR-387 D1, #4817): no view of their source.
 	pub copied: ref collections::BTreeSet[i64],
+	/// The lambdas that take what they read with them, by their nodes
+	/// (`vc_taking_lambdas`, #5626): of what they read, only a view still
+	/// points anywhere. Any other lambda borrows each name it reads.
+	pub taking: ref collections::BTreeSet[i64],
+}
+
+// What a lambda kept in a name reads (#5626): the variable the place starts
+// at, the view it is read through (`""` where the lambda names it itself), and
+// whether the lambda changes it.
+struct VcCapture {
+	root: String,
+	through: String,
+	changed: bool,
 }
 
 struct VcView {
@@ -190,6 +203,8 @@ struct VcView {
 	/// (`e.s` of `let e = xs[0]`) lies in that place too. A struct that holds
 	/// views (`L { rest: t.trim(), n: 1 }`) is not: its `n` is its own (#4745).
 	reference: bool,
+	/// The places the lambdas it keeps read when they run, by path (#5626).
+	captures: collections::BTreeMap[String, VcCapture],
 }
 
 struct VcWalk {
@@ -408,6 +423,15 @@ fn vc_lent_args(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 fn vc_mut_viewed(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
 	let mut ids: collections::BTreeSet[i64] = collections::BTreeSet()
 	ids.extend(facts.mut_view_reads.keys())
+	return ids
+}
+
+/// **The lambdas that take what they read** (#5626): those a lazy step keeps
+/// that read only copies and texts, and those kept as a function value (Part I
+/// 5.4 C).
+fn vc_taking_lambdas(facts: ref CheckFacts) -> collections::BTreeSet[i64] {
+	let mut ids = facts.moving_lambdas.clone()
+	ids.extend(facts.kept_lambdas.keys())
 	return ids
 }
 
@@ -1551,6 +1575,341 @@ fn vc_walk_view(
 	return view
 }
 
+/// The lambdas the value `value` keeps to run them later (#5626): itself, and
+/// those of the steps of a walk.
+fn vc_lambdas_kept(value: ref Expr, ask: ref VcAsk, mut out: Vec[ref Expr]) {
+	match value {
+		Expr::Closure { .. } => out.push(value),
+		Expr::MethodCall { receiver, args, .. } => {
+			if vc_a_walk(value, ask) {
+				vc_lambdas_kept(receiver, ask, out)
+				for arg in args {
+					vc_lambdas_kept(arg, ask, out)
+				}
+			}
+		},
+		Expr::Block(block, _) => {
+			let last = block.stmts.last() ?? return
+			match last.node {
+				Stmt::Expr(ended) => vc_lambdas_kept(ended, ask, out),
+				else => {},
+			}
+		},
+		else => {},
+	}
+}
+
+/// The places `expr` names, by path, a string's holes read whole. A name
+/// `expr` binds itself is among them.
+fn vc_paths_named(
+	expr: ref Expr,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut out: collections::BTreeSet[String],
+) {
+	let mut within: collections::BTreeSet[i64] = collections::BTreeSet()
+	for each in visited_in_expr(expr) {
+		if check_visit_has_holes(each) {
+			for hole in holes_of(each) {
+				vc_paths_named(hole, ask, holes_of, out)
+			}
+		}
+		match each {
+			Expr::Match { arms, .. } => {
+				for arm in arms {
+					vc_paths_named(arm.guard ?? continue, ask, holes_of, out)
+				}
+			}
+			else => {}
+		}
+		if !vc_is_a_place(each) || within.contains(id_of(each) as i64) {
+			continue
+		}
+		// `b.items` alone is read of `b.items.len()`, not `b` as well.
+		for step in vc_steps(each) {
+			within.insert(id_of(step) as i64)
+		}
+		let path = vc_lent_path_of(each, ask)
+		if path != "" && !path.starts_with(".") {
+			out.insert(path)
+		}
+	}
+}
+
+/// The places the statements of `block` change for certain, by path.
+fn vc_paths_changed(
+	block: ref Block,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	walk: ref VcWalk,
+	mut out: collections::BTreeSet[String],
+) {
+	for stmt in block.stmts {
+		match stmt.node {
+			Stmt::Assign { target, .. } => out.insert(vc_lent_path_of(target, ask)),
+			else => {},
+		}
+		let mut nodes: Vec[ref Expr] = []
+		check_visit_stmt_into(stmt.node, nodes)
+		for call in vc_calls_of(stmt.node, nodes, ask, holes_of, walk) {
+			if call.changes && vc_methods_all(call.callee ?? "", true, ask) {
+				out.insert(call.path.clone())
+			}
+			for (_, path) in call.lent_mut {
+				out.insert(path.clone())
+			}
+		}
+		for inner in check_visit_stmt_blocks(stmt.node) {
+			vc_paths_changed(inner, ask, holes_of, walk, out)
+		}
+	}
+}
+
+/// **What the lambdas the value `value` keeps read when they run** (#5626),
+/// by path: each name one borrows, and what a view it reads points into.
+fn vc_captures_of(
+	value: ref Expr,
+	views: ref Vec[VcView],
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	walk: ref VcWalk,
+) -> collections::BTreeMap[String, VcCapture] {
+	let mut out: collections::BTreeMap[String, VcCapture] = collections::BTreeMap()
+	let mut lambdas: Vec[ref Expr] = []
+	vc_lambdas_kept(value, ask, lambdas)
+	for lambda in lambdas {
+		let body = match lambda {
+			Expr::Closure { body, .. } => body,
+			else => continue,
+		}
+		let mut named: collections::BTreeSet[String] = collections::BTreeSet()
+		vc_paths_named(lambda, ask, holes_of, named)
+		let mut changed: collections::BTreeSet[String] = collections::BTreeSet()
+		vc_paths_changed(body, ask, holes_of, walk, changed)
+		for path in named {
+			// A name the lambda binds itself is another place.
+			if !vc_reads_path(lambda, path, ask.names, holes_of) {
+				continue
+			}
+			let root = path.split(".").next() ?? continue
+			if !ask.taking.contains(id_of(lambda) as i64) {
+				out.insert(path.clone(), VcCapture {
+					root: root.clone(),
+					through: "",
+					changed: changed.iter().any(fn(each) { vc_paths_meet(each, path) }),
+				})
+			}
+			vc_captured_through(root, views, out)
+		}
+	}
+	return out
+}
+
+/// What the view `name` points into, where a lambda reads it: a lambda that
+/// reads another one reads what that one does.
+fn vc_captured_through(
+	name: String,
+	views: ref Vec[VcView],
+	mut out: collections::BTreeMap[String, VcCapture],
+) {
+	let held = vc_all_named(name, views) ?? return
+	if held.pointer || held.looped || held.lent_only || held.unsure {
+		return
+	}
+	for root in held.roots {
+		let mut whole = true
+		for part in held.parts {
+			if vc_is_root(root, part) {
+				whole = false
+				if !out.contains_key(part) {
+					out.insert(part.clone(), held.captures.get(part)?.clone() ?? VcCapture {
+						root: root.clone(),
+						through: name.clone(),
+						changed: held.exclusive,
+					})
+				}
+			}
+		}
+		if whole && !out.contains_key(root) {
+			out.insert(root.clone(), VcCapture {
+				root: root.clone(),
+				through: name.clone(),
+				changed: held.exclusive,
+			})
+		}
+	}
+}
+
+/// **A name that keeps a lambda is a view of what the lambda reads** (#5626):
+/// `let read = xs.iter().map(fn(x) { held[x] })` runs the lambda while `read`
+/// is used, so `held` stays as it is until then. `seen` is what the value views
+/// without its lambdas.
+fn vc_keeping(
+	at: ref Span,
+	name: String,
+	value: ref Expr,
+	seen: VcView?,
+	captures: collections::BTreeMap[String, VcCapture],
+	ask: ref VcAsk,
+) -> VcView? {
+	if captures.len() == 0 {
+		return seen
+	}
+	let mut view = seen ?? VcView {
+		name: name.clone(),
+		roots: collections::BTreeSet(),
+		parts: collections::BTreeSet(),
+		made: at.clone(),
+		from: f"`{name}` keeps a lambda that reads it",
+		way_out: collections::BTreeMap(),
+		used: null,
+		call: null,
+		callee: null,
+		shown: [],
+		help: vc_capture_help(name),
+		looped: false,
+		exclusive: false,
+		entry: false,
+		lent_only: false,
+		unsure: false,
+		pointer: false,
+		into_a_part: false,
+		writes: false,
+		walk: if emit_arg_is_closure(value) { "" } else { vc_walk_ending(value, ask) },
+		reference: false,
+		captures: collections::BTreeMap(),
+	}
+	for (path, one) in captures {
+		// The old value of the name itself is not reached any more.
+		if one.root == name {
+			continue
+		}
+		view.roots.insert(one.root.clone())
+		view.parts.insert(path.clone())
+		view.captures.insert(path.clone(), one.clone())
+	}
+	if view.roots.len() == 0 {
+		return null
+	}
+	return view
+}
+
+fn vc_capture_help(name: String) -> String {
+	return f"Use `{name}` before this change, or read what the lambda needs into a name of its own before it, and use that name in the lambda."
+}
+
+/// What a lambda the view keeps reads of `root`, or changes in it.
+fn vc_capture_in(view: ref VcView, root: String) -> VcCapture? {
+	let mut found: VcCapture? = null
+	for (_, one) in view.captures {
+		if one.root == root && (found == null || one.changed) {
+			found = one.clone()
+		}
+	}
+	return found
+}
+
+/// The last view still to be used whose lambda names the variable `root`
+/// itself, or `-1`: what it reads after a new value of the variable is not
+/// the old one kept for it, as a view's is (D3), so the new value is refused.
+fn vc_last_capturing(views: ref Vec[VcView], root: String) -> i64 {
+	let mut last = -1
+	for i in 0..<views.len() {
+		if views[i].used != null
+			&& views[i].roots.contains(root)
+			&& views[i].captures.values().any(fn(one) {
+				one.root == root && one.through == ""
+			}) {
+				last = i
+			}
+	}
+	return last
+}
+
+/// The note at the name that keeps the lambda.
+fn vc_capture_shown(one: ref VcCapture) -> String {
+	let does = if one.changed { "changes" } else { "reads" }
+	if one.through == "" {
+		return f"the lambda bound here {does} `{one.root}`"
+	}
+	return f"the lambda bound here reads `{one.through}`, whose data `{one.root}` holds"
+}
+
+/// The note at the view, where what it reads is handed on.
+fn vc_read_shown(view: ref VcView, root: String) -> String {
+	return match vc_capture_in(view, root) {
+		null => f"`{view.name}` may be the text of `{root}`",
+		one => vc_capture_shown(one),
+	}
+}
+
+/// How the view reads `root` after it is handed on.
+fn vc_still_reads(view: ref VcView, root: String) -> String {
+	return if vc_capture_in(view, root) == null {
+		"still reads its text afterwards"
+	} else {
+		"reads it when it runs and is used later"
+	}
+}
+
+/// Data a lambda reads that moved from `old` into `new` (D3): a change of
+/// `new` is a change of what the lambda reads.
+fn vc_capture_moved(mut view: VcView, old: String, new: String) {
+	let one = vc_capture_in(view, old) ?? return
+	view.captures.insert(new.clone(), VcCapture {
+		root: new.clone(),
+		through: old.clone(),
+		changed: one.changed,
+	})
+}
+
+/// **A read of what a kept lambda changes** (#5626), while the lambda is
+/// still to run: `let r = xs.iter().map(fn(x) { total += x; total })` changes
+/// `total` while `r` is used. Whether one was refused.
+fn vc_captured_read(
+	stmt: ref Stmt,
+	at: ref Span,
+	view: ref VcView,
+	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
+	mut walk: VcWalk,
+) -> bool {
+	let used = view.used?.clone() ?? return false
+	if view.looped {
+		return false
+	}
+	for (path, one) in view.captures {
+		if !one.changed || !view.roots.contains(one.root) {
+			continue
+		}
+		let mut changed = view.clone()
+		changed.roots = collections::BTreeSet()
+		changed.roots.insert(one.root.clone())
+		changed.parts = collections::BTreeSet()
+		changed.parts.insert(path.clone())
+		if !vc_reads_stmt(stmt, changed, one.root, ask, holes_of) {
+			continue
+		}
+		let root = one.root
+		let name = view.name
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{root}` is read here, but `{name}` changes it when it runs and is used later.",
+			notes: [],
+			help: f"Read `{root}` before `{name}` is bound, or after its last use.",
+			warning: false,
+			labels: [
+				vc_label(at.clone(), root, f"`{root}` is read here", true),
+				vc_label(view.made.clone(), name, vc_capture_shown(one), false),
+				vc_label(used, name, f"`{name}` is used here, after the read", false),
+			],
+		})
+		return true
+	}
+	return false
+}
+
 /// What makes a list of its own of the walk `value`: a copy of each element,
 /// since a `.collect()` alone keeps views of text.
 fn vc_walk_ending(value: ref Expr, ask: ref VcAsk) -> String {
@@ -1684,8 +2043,8 @@ fn vc_method_call_at(
 						made.push((j, args[j].clone()))
 					}
 				} else if (safe
-					|| !(ask.read_ahead.contains(id_of(args[j]) as i64)
-						|| vc_cut_of_a_kept_view(args[j], ask)))
+						|| !(ask.read_ahead.contains(id_of(args[j]) as i64)
+								|| vc_cut_of_a_kept_view(args[j], ask)))
 				&& vc_reads_path(args[j], path, ask.names, holes_of) {
 					receiver_read.push(j)
 					// `q.scalars` is a place by its form, and a walk.
@@ -2926,6 +3285,7 @@ fn vc_either_view(first: VcView?, second: VcView?) -> VcView? {
 	both.parts.extend(other.parts)
 	both.lent_only = both.lent_only && other.lent_only
 	both.reference = both.reference || other.reference
+	both.captures.extend(other.captures)
 	both.exclusive = both.exclusive || other.exclusive
 	both.entry = both.entry || other.entry
 	if both.help == null {
@@ -3485,6 +3845,7 @@ fn vc_view_of(
 				writes: false,
 				walk: "",
 				reference: false,
+				captures: collections::BTreeMap(),
 			}
 		}
 		// **A call into C is written inside `unsafe`** (ADR-c-boundary-v2 D3,
@@ -4137,6 +4498,7 @@ fn vc_loop_view(
 		writes: false,
 		walk: "",
 		reference: false,
+		captures: collections::BTreeMap(),
 	}
 }
 
@@ -4174,6 +4536,7 @@ fn vc_place_view(
 		writes: false,
 		walk: "",
 		reference: true,
+		captures: collections::BTreeMap(),
 	}
 }
 
@@ -4295,6 +4658,9 @@ fn vc_reads_in(
 	mut walk: VcWalk,
 ) {
 	for view in views {
+		if vc_captured_read(stmt, at, view, ask, holes_of, walk) {
+			return
+		}
 		// One into an entry is asked by what the statement does in turn where
 		// it is used last (`vc_entry_reads`).
 		if !view.exclusive || view.entry && view.used == null {
@@ -4490,6 +4856,7 @@ fn vc_kept_by(
 			writes: false,
 			walk: "",
 			reference: false,
+			captures: collections::BTreeMap(),
 		})
 	}
 	return out
@@ -4754,6 +5121,7 @@ fn vc_stored_in(
 				writes: false,
 				walk: "",
 				reference: false,
+				captures: collections::BTreeMap(),
 			})
 		}
 	}
@@ -5051,7 +5419,7 @@ fn vc_block_from(
 			Stmt::Let { names, value, mutable, .. } => {
 				if names.len() == 1 {
 					let name = ask.names.resolve(names[0]).clone()
-					vc_let(name, value, at, views, ask, walk)
+					vc_let(name, value, at, views, ask, holes_of, walk)
 					walk.lets.insert(name.clone(), at.start as i64)
 					declared.insert(name.clone(), (at.start as i64, mutable))
 					vc_pointer_ends(block, j, name, value, at, declared, ask, holes_of, walk)
@@ -5343,7 +5711,10 @@ fn vc_assign(
 		}
 	}
 	let viewer = vc_first_viewing(views, root)
-	if (whole && vc_looped_over(views, root))
+	let capturing = if whole { vc_last_capturing(views, root) } else { -1 }
+	if capturing >= 0 {
+		vc_refuse_by(root, at, views, capturing, walk)
+	} else if (whole && vc_looped_over(views, root))
 		|| (!whole && vc_any_watches(
 			views,
 			root,
@@ -5460,8 +5831,12 @@ fn vc_let(
 	at: ref Span,
 	mut views: Vec[VcView],
 	ask: ref VcAsk,
+	holes_of: fn(ref Expr) -> Vec[Expr] sync,
 	mut walk: VcWalk,
 ) {
+	// Asked before the name's old view goes: `let r = r.filter(…)` keeps what
+	// the lambdas of the old `r` read.
+	let captures = vc_captures_of(value, views, ask, holes_of, walk)
 	let mut left: Vec[VcView] = []
 	for view in views {
 		if view.name != name {
@@ -5511,7 +5886,8 @@ fn vc_let(
 	if ask.copied.contains(node_key(value)) {
 		return
 	}
-	match vc_view_of(at, name, value, views, ask) {
+	let seen = vc_view_of(at, name, value, views, ask)
+	match vc_keeping(at, name, value, seen, captures, ask) {
 		null => {}
 		view => {
 			views.push(view)
@@ -5552,6 +5928,7 @@ fn vc_let(
 			if view.roots.contains(moved) {
 				view.roots.insert(name.clone())
 				view.parts.insert(part.clone())
+				vc_capture_moved(view, moved, name)
 			}
 		}
 	}
@@ -5582,6 +5959,7 @@ fn vc_let(
 			writes: false,
 			walk: "",
 			reference: false,
+			captures: collections::BTreeMap(),
 		})
 	}
 	// A move into a local (D3): the new name holds the same data, followed
@@ -5593,6 +5971,7 @@ fn vc_let(
 	for mut view in views {
 		if view.roots.contains(other) {
 			view.roots.insert(name.clone())
+			vc_capture_moved(view, other, name)
 			if view.used != null && viewer == null {
 				viewer = view.name.clone()
 			}
@@ -5778,7 +6157,7 @@ fn vc_refuse_move(
 	walk.findings.push(Finding {
 		code: "NK2305",
 		span: at.clone(),
-		message: f"`{position}` gets `{root}`, but `{viewer}` still reads its text afterwards.",
+		message: f"`{position}` gets `{root}`, but `{viewer}` {vc_still_reads(view, root)}.",
 		notes: notes,
 		help: help,
 		warning: false,
@@ -5856,7 +6235,7 @@ fn vc_refuse_hand_over(
 	}
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{callee}` keeps `{root}` and may change or discard it", true),
-		vc_label(view.made.clone(), name, f"`{name}` may be the text of `{root}`", false),
+		vc_label(view.made.clone(), name, vc_read_shown(view, root), false),
 	]
 	match view.used {
 		null => {}
@@ -5872,12 +6251,15 @@ fn vc_refuse_hand_over(
 	let mut help = f"Use `{name}` first, or hand `{callee}` a copy: `{copied}`."
 	match view.call {
 		null => {}
-		call => help.push_str(f" Or copy `{name}` itself: `let {name} = {call}.clone()`."),
+		// A copy of the lambda still reads it.
+		call => if vc_capture_in(view, root) == null {
+			help.push_str(f" Or copy `{name}` itself: `let {name} = {call}.clone()`.")
+		},
 	}
 	walk.findings.push(Finding {
 		code: "NK2305",
 		span: at.clone(),
-		message: f"`{callee}` gets `{root}`, but `{name}` still reads its text afterwards.",
+		message: f"`{callee}` gets `{root}`, but `{name}` {vc_still_reads(view, root)}.",
 		notes: notes,
 		help: help,
 		warning: false,
@@ -5907,7 +6289,7 @@ fn vc_refuse_given_cut(
 			f"`{name}` is changed later, so it takes the text of `{root}` here",
 			true,
 		),
-		vc_label(view.made.clone(), viewer, f"`{viewer}` may be the text of `{root}`", false),
+		vc_label(view.made.clone(), viewer, vc_read_shown(view, root), false),
 	]
 	match view.used {
 		null => {}
@@ -6696,9 +7078,14 @@ fn vc_refuse_by(
 		return
 	}
 	let name = view.name.clone()
+	let captured = if view.looped { null } else { vc_capture_in(view, root) }
+	let shown = match captured {
+		null => view.from.clone(),
+		one => vc_capture_shown(one),
+	}
 	let mut labels: Vec[CheckLabel] = [
 		vc_label(at.clone(), root, f"`{root}` changes here", true),
-		vc_label(view.made.clone(), name, view.from.clone(), false),
+		vc_label(view.made.clone(), name, shown, false),
 	]
 	if view.looped {
 		let looped_help: String = match view.help {
@@ -6724,6 +7111,18 @@ fn vc_refuse_by(
 			f"`{name}` is used here, after the change",
 			false,
 		)),
+	}
+	if captured != null {
+		walk.findings.push(Finding {
+			code: "NK2305",
+			span: at.clone(),
+			message: f"`{root}` is changed here, but `{name}` reads it when it runs and is used later.",
+			notes: [],
+			help: vc_capture_help(name),
+			warning: false,
+			labels: labels,
+		})
+		return
 	}
 	let mut notes: Vec[String] = []
 	match view.way_out[root] {
