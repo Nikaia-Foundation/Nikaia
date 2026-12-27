@@ -19,6 +19,10 @@
 // **A path is followed only where every read of the list is known to leave it
 // where it is** (`the_list_stays`): an end after a list was handed on would
 // read a moved value. A path that cannot be ended keeps what the statement had.
+//
+// **A last statement that hands the list on is followed too** (#5592): the move
+// ends the list on its own path, so only the paths beside it end it, `if n == 0
+// { held(parts).count() } else { 0 }` in its `else`.
 
 use std::collections
 
@@ -30,6 +34,8 @@ struct EndingList {
 	readers: collections::BTreeSet[String],
 	// The owned values it may view.
 	sources: collections::BTreeSet[String],
+	// The statement hands the list on by value on some path of it.
+	moves: bool,
 }
 
 // The ends found for one statement, kept only where all of them hold.
@@ -75,11 +81,10 @@ fn view_list_ends_on_paths(
 	for i in at + 1..<count {
 		view_ends_readers(state, world, block.stmts[i].node, readers)
 	}
-	let list = EndingList { name: name.clone(), readers, sources }
+	let list = EndingList { name: name.clone(), readers, sources, moves: false }
 	for i in at + 1..<last {
 		view_ends_exits(state, world, list, block.stmts[i], false)
 	}
-	let node = block.stmts[last].node
 	let mut read_later = false
 	for i in last + 1..<count {
 		if view_ends_reads(state, world, block.stmts[i].node, list.readers) {
@@ -89,10 +94,28 @@ fn view_list_ends_on_paths(
 	if !read_later && the_list_stays(state, world, block.stmts[last], name) {
 		let mut ends = no_list_ends()
 		let ended = view_ends_in_stmt(
-			state, world, list, node, needed, false, last == count - 1, ends)
+			state, world, list, block.stmts[last], needed, false, last == count - 1, ends)
 		if !ends.failed {
 			view_ends_recorded(state, ends, name)
 			return ended
+		}
+	} else if check_core_stmt_hands_on(state, world, block.stmts[last], name) {
+		let moving = EndingList {
+			name: name.clone(),
+			readers: list.readers.clone(),
+			sources: list.sources.clone(),
+			moves: true,
+		}
+		let mut ends = no_list_ends()
+		let ended = view_ends_in_stmt(
+			state, world, moving, block.stmts[last], needed, false, last == count - 1, ends)
+		if !ends.failed {
+			// The paths that hand it on leave, the one that goes on ends it.
+			if needed && !ended {
+				ends.after.push(block.stmts[last].span.start as i64)
+			}
+			view_ends_recorded(state, ends, name)
+			return true
 		}
 	}
 	view_ends_exits(state, world, list, block.stmts[last], false)
@@ -425,11 +448,17 @@ fn view_ends_in_block(
 	let mut others = list.readers.clone()
 	others.remove(list.name)
 	let mut last = -1
+	let mut moved = false
 	for i in 0..<count {
 		let names = if i > hidden { others } else { list.readers }
-		if view_ends_reads(state, world, block.stmts[i].node, names) {
+		// What a `let b = parts` binds is `b`'s to end, not the list's.
+		let moves = list.moves
+			&& i < hidden
+			&& check_core_stmt_hands_on(state, world, block.stmts[i], list.name)
+		if moves || (!moved && view_ends_reads(state, world, block.stmts[i].node, names)) {
 			last = i
 		}
+		moved = moved || moves
 	}
 	let mut wanted = after_block
 	for i in last + 1..<count {
@@ -452,13 +481,13 @@ fn view_ends_in_block(
 	for i in 0..<last {
 		view_ends_exits_in_stmt(state, world, list, block.stmts[i].node, in_loop, ends)
 	}
-	let node = block.stmts[last].node
-	let ended = view_ends_in_stmt(state, world, list, node, wanted, in_loop, valued, ends)
+	let ended = view_ends_in_stmt(
+		state, world, list, block.stmts[last], wanted, in_loop, valued, ends)
 	if !wanted || ended {
 		return
 	}
 	// A block's value cannot be followed by the list's end.
-	if valued && last == count - 1 && view_ends_a_value(node) {
+	if valued && last == count - 1 && view_ends_a_value(block.stmts[last].node) {
 		ends.failed = true
 		return
 	}
@@ -500,13 +529,13 @@ fn view_ends_in_stmt(
 	state: ref CheckState,
 	world: ref CheckWorld,
 	list: ref EndingList,
-	stmt: ref Stmt,
+	stmt: ref Spanned[Stmt],
 	needed: bool,
 	in_loop: bool,
 	valued: bool,
 	mut ends: ListEnds,
 ) -> bool sync {
-	match stmt {
+	match stmt.node {
 		Stmt::Let { value, .. } => return view_ends_in_expr(
 			state,
 			world,
@@ -543,8 +572,8 @@ fn view_ends_in_stmt(
 			return true
 		},
 		else => {
-			view_ends_exits_in_stmt(state, world, list, stmt, in_loop, ends)
-			return false
+			view_ends_exits_in_stmt(state, world, list, stmt.node, in_loop, ends)
+			return list.moves && check_core_stmt_hands_on(state, world, stmt, list.name)
 		},
 	}
 }
@@ -561,6 +590,9 @@ fn view_ends_in_expr(
 ) -> bool sync {
 	match expr {
 		Expr::If { cond, then_branch, else_branch, .. } => {
+			if list.moves && check_core_value_hands_on(state, world, cond, list.name) {
+				return view_ends_in_expr(state, world, list, cond, needed, in_loop, true, ends)
+			}
 			view_ends_exits_in_expr(state, world, list, cond, in_loop, ends)
 			let mut read: collections::BTreeSet[String] = collections::BTreeSet()
 			names_in_block(then_branch, world.words, read)
@@ -569,7 +601,7 @@ fn view_ends_in_expr(
 				other => names_in_block(other, world.words, read),
 			}
 			// Nothing in it asks for an end: one after it does.
-			if !list.sources.iter().any(fn(one) { read.contains(one) }) {
+			if !list.moves && !list.sources.iter().any(fn(one) { read.contains(one) }) {
 				return false
 			}
 			// Without an `else` the branch has no value.
@@ -606,8 +638,11 @@ fn view_ends_in_expr(
 			return true
 		},
 		Expr::Match { value, arms, .. } => {
+			if list.moves && check_core_value_hands_on(state, world, value, list.name) {
+				return view_ends_in_expr(state, world, list, value, needed, in_loop, true, ends)
+			}
 			view_ends_exits_in_expr(state, world, list, value, in_loop, ends)
-			if !arms.iter().any(fn(arm) {
+			if !list.moves && !arms.iter().any(fn(arm) {
 				view_ends_expr_reads(state, world, arm.body, list.sources)
 			}) {
 				return false
@@ -622,6 +657,26 @@ fn view_ends_in_expr(
 			return true
 		},
 		else => {
+			if list.moves && check_core_value_hands_on(state, world, expr, list.name) {
+				// A branch inside it (`println(if n == 0 { held(parts) } …)`) ends
+				// the list on the paths beside the move.
+				for inner in check_visit_children(expr) {
+					if !check_core_is_the_name(world, inner, list.name)
+						&& check_core_value_hands_on(state, world, inner, list.name) {
+						return view_ends_in_expr(
+							state,
+							world,
+							list,
+							inner,
+							needed,
+							in_loop,
+							true,
+							ends,
+						)
+					}
+				}
+				return true
+			}
 			view_ends_exits_in_expr(state, world, list, expr, in_loop, ends)
 			return false
 		},

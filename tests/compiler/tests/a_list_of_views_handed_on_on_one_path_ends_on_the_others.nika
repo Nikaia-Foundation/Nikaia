@@ -1,0 +1,86 @@
+// The statement of a list's last use may hand it on by value on one path and
+// not on another (#5592): the move ends the list on its own path, and the
+// others end it, so the text it views can change after the statement. Before,
+// the list was dropped after the statement on every path (E0382).
+struct Parts {
+	items: Vec[String],
+}
+
+impl Parts {
+	fn count(self) -> i64 {
+		return self.items.len() as i64
+	}
+}
+
+fn parted(items: Vec[String]) -> Parts {
+	return Parts { items: items }
+}
+
+fn grown(mut items: Vec[String]) -> i64 {
+	items.push("z")
+	return items.len() as i64
+}
+
+fn made() -> String {
+	let mut text = String()
+	text.push_str("x-y")
+	return text
+}
+
+fn without_else(n: i64) throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	if n == 0 {
+		println(parted(row).count())
+	}
+	src.push_str("!")
+	println(src)
+}
+
+fn in_a_value(n: i64) throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	println(if n == 0 { parted(row).count() } else { 0 })
+	src.push_str("!")
+	println(src)
+}
+
+fn on_the_way_out(n: i64) throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	if n == 0 {
+		let b = row
+		println(b.len())
+		return
+	}
+	src.push_str("!")
+	println(src)
+}
+
+fn in_a_condition(n: i64) -> String {
+	let src = made()
+	let row = src.split("-").collect()
+	if parted(row).count() > n {
+		return src
+	}
+	return "few"
+}
+
+fn changed_in_place() throws {
+	let mut src = made()
+	let mut row = src.split("-").collect()
+	println(1 + grown(row))
+	src.push_str("!")
+	println(src)
+}
+
+fn main() throws {
+	for n in 0..1 {
+		without_else(n)
+		in_a_value(n)
+		on_the_way_out(n)
+	}
+	println(in_a_condition(1))
+	println(in_a_condition(5))
+	changed_in_place()
+}

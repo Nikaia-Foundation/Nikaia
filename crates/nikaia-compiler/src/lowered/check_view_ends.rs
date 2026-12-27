@@ -6,6 +6,7 @@ pub(crate) struct EndingList {
     pub(crate) name: String,
     pub(crate) readers: collections::BTreeSet<String>,
     pub(crate) sources: collections::BTreeSet<String>,
+    pub(crate) moves: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -31,17 +32,25 @@ pub(crate) fn view_list_ends_on_paths(state: &mut CheckState, world: &CheckWorld
     let mut readers: collections::BTreeSet<String> = collections::BTreeSet::new();
     readers.insert(nikaia_std::block::Text::from(name.to_string()));
     for i in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..count { view_ends_readers(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &mut readers); }
-    let list = EndingList { name: nikaia_std::block::Text::from(name.to_string()), readers, sources };
+    let list = EndingList { name: nikaia_std::block::Text::from(name.to_string()), readers, sources, moves: false };
     for i in unsafe { nikaia_std::proven::add::<i64>(at, 1) }..last { view_ends_exits(state, world, &list, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }, false); }
-    let node = &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node;
     let mut read_later = false;
     for i in unsafe { nikaia_std::proven::add::<i64>(last, 1) }..count { if view_ends_reads(&state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &list.readers) { read_later = true; } }
     if !read_later && the_list_stays(&state, world, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, name) {
         let mut ends = no_list_ends();
-        let ended = view_ends_in_stmt(&state, world, &list, node, needed, false, last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) }, &mut ends);
+        let ended = view_ends_in_stmt(&state, world, &list, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, needed, false, last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) }, &mut ends);
         if !ends.failed {
             view_ends_recorded(state, &ends, name);
             return ended;
+        }
+    } else if check_core_stmt_hands_on(&state, world, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, name) {
+        let moving = EndingList { name: nikaia_std::block::Text::from(name.to_string()), readers: list.readers.copy_owned(), sources: list.sources.copy_owned(), moves: true };
+        let mut ends = no_list_ends();
+        let ended = view_ends_in_stmt(&state, world, &moving, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, needed, false, last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) }, &mut ends);
+        if !ends.failed {
+            if needed && !ended { ends.after.push(unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.span.start as i64); }
+            view_ends_recorded(state, &ends, name);
+            return true;
         }
     }
     view_ends_exits(state, world, &list, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, false);
@@ -50,7 +59,6 @@ pub(crate) fn view_list_ends_on_paths(state: &mut CheckState, world: &CheckWorld
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
-#[inline(always)]
 pub(crate) fn view_ends_recorded(state: &mut CheckState, ends: &ListEnds, name: &str) {
     for key in ends.after.iter() {
         let key = *key;
@@ -277,9 +285,12 @@ pub(crate) fn view_ends_in_block(state: &CheckState, world: &CheckWorld<'_, '_, 
     let mut others = list.readers.copy_owned();
     others.remove(nikaia_std::index::as_text(&list.name));
     let mut last: i64 = -1;
+    let mut moved = false;
     for i in 0..count {
         let names = if i > hidden { &others } else { &list.readers };
-        if view_ends_reads(state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, names) { last = i; }
+        let moves = list.moves && i < hidden && check_core_stmt_hands_on(state, world, unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }, &list.name);
+        if moves || !moved && view_ends_reads(state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, names) { last = i; }
+        moved = moved || moves;
     }
     let mut wanted = after_block;
     for i in unsafe { nikaia_std::proven::add::<i64>(last, 1) }..count { if view_ends_reads(state, world, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, &list.sources) { wanted = true; } }
@@ -292,10 +303,9 @@ pub(crate) fn view_ends_in_block(state: &CheckState, world: &CheckWorld<'_, '_, 
         return;
     }
     for i in 0..last { view_ends_exits_in_stmt(state, world, list, &unsafe { nikaia_std::proven::read(&block.stmts, (i) as usize) }.node, in_loop, ends); }
-    let node = &unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node;
-    let ended = view_ends_in_stmt(state, world, list, node, wanted, in_loop, valued, ends);
+    let ended = view_ends_in_stmt(state, world, list, unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }, wanted, in_loop, valued, ends);
     if !wanted || ended { return; }
-    if valued && last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } && view_ends_a_value(node) {
+    if valued && last == unsafe { nikaia_std::proven::sub::<i64>(count, 1) } && view_ends_a_value(&unsafe { nikaia_std::proven::read(&block.stmts, (last) as usize) }.node) {
         ends.failed = true;
         return;
     }
@@ -331,8 +341,8 @@ pub(crate) fn view_ends_a_value(stmt: &Stmt) -> bool {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn view_ends_in_stmt(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, list: &EndingList, stmt: &Stmt, needed: bool, in_loop: bool, valued: bool, ends: &mut ListEnds) -> bool {
-    match stmt {
+pub(crate) fn view_ends_in_stmt(state: &CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, list: &EndingList, stmt: &Spanned<Stmt>, needed: bool, in_loop: bool, valued: bool, ends: &mut ListEnds) -> bool {
+    match &stmt.node {
         Stmt::Let { value, .. } => return view_ends_in_expr(state, world, list, value, needed, in_loop, true, ends),
         Stmt::Expr(value) => return view_ends_in_expr(state, world, list, value, needed, in_loop, valued, ends),
         Stmt::Assign { value, .. } => return view_ends_in_expr(state, world, list, value, needed, in_loop, true, ends),
@@ -342,8 +352,8 @@ pub(crate) fn view_ends_in_stmt(state: &CheckState, world: &CheckWorld<'_, '_, '
             return true;
         },
         _ => {
-            view_ends_exits_in_stmt(state, world, list, stmt, in_loop, ends);
-            return false;
+            view_ends_exits_in_stmt(state, world, list, &stmt.node, in_loop, ends);
+            return list.moves && check_core_stmt_hands_on(state, world, stmt, &list.name);
         },
     }
 }
@@ -355,6 +365,7 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
     match expr {
         Expr::If { cond, then_branch, else_branch, .. } => {
             let cond = nikaia_std::boxed::open(cond);
+            if list.moves && check_core_value_hands_on(state, world, cond, &list.name) { return view_ends_in_expr(state, world, list, cond, needed, in_loop, true, ends); }
             view_ends_exits_in_expr(state, world, list, cond, in_loop, ends);
             let mut read: collections::BTreeSet<String> = collections::BTreeSet::new();
             names_in_block(then_branch, world.words, &mut read);
@@ -362,7 +373,7 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
                 None => { },
                 Some(other) => { names_in_block(other, world.words, &mut read); },
             }
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match list.sources.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { read.contains(nikaia_std::index::as_text(&one)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+            if !list.moves && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match list.sources.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |one| { read.contains(nikaia_std::index::as_text(&one)) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
             view_ends_in_block(state, world, list, then_branch, needed, in_loop, valued && else_branch.is_some(), ends);
             match else_branch {
                 None => {
@@ -376,8 +387,9 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
         },
         Expr::Match { value, arms, .. } => {
             let value = nikaia_std::boxed::open(value);
+            if list.moves && check_core_value_hands_on(state, world, value, &list.name) { return view_ends_in_expr(state, world, list, value, needed, in_loop, true, ends); }
             view_ends_exits_in_expr(state, world, list, value, in_loop, ends);
-            if !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { view_ends_expr_reads(state, world, &arm.body, &list.sources) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+            if !list.moves && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { view_ends_expr_reads(state, world, &arm.body, &list.sources) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
             for arm in arms.iter() { view_ends_in_arm(state, world, list, &arm.body, needed, in_loop, valued, ends); }
             return true;
         },
@@ -386,6 +398,10 @@ pub(crate) fn view_ends_in_expr(state: &CheckState, world: &CheckWorld<'_, '_, '
             return true;
         },
         _ => {
+            if list.moves && check_core_value_hands_on(state, world, expr, &list.name) {
+                for inner in check_visit_children(expr) { if !check_core_is_the_name(world, inner, &list.name) && check_core_value_hands_on(state, world, inner, &list.name) { return view_ends_in_expr(state, world, list, inner, needed, in_loop, true, ends); } }
+                return true;
+            }
             view_ends_exits_in_expr(state, world, list, expr, in_loop, ends);
             return false;
         },
