@@ -36,6 +36,13 @@ use std::collections
 // `[path]` on a list of tables, and an array of tables nested in an element of
 // one (`[[a.b]]` inside `[[a]]`), which this reader does not read yet.
 //
+// **What `read_known` skips** (ADR-grammar-typed-read-v2 D18): a key the
+// struct does not name, with a value of any TOML type (a float, a date, text in
+// `"""` or `'''`), dotted or in an inline table, and a table or an array of
+// tables the struct does not name, with its keys and sub-tables. All of it must
+// be TOML, but a key given twice in it is not noticed. What the struct does
+// name is read as `read` reads it, with the refusals above.
+//
 // **Each line owns its end.** A value is followed by its own `END` (spaces, a
 // comment, the line break and the blank lines after it), so the separator of
 // `members` is empty: a separator that consumed a line break would put the
@@ -47,6 +54,14 @@ use std::collections
 /// `File`, thrown with its line and column.
 pub fn read[T: Struct](text: String) -> T sync throws {
 	return Toml::read[T](text)
+}
+
+/// **The part of a TOML text a struct names**
+/// (ADR-grammar-typed-read-v2 D18): as `read`, but a key or table `File` does
+/// not name is skipped, in `File` and in every struct inside it. What is
+/// skipped must still be written as TOML.
+pub fn read_known[T: Struct](text: String) -> T sync throws {
+	return Toml::read_known[T](text)
 }
 
 /// **A struct written as TOML** (ADR-338 D5), one spelling per value:
@@ -245,7 +260,8 @@ fn quoted(text: String) -> String sync {
 @text
 pub grammar Toml {
 	rule WS = "" -> { }
-	entry rule read[T: Struct] -> T = GAP m:members[T](SubKey(""), Line[_], empty) eof -> { m }
+	entry rule read[T: Struct] -> T = GAP m:Table[T]("", false) eof -> { m }
+	entry rule read_known[T: Struct] -> T = GAP m:Table[T]("", true) eof -> { m }
 	rule SP = (" " | "\t")* -> { }
 	rule COMMENT = "#" (x:any if(x != '\n'))* -> { }
 	rule GAP = (SP COMMENT? line_ending)* -> { }
@@ -273,46 +289,61 @@ pub grammar Toml {
 		| "U" => s:text(hex_digit{8}) -> { scalar_of(s) }
 		| c:text(any) => -> { throw UnknownEscape { escape: c.clone() } }
 	rule KeyName -> String = s:text(BareCh+) -> { s } | s:Str -> { s }
-	rule Path -> Vec[String] = SP ks:list(KeyName, (SP "." SP)) SP "]" -> {
+	rule Names -> Vec[String] = SP ks:list(KeyName, (SP "." SP)) SP if(ks.len() > 0, "a key") -> {
 		let mut o: Vec[String] = []
 		for k in ks {
 			o.push(k.clone())
 		}
 		o
 	}
+	rule Path -> Vec[String] = h:Names "]" -> { h }
 	rule Header -> Vec[String] = "[" h:Path -> { h }
 	rule Tables -> Vec[String] = "[[" h:Path "]" -> { h }
-	rule LineKey -> String = SP not("[") k:KeyName SP "=" SP -> { k }
-	rule SubKey(open: String) -> String =
+	rule LineKey(lax: bool) -> String =
+		SP not("[") k:KeyName SP KEY_END(lax) -> { k }
+	rule KEY_END(lax: bool) =
+		not(if(lax)) "=" SP -> { }
+		| not(if(!lax)) peek("=" | ".") -> { }
+	rule EQ(lax: bool) = not(if(lax)) -> { } | "=" SP -> { }
+	rule SubKey(open: String, lax: bool) -> String =
 		SP h:peek(Header) if(parent(h) == open) -> { h[h.len() - 1].clone() }
 		| SP h:peek(Header) if(h.len() >= 2 && grand(h) == open) "[" -> {
 			h[h.len() - 2].clone()
 		}
 		| SP h:peek(Tables) if(parent(h) == open) -> { h[h.len() - 1].clone() }
-		| k:LineKey -> { k }
-	rule ElementKey(open: String) -> String =
-		SP h:Tables if(parent(h) == open) => -> {
+		| not(if(!lax)) k:DeepKey(open) -> { k }
+		| k:LineKey(lax) -> { k }
+	rule DeepKey(open: String) -> String =
+		SP "[[" h:Names peek("]]") if(is_under(h, open)) -> { name_under(h, open) }
+		| SP "[" h:Names peek("]") if(is_under(h, open)) -> { name_under(h, open) }
+	rule ElementKey(open: String, lax: bool) -> String =
+		not(if(lax)) SP h:Tables if(parent(h) == open) => -> {
 			throw TablesNested { path: dotted(h) }
 		}
-		| k:SubKey(open) -> { k }
-	rule InlineKey -> String = AS k:KeyName SP "=" SP -> { k }
-	rule Line[T] -> T = match T::kind {
-		Maybe(A) => v:Line[A] -> { v }
-		Struct(_) => v:Inline[T] END -> { v } | h:Header END m:members[T](
-			SubKey(path(h)),
-			Line[_],
-			empty,
-		) -> { m }
+		| not(if(!lax)) SP peek("[[") k:DeepKey(open) -> { k }
+		| k:SubKey(open, lax) -> { k }
+	rule InlineKey(lax: bool) -> String =
+		AS k:KeyName SP "=" SP -> { k }
+		| not(if(!lax)) AS k:KeyName SP peek(".") -> { k }
+	rule Table[S: Struct](open: String, lax: bool) -> S =
+		not(if(lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty) -> { m }
+		| not(if(!lax)) m:members[S](SubKey(open, lax), Line[_](lax), empty; unknown: SKIP) -> {
+			m
+		}
+	rule Line[T](lax: bool) -> T = match T::kind {
+		Maybe(A) => v:Line[A](lax) -> { v }
+		Struct(_) => EQ(lax) v:Inline[T](lax) END -> { v }
+			| h:Header END m:Table[T](path(h), lax) -> { m }
 			| h:Tables => -> { throw NotTables { path: dotted(h) } }
-		List(A) => v:Value[T] END -> { v } | es:TableList[A] -> {
+		List(A) => EQ(lax) v:Value[T](lax) END -> { v } | es:TableList[A](lax) -> {
 			let mut o: T = T()
 			for x in es {
 				o.push(x.clone())
 			}
 			o
 		}
-		Map(K, V) => v:Value[T] END -> { v }
-			| h:Header END es:MapLine[V](path(h))* -> {
+		Map(K, V) => EQ(lax) v:Value[T](lax) END -> { v }
+			| h:Header END es:MapLine[V](path(h), lax)* -> {
 				let mut m: T = T()
 				for (k, x) in es {
 					if m.contains_key(k) {
@@ -322,7 +353,7 @@ pub grammar Toml {
 				}
 				m
 			}
-			| h:peek(Path) first:MapFirst[V] es:MapLine[V](parent(h))* -> {
+			| h:peek(Path) first:MapFirst[V](lax) es:MapLine[V](parent(h), lax)* -> {
 				let mut m: T = T()
 				m.insert(first.0.clone(), first.1.clone())
 				for (k, x) in es {
@@ -334,12 +365,12 @@ pub grammar Toml {
 				m
 			}
 			| h:Tables => -> { throw NotTables { path: dotted(h) } }
-		else => v:Value[T] END -> { v } | h:Tables => -> {
+		else => EQ(lax) v:Value[T](lax) END -> { v } | h:Tables => -> {
 			throw NotTables { path: dotted(h) }
 		}
 	}
-	rule TableList[A] -> Vec[A] = match A::kind {
-		Struct(_) => h:peek(Tables) es:TableItem[A](path(h))+ -> {
+	rule TableList[A](lax: bool) -> Vec[A] = match A::kind {
+		Struct(_) => h:peek(Tables) es:TableItem[A](path(h), lax)+ -> {
 			let mut o: Vec[A] = []
 			for x in es {
 				o.push(x.clone())
@@ -349,35 +380,36 @@ pub grammar Toml {
 			| h:Header => -> { throw TablesMixed { path: dotted(h) } }
 		else => h:Tables => -> { throw NotTables { path: dotted(h) } }
 	}
-	rule TableItem[S: Struct](at: String) -> S = SP h:Tables if(path(h) == at) END m:members[S](
-		ElementKey(at),
-		Line[_],
-		empty,
-	) -> { m }
-	rule MapLine[V](open: String) -> (String, V) = k:SubKey(open) v:Line[V] -> {
-		(k.clone(), v.clone())
-	}
-	rule MapFirst[V] -> (String, V) = h:peek(Path) v:TableAt[V] -> {
+	rule TableItem[S: Struct](at: String, lax: bool) -> S =
+		SP h:Tables if(path(h) == at) END m:Element[S](at, lax) -> { m }
+	rule Element[S: Struct](at: String, lax: bool) -> S =
+		not(if(lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty) -> { m }
+		| not(if(!lax)) m:members[S](ElementKey(at, lax), Line[_](lax), empty; unknown: SKIP) -> {
+			m
+		}
+	rule MapLine[V](open: String, lax: bool) -> (String, V) =
+		k:SubKey(open, lax) => v:Line[V](lax) -> { (k.clone(), v.clone()) }
+	rule MapFirst[V](lax: bool) -> (String, V) = h:peek(Path) v:TableAt[V](lax) -> {
 		(h[h.len() - 1].clone(), v.clone())
 	}
-	rule TableAt[V] -> V = match V::kind {
-		Struct(_) => h:Path END m:members[V](SubKey(path(h)), Line[_], empty) -> { m }
-		else => v:Line[V] -> { v }
+	rule TableAt[V](lax: bool) -> V = match V::kind {
+		Struct(_) => h:Path END m:Table[V](path(h), lax) -> { m }
+		else => v:Line[V](lax) -> { v }
 	}
-	rule Value[T] -> T = match T::kind {
+	rule Value[T](lax: bool) -> T = match T::kind {
 		Text => s:Str -> { s }
 		I64 => n:dec[i64](text("-"? digit+)) -> { n }
 		Bool => "true" -> { true } | "false" -> { false }
-		List(A) => "[" AS xs:list(Item[A], ",") ","? AS "]" -> {
+		List(A) => "[" AS xs:list(Item[A](lax), ",") ","? AS "]" -> {
 			let mut o: T = T()
 			for x in xs {
 				o.push(x.clone())
 			}
 			o
 		}
-		Maybe(A) => v:Value[A] -> { v }
-		Struct(_) => v:Inline[T] -> { v }
-		Map(K, V) => "{" es:list(InlineEntry[V], (AS ",")) AS "}" -> {
+		Maybe(A) => v:Value[A](lax) -> { v }
+		Struct(_) => v:Inline[T](lax) -> { v }
+		Map(K, V) => "{" es:list(InlineEntry[V](lax), (AS ",")) AS "}" -> {
 			let mut m: T = T()
 			for (k, x) in es {
 				if m.contains_key(k) {
@@ -388,9 +420,69 @@ pub grammar Toml {
 			m
 		}
 	}
-	rule Item[A] -> A = AS v:Value[A] AS -> { v }
-	rule InlineEntry[V] -> (String, V) = k:InlineKey v:Value[V] -> { (k.clone(), v.clone()) }
-	rule Inline[S: Struct] -> S = "{" m:members[S](InlineKey, Value[_], AS ",") AS "}" -> { m }
+	rule Item[A](lax: bool) -> A = AS v:Value[A](lax) AS -> { v }
+	rule InlineEntry[V](lax: bool) -> (String, V) = k:InlineKey(lax) v:Value[V](lax) -> {
+		(k.clone(), v.clone())
+	}
+	rule Inline[S: Struct](lax: bool) -> S =
+		not(if(lax)) "{" m:members[S](InlineKey(lax), Value[_](lax), AS ",") AS "}" -> { m }
+		| not(if(!lax)) "{" m:members[S](
+			InlineKey(lax),
+			Value[_](lax),
+			AS ",";
+			unknown: SKIP_INLINE,
+		) AS "}" -> { m }
+
+	// What `read_known` skips, from where the key's rule stopped: a value of
+	// any TOML type, the rest of a dotted key, or a table's header, whole or
+	// from the part its key left, with the lines of its table.
+	rule SKIP =
+		"=" => SP ANY END -> { }
+		| "." => SP KeyName SP DOTTED "=" SP ANY END -> { }
+		| "[[" => Path "]" END SKIP_LINE* -> { }
+		| "[" => Path END SKIP_LINE* -> { }
+		| "]" "]"? END SKIP_LINE* -> { }
+		| Path END SKIP_LINE* -> { }
+	rule SKIP_LINE = SP not("[") KeyName => SP DOTTED "=" SP ANY END -> { }
+	rule SKIP_INLINE = "." => SP KeyName SP DOTTED "=" SP ANY -> { } | ANY -> { }
+	rule DOTTED = ("." SP KeyName SP)* -> { }
+	rule ANY =
+		"\"\"\"" => LONG_CH* "\"\"\"" "\""? "\""? -> { }
+		| "'''" => LONG_LIT_CH* "'''" "'"? "'"? -> { }
+		| "\"" => SHORT_CH* "\"" -> { }
+		| "'" => LitCh* "'" -> { }
+		| "[" => AS (ANY AS ("," AS ANY AS)* ("," AS)?)? "]" -> { }
+		| "{" => AS (ANY_ENTRY AS ("," AS ANY_ENTRY AS)*)? "}" -> { }
+		| "true" -> { }
+		| "false" -> { }
+		| DATE ((" " | "T" | "t") TIME OFFSET?)? -> { }
+		| TIME -> { }
+		| NUMBER -> { }
+	rule ANY_ENTRY = KeyName SP DOTTED "=" SP ANY -> { }
+	rule SHORT_CH = StrCh -> { } | "\\" => Escape -> { }
+	rule LONG_CH =
+		x:any if(x != '"' && x != '\\') -> { }
+		| "\\" SP line_ending -> { }
+		| "\\" => Escape -> { }
+		| not("\"\"\"") "\"" -> { }
+	rule LONG_LIT_CH = not("'''") any -> { }
+	rule DATE = digit{4} "-" m:Two if(m >= 1 && m <= 12) "-" d:Two if(d >= 1 && d <= 31) -> { }
+	rule TIME = h:Two if(h <= 23) ":" m:Two if(m <= 59) ":" s:Two if(s <= 60) ("." digit+)? -> { }
+	rule OFFSET = "Z" -> { } | "z" -> { } | ("+" | "-") h:Two if(h <= 23) ":" m:Two if(m <= 59) -> { }
+	rule Two -> i64 = n:dec[i64](digit{2}) -> { n }
+	rule NUMBER =
+		"0x" HexCh+ ("_" HexCh+)* -> { }
+		| "0o" OctCh+ ("_" OctCh+)* -> { }
+		| "0b" BinCh+ ("_" BinCh+)* -> { }
+		| ("+" | "-")? DECIMAL -> { }
+	rule DECIMAL =
+		"inf" -> { }
+		| "nan" -> { }
+		| not("0" digit) DIGITS ("." DIGITS)? (("e" | "E") ("+" | "-")? DIGITS)? -> { }
+	rule DIGITS = digit+ ("_" digit+)* -> { }
+	rule HexCh -> i64 = hex_digit -> { 1 }
+	rule OctCh -> i64 = x:any if(x >= '0' && x <= '7') -> { 1 }
+	rule BinCh -> i64 = x:any if(x == '0' || x == '1') -> { 1 }
 }
 
 pub struct KeyTwice {
@@ -458,6 +550,30 @@ fn grand(ks: ref Vec[String]) -> String {
 		p.push(k.clone())
 	}
 	return p.join("\n")
+}
+
+/// Whether the header `ks` names something inside the table `open`.
+fn is_under(ks: ref Vec[String], open: String) -> bool {
+	let mut at: Vec[String] = []
+	for k in ks {
+		if at.join("\n") == open {
+			return true
+		}
+		at.push(k.clone())
+	}
+	return false
+}
+
+/// The key of the table `open` that the header `ks` goes through.
+fn name_under(ks: ref Vec[String], open: String) -> String {
+	let mut at: Vec[String] = []
+	for k in ks {
+		if at.join("\n") == open {
+			return k.clone()
+		}
+		at.push(k.clone())
+	}
+	return ""
 }
 
 /// An escape in a double-quoted text that TOML does not have.
