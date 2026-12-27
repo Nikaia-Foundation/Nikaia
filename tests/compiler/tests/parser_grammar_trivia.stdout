@@ -21,7 +21,6 @@ in BLOCK_COMMENT
 in BLOCK_INNER
 in item 14
 in BLOCK_COMMENT
-in NIKAIA_OWN_WS
 in WS
 in tokens
 == case9.txt
@@ -33,7 +32,6 @@ in BLOCK_COMMENT
 in BLOCK_INNER
 in item 11
 in BLOCK_COMMENT
-in NIKAIA_OWN_WS
 in WS
 in tokens
 == case10.txt
