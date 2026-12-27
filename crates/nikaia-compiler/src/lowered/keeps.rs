@@ -463,7 +463,7 @@ pub(crate) fn keeps_lent_into_views_held(receiver: &Expr, method: &str, at: i64,
                     None => &shorthand,
                     Some(given) => given,
                 };
-                if keeps_a_view_field(of, interner.resolve(field.name), own) { keeps_only_views_lendable(value, interner, context, own, library, walk) } else { keeps_handed(value, interner, context, own, library, walk).is_empty() }
+                if keeps_a_view_field(of, interner.resolve(field.name), own, library) { keeps_only_views_lendable(value, interner, context, own, library, walk) } else { keeps_handed(value, interner, context, own, library, walk).is_empty() }
             }) { __nikaia_found = false; break; } } __nikaia_found } } })
         },
         _ => false,
@@ -567,7 +567,7 @@ pub(crate) fn keeps_held_of(expr: &Expr, interner: &winnow_grammar::InternerCont
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let at = interner.resolve(field.name);
-                if keeps_a_view_field(of, at, own) { continue; }
+                if keeps_a_view_field(of, at, own, library) { continue; }
                 let shorthand = Expr::Variable(field.name, fresh_id());
                 let value = match &field.value {
                     None => &shorthand,
@@ -1024,7 +1024,7 @@ pub(crate) fn keeps_expression(expr: &Expr, interner: &winnow_grammar::InternerC
             for field in fields.iter() {
                 let given = match field.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
                 let at = interner.resolve(field.name);
-                if keeps_a_view_field(of, at, own) && !keeps_text_field(of, at, own) && keeps_a_place_or_another(given, interner) { keeps_read_option(given, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(given, interner, &mut &mut *holes_of, context, own, library, walk); }
+                if keeps_a_view_field(of, at, own, library) && !keeps_text_field(of, at, own) && keeps_a_place_or_another(given, interner) { keeps_read_option(given, interner, &mut &mut *holes_of, context, own, library, walk); } else { keeps_expression(given, interner, &mut &mut *holes_of, context, own, library, walk); }
             }
         },
         Expr::ListRepeat { value, count, .. } => {
@@ -1157,7 +1157,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             let name = *name;
             let of = interner.resolve(name);
             for field in fields.iter() {
-                let viewing = keeps_a_view_field(of, interner.resolve(field.name), own);
+                let viewing = keeps_a_view_field(of, interner.resolve(field.name), own, library);
                 let shorthand = Expr::Variable(field.name, fresh_id());
                 let value = match &field.value {
                     None => &shorthand,
@@ -1240,7 +1240,7 @@ pub(crate) fn classify(expr: &Expr, interner: &winnow_grammar::InternerContext, 
             };
             for at in 0..args.len() as i64 {
                 if ((at) as usize) < lends.len() && *unsafe { nikaia_std::proven::read(&lends, (at) as usize) } { continue; }
-                if keeps_a_view_part(func, at, interner, own) {
+                if keeps_a_view_part(func, at, interner, own, library) {
                     keep_field_value(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, "", "", true, interner, &mut *holes_of, context, own, library, walk);
                     continue;
                 }
@@ -1726,8 +1726,8 @@ pub(crate) fn keep_literal_part(part: &Expr, interner: &winnow_grammar::Interner
     for name in keeps_handed(part, interner, context, own, library, &walk) { if !held.contains(nikaia_std::index::as_text(&name)) { walk.uses.kept.insert(name); } }
 }
 
-pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger) -> bool {
-    let found = match *nikaia_std::index::get(&own.types, of) { Some(__nikaia_value) => __nikaia_value, None => return false };
+pub(crate) fn keeps_a_view_field(of: &str, field: &str, own: &Ledger, library: &Ledger) -> bool {
+    let found = match *nikaia_std::index::get(&own.types, of) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, of) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     for each in found.fields.iter() {
         if each.name == field {
             return match &each.ty {
@@ -1752,13 +1752,13 @@ pub(crate) fn keeps_a_place_or_another(expr: &Expr, interner: &winnow_grammar::I
 }
 
 #[inline(always)]
-pub(crate) fn keeps_a_view_part(func: &Expr, at: i64, interner: &winnow_grammar::InternerContext, own: &Ledger) -> bool {
+pub(crate) fn keeps_a_view_part(func: &Expr, at: i64, interner: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger) -> bool {
     let written = match func {
         Expr::Path(segments, _) => written_path(interner, segments),
         _ => return false,
     };
     let (owner, named) = match written.rsplit_once("::") { Some(__nikaia_value) => __nikaia_value, None => return false };
-    let declared = match *nikaia_std::index::get(&own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let declared = match *nikaia_std::index::get(&own.types, owner) { Some(__nikaia_value) => __nikaia_value, None => match *nikaia_std::index::get(&library.types, owner) { Some(__nikaia_value) => __nikaia_value, None => return false } };
     for variant in declared.variants.iter() {
         if ::core::convert::AsRef::<str>::as_ref(&(variant.name)) == ::core::convert::AsRef::<str>::as_ref(&(named)) {
             let part = match variant.holds.get::<usize>(nikaia_std::count::of(at)) { Some(__nikaia_value) => __nikaia_value, None => return false };
@@ -1845,7 +1845,7 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
             let of = interner.resolve(name);
             for field in fields.iter() {
                 let at = interner.resolve(field.name);
-                let viewing = keeps_a_view_field(of, at, own);
+                let viewing = keeps_a_view_field(of, at, own, library);
                 let shorthand = Expr::Variable(field.name, fresh_id());
                 let value = match &field.value {
                     None => &shorthand,
@@ -1856,7 +1856,7 @@ pub(crate) fn keeps_lent_into_views(expr: &Expr, interner: &winnow_grammar::Inte
         },
         Expr::Call { func, args, .. } => {
             let func = nikaia_std::boxed::open(func);
-            for at in 0..args.len() as i64 { if keeps_a_view_part(func, at, interner, own) { keeps_lent_ways(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, "", "", true, interner, context, own, library, walk, &mut found); } }
+            for at in 0..args.len() as i64 { if keeps_a_view_part(func, at, interner, own, library) { keeps_lent_ways(unsafe { nikaia_std::proven::read(&args, (at) as usize) }, "", "", true, interner, context, own, library, walk, &mut found); } }
         },
         Expr::ListLit { items, .. } => { held_items(items, interner, context, own, library, walk, &mut found); },
         Expr::Tuple(items, _) => { held_items(items, interner, context, own, library, walk, &mut found); },

@@ -368,7 +368,7 @@ fn driver(parsed: &Parsed, ask: &Ask<'_>) -> Result<String, Wall> {
         &parsed.interner,
         &parsed.aliases,
         &parsed.program,
-        crate::contracts::std_ledger(),
+        crate::build_state::std_ledger(),
         ask.result,
         ask.grammar,
         ask.rule,
@@ -394,7 +394,7 @@ fn running_gone(
             others.iter().filter(of).collect()
         };
         let packages = crate::comptime_run::by_package(&others.iter().collect::<Vec<_>>());
-        let library = crate::comptime_run::with_packages(crate::contracts::std_ledger(), &packages);
+        let library = crate::comptime_run::with_packages(crate::build_state::std_ledger(), &packages);
         let (_, checked) = crate::contracts::infer_package_checked(&theirs, &library);
         checked.into_iter().flat_map(|file| file.methods).collect()
     })
@@ -412,9 +412,9 @@ struct Driver<'a> {
     others: Vec<Parsed>,
     /// The package's ledger over the grammar's file and those beside it, and
     /// the dependencies' under their names, inferred when first asked for.
-    ledger: std::cell::OnceCell<std::sync::Arc<crate::contracts::Ledger>>,
+    ledger: std::cell::OnceCell<std::sync::Arc<nikaia_compiler::ty::Ledger>>,
     /// Each dependency's ledger, by its name, derived when first asked for.
-    packages: std::cell::OnceCell<std::collections::BTreeMap<String, crate::contracts::Ledger>>,
+    packages: std::cell::OnceCell<std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger>>,
 }
 
 impl Driver<'_> {
@@ -430,15 +430,17 @@ impl Driver<'_> {
         self.others.iter().collect()
     }
 
-    fn packages(&self) -> &std::collections::BTreeMap<String, crate::contracts::Ledger> {
+    fn packages(&self) -> &std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger> {
         self.packages
             .get_or_init(|| crate::comptime_run::by_package(&self.others()))
     }
 
-    fn ledger(&self) -> &std::sync::Arc<crate::contracts::Ledger> {
+    fn ledger(&self) -> &std::sync::Arc<nikaia_compiler::ty::Ledger> {
         self.ledger.get_or_init(|| {
-            let library =
-                crate::comptime_run::with_packages(crate::contracts::std_ledger(), self.packages());
+            let library = crate::comptime_run::with_packages(
+                crate::build_state::std_ledger(),
+                self.packages(),
+            );
             let own = crate::contracts::infer_package(&self.package(), &library);
             std::sync::Arc::new(crate::comptime_run::with_packages(&own, self.packages()))
         })
@@ -473,7 +475,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
         let all = self.package();
         let ledger = self.ledger();
         let provenance =
-            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
+            crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         let unit = &crate::comptime_run::without_foreign(&self.beside[index], ledger);
         crate::emit::emit_module_body_at(
             unit,
@@ -481,7 +483,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
             crate::emit::Build::default(),
             provenance,
             ledger,
-            &std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            &std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
             false,
             // The run's own sub-program computes nothing itself (#2153).
             &crate::assets::Reads::none().building_nowhere(),
@@ -495,7 +497,7 @@ impl nikaia_compiler::grammar_run::GrammarDriverHost for Driver<'_> {
 
     fn dependency_modules(&self) -> Option<String> {
         let provenance =
-            crate::trust::trust_analyse(self.parsed, crate::contracts::std_ledger()).provenance;
+            crate::trust::trust_analyse(self.parsed, crate::build_state::std_ledger()).provenance;
         crate::comptime_run::dependency_modules(
             &self.others(),
             self.packages(),

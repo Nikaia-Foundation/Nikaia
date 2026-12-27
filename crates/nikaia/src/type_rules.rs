@@ -39,14 +39,14 @@ pub(crate) fn expand(parsed: &mut Parsed) -> anyhow::Result<()> {
 }
 
 fn refused(span: Span, head: String, help: &str) -> anyhow::Error {
-    let finding = crate::check::Finding {
-        severity: crate::check::Severity::Error,
+    let finding = nikaia_compiler::check_state::CheckFinding {
+        severity: nikaia_compiler::check_state::CheckSeverity::Error,
         span,
         code: "NK1288".to_text(),
         message: head.clone(),
         notes: Vec::new(),
         help: Some(help.to_text()),
-        labels: vec![crate::check::Label {
+        labels: vec![nikaia_compiler::check_state::CheckLabel {
             span,
             word: String::new(),
             text: String::new(),

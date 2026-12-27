@@ -613,7 +613,16 @@ fn keeps_statement(
 			// cut ?? ("", name)` is `let l = name` there, which keeps `name`
 			// only where `l` leaves.
 			if width > 1 && !mutable && !owned_declared {
-				keeps_lent_into_parts(value, width, interner, context, own, library, walk.parts, walk.declared_views)
+				keeps_lent_into_parts(
+					value,
+					width,
+					interner,
+					context,
+					own,
+					library,
+					walk.parts,
+					walk.declared_views,
+				)
 				for (k, bound) in names.iter().enumerate() {
 					let lent = keeps_by_position(value, k, width, interner, context, own, library, walk.parts, fn(part, seen) {
 						keeps_a_lent_name(part, interner, seen)
@@ -1107,7 +1116,7 @@ fn keeps_lent_into_views_held(
 					null => ref shorthand,
 					given => given,
 				}
-				if keeps_a_view_field(of, interner.resolve(field.name), own) {
+				if keeps_a_view_field(of, interner.resolve(field.name), own, library) {
 					keeps_only_views_lendable(value, interner, context, own, library, walk)
 				} else {
 					keeps_handed(value, interner, context, own, library, walk).is_empty()
@@ -1314,7 +1323,7 @@ fn keeps_held_of(
 			let of = interner.resolve(name)
 			for field in fields {
 				let at = interner.resolve(field.name)
-				if keeps_a_view_field(of, at, own) {
+				if keeps_a_view_field(of, at, own, library) {
 					continue
 				}
 				let shorthand = Expr::Variable(field.name, fresh_id())
@@ -2202,7 +2211,7 @@ fn keeps_expression(
 				let given = field.value ?? continue
 				let at = interner.resolve(field.name)
 				// A `??` a view field is lent takes neither side (#5212).
-				if keeps_a_view_field(of, at, own)
+				if keeps_a_view_field(of, at, own, library)
 					&& !keeps_text_field(of, at, own)
 					&& keeps_a_place_or_another(given, interner) {
 					keeps_read_option(given, interner, holes_of, context, own, library, walk)
@@ -2469,7 +2478,7 @@ fn classify(
 		Expr::StructLit { name, fields, .. } => {
 			let of = interner.resolve(name)
 			for field in fields {
-				let viewing = keeps_a_view_field(of, interner.resolve(field.name), own)
+				let viewing = keeps_a_view_field(of, interner.resolve(field.name), own, library)
 				let shorthand = Expr::Variable(field.name, fresh_id())
 				let value = match field.value {
 					null => ref shorthand,
@@ -2668,7 +2677,7 @@ fn classify(
 				}
 				// **A variant's part that holds a view lends what it is given**
 				// (ADR-views-v5 D5, #5209), as a struct's view field does.
-				if keeps_a_view_part(func, at, interner, own) {
+				if keeps_a_view_part(func, at, interner, own, library) {
 					keep_field_value(
 						args[at],
 						"",
@@ -3702,10 +3711,16 @@ fn keep_literal_part(
 	}
 }
 
-// A field the struct of the file holds as a view (`ref T`, the text tiers'
-// view fields included).
-fn keeps_a_view_field(of: String, field: String, own: ref Ledger) -> bool {
-	let found = own.types[of] ?? return false
+// A field the struct holds as a view (`ref T`, the text tiers' view fields
+// included), whether the package declares the struct or a library does: the
+// inference and the check answer alike for another package's struct.
+fn keeps_a_view_field(
+	of: String,
+	field: String,
+	own: ref Ledger,
+	library: ref Ledger,
+) -> bool {
+	let found = own.types[of] ?? library.types[of] ?? return false
 	for each in found.fields {
 		if each.name == field {
 			return match each.ty {
@@ -3742,13 +3757,14 @@ fn keeps_a_view_part(
 	at: i64,
 	interner: ref winnow_grammar::InternerContext,
 	own: ref Ledger,
+	library: ref Ledger,
 ) -> bool {
 	let written = match func {
 		Expr::Path(segments, _) => written_path(interner, segments),
 		else => return false,
 	}
 	let (owner, named) = written.rsplit_once("::") ?? return false
-	let declared = own.types[owner] ?? return false
+	let declared = own.types[owner] ?? library.types[owner] ?? return false
 	for variant in declared.variants {
 		if variant.name == named {
 			let part = variant.holds.get(at) ?? return false
@@ -3929,7 +3945,7 @@ fn keeps_lent_into_views(
 			let of = interner.resolve(name)
 			for field in fields {
 				let at = interner.resolve(field.name)
-				let viewing = keeps_a_view_field(of, at, own)
+				let viewing = keeps_a_view_field(of, at, own, library)
 				let shorthand = Expr::Variable(field.name, fresh_id())
 				let value = match field.value {
 					null => ref shorthand,
@@ -3952,7 +3968,7 @@ fn keeps_lent_into_views(
 		// **So does a variant into its parts that hold views** (#5209).
 		Expr::Call { func, args, .. } => {
 			for at in 0..<args.len() {
-				if keeps_a_view_part(func, at, interner, own) {
+				if keeps_a_view_part(func, at, interner, own, library) {
 					keeps_lent_ways(
 						args[at],
 						"",
@@ -5282,7 +5298,12 @@ pub fn keeps_unit_bodies(
 						holes_of,
 					)
 					if trait_name != null && answer != null {
-						hand_to_the_trait(view, method.node, view.text(trait_name ?? continue), answer.uses)
+						hand_to_the_trait(
+							view,
+							method.node,
+							view.text(trait_name ?? continue),
+							answer.uses,
+						)
 					}
 					found.push(answer)
 				}

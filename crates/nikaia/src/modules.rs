@@ -290,11 +290,11 @@ impl ModulesHost for Parsing {
 }
 
 impl ModulesLedgerHost for Parsing {
-    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
+    fn read_beside(&self, path: &Path) -> Option<nikaia_compiler::ty::Ledger> {
         crate::contracts::read_beside(path)
     }
 
-    fn this_compiler(&self) -> crate::contracts::Ledger {
+    fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
     }
 }
@@ -689,7 +689,7 @@ fn a_finding(
     source: &str,
     finding: nikaia_compiler::findings::Finding,
 ) -> anyhow::Error {
-    let finding = crate::traits::from_nikaia(finding);
+    let finding = crate::ledger_columns::finding_of(finding);
     crate::diagnostics::collect_finding(path, &finding);
     crate::diagnostics::refuse(
         crate::diagnostics::render_finding(&finding, path, source)
@@ -734,11 +734,11 @@ pub struct Program {
     /// [ADR-rust-boundary-1](../../../docs/specification/adr/adr-rust-boundary-1.md) D20): read by the
     /// emitter for one question, whether a call into one can fail. Empty
     /// outside a project and for a project that declares no crate.
-    pub described: std::sync::Arc<crate::contracts::Ledger>,
+    pub described: std::sync::Arc<nikaia_compiler::ty::Ledger>,
     /// One ledger for the project (Part III, 13.5), with every module's entries
     /// under the name a caller writes. Counted, as `described` is: every
     /// file of the program is lowered against the same one.
-    pub contracts: std::sync::Arc<crate::contracts::Ledger>,
+    pub contracts: std::sync::Arc<nikaia_compiler::ty::Ledger>,
     /// **Each dependency's ledger as that package itself wrote it**, before
     /// `absorb` qualified its keys and the types inside them.
     ///
@@ -757,7 +757,7 @@ pub struct Program {
     /// would be `absorb` run backwards, and an inverse that is nearly right is
     /// worse than none: this is the very ledger the package was inferred with, so
     /// there is nothing to get wrong.
-    pub as_its_own: std::collections::BTreeMap<String, crate::contracts::Ledger>,
+    pub as_its_own: std::collections::BTreeMap<String, nikaia_compiler::ty::Ledger>,
     /// **The packages already lowered into a crate**
     /// ([ADR-toolchain-package-reach-v1](../../../docs/specification/adr/adr-toolchain-package-reach-v1.md)
     /// D2): no unit of theirs is read, their ledger is in `contracts`, and
@@ -791,7 +791,7 @@ pub struct Program {
     /// kept where that check asked exactly what the emitter's own would
     /// (`check::propagation_against`), so the emitter reads it rather than
     /// walking the unit again (#727).
-    pub checked_facts: BTreeMap<usize, crate::check::CheckFacts>,
+    pub checked_facts: BTreeMap<usize, nikaia_compiler::check_facts::CheckFacts>,
     /// **The calls of a unit whose path from outside is checked where they
     /// run** ([ADR-raw-sinks-1](../../../docs/specification/adr/adr-raw-sinks-1.md)
     /// D7), by the id of the root each writes, with its index, opened as
@@ -1040,7 +1040,7 @@ impl Program {
         // **A package already lowered into a crate** (ADR-toolchain-package-reach-v1
         // D2): only its ledger is read, inferred as its own manifest says and
         // kept as `lower-std` keeps it; its files are its crate's.
-        let mut elsewhere: Vec<(String, crate::contracts::Ledger)> = Vec::new();
+        let mut elsewhere: Vec<(String, nikaia_compiler::ty::Ledger)> = Vec::new();
         for dependency in dependencies {
             let Some(lowered) = &dependency.lowered else {
                 continue;
@@ -1155,7 +1155,7 @@ impl Program {
         Ok(Program {
             units,
             entry_shown_as: None,
-            described: std::sync::Arc::new(crate::contracts::Ledger::blank()),
+            described: std::sync::Arc::new(nikaia_compiler::ty::Ledger::blank()),
             contracts: std::sync::Arc::new(contracts),
             as_its_own: parts.as_its_own,
             elsewhere: elsewhere.into_iter().map(|(name, _)| name).collect(),
@@ -1206,7 +1206,7 @@ impl Program {
             &self.contracts,
             &self.as_its_own,
             &self.pauses,
-            &mut |finding: &crate::check::Finding, unit: i64| {
+            &mut |finding: &nikaia_compiler::check_state::CheckFinding, unit: i64| {
                 let unit = &self.units[unit as usize];
                 crate::diagnostics::render_finding(
                     finding,
@@ -1221,7 +1221,7 @@ impl Program {
     /// ([ADR-288](../../../docs/specification/adr/adr-288.md) D28), in
     /// `tools/modules.nika`. [`Program::contracts`] stays the ledger the
     /// lowering reads and the one written beside the program.
-    pub fn contracts_as_promised(&self) -> crate::contracts::Ledger {
+    pub fn contracts_as_promised(&self) -> nikaia_compiler::ty::Ledger {
         nikaia_compiler::modules::contracts_as_promised(&self.contracts, &self.as_its_own)
     }
 
@@ -1324,7 +1324,7 @@ impl Program {
 struct ProgramHost<'a> {
     units: &'a [Unit],
     /// `std`'s ledger, with what `[package] described` names over it (#1976).
-    library: crate::contracts::Ledger,
+    library: nikaia_compiler::ty::Ledger,
     /// The width of each spread that still stands in a unit's calls.
     spreads: RefCell<Vec<parser::Spreads>>,
     /// The checked units of the last own group.
@@ -1332,21 +1332,21 @@ struct ProgramHost<'a> {
 }
 
 impl ModulesLedgerHost for ProgramHost<'_> {
-    fn read_beside(&self, path: &Path) -> Option<crate::contracts::Ledger> {
+    fn read_beside(&self, path: &Path) -> Option<nikaia_compiler::ty::Ledger> {
         crate::contracts::read_beside(path)
     }
 
-    fn this_compiler(&self) -> crate::contracts::Ledger {
+    fn this_compiler(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
     }
 }
 
 impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
-    fn empty_ledger(&self) -> crate::contracts::Ledger {
+    fn empty_ledger(&self) -> nikaia_compiler::ty::Ledger {
         crate::ledger_columns::ledger_empty()
     }
 
-    fn library(&self) -> &crate::contracts::Ledger {
+    fn library(&self) -> &nikaia_compiler::ty::Ledger {
         &self.library
     }
 
@@ -1379,7 +1379,7 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
     }
 
     fn trust_table(&self) -> Vec<String> {
-        crate::contracts::program_trust_table()
+        crate::build_state::program_trust_table()
     }
 
     fn infer_group(
@@ -1388,7 +1388,7 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         to: i64,
         beside: &[i64],
         dependency: bool,
-        library: &crate::contracts::Ledger,
+        library: &nikaia_compiler::ty::Ledger,
     ) -> collecting::ModulesInferred {
         let units = &self.units[from as usize..to as usize];
         let parsed: Vec<&Parsed> = units.iter().map(|u| &u.parsed).collect();
@@ -1435,7 +1435,11 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         }
     }
 
-    fn render_finding(&self, at: i64, finding: &crate::check::Finding) -> String {
+    fn render_finding(
+        &self,
+        at: i64,
+        finding: &nikaia_compiler::check_state::CheckFinding,
+    ) -> String {
         let unit = &self.units[at as usize];
         crate::diagnostics::render_finding(finding, &unit.path.display().to_text(), &unit.source)
     }
@@ -1448,7 +1452,7 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         alone.then(|| format!("{} {:?}", unit.parsed.spread_left, unit.spreads).into())
     }
 
-    fn batch_ledger(&self, key: &str, from: i64) -> Option<crate::contracts::Ledger> {
+    fn batch_ledger(&self, key: &str, from: i64) -> Option<nikaia_compiler::ty::Ledger> {
         let (ledger, spreads) = batch_ledgers().get(key).cloned()?;
         self.spreads.borrow_mut()[from as usize..][..spreads.len()].clone_from_slice(&spreads);
         Some(ledger)
@@ -1459,7 +1463,7 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
         key: &str,
         from: i64,
         to: i64,
-        ledger: &crate::contracts::Ledger,
+        ledger: &nikaia_compiler::ty::Ledger,
     ) {
         let spreads: Vec<parser::Spreads> = self.spreads.borrow()[from as usize..to as usize]
             .to_vec()
@@ -1470,7 +1474,7 @@ impl collecting::ModulesProgramHost<Parsed> for ProgramHost<'_> {
 
 /// What the batch remembers of a dependency: its ledger and the spreads its
 /// inference found.
-type BatchLedgers = BTreeMap<String, (crate::contracts::Ledger, Vec<parser::Spreads>)>;
+type BatchLedgers = BTreeMap<String, (nikaia_compiler::ty::Ledger, Vec<parser::Spreads>)>;
 
 /// The batch's memo of its dependencies' ledgers (`modules_package_ledger`,
 /// which builds the key).
@@ -1702,7 +1706,7 @@ fn unit_body(
     tables: &OnceTables,
     build: crate::emit::Build,
     reads: &crate::assets::Reads,
-    provenance: crate::contracts::Provenance,
+    provenance: nikaia_compiler::ty::Provenance,
     at: usize,
     entry: bool,
 ) -> Result<crate::emit::Lowered> {
@@ -1731,7 +1735,7 @@ fn unit_body(
 }
 
 impl collecting::ModulesEmitHost for EmitHost<'_> {
-    fn trust_checked(&self) -> crate::contracts::Provenance {
+    fn trust_checked(&self) -> nikaia_compiler::ty::Provenance {
         let checked = self.program.own_checked.as_ref().expect("checked units");
         crate::proofs::with_units(self.own_files(), || {
             crate::trust::trust_analyse_package_checked(&self.own(), std_ledger(), checked)
@@ -1739,7 +1743,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
         .provenance
     }
 
-    fn trust_unchecked(&self) -> crate::contracts::Provenance {
+    fn trust_unchecked(&self) -> nikaia_compiler::ty::Provenance {
         crate::proofs::with_units(self.own_files(), || {
             crate::trust::trust_analyse_package(&self.own(), std_ledger())
         })
@@ -1803,7 +1807,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     fn emit_unit(
         &self,
         at: i64,
-        provenance: &crate::contracts::Provenance,
+        provenance: &nikaia_compiler::ty::Provenance,
         entry: bool,
     ) -> collecting::ModulesUnitEmitted {
         let at = at as usize;
@@ -1823,7 +1827,7 @@ impl collecting::ModulesEmitHost for EmitHost<'_> {
     fn emit_all(
         &self,
         units: &[(i64, bool)],
-        provenance: &crate::contracts::Provenance,
+        provenance: &nikaia_compiler::ty::Provenance,
     ) -> Vec<collecting::ModulesUnitEmitted> {
         // Started in the order given, answered in it (`in_parallel` answers
         // by index).
@@ -1972,8 +1976,8 @@ fn with_tests_as_functions(mut units: Vec<Unit>) -> Result<(Vec<Unit>, Vec<TestC
     Ok((units, tests))
 }
 
-fn std_ledger() -> &'static crate::contracts::Ledger {
-    crate::contracts::std_ledger()
+fn std_ledger() -> &'static nikaia_compiler::ty::Ledger {
+    crate::build_state::std_ledger()
 }
 
 /// Every name an expression of these files writes (`modules_names_in`,

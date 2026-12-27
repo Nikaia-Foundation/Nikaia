@@ -324,7 +324,9 @@ impl CheckState {
 			return
 		}
 		let ty: String = match left {
-			Ty::Named { name, args, view } => if !view && args.len() == 0 && a_written_integer_type(name) {
+			Ty::Named { name, args, view } => if !view
+				&& args.len() == 0
+				&& a_written_integer_type(name) {
 				name.clone()
 			} else {
 				"i64"
@@ -355,8 +357,8 @@ impl CheckState {
 							if !found.beyond
 								&& !found.value.negative
 								&& found.value.magnitude < 64 {
-									out.push(found)
-								}
+								out.push(found)
+							}
 						}
 					}
 					out.extend(self.literal_shifts_in(world, lhs))
@@ -435,6 +437,7 @@ impl CheckState {
 		if changes || (written && self.flow.at_a_write_door) {
 			local.changing = true
 		}
+		local.at_a_door = written && self.flow.at_a_write_door
 		if asked {
 			local.without_mut = CheckImmutable {
 				at: span.clone(),
