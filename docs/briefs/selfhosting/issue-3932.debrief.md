@@ -1,0 +1,2 @@
+Fact: Core | Run `target/fast/nikaia run scripts/warnings.nika -- FILE` on each changed script before pre-push: touching a file also turns its older uncensused warnings red (five NK1308 in `scripts/competition.nika`, 2026-12-27, f1acc77221)
+Fact: Core | In a program that starts a task, `Locked.set` of a value over 64 KB ends it with exit 101 and no message (ADR-327 D5), while growing it by `update` worked for 20 000 names (2026-12-27, f1acc77221)
