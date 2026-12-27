@@ -97,6 +97,48 @@ fn on_branches(mut t: Tree, mut all: Vec[Tree], c: bool) {
 	}
 }
 
+fn mixed(mut t: Tree) {
+	match t {
+		Tree::Two { l, r } => {
+			r = Tree::Leaf
+			t = Tree::Node(l, 7)
+		},
+		else => return,
+	}
+}
+
+fn rotate(mut t: Tree) {
+	match t {
+		Tree::Two { l, r } => {
+			l = Tree::Two { l: l, r: r }
+			r = Tree::Leaf
+		},
+		else => return,
+	}
+}
+
+fn guarded(mut t: Tree, mut all: Vec[Tree]) {
+	match t {
+		Tree::Node(left, n) if n > 3 => {
+			all.push(left)
+			left = Tree::Leaf
+		},
+		else => return,
+	}
+}
+
+fn each(mut ts: Vec[Tree], mut all: Vec[Tree]) {
+	for mut t in ts {
+		match t {
+			Tree::Node(left, _) => {
+				all.push(left)
+				left = Tree::Leaf
+			},
+			else => {},
+		}
+	}
+}
+
 fn main() throws {
 	let mut all: Vec[Tree] = []
 	let mut t = Tree::Node(Tree::Node(Tree::Leaf, 2), 4)
@@ -118,4 +160,15 @@ fn main() throws {
 	println(f"{sum(t)} {all.len()}")
 	on_branches(t, all, false)
 	println(f"{sum(t)} {all.len()}")
+	two = Tree::Two { l: Tree::Node(Tree::Leaf, 1), r: Tree::Leaf }
+	rotate(two)
+	println(sum(two))
+	mixed(two)
+	println(sum(two))
+	t = Tree::Node(Tree::Leaf, 4)
+	guarded(t, all)
+	println(f"{sum(t)} {all.len()}")
+	let mut ts = [Tree::Node(Tree::Node(Tree::Leaf, 5), 6)]
+	each(ts, all)
+	println(f"{sum(ts[0])} {all.len()}")
 }

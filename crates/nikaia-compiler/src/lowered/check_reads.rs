@@ -478,7 +478,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, boxed: &[String], handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
+    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
         let root = a_root_segment(path);
         let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
         let a_view = !given && self.a_changing_view(&root);
@@ -500,7 +500,7 @@ impl CheckState {
             view = self.a_view_described(&root);
             around = self.frame_of(&root);
         }
-        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from, &view, around) { return; }
+        if self.parts_given_back_in_place(world, path, subject_binding, &found, handed_from, gives_from, &view, around) { return; }
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -549,11 +549,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
+    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
         let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for (name, id) in found.iter() {
+        for (_, id) in found.iter() {
             let id = *id;
-            if nikaia_std::list::contains(&boxed, &name) { return false; }
             ids.insert(id);
         }
         let mut assigned = false;
