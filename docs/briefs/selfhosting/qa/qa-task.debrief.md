@@ -1,0 +1,1 @@
+Fact: Core | A lane's short checks can be red from a develop commit it already merged and develop has since fixed, so run `git fetch origin develop && git log --oneline HEAD..origin/develop -- FILE` before writing a fix (2026-12-27, 5532301481).
