@@ -1,0 +1,44 @@
+// Known defect: The bounds prover keeps the check of an index read from a field of a list's element (#5520)
+// A field of every element of a list is a position of another list where each
+// push is guarded by it: read back by a `for`, in the method and in a function
+// handed cuts of both lists, it needs no check (ADR-prover-found-facts-v1 D1,
+// D2; ADR-prover-list-rules-v1 D4).
+
+struct W { clause: u32, blocker: u32 }
+
+struct S { items: Vec[W], value: Vec[u8] }
+
+impl S {
+	fn add(ref mut self, clause: u32, l: u32) {
+		if l as i64 < self.value.len() {
+			self.items.push(W { clause: clause, blocker: l })
+		}
+	}
+
+	fn in_method(ref self) -> i64 {
+		let mut n = 0
+		for w in self.items {
+			if self.value[w.blocker as i64] == 2 { n += 1 }
+		}
+		return n
+	}
+
+	fn lent(ref self) -> i64 {
+		return count(self.items[0..<self.items.len()], self.value[0..<self.value.len()])
+	}
+}
+
+fn count(items: ref Array[W], value: ref Array[u8]) -> i64 {
+	let mut n = 0
+	for w in items {
+		if value[w.blocker as i64] == 2 { n += 1 }
+	}
+	return n
+}
+
+fn main() throws {
+	let mut s = S { items: [], value: [] }
+	for i in 0..<10 { s.value.push((i % 3) as u8) }
+	for i in 0..<10 { s.add(i as u32, i as u32) }
+	println(f"{s.in_method()} {s.lent()}")
+}

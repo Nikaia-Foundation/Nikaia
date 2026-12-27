@@ -1,0 +1,6 @@
+// A kept function that pauses and throws is run by a parameter of its type.
+fn once(f: fn(i64) -> i64 throws) -> i64 throws { return f(1) }
+fn main() throws {
+	let f: fn(i64) -> i64 throws = fn(x) { x + 1 }
+	println(once(f))
+}

@@ -1,0 +1,51 @@
+// Known defect: A function value chosen by `if` or `match` loses its type (NK1343) (#4910)
+//! A parameter of function type takes a choice of function values: named
+//! functions, lambdas or both in the arms of an `if`, an `else if` or a
+//! `match`. Each arm gets the type the parameter asks for, also where a type
+//! variable stands in it.
+
+struct Negative { at: i64 }
+
+impl Error for Negative {
+	fn message(ref self) -> String { return f"negative: {self.at}" }
+}
+
+fn plain(n: i64) -> i64 { return n }
+
+fn other(n: i64) -> i64 { return n + 1 }
+
+fn checked(n: i64) -> i64 throws {
+	if n < 0 { throw Negative { at: n } }
+	return n
+}
+
+fn checked_twice(n: i64) -> i64 throws { return checked(n - 6) * 2 }
+
+fn len(t: String) -> i64 { return t.bytes.len() }
+
+fn words(t: String) -> i64 { return t.split(" ").count() }
+
+fn apply(f: fn(i64) -> i64) -> i64 { return f(1) }
+
+fn apply_sync(f: fn(i64) -> i64 sync) -> i64 sync { return f(2) }
+
+fn attempt(f: fn(i64) -> i64 throws) -> i64 throws { return f(5) }
+
+fn on[T](x: T, f: fn(T) -> i64) -> i64 { return f(x) }
+
+fn main() throws {
+	let one = apply(plain)
+	let b = one == 1
+	let k = 40
+	println(apply(if b { plain } else { other }))
+	println(apply(if !b { plain } else { other }))
+	println(apply(if b { fn(n) { n + 5 } } else { fn(n) { n + 6 } }))
+	println(apply(if !b { fn(n) { n + k } } else if k == 40 { other } else { plain }))
+	println(apply(match one { 1 => plain, 2 => other, else => fn(n) { n * 9 } }))
+	println(apply(match k { 1 => plain, 2 => other, else => fn(n) { n * k } }))
+	println(apply_sync(if b { plain } else { fn(n) { n * 9 } }))
+	println(attempt(if b { checked } else { checked_twice }))
+	println(attempt(if b { checked_twice } else { checked }) catch { -1 })
+	println(on("a bc", if b { len } else { words }))
+	println(on("a bc", if b { fn(t) { t.bytes.len() + 1 } } else { words }))
+}
