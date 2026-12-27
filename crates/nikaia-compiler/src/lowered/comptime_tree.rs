@@ -1084,13 +1084,15 @@ pub(crate) fn comptime_reach_rule_pattern(words: &winnow_grammar::InternerContex
             }
         },
         Pattern::Members { ty, key, value, sep, on_null, on_unknown, on_name, fields } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let on_name = *on_name; let on_null = *on_null; let on_unknown = *on_unknown; let value = *value;
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown); let on_name = *on_name;
             comptime_reach_type(words, ty, out);
             comptime_reach_rule_pattern(words, &key.node, out);
-            comptime_reach_symbol(words, value, out);
+            comptime_reach_rule_pattern(words, &value.node, out);
             comptime_reach_rule_pattern(words, &sep.node, out);
-            comptime_reach_maybe(words, on_null, out);
-            comptime_reach_maybe(words, on_unknown, out);
+            for one in [on_null, on_unknown] {
+                let named = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                comptime_reach_rule_pattern(words, &named.node, out);
+            }
             comptime_reach_maybe(words, on_name, out);
             for field in fields.iter() {
                 comptime_reach_type(words, &field.ty, out);

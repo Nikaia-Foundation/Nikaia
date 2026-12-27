@@ -233,11 +233,15 @@ pub(crate) fn grammar_pattern_interns(words: &winnow_grammar::InternerContext, p
             return false;
         },
         Pattern::Choose { arms, .. } => return ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arms.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arm| { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match arm.alts.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |alt| { grammar_pattern_interns(words, &alt.pattern.node, rules, todo) || grammar_action_interns(words, (alt.action).as_ref()) }) { __nikaia_found = true; break; } } __nikaia_found } } }) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
-        Pattern::Members { key, value, sep, fields, .. } => {
-            let key = nikaia_std::boxed::open(key); let sep = nikaia_std::boxed::open(sep); let value = *value;
-            todo.push(nikaia_std::block::Text::from(words.resolve(value).to_string()));
+        Pattern::Members { key, value, sep, on_null, on_unknown, fields, .. } => {
+            let key = nikaia_std::boxed::open(key); let value = nikaia_std::boxed::open(value); let sep = nikaia_std::boxed::open(sep); let on_null = nikaia_std::boxed::open(on_null); let on_unknown = nikaia_std::boxed::open(on_unknown);
             todo.reserve(fields.iter().size_hint().0); for field in fields.iter() { todo.push(nikaia_std::block::Text::from(words.resolve(field.value).to_string())); }
-            return grammar_pattern_interns(words, &key.node, rules, todo) || grammar_pattern_interns(words, &sep.node, rules, todo);
+            let mut interns = grammar_pattern_interns(words, &value.node, rules, todo);
+            for one in [on_null, on_unknown] {
+                let rule = match one { Some(__nikaia_value) => __nikaia_value, None => continue };
+                interns = grammar_pattern_interns(words, &rule.node, rules, todo) || interns;
+            }
+            return interns || grammar_pattern_interns(words, &key.node, rules, todo) || grammar_pattern_interns(words, &sep.node, rules, todo);
         },
         _ => return false,
     }
