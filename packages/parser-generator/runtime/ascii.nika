@@ -1,4 +1,4 @@
-// crates/nikaia-std/src/runtime/grammar_ascii.nika
+// packages/parser-generator/runtime/ascii.nika
 //
 // **Scanning a run of ASCII bytes eight at a time** (#3933, step 1 of #3931):
 // winnow-grammar's `winnow-grammar-rt/src/ascii.rs`, item for item, in Nikaia.

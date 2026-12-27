@@ -198,28 +198,6 @@ mod float_checked_lowered {
 pub use float_checked_lowered::*;
 
 #[allow(unsafe_code)]
-mod grammar_ascii_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/grammar_ascii.rs");
-}
-#[allow(unused_imports)]
-pub use grammar_ascii_lowered::*;
-
-#[allow(unsafe_code)]
-mod grammar_span_lowered {
-    #[allow(unused_imports)]
-    use super::*;
-    #[allow(unused_imports)]
-    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
-    include!("lowered/grammar_span.rs");
-}
-#[allow(unused_imports)]
-pub use grammar_span_lowered::*;
-
-#[allow(unsafe_code)]
 mod hash_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -494,14 +472,6 @@ pub mod float_checked {
     #[allow(unused_imports)]
     pub use super::{float_checked_i32, float_checked_i64, float_checked_u8, float_checked_u32, float_checked_u64};
 }
-pub mod grammar_ascii {
-    #[allow(unused_imports)]
-    pub use super::{AsciiClass, DIGIT, HEX_DIGIT, OCT_DIGIT, BINARY_DIGIT, ALPHA, IDENT, SPACE, MULTISPACE};
-}
-pub mod grammar_span {
-    #[allow(unused_imports)]
-    pub use super::{line_column, span_text, span_line_columns, span_caret, caret};
-}
 pub mod ip_address {
     #[allow(unused_imports)]
     pub use super::{IpAddr, IpText};
@@ -581,8 +551,6 @@ pub fn nikaia_tests() -> std::vec::Vec<(std::string::String, fn() -> Result<(), 
     all.extend(deep_stack_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(env_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(file_lines_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
-    all.extend(grammar_ascii_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
-    all.extend(grammar_span_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(hash_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(ip_address_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
     all.extend(net_nikaia_tests().into_iter().map(|(name, run)| (name.to_string(), run)));
@@ -632,4 +600,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "ff5a1456940523329d495c47d047361cf8fe91bcb60932d7db02c7d33cdb26a5";
+pub const LOWERED_DIGEST: &str = "87dc21d8574d3791195fefcb6be857e2debea55159a052511e1c78d84f34df8a";

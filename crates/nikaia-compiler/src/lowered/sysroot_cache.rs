@@ -9,6 +9,8 @@ pub(crate) const SYSROOT_COMPILER: &str = "nikaia-compiler";
 
 pub(crate) const SYSROOT_RUNTIME: &str = "runtime";
 
+pub(crate) const SYSROOT_PARSER_RUNTIME: &str = "packages/parser-generator/runtime";
+
 pub(crate) const SYSROOT_NIKAIA: &str = "nikaia";
 
 pub(crate) const SYSROOT_COMPILER_PACKAGE: &str = "lowered.rs";
@@ -44,13 +46,18 @@ pub fn sysroot_nikaia_dir(root: &std::path::Path) -> fs::Path { nikaia_std::fs::
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub fn sysroot_parser_runtime_dir(root: &std::path::Path) -> fs::Path { nikaia_std::fs::path::join(&(nikaia_std::fs::path::join(&(root), std::path::Path::new(&("..")))), std::path::Path::new(&(SYSROOT_PARSER_RUNTIME))) }
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub fn sysroot_toolchain_packages(root: &std::path::Path) -> Vec<fs::Path> {
     let mut packages: Vec<fs::Path> = vec![sysroot_tools_dir(root), sysroot_runtime_dir(root)];
-    let nikaia = sysroot_nikaia_dir(root);
-    if match fs::exists(&nikaia_std::fs::path::join(&(nikaia), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere) {
-        Ok(value) => value,
-        Err(_error) => { false },
-    } { packages.push(nikaia); }
+    for package in [sysroot_parser_runtime_dir(root), sysroot_nikaia_dir(root)] {
+        if match fs::exists(&nikaia_std::fs::path::join(&(package), std::path::Path::new(&("nikaia.toml"))), &fs::Root::Anywhere) {
+            Ok(value) => value,
+            Err(_error) => { false },
+        } { packages.push(nikaia_std::fs::path::clone(&(package))); }
+    }
     packages
 }
 

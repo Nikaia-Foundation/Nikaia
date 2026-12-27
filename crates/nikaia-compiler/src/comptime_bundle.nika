@@ -494,7 +494,8 @@ fn comptime_bundle_recorded[H: ComptimeBundleHost](
 ///
 /// **And of the crates it names by `path =`** (#1839): `std` builds the
 /// crates under `crates/unsafe` from source, and so does each of them its
-/// own path dependencies, so an edit there rebuilds the bundle too.
+/// own path dependencies, so an edit there rebuilds the bundle too. The
+/// parser runtime is one more, which `std` includes (#3931).
 ///
 /// **Proved by stat, not by listing, while nothing changed** (#4582): the
 /// walk's result is kept in `sources` (`built.sources` beside the record)
@@ -566,6 +567,12 @@ fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
 	let mut whole = true
 	let mut listed = ""
 	let mut crates = [host.std_dir()]
+	// The parser runtime, which `std` compiles by `include!` and no manifest
+	// names (#3931); a sysroot copied without it has none.
+	let parser = comptime_bundle_dependency_dir(host.std_dir(), f"../../{SYSROOT_PARSER_RUNTIME}")
+	if fs::exists(parser, fs::Root::Anywhere) catch { false } {
+		crates.push(parser)
+	}
 	let mut seen: collections::BTreeSet[String] = collections::BTreeSet()
 	let mut pending: Vec[(fs::Path, i64)] = []
 	while true {
@@ -633,15 +640,16 @@ fn comptime_bundle_sources_walked[H: ComptimeBundleHost](
 	return found
 }
 
-/// The directory the kept list's paths are below: the one `std`'s sources
-/// are in, which holds the crates under `crates/unsafe` too.
+/// The directory the kept list's paths are below: the one that holds the
+/// sysroot, with `std` and the crates under `crates/unsafe`, and beside it
+/// `packages/`, with the parser runtime (#3931).
 fn comptime_bundle_sources_base[H: ComptimeBundleHost](host: ref H) -> fs::Path? {
-	return host.std_dir().parent()?.clone()
+	return host.std_dir().parent()?.parent()?.clone()
 }
 
 /// The directory `named`, a `path =` of the manifest in `root`: each leading
 /// `../` goes up by the text, as Cargo reads it, so the kept list names it
-/// below the base (`../unsafe/task-block` is `unsafe/task-block`).
+/// below the base (`../unsafe/task-block` is `crates/unsafe/task-block`).
 fn comptime_bundle_dependency_dir(root: ref fs::Path, named: String) -> fs::Path {
 	let mut at = root.clone()
 	let mut rest = named.clone()

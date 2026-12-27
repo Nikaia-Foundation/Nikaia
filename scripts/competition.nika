@@ -22,6 +22,10 @@ use std::process
 fn run_or_stop(what: String, script: String, args: Vec[String]) throws {
 	let mut all: Vec[String] = ["-ec", script, "sh"]
 	for a in args {
+		if !process::is_operand(a) {
+			eprintln(f"{what}: `{a}` would be read as an option")
+			process::exit(2)
+		}
 		all.push(a.clone())
 	}
 	let out = process::command("sh", all).run()
@@ -52,7 +56,7 @@ cp -r \"$build/gen\" \"$build/build/logic\" \"$build/build/nikaia_solver\" \"$ou
 cp \"$build/build/Cargo.toml\" \"$build/build/Cargo.lock\" \"$out/solver/\"
 sed -i 's#^path = \".*/src/main.nika\"#path = \"../gen/nikaia_solver/nikaia_solver.rs\"#; s#\"[^\"]*/crates/nikaia-std\"#\"../../crates/nikaia-std\"#; s#nikaia_solver-[0-9a-f]*#nikaia_solver#' \"$out/solver/nikaia_solver/Cargo.toml\"
 sed -i 's#^path = \".*/src/main.nika\"#path = \"../gen/logic/logic.rs\"#; s#\"[^\"]*/crates/nikaia-std\"#\"../../crates/nikaia-std\"#' \"$out/solver/logic/Cargo.toml\"
-(cd \"$repo\" && git ls-files -z crates/nikaia-std crates/unsafe | xargs -0 tar cf -) | tar xf - -C \"$out\"
+(cd \"$repo\" && git ls-files -z crates/nikaia-std crates/unsafe packages/parser-generator/runtime | xargs -0 tar cf -) | tar xf - -C \"$out\"
 { printf '[workspace]\\nresolver = \"2\"\\nmembers = [\"nikaia-std\"]\\nexclude = [\"unsafe\"]\\n'
   awk '/^\\[workspace\\.dependencies/{p=1;print;next} /^\\[/{p=0} p' \"$repo/Cargo.toml\" | sed 's#path = \"crates/#path = \"#; /^orchestrator/d'; } > \"$out/crates/Cargo.toml\"
 (cd \"$repo\" && git ls-files -z packages/logic | grep -zv '^packages/logic/tests/' | xargs -0 tar cf -) | tar xf - -C \"$out/source\"

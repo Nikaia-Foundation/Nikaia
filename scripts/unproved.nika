@@ -14,9 +14,9 @@
 // above its type's least value), `division` (`NK1313`, not proved to divide
 // by a value other than zero) and `pub-field` (`NK1316`, an index whose
 // proof would rest on a `pub` field another package may write, each site
-// listed). The packages are the three `within = "std"` ones,
-// `crates/nikaia-std/src` (std's modules), `crates/nikaia-std/src/runtime`
-// and `crates/nikaia-compiler/src`, or each `--package DIR` given. Each
+// listed). The packages are the `within = "std"` ones,
+// `crates/nikaia-std/src` (std's modules), `crates/nikaia-std/src/runtime`,
+// `packages/parser-generator/runtime` and `crates/nikaia-compiler/src`, or each `--package DIR` given. Each
 // package's counts are kept in its ledger `DIR/nikaia.unproved`, beside its
 // `nikaia.proofs`: the counts, the `NK1316` sites, and each file's counts.
 //
@@ -310,6 +310,7 @@ fn main() throws {
 		dirs = [
 			"crates/nikaia-std/src",
 			"crates/nikaia-std/src/runtime",
+			"packages/parser-generator/runtime",
 			"crates/nikaia-compiler/src",
 		]
 	}

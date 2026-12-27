@@ -3408,9 +3408,15 @@ fn drive_guide_touched(paths: Vec[String]) -> bool throws {
 	return false
 }
 
+// Whether PATH is of the parser runtime (#3931), a module of std whose
+// sources lie outside crates/: what std is built from, wherever that counts.
+fn drive_parser_runtime(path: String) -> bool {
+	return path.starts_with("packages/parser-generator/runtime/")
+}
+
 // Whether PATHS touch what the counted rows run on: the compiler
 // (crates/nikaia-compiler/src/, which `check.gate` and `check.chain`
-// count), std's runtime (crates/nikaia-std/src/) or a Cargo manifest or
+// count), std's runtime (crates/nikaia-std/src/, the parser runtime) or a Cargo manifest or
 // lock, where a grammar pin lives.
 fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
@@ -3418,6 +3424,7 @@ fn drive_perf_touched(paths: Vec[String]) -> bool throws {
 		if p.starts_with("crates/nikaia-std/src/") || p.starts_with("crates/nikaia-compiler/src/") {
 			return true
 		}
+		if drive_parser_runtime(p) { return true }
 	}
 	return false
 }
@@ -3436,7 +3443,7 @@ fn drive_rust_touched(paths: ref Vec[String]) -> bool {
 // tests but those of crate nikaia, and clippy, are CI's `it-0` and `lint`.
 fn drive_workspace_touched(paths: ref Vec[String]) -> bool {
 	for p in paths {
-		if p.starts_with("crates/") || p == "Cargo.lock" { return true }
+		if p.starts_with("crates/") || p == "Cargo.lock" || drive_parser_runtime(p) { return true }
 		if p.starts_with(".cargo/") || p.ends_with("clippy.toml") { return true }
 	}
 	return drive_rust_touched(paths)
@@ -3446,6 +3453,7 @@ fn drive_workspace_touched(paths: ref Vec[String]) -> bool {
 fn drive_wasm_touched(paths: ref Vec[String]) -> bool {
 	for p in paths {
 		if p.starts_with("crates/nikaia-std/") || p.starts_with("crates/unsafe/") { return true }
+		if drive_parser_runtime(p) { return true }
 		if p == "Cargo.lock" || p == "Cargo.toml" || p == "rust-toolchain.toml" { return true }
 	}
 	return false
@@ -3455,6 +3463,7 @@ fn drive_wasm_touched(paths: ref Vec[String]) -> bool {
 fn drive_samples_touched(paths: ref Vec[String]) -> bool {
 	for p in paths {
 		if p.starts_with("crates/") || p.starts_with("tests/samples/") { return true }
+		if drive_parser_runtime(p) { return true }
 	}
 	return false
 }
@@ -3476,20 +3485,21 @@ fn drive_sound_touched(paths: ref Vec[String]) -> bool {
 			return true
 		}
 		if p.starts_with("crates/") || p == "Cargo.lock" || p == "Cargo.toml" { return true }
+		if drive_parser_runtime(p) { return true }
 	}
 	return false
 }
 
-// Whether PATHS touch `crates/`: the compiler and std the page examples run with.
+// Whether PATHS touch `crates/` or the parser runtime: the compiler and std the page examples run with.
 fn drive_crates_touched(paths: Vec[String]) -> bool throws {
 	for p in paths {
-		if p.starts_with("crates/") { return true }
+		if p.starts_with("crates/") || drive_parser_runtime(p) { return true }
 	}
 	return false
 }
 
 // Whether PATHS can change what scripts/unproved.nika counts (#4102): the
-// four packages it checks (under crates/nikaia-std/src/ and
+// packages it checks (under crates/nikaia-std/src/, the parser runtime and
 // crates/nikaia-compiler/src/, their ledgers with them), a Cargo manifest or
 // lock (the grammar pin) and the prover's Rust in
 // crates/nikaia/src/ (`bounds*`, `prove*`) and its `check.nika`. The rest of crates/
@@ -4540,10 +4550,11 @@ fn drive_merge_generates(paths: Vec[String]) -> bool {
 
 // The directories whose parts `lower-std` lowers: each `<part>/lowered/` and
 // its index `<part>/lowered.rs` under one of them is output
-// (`SYSROOT_COMPILER` and `SYSROOT_RUNTIME` in sysroot_cache.nika name the
-// parts today: the compiler's crate, #3660, and `std`'s runtime).
+// (`SYSROOT_COMPILER`, `SYSROOT_RUNTIME` and `SYSROOT_PARSER_RUNTIME` in
+// sysroot_cache.nika name the parts today: the compiler's crate, #3660,
+// `std`'s runtime and the parser runtime, #3931).
 fn drive_lowered_roots() -> Vec[String] {
-	return ["crates", "crates/nikaia-std/src"]
+	return ["crates", "crates/nikaia-std/src", "packages/parser-generator"]
 }
 
 // The lowered directories, read from the tree rather than named (#2256: the

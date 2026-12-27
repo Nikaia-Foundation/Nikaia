@@ -1,4 +1,4 @@
-// crates/nikaia-std/src/runtime/grammar_span.nika
+// packages/parser-generator/runtime/span.nika
 //
 // **Turning a byte offset into a place a person can find** (#3933, step 1 of
 // #3931): winnow-grammar's `winnow-grammar-rt/src/span.rs`, item for item, in
@@ -85,7 +85,14 @@ pub fn caret(source: String, offset: i64, width: i64) -> String sync {
 /// `caret` for one line already cut out: `text` is the line without its
 /// ending, `line` its number, `at` the byte offset in it. Column and length
 /// are counted in scalars, because that is what a reader counts.
-fn caret_line(text: String, line: i64, at: i64, width: i64) -> String sync {
+pub fn caret_line(text: String, line: i64, at: i64, width: i64) -> String sync {
+	return caret_line_after(text, f"{line:>4} | ", at, width)
+}
+
+/// `caret_line` after any `gutter`: `"{line:>4} | "` for a numbered line, and
+/// `"     | "`, as wide and blank, for one whose number is not known (an error
+/// whose positions are offsets).
+pub fn caret_line_after(text: String, gutter: String, at: i64, width: i64) -> String sync {
 	let place = text.start().forward(bytes: at) ?? panic("at is not a char boundary")
 	let column = text.before(place).scalars.count()
 	let len = text.scalars.count()
@@ -97,7 +104,6 @@ fn caret_line(text: String, line: i64, at: i64, width: i64) -> String sync {
 		(from, from + WINDOW)
 	}
 	let shown: String = text.scalars.skip(from).take(to - from).collect()
-	let gutter = f"{line:>4} | "
 	let mut out = String(capacity: gutter.bytes.len() * 2 + shown.bytes.len() * 2 + 8)
 	out.push_str(gutter)
 	if from > 0 {
@@ -234,6 +240,15 @@ test "carriage return is not printed" {
 	let out = caret(src, offset, 1)
 	let (text, _) = out.split_once("\n") ?? ("", "")
 	assert(text == "   2 | let y = ;")
+}
+
+/// A line whose number is not known has a blank gutter as wide as a number's,
+/// so the caret stands where it does under a numbered line.
+test "a line without a number has a blank gutter" {
+	let numbered = caret_line("let y = ;", 2, 8, 1)
+	assert(numbered == "   2 | let y = ;\n               ^")
+	let blank = caret_line_after("let y = ;", "     | ", 8, 1)
+	assert(blank == "     | let y = ;\n               ^")
 }
 
 /// A caret wider than what is left of the line stops at the line's end rather
