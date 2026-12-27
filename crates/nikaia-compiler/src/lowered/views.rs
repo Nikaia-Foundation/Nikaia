@@ -1176,6 +1176,11 @@ pub(crate) fn typed_frame() -> Here<'static> { Here { body: None, subject: None,
 
 pub(crate) fn note_typed(here: &mut Here<'_>, name: String, ty: Ty) { here.made.push((name, ty)); }
 
+pub(crate) fn noted_type(here: &Here<'_>, name: &str) -> Ty {
+    for (local, ty) in here.made.iter().rev() { if ::core::convert::AsRef::<str>::as_ref(&(local)) == ::core::convert::AsRef::<str>::as_ref(&(name)) { return ty.clone(); } }
+    Ty::Unknown
+}
+
 pub(crate) fn type_made(asked: &Asked<'_, '_, '_>, here: &Here<'_>, value: &Expr) -> Ty {
     match value {
         Expr::Variable(n, _) => {

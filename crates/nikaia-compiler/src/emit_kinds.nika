@@ -58,6 +58,8 @@ pub enum EmitLifetimes {
 	Each,
 	/// `&` and `'r`: a loan of its own over a buffer named `'r`.
 	Within,
+	/// `&` and `'k`: a loan of its own over what lives as long as the keep.
+	WithinKept,
 	/// `&'static ` and `'a`.
 	StaticIn,
 	/// `&'r ` and `'a`.
@@ -103,6 +105,7 @@ impl EmitLifetimes {
 			EmitLifetimes::Long => "&'long ",
 			EmitLifetimes::Each => "&'e ",
 			EmitLifetimes::Within => "&",
+			EmitLifetimes::WithinKept => "&",
 			EmitLifetimes::StaticIn => "&'static ",
 			EmitLifetimes::SharedIn => "&'r ",
 			EmitLifetimes::KeptIn => "&'k ",
@@ -127,6 +130,7 @@ impl EmitLifetimes {
 			EmitLifetimes::Long => "'long",
 			EmitLifetimes::Each => "'e",
 			EmitLifetimes::Within => "'r",
+			EmitLifetimes::WithinKept => "'k",
 			EmitLifetimes::StaticIn => "'a",
 			EmitLifetimes::SharedIn => "'a",
 			EmitLifetimes::KeptIn => "'a",

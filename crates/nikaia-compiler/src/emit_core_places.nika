@@ -654,6 +654,15 @@ impl EmitState {
 		flow: EmitFlow,
 		scope: ref EmitScope,
 	) sync throws {
+		// **A part put into the caller's keep on its own is read there**
+		// (#5499): `o.w` once `let __part_1_0 = __keep.put(o.w);` stands.
+		if !walk.part_names.is_empty() {
+			let part = walk.part_names[path_of(node, world.words) ?? ""]
+			if part != null {
+				out.push(f"(*{part ?? ""})")
+				return
+			}
+		}
 		// **`field.name` is the field's own name as text** (ADR-304 D2): a
 		// literal, because the turn this copy stands at is known.
 		let named = walk.reflected(world, base, name, "name")

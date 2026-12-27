@@ -28,6 +28,8 @@ pub(crate) struct EmitTyParts {
     pub(crate) variants: bool,
 }
 
+pub(crate) fn emit_no_parts() -> EmitTyParts { EmitTyParts { held: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), known: true, variants: false } }
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct EmitSig {
     pub key: String,
@@ -330,13 +332,13 @@ impl EmitState {
         if source.mutable || emit_store_place(stores, &name) || !emit_store_source(stores, &name) { return false; }
         if !self.carries_a_view(world, &source.ty) || !self.borrows(world, source.ty.name) || source.ty.is_nullable || !source.ty.generics.is_empty() { return false; }
         let of = emit_text(world, source.ty.name);
-        let mut held = EmitTyParts { held: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), known: true, variants: false };
+        let mut held = emit_no_parts();
         self.emit_ty_parts(world, &Ty::Named { name: nikaia_std::block::Text::from(of.to_string()), args: vec![], view: false }, &mut held);
         let mut apart = written;
         let mut known = held.known;
         for pair in stores.iter() {
             if pair.second != name { continue; }
-            let mut kept = EmitTyParts { held: collections::BTreeSet::new(), viewed: collections::BTreeSet::new(), known: true, variants: false };
+            let mut kept = emit_no_parts();
             if pair.first == "self" { self.emit_ty_parts(world, &Ty::Named { name: nikaia_std::block::Text::from(owner.to_string()), args: vec![], view: false }, &mut kept); } else {
                 let place = match ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = None; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(&__nikaia_item, |&a| { emit_text(world, a.name) == pair.first }) { __nikaia_found = Some(__nikaia_item); break; } } __nikaia_found } } }) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 self.emit_ty_parts(world, &written_ty(world.words, world.aliases, &place.ty), &mut kept);
@@ -447,8 +449,25 @@ impl EmitState {
             Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.emit_ty_parts(world, inner, out); },
             Ty::Tuple(parts) => { for part in parts.iter() { self.emit_ty_parts(world, part, out); } },
             Ty::Count(_) => { },
+            Ty::Pointed { slice, .. } => {
+                let slice = *slice;
+                if slice {
+                    out.viewed.insert(String::from("Vec"));
+                    out.viewed.insert(String::from("Array"));
+                } else { out.known = false; }
+            },
             _ => { out.known = false; },
         }
+    }
+    pub(crate) fn emit_result_reads_through(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, param: &Type, ret_type: Option<&Type>) -> bool {
+        let result = match ret_type { Some(__nikaia_value) => __nikaia_value, None => return false };
+        if !self.carries_a_view(world, param) || !self.borrows(world, param.name) || param.is_nullable || !param.generics.is_empty() { return false; }
+        let mut held = emit_no_parts();
+        let of = Ty::Named { name: emit_text(world, param.name), args: vec![], view: false };
+        self.emit_ty_parts(world, &of, &mut held);
+        let mut kept = emit_no_parts();
+        self.emit_ty_parts(world, &written_ty(world.words, world.aliases, result), &mut kept);
+        held.known && kept.known && !held.held.contains("String") && !held.held.contains("Bytes") && !::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match kept.viewed.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |viewed| { held.held.contains(nikaia_std::index::as_text(&viewed)) }) { __nikaia_found = true; break; } } __nikaia_found } } })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -802,15 +821,17 @@ impl EmitState {
                         ty.is_view = true;
                         ty.either = false;
                     }
-                    let lifted = is_source && shared && !source_nested && !elements_at.contains(&k);
+                    let through = is_source && !changes && (source_kept && kept_lt.params() == "'k" || shared && several_at.contains(&k)) && self.emit_result_reads_through(world, &each.ty, (ret_type).as_ref());
+                    let lifted = is_source && shared && !source_nested && !through && !elements_at.contains(&k);
                     let nested = emit_store_source(&stores, &pname) && self.emit_store_nested(world, &args, &stores, k, ty.is_view, &target, &own_name, body);
                     let mut reference: String = String::from("");
-                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) && !nested { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept { reference = String::from("&'k "); } else { reference = String::from("&"); } }
+                    if changes { if lifted { reference = String::from("&'r mut "); } else if is_source && source_kept { reference = String::from("&'k mut "); } else { reference = String::from("&mut "); } } else if self.emit_fn_lends(world, &key, at) && !written_as_a_view && !handed { if !is_source && emit_store_source(&stores, &pname) && loaned.contains(nikaia_std::index::as_text(&pname)) && !nested { reference = String::from("&'a "); } else if lifted { reference = String::from("&'r "); } else if is_source && source_kept && !through { reference = String::from("&'k "); } else { reference = String::from("&"); } }
                     if is_source && shared && emit_store_source(&stores, &pname) { source_stored = true; }
                     let read_only = changes || self.emit_fn_lends(world, &key, at) && !handed;
                     let viewed = ty.is_view || !read_only && emit_store_source(&stores, &pname) && self.carries_a_view(world, &ty);
                     let mut how = self.emit_how(&sig, each.name, &pname, viewed, read_only);
                     if source_kept && several_at.contains(&k) { how = kept_lt; }
+                    if through && source_kept { how = EmitLifetimes::WithinKept; }
                     if nested && (ty.is_view || reference == "&") { how = EmitLifetimes::Inner; }
                     if !changes && (read_only || ty.is_view) && (emit_store_source(&stores, &pname) || carries_input.contains(nikaia_std::index::as_text(&pname))) && viewed_only.contains(nikaia_std::index::as_text(&pname)) && !loaned.contains(nikaia_std::index::as_text(&pname)) && !is_source { how = EmitLifetimes::Inner; }
                     if changes && !lifted && !(is_source && source_kept) && emit_store_source(&stores, &pname) && !emit_store_place(&stores, &pname) && self.carries_a_view(world, &ty) { how = EmitLifetimes::Inner; }
@@ -826,7 +847,7 @@ impl EmitState {
                         let inside = walk.in_parameter;
                         walk.in_parameter = true;
                         let mut position = how;
-                        if is_source && shared { if source_nested { position = EmitLifetimes::Within; } else if lifted_whole { position = EmitLifetimes::SharedIn; } else { position = EmitLifetimes::Shared; } }
+                        if is_source && shared { if source_nested || through { position = EmitLifetimes::Within; } else if lifted_whole { position = EmitLifetimes::SharedIn; } else { position = EmitLifetimes::Shared; } }
                         let fast = standalone && self.fast_slots.contains(nikaia_std::index::as_text(&(format!("p:{}:{}", own_name, k))));
                         let outer = walk.trusting;
                         walk.trusting = fast;

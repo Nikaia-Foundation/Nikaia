@@ -400,6 +400,7 @@ impl EmitState {
 		opening: String?,
 	) sync throws {
 		let kept = walk.kept_names.clone()
+		let parts = walk.part_names.clone()
 		self.emit_stmt_block_written(
 			world,
 			walk,
@@ -413,6 +414,7 @@ impl EmitState {
 			opening,
 		)
 		walk.kept_names = kept
+		walk.part_names = parts
 	}
 
 	/// The statements of a block as they are written.
@@ -1570,6 +1572,15 @@ impl EmitState {
 				continue
 			}
 			written = f"{written} let {mut_word}{local} = {put}{local});"
+		}
+		// **An owned part of a struct that holds a view is put on its own**
+		// (#5499): `let __part_1_0 = __keep.put(o.w);`, moved out of `o`.
+		for part in plan.part_puts {
+			if part.after == statement {
+				let moved = part.place.split(".").map(fn(name) { escaped_name(name) }).join(".")
+				written = f"{written} let {part.name} = {emit_stmt_put_call(KeepAt::Param, true)}{moved});"
+				walk.part_names.insert(part.place.clone(), part.name.clone())
+			}
 		}
 		return written
 	}
