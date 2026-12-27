@@ -1855,7 +1855,11 @@ impl EmitState {
 			if mut_word != "" {
 				out.push("#[allow(unused_mut)] ")
 			}
-			out.push(f"let {pattern} = ")
+			// A set taken out of the tuple whose type a lookup says (ADR-285
+			// D43) has it written: `(collections::HashSet<i64, _>, _)`.
+			let typed: String = self.facts.number_lets[at]?.clone() ?? ""
+			let annotation: String = if typed.starts_with("(") { f": {typed}" } else { "" }
+			out.push(f"let {pattern}{annotation} = ")
 			let (before, after) = emit_around(self.facts.nullable_sites.get(at))
 			out.push(before)
 			// **Out of a place, the tuple is lent** (#465).

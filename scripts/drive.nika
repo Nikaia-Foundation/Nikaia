@@ -61,7 +61,8 @@
 // `--found-issues DIR NAME N` (REPORT on stdin), `--found-alike FOUND` (the open
 // Founds on stdin, drive_found_alike), `--found-moved DIR` (labels and body on
 // stdin, drive_found_moved), `--queue-first NUMBERS FOUNDS PENDING` (each
-// comma-separated, BATCH on stdin, drive_queue_first),
+// comma-separated, BATCH on stdin, drive_queue_first), `--queue-cut NUMBERS`
+// (comma-separated, BATCH on stdin, drive_queue_cut_first),
 // `--improve-issue NAME N [DIR]` (REPORT on stdin), `--improve-plan NAME N REPORT EXISTING`, `--time-up` (drive_time_up: `up` or `not up`), `--time-up DIR` (drive_time_check: `up`, `starts` or why not), `--pickup DIR` (drive_pickup).
 //
 // Loops on `cycle.nika -- DIR` and acts on its lines, one agent at a time;
@@ -3721,6 +3722,22 @@ fn drive_autostash_settle(cause: String) throws {
 	let stash = process::command("git", ["stash", "list", "-1", "--format=%h"]).run().stdout.trim().clone()
 	if sources.len() > 0 {
 		drive_escalate(f"{cause}, the merge is committed, but putting the uncommitted files back conflicted in {sources.join(" ")}: resolve them by hand, stash {stash} keeps the uncommitted side")
+	}
+	// A lowered set names its files in its index (`LOWERED_DIGEST`), so one
+	// conflict in it takes HEAD's copy of the whole set: the files the
+	// autostash put back beside HEAD's index would be a set no index names.
+	for dir in drive_lowered_dirs() {
+		let index = dir + ".rs"
+		let within = dir + "/"
+		if !generated.iter().any(fn(p) { p == index || p.starts_with(within) }) { continue }
+		let added = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=A", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in added.split("\n") {
+			if path != "" { process::command("git", ["rm", "-q", "-f", "--", "./" + path]).run() }
+		}
+		let changed = process::command("git", ["diff", "--name-only", "--no-renames", "--diff-filter=MD", "HEAD", "--", "./" + dir, "./" + index]).run().stdout.trim().clone()
+		for path in changed.split("\n") {
+			if path != "" && !generated.iter().any(fn(p) { p == path }) { generated.push(path.clone()) }
+		}
 	}
 	let mut take: Vec[String] = ["checkout", "HEAD", "--"]
 	for p in generated { take.push("./" + p) }
@@ -9624,6 +9641,35 @@ fn drive_queue_first(batch: String, numbers: Vec[String], founds: Vec[String], p
 	return drive_queue_add(first + tail.join("\n"), numbers)
 }
 
+// BATCH with the `#N` lines of CUT (the issues whose run was cut off,
+// drive_cut_off) first, in their order: such a run left its half of the work
+// uncommitted in the checkout, and every merge has to lay it aside until the
+// issue is finished, so it goes before a lane's Founds as well.
+fn drive_queue_cut_first(batch: String, cut: Vec[String]) -> String {
+	let mut head: Vec[String] = []
+	let mut tail: Vec[String] = []
+	for l in batch.split("\n") {
+		let w = l.trim().clone()
+		if w == "" { continue }
+		let words: Vec[String] = w.split(" ").collect()
+		let n = (words[0].strip_prefix("#") ?? "").clone()
+		if n != "" && cut.contains(n) { head.push(l.clone()) } else { tail.push(l.clone()) }
+	}
+	head.extend(tail)
+	return drive_queue_add(head.join("\n"), [])
+}
+
+// The issues of PENDING (drive_queued_pending) whose run in DIR was cut off: its
+// brief's `.running` is still there (drive_builder removes it with the
+// follow-up). No run is under way where this is asked.
+fn drive_cut_off(dir: String, pending: Vec[String]) -> Vec[String] throws {
+	let mut out: Vec[String] = []
+	for n in pending {
+		if fs::exists(f"{dir}/issue-{n}.md.running", drive_here()) { out.push(n.clone()) }
+	}
+	return out
+}
+
 // Moves the report of brief NAME in DIR aside, to the first free
 // `NAME.run<k>.report.md` (the name drive_last_report reads), so the brief
 // runs again once queued again, and its waits still hold it until then: the
@@ -10564,14 +10610,16 @@ fn drive_queue_issues(dir: String, area: String) throws {
 			numbers.push(n)
 		}
 	}
-	if numbers.len() == 0 { return }
+	let pending = drive_queued_pending(dir)
+	let cut = drive_cut_off(dir, pending)
+	if numbers.len() == 0 && cut.len() == 0 { return }
 	let path = f"{dir}/batch.txt"
 	let old = drive_read(path)
 	let mut founds: Vec[String] = []
 	for (n, body) in bodies {
 		if body.starts_with(drive_found_prefix()) { founds.push(n.clone()) }
 	}
-	let new = drive_queue_first(old, numbers, founds, drive_queued_pending(dir))
+	let new = drive_queue_cut_first(drive_queue_first(old, numbers, founds, pending), cut)
 	if new == old || new == "" { return }
 	fs::write(path, drive_here(), new.clone())
 	let before = drive_queue_add(old, [])
@@ -11416,6 +11464,12 @@ fn main() throws {
 			lists.push(list)
 		}
 		print(drive_queue_first(drive_stdin(), lists[0].clone(), lists[1].clone(), lists[2].clone()))
+		return
+	}
+	if args.len() == 3 && args[1] == "--queue-cut" {
+		let mut cut: Vec[String] = []
+		for n in args[2].split(",") { cut.push(n.clone()) }
+		print(drive_queue_cut_first(drive_stdin(), cut))
 		return
 	}
 	// Each issue drive_found_file would file from the report (on stdin) of run

@@ -2115,6 +2115,10 @@ The standard library provides types for groups of values.
     list's numbers are (2.4, [ADR-285](adr/adr-285.md) D43). A map nothing
     writes into or types is refused with `NK1153`.
 
+    A set takes its element type the same way, from the first `insert`,
+    `contains` or `remove` that says one, and a set nothing types is refused
+    with `NK1153`.
+
     The value reached is a **view** of the map where it does not copy, and
     `m[k] ?? 0` on a map of numbers is the number. Kept where a `T?` of its
     own is wanted - `let k: Kind? = m[1]`, or `x = m[k] ?? return` into a
