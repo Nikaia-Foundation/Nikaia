@@ -3067,6 +3067,7 @@ pub fn check(
         // A check made without its steps is made again (ADR-check-walk-v1 D1).
         before: std::cell::RefCell::new(before.filter(|_| !crate::proofs::walks_asked())),
         facts: std::cell::RefCell::new(None),
+        methods: std::cell::RefCell::new(BTreeMap::new()),
         violations: std::cell::RefCell::new(Vec::new()),
     };
     let said = project_check::project_check_check(
@@ -3116,6 +3117,8 @@ struct CheckHost<'a> {
     before: std::cell::RefCell<Option<check::Checked>>,
     /// The walk's facts, for the caller's `facts_out`.
     facts: std::cell::RefCell<Option<nikaia_compiler::check_facts::CheckFacts>>,
+    /// What the walk saw each function call, for `sync::check`.
+    methods: std::cell::RefCell<BTreeMap<String, nikaia_compiler::check_state::CheckMethodCalls>>,
     /// What `sync::check` found, named by index on the Nikaia side.
     violations: std::cell::RefCell<Vec<nikaia_compiler::sync::Violation>>,
 }
@@ -3136,6 +3139,7 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
             )
         });
         *self.facts.borrow_mut() = Some(checked.facts);
+        *self.methods.borrow_mut() = checked.methods;
         checked.findings
     }
 
@@ -3213,7 +3217,12 @@ impl project_check::ProjectCheckHost for CheckHost<'_> {
     }
 
     fn sync_violations(&self) -> i64 {
-        let violations = crate::ledger_columns::sync_check(self.parsed, self.own, &self.library);
+        let violations = crate::ledger_columns::sync_check(
+            self.parsed,
+            self.own,
+            &self.library,
+            &self.methods.borrow(),
+        );
         let count = violations.len() as i64;
         *self.violations.borrow_mut() = violations;
         count

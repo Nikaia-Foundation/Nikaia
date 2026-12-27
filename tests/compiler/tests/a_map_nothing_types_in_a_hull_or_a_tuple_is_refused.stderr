@@ -13,7 +13,7 @@ error[NK1153]: `_b` holds a map, and nothing says what it holds.
     |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
     |
     = note: A map gets its key and value types from what is written into it, and nothing is written into it here.
-    = help: Write the type, `let _b: Locked[collections::HashMap[String, i64]] = Locked(collections::HashMap())`, or give the map a first entry.
+    = help: Write the type, `let _b: Locked[collections::BTreeMap[String, i64]] = Locked(collections::BTreeMap())`, or give the map a first entry.
 error[NK1153]: `c.0` is a map, and nothing says what it holds.
    --> tests/a_map_nothing_types_in_a_hull_or_a_tuple_is_refused.nika:15:5
     |

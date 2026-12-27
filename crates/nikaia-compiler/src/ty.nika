@@ -2139,14 +2139,6 @@ pub struct FnContract {
 	/// over a copy (`held_copies`) and is not refused. Worked out from the
 	/// body for this unit's own functions, with `keeps`; not spelled.
 	pub held_whole: Vec[String],
-	/// **The kept parameters the walk the `keep` marks are judged by does
-	/// not find kept** (ADR-views-v5 D5): what `held_whole` names, and a
-	/// parameter only handed on to such a one, which has no `keep` written.
-	/// It is what that walk reads of a callee in another file, whose body it
-	/// does not have (`keep_marks_callee_keeps`); a callee missing here
-	/// counts as keeping. Worked out from the bodies for this unit's own
-	/// functions, with `keeps`; not spelled.
-	pub stays_here: Vec[String],
 	/// **The parameters of code its body runs from tasks at once**
 	/// (ADR-views-v5 D17): a `par_iter()` lambda or an
 	/// `async` task that names one, or a callee's such parameter it is
@@ -2323,7 +2315,6 @@ impl FnContract {
 			rebuilds: [],
 			lands: [],
 			held_whole: [],
-			stays_here: [],
 			at_once: [],
 			in_nikaia: false,
 			par_iter: [],

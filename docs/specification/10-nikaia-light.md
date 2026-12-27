@@ -1,6 +1,6 @@
 # Nikaia Language Specification
 **Part I: The Language Core**
-**Version:** 0.0.1848 (Draft)
+**Version:** 0.0.1850 (Draft)
 **Date:** 2026-12-27
 
 ---
@@ -2116,6 +2116,10 @@ The standard library provides types for groups of values.
     map from `String` to one number without a type, decided by its uses as a
     list's numbers are (2.4, [ADR-285](adr/adr-285.md) D43). A map nothing
     writes into or types is refused with `NK1153`.
+
+    A set takes its element type the same way, from the first `insert`,
+    `contains` or `remove` that says one, and a set nothing types is refused
+    with `NK1153`.
 
     The value reached is a **view** of the map where it does not copy, and
     `m[k] ?? 0` on a map of numbers is the number. Kept where a `T?` of its

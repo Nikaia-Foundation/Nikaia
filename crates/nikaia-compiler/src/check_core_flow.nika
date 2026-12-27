@@ -1710,6 +1710,9 @@ fn check_core_flow_copied_parts(
 		return
 	}
 	for (name, ty) in parts {
+		if state.flow.viewed_parts.contains((at, name.clone())) {
+			continue
+		}
 		// A view of a slice, `..rest`, is already the reference.
 		let a_slice = check_core_flow_a_slice(ty)
 		let copies = state.copied(world, ty) || check_core_flow_a_copied_option(state, world, ty)
@@ -2324,7 +2327,14 @@ fn check_core_flow_arm[H: CheckHost](
 	state.a_pattern_inside_a_box(world, arm.pattern, span)
 	state.a_struct_pattern_against_its_fields(world, arm.pattern, typed, span)
 	check_core_flow_guard_box(state, world, host, arm.pattern, arm.body, arm.guard)
-	let parts = check_core_flow_parts(state, world, arm.pattern, typed, lendable, arm.body)
+	let mut parts = check_core_flow_parts(state, world, arm.pattern, typed, lendable, arm.body)
+	// **A part a view keeps is a view, one that copies too** (#5214).
+	for (name, ty) in parts.clone() {
+		if !ty.is_a_view()
+			&& state.flow.viewed_parts.contains((id_of(arm.body) as i64, name.clone())) {
+			parts.insert(name.clone(), a_view_of_type(ty) ?? ty.clone())
+		}
+	}
 	// **A whole number the arm binds is a number of the bounds walk**
 	// (#3309), as a `let`'s is: what a guard says of it is kept.
 	let mut wholes: collections::BTreeMap[String, String] = collections::BTreeMap()
@@ -2746,7 +2756,11 @@ fn check_core_flow_match[H: CheckHost](
 	// **A number, or a value nothing typed yet**, has no part to change: the
 	// arms bind the value, read out of the place.
 	let read_out = check_core_flow_read_out(on)
-	let mut_subject: String? = if read_out { null } else { state.a_changed_place(world, value) }
+	// **A part a view keeps is lent out of the place** (#5214), not taken.
+	let a_part_kept = state.a_match_a_view_keeps(world, value, typed, arms)
+	let mut_subject: String? = if read_out || a_part_kept { null } else {
+		state.a_changed_place(world, value)
+	}
 	let a_type_of_its_own = match typed {
 		Ty::Named { .. } => !typed.is_a_view(),
 		else => false,
@@ -2807,9 +2821,10 @@ fn check_core_flow_match[H: CheckHost](
 	let an_element = mut_subject == null
 		&& check_core_flow_reads_an_element(value)
 		&& !state.flow.map_read_sites.contains(id_of(value) as i64)
-	if ((through_a_view && mut_subject == null) || an_element)
+	let kept_here = a_part_kept && !through_the_reference
+	if ((through_a_view && mut_subject == null) || an_element || kept_here)
 		&& !typed.is_a_view()
-		&& (state.takes_away(world, typed) || a_lent_copy) {
+		&& (state.takes_away(world, typed) || a_lent_copy || kept_here) {
 		state.facts.lent_scrutinees.insert(id_of(value) as i64)
 		// **A tuple has no view, and stays the tuple it is** (#3561): its
 		// arms bind through the reference as a list's `get` of one does,
@@ -2858,6 +2873,10 @@ fn check_core_flow_match[H: CheckHost](
 	}
 	if a_lent_parameter && a_named_type {
 		typed = a_view_of_type(typed) ?? typed
+	}
+	if a_part_kept && !typed.is_a_view()
+		&& !state.facts.lent_scrutinees.contains(id_of(value) as i64) {
+		state.a_match_lends_nothing(value)
 	}
 	// **A `T?` of views of values that copy is matched as the values**
 	// (ADR-231 D1): `map.get(k)` of a `bool` binds the `bool`.

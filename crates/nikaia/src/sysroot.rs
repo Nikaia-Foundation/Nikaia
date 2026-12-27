@@ -337,7 +337,7 @@ pub fn lower_std_module(path: &Path) -> Result<String> {
             )
         })
         .collect();
-    let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library);
+    let pauses = crate::ledger_columns::sync_check(&parsed, &own, &library, &checked.methods);
     if !refusals.is_empty() || !pauses.is_empty() {
         let mut said = String::new();
         if !refusals.is_empty() {
@@ -830,13 +830,14 @@ pub fn bounds_tools(
             facts.as_ref(),
         );
         let path = paths[at].display().to_text();
-        let refused = checked.findings.iter().any(|finding| {
-            matches!(
-                finding.severity,
-                nikaia_compiler::check_state::CheckSeverity::Error
-            )
-        }) || !crate::ledger_columns::sync_check(&parsed[at], &own, &library)
-            .is_empty();
+        let refused =
+            checked.findings.iter().any(|finding| {
+                matches!(
+                    finding.severity,
+                    nikaia_compiler::check_state::CheckSeverity::Error
+                )
+            }) || !crate::ledger_columns::sync_check(&parsed[at], &own, &library, &checked.methods)
+                .is_empty();
         if refused {
             return format!("refused: {path}\n");
         }
@@ -1498,7 +1499,7 @@ fn lower_package_in_book(
         // **A `sync` promise is checked here too** (#1387): the type check
         // does not say `NK2202`, and without it a `sync` function calling
         // `fs::read_to_string` lowered to an `.await` rustc refused.
-        let pauses = crate::ledger_columns::sync_check(unit, &own, &library);
+        let pauses = crate::ledger_columns::sync_check(unit, &own, &library, &checked.methods);
         if !refusals.is_empty() || !pauses.is_empty() {
             let source = std::fs::read_to_string(path).unwrap_or_default();
             let mut said = String::new();

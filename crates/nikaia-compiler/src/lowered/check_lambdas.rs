@@ -532,6 +532,7 @@ impl CheckState {
     #[allow(clippy::too_many_arguments)]
     #[inline(always)]
     pub(crate) fn a_lambda_result_of_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, wanted: &str, own: &collections::BTreeSet<String>, body: &Block, value: &Expr, ty: &Ty, at: &Span) {
+        if self.flow.made_refused.contains(&node_key(value)) { return; }
         let mut kept = false;
         for leaf in self.value_leaves(world, value) {
             let element = check_peeled(leaf);
@@ -580,6 +581,324 @@ impl CheckState {
         if text_wanted && (found == a_string_type() || lambda_a_text_view(&found)) { return; }
         found = nikaia_std::index::or(number_where_no_number_is(result, value), || found.into());
         self.expect_type(world, &found, result, at, "returns", &mut |was, want| { format!("This lambda returns `{}`, but `{}` returns `{}`.", was, wanted, want) });
+    }
+}
+
+impl CheckState {
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_value_noted(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, expr: &Expr, ty: &Ty) {
+        if self.flow.lambda_frames.is_empty() { return; }
+        let node = node_key(expr);
+        self.flow.made_here.remove(&node);
+        self.flow.made_views.remove(&node);
+        self.flow.made_walks.remove(&node);
+        let holds = match ty {
+            Ty::Seq { .. } => true,
+            _ => holds_a_view(ty) || self.copy_holds_a_view(ty),
+        };
+        let mut made = false;
+        let mut viewed = false;
+        let mut lent = false;
+        let mut a_name = false;
+        match expr {
+            Expr::Variable(name, _) => {
+                let name = *name;
+                a_name = true;
+                let (a_value, a_view) = self.a_made_name(world.words.resolve(name));
+                made = a_value;
+                viewed = a_view;
+            },
+            Expr::Call { .. } => {
+                let (at, borrows, marked) = self.flow.call_points;
+                if at == node {
+                    made = !borrows || marked;
+                    viewed = marked;
+                    lent = true;
+                }
+            },
+            Expr::MethodCall { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let (a_value, a_view) = self.a_made_method(world, receiver, args, ty);
+                made = a_value;
+                viewed = a_view;
+                lent = true;
+                if a_view && !self.its_items_point_in(world, receiver, args) { self.flow.made_walks.insert(node); }
+            },
+            Expr::SafeMethod { receiver, args, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                let (a_value, a_view) = self.a_made_method(world, receiver, args, ty);
+                made = a_value;
+                viewed = a_view;
+                lent = true;
+                if a_view && !self.its_items_point_in(world, receiver, args) { self.flow.made_walks.insert(node); }
+            },
+            Expr::Field { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                made = self.points_into_made(base);
+                viewed = self.flow.made_views.contains_key(&node_key(base));
+            },
+            Expr::SafeField { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                made = self.points_into_made(base);
+                viewed = self.flow.made_views.contains_key(&node_key(base));
+            },
+            Expr::Index { base, .. } => {
+                let base = nikaia_std::boxed::open(base);
+                made = self.points_into_made(base);
+                viewed = self.flow.made_views.contains_key(&node_key(base));
+            },
+            Expr::LitInterpolated { .. } => { made = true; },
+            Expr::Binary { op, .. } => {
+                made = match op {
+                    BinaryOp::Add => is_text_type(ty),
+                    _ => false,
+                };
+            },
+            Expr::StructLit { fields, .. } => {
+                made = true;
+                for init in fields.iter() {
+                    let given = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                    viewed = viewed || self.flow.made_views.contains_key(&node_key(given));
+                }
+            },
+            _ => {
+                for side in made_sides(expr) {
+                    made = made || self.points_into_made(side);
+                    viewed = viewed || self.flow.made_views.contains_key(&node_key(side));
+                }
+                lent = matches!(expr, Expr::Coalesce { .. });
+            },
+        }
+        if viewed && holds { self.flow.made_views.insert(node, ty.clone()); } else if viewed && lent && self.takes_away(world, ty) { self.flow.made_views.insert(node, view_of_type(ty)); } else if made && a_name { self.flow.made_here.insert(node); } else if made && !holds && !is_a_handle(ty) && self.takes_away(world, ty) { self.flow.made_here.insert(node); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn points_into_made(&self, value: &Expr) -> bool {
+        let node = node_key(value);
+        self.flow.made_here.contains(&node) || self.flow.made_views.contains_key(&node)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_name(&self, name: &str) -> (bool, bool) {
+        let frame = match self.flow.lambda_frames.last().copied() { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        if self.frame_of(name) <= frame { return (false, false); }
+        let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        (self.flow.made_names.contains(&id), self.flow.made_view_names.contains(&id))
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_method(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr], ty: &Ty) -> (bool, bool) {
+        let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return (false, false) };
+        let on_a_view = self.flow.made_views.contains_key(&node_key(receiver));
+        if contract.borrows.is_empty() {
+            let lazy = matches!(ty, Ty::Seq { .. });
+            let one_type = nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
+                Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+                None => None,
+            }, || 2) == 1;
+            let handed_on = on_a_view && (lazy || one_type && !self.flow.made_walks.contains(&node_key(receiver))) && !world.own.functions.contains_key(nikaia_std::index::as_text(&key));
+            return (true, handed_on);
+        }
+        let of_self = nikaia_std::list::contains(&contract.borrows, &"self") && self.points_into_made(receiver);
+        let marked = of_self || self.an_argument_points_into_made(contract, args, 1);
+        (marked, marked)
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn its_items_point_in(&self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, receiver: &Expr, args: &[Expr]) -> bool {
+        let key = match self.facts.method_callees.get(&node_key(receiver)) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        let contract = match ledger_function(world, &key) { Some(__nikaia_value) => __nikaia_value, None => return true };
+        if !contract.borrows.is_empty() { return true; }
+        if self.flow.made_walks.contains(&node_key(receiver)) { return false; }
+        if nikaia_std::index::or(match contract.signature.as_ref().map(|__nikaia_it| &__nikaia_it.type_params) {
+            Some(__nikaia_it) => Some(__nikaia_it.len() as i64),
+            None => None,
+        }, || 2) == 1 { return true; }
+        let step = match args.first() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        match step {
+            Expr::Closure { params, body, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match block_tail(body).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |value| { made_rooted_at(world, value, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+            _ => false,
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_argument_points_into_made(&self, contract: &FnContract, args: &[Expr], skip: i64) -> bool {
+        let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
+        let mut some = false;
+        let mut every = true;
+        for (param, arg) in signature.params.iter().skip(nikaia_std::count::of(skip)).zip(args.iter()) {
+            if nikaia_std::list::contains(&contract.borrows, &param.0) {
+                let marked = self.points_into_made(arg);
+                some = some || marked;
+                every = every && marked;
+            }
+        }
+        some && (every || contract.returns.is_empty())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_call_points_into(&mut self, contract: &FnContract, args: &[Expr]) {
+        if self.flow.lambda_frames.is_empty() { return; }
+        let marked = self.an_argument_points_into_made(contract, args, 0);
+        self.flow.call_points = (self.flow.expression, !contract.borrows.is_empty(), marked);
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_let(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, stmt: &Stmt) {
+        if self.flow.lambda_frames.is_empty() { return; }
+        match stmt {
+            Stmt::Let { names, shape, value, .. } => {
+                let name = match names.first().copied() { Some(__nikaia_value) => __nikaia_value, None => return };
+                if names.len() == 1 && shape.is_empty() { self.a_made_binding(world.words.resolve(name), value); }
+            },
+            Stmt::Assign { target, value, .. } => {
+                let name = match target {
+                    Expr::Variable(name, _) => { let name = *name; world.words.resolve(name) },
+                    _ => return,
+                };
+                let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+                self.flow.made_view_names.remove(&id);
+                self.a_made_binding(name, value);
+            },
+            _ => { },
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_binding(&mut self, name: &str, value: &Expr) {
+        let id = match self.binding_id(name) { Some(__nikaia_value) => __nikaia_value, None => return };
+        if self.flow.made_views.contains_key(&node_key(value)) { self.flow.made_view_names.insert(id); } else if self.flow.made_here.contains(&node_key(value)) { self.flow.made_names.insert(id); }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_walk(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, bindings: &[winnow_grammar::Symbol], iter: &Expr) {
+        if self.flow.lambda_frames.is_empty() { return; }
+        for name in bindings.iter() {
+            let name = *name;
+            self.a_made_binding(world.words.resolve(name), iter);
+        }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_lambda_hands_back_a_view_of_its_own(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, body: &Block, span: &Span) {
+        if self.flow.made_views.is_empty() { return; }
+        if !a_body_never_ends(body) { for value in block_tail(body) { self.a_made_view_handed_back(world, value, span); } }
+        let returned: Vec<CheckLambdaReturn> = self.flow.last_lambda_returns.copy_owned();
+        for one in returned.iter() { for value in one.value.iter() { self.a_made_view_handed_back(world, value, &one.at); } }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn a_made_view_handed_back(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, span: &Span) {
+        for leaf in self.value_leaves(world, value) {
+            let parts = made_parts(leaf);
+            if !parts.is_empty() {
+                for part in parts.iter() {
+                    let part = *part;
+                    self.a_made_view_handed_back(world, part, span);
+                }
+                continue;
+            } ::core::mem::drop(parts);
+            let ty: Ty = match match self.flow.made_views.get(&node_key(leaf)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } { Some(__nikaia_value) => __nikaia_value, None => continue };
+            self.flow.made_refused.insert(node_key(leaf));
+            self.flow.made_refused.insert(node_key(value));
+            self.findings.push(check_refusal("NK1104", &check_span_at(world, leaf, span), made_view_said(&ty), vec![String::from("What a lambda makes is gone when the lambda ends, so nothing it returns may point into it.")], Some(made_view_help(&ty))));
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn made_sides(expr: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match expr {
+        Expr::Coalesce { value, fallback, .. } => {
+            let value = nikaia_std::boxed::open(value); let fallback = nikaia_std::boxed::open(fallback);
+            out.push(value);
+            out.push(fallback);
+        },
+        Expr::TryCatch { expr: guarded, handler, .. } => {
+            let guarded = nikaia_std::boxed::open(guarded);
+            out.push(guarded);
+            out.extend(block_tail(handler));
+        },
+        Expr::Try(inner, _) => { let inner = nikaia_std::boxed::open(inner); out.push(inner); },
+        Expr::If { then_branch, else_branch, .. } => {
+            out.extend(block_tail(then_branch));
+            let otherwise = match else_branch { Some(__nikaia_value) => __nikaia_value, None => return out };
+            out.extend(block_tail(otherwise));
+        },
+        Expr::Match { arms, .. } => { out.reserve(arms.iter().size_hint().0); for arm in arms.iter() { out.push(&arm.body); } },
+        Expr::Block(block, _) => { out.extend(block_tail(block)); },
+        Expr::Unsafe(block, _) => { out.extend(block_tail(block)); },
+        _ => { return made_parts(expr); },
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+#[inline(always)]
+pub(crate) fn made_parts(expr: &Expr) -> Vec<&Expr> {
+    let mut out: Vec<&Expr> = vec![];
+    match expr {
+        Expr::Tuple(items, _) => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(item); } },
+        Expr::ListLit { items, .. } => { out.reserve(items.iter().size_hint().0); for item in items.iter() { out.push(item); } },
+        Expr::StructLit { fields, .. } => {
+            out.reserve(fields.iter().size_hint().0); for init in fields.iter() {
+                let given = match init.value.as_ref() { Some(__nikaia_value) => __nikaia_value, None => continue };
+                out.push(given);
+            }
+        },
+        _ => { },
+    }
+    out
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn made_rooted_at(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr, params: &[winnow_grammar::Symbol]) -> bool {
+    let mut value = value;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Expr = '__nikaia_again: { return {
+    match value {
+        Expr::Variable(name, _) => { let name = *name; params.contains(&name) },
+        Expr::MethodCall { receiver, method, .. } => { let receiver = nikaia_std::boxed::open(receiver); let method = *method; world.words.resolve(method) != "clone" && made_rooted_at(world, receiver, params) },
+        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        Expr::Index { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
+        _ => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match made_sides(value).iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = *__nikaia_item; if __nikaia_apply(__nikaia_item, |side| { made_rooted_at(world, side, params) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            value = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn made_view_said(ty: &Ty) -> String {
+    match ty {
+        Ty::Seq { .. } => String::from("This lambda returns a walk (`Seq`): it points into a value the lambda made itself."),
+        _ => spoken_in(&format!("This lambda returns `{}`: it points into a value the lambda made itself.", ty.text()), ty, None),
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn made_view_help(ty: &Ty) -> String {
+    match ty {
+        Ty::Nullable(_) => String::from("Hand back a copy with `?.clone()`."),
+        Ty::Seq { item, .. } => { let item = nikaia_std::boxed::open(item); if holds_a_view(item) { nikaia_std::block::Text::from("Hand back a list of copies: `.map(fn(item) { item.clone() }).collect()`.") } else { String::from("Hand back a list of its own with `.collect()`.") } },
+        Ty::Named { view: false, args, .. } if !args.is_empty() => nikaia_std::block::Text::from("Copy each item before it goes in: `.map(fn(item) { item.clone() })` before `.collect()`."),
+        Ty::Named { view: false, .. } => String::from("Let it hold text of its own, copied with `.clone()` where it is put in."),
+        _ => String::from("Hand back a copy with `.clone()`."),
     }
 }
 

@@ -1082,6 +1082,7 @@ pub(crate) fn check_core_flow_copied_parts(state: &mut CheckState, world: &Check
     let the_payload = (!through_the_reference || viewed) && check_core_flow_binds_the_payload(&arm.pattern, typed);
     if the_payload { return; }
     for (name, ty) in parts.iter() {
+        if state.flow.viewed_parts.contains(&(at, nikaia_std::block::Text::from(name.to_string()))) { continue; }
         let a_slice = check_core_flow_a_slice(ty);
         let copies = state.copied(world, ty) || check_core_flow_a_copied_option(&state, world, ty);
         if (copies || ty.is_a_view()) && !a_slice { state.facts.copied_bindings.insert((at, nikaia_std::block::Text::from(name.to_string()))); }
@@ -1476,7 +1477,8 @@ pub(crate) fn check_core_flow_arm<H: CheckHost>(state: &mut CheckState, world: &
     state.a_pattern_inside_a_box(world, &arm.pattern, span);
     state.a_struct_pattern_against_its_fields(world, &arm.pattern, typed, span);
     check_core_flow_guard_box(state, world, host, &arm.pattern, &arm.body, (arm.guard).as_ref());
-    let parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
+    let mut parts = check_core_flow_parts(state, world, &arm.pattern, typed, lendable, &arm.body);
+    for (name, ty) in parts.copy_owned() { if !ty.is_a_view() && state.flow.viewed_parts.contains(&(id_of(&arm.body) as i64, nikaia_std::block::Text::from(name.to_string()))) { parts.insert(nikaia_std::block::Text::from(name.to_string()), nikaia_std::index::or(a_view_of_type(&ty), || ty.clone().into())); } }
     let mut wholes: collections::BTreeMap<String, String> = collections::BTreeMap::new();
     for (name, ty) in parts.iter() {
         match ty {
@@ -1649,7 +1651,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     for arm in arms.iter() { if check_core_flow_a_null_pattern(&arm.pattern) { null_arm = true; } }
     if null_arm { typed = check_core_flow_inside(&typed); }
     let read_out = check_core_flow_read_out(&on);
-    let mut_subject: Option<String> = if read_out { None } else { state.a_changed_place(world, value) };
+    let a_part_kept = state.a_match_a_view_keeps(world, value, &typed, arms);
+    let mut_subject: Option<String> = if read_out || a_part_kept { None } else { state.a_changed_place(world, value) };
     let a_type_of_its_own = match typed {
         Ty::Named { .. } => !typed.is_a_view(),
         _ => false,
@@ -1666,7 +1669,8 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     let text = (check_core_flow_owned_text(&typed) || viewed_text) && !shapes_has_a_null_arm(arms) && check_core_flow_text_arms(arms);
     let a_lent_copy = null_arm && !state.takes_away(world, &typed) && check_core_flow_a_struct(&state, world, &typed);
     let an_element = mut_subject.is_none() && check_core_flow_reads_an_element(value) && !state.flow.map_read_sites.contains(&(id_of(value) as i64));
-    if (through_a_view && mut_subject.is_none() || an_element) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy) {
+    let kept_here = a_part_kept && !through_the_reference;
+    if (through_a_view && mut_subject.is_none() || an_element || kept_here) && !typed.is_a_view() && (state.takes_away(world, &typed) || a_lent_copy || kept_here) {
         state.facts.lent_scrutinees.insert(id_of(value) as i64);
         let viewed: Option<Ty> = a_view_of_type(&typed);
         if viewed.is_none() { let added = state.flow.lent_list_reads.insert(id_of(value) as i64); } else { typed = nikaia_std::index::or(viewed, || typed.into()); }
@@ -1688,6 +1692,7 @@ pub(crate) fn check_core_flow_match<H: CheckHost>(state: &mut CheckState, world:
     if lent_name && !typed.is_a_view() && state.takes_away(world, &typed) { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
     let a_named_type = matches!(typed, Ty::Named { .. } | Ty::Nullable(_));
     if a_lent_parameter && a_named_type { typed = nikaia_std::index::or(a_view_of_type(&typed), || typed.into()); }
+    if a_part_kept && !typed.is_a_view() && !state.facts.lent_scrutinees.contains(&(id_of(value) as i64)) { state.a_match_lends_nothing(value); }
     let a_map_read = state.flow.map_read_sites.contains(&(id_of(value) as i64));
     let copied = match on {
         Ty::Nullable(ref inner) => { let inner = nikaia_std::boxed::open(inner); copies_as_a_view(inner) || a_map_read && (a_copy_by_value(inner) || check_core_flow_a_package_enum_copy(&state, world, inner)) },

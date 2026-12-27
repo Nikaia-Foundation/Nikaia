@@ -1,0 +1,123 @@
+/// A call of a function in another file of the package forgets only what that
+/// function's body writes (ADR-prover-found-facts-v1 D12, #5217): `marked`
+/// writes one element, so `marks` keeps its length across the call, the next
+/// call proves `at < marks.len()`, and `marks[0]` is proved past both.
+/// Before, a list taken `mut` in another file counted as written whole. A
+/// function that clears the list, there or through a third file, leaves the
+/// read checked; so does one whose `sort` is a method of the package's own.
+use std::env
+use std::fs
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() {
+		return exe
+	}
+	return "target/fast/nikaia"
+}
+
+fn rows(title: String, files: Vec[(String, String)]) throws {
+	let tmp = fs::scratch()
+	process::command("mkdir", ["-p", f"{tmp.path().to_text()}/src"]).run()
+	fs::write("nikaia.toml", tmp, "[package]\nname = \"turns\"\nversion = \"0.1.0\"\n")
+	for (name, text) in files {
+		fs::write(f"src/{name}", tmp, text)
+	}
+	let out = process::command(
+		toolchain(),
+		["check", "--bounds", "src/main.nika"]).dir(tmp.path().to_text()).env("NIKAIA_FRESH_WALKS",
+			"1").run()
+	println(f"{title}: exit {out.code}")
+	for line in out.stdout.lines() {
+		if line.contains("  derived  ") {
+			println(f"  {line.trim()}")
+			continue
+		}
+		if !line.contains("]  ") || line.starts_with("bounds in") {
+			continue
+		}
+		println(f"  {(line.trim().split(":").next() ?? "").trim()}")
+	}
+}
+
+fn marked() -> (String, String) {
+	return ("turns.nika", "fn marked(mut marks: Vec[i64], at: i64) {\n\tmarks[at] = 1\n}\n")
+}
+
+fn main() throws {
+	rows(
+		"two calls",
+		[
+			marked(),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut marks = [0, 0, 0]\n\tmarked(marks, 1)\n\tmarked(marks, 2)\n\tprintln(f\"{marks[0]}\")\n}\n",
+			),
+		],
+	)
+	rows(
+		"a loop",
+		[
+			marked(),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut marks = [0, 0, 0]\n\tfor at in 0..<marks.len() {\n\t\tmarked(marks, at)\n\t}\n\tprintln(f\"{marks[0]}\")\n}\n",
+			),
+		],
+	)
+	rows(
+		"cleared",
+		[
+			("turns.nika", "fn cleared(mut marks: Vec[i64]) {\n\tmarks.clear()\n}\n"),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut marks = [0, 0, 0]\n\tcleared(marks)\n\tprintln(f\"{marks[0]}\")\n}\n",
+			),
+		],
+	)
+	rows(
+		"cleared through a third file",
+		[
+			("deep.nika", "fn emptied(mut marks: Vec[i64]) {\n\tmarks.clear()\n}\n"),
+			(
+				"turns.nika",
+				"fn cleared(mut marks: Vec[i64]) {\n\temptied(marks)\n}\n",
+			),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut marks = [0, 0, 0]\n\tcleared(marks)\n\tprintln(f\"{marks[0]}\")\n}\n",
+			),
+		],
+	)
+	rows(
+		"cleared by a method",
+		[
+			(
+				"deep.nika",
+				"struct Sweep { runs: i64 }\n\nimpl Sweep {\n\tfn sort(ref mut self, mut marks: Vec[i64]) {\n\t\tself.runs += 1\n\t\tmarks.clear()\n\t}\n}\n\nfn sweep() -> Sweep {\n\treturn Sweep { runs: 0 }\n}\n",
+			),
+			(
+				"turns.nika",
+				"fn cleared(mut marks: Vec[i64]) {\n\tlet mut by = sweep()\n\tby.sort(marks)\n}\n",
+			),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut marks = [0, 0, 0]\n\tcleared(marks)\n\tprintln(f\"{marks[0]}\")\n}\n",
+			),
+		],
+	)
+	rows(
+		"a method",
+		[
+			(
+				"turns.nika",
+				"struct Walk { marks: Vec[i64], runs: i64 }\n\nfn begun() -> Walk {\n\treturn Walk { marks: [], runs: 0 }\n}\n\nimpl Walk {\n\tfn ran(ref mut self) {\n\t\tself.runs += 1\n\t}\n\n\tfn emptied(ref mut self) {\n\t\tself.marks.clear()\n\t}\n}\n",
+			),
+			(
+				"main.nika",
+				"fn main() throws {\n\tlet mut walk = begun()\n\tif walk.marks.len() > 2 {\n\t\twalk.ran()\n\t\tprintln(f\"{walk.marks[1]}\")\n\t\twalk.emptied()\n\t\tprintln(f\"{walk.marks[2]}\")\n\t}\n}\n",
+			),
+		],
+	)
+}

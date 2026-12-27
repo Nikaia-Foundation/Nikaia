@@ -82,6 +82,33 @@ impl CheckState {
 			Expr::Coalesce { .. } => {},
 			else => return false,
 		}
+		// **A fallback that may be `null` too leaves an option of a view**
+		// (#5212), which only a field that holds one takes (`a_coalesce_is_viewed`);
+		// what reads a `T?` of the program's own reads the option itself.
+		let key = id_of(given) as i64
+		for pending in self.flow.pending_coalesces {
+			if pending.key == key && check_reference_nullable(pending.fallback_ty) {
+				return false
+			}
+		}
+		return self.a_pending_coalesce_opened(given)
+	}
+
+	/// Whether a `??` still waits for the position it stands in, one that is
+	/// opened by `.as_ref()`: not text, which the tiers decide.
+	fn a_coalesce_waits(ref self, given: ref Expr) -> bool sync {
+		let key = id_of(given) as i64
+		return self.flow.pending_coalesces.iter().any(fn(one) {
+			one.key == key && one.opened == ".as_ref()"
+		})
+	}
+
+	/// The `??` is opened where it stands, and so is the one it falls back to.
+	fn a_pending_coalesce_opened(ref mut self, given: ref Expr) -> bool sync {
+		let fallback = match given {
+			Expr::Coalesce { fallback, .. } => fallback,
+			else => return false,
+		}
 		let key = id_of(given) as i64
 		let mut found = -1
 		for at in 0..<self.flow.pending_coalesces.len() {
@@ -94,6 +121,13 @@ impl CheckState {
 		}
 		let pending = self.flow.pending_coalesces.remove(found)
 		self.facts.lent_coalesces.insert(pending.key, check_reference_opened(pending.opened))
+		if pending.made != null {
+			self.facts.slot_fallbacks.insert(pending.key, pending.made ?? false)
+			self.flow.in_a_slot.insert(pending.key)
+		}
+		// **A `??` that falls back to another is lent with it** (#4627): over
+		// part of a list's element, `a ?? b ?? c` is one view of one of them.
+		self.a_pending_coalesce_opened(fallback)
 		return true
 	}
 

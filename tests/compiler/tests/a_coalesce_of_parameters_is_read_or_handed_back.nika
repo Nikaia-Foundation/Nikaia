@@ -1,0 +1,70 @@
+// `shown(v ?? other)` lends both sides where the answer is only read (ADR-279
+// D5, D7), of two parameters as of two locals, and of a chain; `return v ??
+// other` takes both. Where the fallback may be `null` too, a `T?` is handed on.
+
+struct Part {
+	n: Vec[i64],
+}
+
+fn part(k: i64) -> Part? {
+	if k > 5 {
+		return null
+	}
+	return Part { n: [k] }
+}
+
+fn size(p: Part) -> i64 {
+	return p.n.len()
+}
+
+fn size_or(p: Part?) -> i64 {
+	let q = p ?? return -1
+	return q.n.len()
+}
+
+fn read(o: Part?, b: Part) -> i64 {
+	return size(o ?? b) * 10 + size(b)
+}
+
+fn bound(o: Part?, b: Part) -> i64 {
+	let q = o ?? b
+	return q.n.len()
+}
+
+fn chained() -> bool {
+	let first = part(9)
+	let second = part(9)
+	let b = Part { n: [1, 2] }
+	return size(first ?? second ?? b) == 2 && first == null && second == null
+}
+
+fn taken(o: Part?, b: Part) -> Part {
+	return o ?? b
+}
+
+fn taken_from_a_chain(o: Part?, r: Part?, b: Part) -> Part {
+	return o ?? r ?? b
+}
+
+fn taken_by_a_name(o: Part?, b: Part) -> Part {
+	let q = o ?? b
+	return q
+}
+
+fn a_list(o: Vec[i64]?, b: Vec[i64]) -> Vec[i64] {
+	return o ?? b
+}
+
+fn main() throws {
+	let b = Part { n: [1, 2] }
+	println(f"{read(part(1), b)} {read(part(9), b)} {bound(part(9), b)}")
+	println(chained())
+	println(size_or(part(9) ?? part(1)))
+	let first = part(9)
+	let second = part(9)
+	println(size_or(first ?? second))
+	println(taken(part(9), b).n.len())
+	println(taken_from_a_chain(part(9), part(8), Part { n: [1, 2, 3] }).n.len())
+	println(taken_by_a_name(part(9), Part { n: [1, 2, 3, 4] }).n.len())
+	println(a_list(null, [1, 2, 3, 4, 5]).len())
+}

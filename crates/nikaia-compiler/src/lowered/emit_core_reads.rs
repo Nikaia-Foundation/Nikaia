@@ -306,8 +306,11 @@ impl EmitState {
             let name = format!("__nikaia_held_{}", walk.held.len() as i64);
             out.push(&format!("let {} = ", name));
             if in_an_option { out.push(&before); }
+            let element = in_an_option && emit_arg_an_element(arg);
+            if element { out.push("("); }
             self.emit_expr(world, walk, out, host, arg, depth, flow, scope)?;
-            if in_an_option && emit_arg_names_a_place(arg) && !self.facts.kept_functions.contains_key(&key) { out.push(".clone()"); }
+            if element { out.push(")"); }
+            if in_an_option && (element || emit_arg_names_a_place(arg)) && !self.facts.kept_functions.contains_key(&key) { out.push(".clone()"); }
             if in_an_option {
                 out.push(&after);
                 walk.held_options.insert(key);
@@ -340,6 +343,7 @@ impl EmitState {
     }
     pub(crate) fn emit_core_a_concatenation(&self, at: &Expr) -> bool {
         match at {
+            Expr::LitInterpolated { .. } => true,
             Expr::Binary { span, .. } => self.facts.concatenations.contains(&(span.start as i64)),
             _ => false,
         }
@@ -439,17 +443,18 @@ impl EmitState {
         }
         let expr = match receiver { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let inside = if self.facts.changed_elements.contains(&node_key(expr)) { flow.place() } else { flow };
+        let bound_ahead: Option<Vec<i64>> = match walk.hoisted_args.as_ref() {
+            Some(__nikaia_it) => Some(__nikaia_it.clone()),
+            None => None,
+        };
         let keep = self.receiver_keep(&walk, &scope.function, flow.statement, node_key(expr));
         if keep.is_some() {
             out.push(&format!("({}).put(", nikaia_std::index::or(keep.as_deref(), || "")));
             self.emit_expr(world, walk, out, host, expr, depth, inside, scope)?;
             out.push(")");
+            walk.hoisted_args = bound_ahead;
             return Ok(());
         }
-        let bound_ahead: Option<Vec<i64>> = match walk.hoisted_args.as_ref() {
-            Some(__nikaia_it) => Some(__nikaia_it.clone()),
-            None => None,
-        };
         if tight { self.emit_core_nested(world, walk, out, host, expr, 255, depth, inside, scope)?; } else { self.emit_core_postfix_base(world, walk, out, host, expr, depth, inside, scope)?; }
         walk.hoisted_args = bound_ahead;
         if self.facts.copied_receivers.contains(&node_key(expr)) { out.push(".clone()"); }

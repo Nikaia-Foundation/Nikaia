@@ -178,7 +178,7 @@ pub(crate) fn bounds_placed(alike: Option<&BoundsAlike>, place: Option<i64>) -> 
 // this was written - see `contracts::sync`.
 pub(crate) fn bounds_placed_in(parsed: &Parsed, ledgers: &[&compiler::Ledger], hashed: &BoundsHashed<'_>, view: Option<&compiler::WalkView>) -> BoundsPlaced {
     if view.is_some() || ledgers.len() != 3 { return bounds_placed(None, None); }
-    let alike = hashed.shared.get(|| { bounds_alike_over(*(&ledgers[1]), *(&ledgers[2]), &hashed.besides) });
+    let alike = hashed.shared.get(|| { bounds_alike_over(*unsafe { nikaia_std::proven::read(&ledgers, (1) as usize) }, *unsafe { nikaia_std::proven::read(&ledgers, (2) as usize) }, &hashed.besides) });
     bounds_placed(Some(alike), hashed.place_of(parsed))
 }
 
@@ -276,8 +276,8 @@ pub(crate) fn bounds_viewed(parsed: &Parsed, facts: &compiler::CheckFacts, ledge
     let published = compiler::walk_ledger(*unsafe { nikaia_std::proven::read(&ledgers, (0) as usize) });
     let mut words: Vec<&compiler::WalkLedger> = vec![];
     words.push(&published);
-    words.push(hashed.own_words.get(|| { compiler::walk_ledger(*(&ledgers[1])) }));
-    words.push(hashed.library_words.get(|| { compiler::walk_ledger(*(&ledgers[2])) }));
+    words.push(hashed.own_words.get(|| { compiler::walk_ledger(*unsafe { nikaia_std::proven::read(&ledgers, (1) as usize) }) }));
+    words.push(hashed.library_words.get(|| { compiler::walk_ledger(*unsafe { nikaia_std::proven::read(&ledgers, (2) as usize) }) }));
     let across = bounds_across_of(parsed);
     let found = match across.own {
         None => String::from(""),
@@ -941,7 +941,7 @@ pub(crate) fn bounds_ledger_reads(ledgers: &[&compiler::Ledger], hashed: Option<
 pub(crate) fn bounds_opened_reads(ledgers: &[&compiler::Ledger], alike: Option<&BoundsAlike>) -> u64 {
     let known = match alike { Some(__nikaia_value) => __nikaia_value, None => return bounds_ledger_reads(ledgers, None) };
     if ledgers.len() != 3 { return bounds_ledger_reads(ledgers, None); }
-    let reads = known.reads.get(|| { BoundsKeyReads::of(&vec![*(&ledgers[1]), *(&ledgers[2])]) });
+    let reads = known.reads.get(|| { BoundsKeyReads::of(&vec![*unsafe { nikaia_std::proven::read(&ledgers, (1) as usize) }, *unsafe { nikaia_std::proven::read(&ledgers, (2) as usize) }]) });
     reads.before(ledgers)
 }
 
