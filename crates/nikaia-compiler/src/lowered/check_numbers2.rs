@@ -190,7 +190,7 @@ impl CheckState {
             let item = *item;
             if is_a_literal(item) { continue; }
             if !self.narrow_by_width(world, item, &widened, span) && !self.widen_operands(world, item, &widened, span) { self.facts.wrapped.insert(number_key(item), FactWrap::Widen(nikaia_std::block::Text::from(widened.to_string()))); }
-        }
+        } ::core::mem::drop(into_args);
         Some(want.clone())
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

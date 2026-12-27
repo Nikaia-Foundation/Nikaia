@@ -1,0 +1,14 @@
+// A `SharedMut` returned by a `pub` function and read by a detached task is one
+// that may cross into it, in the function and at both of its calls (#4348).
+fn hand(s: SharedMut[(i64, i64)]) -> i64 { return s.get().0 }
+
+pub fn made(xs: Vec[i64]) -> SharedMut[(i64, i64)] {
+	if xs.len() > 1 { return SharedMut((xs[0], xs[1])) }
+	return SharedMut((0, 0))
+}
+
+fn main() throws {
+	let s = made([4, 5])
+	let t = async(detached) fn { hand(s) }
+	println(f"{t.join()} {made([]).get().0}")
+}

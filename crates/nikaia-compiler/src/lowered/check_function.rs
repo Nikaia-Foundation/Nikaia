@@ -1604,7 +1604,7 @@ pub(crate) fn check_function_fn<H: CheckHost>(state: &mut CheckState, world: &Ch
                 }
             }
         }
-    }
+    } ::core::mem::drop(keeps);
     state.scope.push(frame);
     for (named, ty, span) in kept_args.iter() {
         let span = *span;
@@ -2082,7 +2082,7 @@ pub(crate) fn check_function_methods_through(file: &ParsedView<'_, '_, '_, '_, '
                                     at += 1;
                                 }
                                 slots.push_in(slot, nikaia_std::block::place::Block);
-                            }
+                            } ::core::mem::drop(taken);
                             walks.insert(format!("$slot {}", key), nikaia_std::block::Text::from(slots.join(", ")));
                             let method_name = format!("$method {}", file.text(called));
                             let mut beside = check_walk_names(&nikaia_std::index::or(match walks.get(nikaia_std::index::as_text(&method_name)) {

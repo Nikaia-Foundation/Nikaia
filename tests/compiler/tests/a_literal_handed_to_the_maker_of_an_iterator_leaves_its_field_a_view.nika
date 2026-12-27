@@ -1,9 +1,7 @@
-// Known defect: A text literal handed straight to a function that puts it in a struct's view field makes the field own text (#3954)
-//
 // The field holds a view where what flows into it is a piece of a buffer
 // (ADR-views-v5 D5), and a literal is a view of the program's own text
 // (ADR-text-representation-v2 D29), so the iterator's methods check as they do
-// where the caller names the text first.
+// where the caller names the text first (#3954).
 struct Words {
 	rest: String,
 }
@@ -41,6 +39,30 @@ fn listed() -> String {
 	return "five six"
 }
 
+// A published maker, which only literals reach here.
+pub struct Lines {
+	rest: String,
+}
+
+impl Iterator for Lines {
+	fn next(mut self) -> String? {
+		let rest = self.rest
+		if rest.is_empty() {
+			return null
+		}
+		let cut = rest.find('/') ?? {
+			self.rest = ""
+			return rest
+		}
+		self.rest = rest.after(cut.end)
+		return rest.before(cut.start)
+	}
+}
+
+pub fn lines(text: String) -> Lines {
+	return Lines { rest: text }
+}
+
 fn main() throws {
 	for word in words("one two ") {
 		println(word)
@@ -50,5 +72,8 @@ fn main() throws {
 	}
 	for word in words(listed()) {
 		println(word)
+	}
+	for line in lines("seven/eight") {
+		println(line)
 	}
 }

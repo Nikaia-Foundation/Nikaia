@@ -105,7 +105,7 @@ pub fn bounds_report_checked(programs: &[&Program], texts: &[&winnow_grammar::In
         };
         let line = nikaia_std::block::Text::from(site.line.to_string());
         { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  {}{}  {}{}  {}\n", bounds_report_spaces(&line, 4), line, site.text, bounds_report_spaces(&site.text, width), how)); };
-    }
+    } ::core::mem::drop(sites);
     for row in bounds_report_outside(facts, source) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  outside  {}\n", row)); }; }
     for row in bounds_report_derived(&facts.derived, source) { { use ::core::fmt::Write as _; let _ = out.write_fmt(format_args!("  derived  {}\n", row)); }; }
     out

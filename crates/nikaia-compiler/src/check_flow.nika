@@ -807,6 +807,8 @@ pub struct CheckFlow {
 	/// The `fn` type a lambda bound by the `let` about to be checked is first
 	/// handed to (#997), found by the block it stands in.
 	pub let_lambda_use: Ty?,
+	/// Whether a later assignment replaces the lambda that `let` binds (#5262).
+	pub let_lambda_replaced: bool,
 	/// The leaves of a function's last value that are a place of a borrowed
 	/// parameter, found while its scope stands (#738), by their nodes.
 	pub lent_tail_leaves: collections::BTreeSet[i64],
@@ -1352,6 +1354,7 @@ impl CheckFlow {
 			lambda_tail: null,
 			lambda_asked: false,
 			let_lambda_use: null,
+			let_lambda_replaced: false,
 			lent_tail_leaves: collections::BTreeSet(),
 			dropped_reaches: collections::BTreeSet(),
 			in_place_parts: collections::BTreeSet(),

@@ -1,0 +1,15 @@
+// A field that holds a view is given another view: the struct beside it views
+// the same value, not the struct that is changed (#5481). The change by a
+// method is pinned by `one_of_two_structs_over_the_same_value_is_changed`.
+struct E { n: i64 }
+
+struct Last { last: ref E }
+
+fn main() throws {
+	let a = E { n: 1 }
+	let b = E { n: 2 }
+	let l = Last { last: a }
+	let mut t = Last { last: a }
+	t.last = b
+	println(f"{l.last.n} {t.last.n}")
+}

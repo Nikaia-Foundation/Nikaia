@@ -509,7 +509,7 @@ pub(crate) fn check_crossings_entry(state: &CheckState, key: &str, chained: bool
             None => None,
         }, || "".into());
         let local = match state.binding(&named) { Some(__nikaia_value) => __nikaia_value, None => return Some(FactPausing::Lent(String::from("sort_by_key"))) };
-        if local.changing { return Some(FactPausing::Function(String::from("sort_by_key"))); }
+        if local.changing { return Some(FactPausing::Function(String::from("sort_by_key"))); } ::core::mem::drop(local);
         return Some(FactPausing::Lent(String::from("sort_by_key")));
     }
     if key == "Entry::or_insert_with" { return Some(FactPausing::Function(String::from("or_insert_with"))); }

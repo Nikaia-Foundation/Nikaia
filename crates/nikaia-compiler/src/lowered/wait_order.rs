@@ -186,7 +186,7 @@ pub(crate) fn wait_order_function(state: &mut CheckState, world: &CheckWorld<'_,
     if !cycle.is_empty() {
         wait_order_report_cycle(state, &cycle);
         return;
-    }
+    } ::core::mem::drop(cycle);
     let mut race: i64 = 0;
     while ((race) as usize) < walk.races.len() {
         let arms = unsafe { nikaia_std::proven::read(&walk.races, (race) as usize) }.arms;

@@ -124,7 +124,7 @@ pub(crate) fn every_method_reads(asked: &Asked<'_, '_, '_>, called: &str, at: i6
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !signature.takes_a_receiver() || position >= signature.params.len() as i64 { continue; }
+        if !signature.takes_a_receiver() || position >= signature.params.len() as i64 { continue; } ::core::mem::drop(signature);
         if !lent_only(asked, contract, at, false) { return false; }
         read = true;
     }
@@ -716,7 +716,7 @@ pub(crate) fn listed_struct(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, ty: Opti
     if !brings_buffer(unit, asked, element) { return None; }
     let name = nikaia_std::block::Text::from(asked.names.resolve(element.name).to_string());
     let declared = match view_unit_fields(unit, asked, &name) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    for (_, ty) in declared.iter() { if a_ref_of_a_type(asked, ty) { return None; } }
+    for (_, ty) in declared.iter() { if a_ref_of_a_type(asked, ty) { return None; } } ::core::mem::drop(declared);
     Some(name)
 }
 
@@ -3789,7 +3789,7 @@ pub(crate) fn rsrc_method(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Her
         for i in 1..positional.len() as i64 {
             if rsrc_an_owned_bytes_slot(asked, (ty).as_ref(), unsafe { nikaia_std::proven::sub::<i64>(i, 1) }, unsafe { nikaia_std::proven::sub::<i64>(positional.len() as i64, 1) }) { continue; }
             if ((i) as usize) >= params.len() || unsafe { nikaia_std::proven::read(&params, (i) as usize) }.1 { if ((i) as usize) < params.len() && rsrc_method_stores_through(asked, (ty).as_ref(), name, &unsafe { nikaia_std::proven::read(&params, (i) as usize) }.0) { rsrc_join(&mut kept, &rsrc_past_lent(&flow, unsafe { nikaia_std::proven::read(&positional, (i) as usize) })); } else { rsrc_join(&mut kept, unsafe { nikaia_std::proven::read(&positional, (i) as usize) }); } }
-        }
+        } ::core::mem::drop(params);
         rsrc_store(asked, receiver, &kept, flow);
     }
     if !stored.is_empty() && root.is_some() {
@@ -4094,7 +4094,7 @@ pub(crate) fn rsrc_described_params(asked: &Asked<'_, '_, '_>, ty: Option<&Type>
         out.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() {
             let kept = nikaia_std::list::contains(&contract.stores, &format!("self:{}", param)) || nikaia_std::list::contains(&contract.stores, &format!("self:*{}", param));
             out.push((nikaia_std::block::Text::from(param.to_string()), kept));
-        }
+        } ::core::mem::drop(signature);
         return out;
     }
     let contract = match match *nikaia_std::index::get(&asked.library.functions, &(format!("{}::{}", subject, name))) {
@@ -4102,7 +4102,7 @@ pub(crate) fn rsrc_described_params(asked: &Asked<'_, '_, '_>, ty: Option<&Type>
         None => None,
     } { Some(__nikaia_value) => __nikaia_value, None => return out };
     let signature = match contract.signature { Some(__nikaia_value) => __nikaia_value, None => return out };
-    out.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { out.push((nikaia_std::block::Text::from(param.to_string()), nikaia_std::list::contains(&contract.keeps, &param))); }
+    out.reserve(signature.params.iter().size_hint().0); for (param, _) in signature.params.iter() { out.push((nikaia_std::block::Text::from(param.to_string()), nikaia_std::list::contains(&contract.keeps, &param))); } ::core::mem::drop(signature);
     out
 }
 
@@ -4172,7 +4172,7 @@ pub(crate) fn rsrc_call(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, here: &Here<
         let signature = match match contract.signature.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
-        } { Some(__nikaia_value) => __nikaia_value, None => return rsrc_callee(asked, known, &key, &positional, &everything) };
+        } { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(contract); return rsrc_callee(asked, known, &key, &positional, &everything) } };
         let own_stores = (*nikaia_std::index::get(&asked.own.functions, &key)).is_some();
         for i in 0..args.len() as i64 {
             if !own_stores && ((i) as usize) < signature.params.len() && nikaia_std::list::contains(&signature.mutable, &unsafe { nikaia_std::proven::read(&signature.params, (i) as usize) }.0) {
@@ -4407,7 +4407,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                     if rsrc_held_by_value(unit, asked, arg, (own_contract).as_ref(), position) { held.insert(nikaia_std::block::Text::from(asked.names.resolve(arg.name).to_string())); }
                 }
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
-            }
+            } ::core::mem::drop(own_contract);
             declared.reserve(config.iter().size_hint().0); for option in config.iter() {
                 declared.push((option.name, option.ty.clone()));
                 if (*option.ty.code).is_none() && brings_buffer(unit, asked, &option.ty) { sources.push(nikaia_std::block::Text::from(asked.names.resolve(option.name).to_string())); }
@@ -4457,7 +4457,7 @@ pub(crate) fn rsrc_function(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject:
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,
             }, || ResultSrcKnown { declared: false, params: vec![], reach: rsrc_none() });
-            let changed = (before.reach.len() as i64) != reach.len() as i64;
+            let changed = (before.reach.len() as i64) != reach.len() as i64; ::core::mem::drop(before);
             known.insert(key, ResultSrcKnown { declared: true, params, reach: reach.copy_owned() });
             if report {
                 let of = of_what((owner).as_deref(), &function);
@@ -4883,7 +4883,7 @@ pub(crate) fn places_of(unit: &Unit<'_>, asked: &Asked<'_, '_, '_>, subject: Opt
                     only_lent.push_in(named, nikaia_std::block::place::Block);
                 }
                 position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
-            }
+            } ::core::mem::drop(own_contract);
             if places.is_empty() || sources.is_empty() { return; }
             let mut declared: Vec<(winnow_grammar::Symbol, Type)> = vec![];
             declared.reserve(args.iter().size_hint().0); for arg in args.iter() { declared.push((arg.name, arg.ty.clone())); }

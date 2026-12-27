@@ -327,9 +327,9 @@ impl EmitState {
         let mut of_a_call: &'static str = ""; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         if lent {
             of_a_call = "for<'call> ";
-            params = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { nikaia_std::block::Text::from(one.replace('&', "&'call ")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value };
+            params = { let __nikaia_value = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match params.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |one| { nikaia_std::block::Text::from(one.replace('&', "&'call ")) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }); __nikaia_value }; ::core::mem::drop(given);
             nikaia_std::search::replace_in(&mut outcome, &"&", &"&'call ");
-        }
+        } else { ::core::mem::drop(given); }
         let crossing = if overlaps { " + std::marker::Send + std::marker::Sync" } else { "" }; #[allow(unused_mut, clippy::redundant_locals)] let mut params = params;
         Some(format!("std::sync::Arc<dyn {}::core::ops::Fn({}) -> {}{}>", of_a_call, nikaia_std::block::Text::from(params.join(", ")), outcome, crossing))
     }
@@ -371,7 +371,7 @@ impl EmitState {
                 if mutable.contains(&p) && lent_mut(unsafe { nikaia_std::proven::read(&lent_as, (which) as usize) }).is_none() { own.push_in(p, nikaia_std::block::place::Block); }
                 which = unsafe { nikaia_std::proven::add::<i64>(which, 1) };
             }
-        }
+        } ::core::mem::drop(lent_as);
         let pattern = self.facts.filter_patterns.contains(&node_key(node));
         let mut takes_out = false;
         let mut place: i64 = 0;
@@ -390,29 +390,31 @@ impl EmitState {
             for name in names.iter() {
                 if *unsafe { nikaia_std::proven::read(&given, (at) as usize) } == "_" { written.push_in(format!("{}{}", lead, name), nikaia_std::block::place::Block); } else { written.push_in(format!("{}{}: {}", lead, name, *unsafe { nikaia_std::proven::read(&given, (at) as usize) }), nikaia_std::block::place::Block); }
                 at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
-            }
+            } ::core::mem::drop(given);
             out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
-        } else if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
-            let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
-            let mut at: i64 = 0;
-            for name in names.iter() {
-                if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&mut {}", name), nikaia_std::block::place::Block); } else { written.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
-                at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+        } else {
+            ::core::mem::drop(given); if pattern && names.len() == 1 { out.push(&format!("|&{}| ", *unsafe { nikaia_std::proven::read(&names, (0) as usize) })); } else if takes_out {
+                let mut written: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
+                let mut at: i64 = 0;
+                for name in names.iter() {
+                    if self.facts.copied_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&{}", name), nikaia_std::block::place::Block); } else if self.facts.copied_mut_item_params.contains(&(node_key(node), at)) { written.push_in(format!("&mut {}", name), nikaia_std::block::place::Block); } else { written.push_in(nikaia_std::block::Text::from(name.to_string()), nikaia_std::block::place::Block); }
+                    at = unsafe { nikaia_std::proven::add::<i64>(at, 1) };
+                }
+                out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
+            } else if self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1 { out.push("|__nikaia_slot| "); } else {
+                let by_use: Vec<Ty> = nikaia_std::index::or(match self.facts.lambda_params_by_use.get(&node_key(node)) {
+                    Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                    None => None,
+                }, || vec![].into());
+                let types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
+                let typed = emit_flow_typed_names(&names, &types);
+                let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let typed = typed;
+                for (p, name) in params.iter().zip(typed.iter()) {
+                    let mut_word = if own.contains(p) { "mut " } else { "" };
+                    bound.push_in(format!("{}{}", mut_word, name), nikaia_std::block::place::Block);
+                }
+                out.push(&format!("|{}| ", nikaia_std::block::Text::from(bound.join(", "))));
             }
-            out.push(&format!("|{}| ", nikaia_std::block::Text::from(written.join(", "))));
-        } else if self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1 { out.push("|__nikaia_slot| "); } else {
-            let by_use: Vec<Ty> = nikaia_std::index::or(match self.facts.lambda_params_by_use.get(&node_key(node)) {
-                Some(__nikaia_it) => Some(__nikaia_it.clone()),
-                None => None,
-            }, || vec![].into());
-            let types = self.emit_flow_param_types(world, walk, host, names.len() as i64, &by_use);
-            let typed = emit_flow_typed_names(&names, &types);
-            let mut bound: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let typed = typed;
-            for (p, name) in params.iter().zip(typed.iter()) {
-                let mut_word = if own.contains(p) { "mut " } else { "" };
-                bound.push_in(format!("{}{}", mut_word, name), nikaia_std::block::place::Block);
-            }
-            out.push(&format!("|{}| ", nikaia_std::block::Text::from(bound.join(", "))));
         }
         let copied = self.facts.copied_entry_lambdas.contains(&node_key(node)) && names.len() == 1;
         let mut changed: Vec<winnow_grammar::Symbol> = scope.changed.copy_owned();
@@ -542,13 +544,13 @@ impl EmitState {
         if pauses { walk.in_a_pausing_kept_lambda += 1; }
         let views = nikaia_std::block::Text::from(::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match copies.iter() { __nikaia_cursor => { let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = __nikaia_apply(__nikaia_item, |name| { format!("let {} = &{};", name, name) }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } }).join(" "));
         if fails {
-            out.push(&format!("{{ {}", views));
+            out.push(&format!("{{ {}", views)); ::core::mem::drop(spelled);
             out.push(&if leaves { String::from(" ") } else { String::from(" let __nikaia_done = ") });
             self.emit_core_block(world, walk, out, host, body, depth, inside, &inside_scope, &if valueless { EmitTail::Statement } else { EmitTail::Value })?;
             out.push(&if leaves { String::from(" }") } else { String::from("; Ok(__nikaia_done) }") });
         } else {
             let tail = if valueless { EmitTail::Statement } else { EmitTail::Return };
-            self.emit_flow_block_opened(world, walk, out, host, body, depth, inside, &inside_scope, &tail, views)?;
+            self.emit_flow_block_opened(world, walk, out, host, body, depth, inside, &inside_scope, &tail, views)?; ::core::mem::drop(spelled);
         }
         if pauses { walk.in_a_pausing_kept_lambda -= 1; }
         if pauses {
@@ -1296,7 +1298,7 @@ impl EmitState {
         }
         #[allow(unused_mut)] let mut supervised: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let passing = passing;
         let arriving: Vec<String> = nikaia_std::index::or(self.sum_members(nikaia_std::index::or(sum.as_deref(), || "")), || vec![].into()); #[allow(clippy::redundant_locals)] let passing = passing; #[allow(unused_mut, clippy::redundant_locals)] let mut supervised = supervised;
-        if caught && (nikaia_std::list::contains(&passing, &"supervisor::Handed") || nikaia_std::list::contains(&arriving, &"supervisor::Handed")) { supervised = self.fatal_taken(world, handler); }
+        if caught && (nikaia_std::list::contains(&passing, &"supervisor::Handed") || nikaia_std::list::contains(&arriving, &"supervisor::Handed")) { supervised = self.fatal_taken(world, handler); } ::core::mem::drop(arriving);
         if !supervised.is_empty() {
             sum = Some(String::from(""));
             boxed = true;
@@ -1914,7 +1916,7 @@ impl EmitState {
 
 pub(crate) fn kept_code_part(ty: &Ty) -> String {
     let changed = lent_mut(ty);
-    if changed.is_some() { return format!("&mut {}", plain_rust_spelling(changed.as_ref().unwrap())); }
+    if changed.is_some() { return format!("&mut {}", plain_rust_spelling(changed.as_ref().unwrap())); } ::core::mem::drop(changed);
     match ty {
         Ty::Named { name, args, view } => { let view = *view; if view && name != "str" && name != "String" { a_list_read_as_a_slice(format!("&{}", plain_named(name, args, false))) } else { plain_rust_spelling(ty) } },
         _ => plain_rust_spelling(ty),

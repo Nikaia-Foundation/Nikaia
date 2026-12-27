@@ -272,7 +272,7 @@ pub(crate) fn check_walked_prefix_into<'r>(key: &'r str, last: &'r str, prefixes
 
 pub(crate) fn check_walked_payload_of(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, ty: &str, variant: &str) -> Option<Vec<Ty>> {
     let here = check_payload_in(&world.here, ty, variant);
-    if here.is_some() { return std::convert::identity(here); }
+    if here.is_some() { return std::convert::identity(here); } ::core::mem::drop(here);
     for view in world.beside.iter() {
         let found = check_payload_in(view, ty, variant);
         if found.is_some() { return std::convert::identity(found); }
@@ -465,11 +465,11 @@ pub(crate) fn check_walked_viewed_copies<P: CheckWalkedPasses>(state: &mut Check
     state.flow.viewed_copies = vec![];
     let together = check_walked_view_changes(&state, world, passes, &asked);
     let mut fine: Vec<CheckViewedCopy> = vec![];
-    if check_walked_as_before(before, &together) { fine = asked; } else {
-        fine.reserve(asked.iter().size_hint().0); for copy in asked.iter() {
+    if check_walked_as_before(before, &together) { ::core::mem::drop(together); fine = asked; } else {
+        ::core::mem::drop(together); fine.reserve(asked.iter().size_hint().0); for copy in asked.iter() {
             fine.push(copy.clone());
             let found = check_walked_view_changes(&state, world, passes, &fine);
-            if !check_walked_as_before(before, &found) { fine.pop(); }
+            if !check_walked_as_before(before, &found) { ::core::mem::drop(found); fine.pop(); }
         }
     }
     for copy in fine.into_iter() { state.a_viewed_copy_said(copy); }

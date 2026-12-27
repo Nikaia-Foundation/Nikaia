@@ -2832,7 +2832,7 @@ pub(crate) fn sv_simplex_test_through_a_row() -> String {
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("x <= 1, y <= 1, propagate: {}\n", sv_simplex_test_lits_text(&implied))));
     let why = match theory.explain(4u32, &mut book) { Some(__nikaia_value) => __nikaia_value, None => return nikaia_std::block::Text::from(nikaia_std::concat::plus(out, "no value")) };
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("explain x + y <= 4: {}\n", sv_simplex_test_lits_text(&why.lits))));
-    book.learn(vec![], vec![c0, c1, c2, why.id]);
+    book.learn(vec![], vec![c0, c1, c2, why.id]); ::core::mem::drop(theory);
     let v = sv_check(&query, &book.log.steps);
     let said = if v.ok { String::from("checked") } else { format!("rejected at {}: {}", v.step, v.reason) };
     out = nikaia_std::block::Text::from(nikaia_std::concat::plus(out, format!("log of {} steps: {}\n", book.log.steps.len() as i64, said)));

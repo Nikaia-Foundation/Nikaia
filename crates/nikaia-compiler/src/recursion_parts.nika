@@ -34,6 +34,8 @@ pub struct RecPart {
 pub struct RecHanded {
 	pub parts: Vec[RecPart],
 	pub whole: i64?,
+	/// What it holds of a parameter that keeps names (`recursion_seen.nika`).
+	pub seen: RecKeys?,
 }
 
 pub comptime PART_NONE: i64 = 0
@@ -90,6 +92,15 @@ struct PartsWalk {
 	calls: collections::BTreeMap[i64, Vec[RecHanded]],
 	/// The constants a name is compared with.
 	limits: collections::BTreeSet[i64],
+	/// The parameters that keep names, what happened to each since the last
+	/// `seen_enter`, how often something was put into one, and how deep in
+	/// code that runs at another time (`recursion_seen.nika`).
+	seen: Vec[PartsSeen],
+	regions: Vec[PartsRegion],
+	additions: i64,
+	later: i64,
+	/// What the body did to each parameter that keeps names.
+	does: Vec[i64],
 }
 
 /// What is known of the package, the same for every body.
@@ -99,6 +110,8 @@ struct PartsAround {
 	summaries: Vec[Vec[RecPart]],
 	/// What each puts into its parameters.
 	effects: Vec[Vec[PartsEffect]],
+	/// Whether each only adds to its parameters (`seen_summary`).
+	does: Vec[Vec[i64]],
 	/// The whole numbers the package names (`comptime`).
 	constants: collections::BTreeMap[String, i64],
 	/// Whether every `clone` copies: the package writes none of its own.
@@ -125,6 +138,7 @@ pub fn recursion_parts(
 		index: collections::BTreeMap(),
 		summaries: [],
 		effects: [],
+		does: [],
 		constants: parts_constants(programs, words),
 		copies: !graph.functions.iter().any(fn(f) { f.key.ends_with("::clone") }),
 	}
@@ -157,6 +171,7 @@ pub fn recursion_parts(
 		around.index.insert(key, k)
 		around.summaries.push(parts_never())
 		around.effects.push([])
+		around.does.push([])
 		callers.push([])
 		calls.push(collections::BTreeMap())
 		limits.push([])
@@ -209,10 +224,15 @@ pub fn recursion_parts(
 				around.effects[k] = walk.effects.clone()
 				todo.extend(callers.get(k)?.clone() ?? [])
 			}
+			if k >= 0 && k < around.does.len() && around.does[k] != walk.does {
+				around.does[k] = walk.does.clone()
+				todo.extend(callers.get(k)?.clone() ?? [])
+			}
 		}
 	}
 	graph.handed = calls
 	graph.limits = limits
+	recursion_seen(graph, own)
 }
 
 /// The whole numbers the package names, each name that stands for one alone.
@@ -453,6 +473,11 @@ fn parts_function(
 		emits: false,
 		calls: collections::BTreeMap(),
 		limits: collections::BTreeSet(),
+		seen: [],
+		regions: [],
+		additions: 0,
+		later: 0,
+		does: [],
 	}
 	match item {
 		Item::Fn { receiver, args, config, body, ret_type, .. } => {
@@ -461,8 +486,10 @@ fn parts_function(
 			rec_names(body, words, bound, moved)
 			walk.locals.extend(bound)
 			let mut env: collections::BTreeMap[String, i64] = collections::BTreeMap()
+			let mut mutable: Vec[bool] = []
 			if receiver != null {
 				let on = receiver ?? return walk
+				mutable.push(on.is_mut)
 				parts_parameter(walk, env, "self", on.is_mut)
 				walk.there.push(true)
 				walk.built.push(own.types.contains_key(owner))
@@ -474,6 +501,10 @@ fn parts_function(
 				if named.is_empty() {
 					named = ty.clone()
 				}
+				if arg.mutable {
+					seen_parameter(walk, walk.effects.len(), arg.ty, own, words)
+				}
+				mutable.push(arg.mutable)
 				parts_parameter(walk, env, named.clone(), arg.mutable)
 				let ours = own.types.contains_key(ty)
 				walk.locals.insert(named)
@@ -495,6 +526,7 @@ fn parts_function(
 				around,
 				holes_of,
 			)
+			walk.does = seen_summary(walk, mutable)
 			walk.returned = parts_joined(walk.returned, given)
 			if ret_type == null || walk.emits {
 				walk.returned = []
@@ -1119,6 +1151,18 @@ fn parts_block(
 					around,
 					holes_of,
 				)
+				seen_assign(
+					walk,
+					target,
+					here,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+					holes_of,
+				)
 				parts_assign(
 					walk,
 					target,
@@ -1160,6 +1204,8 @@ fn parts_block(
 				let mut again = true
 				while again {
 					walk.lowest = floor
+					let start = walk.seen.clone()
+					let outer = seen_enter(walk)
 					let mut inside = here.clone()
 					for k in 0..<bindings.len() {
 						parts_bind(
@@ -1183,12 +1229,15 @@ fn parts_block(
 						around,
 						holes_of,
 					)
-					again = walk.lowest < floor
+					again = seen_leave(walk, start, outer) || walk.lowest < floor
 					lowest = lowest.min(walk.lowest)
 					walk.slots.truncate(floor)
 				}
 				walk.lowest = lowest
+				seen_searched(walk, bindings, iter, body, here, words, around)
 				if handler != null {
+					let start = walk.seen.clone()
+					let outer = seen_enter(walk)
 					let mut failed = here.clone()
 					if caught != null {
 						failed.remove(words.resolve(caught ?? return []))
@@ -1206,6 +1255,7 @@ fn parts_block(
 						around,
 						holes_of,
 					)
+					seen_leave(walk, start, outer)
 				}
 			},
 			Stmt::While { cond, body } => {
@@ -1214,6 +1264,8 @@ fn parts_block(
 				let mut again = true
 				while again {
 					walk.lowest = floor
+					let start = walk.seen.clone()
+					let outer = seen_enter(walk)
 					parts_expr(
 						walk,
 						cond,
@@ -1238,7 +1290,7 @@ fn parts_block(
 						around,
 						holes_of,
 					)
-					again = walk.lowest < floor
+					again = seen_leave(walk, start, outer) || walk.lowest < floor
 					lowest = lowest.min(walk.lowest)
 					walk.slots.truncate(floor)
 				}
@@ -1504,12 +1556,14 @@ fn parts_field(name: String, on: ref Vec[RecPart]) -> Vec[RecPart] {
 }
 
 /// One argument, walked: a lambda is run with parts of the receiver, `given`,
-/// that lie in what `lent` holds, and as often as the callee likes.
+/// that lie in what `lent` holds, and as often as the callee likes; with
+/// `soon` before the call comes back and never after.
 fn parts_argument(
 	mut walk: PartsWalk,
 	arg: ref Expr,
 	given: ref Vec[RecPart],
 	lent: ref collections::BTreeSet[i64],
+	soon: bool,
 	env: ref collections::BTreeMap[String, i64],
 	program: ref Program,
 	words: ref winnow_grammar::InternerContext,
@@ -1525,8 +1579,13 @@ fn parts_argument(
 			let mut lowest = walk.lowest
 			let mut again = true
 			walk.lambdas = walk.lambdas.saturating_add(1)
+			if !soon {
+				walk.later = walk.later.saturating_add(1)
+			}
 			while again {
 				walk.lowest = floor
+				let start = walk.seen.clone()
+				let outer = seen_enter(walk)
 				let mut inside = env.clone()
 				for name in params {
 					parts_bind(
@@ -1550,18 +1609,21 @@ fn parts_argument(
 					around,
 					holes_of,
 				)
-				again = walk.lowest < floor
+				again = seen_leave(walk, start, outer) || walk.lowest < floor
 				lowest = lowest.min(walk.lowest)
 				walk.slots.truncate(floor)
 			}
 			walk.lowest = lowest
+			if !soon {
+				walk.later = walk.later.saturating_sub(1)
+			}
 			walk.lambdas = walk.lambdas.saturating_sub(1)
-			return RecHanded { parts: [], whole: null }
+			return RecHanded { parts: [], whole: null, seen: null }
 		},
 		else => {},
 	}
 	let parts = parts_expr(walk, arg, env, program, words, facts, own, library, around, holes_of)
-	return RecHanded { parts: parts, whole: parts_constant(walk, arg, words, around) }
+	return RecHanded { parts: parts, whole: parts_constant(walk, arg, words, around), seen: null }
 }
 
 /// **What an expression is of the parameters**, every call in it noted on the
@@ -1750,6 +1812,8 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			let start = walk.seen.clone()
+			let outer = seen_enter(walk)
 			let other = parts_expr(
 				walk,
 				fallback,
@@ -1762,9 +1826,12 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			seen_leave(walk, start, outer)
 			return parts_joined(given, other)
 		},
 		Expr::TryCatch { expr: tried, handler, .. } => {
+			let start = walk.seen.clone()
+			let outer = seen_enter(walk)
 			let given = parts_expr(
 				walk,
 				tried,
@@ -1777,6 +1844,9 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			let through = walk.seen.clone()
+			// It may have failed at any place.
+			seen_leave(walk, start, outer)
 			let mut caught = env.clone()
 			caught.remove("error")
 			let other = parts_block(
@@ -1791,6 +1861,9 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			walk.seen = if seen_ends(handler, true) { through } else {
+				seen_joined(through, walk.seen)
+			}
 			return parts_joined(given, other)
 		},
 		Expr::Block(block, _) => {
@@ -1822,7 +1895,11 @@ fn parts_expr(
 			)
 		},
 		Expr::If { cond, then_branch, else_branch, .. } => {
+			let additions = walk.additions
 			parts_expr(walk, cond, env, program, words, facts, own, library, around, holes_of)
+			let quiet = walk.additions == additions
+			let before = walk.seen.clone()
+			seen_when(walk, cond, true, quiet, env, words, facts, around)
 			let start = walk.slots.clone()
 			let mut after: Vec[PartsSlot] = []
 			let given = parts_block(
@@ -1839,7 +1916,14 @@ fn parts_expr(
 			)
 			parts_meet(after, walk.slots, start.len())
 			walk.slots = start.clone()
+			let one = walk.seen.clone()
+			walk.seen = before
+			seen_when(walk, cond, false, quiet, env, words, facts, around)
 			if else_branch == null {
+				if !seen_ends(then_branch, true) {
+					walk.seen = seen_joined(one, walk.seen)
+				}
+				seen_forget(walk, start.len())
 				parts_meet(after, start, start.len())
 				walk.slots = after
 				return []
@@ -1856,6 +1940,12 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			if seen_ends(else_branch ?? return [], true) {
+				walk.seen = one
+			} else if !seen_ends(then_branch, true) {
+				walk.seen = seen_joined(one, walk.seen)
+			}
+			seen_forget(walk, start.len())
 			parts_meet(after, walk.slots, start.len())
 			walk.slots = after
 			return parts_joined(given, other)
@@ -1890,12 +1980,16 @@ fn parts_expr(
 			let start = walk.slots.clone()
 			let mut after: Vec[PartsSlot] = []
 			let mut out = parts_never()
+			let mut before = walk.seen.clone()
+			let mut left: Vec[PartsSeen]? = null
 			for arm in arms {
 				walk.slots = start.clone()
+				walk.seen = before.clone()
 				let mut inside = env.clone()
 				let mut bound: collections::BTreeSet[String] = collections::BTreeSet()
 				parts_pattern(walk, arm.pattern, on, lent, kind, words, inside, bound)
 				if arm.guard != null {
+					let outer = seen_enter(walk)
 					parts_expr(
 						walk,
 						arm.guard ?? return [],
@@ -1908,6 +2002,9 @@ fn parts_expr(
 						around,
 						holes_of,
 					)
+					// The arms behind it are asked after it was.
+					seen_leave(walk, before, outer)
+					before = walk.seen.clone()
 				}
 				let given = parts_expr(
 					walk,
@@ -1923,7 +2020,15 @@ fn parts_expr(
 				)
 				out = parts_joined(out, given)
 				parts_meet(after, walk.slots, start.len())
+				if !seen_ends_in(arm.body, true) {
+					left = match left {
+						other => seen_joined(other, walk.seen),
+						null => walk.seen.clone(),
+					}
+				}
 			}
+			walk.seen = left ?? before
+			seen_forget(walk, start.len())
 			walk.slots = if after.is_empty() { start } else { after }
 			return out
 		},
@@ -1937,6 +2042,7 @@ fn parts_expr(
 					arg,
 					none,
 					nowhere,
+					false,
 					env,
 					program,
 					words,
@@ -1953,6 +2059,7 @@ fn parts_expr(
 					option.value,
 					none,
 					nowhere,
+					false,
 					env,
 					program,
 					words,
@@ -1963,6 +2070,11 @@ fn parts_expr(
 					holes_of,
 				)
 			}
+			let mut given_to: Vec[ref Expr] = []
+			for arg in args {
+				given_to.push(arg)
+			}
+			seen_handed(walk, given_to, handed, env, words)
 			walk.calls.insert(node_key(expr), handed.clone())
 			match func {
 				Expr::Variable(name, _) => called = words.resolve(name),
@@ -1985,10 +2097,19 @@ fn parts_expr(
 			}
 			let stops = called == "assert" || called == "assume" || called == "panic"
 			if !built && !stops {
-				let mut given_to: Vec[ref Expr] = []
-				for arg in args {
-					given_to.push(arg)
-				}
+				seen_call(
+					walk,
+					key,
+					given_to,
+					handed,
+					env,
+					program,
+					words,
+					facts,
+					own,
+					library,
+					around,
+				)
 				parts_put(
 					walk,
 					key,
@@ -2024,6 +2145,8 @@ fn parts_expr(
 			)
 		},
 		Expr::SafeMethod { receiver, method, args, config, .. } => {
+			let start = walk.seen.clone()
+			let outer = seen_enter(walk)
 			let given = parts_method_call(
 				walk,
 				expr,
@@ -2040,6 +2163,7 @@ fn parts_expr(
 				around,
 				holes_of,
 			)
+			seen_leave(walk, start, outer)
 			let handed: Vec[RecHanded] = walk.calls.get(node_key(expr))?.clone() ?? return []
 			let on = handed.first()?.parts?.clone() ?? return []
 			return parts_safely(walk, on, given)
@@ -2050,6 +2174,7 @@ fn parts_expr(
 				expr,
 				none,
 				nowhere,
+				false,
 				env,
 				program,
 				words,
@@ -2062,6 +2187,26 @@ fn parts_expr(
 			return []
 		},
 		Expr::Binary { op, lhs, rhs, .. } => {
+			let both = match op {
+				BinaryOp::And => true,
+				else => false,
+			}
+			let either = match op {
+				BinaryOp::Or => true,
+				else => false,
+			}
+			// The right side is asked only where the left one leaves it open.
+			if both || either {
+				let additions = walk.additions
+				parts_expr(walk, lhs, env, program, words, facts, own, library, around, holes_of)
+				let quiet = walk.additions == additions
+				let start = walk.seen.clone()
+				let outer = seen_enter(walk)
+				seen_when(walk, lhs, both, quiet, env, words, facts, around)
+				parts_expr(walk, rhs, env, program, words, facts, own, library, around, holes_of)
+				seen_leave(walk, start, outer)
+				return []
+			}
 			let compares = match op {
 				BinaryOp::Eq => true,
 				BinaryOp::Ne => true,
@@ -2084,6 +2229,20 @@ fn parts_expr(
 		},
 		else => {},
 	}
+	// A task runs beside what stands behind it.
+	let apart = match expr {
+		Expr::Async(_, _, _, _, _) => true,
+		Expr::AsyncGroup(_, _, _, _, _) => true,
+		Expr::Select(_, _, _, _, _, _) => true,
+		Expr::Spawn { .. } => true,
+		else => false,
+	}
+	let start = walk.seen.clone()
+	let mut outer: Vec[PartsRegion] = []
+	if apart {
+		walk.later = walk.later.saturating_add(1)
+		outer = seen_enter(walk)
+	}
 	if check_visit_has_holes(expr) {
 		for hole in holes_of(expr) {
 			parts_expr(walk, hole, env, program, words, facts, own, library, around, holes_of)
@@ -2094,6 +2253,10 @@ fn parts_expr(
 	}
 	for block in panics_blocks(expr) {
 		parts_block(walk, block, env, program, words, facts, own, library, around, holes_of)
+	}
+	if apart {
+		walk.later = walk.later.saturating_sub(1)
+		seen_leave(walk, start, outer)
 	}
 	return []
 }
@@ -2125,7 +2288,8 @@ fn parts_method_call(
 	}
 	let mut lent: collections::BTreeSet[i64] = collections::BTreeSet()
 	parts_lent(receiver, env, program, words, facts, own, library, around, lent)
-	let mut handed = [RecHanded { parts: on.clone(), whole: null }]
+	let soon = known && seen_runs_at_once(method)
+	let mut handed = [RecHanded { parts: on.clone(), whole: null, seen: null }]
 	let mut given_to: Vec[ref Expr] = [receiver]
 	for arg in args {
 		given_to.push(arg)
@@ -2134,6 +2298,7 @@ fn parts_method_call(
 			arg,
 			given,
 			lent,
+			soon,
 			env,
 			program,
 			words,
@@ -2150,6 +2315,7 @@ fn parts_method_call(
 			option.value,
 			given,
 			lent,
+			soon,
 			env,
 			program,
 			words,
@@ -2160,7 +2326,21 @@ fn parts_method_call(
 			holes_of,
 		)
 	}
+	seen_handed(walk, given_to, handed, env, words)
 	walk.calls.insert(node_key(expr), handed.clone())
+	seen_call(
+		walk,
+		key,
+		given_to,
+		handed,
+		env,
+		program,
+		words,
+		facts,
+		own,
+		library,
+		around,
+	)
 	if !facts.compares_outside.contains(id_of(receiver) as i64) {
 		parts_put(
 			walk,

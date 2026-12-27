@@ -1298,6 +1298,43 @@ impl EmitState {
 		}
 	}
 
+	/// How many arms the choice between lambdas has whose number `names` binds
+	/// (`written_choice.nika`), or `-1` for any other `let`.
+	fn emit_stmt_chosen(
+		ref self,
+		world: ref EmitWorld,
+		names: ref Vec[winnow_grammar::Symbol],
+	) -> i64 {
+		let name = names.first() ?? return -1
+		return choice_arms_of(emit_text(world, name)) ?? -1
+	}
+
+	/// **The arm of a choice between lambdas is a view of a constant** (#5263):
+	/// the lambda that asks for it borrows what it captures, and may outlive
+	/// the block the number is bound in, as a step of a chain does.
+	fn emit_stmt_chosen_let[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+		names: ref Vec[winnow_grammar::Symbol],
+		value: ref Expr,
+		depth: i64,
+		flow: EmitFlow,
+		scope: ref EmitScope,
+	) sync throws {
+		let name = names.first() ?? return
+		out.push(f"let {emit_text(world, name)}: &'static i64 = match ")
+		self.emit_expr(world, walk, out, host, value, depth, flow, scope)
+		out.push(" { ")
+		let last = self.emit_stmt_chosen(world, names).saturating_sub(1)
+		for at in 0..<last {
+			out.push(f"{at} => &{at}, ")
+		}
+		out.push(f"_ => &{last} }};")
+	}
+
 	/// **What one statement writes** (`Emitter::a_stmt`, ADR-294, E11-4b). The
 	/// statement it is in is shadowed for everything emitted from here - an
 	/// expression, a nested block, a `catch` handler - so that a method call
@@ -1351,6 +1388,18 @@ impl EmitState {
 			else => "",
 		}
 		match node {
+			Stmt::Let { names, value, .. } if self.emit_stmt_chosen(world, names) >= 0 =>
+				self.emit_stmt_chosen_let(
+					world,
+					walk,
+					out,
+					host,
+					names,
+					value,
+					depth,
+					here,
+					scope,
+				),
 			Stmt::Let { names, shape, mutable, mut_names, ty, value, .. } => {
 				// **A `let` bound to a `@stream` call one `for` walks** is
 				// written where that `for` stands (#2708,

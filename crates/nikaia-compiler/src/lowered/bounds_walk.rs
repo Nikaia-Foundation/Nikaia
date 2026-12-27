@@ -640,7 +640,7 @@ pub(crate) fn fields_round(context: &mut BoundsContext, bodies: &[&Spanned<Item>
                     let made = FieldsWalked { fields_read, absent, reads, rules, fields: proven.fields.copy_owned(), fields_lost: proven.fields_lost.copy_owned(), questions: proven.questions.copy_owned() };
                     if fresh { walked.insert(at, made.clone()); }
                     seen = Some(made);
-                }
+                } else { ::core::mem::drop(reads); }
                 let last = match seen { Some(__nikaia_value) => __nikaia_value, None => continue };
                 context.questions.extend(last.questions.iter().cloned());
                 for (key, bound) in last.fields.iter() {
@@ -7296,7 +7296,7 @@ pub(crate) fn bounding_stmt_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
             let said = tall_said(&context.tall, (ty).as_ref(), words);
             let tall = bounding_height_kept(walk, (said).as_ref(), value, &facts, context, program, words);
             bounding_let(walk, names, (ty).as_ref(), value, facts, context, program, words, &mut &mut *ask);
-            bounding_height_let(walk, facts, names, tall, context, words);
+            bounding_height_let(walk, facts, names, tall, context, words); ::core::mem::drop(said);
             rules_pair_built(walk, facts, names, value, words);
             rules_local_given(walk, facts, names, words);
             return false;
@@ -7502,7 +7502,7 @@ pub(crate) fn bounding_loop_stmt<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
             bounding_loop_walk(walk, stmt, &mut here, &invariant.guesses, context, program, words, &mut &mut *ask);
             let frame = nikaia_std::index::or(walk.turns.pop(), || BoundsTurn { guesses: vec![], failed: collections::BTreeSet::new(), jumps: collections::BTreeSet::new(), forward: false });
             if frame.failed.is_empty() && (frame.jumps.len() as i64) == invariant.ways && bounding_proven_count(&walk.proven).saturating_add(walk.return_tie_count) > bounding_proven_count(&after_proven).saturating_add(after_returned.tie_count) {
-                bounding_loop_found(walk, start, &invariant);
+                ::core::mem::drop(after_proven); bounding_loop_found(walk, start, &invariant);
                 facts.facts = here.facts.copy_owned();
                 facts.ints = here.ints.copy_owned();
                 facts.ran = here.ran.copy_owned();
@@ -7510,8 +7510,8 @@ pub(crate) fn bounding_loop_stmt<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
                 walk.settled_loops.insert(start);
                 return;
             }
-        }
-    }
+        } else { ::core::mem::drop(proven); }
+    } else { ::core::mem::drop(proven); }
     walk.proven = after_proven;
     walk.written = after_written;
     walk.poisoned = after_poisoned;
@@ -7631,7 +7631,7 @@ pub(crate) fn bounding_loop_invariant<__S0: nikaia_std::hash::Seed, __S1: nikaia
         let guess = *guess;
         let first = match initiations.get(&guess) { Some(__nikaia_value) => __nikaia_value, None => continue };
         walk.kept.push(first.clone());
-    }
+    } ::core::mem::drop(proposals); ::core::mem::drop(offered);
     for question in last_round.iter() { walk.kept.push(question.clone()); }
     Some(BoundsInvariant { guesses, origins, entry: reached, past, settled, ways })
 }
@@ -8143,7 +8143,7 @@ pub(crate) fn bounding_past_from<__S0: nikaia_std::hash::Seed, __S1: nikaia_std:
         if walk.trial_settled.contains(&kept.start) { kept.skipped = true; } else {
             let end = bounding_mark(&walk, &facts, &bound);
             let found = bounding_past_invariant(walk, block, &kept, &changed, &wanted, context, program, words, &mut &mut *ask);
-            bounding_back(walk, facts, bound, &end);
+            bounding_back(walk, facts, bound, &end); ::core::mem::drop(end);
             if found.is_some() {
                 walk.trial_settled.insert(kept.start);
                 kept.skipped = true;
@@ -8248,7 +8248,7 @@ pub(crate) fn bounding_past_stands<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
             let invariant = match found { Some(__nikaia_value) => __nikaia_value, None => return row.leaves };
             let searched = bounding_mark(&walk, &facts, &bound);
             bounding_back(walk, facts, bound, &here.past);
-            bounding_searched(walk, &end, &searched);
+            bounding_searched(walk, &end, &searched); ::core::mem::drop(searched);
             facts.facts = invariant.past.facts.copy_owned();
             facts.ints = invariant.past.ints.copy_owned();
             facts.ran = invariant.past.ran.copy_owned();
@@ -8917,9 +8917,9 @@ pub(crate) fn bounding_while<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::has
         for fact in turn_facts.iter() {
             let fact = *fact;
             bounding_push(&walk, facts, fact);
-        }
+        } ::core::mem::drop(steps);
     } else {
-        for k in kept_pairs.iter() {
+        ::core::mem::drop(steps); for k in kept_pairs.iter() {
             let k = *k;
             bounding_push(&walk, facts, *(&pair_facts[nikaia_std::index::at(k)]));
         }
@@ -10790,7 +10790,7 @@ pub(crate) fn bounding_for<__S0: nikaia_std::hash::Seed, __S1: nikaia_std::hash:
             let fact = walk.arena.or(vec![empty, ran]);
             bounding_push(&walk, facts, fact);
         }
-    }
+    } ::core::mem::drop(followers); ::core::mem::drop(setters);
     for list in filled.iter() { bounding_shift(walk, facts, &length_of(list), count); }
     for fact in paired.iter() {
         let fact = *fact;
@@ -11743,7 +11743,7 @@ pub(crate) fn bounding_expr_walked<__S0: nikaia_std::hash::Seed, __S1: nikaia_st
                 let key = nikaia_std::index::or(bounding_variable(func, words), || "".into());
                 bounding_by_frame(walk, facts, &given, func, args, (around_lands(&context.around, &key)).as_ref().map(|__nikaia_run| &__nikaia_run[..]), words);
                 let handed = frame_handed(args, words);
-                rules_places_given(walk, facts, &rules_whole_of(None, &handed), &frame_at_call(&given, None, &handed));
+                rules_places_given(walk, facts, &rules_whole_of(None, &handed), &frame_at_call(&given, None, &handed)); ::core::mem::drop(handed);
                 bounding_call_left(walk, facts, &left, &given, args, words);
                 facts.ran.push(node_key(expr));
                 return;

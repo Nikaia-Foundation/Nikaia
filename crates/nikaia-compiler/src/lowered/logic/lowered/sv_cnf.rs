@@ -894,7 +894,7 @@ pub(crate) fn __nikaia_test_3() -> Result<(), std::boxed::Box<dyn std::error::Er
         if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };
         return Ok(());
     } };
-    match (&(vec![true, true]), ) { (__nikaia_right, ) => if !(cnf.definition == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cnf.definition == [true, true])", None, &[("cnf.definition", (&&nikaia_std::abort::Operand(&(cnf.definition))).shown()), ("[true, true]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
+    match (&(vec![true, true]), ) { (__nikaia_right, ) => if !(cnf.definition == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(cnf.definition == [true, true])", None, &[("cnf.definition", (&&nikaia_std::abort::Operand(&(cnf.definition))).shown()), ("[true, true]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } }; ::core::mem::drop(cnf);
     let reals: collections::BTreeSet<String> = collections::BTreeSet::new();
     let run = match sv_smt_engine_set(&t, &vec![either, not_b0], no, &lg_budget(), String::from("simplex"), &reals, "stages=search") { Some(__nikaia_value) => __nikaia_value, None => {
         if !(false) { nikaia_std::abort::assertion_failed("assert(false)", None, &[]) };

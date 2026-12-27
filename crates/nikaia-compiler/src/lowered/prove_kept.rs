@@ -315,7 +315,7 @@ pub(crate) fn __nikaia_test_1() -> Result<(), std::boxed::Box<dyn std::error::Er
     let keys: Vec<String> = before.keys.iter().cloned().collect::<Vec<_>>();
     match (&(vec!["Type::take", "fits"]), ) { (__nikaia_right, ) => if !(keys == (*__nikaia_right)) { nikaia_std::abort::assertion_failed("assert(keys == [\"Type::take\", \"fits\"])", None, &[("keys", (&&nikaia_std::abort::Operand(&(keys))).shown()), ("[\"Type::take\", \"fits\"]", (&&nikaia_std::abort::Operand(&((*__nikaia_right)))).shown()), ]) } };
     let handed = prove_part_ledger(&prove_told(&own, &Ledger::blank(), true), &before, &own);
-    if !(handed.functions.len() == 2) { nikaia_std::abort::assertion_failed("assert(handed.functions.len() == 2)", None, &[("handed.functions.len()", (&&nikaia_std::abort::Operand(&(handed.functions.len() as i64))).shown()), ]) };
+    if !(handed.functions.len() == 2) { nikaia_std::abort::assertion_failed("assert(handed.functions.len() == 2)", None, &[("handed.functions.len()", (&&nikaia_std::abort::Operand(&(handed.functions.len() as i64))).shown()), ]) }; ::core::mem::drop(handed);
     own.functions.insert(String::from("unheard"), pk_requiring(String::from("other(n)")));
     let unheard = pk_part_of(&own, &vec![String::from("take"), String::from("n")]);
     if !(unheard.told == before.told) { nikaia_std::abort::assertion_failed("assert(unheard.told == before.told)", None, &[("unheard.told", (&&nikaia_std::abort::Operand(&(unheard.told))).shown()), ("before.told", (&&nikaia_std::abort::Operand(&(before.told))).shown()), ]) };

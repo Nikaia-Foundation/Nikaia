@@ -968,7 +968,7 @@ pub(crate) fn fmt_broken(line: &FmtLine, open: i64, close: i64) -> Vec<FmtLine> 
         let end = match toks_of.last() { Some(__nikaia_value) => __nikaia_value, None => continue };
         if listed && end.text != "," && first.text != ".." { toks_of.push(fmt_comma()); }
         pieces.push(FmtLine { toks: toks_of, blank: false });
-    }
+    } ::core::mem::drop(items);
     pieces.push(FmtLine { toks: fmt_slice(toks, close, toks.len() as i64), blank: false });
     pieces
 }

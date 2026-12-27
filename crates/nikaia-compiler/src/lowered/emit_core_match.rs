@@ -146,8 +146,11 @@ pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWor
             return Ok(());
         }
     }
-    let a_call = matches!(value, Expr::MethodCall { .. });
-    let copied = !list && copied_view && !a_call;
+    let by_itself = match value {
+        Expr::MethodCall { .. } => true,
+        _ => state.facts.copied_reads.contains(&node_key(value)),
+    };
+    let copied = !list && copied_view && !by_itself;
     if list { out.push("&("); } else if copied {
         out.push("(");
         out.push(deref);
@@ -634,7 +637,7 @@ impl EmitState {
                     None => None,
                 }, || nikaia_std::block::Text::from(ty.to_string()).into());
                 walk.type_names.insert(name, part);
-            }
+            } ::core::mem::drop(names); ::core::mem::drop(parts);
             let body_flow = EmitFlow { arms_are_statements: false, ..flow };
             let guarded = arm.guard.is_some();
             if guarded {
@@ -745,7 +748,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 copied.push_in(format!("let mut {} = {}; ", escaped, escaped), nikaia_std::block::place::Block);
             }
         }
-        for one in self.facts.kept_to_end.iter() { if one.0 == node_key(body) && !nikaia_std::list::contains(&read, &one.1) { copied.push_in(format!("let _ = &{}; ", escaped_name(&one.1)), nikaia_std::block::place::Block); } }
+        for one in self.facts.kept_to_end.iter() { if one.0 == node_key(body) && !nikaia_std::list::contains(&read, &one.1) { copied.push_in(format!("let _ = &{}; ", escaped_name(&one.1)), nikaia_std::block::place::Block); } } ::core::mem::drop(read);
         let mut cloned: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(unused_mut, clippy::redundant_locals)] let mut opened = opened; #[allow(unused_mut, clippy::redundant_locals)] let mut copied = copied;
         for one in self.facts.cloned_bindings.iter() { if one.0 == node_key(body) { cloned.push_in(escaped_name(&one.1), nikaia_std::block::place::Block); } }
         let statements = flow.arms_are_statements;
@@ -1022,7 +1025,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
         let guard = match arm.guard.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return Ok(()) };
         let read = self.emit_holes_names_read(world, host, guard);
         let mut copies: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block); #[allow(clippy::redundant_locals)] let read = read;
-        for name in self.emit_guard_copied(key) { if nikaia_std::list::contains(&read, &name) && !nikaia_std::list::contains(&copies, &name) { copies.push_in(name, nikaia_std::block::place::Block); } }
+        for name in self.emit_guard_copied(key) { if nikaia_std::list::contains(&read, &name) && !nikaia_std::list::contains(&copies, &name) { copies.push_in(name, nikaia_std::block::place::Block); } } ::core::mem::drop(read);
         if inside { for name in self.emit_guard_copies(key) { if !nikaia_std::list::contains(&copies, &name) { copies.push_in(name, nikaia_std::block::place::Block); } } }
         let beside = nests > 0 && !inside;
         if beside { out.push(" && ("); }
@@ -1167,7 +1170,7 @@ let __nikaia_item = __nikaia_apply(__nikaia_item, |copied| { nikaia_std::block::
                 if !asked.is_empty() {
                     let read = self.emit_holes_names_read(world, host, &arm.body);
                     let mut names: Vec<String> = vec![]; #[allow(clippy::redundant_locals)] let read = read;
-                    for name in asked.iter() { if !nikaia_std::list::contains(&read, &name) { names.push(nikaia_std::block::Text::from(name.to_string())); } }
+                    for name in asked.iter() { if !nikaia_std::list::contains(&read, &name) { names.push(nikaia_std::block::Text::from(name.to_string())); } } ::core::mem::drop(read);
                     wanted = emit_match_binding_only(world, &arm.pattern, &names, false);
                 }
                 let opened = MatchArm { pattern: wanted, guard: None, body: arm.body.clone() };

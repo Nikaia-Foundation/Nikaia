@@ -1129,7 +1129,7 @@ impl EmitState {
                 if !clauses.is_empty() {
                     let joined = nikaia_std::block::Text::from(clauses.join(", "));
                     ret = format!("{} where {}", ret, joined);
-                }
+                } ::core::mem::drop(clauses);
                 let ended = emit_seeds_end(walk, begun.seeded, begun.base);
                 declared.reserve(ended.declared.iter().size_hint().0); for each in ended.declared.iter() { declared.push(nikaia_std::block::Text::from(each.to_string())); }
                 let outer_unpinned = walk.unpinned;

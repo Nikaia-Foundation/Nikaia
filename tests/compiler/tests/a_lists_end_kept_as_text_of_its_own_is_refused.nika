@@ -1,0 +1,27 @@
+// A typed `let` that would keep a list's `first` or `last` is told to copy it,
+// as one that keeps a `get` is, over texts and over optional ones (#4554).
+fn mk() -> String {
+	let mut s = String()
+	s.push_str("a")
+	return s
+}
+
+fn of_texts() throws {
+	let v: Vec[String] = [mk()]
+	let f: String? = v.first()
+	let l: String? = v.last()
+	println(f"{f ?? "none"} {l ?? "none"}")
+}
+
+fn of_optional_texts() throws {
+	let v: Vec[String?] = [mk(), null]
+	let f: String? = v.first()
+	let l: String? = v.last()
+	let e: String? = v.first() ?? null
+	println(f"{f ?? "none"} {l ?? "none"} {e ?? "none"}")
+}
+
+fn main() throws {
+	of_texts()
+	of_optional_texts()
+}

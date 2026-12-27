@@ -311,7 +311,7 @@ impl CheckState {
         };
         if !self.flow.mixed_text.contains(nikaia_std::index::as_text(&name)) { return false; }
         let local = match self.binding(&name) { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if local.literal.is_none() || !local.ty.is_a_view() { return false; }
+        if local.literal.is_none() || !local.ty.is_a_view() { return false; } ::core::mem::drop(local);
         if is_a_choice(value) {
             let text = a_string_type();
             for leaf in self.value_leaves(world, value) {

@@ -170,7 +170,7 @@ pub(crate) fn arith_library_result(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_
     let symbol = arith_symbol(&op);
     let named = library_operand_named(left);
     let found = arith_library_entry_result(world, &named, &symbol, right, true);
-    if found.is_some() { return std::convert::identity(found); }
+    if found.is_some() { return std::convert::identity(found); } ::core::mem::drop(found);
     arith_library_entry_result(world, &library_operand_named(right), &symbol, left, false)
 }
 

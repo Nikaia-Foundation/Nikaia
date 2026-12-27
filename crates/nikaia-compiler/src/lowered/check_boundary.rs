@@ -185,7 +185,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !expected.is_a_view() { return false; }
+        if !expected.is_a_view() { return false; } ::core::mem::drop(expected);
         self.a_place_of_a_lent_parameter(world, value)
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -233,7 +233,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if !expected.is_a_view() { return false; }
+        if !expected.is_a_view() { return false; } ::core::mem::drop(expected);
         match value {
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -281,7 +281,7 @@ impl CheckState {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         } { Some(__nikaia_value) => __nikaia_value, None => return false };
-        if expected.is_a_view() { return false; }
+        if expected.is_a_view() { return false; } ::core::mem::drop(expected);
         let key = match match self.current.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
@@ -367,7 +367,7 @@ impl CheckState {
         let path = match dotted_path(world, subject) { Some(__nikaia_value) => __nikaia_value, None => return None };
         let parts: Vec<&str> = path.split('.').collect::<Vec<_>>();
         let found = match self.binding(*unsafe { nikaia_std::proven::read(&parts, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }; ::core::mem::drop(parts);
-        if found.changing { return Some(path); }
+        if found.changing { ::core::mem::drop(found); return Some(path); }
         None
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
@@ -379,7 +379,7 @@ impl CheckState {
         let root = a_root_segment(&path);
         if self.changing_self && root == "self" && path != root { return Some(path); }
         let found = match self.binding(&root) { Some(__nikaia_value) => __nikaia_value, None => return None };
-        if !self.a_changing_view(&root) || found.ty.is_a_view() { return None; }
+        if !self.a_changing_view(&root) || found.ty.is_a_view() { return None; } ::core::mem::drop(found);
         let bound = self.frame_of(&root);
         for repeat in self.repeats.iter() { if repeat.what == "lambda" && bound < repeat.frame { return None; } }
         Some(path)

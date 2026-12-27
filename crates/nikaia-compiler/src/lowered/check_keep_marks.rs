@@ -234,7 +234,7 @@ pub(crate) fn keep_marks_past_trait(view: &ParsedView<'_, '_, '_, '_, '_, '_, '_
                 if !holds_a_view {
                     let contract = match *nikaia_std::index::get(&own.functions, &(format!("{}::{}", subject, called))) { Some(__nikaia_value) => __nikaia_value, None => continue };
                     if !nikaia_std::list::contains(&contract.keeps, &parameter) || !is_code && keep_marks_fed_into(view, body, args, &parameter).is_some() || keep_marks_a_copy(view, beside, own, library, &ty) { continue; }
-                }
+                } ::core::mem::drop(ty);
                 let into = keep_marks_stored_in(own, &format!("{}::{}", subject, called), &parameter);
                 if !into.is_empty() { if !into.contains("self") { continue; } } else if !is_code && !keep_marks_body_keeps(view, method, (match target {
                     Some(__nikaia_it) => Some(nikaia_std::block::Text::from(__nikaia_it.to_string())),
@@ -643,7 +643,7 @@ pub(crate) fn keep_marks_keeping_site(view: &ParsedView<'_, '_, '_, '_, '_, '_, 
                 _ => { },
             }; },
             _ => { },
-        }
+        } ::core::mem::drop(before);
         return Some(stmt.span.clone());
     }
     None
@@ -744,7 +744,7 @@ pub fn keep_marks_sites(findings: &mut Vec<CheckFinding>, kept_by_calls: &collec
             unit = unsafe { nikaia_std::proven::add::<i64>(unit, 1) };
             let callee = match keep_marks_callee_in(view, key) { Some(__nikaia_value) => __nikaia_value, None => continue };
             let written = nikaia_std::index::or(keep_marks_written_in(view, key), || vec![].into());
-            if nikaia_std::list::contains(&written, &parameter) { break; }
+            if nikaia_std::list::contains(&written, &parameter) { break; } ::core::mem::drop(written);
             let site = match keep_marks_keeping_site(view, &callee.item, (match callee.target.as_ref() {
                 Some(__nikaia_it) => Some(__nikaia_it.clone()),
                 None => None,

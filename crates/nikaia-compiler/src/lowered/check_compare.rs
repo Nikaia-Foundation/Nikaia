@@ -355,7 +355,7 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         }
         let mut compares = true;
         let mut totally = true;
-        for part in parts.iter() { if !asking.of(part) { compares = false; } else if !asking.totally(part) { totally = false; } }
+        for part in parts.iter() { if !asking.of(part) { compares = false; } else if !asking.totally(part) { totally = false; } } ::core::mem::drop(parts);
         if !compares { continue; }
         found.compares.push(nikaia_std::block::Text::from(name.to_string()));
         if totally {
@@ -485,7 +485,7 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
                     refused.push(check_refusal("NK1164", span, format!("`{}` needs a `Hash` here, but `{}` isn't one.", key, shown), vec![format!("`{}` declares `[{}: Hash]`, so the type passed has to hash, and `{}` doesn't: a float has no equality to hash by, and a type with its own `impl Eq` hashes only with an `impl Hash`.", key, parameter, shown)], Some(String::from("Pass a type that hashes: a number, `String`, `bool`, `scalar`, or a tuple, list or option of those."))));
                     continue;
                 }
-                if nikaia_std::list::contains(&own_bounds, &"Hash") { continue; }
+                if nikaia_std::list::contains(&own_bounds, &"Hash") { continue; } ::core::mem::drop(own_bounds);
                 let shown = match held {
                     Ty::Named { name, .. } => nikaia_std::block::Text::from(name.to_string()),
                     _ => shown,
@@ -502,7 +502,7 @@ pub(crate) fn compare_standard_bounds(asking: &CheckComparable<'_, '_, '_, '_, '
             let ordered = wanted_trait == "Ord";
             let mut met = false;
             let own_bounds = compare_parameter_bounds(held, parameters);
-            if own_bounds.len() == 1 && *unsafe { nikaia_std::proven::read(&own_bounds, (0) as usize) } == "?" { if ordered { met = asking.orders(held); } else { met = asking.totally(held); } } else { for own in own_bounds.iter() { if own == "Ord" || !ordered && (own == "Eq" || own == "Hash") { met = true; } } }
+            if own_bounds.len() == 1 && *unsafe { nikaia_std::proven::read(&own_bounds, (0) as usize) } == "?" { if ordered { met = asking.orders(held); } else { met = asking.totally(held); } } else { for own in own_bounds.iter() { if own == "Ord" || !ordered && (own == "Eq" || own == "Hash") { met = true; } } } ::core::mem::drop(own_bounds);
             if met { continue; }
             let shown = held.shown();
             let mut what: &'static str = "an equality that is an equivalence";

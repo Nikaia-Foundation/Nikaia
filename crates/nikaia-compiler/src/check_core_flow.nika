@@ -2663,7 +2663,6 @@ fn check_core_flow_arm[H: CheckHost](
 			arm.body,
 			held,
 			parts,
-			state.boxes_bound_whole(world, arm.pattern),
 			handed_from,
 			gives_from,
 			span.start as i64,
