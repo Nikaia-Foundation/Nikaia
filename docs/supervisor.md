@@ -1266,9 +1266,10 @@ own driver run:
   workflows, the pages on packages.nikaia-lang.org), in the order of their
   `Needs`. The secrets and the write access are the owner's to plug in.
 * **Nik lane, `docs/briefs/nik/`** (owner, 2026-12-24): the issues labelled
-  `nik`: the mascot's landscape on the home page (`website/assets/nik/`,
-  `website/assets/js/nik.js`) and the data it is drawn from, which comes from
-  `nikaia check --tree` and `--walk`. No version raise (`--no-bump`).
+  `nik`: the mascots by the fire on the home page, their landscape on `/nik/`
+  (both `website/assets/nik/`, opened by `website/assets/js/nik.js`) and the
+  data the landscape is drawn from, which comes from `nikaia check --tree` and
+  `--walk`. No version raise (`--no-bump`).
 * **Tree lane, `docs/briefs/tree/`** (owner, 2026-12-24): the issues labelled
   `tree`: `nikaia check --tree` of ADR-check-tree-v1, a program's syntax tree as
   small binary files, for the website's landscape and other tools. It raises no version
