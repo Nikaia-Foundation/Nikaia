@@ -152,15 +152,7 @@ pub(crate) fn emit_flow_a_simd_call(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_
     }
 }
 
-pub(crate) fn emit_flow_struct_headed(node: &Expr) -> bool {
-    match node {
-        Expr::StructLit { .. } => true,
-        Expr::With { .. } => true,
-        Expr::MethodCall { receiver, .. } => { let receiver = nikaia_std::boxed::open(receiver); emit_flow_struct_headed(receiver) },
-        Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); emit_flow_struct_headed(base) },
-        _ => false,
-    }
-}
+pub(crate) fn emit_flow_a_struct_literal(node: &Expr) -> bool { matches!(node, Expr::StructLit { .. } | Expr::With { .. }) }
 
 pub(crate) fn emit_flow_new_slot(walk: &mut EmitWalk) -> String {
     let slot = format!("__nikaia_slot_{}", walk.slot_count);
@@ -168,8 +160,6 @@ pub(crate) fn emit_flow_new_slot(walk: &mut EmitWalk) -> String {
     walk.slots.push(nikaia_std::block::Text::from(slot.to_string()));
     slot
 }
-
-pub(crate) fn emit_flow_struct_headed_on(node: Option<&Expr>) -> bool { emit_flow_struct_headed(match node { Some(__nikaia_value) => __nikaia_value, None => return false }) }
 
 pub(crate) fn emit_flow_a_lit_str(node: &Expr) -> bool { matches!(node, Expr::LitStr { .. }) }
 
@@ -1130,7 +1120,7 @@ impl EmitState {
             guarded = EmitFlow { breaks_to: at, ..guarded };
             if a_block { out.push(&format!("'__nikaia_caught_{}: {{ let __nikaia_value = ", at)); } else if dropped { out.push(&format!("'__nikaia_caught_{}: {{ ", at)); } else { out.push(&format!("'__nikaia_caught_{}: {{ Ok::<_, std::boxed::Box<dyn std::error::Error>>(", at)); }
         } else { guarded = EmitFlow { breaks_to: -1, ..guarded }; }
-        let bracketed = emit_flow_struct_headed(guarded_expr);
+        let bracketed = emit_flow_a_struct_literal(guarded_expr);
         if bracketed && !wrapped { out.push("("); }
         if !wrapped { self.emit_expr(world, walk, out, host, guarded_expr, depth, guarded, scope)?; }
         if bracketed && !wrapped { out.push(")"); }
@@ -1787,8 +1777,8 @@ pub(crate) fn emit_catch_is_a_join(world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_,
 pub(crate) fn emit_flow_operated(expr: &Expr) -> bool { matches!(expr, Expr::Binary { .. } | Expr::Unary { .. }) }
 
 pub(crate) fn emit_flow_typed_names(names: &[String], types: &[String]) -> Vec<String> {
-    names.iter().zip(types.iter()).map(|__nikaia_tuple127225| {
-        let (name, spelled) = __nikaia_tuple127225;
+    names.iter().zip(types.iter()).map(|__nikaia_tuple126968| {
+        let (name, spelled) = __nikaia_tuple126968;
         if ::core::convert::AsRef::<str>::as_ref(&(spelled)) == ::core::convert::AsRef::<str>::as_ref(&("_")) { nikaia_std::block::Text::from(name.to_string()) } else { format!("{}: {}", name, spelled) }
     }).collect::<Vec<_>>()
 }

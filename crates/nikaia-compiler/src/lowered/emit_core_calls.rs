@@ -1421,7 +1421,7 @@ impl EmitState {
             if !boxes && written.is_some() { boxes = self.fails_in_the_box(world, &unaliased_in(world.aliases, nikaia_std::index::or(written.as_deref(), || ""))); }
             if boxes { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, out, host, scope, opened, 1, false);
+            self.emit_call_leaves(&walk, out, host, scope, opened, 1);
         }
         out.push(&result_close);
         Ok(())
@@ -1451,12 +1451,10 @@ impl EmitState {
         let written = self.emit_core_ty(world, walk, host.crossings_are_possible(), host.overlaps_user_code(), &into, &EmitLifetimes::Elided);
         format!("{}<{}, _>", self.rust_result(), written)
     }
-    #[allow(clippy::too_many_arguments)]
-    pub(crate) fn emit_call_leaves<H: EmitHost>(&self, walk: &EmitWalk, out: &mut EmitOut, host: &H, scope: &EmitScope, opened: i64, layers: i64, headed: bool) {
+    pub(crate) fn emit_call_leaves<H: EmitHost>(&self, walk: &EmitWalk, out: &mut EmitOut, host: &H, scope: &EmitScope, opened: i64, layers: i64) {
         let leaves = nikaia_std::block::Text::from("?".repeat(nikaia_std::count::of(layers)));
         if scope.channel == "std::boxed::Box<dyn std::error::Error>" && walk.async_pausing && host.overlaps_user_code() {
-            out.insert_at(opened, &if headed { String::from("(match (") } else { String::from("(match ") });
-            if headed { out.push(")"); }
+            out.insert_at(opened, "(match ");
             out.push(&format!(" {{ __nikaia_result => __nikaia_result{} }})", leaves));
         } else { out.push(&leaves); }
     }
@@ -1496,7 +1494,7 @@ impl EmitState {
                 if fails && flow.can_throw && !flow.caught {
                     out.push(&self.box_into_channel(world, scope));
                     out.push(&emit_async_settle(&walk));
-                    self.emit_call_leaves(&walk, out, host, scope, opened, 1, false);
+                    self.emit_call_leaves(&walk, out, host, scope, opened, 1);
                 }
                 return Ok(true);
             },
@@ -2864,7 +2862,7 @@ impl EmitState {
         if flow.can_throw && !flow.caught && fails {
             if self.fails_in_the_box(world, callee) { out.push(&self.box_into_channel(world, scope)); }
             out.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, out, host, scope, opened, 1, emit_flow_struct_headed_on(receiver));
+            self.emit_call_leaves(&walk, out, host, scope, opened, 1);
         }
         if length && !fails { out.push(" as i64"); }
         Ok(())
@@ -2912,7 +2910,7 @@ impl EmitState {
             }
         } else if !flow.caught && flow.can_throw {
             out.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, out, host, scope, opened, layers, emit_flow_struct_headed(&walked));
+            self.emit_call_leaves(&walk, out, host, scope, opened, layers);
         }
         Ok(true)
     }
@@ -3050,7 +3048,7 @@ impl EmitState {
         out.push(&emit_async_pause(&walk));
         if !plain && flow.can_throw && !flow.caught && self.method_can_fail(on_node) {
             out.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, out, host, scope, opened, 1, emit_flow_struct_headed_on(receiver));
+            self.emit_call_leaves(&walk, out, host, scope, opened, 1);
         }
         Ok(true)
     }
@@ -3455,7 +3453,7 @@ impl EmitState {
         out.push(&emit_async_pause(&walk));
         if flow.can_throw && !flow.caught {
             out.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, out, host, scope, opened, 1, emit_flow_struct_headed(on));
+            self.emit_call_leaves(&walk, out, host, scope, opened, 1);
         }
         Ok(true)
     }
@@ -4581,8 +4579,8 @@ pub(crate) fn emit_tuple_part_copy(i: i64, word: &str) -> String {
 }
 
 pub(crate) fn emit_tuple_part_copies(parts: &[String]) -> String {
-    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple336660| {
-        let (i, word) = __nikaia_tuple336660;
+    let copies: Vec<String> = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match parts.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let __nikaia_room: usize = __nikaia_cursor.size_hint().0; let mut __nikaia_out = nikaia_std::block::List::with_capacity(__nikaia_room); for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; let __nikaia_item = __nikaia_apply(__nikaia_item, |__nikaia_tuple336147| {
+        let (i, word) = __nikaia_tuple336147;
         emit_tuple_part_copy(i, word)
     }); __nikaia_out.push(__nikaia_item); } __nikaia_out } } });
     if copies.len() == 1 { return format!("({},)", *unsafe { nikaia_std::proven::read(&copies, (0) as usize) }); }

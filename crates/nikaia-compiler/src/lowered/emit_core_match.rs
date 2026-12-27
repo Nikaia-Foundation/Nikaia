@@ -167,7 +167,7 @@ pub(crate) fn emit_match_subject<H: EmitHost>(state: &EmitState, world: &EmitWor
         out.push(&reference);
     } else {
         let start = out.mark();
-        state.emit_expr(world, walk, out, host, value, depth, flow, scope)?;
+        state.emit_core_head(world, walk, out, host, value, depth, flow, scope)?;
         out.unwrap_deref_from(start);
     }
     if list { out.push(")[..]"); } else if copied { out.push(").copied()"); }

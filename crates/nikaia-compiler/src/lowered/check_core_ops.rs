@@ -750,7 +750,7 @@ pub(crate) fn check_core_ops_text_base(ty: &Ty) -> bool {
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_ops_held_matches(inner: &Ty, other: &Ty) -> bool {
     match inner {
-        Ty::Named { name, args, .. } => name != "str" && name != "String" && *other == Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false },
+        Ty::Named { name, args, .. } => name != "str" && name != "String" && *other == (Ty::Named { name: nikaia_std::block::Text::from(name.to_string()), args: args.copy_owned(), view: false }),
         _ => false,
     }
 }

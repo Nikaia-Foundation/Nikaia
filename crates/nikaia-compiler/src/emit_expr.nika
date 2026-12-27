@@ -2104,10 +2104,7 @@ impl EmitState {
 	) sync throws {
 		let breaks = self.emit_expr_breaks_out(world, node, flow)
 		let held = breaks && self.emit_call_holds_a_box(world, walk, host, node)
-		let headed = breaks && emit_flow_struct_headed(receiver)
-		if headed {
-			out.push("match (")
-		} else if breaks {
+		if breaks {
 			out.push("match ")
 		}
 		self.emit_core_method_arm(
@@ -2124,9 +2121,6 @@ impl EmitState {
 			flow,
 			scope,
 		)
-		if headed {
-			out.push(")")
-		}
 		if breaks {
 			self.emit_expr_break_close(out, flow, held)
 		}

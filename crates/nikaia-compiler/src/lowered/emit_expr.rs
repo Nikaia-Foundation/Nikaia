@@ -790,10 +790,8 @@ impl EmitState {
     pub(crate) fn emit_expr_method<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, receiver: &Expr, method: winnow_grammar::Symbol, args: &[Expr], config: &[ConfigArg], depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let breaks = self.emit_expr_breaks_out(world, node, &flow);
         let held = breaks && self.emit_call_holds_a_box(world, &walk, host, node);
-        let headed = breaks && emit_flow_struct_headed(receiver);
-        if headed { out.push("match ("); } else if breaks { out.push("match "); }
+        if breaks { out.push("match "); }
         self.emit_core_method_arm(world, walk, out, host, node, receiver, method, args, config, depth, flow, scope)?;
-        if headed { out.push(")"); }
         if breaks { self.emit_expr_break_close(out, &flow, held); }
         Ok(())
     }

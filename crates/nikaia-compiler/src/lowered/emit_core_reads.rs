@@ -534,7 +534,7 @@ impl EmitState {
         if pauses { inner.push(&emit_async_pause(&walk)); }
         if flow.can_throw && !flow.caught && self.method_can_fail(node_key(receiver)) {
             inner.push(&emit_async_settle(&walk));
-            self.emit_call_leaves(&walk, &mut inner, host, scope, opened, 1, false);
+            self.emit_call_leaves(&walk, &mut inner, host, scope, opened, 1);
         }
         let lets: EmitOut = nikaia_std::index::or(match walk.hoisted_lets.as_ref() {
             Some(__nikaia_it) => Some(__nikaia_it.clone()),

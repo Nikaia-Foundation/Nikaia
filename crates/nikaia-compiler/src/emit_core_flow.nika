@@ -225,15 +225,13 @@ fn emit_flow_a_simd_call(world: ref EmitWorld, node: ref Expr) -> bool {
 	}
 }
 
-/// Whether a struct literal stands at the head of `node` (D39): Rust refuses one
-/// unbracketed in a `match` scrutinee, so the guarded half of a `catch` is then
-/// written in brackets.
-fn emit_flow_struct_headed(node: ref Expr) -> bool {
+/// Whether `node` is a struct literal (D39): Rust refuses one unbracketed in a
+/// `match` scrutinee. One further in, at the start of a call or a field read,
+/// is bracketed where it is written (`emit_core_postfix_base`).
+fn emit_flow_a_struct_literal(node: ref Expr) -> bool {
 	return match node {
 		Expr::StructLit { .. } => true,
 		Expr::With { .. } => true,
-		Expr::MethodCall { receiver, .. } => emit_flow_struct_headed(receiver),
-		Expr::Field { base, .. } => emit_flow_struct_headed(base),
 		else => false,
 	}
 }
@@ -244,11 +242,6 @@ fn emit_flow_new_slot(mut walk: EmitWalk) -> String {
 	walk.slot_count += 1
 	walk.slots.push(slot.clone())
 	return slot
-}
-
-/// The same of a receiver that may not be there.
-fn emit_flow_struct_headed_on(node: ref Expr?) -> bool {
-	return emit_flow_struct_headed(node ?? return false)
 }
 
 fn emit_flow_a_lit_str(node: ref Expr) -> bool {
@@ -2259,7 +2252,7 @@ impl EmitState {
 		} else {
 			guarded = guarded with { breaks_to: -1 }
 		}
-		let bracketed = emit_flow_struct_headed(guarded_expr)
+		let bracketed = emit_flow_a_struct_literal(guarded_expr)
 		if bracketed && !wrapped {
 			out.push("(")
 		}

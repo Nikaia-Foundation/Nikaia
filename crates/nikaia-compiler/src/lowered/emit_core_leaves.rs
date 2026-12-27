@@ -137,6 +137,8 @@ impl EmitState {
                 Expr::TryCatch { .. } => true,
                 Expr::Dsl { .. } => true,
                 Expr::Asm { .. } => true,
+                Expr::StructLit { .. } => !walk.held.contains_key(&node_key(node)),
+                Expr::With { .. } => !walk.held.contains_key(&node_key(node)),
                 Expr::LitInt { negative, .. } => { let negative = *negative; negative },
                 _ => false,
             };
@@ -162,9 +164,21 @@ impl EmitState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
+    pub(crate) fn emit_core_head<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let bracketed = emit_flow_a_struct_literal(node);
+        if bracketed { out.push("("); }
+        self.emit_expr(world, walk, out, host, node, depth, flow, scope)?;
+        if bracketed { out.push(")"); }
+        Ok(())
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_nested<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, out: &mut EmitOut, host: &H, node: &Expr, needs: i64, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
         let parenthesise = match node {
             Expr::Binary { op, .. } => precedence(op) < needs || needs == precedence(&BinaryOp::Lt) && (precedence(op) == needs || self.ends_in_a_cast(world, node)),
+            Expr::StructLit { .. } => !walk.held.contains_key(&node_key(node)),
+            Expr::With { .. } => !walk.held.contains_key(&node_key(node)),
             _ => self.emits_as_cast(world, node) && (needs == 255 || needs == precedence(&BinaryOp::Lt)),
         };
         if parenthesise { out.push("("); }

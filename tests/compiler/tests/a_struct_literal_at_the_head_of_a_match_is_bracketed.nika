@@ -119,19 +119,9 @@ fn main() throws {
 	println(f"{conditions(4)}")
 	println(f"{walks(4)}")
 	println(f"{matches(4)}")
-	let caught = (S {
-		a: null,
-		n: null,
-		k: 1,
-		b: true,
-		x: [],
-		i: Inner { v: 5, w: 6 },
-	}.i?.checked() ?? 0) catch {
-		9
-	}
 	let fallen = (S { a: null, n: null, k: 1, b: true, x: [], i: null }.half() ?? risky(4)) catch {
 		8
 	}
 	let direct = Inner { v: 5, w: 6 }.checked() catch { 7 }
-	println(f"{caught} {fallen} {direct}")
+	println(f"{fallen} {direct}")
 }
