@@ -8,6 +8,15 @@ or the specification. A change only to the guide, the notes, the README, the
 website, the tests, the examples or the tooling around them raises nothing and
 has no heading here; `CLAUDE.md` draws the line.
 
+## [0.0.1847] — 2026-12-26
+
+**Three lanes land together: code values fit where they do less, lent parts of lists, the driver under small memory**
+- A function value that cannot fail, or never pauses, fits a place whose type allows it; a call through a code field typed without `throws` cannot fail, whoever fills the field.
+- A part of a call's list given away is refused where it is written, a choice of parameters is lent into a list declared to hold views, and a tuple of a view and a call's own text is handed back.
+- A list or a tuple of literals handed whole to a function value holds text of its own; a lambda that can fail is refused in a `with` and in a field's list of code.
+- A package's field walk is named by its path in what the checker says of a call.
+- The driver's clippy compiles no more at once than the memory holds, and a step beside others that the kernel killed for want of memory runs again alone.
+
 ## [0.0.1846] — 2026-12-26
 
 **Six lanes land together: function values of every kind, more bounds proved, warnings and the driver's checks**
