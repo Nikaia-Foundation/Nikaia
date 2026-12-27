@@ -59,7 +59,7 @@ fn main() throws {
 		if t.starts_with("fn len__comptime_") || t.starts_with("pub fn len__comptime_") {
 			copies += 1
 		}
-		if t.contains(".len__comptime_0()") {
+		if t.contains(".len__comptime_") {
 			to_copy += 1
 		}
 		if t.contains("q.len()") {

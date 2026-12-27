@@ -4169,9 +4169,14 @@ fn derived_pattern(
 				derived_alts(arm.alts, words, scan)
 			}
 		},
-		Pattern::Members { key, sep, .. } => {
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
 			derived_pattern(key.node, words, scan)
+			derived_pattern(value.node, words, scan)
 			derived_pattern(sep.node, words, scan)
+			for one in [on_null, on_unknown] {
+				let rule = one ?? continue
+				derived_pattern(rule.node, words, scan)
+			}
 		},
 	}
 }

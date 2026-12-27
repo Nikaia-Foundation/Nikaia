@@ -36,6 +36,7 @@ use crate::ast::{Expr, Item};
 use crate::contracts::Ledger;
 use crate::fold::Constant;
 use crate::parser::Parsed;
+use nikaia_compiler::build_values::BuildValue;
 use nikaia_compiler::check_flow::{CheckConstant, CheckFlow};
 use nikaia_compiler::check_items;
 pub use nikaia_compiler::check_state::{
@@ -46,6 +47,10 @@ use nikaia_compiler::check_walked;
 use nikaia_compiler::check_widen::{self};
 use nikaia_compiler::ty::MethodIndex;
 use nikaia_compiler::ty::Ty;
+
+/// Copies of functions with a `comptime` parameter, by function and suffix,
+/// each parameter with its value (`CheckFacts::value_copy_built`).
+type Copies = BTreeMap<(String, String), BTreeMap<String, BuildValue>>;
 
 /// A finding's code as the `&'static str` the compiler's tables and its tests
 /// compare: each code is kept once for the life of the process.
@@ -276,7 +281,8 @@ pub fn check_against_in<'a>(
     package: Option<&PackageFacts<'_>>,
 ) -> Checked {
     let mut checked = walked(
-        parsed, beside, own, library, modules, newly, reads, false, true, package, None, "check",
+        parsed, beside, own, library, modules, newly, reads, false, true, package, None, None,
+        "check",
     );
     // **The steps after the walk** (#4161): their order is
     // `project_check_finished`'s; they come before the dump, which writes
@@ -356,6 +362,7 @@ pub(crate) fn check_for_the_ledger<'a>(
         false,
         package,
         None,
+        None,
         "ledger",
     )
 }
@@ -376,6 +383,7 @@ fn instantiations_in<'a>(
     // name this walk cannot resolve is a call whose argument it cannot type -
     // and an instantiation it misses is a copy nobody writes.
     modules: &BTreeSet<String>,
+    copies: &Copies,
     reads: &'a Reads,
 ) -> CheckFacts {
     walked(
@@ -390,6 +398,7 @@ fn instantiations_in<'a>(
         true,
         None,
         None,
+        Some(copies),
         "instantiations",
     )
     .facts
@@ -413,6 +422,8 @@ fn walked<'a>(
     // **`own`'s method index, where the caller holds it** (#4396) and has no
     // package facts.
     own_methods: Option<&'a MethodIndex>,
+    // **The copies of `parsed`'s functions other files ask for** (#4987).
+    copies: Option<&Copies>,
     // What it is made for, as `check --walk` names it (ADR-check-walk-v1 D2).
     made_for: &str,
 ) -> Checked {
@@ -473,6 +484,9 @@ fn walked<'a>(
     let began = crate::proofs::walk_begins();
     s.facts.walk.on = began.is_some();
     s.modules = modules.clone();
+    if let Some(copies) = copies {
+        s.facts.value_copy_built = copies.clone();
+    }
     let keys = crate::comptime_run::ProgramKeys::default();
     let mut checker = Checker {
         keys: &keys,
@@ -682,6 +696,7 @@ fn propagation(
         computes,
         package,
         own_methods,
+        None,
         "propagation",
     );
     checked.facts

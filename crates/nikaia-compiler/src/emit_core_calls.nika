@@ -5692,7 +5692,7 @@ impl EmitState {
 		let copied: String? = self.emit_call_method_copy(walk, on_node)
 		if receiver != null && copied != null {
 			let callee = self.facts.method_callees[on_node] ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, copied ?? "")
+			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, copied ?? "")
 		}
 		self.emit_core_args(world, walk, out, host, name, args, takes, depth, flow, scope)
 		out.push(through_suffix)

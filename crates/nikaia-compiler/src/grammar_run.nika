@@ -37,7 +37,7 @@ impl Error for CheckWall {
 		return match self {
 			CheckWall::Refused { detail } => f"the parser refused the input: {detail}",
 			CheckWall::NoCrossedForm { ty, .. } => f"`{ty}` has no form to build into the program",
-			CheckWall::InsideAnother { outer } => f"a grammar run inside the run of `{outer}`",
+			CheckWall::InsideAnother { outer, .. } => f"a grammar run inside the run of `{outer}`",
 			CheckWall::NowhereToBuild => "no directory to compile the parser in",
 			CheckWall::DidNotBuild { detail } => f"the parser did not build: {detail}",
 			CheckWall::Unwritable { dir } => f"the build-time directory {dir} can't be created or written",

@@ -13,6 +13,8 @@
 #   first, up to the first that may be merged. It has no secrets.
 # * *merge* alone has the registry's key and may write to `main`. It runs no
 #   `nikaia` and nothing of a package.
+# * *pages* starts `pages.yml` after a merge: a push made with a workflow's own
+#   token starts none.
 # * *tell* writes to the authors, and to a package's owners where a key is new
 #   or the owners are to change.
 #
@@ -41,8 +43,8 @@ concurrency:
 
 env:
   # The commit of the Nikaia repository the toolchain is built from, the same
-  # as in `check.yml`.
-  TOOLCHAIN: a491f7c96dd75abeb5db03c23ea408dae5c09077
+  # as in `check.yml` and `pages.yml`.
+  TOOLCHAIN: c16f317c3149dd499e7647cea6899d8b97c7e48f
 
 jobs:
   decide:
@@ -232,6 +234,7 @@ jobs:
       contents: write
     outputs:
       again: ${{ steps.merge.outputs.again }}
+      merged: ${{ steps.merge.outputs.merged }}
     steps:
       - name: The index
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -272,7 +275,10 @@ jobs:
             exit 1
           fi
           if git push --quiet origin HEAD:refs/heads/main; then
-            echo "again=true" >>"$GITHUB_OUTPUT"
+            {
+              echo "again=true"
+              echo "merged=true"
+            } >>"$GITHUB_OUTPUT"
             exit 0
           fi
           now=$(git ls-remote origin refs/heads/main | cut -f 1)
@@ -283,6 +289,20 @@ jobs:
           fi
           echo "::error::main is still at $BASE and the push was refused"
           exit 1
+
+  pages:
+    needs: merge
+    if: needs.merge.outputs.merged == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: The pages written again
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --repo "$REPO" --ref main
 
   tell:
     needs: [decide, merge]

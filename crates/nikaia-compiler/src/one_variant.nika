@@ -283,9 +283,18 @@ fn ov_rule_pattern(
 			ov_maybe(high, words, intern, aliases, enums, found)
 		},
 		Pattern::Guard { cond, .. } => ov_expr(cond, words, intern, aliases, enums, found),
-		Pattern::Members { key, sep, .. } => {
+		Pattern::Members { key, value, sep, on_null, on_unknown, .. } => {
 			ov_rule_pattern(key.node, words, intern, aliases, enums, found)
+			ov_rule_pattern(value.node, words, intern, aliases, enums, found)
 			ov_rule_pattern(sep.node, words, intern, aliases, enums, found)
+			match on_null {
+				one => ov_rule_pattern(one.node, words, intern, aliases, enums, found),
+				null => {},
+			}
+			match on_unknown {
+				one => ov_rule_pattern(one.node, words, intern, aliases, enums, found),
+				null => {},
+			}
 		},
 		Pattern::Fold(spec) => {
 			ov_all(spec.args, words, intern, aliases, enums, found)

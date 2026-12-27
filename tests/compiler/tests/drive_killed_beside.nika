@@ -1,0 +1,39 @@
+// scripts/drive.nika --killed-beside (a red step's output on standard input):
+// a step the kernel killed beside the others runs again alone, also where
+// scripts/unproved.nika names only the exit code (-1, a signal); a step that
+// failed by itself is red.
+use std::env
+use std::process
+
+fn toolchain() -> String throws {
+	let exe = env::current_exe()?.display() ?? ""
+	if !exe.is_empty() { return exe }
+	return "target/fast/nikaia"
+}
+
+fn root() -> String throws {
+	return env::current_main()?.parent()?.parent()?.parent()?.parent()?.display() ?? "../.."
+}
+
+fn case(name: String, said: String) throws {
+	let out = process::command(
+		toolchain(),
+		["run", "scripts/drive.nika", "--", "--killed-beside"],
+	).dir(root()).stdin(process::Input::Text(said)).run()
+	// A build of the script writes the compiler's warnings on standard error.
+	let failed = if out.ok { "" } else { out.stderr.trim() }
+	println(f"{name}: {out.stdout.trim()}{failed}")
+}
+
+fn main() throws {
+	case("clippy killed", "error: could not compile `nikaia`\n  (signal: 9, SIGKILL: kill)\n")
+	case(
+		"unproved killed",
+		"crates/nikaia-compiler/src: nikaia check failed (exit -1, peak 3821516 KiB):\n",
+	)
+	case(
+		"unproved broke",
+		"crates/nikaia-compiler/src: nikaia check failed (exit 101, peak 90000 KiB): panicked\n",
+	)
+	case("unproved over its count", "crates/nikaia-compiler/src: index 871 > 870\n")
+}

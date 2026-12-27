@@ -3428,8 +3428,20 @@ fn drive_beside_start(name: String, title: String, command: String) -> DriveBesi
 	}
 }
 
+// Whether SAID tells of a step the kernel ended: Cargo's words, or those of
+// scripts/unproved.nika, whose killed check leaves no signal number.
+fn drive_killed(said: String) -> bool {
+	// The second is how `xargs` says it.
+	return said.contains("signal: 9, SIGKILL")
+		|| said.contains("terminated by signal 9")
+		|| said.contains("nikaia check was ended by a signal")
+		|| said.contains("nikaia check failed (exit -1,")
+}
+
 // Judges those of the steps BESIDE that have ended (drive_judged) and takes
-// them out; one that has to run again goes to KILLED, unjudged.
+// them out; one that has to run again goes to KILLED, unjudged: red while
+// the kernel ended a process (drive_oom_count), or its output says so
+// (drive_killed).
 fn drive_beside_judged(
 	mut reds: ref Vec[(String, String)],
 	mut killed: ref Vec[DriveKilled],
@@ -3443,7 +3455,7 @@ fn drive_beside_judged(
 		}
 		let mut b = beside.remove(i)
 		let (ok, said) = drive_step_end(b.name.clone(), b.step)
-		if !ok && drive_oom_count() > b.ooms {
+		if !ok && (drive_oom_count() > b.ooms || drive_killed(said)) {
 			killed.push(DriveKilled {
 				name: b.name,
 				title: b.title.clone(),
@@ -6856,9 +6868,10 @@ fn drive_check_run(body: String, log: String) -> String throws {
 fn drive_check_judge(code: String, out: String) -> (String, String) throws {
 	if code.starts_with("stopped: ") { return ("incomplete", code) }
 	if code == "0" && drive_tail(out.trim(), 1).trim() == "CHECK green" { return ("green", "") }
-	for l in ["No space left on device", "Cannot allocate memory", "signal: 9, SIGKILL"] {
+	for l in ["No space left on device", "Cannot allocate memory"] {
 		if out.contains(l) { return ("incomplete", l.clone()) }
 	}
+	if drive_killed(out) { return ("incomplete", "a step ended by a signal") }
 	let mut red: String = ""
 	let mut next = false
 	for l in out.split("\n") {
@@ -13805,6 +13818,10 @@ fn main() throws {
 		// EXIT is the absolute path drive_waiter_start wrote, below the
 		// working directory: joined again under its root (ADR-raw-sinks-1 D18).
 		drive_ci_wait(args[2], args[3], drive_abs(args[4]), on)
+		return
+	}
+	if args.len() == 2 && args[1] == "--killed-beside" {
+		println(if drive_killed(drive_stdin()) { "again alone" } else { "red" })
 		return
 	}
 	if args.len() == 2 && args[1] == "--docs-only" {

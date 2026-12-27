@@ -1,0 +1,76 @@
+// tools/registry/src/search.nika
+//
+// **Finding a package in a checkout of the index** (#4613): `search WORD`
+// names each package whose name or description holds the word. The packages of
+// a checkout and the version a reader is shown are read here for the pages
+// (`pages.nika`) too.
+
+use std::fs
+use std::text
+
+/// Every package of the index's checkout, sorted by name. A package's file is
+/// in a directory below the root whose name begins with no `.`; a file there
+/// that is no package's, or that stands in another package's place, is refused
+/// with its path.
+fn packages_in(index: String) -> Vec[IndexFile] throws {
+	let root = fs::Root::Dir(index)
+	let mut packages: Vec[IndexFile] = []
+	for dir in fs::read_dir(".", root) {
+		let below = dir.file_name()?.display() ?? continue
+		if below.starts_with(".") || !fs::metadata(below, root).is_dir() {
+			continue
+		}
+		for file in fs::read_dir(below, root) {
+			let name = file.file_name()?.display() ?? continue
+			let place = f"{below}/{name}"
+			let package = name.strip_suffix(".toml") ?? ""
+			if !is_identifier(package) || index_path(package) != place {
+				throw Refused { why: f"{place}: no package's file has this place in the index" }
+			}
+			let read = read_at(place, fs::read_to_string(place, root))
+			if read.package.name != package {
+				throw Refused { why: f"{place}: the file is of the package {read.package.name}" }
+			}
+			packages.push(read)
+		}
+	}
+	packages.sort_by_key(fn(p) { p.package.name.clone() })
+	return packages
+}
+
+/// The newest version that is still offered, neither yanked nor removed, or
+/// null where none is (D15). The versions stand in the file in ascending order.
+fn newest_offered(file: ref IndexFile) -> ref Version? {
+	return file.version.iter().rev().find(fn(v) { v.state == null })
+}
+
+/// The version a package is described by: the newest offered, or the newest of
+/// all where none is.
+fn shown(file: ref IndexFile) -> ref Version throws {
+	let offered = newest_offered(file)
+	return offered ?? newest(file)
+}
+
+/// The newest version of all; an index file holds at least one.
+fn newest(file: ref IndexFile) -> ref Version throws {
+	return file.version.iter().last()
+		?? throw Refused { why: f"{file.package.name}: the package has no version" }
+}
+
+/// A line for each package of the index whose name or description holds
+/// `word`, in any case, sorted by name: the name, the newest version offered
+/// and the description, whose control characters are escaped: a description is
+/// written by strangers, and a terminal acts on an escape sequence.
+fn search(word: String, index: String) -> Vec[String] throws {
+	let wanted = word.to_lowercase()
+	let mut lines: Vec[String] = []
+	for file in packages_in(index) {
+		let description = shown(file).description
+		if !file.package.name.contains(wanted) && !description.to_lowercase().contains(wanted) {
+			continue
+		}
+		let version = newest_offered(file)?.version ?? "(no version offered)"
+		lines.push(f"{file.package.name} {version}: {text::escape_control(description)}")
+	}
+	return lines
+}

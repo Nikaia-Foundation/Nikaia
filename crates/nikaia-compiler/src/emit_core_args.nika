@@ -3362,7 +3362,7 @@ impl EmitState {
 		let callee = self.emit_call_callee(world, func)
 		if value_copy != null {
 			let suffix = value_copy ?? ""
-			walk.comptime_skipped = emit_bound_slots_of(world, self.facts, callee, suffix)
+			walk.comptime_skipped = emit_bound_slots_of(self.own_contracts, self.facts, callee, suffix)
 		}
 		self.emit_core_args(world, walk, out, host, callee, args, takes, depth, flow, scope)
 		// **The buffer it reads into, after the path and the root**, as
