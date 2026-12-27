@@ -1,0 +1,40 @@
+---
+layout: home
+title: Nik checks a sorting program
+description: >-
+  A quicksort in Nikaia as a landscape: Nik finds the call that breaks what a function asks for, the call is put right, and the program sorts five numbers.
+---
+<!-- A landscape made from what the compiler says about a program
+     (assets/nik/world/). The still picture is there at once; assets/js/nik.js
+     puts the 3D landscape in its place. -->
+<section class="nik nik-world" id="nik" data-world="sort" aria-labelledby="nik-heading">
+  <div class="nik-top">
+    <div>
+      <h1 id="nik-heading">Nik checks a sorting program</h1>
+      <p>A quicksort whose first call asks for one place too many. Nik stops it, and after the fix the program runs. <a href="{{ "/nik/" | relative_url }}">See a file of the compiler</a></p>
+    </div>
+    <dl id="nik-counts" aria-label="What Nik has checked so far"></dl>
+  </div>
+  <div class="nik-stage">
+    <img class="nik-still" src="{{ "/assets/nik/world/still-sort.webp" | relative_url }}" alt="Three fields with railway tracks and small machines between snowy mountains, joined by rainbows" width="1600" height="900">
+    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from a sorting program, with Nik the flying squirrel. Drag to look around, use the arrow keys to move, tap a thing for its code."></canvas>
+    <div id="nik-names" aria-hidden="true"></div>
+    <p id="nik-from" hidden></p>
+    <button id="nik-push" type="button" aria-label="Push the flag back into the list" hidden></button>
+    <div id="nik-code" aria-live="polite" hidden><code id="nik-line"></code><p id="nik-what"></p><button id="nik-shut" type="button" aria-label="Close">×</button></div>
+    <div id="nik-load" role="status" hidden>
+      <p id="nik-message"></p>
+      <progress id="nik-bar" max="1" value="0" aria-label="Loading progress" hidden></progress>
+      <button id="nik-ask" type="button" hidden>Load the 3D landscape (0.6 MB)</button>
+    </div>
+  </div>
+  <div class="nik-line">
+    <p id="nik-say" aria-live="polite"></p>
+    <div id="nik-tools" class="nik-later" role="group" aria-label="What to look at" hidden>
+      <button type="button" data-view="world">World</button>
+      <button type="button" data-view="gate">Check</button>
+      <button type="button" data-view="machines">Machines</button>
+      <button type="button" data-view="run">Run</button>
+    </div>
+  </div>
+</section>
