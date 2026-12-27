@@ -86,7 +86,7 @@ fn in_a_loop(k: i64) -> i64 {
 	let mut m = collections::HashMap()
 	m.insert("a", 1)
 	let mut sum = 0
-	for i in 0..2 {
+	for i in 0..<3 {
 		let x = m.get(key(k)) ?? continue
 		sum += x + i
 	}
