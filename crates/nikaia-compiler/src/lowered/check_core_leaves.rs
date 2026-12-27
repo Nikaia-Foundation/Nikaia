@@ -982,12 +982,16 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn code_is_kept_as(&mut self, want: &Ty, value: &Expr) {
+        let mut want = want;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         if check_core_code_a_choice(value) {
             for tail in check_core_code_arms(value) { self.code_is_kept_as(want, tail); }
             return;
         }
         match want {
-            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); self.code_is_kept_as(held, value); },
+            Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held; },
             Ty::Named { args, .. } => {
                 match value {
                     Expr::ListLit { items, .. } => { if !args.is_empty() { for item in items.iter() { self.code_is_kept_as(unsafe { nikaia_std::proven::read(&args, (0) as usize) }, item); } } },
@@ -1011,6 +1015,12 @@ impl CheckState {
                 if self.facts.kept_lambdas.contains_key(&id) || self.facts.kept_functions.contains_key(&id) || self.facts.fitted_code.contains_key(&id) { self.facts.kept_code_types.insert(id, want.clone()); }
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                want = __nikaia_next;
+            }
         }
     }
 }

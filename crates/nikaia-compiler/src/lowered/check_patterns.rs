@@ -299,16 +299,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_struct_pattern_against_its_fields(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, pattern: &MatchPattern, on: &Ty, span: &Span) {
+        let mut on = on;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match on {
             Ty::Nullable(inner) => {
                 let inner = nikaia_std::boxed::open(inner);
-                self.a_struct_pattern_against_its_fields(world, pattern, inner, span);
+                break '__nikaia_again inner;
                 return;
             },
             Ty::Pointed { item, slice, .. } => {
                 let item = nikaia_std::boxed::open(item); let slice = *slice;
                 if !slice {
-                    self.a_struct_pattern_against_its_fields(world, pattern, item, span);
+                    break '__nikaia_again item;
                     return;
                 }
             },
@@ -355,6 +359,12 @@ impl CheckState {
                 self.a_pattern_names_its_fields(world, &match target { Some(__nikaia_value) => __nikaia_value, None => return }, fields, rest, span);
             },
             _ => { },
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                on = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

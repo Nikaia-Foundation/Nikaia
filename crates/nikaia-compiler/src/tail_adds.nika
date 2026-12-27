@@ -160,7 +160,8 @@ impl CheckState {
 		let one = self.tail_answer_of(judge, call, names, around, loops) ?? return null
 		return TailAdd {
 			node: node_key(sum),
-			call: one,
+			// The sum is written in the turn it stands in.
+			call: one.clone() with { leaves: false },
 			site: site,
 			before: before,
 			times: times,

@@ -1869,8 +1869,12 @@ impl EmitState {
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn emit_core_bind_indices<H: EmitHost>(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, walk: &mut EmitWalk, lets: &mut EmitOut, host: &H, at: &Expr, lent: &str, args: &[Expr], ahead: bool, bound: &mut Vec<i64>, depth: i64, flow: EmitFlow, scope: &EmitScope) -> Result<(), nikaia_std::error::Thrown<EmitRefused>> {
+        let mut at = at;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match at {
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.emit_core_bind_indices(world, walk, lets, host, base, lent, args, ahead, bound, depth, flow, scope)?; },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base; },
             Expr::Index { base, index, .. } => {
                 let base = nikaia_std::boxed::open(base); let index = nikaia_std::boxed::open(index);
                 self.emit_core_bind_indices(world, walk, lets, host, base, lent, args, ahead, bound, depth, flow, scope)?;
@@ -1905,6 +1909,12 @@ impl EmitState {
             _ => { },
         }
         Ok(())
+    } };
+            #[allow(unused_assignments)]
+            {
+                at = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn emit_place_lent(&self, world: &EmitWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_>, on: &Expr) -> String {
         match vc_entry_map(on, &self.facts.entry_views, world.words) {

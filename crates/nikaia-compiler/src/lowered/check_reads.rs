@@ -62,6 +62,11 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn a_map_read_kept(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, found: &Ty, want: &Ty, value: &Expr, span: &Span) {
+        let mut found = found;
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: (&Ty, &Expr) = '__nikaia_again: { return {
         match value {
             Expr::Match { arms, .. } => {
                 for arm in arms.iter() { self.a_map_read_kept(world, found, want, &arm.body, span); }
@@ -84,7 +89,7 @@ impl CheckState {
             Expr::Coalesce { value: read, fallback, .. } => {
                 let read = nikaia_std::boxed::open(read); let fallback = nikaia_std::boxed::open(fallback);
                 match fallback {
-                    Expr::LitNull(_) => { self.a_map_read_kept(world, want, want, read, span); },
+                    Expr::LitNull(_) => { break '__nikaia_again (want, read); },
                     _ => { },
                 }
                 return;
@@ -136,6 +141,13 @@ impl CheckState {
             return;
         }
         self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a map's read is a view of what the map keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `m[k]?.clone()`."))));
+    } };
+            #[allow(unused_assignments)]
+            {
+                found = __nikaia_next.0;
+                value = __nikaia_next.1;
+            }
+        }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -469,14 +481,24 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn part_read(&self, value: &Expr) -> Option<i64> {
+        let mut value = value;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         match value {
             Expr::Variable(_, _) => match self.facts.declared.get(&node_key(value)) {
                 None => None,
                 Some(CheckDeclared::Binding(id)) => { let id = *id; if self.flow.in_place_parts.contains(&id) { Some(id) } else { None } },
                 _ => None,
             },
-            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); self.part_read(base) },
+            Expr::Field { base, .. } => { let base = nikaia_std::boxed::open(base); break '__nikaia_again base },
             _ => None,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                value = __nikaia_next;
+            }
         }
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

@@ -1975,10 +1975,20 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     pub(crate) fn check_core_method_from_text_slots(&self, receiver: &Expr) -> bool {
+        let mut receiver = receiver;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Expr = '__nikaia_again: { return {
         if self.flow.text_walks.contains(&(id_of(receiver) as i64)) { return true; }
         match receiver {
-            Expr::MethodCall { receiver: inner, .. } => { let inner = nikaia_std::boxed::open(inner); self.check_core_method_from_text_slots(inner) },
+            Expr::MethodCall { receiver: inner, .. } => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             _ => false,
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                receiver = __nikaia_next;
+            }
         }
     }
 }

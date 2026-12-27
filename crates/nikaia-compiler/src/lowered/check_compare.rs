@@ -73,18 +73,38 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         self.copying(ty, bounds, &mut seen)
     }
     pub(crate) fn copying(&self, ty: &Ty, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Tuple(parts) => self.all_copy(parts, bounds, seen),
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copying(inner, bounds, seen) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             Ty::Named { name, args, .. } => self.copying_named(name, args, bounds, seen),
             _ => true,
         }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
+        }
     }
     pub(crate) fn copying_part(&self, ty: &'a Ty, bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &'_ Ty = '__nikaia_again: { return {
         match ty {
             Ty::Named { view: true, .. } => true,
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.copying_part(inner, bounds, seen) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             _ => self.copying(ty, bounds, seen),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     pub(crate) fn all_copy(&self, parts: &'a [Ty], bounds: &'a collections::BTreeMap<String, Vec<String>>, seen: &mut collections::BTreeSet<String>) -> bool {
@@ -140,17 +160,27 @@ impl<'a> CheckComparable<'a, 'a, 'a, 'a, 'a, 'a, 'a> {
         false
     }
     pub(crate) fn asking(&self, ty: &Ty, how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
+        let mut ty = ty;
+        loop {
+            #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+            let __nikaia_next: &Ty = '__nikaia_again: { return {
         match ty {
             Ty::Unknown | Ty::OpenInteger => true,
             Ty::Var { .. } => true,
             Ty::Count(_) => true,
             Ty::Never => true,
             Ty::Tuple(parts) => self.all_of(parts, &how, seen),
-            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); self.asking(inner, &how, seen) },
+            Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); break '__nikaia_again inner },
             Ty::Seq { .. } => false,
             Ty::Pointed { item, slice, .. } => { let item = nikaia_std::boxed::open(item); let slice = *slice; slice && self.asking(item, &how, seen) },
             Ty::Fn { .. } => false,
             Ty::Named { name, args, .. } => self.named(name, args, &how, seen),
+        }
+    } };
+            #[allow(unused_assignments)]
+            {
+                ty = __nikaia_next;
+            }
         }
     }
     pub(crate) fn all_of(&self, parts: &'a [Ty], how: &CompareStrength, seen: &mut collections::BTreeSet<String>) -> bool {
