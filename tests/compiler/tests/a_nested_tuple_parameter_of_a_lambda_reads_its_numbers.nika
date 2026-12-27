@@ -1,0 +1,14 @@
+// A lambda's parameter that takes a tuple in a tuple apart binds the numbers
+// in it by value (#4183), as a parameter `((a, b))` does.
+use std::collections
+
+fn main() throws {
+	let mut holes: collections::BTreeMap[(u32, String), i64] = collections::BTreeMap()
+	holes[(3 as u32, "a")] = 4
+	let all: collections::BTreeMap[(i64, String), i64] = holes.iter().map(
+		fn(((site, text), n)) { ((site as i64, text.clone()), n) },
+	).collect()
+	for ((site, text), n) in all {
+		println(f"{site} {text} {n}")
+	}
+}

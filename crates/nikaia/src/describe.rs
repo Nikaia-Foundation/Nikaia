@@ -71,7 +71,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 
-use crate::contracts::{Ledger, Notes};
+use nikaia_compiler::ty::{Ledger, Notes};
 
 use nikaia_compiler::describe::{self, DescribeHost};
 use nikaia_compiler::surface;

@@ -243,6 +243,13 @@ fn emit_store_place(stores: ref Vec[EmitPair], name: String) -> bool {
 	return false
 }
 
+/// Whether the type is a lock itself, whose doors lend what it holds and never
+/// a view of the lock.
+fn emit_a_lock(world: ref EmitWorld, ty: ref Type) -> bool {
+	let name = emit_text(world, ty.name)
+	return name == "Locked" || name == "SharedMut"
+}
+
 fn emit_is_elided(lifetimes: EmitLifetimes) -> bool {
 	return match lifetimes {
 		EmitLifetimes::Elided => true,
@@ -1864,6 +1871,21 @@ impl EmitState {
 						&& !is_source {
 						how = EmitLifetimes::Inner
 					}
+					// **A lent lock a view is put in, or read out of** (#5668):
+					// `through(c: ref Locked[Vec[ref String]], w: ref String)`
+					// is written `c: &Crossing<Vec<&'a str>>` beside `w: &'a
+					// str`; the loan of `c` is the call's, what it holds
+					// outlives it. So is `from` of `into:*from`.
+					let holds_alone = !changes
+						&& ty.is_view
+						&& !is_source
+						&& !loaned.contains(pname)
+						&& (emit_store_place(stores, pname) || (viewed_only.contains(pname)
+								&& emit_store_source(stores, pname)
+								&& emit_a_lock(world, ty)))
+					if holds_alone {
+						how = EmitLifetimes::Named
+					}
 					// **A changed value whose views are pushed into a place**
 					// (#2417): `walk(mut n: Node, mut out: Vec[Event])` is
 					// written `n: &mut Node<'a>` beside `out: &mut Vec<Event<'a>>`;
@@ -1944,6 +1966,9 @@ impl EmitState {
 							&& (spelled.starts_with("&'a Vec<") || spelled.starts_with("&'a ["))
 							&& !walk.kept_by_trait.contains(pname)
 							&& emit_stores_its_elements(world, args, stores, each) {
+							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
+						}
+						if holds_alone && spelled.starts_with("&'a ") {
 							spelled = f"&{(spelled.strip_prefix("&'a ") ?? "").clone()}"
 						}
 						if elements_at.contains(k) && spelled.starts_with("&'r ") {

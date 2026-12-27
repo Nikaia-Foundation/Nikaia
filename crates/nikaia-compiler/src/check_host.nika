@@ -5,7 +5,7 @@
 // interner's, the build's - reading a hole of an `f"..."` back as an expression,
 // the call a named function stands for, a symbol made, a build-time value
 // folded or compiled and run. `CheckHost` is what the Nikaia half of the
-// checker sees of them; `check/host.rs` implements it over the parsed files and
+// checker sees of them; `check.nika` of crate `nikaia` implements it over the parsed files and
 // what the build may read. **Ids stay with the host**: an expression is known
 // here by `id_of`, a symbol is whatever the host's interner says.
 //

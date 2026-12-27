@@ -252,7 +252,7 @@ fn gate_is_tools_nika(path: String) -> bool {
 
 // The checker or the emitter: the whole of tests/compiler runs (builder.md).
 fn gate_needs_package(path: String) -> bool {
-    if path.starts_with("crates/nikaia/src/check/") || path.starts_with("crates/nikaia/src/emit/") { return true }
+    if path.starts_with("crates/nikaia/src/check") || path.starts_with("crates/nikaia/src/emit/") { return true }
     let rest = path.strip_prefix("crates/nikaia-compiler/src/") ?? return false
     return gate_is_tools_nika(path) && (rest.starts_with("check_") || rest.starts_with("emit_"))
 }

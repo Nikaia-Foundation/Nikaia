@@ -1,0 +1,29 @@
+field count: i64
+field other: i64
+field count: i64
+field other: i64
+param a: bool
+param b: i64
+field a: i64
+field b: bool
+param k: i64
+a = 1
+  a count
+  a other
+b = true
+  b count
+  b other
+count 4
+other 5
+count: How many.
+other: 
+count 4
+other 5
+count: How many.
+other: 
+no struct
+one.deep: i64
+one.far: bool
+two
+count = 4
+other = 5

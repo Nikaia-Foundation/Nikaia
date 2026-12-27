@@ -1,0 +1,5 @@
+// Known defect: The fields of a function's result are walked with `F::result::fields` (#4712)
+struct P { x: i64 }
+fn make() -> P { P { x: 1 } }
+fn run[F: Fn](f: F) throws { for p in F::result::fields { println(p.name) } }
+fn main() throws { run(make) }
