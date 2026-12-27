@@ -772,6 +772,7 @@ pub(crate) fn check_core_call_described<H: CheckHost>(state: &mut CheckState, wo
     check_core_call_read_ahead(state, world, contract, key, None, &Ty::Unknown, args, found);
     check_core_call_copied_whole(state, world, key, args, found, name, span);
     if !contract.borrows.is_empty() { check_core_call_held_views(state, args, found); }
+    state.a_call_points_into(contract, args);
     let mut bound = argument_bindings(contract, found);
     check_arguments_owned_literals_bind(&state, contract, args, &mut bound);
     let unmet = bindings_read_off_impls(world, key, &mut bound);
@@ -1164,8 +1165,8 @@ pub(crate) fn check_core_folded_count(state: &CheckState, world: &CheckWorld<'_,
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 pub(crate) fn check_core_a_constructor_with_options(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, name: &str) -> bool {
-    let __keep_65163 = nikaia_std::tether::Keep::new();
-    let contract = match ledger_function(world, (&__keep_65163).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
+    let __keep_65205 = nikaia_std::tether::Keep::new();
+    let contract = match ledger_function(world, (&__keep_65205).put(format!("{}::new", name))) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let signature = match contract.signature.as_ref() { Some(__nikaia_value) => __nikaia_value, None => return false };
     !signature.config.is_empty()
 }

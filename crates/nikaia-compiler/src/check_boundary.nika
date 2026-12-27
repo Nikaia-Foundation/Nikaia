@@ -86,12 +86,12 @@ impl CheckState {
 		for field in fields {
 			if rust_constant_type(world.library, field.ty) != null
 				|| self.declared_below(world, field.ty) != null {
-					let inner = self.unwritable_field(world, element_of(field.ty))
-					if inner.len() > 0 {
-						return inner
-					}
-					continue
+				let inner = self.unwritable_field(world, element_of(field.ty))
+				if inner.len() > 0 {
+					return inner
 				}
+				continue
+			}
 			// A field that is itself a declared `struct` is fine where *its*
 			// fields are, which is the same question one level in.
 			if self.names_a_struct(world, field.ty)
@@ -241,11 +241,13 @@ impl CheckState {
 			Expr::LitStr { .. } => text,
 			// A name of text is viewed either way below; a name of anything else
 			// is lent by a `&`, which a view already is not.
-			Expr::Variable(_, _) => text || !other.is_a_view(),
+			Expr::Variable(_, _) => text || self.an_owned_side(world, held, other),
 			// So is a field of a name (#3197): `e.text ?? e.value` lends
 			// `e.value` as the `match` over `e.text` that spells it out does.
-			Expr::Field { .. } => (text || !other.is_a_view())
+			Expr::Field { .. } => (text || self.an_owned_side(world, held, other))
 				&& self.rooted_at(world, fallback) != null,
+			// So is a `??` that is lent itself (#5212): `a ?? b ?? c`.
+			Expr::Coalesce { .. } => !text && self.a_coalesce_waits(fallback),
 			Expr::Path(segments, _) => !text
 				&& segments.len() == 2
 				&& self.is_variant(
@@ -261,6 +263,16 @@ impl CheckState {
 			return ".as_deref()"
 		}
 		return ".as_ref()"
+	}
+
+	/// Whether a fallback is lent by a `&` beside what the left side `held`:
+	/// not one that is a view, nor one beside a view, which is not opened.
+	fn an_owned_side(ref self, world: ref CheckWorld, held: ref Ty, other: ref Ty) -> bool sync {
+		let fallen: ref Ty = match other {
+			Ty::Nullable(inner) => inner,
+			else => other,
+		}
+		return !fallen.is_a_view() && !(held.is_a_view() && self.takes_away(world, fallen))
 	}
 
 	/// **A jump leaves no value at all** (D7, #3065): beside one, the answer
