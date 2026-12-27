@@ -1,20 +1,20 @@
-// A `ref` parameter put into a tuple that a `let` takes apart, or that stays
+// A lent parameter put into a tuple that a `let` takes apart, or that stays
 // in the function, is kept by nothing that only reads it (#4497). The file
 // writes `keep`, so an unmarked keep would be `NK2302`.
 fn hold(mut all: Vec[String], keep s: String) {
 	all.push(s)
 }
 
-fn last(name: ref String) -> String {
+fn last(name: String) -> String {
 	let (_, l) = name.rsplit_once("::") ?? ("", name)
 	return f"{l}"
 }
 
-fn through(name: ref String) -> String {
+fn through(name: String) -> String {
 	return last(name)
 }
 
-fn either(name: ref String, first: bool) -> int {
+fn either(name: String, first: bool) -> int {
 	let (a, b) = if first { (name, "") } else { ("", name) }
 	return a.bytes.len() * 10 + b.bytes.len()
 }
@@ -24,7 +24,7 @@ fn length(numbers: ref Vec[int]) -> int {
 	return l.len()
 }
 
-fn whole(name: ref String) -> int {
+fn whole(name: String) -> int {
 	let pair = ("", name)
 	return pair.1.bytes.len()
 }

@@ -394,7 +394,8 @@ fn running_gone(
             others.iter().filter(of).collect()
         };
         let packages = crate::comptime_run::by_package(&others.iter().collect::<Vec<_>>());
-        let library = crate::comptime_run::with_packages(crate::build_state::std_ledger(), &packages);
+        let library =
+            crate::comptime_run::with_packages(crate::build_state::std_ledger(), &packages);
         let (_, checked) = crate::contracts::infer_package_checked(&theirs, &library);
         checked.into_iter().flat_map(|file| file.methods).collect()
     })

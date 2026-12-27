@@ -1268,6 +1268,11 @@ fn hand_back(
 		hand_over(expr, interner, holes_of, context, own, library, walk)
 		return
 	}
+	// The ledger asks what the Rust takes, and a result that views a parameter
+	// (`Vec[ref(n) String]`) borrows it in the list too: nothing is taken.
+	if !context.literals_lend {
+		return
+	}
 	for held in keeps_held_of(expr, interner, context, own, library, walk) {
 		if context.lent.contains(held) {
 			walk.uses.kept.insert(held)
