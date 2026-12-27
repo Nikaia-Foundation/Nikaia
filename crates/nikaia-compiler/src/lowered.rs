@@ -3215,6 +3215,17 @@ mod recursion_parts_lowered {
 pub use recursion_parts_lowered::*;
 
 #[allow(unsafe_code)]
+mod recursion_seen_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/recursion_seen.rs");
+}
+#[allow(unused_imports)]
+pub use recursion_seen_lowered::*;
+
+#[allow(unsafe_code)]
 mod recursion_stack_lowered {
     #[allow(unused_imports)]
     use super::*;
@@ -3675,6 +3686,17 @@ mod written_lowered {
 }
 #[allow(unused_imports)]
 pub use written_lowered::*;
+
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
 
 pub mod assets {
     #[allow(unused_imports)]
@@ -4475,7 +4497,7 @@ pub mod project_tests {
 }
 pub mod project_write {
     #[allow(unused_imports)]
-    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_settled, project_write_proofs, project_write_locked_missing};
+    pub use super::{ProjectWriteRefusal, project_write_ledger, project_write_locked_unit, project_write_settled, project_write_proofs, project_write_locked_missing};
 }
 pub mod proofs_answers {
     #[allow(unused_imports)]
@@ -4556,6 +4578,10 @@ pub mod recursion_depth {
 pub mod recursion_parts {
     #[allow(unused_imports)]
     pub use super::{RecPart, RecHanded, PART_NONE, PART_KEPT, PART_SMALLER, recursion_parts};
+}
+pub mod recursion_seen {
+    #[allow(unused_imports)]
+    pub use super::{RecKeys};
 }
 pub mod recursion_stack {
     #[allow(unused_imports)]
@@ -4716,6 +4742,10 @@ pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
 }
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
+}
 pub mod json {
     #[allow(unused_imports)]
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
@@ -4806,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "9deb1317506b1b3b873c42ab594fad9c5522794d7018a65d186916e6ab9ab980";
+pub const LOWERED_DIGEST: &str = "9bd41e51f54211e263205bcb92a4995cb79777954b6da5ed8b89ade48e183f5e";

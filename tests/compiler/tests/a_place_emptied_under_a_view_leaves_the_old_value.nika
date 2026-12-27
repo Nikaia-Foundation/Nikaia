@@ -1,0 +1,37 @@
+// `[]` or `null` given to a local while a view of its old value is used: the
+// old value lives on (ADR-views-v5 D9), with the local's type written (#5665)
+// and with it worked out from a call (#5637).
+struct Part { n: Vec[i64] }
+
+struct Holds { p: ref Vec[i64], k: i64 }
+
+struct May { p: ref Part? }
+
+fn mk(k: i64) -> Part? { return Part { n: [k] } }
+
+fn an_empty_list() throws {
+	let mut o: Vec[i64] = [1]
+	let h = Holds { p: o, k: 1 }
+	o = []
+	println(f"{h.p.len()} {o.len()}")
+}
+
+fn a_null() throws {
+	let mut o: Part? = Part { n: [1] }
+	let h = May { p: o }
+	o = null
+	println(f"{h.p == null} {o == null}")
+}
+
+fn a_null_after_a_call() throws {
+	let mut o = mk(1)
+	let h = May { p: o }
+	o = null
+	println(f"{h.p == null} {o == null}")
+}
+
+fn main() throws {
+	an_empty_list()
+	a_null()
+	a_null_after_a_call()
+}

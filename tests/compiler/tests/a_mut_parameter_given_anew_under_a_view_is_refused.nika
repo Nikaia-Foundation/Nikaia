@@ -1,0 +1,38 @@
+// A new value for a `mut` parameter is a change of the caller's value, so it
+// is refused while a view of the old one is used (ADR-views-v5 D9, #4894).
+// What is allowed is in `a_mut_parameter_is_given_anew_after_its_views`.
+struct T { n: i64, s: String }
+
+struct O { t: T? }
+
+fn a_list(mut xs: Vec[T]) -> i64 {
+	let t = xs[0]
+	xs = []
+	return t.n
+}
+
+fn an_optional(mut ty: T?) -> i64 {
+	let t = ty ?? return 0
+	ty = null
+	return t.n
+}
+
+fn an_optional_under_a_let_mut(mut ty: T?) -> i64 {
+	let mut t = ty ?? return 0
+	ty = null
+	return t.n
+}
+
+fn a_struct(mut o: O) -> i64 {
+	let mut t = o.t ?? return 0
+	o = O { t: null }
+	t.n = 3
+	return 1
+}
+
+fn main() throws {
+	let mut y: Vec[T] = [T { n: 1, s: "q" }]
+	let mut z: T? = T { n: 1, s: "q" }
+	let mut o = O { t: T { n: 1, s: "q" } }
+	println(f"{a_list(y)} {an_optional(z)} {an_optional_under_a_let_mut(z)} {a_struct(o)}")
+}

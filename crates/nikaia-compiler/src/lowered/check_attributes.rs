@@ -275,7 +275,7 @@ pub(crate) fn check_attributes_at<H: CheckHost>(state: &mut CheckState, world: &
         let fields: Vec<FieldContract> = nikaia_std::index::or(declared, || vec![].into());
         let mark = check_attributes_mark_for(marks, &name);
         if !check_attributes_allows(marks, &name, &here) {
-            check_attributes_out_of_place(state, &name, &here, (mark).as_ref(), &attribute.span);
+            ::core::mem::drop(fields); check_attributes_out_of_place(state, &name, &here, (mark).as_ref(), &attribute.span);
             continue;
         }
         seen.entry(nikaia_std::block::Text::from(name.to_string())).and_modify(|__nikaia_slot| { let mut n = *__nikaia_slot; (|| { n += 1; })(); *__nikaia_slot = n; }).or_insert(1);

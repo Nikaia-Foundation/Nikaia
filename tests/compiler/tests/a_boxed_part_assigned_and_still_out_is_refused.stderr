@@ -1,0 +1,25 @@
+error[NK2108]: `t` is left without `left`: it was taken out and never given back.
+   --> tests/a_boxed_part_assigned_and_still_out_is_refused.nika:16:13
+    |
+ 16 | 			all.push(left)
+    |             ^^^^ taken out here and not given back
+    |
+    = note: `t` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `left` was passed to `push`, which keeps it, and nothing has put it back.
+    = help: Assign `t` (or the part) before the function is left, or build the value by value with `fn f(t: T) -> T`.
+error[NK2108]: `t` is left without `l`: it was taken out and never given back.
+   --> tests/a_boxed_part_assigned_and_still_out_is_refused.nika:27:13
+    |
+ 27 | 			all.push(l)
+    |             ^ taken out here and not given back
+    |
+    = note: `t` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `l` was passed to `push`, which keeps it, and nothing has put it back.
+    = help: Assign `t` (or the part) before the function is left, or build the value by value with `fn f(t: T) -> T`.
+error[NK2108]: `t` is left without `left`: it was taken out and never given back.
+   --> tests/a_boxed_part_assigned_and_still_out_is_refused.nika:37:13
+    |
+ 37 | 			all.push(left)
+    |             ^^^^ taken out here and not given back
+    |
+    = note: `t` is a `mut` parameter, so it is the caller's and is whole whenever the caller can see it. `left` was passed to `push`, which keeps it, and nothing has put it back.
+    = help: Assign `t` (or the part) before the function is left, or build the value by value with `fn f(t: T) -> T`.
+

@@ -613,7 +613,7 @@ pub(crate) fn sv_eliminate(held: &mut Vec<SvHeld>, solved: &mut Vec<SvSolved>, b
             }
             occ.clash = false;
         }
-        let first = occ.queue.first();
+        let first = occ.queue.first().copied();
         if first.is_none() {
             if extended && sv_reduce_step(held, solved, book) {
                 occ = sv_occ_new(&held);

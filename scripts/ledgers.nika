@@ -58,7 +58,8 @@
 // dependencies, never the compiler's identity (ADR-021 D2, D3, #1945), so it
 // changes only when those do. `--check` compares the lock the build wrote
 // with the one copied in (stale when they differ, the toolchain line apart), and `--refresh` copies it
-// back; a git-ignored lock is never copied in, so it is neither checked nor
+// back; a unit whose record is old already fails the `--locked` build (#5833),
+// so the comparison is left with the crates; a git-ignored lock is never copied in, so it is neither checked nor
 // refreshed. A directory without a lock gets one from its first build, which
 // `--refresh` copies back.
 // `--refresh --unbuilt` writes the same files without compiling the programs:
@@ -305,6 +306,22 @@ fn ledgers_head(body: String, n: i64) -> String {
 	return out.join("\n")
 }
 
+// OUT, the output of a refused build, from the line that refuses it on: the
+// first that is an error or names `--locked`. The warnings before it fill
+// more lines than are printed. Cargo's own error stands above the note that
+// names `--locked`, so the earlier of the two counts. All of OUT where no line
+// is either.
+fn ledgers_refusal(out: String) -> String {
+	let mut rest: Vec[String] = []
+	for line in out.split("\n") {
+		if !rest.is_empty() || line.starts_with("error") || line.contains("--locked") {
+			rest.push(line)
+		}
+	}
+	if rest.is_empty() { return out }
+	return rest.join("\n")
+}
+
 fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 	let mut green = true
 	let dirs = ledgers_dirs(copy.path().to_text())
@@ -327,7 +344,7 @@ fn ledgers_check(nikaia: String, copy: ref fs::Root) -> bool throws {
 		} else {
 			println(f"{dir}: build failed")
 		}
-		println(ledgers_head(out, 40))
+		println(ledgers_head(ledgers_refusal(out), 40))
 	}
 	return green
 }
@@ -341,7 +358,7 @@ fn ledgers_refresh(nikaia: String, copy: ref fs::Root, unbuilt: bool) -> bool th
 		if built.ok { continue }
 		green = false
 		println(f"failed {built.dir}")
-		println(ledgers_head(built.out, 40))
+		println(ledgers_head(ledgers_refusal(built.out), 40))
 	}
 	for dir in dirs {
 		for name in ledgers_names() {

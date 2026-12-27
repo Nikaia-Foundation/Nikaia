@@ -1,0 +1,47 @@
+// A block in the head of a loop, or in its `catch`, may pause: the function
+// around it pauses then, as it does for a call that stands there alone.
+use std::time
+
+fn slow(x: i64) -> i64 {
+	time::sleep(1.millis())
+	return x * 2
+}
+
+fn condition() -> i64 {
+	let mut i = 0
+	while (if i > 1 { slow(i) } else { 0 }) < 9 {
+		i += 1
+	}
+	return i
+}
+
+fn bound() -> i64 {
+	let mut sum = 0
+	for x in 0..<(if sum == 0 { slow(2) } else { 0 }) {
+		sum += x
+	}
+	return sum
+}
+
+fn pair() -> (i64, i64) {
+	time::sleep(1.millis())
+	return (5, 3)
+}
+
+fn add(a: i64, b: i64) -> i64 {
+	return a + b
+}
+
+fn spread() -> i64 {
+	let mut i = 0
+	while add(..pair()) + i < 11 {
+		i += 1
+	}
+	return i
+}
+
+fn main() throws {
+	println(condition())
+	println(bound())
+	println(spread())
+}

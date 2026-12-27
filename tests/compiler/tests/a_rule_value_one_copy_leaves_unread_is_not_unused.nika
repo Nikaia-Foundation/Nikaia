@@ -1,0 +1,37 @@
+// #5404: a rule that takes a type is copied per type, and a copy keeps one
+// arm of its `match T::kind`. A value or an option another arm reads is used,
+// so the copy that leaves it out says nothing of it; one no arm reads (`never`)
+// is still reported.
+struct Inner {
+	a: i64,
+	t: String,
+}
+
+struct Outer {
+	inner: Inner,
+	n: i64,
+}
+
+grammar G {
+	rule WS = "" -> { }
+	entry rule read[T] -> T = v:Value[T](true, "x", 1; most: 2) eof -> { v }
+	rule Key -> String = s:text(alpha1) ":" -> { s }
+	rule Value[T](lax: bool, mark: String, never: i64; most: i64 = 3, form: i64 = 4) -> T = match T::kind {
+		I64 => d:dec[i64](digit+) -> { d }
+		Text => "'" s:text(alpha1) "'" -> { f"{mark}{s}" }
+		Struct(_) => if(lax) v:Object[T](lax, mark; most: most) -> { v }
+			| if(!lax && match form {
+				f if f > most => true,
+				else => false,
+			}) v:Object[T](lax, mark) -> { v }
+	}
+	rule Object[S: Struct](lax: bool, mark: String; most: i64 = 9) -> S = "{" m:members[S](Key, Value[_](lax, mark, 1; most: most), ",") "}" -> {
+		m
+	}
+}
+
+fn main() throws {
+	let read = G::read[Outer]("{inner:{a:1,t:'b'},n:2}")
+	println(f"{read.inner.a} {read.inner.t} {read.n}")
+	println(f"{G::read[i64]("12")} {G::read[String]("'q'")}")
+}

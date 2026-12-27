@@ -16,13 +16,11 @@ use std::fs
 use std::process
 use toml
 
-/// What a package's `nikaia.toml` says of it: the keys publishing reads, and
-/// the others a published package may carry, since `toml` refuses a key the
-/// struct does not name.
+/// What publishing reads of a package's `nikaia.toml`; the compiler checks the
+/// rest of it when the package is built.
 struct Manifest {
 	package: Described,
 	dependencies: collections::BTreeMap[String, Declared]?,
-	build: collections::BTreeMap[String, String]?,
 }
 
 /// `[package]`: `owners`, `nikaia` and `repository` are the index's fields of
@@ -35,22 +33,12 @@ struct Described {
 	repository: String?,
 	nikaia: String?,
 	owners: Vec[String]?,
-	authors: Vec[String]?,
-	homepage: String?,
-	documentation: String?,
-	keywords: Vec[String]?,
-	categories: Vec[String]?,
 }
 
 /// An entry of `[dependencies]`.
 struct Declared {
 	type: String?,
 	version: String?,
-	features: Vec[String]?,
-	path: String?,
-	git: String?,
-	rev: String?,
-	subdir: String?,
 }
 
 /// Where the package stands in its repository.
@@ -127,7 +115,7 @@ fn manifest_of(dir: String) -> Manifest throws {
 	let text = fs::read_to_string("nikaia.toml", fs::Root::Dir(dir.clone())) catch {
 		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
 	}
-	let manifest = toml::read[Manifest](text) catch {
+	let manifest = toml::read_known[Manifest](text) catch {
 		throw Refused { why: f"{dir}/nikaia.toml: {error}" }
 	}
 	let name = manifest.package.name.clone()

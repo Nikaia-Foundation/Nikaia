@@ -3536,10 +3536,10 @@ pub(crate) fn vc_block_from(block: &Block, outer: &[VcView], seeds: &[VcView], a
         }
         let ended_before = walk.ended.len() as i64;
         let given = vc_given_inside(&stmt.node, ask);
-        if given.is_empty() { vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk); } else {
+        if given.is_empty() { vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk); ::core::mem::drop(inner_views); } else {
             let around = walk.later.clone();
             walk.later = vc_later_of(block, j, &given, &bound, &around, ask, &mut &mut *holes_of);
-            vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk);
+            vc_descend(&stmt.node, &at, &inner_views, ask, &mut &mut *holes_of, walk); ::core::mem::drop(inner_views);
             walk.later = around;
         }
         vc_ended_after(block, j, ended_before, &declared, ask, &mut &mut *holes_of, walk);
@@ -3895,7 +3895,7 @@ pub(crate) fn vc_descend(stmt: &Stmt, at: &Span, views: &[VcView], ask: &VcAsk<'
                 match &arm.guard {
                     None => { },
                     Some(guard) => { for inner in check_visit_expr_blocks(guard) { vc_block(inner, &arm_views, ask, &mut &mut *holes_of, walk); } },
-                }
+                } ::core::mem::drop(arm_views);
                 match &arm.body {
                     Expr::Block(_, _) => { for inner in check_visit_expr_blocks(&arm.body) { vc_block_from(inner, views, &seeds, ask, &mut &mut *holes_of, walk); } },
                     _ => {

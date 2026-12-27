@@ -95,7 +95,7 @@ impl EmitState {
         match known {
             None => { for symbol in nonnegative_locals(body, Some(&handed_mut(&self.facts))) { locals.insert(emit_text(world, symbol)); } },
             Some(ref names) => { locals.extend(names.iter().cloned()); },
-        }
+        } ::core::mem::drop(known);
         walk.nonnegative.insert(nikaia_std::block::Text::from(key.to_string()), locals);
         let flow = EmitFlow { can_throw: throws_, ..EmitFlow::plain() };
         let scope = EmitScope { origin: nikaia_std::block::Text::from(nikaia_std::index::or(key.rsplit("::").next(), || "").to_string()), function: nikaia_std::block::Text::from(key.to_string()), channel: nikaia_std::block::Text::from(channel.to_string()), caught_sum: None, caught_member: None, caught_boxed: vec![], caught_slot: 0, caught_name: String::from(""), bound: String::from(""), changed: vec![], tasks_channel: String::from(""), tasks_function: String::from(""), either_rule: false, fails_with: vec![] };
@@ -115,7 +115,7 @@ impl EmitState {
         if !throws_ {
             let settled = self.facts.settle_fns.contains_key(nikaia_std::index::as_text(&key));
             if first.is_empty() && !main_ends {
-                self.emit_function_block(world, walk, out, host, body, depth, flow, &scope, &tail, settled)?;
+                ::core::mem::drop(first); self.emit_function_block(world, walk, out, host, body, depth, flow, &scope, &tail, settled)?;
                 return Ok(());
             }
             let mut written = EmitOut::empty();
@@ -179,7 +179,7 @@ impl EmitState {
                 base = walk.async_rests.len() as i64;
             }
             i += 1;
-        }
+        } ::core::mem::drop(first);
         walk.async_keeps = keeps;
         let finished = emit_stmt_finish_rests(walk, base, &inner_pad);
         out.push(&finished);

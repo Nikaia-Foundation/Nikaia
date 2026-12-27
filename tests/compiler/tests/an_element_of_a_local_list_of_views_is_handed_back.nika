@@ -1,0 +1,29 @@
+// What a local list of views holds outlives the list: an element is returned
+// where it views a parameter (#5587), and the list itself where it views a
+// local through a name that is a view already (#5589).
+struct Part { n: Vec[i64] }
+
+fn first(a: Part, b: Part) -> ref Part {
+	let q: Vec[ref Part] = [a, b]
+	return q[0]
+}
+
+fn chosen(c: bool, a: Part, b: Part) -> ref Part {
+	let q: Vec[ref Part] = [if c { a } else { b }]
+	return q[0]
+}
+
+fn of_a_local() -> Vec[ref Part] {
+	let y = [Part { n: [1, 2, 3] }]
+	let v = ref y[0]
+	let q: Vec[ref Part] = [v]
+	return q
+}
+
+fn main() throws {
+	let a = Part { n: [1] }
+	let b = Part { n: [1, 2] }
+	println(first(a, b).n.len())
+	println(f"{chosen(true, a, b).n.len()} {chosen(false, a, b).n.len()}")
+	println(of_a_local()[0].n.len())
+}
