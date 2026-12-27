@@ -1,7 +1,6 @@
-// Known defect: a list literal of lambdas handed to a parameter `ref Vec[fn(i64) -> i64 sync]` or `ref Array[fn(i64) -> i64 sync]` ends in NK1343 (#5661)
-// A list literal of lambdas is kept as the type its place declares (Part I
-// 5.3): a view of a list or of a run, an array, a tuple or an option in the
-// list, a method's parameter and one of code.
+// A list literal of lambdas handed to a function is kept as the type its place
+// declares (Part I 5.3): a view of a list or of a run, an array, a tuple or an
+// option in the list, a method's parameter and one of code (#5661).
 
 struct Base { b: i64 }
 

@@ -986,13 +986,40 @@ pub(crate) fn holds_kept_code(ty: &Ty) -> bool {
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
+pub(crate) fn a_list_as_made(want: &Ty) -> Ty {
+    let mut want = want;
+    loop {
+        #[allow(unreachable_code, clippy::let_unit_value, clippy::diverging_sub_expression)]
+        let __nikaia_next: &Ty = '__nikaia_again: { return {
+    match want {
+        Ty::Nullable(held) => { let held = nikaia_std::boxed::open(held); break '__nikaia_again held },
+        Ty::Pointed { item, slice: true, .. } => { let item = nikaia_std::boxed::open(item); Ty::Named { name: String::from("Vec"), args: vec![item.clone()], view: false } },
+        _ => unviewed_type(want),
+    }
+} };
+        #[allow(unused_assignments)]
+        {
+            want = __nikaia_next;
+        }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
 pub(crate) fn a_list_of_code_wanted(value: &Expr, want: &Ty) -> Option<Ty> {
     let list = matches!(value, Expr::ListLit { .. });
-    let made = unviewed_type(want);
+    let made = a_list_as_made(want);
     if !list || !holds_kept_code(&made) { return None; }
     let mut variables: Vec<String> = vec![];
     check_core_call_variables_in(&made, &mut variables);
     if variables.is_empty() { Some(made) } else { None }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_list_of_code_handed(state: &mut CheckState, arg: &Expr, want: &Ty) {
+    let made = match a_list_of_code_wanted(arg, want) { Some(__nikaia_value) => __nikaia_value, None => return };
+    state.code_is_kept_as(&made, arg);
 }
 
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

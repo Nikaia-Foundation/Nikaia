@@ -943,10 +943,8 @@ fn check_core_arguments_given[H: CheckHost](
 				span,
 			))
 			state.flow.lambda_expected = null
-			// A list lent is made before it is lent, where nothing below
-			// names what it holds (#4236).
-			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
-				state.code_is_kept_as(expected[at], arg)
+			if at < expected.len() {
+				a_list_of_code_handed(state, arg, expected[at])
 			}
 		}
 		if declared_here && at < expected.len() {
@@ -998,6 +996,9 @@ fn check_core_arguments_to_code[H: CheckHost](
 					expected[at],
 					collections::BTreeMap(),
 				)
+				// **A list of code written here is of the parameter's
+				// type** (#5661), as at a named call.
+				state.flow.lambda_expected = check_simd_wanted(world, arg, expected[at])
 			}
 			let mut found = check_core_args_other(
 				state,
@@ -1012,7 +1013,9 @@ fn check_core_arguments_to_code[H: CheckHost](
 				at < params.len() && lent_mut(params[at]) != null,
 				span,
 			)
+			state.flow.lambda_expected = null
 			if at < expected.len() {
+				a_list_of_code_handed(state, arg, expected[at])
 				found = check_core_argument_written_out(
 					state,
 					world,
@@ -1219,10 +1222,8 @@ fn check_core_arguments_bound[H: CheckHost](
 				span,
 			))
 			state.flow.lambda_expected = null
-			// A list lent is made before it is lent, where nothing below
-			// names what it holds (#4236).
-			if at < expected.len() && a_list_of_code_wanted(arg, expected[at]) != null {
-				state.code_is_kept_as(expected[at], arg)
+			if at < expected.len() {
+				a_list_of_code_handed(state, arg, expected[at])
 			}
 		}
 		if at < patterns.len() {
@@ -1646,12 +1647,13 @@ fn check_core_locks[H: CheckHost](
 	return Ty::Unknown
 }
 
-/// The function type a list of a declared `Vec[fn …]` hands its lambdas (#497).
+/// The function type a list of a declared `Vec[fn …]` or `Array[fn …]` hands
+/// its lambdas (#497, #5661).
 fn check_core_args_fn_element(declared: ref Ty?) -> Ty? {
 	let ty = declared ?? return null
 	match ty {
 		Ty::Named { name, args, .. } => {
-			if name == "Vec" && args.len() > 0 {
+			if (name == "Vec" || name == ARRAY) && args.len() > 0 {
 				match args[0] {
 					Ty::Fn { .. } => { return args[0].clone() },
 					else => {},
@@ -1712,11 +1714,13 @@ fn check_core_args_list_keeps[H: CheckHost](
 	declared: ref Ty?,
 	span: ref Span,
 ) sync {
-	if !holds_kept_code(agreed) {
-		return
-	}
 	let said: Ty? = check_core_args_code_element(declared)
 	let undeclared = said == null
+	// Where the place says it, a lambda whose own parameters say no type
+	// (`[(1, fn(x) { x })]`) is kept too (#5661).
+	if undeclared && !holds_kept_code(agreed) {
+		return
+	}
 	let kept: Ty = said ?? agreed.clone()
 	for item in items {
 		check_core_a_kept_lambda(state, world, host, kept, item, span)

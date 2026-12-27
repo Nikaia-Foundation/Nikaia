@@ -1593,6 +1593,21 @@ fn holds_kept_code(ty: ref Ty) -> bool sync {
 	}
 }
 
+/// **The list a literal is made as where `want` stands** (#5522, #5661): the
+/// one a view is of, a `Vec` where that is a run (`ref Array[T]`), and the one
+/// an option holds.
+fn a_list_as_made(want: ref Ty) -> Ty sync {
+	return match want {
+		Ty::Nullable(held) => a_list_as_made(held),
+		Ty::Pointed { item, slice: true, .. } => Ty::Named {
+			name: "Vec",
+			args: [item.clone()],
+			view: false,
+		},
+		else => unviewed_type(want),
+	}
+}
+
 /// **The declared type of a list literal of code**, handed on to it so that
 /// its lambdas are kept as the place keeps them (#4236); nothing where the
 /// type names a variable the call has yet to bind.
@@ -1601,14 +1616,20 @@ fn a_list_of_code_wanted(value: ref Expr, want: ref Ty) -> Ty? sync {
 		Expr::ListLit { .. } => true,
 		else => false,
 	}
-	// A list lent is made as the list the parameter views (#5522).
-	let made = unviewed_type(want)
+	let made = a_list_as_made(want)
 	if !list || !holds_kept_code(made) {
 		return null
 	}
 	let mut variables: Vec[String] = []
 	check_core_call_variables_in(made, variables)
 	return if variables.is_empty() { made } else { null }
+}
+
+/// **A list of code written as an argument says its type itself** (#4236): it
+/// is made before it is lent, where nothing below names what it holds.
+fn a_list_of_code_handed(mut state: CheckState, arg: ref Expr, want: ref Ty) sync {
+	let made = a_list_of_code_wanted(arg, want) ?? return
+	state.code_is_kept_as(made, arg)
 }
 
 /// **A lambda an untyped `let` bound** (#1043) is kept as that `let`'s
