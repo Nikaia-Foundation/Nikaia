@@ -1,0 +1,69 @@
+// `xs.last() ?? return` and `xs.first() ?? return` hand back a view of the
+// element, as `xs.get(0) ?? return` does, so a parameter that only reads it is
+// handed that view (ADR-279 D5, ADR-views-v5 D1), also from a chain of reads.
+use std::collections
+
+struct Card {
+	name: String,
+	size: i64,
+}
+
+enum Hand {
+	Held(Vec[Card]),
+	Empty,
+}
+
+fn size_of(card: ref Card) -> i64 {
+	return card.size
+}
+
+fn length(text: String) -> i64 {
+	return text.bytes.len()
+}
+
+fn last_size(cards: ref Vec[Card]) -> i64 {
+	return size_of(cards.last() ?? return 0)
+}
+
+fn first_size(cards: ref Vec[Card]) -> i64 {
+	return size_of(cards.first() ?? return 0)
+}
+
+fn either_size(a: ref Vec[Card], b: ref Vec[Card]) -> i64 {
+	return size_of(a.first() ?? b.last() ?? b.get(0) ?? return 0)
+}
+
+fn in_an_arm(hand: ref Hand) -> i64 {
+	return match hand {
+		Hand::Held(cards) => size_of(cards.last() ?? return 0),
+		Hand::Empty => 7,
+	}
+}
+
+fn text_length(names: ref Vec[String]) -> i64 {
+	return length(names.last() ?? return 0)
+}
+
+fn set_length(names: ref collections::BTreeSet[String]) -> i64 {
+	return length(names.first() ?? return 0)
+}
+
+fn cards(count: i64) -> Vec[Card] {
+	let mut made: Vec[Card] = []
+	for i in 0..<count {
+		made.push(Card { name: f"card {i}", size: 4 + i })
+	}
+	return made
+}
+
+fn main() throws {
+	println(f"{last_size(cards(2))} {last_size(cards(0))}")
+	println(f"{first_size(cards(2))} {first_size(cards(0))}")
+	println(f"{either_size(cards(0), cards(2))} {either_size(cards(0), cards(0))}")
+	println(f"{in_an_arm(Hand::Held(cards(2)))} {in_an_arm(Hand::Held(cards(0)))} {in_an_arm(Hand::Empty)}")
+	println(f"{text_length(["a", "bcd"])} {text_length([])}")
+	let mut names: collections::BTreeSet[String] = collections::BTreeSet()
+	println(f"{set_length(names)}")
+	names.insert("xy")
+	println(f"{set_length(names)}")
+}
