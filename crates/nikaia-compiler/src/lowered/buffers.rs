@@ -5653,8 +5653,17 @@ pub(crate) fn call_source(callee: &str, walk: &mut BufferWalk) -> collections::B
 pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> BufferPlan {
     let mut first: i64 = -1;
     if !body.stmts.is_empty() { first = unsafe { nikaia_std::proven::read(&body.stmts, (0) as usize) }.span.start as i64; }
-    let mut plan = BufferPlan { key, first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet::new(), puts: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), tethered: collections::BTreeMap::new(), element_keepers: collections::BTreeSet::new(), struct_keepers: collections::BTreeSet::new(), widths: collections::BTreeMap::new(), keeper_structs: collections::BTreeMap::new(), held_locals: collections::BTreeSet::new(), holds: collections::BTreeMap::new(), escapes: vec![], refusals: vec![], reputs: collections::BTreeMap::new(), opaque_puts: collections::BTreeSet::new(), optional_puts: collections::BTreeSet::new(), late_puts: collections::BTreeMap::new(), places: collections::BTreeMap::new(), placed: collections::BTreeSet::new(), plain_parts: collections::BTreeSet::new(), field_places: collections::BTreeMap::new(), reput_places: collections::BTreeMap::new(), streams: vec![], kept_walks: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), either_puts: walk.either_puts.copy_owned(), made_structs: walk.made_structs.copy_owned(), count: Count::Atomic, count_why: None };
-    for (id, found) in walk.sources.iter() { decide_source(&id.clone(), &found.source, &found.path, body, walk, ask, &mut *holes_of, &mut plan); }
+    let nobody: collections::BTreeSet<String> = collections::BTreeSet::new();
+    let mut plan = decide_sources(nikaia_std::block::Text::from(key.to_string()), first, &nobody, &nobody, body, walk, ask, &mut *holes_of);
+    if a_view_beside_the_held(walk, &plan) {
+        let held = plan.element_keepers.copy_owned();
+        plan = decide_sources(nikaia_std::block::Text::from(key.to_string()), first, &held, &nobody, body, walk, ask, &mut *holes_of);
+        if a_view_beside_the_held(walk, &plan) {
+            let mut framed = held.copy_owned();
+            framed.extend(plan.element_keepers.iter().cloned());
+            plan = decide_sources(key, first, &nobody, &framed, body, walk, ask, &mut *holes_of);
+        }
+    }
     for (statement, bound) in walk.reassigned.iter() {
         let statement = *statement;let bound = *bound;
         let keep = match match *nikaia_std::index::get(&plan.puts, &bound) {
@@ -5690,6 +5699,35 @@ pub(crate) fn decide(key: String, body: &Block, walk: &BufferWalk, ask: &BufferA
     for (local, from) in walk.taken.iter() { if plan.struct_keepers.contains(nikaia_std::index::as_text(&from)) { plan.held_locals.insert(nikaia_std::block::Text::from(local.to_string())); } }
     element_refusals(walk, ask, &mut plan);
     plan
+}
+
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn decide_sources(key: String, first: i64, joined: &collections::BTreeSet<String>, framed: &collections::BTreeSet<String>, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>) -> BufferPlan {
+    let mut plan = BufferPlan { key, first, takes_keep: false, frame_keep: false, task_keep: false, local_keeps: collections::BTreeSet::new(), puts: collections::BTreeMap::new(), calls: collections::BTreeMap::new(), tethered: collections::BTreeMap::new(), element_keepers: collections::BTreeSet::new(), struct_keepers: collections::BTreeSet::new(), widths: collections::BTreeMap::new(), keeper_structs: collections::BTreeMap::new(), held_locals: collections::BTreeSet::new(), holds: collections::BTreeMap::new(), escapes: vec![], refusals: vec![], reputs: collections::BTreeMap::new(), opaque_puts: collections::BTreeSet::new(), optional_puts: collections::BTreeSet::new(), late_puts: collections::BTreeMap::new(), places: collections::BTreeMap::new(), placed: collections::BTreeSet::new(), plain_parts: collections::BTreeSet::new(), field_places: collections::BTreeMap::new(), reput_places: collections::BTreeMap::new(), streams: vec![], kept_walks: collections::BTreeMap::new(), reads: collections::BTreeSet::new(), either_puts: walk.either_puts.copy_owned(), made_structs: walk.made_structs.copy_owned(), count: Count::Atomic, count_why: None };
+    for (id, found) in walk.sources.iter() { decide_source(&id.clone(), &found.source, &found.path, joined, framed, body, walk, ask, &mut *holes_of, &mut plan); }
+    plan
+}
+
+pub(crate) fn a_view_beside_the_held(walk: &BufferWalk, plan: &BufferPlan) -> bool {
+    let mut held: collections::BTreeSet<(String, i64)> = collections::BTreeSet::new();
+    for (place, by_arg) in plan.holds.iter() {
+        for (arg, _) in by_arg.iter() {
+            let arg = *arg;
+            held.insert((nikaia_std::block::Text::from(place.1.to_string()), arg));
+        }
+    }
+    for (place, puts) in walk.puts_into.iter() {
+        if walk.copied_into.contains(place) { continue; }
+        for (arg, origins) in puts.by_arg.iter() {
+            let arg = *arg;
+            if origins.is_empty() || !held.contains(&(nikaia_std::block::Text::from(place.1.to_string()), arg)) { continue; }
+            if !nikaia_std::index::or(match *nikaia_std::index::get(&plan.holds, place) {
+                Some(__nikaia_it) => Some(__nikaia_it.contains_key(&arg)),
+                None => None,
+            }, || false) { return true; }
+        }
+    }
+    false
 }
 
 pub(crate) fn struct_of_views_maybe(written: Option<&Type>, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>) -> bool {
@@ -5752,7 +5790,7 @@ pub(crate) fn keeper_struct(keeper: &str, written: Option<&Type>, walk: &BufferW
 
 #[allow(clippy::too_many_arguments)]
 #[inline(always)]
-pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, bool)], body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, plan: &mut BufferPlan) {
+pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, bool)], joined: &collections::BTreeSet<String>, framed: &collections::BTreeSet<String>, body: &Block, walk: &BufferWalk, ask: &BufferAsk<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, holes_of: &mut impl ::core::ops::FnMut(&Expr) -> Vec<Expr>, plan: &mut BufferPlan) {
     let mut ways: collections::BTreeMap<String, Escape> = collections::BTreeMap::new();
     for (known, way) in walk.escapes.iter() { if known.0 == id.0 && known.1 == id.1 { ways.insert(escape_word(way), way.clone()); } }
     let not_text = match source {
@@ -5794,11 +5832,15 @@ pub(crate) fn decide_source(id: &(i64, String), source: &Source, path: &[(i64, b
     }
     if ways.is_empty() && walk.either_args.contains(id) && !walk.either_bound.contains(id) { return; }
     let mut shedding: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut outer = outer;
+    let mut dropped = false;
     for keeper in outer.iter() {
+        if framed.contains(nikaia_std::index::as_text(&keeper)) { continue; }
         let a_name = not_text && assigned_whole(keeper, walk);
-        if sheds_across(keeper, path, walk) && !walk.lent_mut.contains(nikaia_std::index::as_text(&keeper)) && !a_name { shedding.push(nikaia_std::block::Text::from(keeper.to_string())); }
+        let drops = sheds_across(keeper, path, walk) && !walk.lent_mut.contains(nikaia_std::index::as_text(&keeper)) && !a_name;
+        dropped = dropped || drops;
+        if drops || joined.contains(nikaia_std::index::as_text(&keeper)) { shedding.push(nikaia_std::block::Text::from(keeper.to_string())); }
     }
-    if bound_first && !shedding.is_empty() { return; }
+    if bound_first && dropped { return; }
     if task && leaves {
         plan.refusals.push(source_refusal(source, "is passed to a task and also returned from this function.", "The task may outlive the caller, or the caller the task, so neither can be the one that keeps the data alive.", "Give the task a copy with `.clone()`, or pass the task only what it needs and return the rest."));
         return;

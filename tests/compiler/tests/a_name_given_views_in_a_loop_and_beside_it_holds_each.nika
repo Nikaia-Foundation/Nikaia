@@ -28,12 +28,12 @@ fn local_before() throws {
 		let s = text(7)
 		kept = s.trim()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<3 {
 		let s = text(i)
 		kept = s.trim()
 	}
-	print(kept)
+	println(kept)
 }
 
 fn call_before() throws {
@@ -41,12 +41,12 @@ fn call_before() throws {
 	if kept == "x" {
 		kept = text(8).trim()
 	}
-	print(kept)
+	println(kept)
 	for i in 0..<3 {
 		let s = text(i)
 		kept = s.trim()
 	}
-	print(kept)
+	println(kept)
 }
 
 fn receiver_after() throws {
@@ -54,13 +54,13 @@ fn receiver_after() throws {
 	for i in 0..<3 {
 		kept = made(f"loop {i}").label()
 	}
-	print(kept)
+	println(kept)
 	if kept != "x" {
 		kept = made("after").label()
 	}
-	print(kept)
+	println(kept)
 	kept = text(9).trim()
-	print(kept)
+	println(kept)
 }
 
 fn two_names() throws {
@@ -69,12 +69,12 @@ fn two_names() throws {
 	let s = text(7)
 	kept = s.trim()
 	other = s.trim()
-	print(kept)
+	println(kept)
 	for i in 0..<3 {
 		let t = text(i)
 		kept = t.trim()
 	}
-	print(f"{kept} {other}")
+	println(f"{kept} {other}")
 }
 
 fn a_list() throws {
@@ -88,7 +88,7 @@ fn a_list() throws {
 			xs.remove(1)
 		}
 	}
-	print(xs.join(","))
+	println(xs.join(","))
 }
 
 fn main() throws {
