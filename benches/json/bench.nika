@@ -1,0 +1,334 @@
+// A typed JSON read through a grammar entry against `serde_json` (#2498): it
+// generates the inputs, builds every program, checks that all print the same
+// output byte for byte, counts each with callgrind and prints the tables
+// `README.md` keeps, with each program's length in tokens. It runs at the
+// repository's root.
+//
+//     nikaia run benches/json/bench.nika            the large inputs 10 MB
+//     nikaia run benches/json/bench.nika -- 1       quicker, 1 MB
+//
+// Counts, not a clock (docs/measuring.md): instructions and mispredicted
+// branches (`--branch-sim=yes`, conditional and indirect), over the whole
+// process. Release builds on both sides with the same settings:
+// `opt-level = 3`, link-time optimisation on (`lto = true`), one codegen
+// unit, and glibc linked statically, as a Nikaia program is
+// (ADR-static-link-v1). Each side is built as its users build it: Nikaia by
+// default, which keeps the overflow checks the compiler cannot prove and
+// drops the ones it proves (ADR-prover-checks-v2 D11), Rust by Cargo's
+// release default, which has none; each Nikaia program is counted once more
+// with the overflow checks off, in a row labelled `checks off`.
+use std::cli
+use std::fs
+use std::process
+use std::text
+
+// Everything is named from the repository's root, where the bench runs.
+fn work_dir() -> String {
+	return "target/json-bench"
+}
+
+// The compiler: `$NIKAIA`, else the `nikaia` on the path, else a release
+// build of the repository's own.
+fn toolchain() -> String throws {
+	let exe = sh("echo ${NIKAIA:-$(command -v nikaia)}").stdout.trim().clone()
+	if !exe.is_empty() { return exe }
+	must("cargo build -q --release -p nikaia", "the compiler's release build")
+	return sh("echo $(pwd)/target/release/nikaia").stdout.trim().clone()
+}
+
+// The script starts with a line of its own, so `sh` cannot read it as an
+// option where it starts with a path (ADR-raw-sinks-1 D18).
+fn sh(script: String) -> process::Output throws {
+	return process::command("sh", ["-c", f"\n{script}"]).run()
+}
+
+fn must(script: String, what: String) throws {
+	let r = sh(script)
+	if r.code != 0 {
+		println(f"{what} failed:\n{r.stdout}{r.stderr}")
+		process::exit(1)
+	}
+}
+
+fn write(path: String, text: String) throws {
+	fs::write(path, fs::Root::Dir("."), text)
+}
+
+// --- the inputs ------------------------------------------------------------
+
+// Record `i`, its members and their nested list laid out by `nl` (between
+// members and items) and `sp` (after a `:`). Every fifth name and every
+// seventh note carries escapes, every third note is `null` and every fourth
+// is left out, and every twentieth record has a member the struct has not.
+fn record(i: i64, nl: String, sp: String) -> String {
+	let quote = "\\\""
+	let name = if i % 5 == 0 {
+		f"station {i} {quote}north{quote} caf\\u00e9"
+	} else {
+		f"station {i} north café"
+	}
+	let active = i % 3 != 0
+	let mut note = f",{nl}\"note\":{sp}\"reading {i} taken at the north gate, checked twice\""
+	if i % 4 == 0 {
+		note = ""
+	} else if i % 3 == 0 {
+		note = f",{nl}\"note\":{sp}null"
+	} else if i % 7 == 0 {
+		note = f",{nl}\"note\":{sp}\"reading {i}:\\tno {quote}gate{quote}\\nchecked twice\""
+	}
+	let mut extra = ""
+	if i % 20 == 1 {
+		extra = f",{nl}\"source\":{sp}{{\"file\":{sp}\"day-{i % 31}.csv\",{sp}\"rows\":{sp}[{i % 97},{sp}{i % 89}]}}"
+	}
+	let mut lines = String()
+	for k in 0..<i % 4 + 1 {
+		if k > 0 {
+			lines.push_str(",")
+		}
+		lines.push_str(f"{nl}{{\"sku\":{sp}\"part-{(i * 7 + k) % 9973}\",{sp}\"count\":{sp}{(i + k) % 12 + 1},{sp}\"price\":{sp}{(i * 13 + k) % 500}.{(i + k) % 9 + 1}5}}")
+	}
+	return f"{{{nl}\"id\":{sp}{i},{nl}\"name\":{sp}\"{name}\",{nl}\"score\":{sp}{i % 200 - 100}.{i % 1000 + 1000}{i % 9 + 1},{nl}\"active\":{sp}{active}{note}{extra},{nl}\"lines\":{sp}[{lines}]{nl}}}"
+}
+
+// A list of records, at least one and until it holds `bytes`.
+fn records(bytes: i64, nl: String, sp: String) -> String {
+	let mut out = String()
+	out.push_str("[")
+	let mut i = 0
+	while i == 0 || out.bytes.len() < bytes {
+		if i > 0 {
+			out.push_str(",")
+		}
+		out.push_str(record(i, nl, sp))
+		i += 1
+	}
+	out.push_str("]\n")
+	return out
+}
+
+// --- the programs ----------------------------------------------------------
+
+struct Program {
+	// The name in the table.
+	name: String,
+	// The binary.
+	bin: String,
+	// The source counted for tokens.
+	source: String,
+}
+
+// Both programs get the same manifest; `typed.nika` uses no package.
+fn nikaia_toml(dir: String) throws {
+	write(
+		f"{dir}/nikaia.toml",
+		f"[package]
+name = \"bench\"
+version = \"0.1.0\"
+
+[dependencies]
+json = {{ path = \"../../../packages/json\" }}
+
+[allow]
+untrusted-paths-read = [\"args\"]
+
+[build.x86_64-linux]
+opt-level = 3
+lto = true
+codegen-units = 1
+incremental = false
+",
+	)
+}
+
+// `source` built as a Nikaia project `name`, its default build, or with
+// `checks_off` the same without rustc's overflow checks; the binary is
+// copied out to `{work}/bin/{name}`.
+fn build_nikaia(
+	nikaia: String,
+
+	work: String,
+	name: String,
+	source: String,
+	checks_off: bool,
+) throws {
+	let dir = f"{work}/{name}"
+	must(f"mkdir -p {dir}/src && cp {source} {dir}/src/main.nika", "copy")
+	nikaia_toml(dir)
+	let flags = if checks_off { "RUSTFLAGS='-C overflow-checks=off' " } else { "" }
+	must(
+		f"cd {dir} && {flags}{nikaia} build >build.log 2>&1 && cp target/nikaia/bin/bench ../bin/{name}",
+		f"nikaia build of {name} (log in {dir}/build.log)",
+	)
+}
+
+// The Rust programs at `{work}/rust-bin`, linked statically with glibc.
+// `--target` keeps the flag from the build's own proc macros, which cannot be
+// linked so, and moves the binaries below the target's name.
+fn build_rust(work: String) throws {
+	must(
+		f"RUSTFLAGS='-C target-feature=+crt-static' CARGO_TARGET_DIR=$(pwd)/{work}/rust cargo build -q --release --bins --target host-tuple --manifest-path benches/json/Cargo.toml && ln -sfn rust/$(rustc --print host-tuple)/release {work}/rust-bin",
+		"cargo build",
+	)
+}
+
+fn rust(work: String, name: String, label: String) -> Program {
+	return Program {
+		name: label,
+		bin: f"{work}/rust-bin/{name}",
+		source: f"benches/json/src/bin/{name}.rs",
+	}
+}
+
+fn nika(work: String, name: String, label: String) -> Program {
+	return Program {
+		name: label,
+		bin: f"{work}/bin/{name}",
+		source: f"benches/json/{name}/{name}.nika",
+	}
+}
+
+// The Nikaia program `name` built with overflow checks off, for the table's
+// second row.
+fn nika_off(work: String, name: String, label: String) -> Program {
+	return Program {
+		name: f"{label}, checks off",
+		bin: f"{work}/bin/{name}-checks-off",
+		source: f"benches/json/{name}/{name}.nika",
+	}
+}
+
+// --- the same output, then the counts --------------------------------------
+
+// Every program prints the first one's output for `args`.
+fn same_output(work: String, programs: Vec[Program], args: String, what: String) throws {
+	let want = f"{work}/out/want"
+	must(f"{programs[0].bin} {args} > {want}", f"{programs[0].name} on {what}")
+	for p in programs {
+		let r = sh(f"{p.bin} {args} | cmp -s - {want}")
+		if r.code != 0 {
+			println(f"FAIL: {p.bin} prints another output than {programs[0].bin} for {what}")
+			process::exit(1)
+		}
+	}
+}
+
+struct Count {
+	instructions: i64,
+	mispredicted: i64,
+}
+
+fn field(fields: Vec[String], i: i64) -> i64 {
+	return text::parse_i64(fields.get(i) ?? "") ?? 0
+}
+
+// Instructions and mispredicted branches of one run, from callgrind's totals
+// (`events: Ir Bc Bcm Bi Bim`).
+fn count(work: String, bin: String, args: String) -> Count throws {
+	let file = f"{work}/out/callgrind.out"
+	must(
+		f"valgrind --tool=callgrind --branch-sim=yes --callgrind-out-file={file} {bin} {args} > /dev/null 2>{work}/out/valgrind.log",
+		f"callgrind of {bin}",
+	)
+	let totals = sh(f"grep -E '^(totals|summary):' {file} | head -1").stdout.trim().clone()
+	let fields: Vec[String] = totals.split_whitespace().collect()
+	return Count {
+		instructions: field(fields, 1),
+		mispredicted: field(fields, 3) + field(fields, 5),
+	}
+}
+
+// A count in millions, one decimal.
+fn millions(n: i64) -> String {
+	let tenths = (n + 50000) / 100000
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+// A count in thousands, one decimal.
+fn thousands(n: i64) -> String {
+	let tenths = (n + 50) / 100
+	return f"{tenths / 10}.{tenths % 10}"
+}
+
+fn ratio(a: i64, b: i64) -> String {
+	let hundredths = (a * 100 + b / 2) / b
+	return f"{hundredths / 100}.{if hundredths % 100 < 10 { "0" } else { "" }}{hundredths % 100}"
+}
+
+fn tokens(nikaia: String, source: String) -> String throws {
+	let r = sh(f"{nikaia} run ./scripts/tokens.nika -- ./{source}")
+	let fields: Vec[String] = r.stdout.trim().split_whitespace().collect()
+	return fields.first() ?? "?"
+}
+
+// Every input counted for every program, a table row each, the last column
+// against `serde_json::from_slice` into the same struct, the first program.
+fn compare(work: String, programs: Vec[Program], inputs: Vec[(String, String)]) -> String throws {
+	let mut out = String()
+	for (label, path) in inputs {
+		same_output(work, programs, path, label)
+		let mut base = 0
+		for p in programs {
+			let counted = count(work, p.bin, path)
+			if base == 0 {
+				base = counted.instructions
+			}
+			out.push_str(
+				f"| {label} | {p.name} | {millions(counted.instructions)} | {thousands(counted.mispredicted)} | {ratio(counted.instructions, base)} |\n",
+			)
+		}
+	}
+	return out
+}
+
+fn main() throws {
+	let mb = text::parse_i64(cli::args().nth(1) ?? "") ?? 10
+	let nikaia = toolchain()
+	let work = work_dir()
+	must(f"mkdir -p {work}/bin {work}/inputs {work}/out", "mkdir")
+	must("command -v valgrind", "bench.nika needs valgrind (callgrind):")
+	println(f"compiler: {nikaia}")
+
+	let input = f"{work}/inputs"
+	write(f"{input}/small.json", records(1000, "", ""))
+	write(f"{input}/compact.json", records(mb * 1000000, "", ""))
+	write(f"{input}/pretty.json", records(mb * 1000000, "\n    ", " "))
+
+	build_rust(work)
+	for name in ["typed", "tree"] {
+		let source = f"benches/json/{name}/{name}.nika"
+		build_nikaia(nikaia, work, name, source, false)
+		build_nikaia(nikaia, work, f"{name}-checks-off", source, true)
+	}
+
+	let typed = "Json::read[Vec[Record]]"
+	let tree = "json::parse, converted"
+	let programs: Vec[Program] = [
+		rust(work, "typed_serde_json", "serde_json, String"),
+		rust(work, "typed_serde_json_borrowed", "serde_json, Cow"),
+		nika(work, "typed", typed.clone()),
+		nika_off(work, "typed", typed),
+		nika(work, "tree", tree.clone()),
+		nika_off(work, "tree", tree),
+	]
+	let mut inputs: Vec[(String, String)] = []
+	for name in ["small", "compact", "pretty"] {
+		inputs.push((name.clone(), f"{input}/{name}.json"))
+	}
+
+	println("| input | program | instructions (M) | mispredicted (K) | / serde_json, String |")
+	println("|---|---|---:|---:|---:|")
+	print(compare(work, programs, inputs))
+	println("")
+	for (name, path) in inputs {
+		let bytes = sh(f"wc -c < {path}").stdout.trim().clone()
+		println(f"input {name}: {bytes} bytes")
+	}
+	println("")
+	println("| program | tokens |")
+	println("|---|---:|")
+	for p in programs {
+		if !p.name.ends_with("checks off") {
+			println(f"| {p.name} | {tokens(nikaia, p.source)} |")
+		}
+	}
+}

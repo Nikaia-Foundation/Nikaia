@@ -299,6 +299,28 @@ impl EmitState {
             return Ok(());
         }
         if called == "list" && generics.is_empty() && args.len() == 2 {
+            let item_rule = match &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node {
+                Pattern::Ref { name: item, args: none, .. } => { let item = *item; if none.is_empty() { emit_text(world, item) } else { String::from("") } },
+                Pattern::Call { name: item, .. } => { let item = *item; emit_text(world, item) },
+                _ => String::from(""),
+            };
+            match match walk.grammar_rule_types.get(nikaia_std::index::as_text(&item_rule)) {
+                Some(__nikaia_it) => Some(__nikaia_it.clone()),
+                None => None,
+            } {
+                Some(ref ty) => { if walk.grammar_typed.contains_key(nikaia_std::index::as_text(&item_rule)) {
+                    walk.grammar_items.insert(nikaia_std::block::Text::from(item_rule.to_string()));
+                    out.push(&format!("{}<{}>(first = {}", emit_typed_list_rule(), ty, emit_first_marker()));
+                    self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) })?;
+                    out.push(&format!(", item = {}", emit_item_marker()));
+                    self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (0) as usize) })?;
+                    out.push(", sep = ");
+                    self.emit_pattern(world, walk, out, host, unsafe { nikaia_std::proven::read(&args, (1) as usize) })?;
+                    out.push(")");
+                    return Ok(());
+                } },
+                None => { },
+            }
             out.push("__nikaia_list");
             match &unsafe { nikaia_std::proven::read(&args, (0) as usize) }.node {
                 Pattern::Ref { name: item, args: none, .. } => {

@@ -272,6 +272,12 @@ impl CheckState {
 			// **Two uses that ask two types** (D2): the language below would
 			// say *mismatched types* about the generated file.
 			if types.len() >= 2 {
+				// A set asked for both is no set nothing types.
+				for member in members {
+					if self.flow.set_numbers.contains_key(member.0) {
+						self.flow.empty_lists.remove(member.0)
+					}
+				}
 				if self.flow.open_map_parts.contains_key(head_at) {
 					let keys: bool = self.flow.open_map_parts[head_at]?.0 ?? false
 					let other: String = self.flow.open_map_parts[head_at]?.1?.clone() ?? ""
@@ -279,6 +285,14 @@ impl CheckState {
 						head.name,
 						keys,
 						other,
+						types[0].0,
+						types[1].0,
+						types[1].1,
+					))
+				} else if self.flow.set_numbers.contains_key(head_at) {
+					self.findings.push(a_set_number_asked_for_two_types(
+						head.name,
+						self.flow.empty_types[head_at] ?? "",
 						types[0].0,
 						types[1].0,
 						types[1].1,
@@ -420,7 +434,19 @@ impl CheckState {
 			// the map's type from.
 			let mut of_a_map = false
 			for member in members {
-				of_a_map = of_a_map || self.flow.open_map_parts.contains_key(member.0)
+				of_a_map = of_a_map
+					|| self.flow.open_map_parts.contains_key(member.0)
+					|| self.flow.set_numbers.contains_key(member.0)
+			}
+			// **A set only asked what it holds has its type written on its
+			// `let`** (D43, #4614): no `insert` says it below. So has one
+			// whose number a use decided.
+			for member in members {
+				let around: (String, String) = self.flow.set_numbers[member.0]?.clone() ?? continue
+				if decided != null || typed || self.flow.empty_lists.contains_key(member.0) {
+					self.facts.number_lets.insert(member.0, f"{around.0}{held}{around.1}")
+					self.flow.empty_lists.remove(member.0)
+				}
 			}
 			if held != "i32" && of_a_map {
 				for member in members {
@@ -489,7 +515,9 @@ impl CheckState {
 					// So is a list literal walked in place (#1485): its
 					// literals carry the type.
 					let in_place = self.flow.open_literal_lists.contains(member.0)
-					if !self.flow.open_map_parts.contains_key(member.0) && !in_place {
+					if !self.flow.open_map_parts.contains_key(member.0)
+						&& !self.flow.set_numbers.contains_key(member.0)
+						&& !in_place {
 						self.facts.number_lets.insert(member.1.at.start as i64, written)
 					}
 					// **An operation over it is a site of the overflow proof**

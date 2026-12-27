@@ -90,13 +90,15 @@ pub fn locks_infer(
 }
 
 /// **Every place one unit can pause where it promised not to** (ADR-288
-/// D2, `NK2202`): `sync.nika`'s `sync_violations`.
+/// D2, `NK2202`): `sync.nika`'s `sync_violations`, with what the unit's check
+/// saw each function call (`resolved`).
 pub fn sync_check(
 	parsed: ref Parsed,
 	own: ref compiler::Ledger,
 	library: ref compiler::Ledger,
+	resolved: ref collections::BTreeMap[String, compiler::CheckMethodCalls],
 ) -> Vec[compiler::Violation] {
-	return compiler::sync_violations(parsed.view(), own, library, fn(expr) {
+	return compiler::sync_violations(parsed.view(), own, library, resolved, fn(expr) {
 		return emit::literal_expressions(parsed, expr)
 	})
 }

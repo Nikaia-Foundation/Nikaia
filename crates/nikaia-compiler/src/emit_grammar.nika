@@ -13,6 +13,41 @@ fn emit_list_rule() -> String {
 	return "__nikaia_list"
 }
 
+/// The template rule a `list` of the values a typed read builds lowers to:
+/// `emit_list_rule`'s, its first item read by a rule of its own.
+fn emit_typed_list_rule() -> String {
+	return "__nikaia_typed_list"
+}
+
+/// **The marker rules of a typed read** (ADR-grammar-typed-read-v2 D3, #2495):
+/// each reads what the rule it is named for reads, and its name on a
+/// failure's stack says where in the value the parse was - in a list's first
+/// item, in the item the repetition around it numbers, in a member's value.
+/// `runtime/parse_error.nika` reads them. Upper case, as `emit_here_rule`'s:
+/// a lexical rule skips no whitespace of its own.
+fn emit_first_marker() -> String {
+	return "NIKAIA_FIRST__"
+}
+
+fn emit_item_marker() -> String {
+	return "NIKAIA_ITEM__"
+}
+
+/// The marker rule of the member `name` of the `at`th `members[S]`: a rule's
+/// name holds letters and digits, so any other character is its number
+/// between two `_`.
+fn emit_field_marker(at: i64, name: String) -> String sync {
+	let mut written = f"NIKAIA_FIELD_{at}__"
+	for c in name.scalars {
+		if c.is_ascii_alphanumeric() {
+			written.push(c)
+		} else {
+			written.push_str(f"_{c as u32}_")
+		}
+	}
+	return written
+}
+
 /// The Rust tuple of `parts`, a one-part one with its comma.
 fn emit_members_tuple(parts: ref Vec[String]) -> String {
 	if parts.is_empty() {
@@ -801,6 +836,14 @@ impl EmitState {
 			}
 		}
 		walk.grammar_rule_types = types
+		let mut typed: collections::BTreeMap[String, GrammarRule] = collections::BTreeMap()
+		for rule in def.rules {
+			if rule.copied_for.len() > 0 && rule.ret_type != null {
+				typed.insert(emit_text(world, rule.name), rule.clone())
+			}
+		}
+		walk.grammar_typed = typed
+		walk.grammar_items = collections::BTreeSet()
 		let mut names: collections::BTreeSet[String] = collections::BTreeSet()
 		for rule in def.rules {
 			names.insert(emit_text(world, rule.name))
@@ -1016,6 +1059,7 @@ impl EmitState {
 			out.push(f"\n        rule {list}_more<T>(item: Rule<T>, sep) -> T =\n")
 			out.push("          sep x:item\n")
 			out.push("            -> { x }\n")
+			self.emit_item_rules(world, walk, out, host)
 		}
 		// **Each guarded run's scan is an `extern rule`** (#3193,
 		// `emit_scanned_run`) over the function written after the grammar.
@@ -1052,6 +1096,95 @@ impl EmitState {
 		walk.grammar_lexical = false
 	}
 
+	/// **The rules a `list` of typed values needs** (ADR-grammar-typed-read-v2
+	/// D3, #2495): the list itself, and for each rule that reads its items the
+	/// two markers, one around the first item and one around every other.
+	fn emit_item_rules[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		mut out: EmitOut,
+		host: ref H,
+	) sync throws {
+		if walk.grammar_items.is_empty() {
+			return
+		}
+		let list = emit_typed_list_rule()
+		out.push(f"\n        rule {list}<T>(first: Rule<T>, item: Rule<T>, sep) -> Vec<T> =\n")
+		out.push(f"          head:first rest:{emit_list_rule()}_more<T>(item = item, sep = sep)*\n")
+		out.push("            -> { let mut all = vec![head]; all.extend(rest); all }\n")
+		out.push("        | \"\"\n")
+		out.push("            -> { Vec::new() }\n")
+		let items = walk.grammar_items.clone()
+		for name in items {
+			let found: GrammarRule? = walk.grammar_typed.get(name)?.clone()
+			let rule = found ?? continue
+			let mut ret: String = ""
+			match rule.ret_type {
+				ty => { ret = emit_grammar_input_lifetime(host.ty_named(walk, ty)) },
+				null => {},
+			}
+			let values = self.emit_rule_values(world, walk, host, rule)
+			let mut taken = ""
+			let mut handed = ""
+			if values.len() > 0 {
+				let mut passed: Vec[String] = []
+				for arg in rule.args {
+					let one = emit_text(world, arg.name)
+					passed.push(f"{one} = {one}")
+				}
+				for option in rule.config {
+					let one = emit_text(world, option.name)
+					passed.push(f"{one} = {one}")
+				}
+				taken = f"({values.join(", ")})"
+				handed = f"({passed.join(", ")})"
+			}
+			for marker in [emit_first_marker(), emit_item_marker()] {
+				out.push(f"\n        rule {marker}{name}{taken} -> {ret} =\n")
+				out.push(f"          v:{name}{handed}\n")
+				out.push("            -> { v }\n")
+			}
+		}
+	}
+
+	/// **The values a rule takes** (ADR-grammar-syntax-v1 D12), as its header
+	/// writes them, its options after its parameters: the engine takes them by
+	/// position.
+	fn emit_rule_values[H: EmitHost](
+		ref self,
+		world: ref EmitWorld,
+		mut walk: EmitWalk,
+		host: ref H,
+		rule: ref GrammarRule,
+	) -> Vec[String] sync throws {
+		let mut values: Vec[String] = []
+		let taken: GrammarRule = walk.grammar_values.get(emit_text(world, rule.name))?.clone()
+			?? rule.clone()
+		for arg in taken.args {
+			// **A lent value is a reference of the call's own lifetime**
+			// (ADR-grammar-actions-v1 D7): one the caller made for the call, `Two([])`,
+			// lives as long as the call does, not as long as the input.
+			let mut owned = arg.ty.clone()
+			owned.is_view = false
+			let mut written = host.ty_named(walk, owned)
+			if arg.ty.is_view && written == "String" {
+				written = "&str"
+			} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
+				// **A lent `Bytes` is a run of bytes** (ADR-373 D4, ADR-320
+				// D11), as a function's is: a bound `bytes(..)` is one (#3197).
+				written = "&[u8]"
+			} else if arg.ty.is_view {
+				written = f"&{written}"
+			}
+			values.push(f"{emit_text(world, arg.name)}: {written}")
+		}
+		for option in rule.config {
+			values.push(f"{emit_text(world, option.name)}: {host.ty_named(walk, option.ty)}")
+		}
+		return values
+	}
+
 	fn emit_grammar_rule[H: EmitHost](
 		ref self,
 		world: ref EmitWorld,
@@ -1085,32 +1218,9 @@ impl EmitState {
 			text => { label = f" # {rust_string(text)}" },
 			null => {},
 		}
-		// **The values a rule takes** (ADR-grammar-syntax-v1 D12), its options after
-		// its parameters: the engine takes them by position.
-		let mut values: Vec[String] = []
+		let values = self.emit_rule_values(world, walk, host, rule)
 		let taken: GrammarRule = walk.grammar_values.get(emit_text(world, rule.name))?.clone()
 			?? rule.clone()
-		for arg in taken.args {
-			// **A lent value is a reference of the call's own lifetime**
-			// (ADR-grammar-actions-v1 D7): one the caller made for the call, `Two([])`,
-			// lives as long as the call does, not as long as the input.
-			let mut owned = arg.ty.clone()
-			owned.is_view = false
-			let mut written = host.ty_named(walk, owned)
-			if arg.ty.is_view && written == "String" {
-				written = "&str"
-			} else if arg.ty.is_view && emit_grammar_plain_bytes(world, arg.ty) {
-				// **A lent `Bytes` is a run of bytes** (ADR-373 D4, ADR-320
-				// D11), as a function's is: a bound `bytes(..)` is one (#3197).
-				written = "&[u8]"
-			} else if arg.ty.is_view {
-				written = f"&{written}"
-			}
-			values.push(f"{emit_text(world, arg.name)}: {written}")
-		}
-		for option in rule.config {
-			values.push(f"{emit_text(world, option.name)}: {host.ty_named(walk, option.ty)}")
-		}
 		// What a guarded run's scan may read (#3193, `emit_scanned_run`):
 		// the rule's values as its header writes them, and the names its
 		// labels bind, which a scan cannot see.
@@ -2341,6 +2451,14 @@ impl EmitState {
 				let mut takes: Vec[String] = ["i: usize"]
 				takes.extend(members_held_params(calls.held).iter().skip(calls.ahead).cloned())
 				out.push(f"\n        rule {rule}_value({takes.join(", ")}) -> {self.rust_option()}<{piece}> =\n")
+				// **Each field's value is read by a marker rule** (#2495):
+				// its name on a failure's stack is the step to the member. It
+				// takes the values its rule is called with (#2602).
+				let marker_takes = members_in_brackets(takes.iter().skip(1).cloned().collect())
+				let marker_given = members_in_brackets(
+					passed_all.iter().skip(calls.ahead).cloned().collect(),
+				)
+				let mut markers: Vec[(String, String, String)] = []
 				let mut separator = "  "
 				for i in 0..<fields.len() {
 					match calls.on_null {
@@ -2354,13 +2472,26 @@ impl EmitState {
 						null => {},
 					}
 					let mut one = nothing.clone()
-					let read_by = calls.values.get(i)?.clone() ?? ""
+					let mut read_by = calls.values.get(i)?.clone() ?? ""
 					let from_either = walk.grammar_rule_types.get(emit_text(
 						world,
 						fields[i].value,
 					))?.contains("EitherText")
 						?? false
 					one[i] = f"Some(Some({self.member_into(world, walk, host, fields[i].ty, "v", from_either)}))"
+					match walk.grammar_rule_types.get(emit_text(world, fields[i].value))?.clone() {
+						ty => {
+							let mut member: String = emit_text(world, fields[i].name)
+							match wires {
+								given => { member = given.get(i)?.clone() ?? member },
+								null => {},
+							}
+							let marker = emit_field_marker(at, member)
+							markers.push((marker.clone(), emit_grammar_input_lifetime(ty), read_by))
+							read_by = f"{marker}{marker_given}"
+						},
+						null => {},
+					}
 					out.push(f"        {separator}not(if(i != {i})) v:{read_by}\n")
 					out.push(f"            -> {{ Some({emit_members_tuple(one)}) }}\n")
 					separator = "| "
@@ -2374,6 +2505,11 @@ impl EmitState {
 						out.push(f"        {separator}not(if(i != {fields.len()})) \"\"\n")
 						out.push("            -> { None }\n")
 					},
+				}
+				for (marker, ty, value) in markers {
+					out.push(f"\n        rule {marker}{marker_takes} -> {ty} =\n")
+					out.push(f"          v:{value}\n")
+					out.push("            -> { v }\n")
 				}
 			},
 			else => {},
