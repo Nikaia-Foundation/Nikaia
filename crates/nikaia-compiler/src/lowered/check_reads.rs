@@ -97,7 +97,7 @@ impl CheckState {
             _ => { },
         }
         let node = id_of(value) as i64;
-        if self.flow.list_ends.contains(&node) {
+        if self.flow.list_ends.contains(&node) || self.flow.lent_ends.contains(&node) && !self.facts.copied_walks.contains(&node) {
             let inner = match want {
                 Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); inner.clone() },
                 _ => return,
@@ -107,7 +107,7 @@ impl CheckState {
                 let added = self.facts.copied_reads.insert(node);
                 return;
             }
-            self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `first` or `last` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
+            self.an_end_kept(want, value, span);
             return;
         }
         if !self.flow.map_read_sites.contains(&node) || self.facts.copied_walks.contains(&node) { return; }
@@ -128,6 +128,10 @@ impl CheckState {
             let added = self.facts.copied_reads.insert(node);
             return;
         }
+        if a_read_of_an_end(world, value) {
+            self.an_end_kept(want, value, span);
+            return;
+        }
         if self.flow.list_gets.contains(&node) {
             self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a list's `get` is a view of what the list keeps.", want.shown()), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.get(i)?.clone()`."))));
             return;
@@ -140,6 +144,23 @@ impl CheckState {
                 value = __nikaia_next.1;
             }
         }
+    }
+    // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+    // this was written - see `contracts::sync`.
+    pub(crate) fn an_end_kept(&mut self, want: &Ty, value: &Expr, span: &Span) {
+        let callee: String = match value {
+            Expr::MethodCall { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
+            },
+            Expr::SafeMethod { receiver, .. } => {
+                let receiver = nikaia_std::boxed::open(receiver);
+                nikaia_std::block::Text::from(nikaia_std::index::or(self.facts.method_callees.get(&(id_of(receiver) as i64)), || "").to_string())
+            },
+            _ => String::from(""),
+        };
+        let holder = if callee.contains("BTreeSet") { "set" } else { "list" };
+        self.findings.push(check_refusal("NK1102", span, format!("This keeps a `{}` of its own, and a {}'s `first` or `last` is a view of what the {} keeps.", want.shown(), holder, holder), vec![String::from("Nikaia never makes a copy behind your back, so the copy is written where it happens.")], Some(String::from("Write `?.clone()` after the read: `xs.first()?.clone()`."))));
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
@@ -205,7 +226,7 @@ impl CheckState {
                 let name = *name;
                 let written = nikaia_std::block::Text::from(world.words.resolve(name).to_string());
                 let local = match self.binding(&written) { Some(__nikaia_value) => __nikaia_value, None => return };
-                if local.lent || copies_as_a_view(&local.ty) { let added = self.facts.viewed_numbers.insert((span.start as i64, written)); }
+                if local.lent || copies_as_a_view(&local.ty) { ::core::mem::drop(local); let added = self.facts.viewed_numbers.insert((span.start as i64, written)); }
             },
             _ => { },
         }
@@ -505,7 +526,7 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, boxed: &[String], handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
+    pub(crate) fn parts_taken_out_of_a_mut_parameter(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, path: &str, body: &Expr, subject: &Ty, parts: &collections::BTreeMap<String, Ty>, handed_from: i64, gives_from: i64, from: i64, until: Option<i64>) {
         let root = a_root_segment(path);
         let given = nikaia_std::index::or(self.binding(&root).as_ref().map(|__nikaia_it| __nikaia_it.changing), || false);
         let a_view = !given && self.a_changing_view(&root);
@@ -527,7 +548,7 @@ impl CheckState {
             view = self.a_view_described(&root);
             around = self.frame_of(&root);
         }
-        if self.parts_given_back_in_place(world, path, subject_binding, &found, boxed, handed_from, gives_from, &view, around) { return; }
+        if self.parts_given_back_in_place(world, path, subject_binding, &found, handed_from, gives_from, &view, around) { return; }
         let mut any = false;
         for (part, binding) in found.iter() {
             let binding = *binding;
@@ -546,7 +567,7 @@ impl CheckState {
         }
         if !any { return; }
         let mut values: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for local in frame.iter() { values.insert(local.id); }
+        for local in frame.iter() { values.insert(local.id); } ::core::mem::drop(frame);
         let mut inside: collections::BTreeSet<i64> = collections::BTreeSet::new();
         for (outer, inner) in self.narrowing.in_place_inner.iter() {
             let outer = *outer;let inner = *inner;
@@ -590,11 +611,10 @@ impl CheckState {
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
     // this was written - see `contracts::sync`.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], boxed: &[String], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
+    pub(crate) fn parts_given_back_in_place(&mut self, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, subject: &str, subject_binding: Option<i64>, found: &[(String, i64)], handed_from: i64, gives_from: i64, view: &str, around: i64) -> bool {
         let mut ids: collections::BTreeSet<i64> = collections::BTreeSet::new();
-        for (name, id) in found.iter() {
+        for (_, id) in found.iter() {
             let id = *id;
-            if nikaia_std::list::contains(&boxed, &name) { return false; }
             ids.insert(id);
         }
         let mut assigned = false;
@@ -647,6 +667,19 @@ impl CheckState {
         let checked = check_numeric(&from_name) && check_numeric(&into_name) && !always_fits;
         let at = operand;
         if !checked { let added = self.flow.widening_casts.insert(at); } else if from_a_float { self.facts.narrowing_casts.insert(at, FactNarrowing::FromFloat); } else { self.facts.narrowing_casts.insert(at, FactNarrowing::Integer); }
+    }
+}
+
+// sync (Part II, 12.1): pure CPU, cannot pause. Checked before
+// this was written - see `contracts::sync`.
+pub(crate) fn a_read_of_an_end(world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, value: &Expr) -> bool {
+    match value {
+        Expr::MethodCall { method, args, .. } | Expr::SafeMethod { method, args, .. } => {
+            let method = *method;
+            let name = world.words.resolve(method);
+            args.is_empty() && (name == "first" || name == "last")
+        },
+        _ => false,
     }
 }
 

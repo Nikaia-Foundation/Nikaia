@@ -277,7 +277,11 @@ pub(crate) fn check_core_expr_a_map_read(world: &CheckWorld<'_, '_, '_, '_, '_, 
     match expr {
         Expr::Index { .. } => true,
         Expr::MethodCall { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
-        Expr::SafeMethod { method, .. } => { let method = *method; world.words.resolve(method) == "get" },
+        Expr::SafeMethod { method, .. } => {
+            let method = *method;
+            let name = world.words.resolve(method);
+            name == "get" || name == "first" || name == "last"
+        },
         _ => false,
     }
 }
@@ -1034,8 +1038,8 @@ pub(crate) fn check_core_expr_dsl<H: CheckHost>(state: &mut CheckState, world: &
     let plain = bare && context.is_none();
     let deferred = is_deferred(&name, content);
     if context.is_none() && !deferred && name != "html" {
-        let __keep_60258 = nikaia_std::tether::Keep::new();
-        let named = check_core_dsl_named(world, target, package, entry, &__keep_60258);
+        let __keep_60388 = nikaia_std::tether::Keep::new();
+        let named = check_core_dsl_named(world, target, package, entry, &__keep_60388);
         if named.is_some() {
             let over = match named { Some(__nikaia_value) => __nikaia_value, None => return Ty::Unknown };
             return check_core_a_block_over_a_grammar(state, world, host, expr, &over, content, span);
@@ -1056,7 +1060,7 @@ pub(crate) fn check_core_async_within<H: CheckHost>(state: &mut CheckState, worl
     let want = Ty::Named { name: String::from("time::Duration"), args: vec![], view: false };
     let mut found = walked.clone();
     if walked.is_open() && state.number_shaped(world, d) { found = Ty::Named { name: String::from("i64"), args: vec![], view: false }; }
-    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) });
+    state.expect_type(world, &found, &want, span, "argument", &mut |found_text, wanted_text| { format!("This deadline is `{}`, but `within:` takes a `{}`.", found_text, wanted_text) }); ::core::mem::drop(walked);
     let function = nikaia_std::index::or(match state.current.as_ref() {
         Some(__nikaia_it) => Some(__nikaia_it.clone()),
         None => None,
@@ -1278,7 +1282,7 @@ pub(crate) fn check_core_task_may_take(state: &CheckState, world: &CheckWorld<'_
     let a_let = match local.without_mut {
         None => local.written_mut,
         Some(ref held) => matches!(held.kind, CheckKind::Let),
-    };
+    }; ::core::mem::drop(local);
     if !a_let || !check_core_crosses_freely(state, world, ty) { return false; }
     let count = state.repeats.len() as i64;
     count == 0 || unsafe { nikaia_std::proven::read(&state.repeats, (nikaia_std::proven::sub::<i64>(count, 1)) as usize) }.frame <= state.frame_holding(name)
@@ -1362,7 +1366,7 @@ pub(crate) fn check_core_async_fails(state: &mut CheckState, span: &Span, error:
 pub(crate) fn check_core_expr_pushed_cut(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, '_, '_, '_, '_, '_, '_, '_>, cut: &Expr, span: &Span) -> bool {
     let source = match given_cut_source(cut, world.words) { Some(__nikaia_value) => __nikaia_value, None => return false };
     let held = match state.binding(&source) { Some(__nikaia_value) => __nikaia_value, None => return false };
-    if held.lent || held.ty.is_a_view() || state.a_lent_let(world, match check_core_stmt_given_source(cut) { Some(__nikaia_value) => __nikaia_value, None => return false }) { return false; }
+    if held.lent || held.ty.is_a_view() || state.a_lent_let(world, match check_core_stmt_given_source(cut) { Some(__nikaia_value) => __nikaia_value, None => return false }) { return false; } ::core::mem::drop(held);
     state.facts.pushed_cuts.insert(node_key(cut));
     state.facts.cut_gives.insert(node_key(cut));
     state.hands_over_name(world, &source, "given to the list it is pushed into", span);

@@ -1,0 +1,8 @@
+error[NK1104]: This lambda returns `String`, but `fn(i64) -> i64` returns `i64`.
+   --> tests/a_lambda_of_an_untyped_choice_is_held_to_the_type_of_its_use.nika:10:29
+    |
+ 10 | 	let g = if a > 2 { fn(x) { "no" } } else { fn(x) { x } }
+    |                             ^^^^
+    |
+    = help: Make it an `i64`, or change the declaration to `String`.
+1 type error

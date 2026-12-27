@@ -385,7 +385,7 @@ pub(crate) fn compare_declared(asking: &CheckComparable<'_, '_, '_, '_, '_, '_, 
         }
         let mut compares = true;
         let mut totally = true;
-        for part in parts.iter() { if !asking.of(part) { compares = false; } else if !asking.totally(part) { totally = false; } }
+        for part in parts.iter() { if !asking.of(part) { compares = false; } else if !asking.totally(part) { totally = false; } } ::core::mem::drop(parts);
         if !compares { continue; }
         found.compares.push(nikaia_std::block::Text::from(name.to_string()));
         if totally {

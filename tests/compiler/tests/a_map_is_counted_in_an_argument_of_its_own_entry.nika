@@ -1,0 +1,10 @@
+// `m.len()` as the argument of `or_insert` is read before the entry is made
+// (#5064): `m` holds one pair then.
+use std::collections
+
+fn main() throws {
+	let mut m: collections::HashMap[i64, i64] = collections::HashMap()
+	m.insert(1, 2)
+	m.entry(3).or_insert(m.len())
+	println(f"{m.len()} {m[3] ?? 0}")
+}

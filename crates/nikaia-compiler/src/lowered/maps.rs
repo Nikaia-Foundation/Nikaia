@@ -327,7 +327,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
             if *p == path { return MpRes::Map(id); }
         }
         let mut under = path.is_empty();
-        for (p, _) in held.iter() { if *p != path && mp_under(p, &path) { under = true; } }
+        for (p, _) in held.iter() { if *p != path && mp_under(p, &path) { under = true; } } ::core::mem::drop(held);
         if under { return MpRes::Part; }
         MpRes::Not
     }
@@ -1229,7 +1229,7 @@ impl<'a> MpBody<'a, 'a, 'a, 'a> {
                     for i in 0..bindings.len() as i64 {
                         let found = if i == unsafe { nikaia_std::proven::sub::<i64>(bindings.len() as i64, 1) } { element.copy_owned() } else { vec![] };
                         self.name_holds(mp_text(self.words, *unsafe { nikaia_std::proven::read(&bindings, (i) as usize) }), &found);
-                    }
+                    } ::core::mem::drop(element);
                     self.joins_block(body, own, false);
                     match handler {
                         Some(caught) => { self.joins_block(caught, own, false); },
@@ -1740,7 +1740,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String
         }
     }
     let owners = b.roots.copy_owned();
-    for (_, held) in owners.iter() { b.link_inner(&mp_inner_links(held)); }
+    for (_, held) in owners.iter() { b.link_inner(&mp_inner_links(held)); } ::core::mem::drop(owners);
     if read_body {
         b.block(body, ret.is_some());
         let left = b.literals.copy_owned();
@@ -1800,7 +1800,7 @@ pub(crate) fn mp_lines(held: &MpHeld<'_>, structs: &collections::BTreeMap<String
             Some(__nikaia_it) => Some(__nikaia_it.clone()),
             None => None,
         }).as_ref()));
-    }
+    } ::core::mem::drop(classes);
     #[allow(unused_mut)] let mut param_names: Vec<String> = vec![]; #[allow(unused_mut, clippy::redundant_locals)] let mut out = out;
     for p in params.iter() { if p.name != mp_self() { param_names.push(nikaia_std::block::Text::from(p.name.to_string())); } }
     if !exact {

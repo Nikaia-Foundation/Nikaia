@@ -1,0 +1,8 @@
+error[NK1106]: `fs::Root::Dir` holds `fs::Path`, but you're giving it `fs::Root`.
+  --> tests/a_root_where_a_path_belongs_is_refused.nika:6:35
+   |
+ 6 | 	fs::write("a.txt", fs::Root::Dir(fs::scratch()), "a")
+   |                                   ^^^^^^^^^^^^^
+   |
+   = help: Make it a `fs::Path`, or change the declaration to `fs::Root`.
+1 type error

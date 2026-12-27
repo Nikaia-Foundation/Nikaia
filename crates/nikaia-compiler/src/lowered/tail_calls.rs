@@ -632,7 +632,7 @@ impl CheckState {
                     Ty::Named { name, args, .. } => (name, args),
                     _ => return false,
                 };
-                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tail_views_type(world, arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; }
+                if ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { tail_views_type(world, arg) }) { __nikaia_found = true; break; } } __nikaia_found } } }) { return false; } ::core::mem::drop(args);
                 let contract = match world.own.types.get(nikaia_std::index::as_text(&name)) { Some(__nikaia_value) => __nikaia_value, None => return false };
                 for field in fields.iter() {
                     let named = words.resolve(field.name);
@@ -867,10 +867,10 @@ pub(crate) fn tail_given(state: &mut CheckState, world: &CheckWorld<'_, '_, '_, 
                 let seen = ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match assigned.iter() { __nikaia_cursor => { let mut __nikaia_count = 0_i64; for __nikaia_item in __nikaia_cursor { __nikaia_count += __nikaia_apply(&__nikaia_item, |one| { one.0 == named }) as i64; } __nikaia_count } } });
                 if all == seen && !lost.contains(nikaia_std::index::as_text(&named)) { state.flow.tails.outside.insert(node); }
                 if all == 0 { state.flow.tails.kept.insert(node); }
-            }
+            } ::core::mem::drop(assigned);
             if state.flow.tails.outside.is_empty() { return; }
             continue;
-        }
+        } ::core::mem::drop(assigned);
         let mut fell = false;
         for node in failed.iter() {
             let node = *node;
@@ -1170,7 +1170,7 @@ impl CheckState {
         if !unseen { return None; }
         let mut leaves = receives <= TAIL_OUTSIDE;
         for i in 0..handed.len() as i64 { leaves = leaves && self.tail_leaves(match answers.get::<usize>(nikaia_std::count::of(i)).copied() { Some(__nikaia_value) => __nikaia_value, None => return None }, *unsafe { nikaia_std::proven::read(&handed, (i) as usize) }); }
-        for passed in options.iter() { leaves = leaves && self.tail_leaves(TAIL_MADE, &passed.value); }
+        for passed in options.iter() { leaves = leaves && self.tail_leaves(TAIL_MADE, &passed.value); } ::core::mem::drop(options);
         Some(TailCall { node, receiver: receives, args: answers, loops: loops.copy_owned(), leaves, fixed: judge.fixed.copy_owned() })
     }
     // sync (Part II, 12.1): pure CPU, cannot pause. Checked before

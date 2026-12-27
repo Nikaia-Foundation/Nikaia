@@ -355,7 +355,7 @@ impl CheckState {
                     let name = nikaia_std::block::Text::from(world.words.resolve(each.name).to_string());
                     let field = nikaia_std::index::or(check_core_flow_field_type(&declared, &name), || Ty::Unknown);
                     self.a_struct_pattern_against_its_fields(world, &each.pat, &substitute(&field, &bound), span);
-                }
+                } ::core::mem::drop(declared);
                 self.a_pattern_names_its_fields(world, &match target { Some(__nikaia_value) => __nikaia_value, None => return }, fields, rest, span);
             },
             _ => { },

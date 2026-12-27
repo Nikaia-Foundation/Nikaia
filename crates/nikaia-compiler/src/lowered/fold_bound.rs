@@ -949,7 +949,7 @@ impl FbWalk {
                 }
                 if names.len() == 1 {
                     let mut found: Option<FbTy> = None;
-                    if ty.is_some() { found = Some(FbTy::of(ix.words, match ty { Some(__nikaia_value) => __nikaia_value, None => return env })); } else { found = self.type_of(ix, value, &env); }
+                    if ty.is_some() { found = Some(FbTy::of(ix.words, match ty { Some(__nikaia_value) => __nikaia_value, None => { ::core::mem::drop(found); return env } })); } else { found = self.type_of(ix, value, &env); }
                     if found.is_some() { env.insert(ix.text(*unsafe { nikaia_std::proven::read(&names, (0) as usize) }), match found { Some(__nikaia_value) => __nikaia_value, None => return env }); }
                 }
             },

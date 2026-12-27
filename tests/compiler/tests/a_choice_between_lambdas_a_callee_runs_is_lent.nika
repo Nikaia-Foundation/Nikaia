@@ -1,0 +1,149 @@
+// An `if` or a `match` that chooses the lambda a function only runs is that
+// lambda, lent as one written there is: it borrows what it captures, may change
+// it, and what decides is evaluated once, where it is written (#5263).
+
+struct P {
+	n: i64,
+	name: String,
+}
+
+enum Way {
+	Up,
+	Down,
+}
+
+struct Bag {
+	n: i64,
+}
+
+impl Bag {
+	fn each(ref self, by: i64, f: fn(i64) -> i64) -> i64 {
+		return f(self.n) * by
+	}
+}
+
+fn go(f: fn(i64) -> i64) -> i64 {
+	return f(1) + f(2)
+}
+
+fn quick(f: fn(i64) -> i64 sync) -> i64 sync {
+	return f(1) + f(2)
+}
+
+fn risky(f: fn(i64) -> i64 throws) -> i64 throws {
+	return f(1) + f(2)
+}
+
+fn said(f: fn(String) -> String) -> String {
+	return f("ab")
+}
+
+fn each(f: fn(i64)) {
+	f(1)
+	f(2)
+}
+
+fn one(x: i64) -> i64 {
+	return x + 1
+}
+
+fn ready(says: String) -> bool throws {
+	println(f"asked {says}")
+	return says == "yes"
+}
+
+fn first() -> i64 throws {
+	println("first")
+	return 10
+}
+
+fn both(n: i64, f: fn(i64) -> i64) -> i64 {
+	return n + f(1)
+}
+
+fn made() -> Vec[i64] throws {
+	println("made")
+	return [1, 2, 3]
+}
+
+// A capture is borrowed, changed and read afterwards.
+fn lent() throws {
+	let a = 3
+	let mut xs = [1, 2]
+	xs.push(a)
+	println(go(if a > 2 { fn(x) { x + xs.len() } } else { fn(x) { x } }))
+	xs.push(4)
+	println(xs.len())
+	let mut n = 0
+	each(if a > 2 { fn(x) { n += x } } else { fn(x) { n -= x } })
+	println(n)
+	each(if n > 2 { fn(x) { n -= x } } else { fn(x) { n += x } })
+	println(n)
+	println(quick(match a { 1 => fn(x) { x }, 3 => fn(x) { x * xs.len() }, else => fn(x) { 0 } }))
+	println(risky(if a > 2 { fn(x) { x + a } } else { one }))
+	println(Bag { n: 4 }.each(2, if a > 2 { fn(x) { x + a } } else { fn(y) { y } }))
+	println(said(if a > 2 { fn(s) { f"{s}{a}" } } else { fn(t) { t + "!" } }))
+	println(said(if a < 2 { fn(s) { f"{s}{a}" } } else { fn(t) { t + "!" } }))
+}
+
+// What an arm binds, or a test proves, is read in its lambda.
+fn proved(o: i64?, way: Way) throws {
+	println(go(if o != null { fn(x) { x + o } } else { fn(x) { x } }))
+	println(go(match o { null => fn(x) { x }, k => fn(x) { x * k } }))
+	println(go(match way { Way::Up => fn(x) { x + 1 }, Way::Down => fn(x) { x - 1 } }))
+}
+
+// A step of a chain, over numbers, text and a struct.
+fn steps(up: bool) throws {
+	let a = 3
+	let v = [1, 2, 3]
+	let w = v.iter().map(if up { fn(x) { x + a } } else { fn(x) { x } }).collect()
+	println(f"{w[0]} {w[1]} {w[2]}")
+	println(v.iter().filter(if up { fn(x) { x > 1 } } else { fn(x) { x > 0 } }).count())
+	println(v.iter().fold(0, if up { fn(n, x) { n + x } } else { fn(n, x) { n - x } }))
+	println(v.iter().any(if up { fn(x) { x > 2 } } else { fn(x) { x > 5 } }))
+	let mut s = [3, 1, 2]
+	s.sort_by(if up { fn(p, q) { q.compare(p) } } else { fn(p, q) { p.compare(q) } })
+	println(s[0])
+	let texts = ["b", "aa"]
+	println(texts.iter().map(if up { fn(t) { f"{t}{a}" } } else {
+		fn(t) { "none" }
+	}).collect().join(","))
+	let ps = [P { n: 1, name: "a" }, P { n: 5, name: "b" }]
+	for name in ps.iter().map(if up { fn(p) { p.name.clone() } } else { fn(q) { f"{q.n}" } }) {
+		println(name)
+	}
+	let pairs = [("k", 1), ("l", 2)]
+	println(pairs.iter().map(if up { fn((_, m)) { m } } else { fn((_, n)) { n * 10 } }).sum())
+	println(v.iter().map(if up { one } else { fn(x) { x } }).sum())
+	println(f"{v.iter().map(if up { fn(x) { x * 2 } } else { fn(x) { x } }).sum()}")
+}
+
+// What decides is asked once, after what is written before it.
+fn once(says: String) throws {
+	let a = 3
+	println(both(first(), if ready(says) { fn(x) { x + a } } else { fn(x) { x } }))
+	let v = [1, 2, 3]
+	let w = v.iter().map(if ready(says) { fn(x) { x + a } } else { fn(x) { x } })
+	for x in w {
+		println(x)
+	}
+	println(made().iter().map(if ready(says) { fn(x) { x + a } } else { fn(y) { y } }).sum())
+	println(v.iter().map(if ready(says) { fn(x) { x + a } } else { fn(x) { x } })
+			.filter(if ready("yes") { fn(x) { x > 1 } } else { fn(x) { x > 4 } }).count())
+	println(v.iter().fold(if ready("no") {
+		1
+	} else { 2 }, if ready(says) { fn(n, x) { n + x } } else {
+		fn(n, x) { n - x }
+	}))
+}
+
+fn main() throws {
+	lent()
+	proved(4, Way::Up)
+	proved(null, Way::Down)
+	steps(true)
+	steps(false)
+	once("yes")
+	once("no")
+}

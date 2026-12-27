@@ -1,0 +1,66 @@
+// A value is not changed while a name that keeps a lambda reads it, itself or
+// through a walk (#5169), nor by a method that is handed a view of it: one
+// named as a `std` method that changes nothing (#5030), a view made through
+// `?.` (#5029), an element as the value of an `if` (#5028).
+struct R {
+	t: Vec[String],
+	n: i64,
+}
+
+impl R {
+	fn take_in(ref mut self, e: String) {
+		self.n += e.bytes.len()
+	}
+
+	fn add(ref mut self, e: String) {
+		self.n += e.bytes.len()
+	}
+}
+
+fn mk(s: String) -> String {
+	let mut out = String()
+	out.push_str(s)
+	return out
+}
+
+fn under_a_lambda() throws {
+	let mut w: Vec[i64] = [1, 2]
+	let f = fn(x: i64) { x + w[0] }
+	w.push(3)
+	println(f"{f(1)}")
+}
+
+fn under_a_walk() throws {
+	let v = [1, 2]
+	let mut n = 1
+	let it = v.iter().map(fn(x) { x + n })
+	n = 2
+	println(it.count())
+}
+
+fn by_a_method_named_as_one_of_std() throws {
+	let mut r = R { t: [mk("ab ")], n: 0 }
+	r.add(r.t[0])
+	println(r.n)
+}
+
+fn with_a_view_through_a_safe_call() throws {
+	let mut r = R { t: [mk("ab ")], n: 0 }
+	r.take_in(r.t.get(0)?.trim() ?? "")
+	println(r.n)
+}
+
+fn with_an_element_of_an_if() throws {
+	let mut w: Vec[String] = ["a", "b "]
+	let n = w.len()
+	w[0].push_str(if n == 2 { w[1] } else { "x" })
+	println(w[0])
+}
+
+fn main() throws {
+	under_a_lambda()
+	under_a_walk()
+	by_a_method_named_as_one_of_std()
+	with_a_view_through_a_safe_call()
+	with_an_element_of_an_if()
+}

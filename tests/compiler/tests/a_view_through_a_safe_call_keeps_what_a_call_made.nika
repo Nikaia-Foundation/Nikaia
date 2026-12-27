@@ -1,0 +1,35 @@
+// A name bound to a view through `?.` keeps the value the call made for it:
+// a list's first element (#5578), a line of made text (#5634).
+struct Made { name: String }
+
+fn names(n: i64) -> Vec[String] { return [f"a{n}"] }
+
+fn mades(n: i64) -> Vec[Made] { return [Made { name: f"m{n}" }] }
+
+fn text(n: i64) -> String {
+	return f"a{n}\nb"
+}
+
+fn of_a_list() throws {
+	let x = mades(1).first()?.name?.trim() ?? ""
+	println(x)
+	let y = mades(2)[0].name.trim()
+	println(y)
+	let z = names(3).first()?.trim() ?? ""
+	println(z)
+}
+
+fn of_text() throws {
+	let two = text(4).lines().next()?.trim() ?? ""
+	println(two)
+	let n = 5
+	let made = f"a{n}\nb".lines().next()?.trim() ?? ""
+	println(made)
+	let plain = text(6).lines().next() ?? ""
+	println(plain)
+}
+
+fn main() throws {
+	of_a_list()
+	of_text()
+}

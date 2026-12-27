@@ -3687,6 +3687,17 @@ mod written_lowered {
 #[allow(unused_imports)]
 pub use written_lowered::*;
 
+#[allow(unsafe_code)]
+mod written_choice_lowered {
+    #[allow(unused_imports)]
+    use super::*;
+    #[allow(unused_imports)]
+    use nikaia_std::block::names::{CopyOwned, String, Vec, format, vec};
+    include!("lowered/written_choice.rs");
+}
+#[allow(unused_imports)]
+pub use written_choice_lowered::*;
+
 pub mod assets {
     #[allow(unused_imports)]
     pub use super::{Denied, allowlist_entries, leaves_the_root, unused_entries, assets_read_in};
@@ -4731,6 +4742,10 @@ pub mod written {
     #[allow(unused_imports)]
     pub use super::{written_expression};
 }
+pub mod written_choice {
+    #[allow(unused_imports)]
+    pub use super::{ChoiceNames, choice_names, choice_arms_of, choice_noted, choice_left, choice_written_inside, choice_before, choice_written_before};
+}
 pub mod json {
     #[allow(unused_imports)]
     use super::{scalar, IntoEither, IntoEitherMaybe, TextQuoted};
@@ -4821,4 +4836,4 @@ pub fn nikaia_run_tests(filters: &[std::string::String], list: bool, more: std::
 /// **The digest of this lowered set** (#1610): every file `lower-std` wrote
 /// beside this index, and the index above this line. Compiled into the same
 /// crate as the code it names, it is the compiler's identity for its caches.
-pub const LOWERED_DIGEST: &str = "adceecc5bd970bca9e2e9d199a8de1d077293de96095987a501ca49d34f3ef68";
+pub const LOWERED_DIGEST: &str = "167dac670b7e89fa3fd66679b47d895835799ac2fe61d016b968a151356dbdf7";

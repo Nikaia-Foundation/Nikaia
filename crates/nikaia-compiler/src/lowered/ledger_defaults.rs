@@ -63,7 +63,7 @@ pub fn attribute_value(ledger: &Ledger, library: &Ledger, words: &winnow_grammar
             if given >= 0 { value = match ld_argument_text(ledger, library, words, &field.ty, &(&attribute.config[nikaia_std::index::at(given)]).value, &mut *computed) { Some(__nikaia_value) => __nikaia_value, None => return None }; } else { value = nikaia_std::block::Text::from(field.default.to_string()); }
         }
         written.push_in(format!("{}: {}", field.name, value), nikaia_std::block::place::Block);
-    }
+    } ::core::mem::drop(found);
     let joined = nikaia_std::block::Text::from(written.join(", "));
     Some(format!("{} {{ {} }}", name, joined))
 }

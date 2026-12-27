@@ -356,7 +356,7 @@ pub(crate) fn shown_param(part: &Ty) -> (String, String) {
             Some(__nikaia_it) => Some(__nikaia_it.shown()),
             None => None,
         }, || "".into()));
-    }
+    } ::core::mem::drop(changed);
     let written = ty_shown(part);
     if a_whole_view(part) { return (String::from(""), written); }
     let kept = match part {
@@ -539,7 +539,7 @@ pub(crate) fn spoken_in(message: &str, first: &Ty, second: Option<&Ty>) -> Strin
                             None => None,
                         }, || Ty::Unknown)
                     } else { first.clone() };
-                    said = Some(format!("`{}`", ty_shown(&which)));
+                    said = Some(format!("`{}`", ty_shown(&which))); ::core::mem::drop(which);
                     met_first = true;
                 }
                 if said.is_some() { out.push_str(nikaia_std::index::or(&said, || "")); } else { out.push_str(&format!("`{}`", part)); }

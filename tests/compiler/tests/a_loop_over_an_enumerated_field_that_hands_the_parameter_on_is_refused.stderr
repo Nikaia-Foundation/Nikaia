@@ -1,0 +1,10 @@
+error[NK2305]: `walk` is changed here, inside the loop that lends it.
+  --> tests/a_loop_over_an_enumerated_field_that_hands_the_parameter_on_is_refused.nika:8:26
+   |
+ 7 | 	for (at, rule) in walk.rules.iter().enumerate() {
+   |                    ----------------------------- `walk.rules.iter().enumerate()` is lent to this loop
+ 8 | 		if rule == "hi" { lose(walk, at) }
+   |                          ^^^^ `walk` changes here
+   |
+   = help: Collect what the loop wants to change in a list of its own and change it after the loop, or walk copies: add `.cloned().collect()` to the walk.
+1 change to data a view still to be used may point into

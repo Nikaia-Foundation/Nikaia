@@ -278,7 +278,7 @@ pub(crate) fn check_simd_made(wanted: Option<&Ty>, name: &str, args: &[Expr]) ->
         Some(__nikaia_it) => Some(__nikaia_it.copy_owned()),
         None => None,
     }, || Ty::Unknown);
-    if !check_simd_kind(&given).is_empty() { return given; }
+    if !check_simd_kind(&given).is_empty() { return given; } ::core::mem::drop(given);
     if name == "simd::Fixed::from" && args.len() == 1 {
         return match unsafe { nikaia_std::proven::read(&args, (0) as usize) } {
             Expr::ListLit { items, .. } => Ty::Named { name: String::from("simd::Fixed"), args: vec![Ty::Unknown, Ty::Count(items.len() as i64)], view: false },
@@ -540,7 +540,7 @@ impl CheckState {
                     Expr::Variable(name, _) => { let name = *name; match self.binding(world.words.resolve(name)) { Some(__nikaia_value) => __nikaia_value, None => return None } },
                     _ => return None,
                 };
-                if compared.id != local.id { return None; }
+                if compared.id != local.id { return None; } ::core::mem::drop(compared);
                 match self.lanes_splat_of(world, unsafe { nikaia_std::proven::read(&args, (0) as usize) }) { Some(__nikaia_value) => __nikaia_value, None => return None }
             },
             _ => return None,
@@ -642,7 +642,7 @@ impl CheckState {
             next = unsafe { nikaia_std::proven::add::<i64>(next, 1) };
         }
         let id = found.id;
-        let mut most = first;
+        let mut most = first; ::core::mem::drop(found);
         let mut round = 0;
         while round < 8 {
             let _nikaia_turn = nikaia_std::block::Turn::start();

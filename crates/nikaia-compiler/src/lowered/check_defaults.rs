@@ -273,7 +273,7 @@ pub(crate) fn check_defaults_computed_value<H: CheckHost>(state: &mut CheckState
         } { Some(__nikaia_value) => __nikaia_value, None => return };
         if literal_of(&held, &mut |number| { host.float_text(number) }).is_some() { return; }
         message = format!("The default of `{}` is a list of something other than numbers or `bool`s, or a list it would own, and a default of that shape is not built yet.", name);
-    }
+    } ::core::mem::drop(found);
     let (note, help) = match kind {
         CheckComputing::Field => ("A field's default is computed once, where the struct is declared, as a `comptime` is.", format!("Give `{}` a default the build can compute, or leave the default out and give the field in each literal.", name)),
         CheckComputing::Option => ("An option's default is computed once, where the function is declared, as a `comptime` is.", format!("Give `{}` a default the build can compute, or make it a `T?` and decide in the body.", name)),
@@ -380,8 +380,8 @@ pub(crate) fn check_defaults_fold<H: CheckHost>(state: &mut CheckState, world: &
     };
     if merge.is_some() {
         let part = match merge { Some(__nikaia_value) => __nikaia_value, None => return };
-        check_defaults_fold_part(state, world, host, &part, &vec![acc.clone(), acc.clone()], "merge", &owner, &acc, &promised, span);
-    }
+        check_defaults_fold_part(state, world, host, &part, &vec![acc.clone(), acc.clone()], "merge", &owner, &acc, &promised, span); ::core::mem::drop(built); ::core::mem::drop(acc);
+    } else { ::core::mem::drop(built); ::core::mem::drop(acc); }
     for option in spec.config.iter() {
         let found = check_core_expr(state, world, host, &option.value, span);
         check_core_fold_option(state, world, option.name, &option.value, &found, span);

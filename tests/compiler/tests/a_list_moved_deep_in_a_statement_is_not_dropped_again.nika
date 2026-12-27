@@ -1,0 +1,121 @@
+// Known defect: a list handed to process::command(..).run().stdout inside print is refused by rustc (#5592)
+//
+// A list moved anywhere inside the statement of its last use, not only by the
+// outermost call, is gone after it: the lowering wrote a drop of the moved
+// list there, which Rust refused (E0382). A list only lent there is still
+// ended, so the text it views can change afterwards.
+use std::process
+
+struct Holder {
+	items: Vec[String],
+}
+
+impl Holder {
+	fn count(self) -> i64 {
+		return self.items.len() as i64
+	}
+}
+
+fn held(items: Vec[String]) -> Holder {
+	return Holder { items: items }
+}
+
+struct Parts {
+	items: Vec[String],
+}
+
+impl Parts {
+	fn count(self) -> i64 {
+		return self.items.len() as i64
+	}
+}
+
+fn parted(items: Vec[String]) -> Parts {
+	return Parts { items: items }
+}
+
+fn size(items: Vec[String]) -> i64 {
+	return items.len() as i64
+}
+
+fn made() -> String {
+	let mut text = String()
+	text.push_str("x-y")
+	return text
+}
+
+fn commands() throws {
+	let dir = process::command("echo", ["x"]).run().stdout.trim().clone()
+	if !process::is_operand(dir) {
+		process::exit(2)
+	}
+	let row: Vec[String] = ["a", dir.clone()]
+	print(process::command("echo", row).run().stdout)
+	println(dir)
+}
+
+fn fresh() throws {
+	let src = made()
+	let hole: Vec[String] = ["a", src.clone()]
+	println(f"hole {held(hole).count()}")
+	let field: Vec[String] = ["b", src.clone()]
+	println(Holder { items: field }.count())
+	let branch: Vec[String] = ["c", src.clone()]
+	println(if !src.is_empty() { held(branch).count() } else { 0 })
+	println(src)
+}
+
+fn sum() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	let n = 1 + parted(row).count()
+	src.push_str("!")
+	println(f"sum {n} {src}")
+}
+
+fn condition() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	if parted(row).count() > 1 {
+		println("many")
+	}
+	src.push_str("!")
+	println(src)
+}
+
+fn bound_in_a_branch() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	if !src.is_empty() {
+		let inner = row
+		println(inner.len())
+	}
+	src.push_str("!")
+	println(src)
+}
+
+fn out_of_a_branch() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	println((if !src.is_empty() { row } else { row }).len())
+	src.push_str("!")
+	println(src)
+}
+
+fn only_lent() throws {
+	let mut src = made()
+	let row = src.split("-").collect()
+	println(1 + size(if !src.is_empty() { row } else { row }))
+	src.push_str("!")
+	println(src)
+}
+
+fn main() throws {
+	commands()
+	fresh()
+	sum()
+	condition()
+	bound_in_a_branch()
+	out_of_a_branch()
+	only_lent()
+}
