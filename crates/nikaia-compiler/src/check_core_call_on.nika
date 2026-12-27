@@ -1744,6 +1744,17 @@ fn check_core_call_on_receiver_offset(contract: ref FnContract) -> i64 sync {
 	return if signature.takes_a_receiver() { 1 } else { 0 }
 }
 
+/// Whether the argument `at` is kept as the type variable its contract writes
+/// there, `value: $T`, not lent as `ref $T` (#5498).
+fn check_core_call_on_a_slot(contract: ref FnContract, at: i64) -> bool sync {
+	let signature = contract.signature ?? return false
+	let (_, ty) = call_arguments(signature).get(at) ?? return false
+	return match ty {
+		Ty::Var { view, .. } => !view,
+		else => false,
+	}
+}
+
 /// Whether the method lends the position `at` of its contract's parameters:
 /// one of this program's own as its body reads it, another's by its ledger.
 fn check_core_call_on_lends(
@@ -1781,6 +1792,9 @@ fn check_core_call_on_given[H: CheckHost](
 		let want = expected[i]
 		let have = found[i]
 		i += 1
+		if !own && check_core_call_on_a_slot(contract, i - 1) {
+			check_core_places_store_run(state, given, have)
+		}
 		// **An own method that lends the position keeps nothing**
 		// (ADR-views-v5 D1): a map's or a list's read is lent to its `T?` as
 		// to a free function's (#1258).

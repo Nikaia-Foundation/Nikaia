@@ -1561,6 +1561,7 @@ fn check_core_stmt_wraps_into_nullable[H: CheckHost](
 	span: ref Span,
 ) sync {
 	state.a_map_read_kept(world, found, want, value, span)
+	state.a_proved_list_lent(want, value)
 	let how = check_widened_slot(state, world, host, found, want, value, span)
 	if how != null {
 		let wrap = how ?? return

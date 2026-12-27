@@ -85,7 +85,7 @@ pub(crate) fn path_components(path: &str) -> Option<String> {
 
 pub fn root_dir(names: &winnow_grammar::InternerContext, arg: &Expr) -> Option<String> {
     let (func, args) = match arg {
-        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, args) },
+        Expr::Call { func, args, .. } => { let func = nikaia_std::boxed::open(func); (func, &(args)[..]) },
         _ => return None,
     };
     let is_dir = match func {

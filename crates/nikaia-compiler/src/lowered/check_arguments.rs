@@ -466,6 +466,16 @@ pub(crate) fn check_arguments<H: CheckHost>(state: &mut CheckState, world: &Chec
         let at: i64 = position;
         position = unsafe { nikaia_std::proven::add::<i64>(position, 1) };
         let found_here = (*unsafe { nikaia_std::proven::read(&found, (at) as usize) }).clone();
+        if at < given.len() as i64 && at < wanted.len() as i64 {
+            let (_, want) = unsafe { nikaia_std::proven::read(&wanted, (at) as usize) };
+            match want {
+                Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
+                    Ty::Named { name, view, .. } => { let view = *view; if name == "Vec" { state.facts.run_option_args.insert(node_key(unsafe { nikaia_std::proven::read(&given, (at) as usize) }), view); }; },
+                    _ => { },
+                }; },
+                _ => { },
+            }
+        }
         let known_want = at < wanted.len() as i64 && wholly_known(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1) && !check_arguments_a_var(&unsafe { nikaia_std::proven::read(&wanted, (at) as usize) }.1);
         let mut arms: Vec<CheckArm<'_>> = nikaia_std::block::list(nikaia_std::block::place::Turn);
         if found_here.is_open() && known_want && at < given.len() as i64 { arms = state.arms_to_ask(world, unsafe { nikaia_std::proven::read(&given, (at) as usize) }); }

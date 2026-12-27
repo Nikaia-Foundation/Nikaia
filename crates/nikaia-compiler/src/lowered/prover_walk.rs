@@ -117,7 +117,7 @@ pub(crate) fn prover_bodies(walk: &mut ProverWalk, program: &Program, words: &wi
 pub(crate) fn raw_sink_publish(walk: &mut ProverWalk) {
     if !walk.state.collecting { return; }
     for (function, found) in walk.state.sinks.iter() {
-        if same_found(walk.state.known_sinks.get(nikaia_std::index::as_text(&function)), found) { continue; }
+        if same_found((walk.state.known_sinks.get(nikaia_std::index::as_text(&function))).map(|__nikaia_run| &__nikaia_run[..]), found) { continue; }
         if walk.state.sinks_read.contains(nikaia_std::index::as_text(&function)) { walk.state.sinks_stale = true; }
         walk.state.known_sinks.insert(nikaia_std::block::Text::from(function.to_string()), found.copy_owned());
     }
@@ -126,7 +126,7 @@ pub(crate) fn raw_sink_publish(walk: &mut ProverWalk) {
 // sync (Part II, 12.1): pure CPU, cannot pause. Checked before
 // this was written - see `contracts::sync`.
 #[inline(always)]
-pub(crate) fn same_found(known: Option<&Vec<ParamSink>>, found: &[ParamSink]) -> bool {
+pub(crate) fn same_found(known: Option<&[ParamSink]>, found: &[ParamSink]) -> bool {
     let earlier = match known { Some(__nikaia_value) => __nikaia_value, None => return false };
     if (earlier.len() as i64) != found.len() as i64 { return false; }
     for (one, other) in found.iter().zip(earlier.iter()) { if !one.same(other) { return false; } }
@@ -1124,7 +1124,7 @@ pub(crate) fn prover_mutable_literal(walk: &mut ProverWalk, scope: &mut ProverSc
         Stmt::Let { names, mutable, value, .. } => {
             let mutable = *mutable;
             if !mutable || names.len() != 1 { return; }
-            (names, value)
+            (&(names)[..], value)
         },
         _ => return,
     };
@@ -1943,7 +1943,7 @@ pub(crate) fn prover_sum_exit(walk: &mut ProverWalk, value: &Expr, scope: &Prove
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prover_summary_exits(walk: &mut ProverWalk, value: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String, condition: &mut impl ::core::ops::FnMut(&str, &collections::BTreeSet<String>) -> Vec<logic::SolverTerm>, written_of: &mut impl ::core::ops::FnMut(&Expr) -> String) -> Option<Vec<SummaryExit>> {
     let function = match carrying_function((at.function).as_deref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
-    let path = match copied_path((scope.path).as_ref()) { Some(__nikaia_value) => __nikaia_value, None => return None };
+    let path = match copied_path((scope.path).as_ref().map(|__nikaia_run| &__nikaia_run[..])) { Some(__nikaia_value) => __nikaia_value, None => return None };
     let mut here = scope.clone();
     prover_call_results(walk, value, false, &mut here, program, words, own, &mut *unaliased, &mut *condition, &mut *written_of);
     let returned = match lin_term(value, words, &mut |name| { here.ints.contains(nikaia_std::index::as_text(&name)) }, &mut |name| { prover_pinned(&walk.state.pinned, &here, name) }, &mut walk.arena.nodes) { Some(__nikaia_value) => __nikaia_value, None => return None };
@@ -6829,8 +6829,8 @@ pub(crate) fn prover_may_leave(leaves: &collections::BTreeSet<i64>, stmt: &Stmt,
 pub(crate) fn prover_call_fails(walk: &ProverWalk, e: &Expr, scope: &ProverScope, at: &ProverWhere, program: &Program, words: &winnow_grammar::InternerContext, own: &Ledger, library: &Ledger, unaliased: &mut impl ::core::ops::FnMut(&str) -> String) -> bool {
     if !at.throws_out { return false; }
     let (receiver, args) = match e {
-        Expr::MethodCall { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, args) },
-        Expr::SafeMethod { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, args) },
+        Expr::MethodCall { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, &(args)[..]) },
+        Expr::SafeMethod { receiver, args, .. } => { let receiver = nikaia_std::boxed::open(receiver); (receiver, &(args)[..]) },
         _ => return prover_throws(e, at, program, words, own, library, &mut *unaliased),
     };
     for arg in args.iter() {

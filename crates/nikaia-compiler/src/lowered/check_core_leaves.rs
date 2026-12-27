@@ -1415,7 +1415,7 @@ pub(crate) fn check_core_a_text_option_into_a_view(found: &Ty, expected: &Ty) ->
 
 pub(crate) fn check_core_a_run_option_into_a_view(found: &Ty, expected: &Ty) -> bool {
     let wanted = match expected {
-        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); slice_element(inner).is_some() },
+        Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); slice_element(inner).is_some() || check_core_places_a_list_view(inner) },
         _ => false,
     };
     if !wanted { return false; }
@@ -1590,6 +1590,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
         state.constant_fits(world, given, (want).as_ref(), span);
         check_core_stmt_an_empty_element_typed(state, world, given, &expected);
         if in_an_expression {
+            state.a_proved_list_lent(&expected, std::convert::identity(value));
             let how = check_widened_slot(state, world, host, &found, &expected, std::convert::identity(value), span);
             if how.is_some() {
                 let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };
@@ -1597,6 +1598,7 @@ pub(crate) fn check_core_returns<H: CheckHost>(state: &mut CheckState, world: &C
             }
         } else {
             if !read_off_a_loan { state.a_map_read_kept(world, &found, &expected, given, span); }
+            state.a_proved_list_lent(&expected, std::convert::identity(value));
             let how = check_widened_slot(state, world, host, &found, &expected, std::convert::identity(value), span);
             if how.is_some() {
                 let wrap = match how { Some(__nikaia_value) => __nikaia_value, None => return };

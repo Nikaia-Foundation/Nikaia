@@ -5547,6 +5547,11 @@ impl EmitState {
 				&& self.facts.text_slot_collects.contains(on_node) {
 				out.push(f".map({{ {emit_slot_text_trait()}|s| __NikaiaSlotText::__nikaia_text(s) }})")
 			}
+			// **Views of lists, collected** (#5498): each item is made the
+			// `&[T]` the list holds.
+			if name == "collect" && args.len() == 0 && self.facts.run_collects.contains(on_node) {
+				out.push(emit_run_whole())
+			}
 			// **A method copied on its own type parameters** is called by the
 			// copy's name (#4711); one copied on its owner's keeps its own.
 			if receiver != null {
@@ -6530,6 +6535,7 @@ impl EmitState {
 		if name == "collect"
 			&& walk.owned_param != ""
 			&& !self.facts.text_slot_collects.contains(on_node)
+			&& !self.facts.run_collects.contains(on_node)
 			&& self.emit_list_steps_plain(world, steps)
 			&& self.emit_owned_chain(world, walk, out, host, root, steps, depth, flow, scope) {
 			return true
@@ -6793,6 +6799,9 @@ impl EmitState {
 			// **Text views read from `String` slots** are the `&str` the
 			// list holds (#1388, ADR-text-representation-v2 D1).
 			out.push("__nikaia_out.push(__NikaiaSlotText::__nikaia_text(__nikaia_item)); ")
+		} else if name == "collect" && self.facts.run_collects.contains(on_node) {
+			// **Views of lists** are the `&[T]` the list holds (#5498).
+			out.push("__nikaia_out.push(&__nikaia_item[..]); ")
 		} else if name == "collect" {
 			out.push("__nikaia_out.push(__nikaia_item); ")
 		} else if name == "join" {

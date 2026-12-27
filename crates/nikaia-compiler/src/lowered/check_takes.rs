@@ -2188,7 +2188,7 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
                     Expr::Path(segments, _) => written_path(words, segments),
                     _ => continue,
                 };
-                kept_one_of(words, kept.get(nikaia_std::index::as_text(&callee)), args, &names, returns)
+                kept_one_of(words, (kept.get(nikaia_std::index::as_text(&callee))).map(|__nikaia_run| &__nikaia_run[..]), args, &names, returns)
             },
             Expr::MethodCall { receiver, method, args, .. } => {
                 let receiver = nikaia_std::boxed::open(receiver); let method = *method;
@@ -2196,7 +2196,7 @@ pub(crate) fn a_name_handed_on(words: &winnow_grammar::InternerContext, kept: &c
                 if puts_its_argument(name) { ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |arg| { walked_one_of(words, arg, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }) } else {
                     let own = format!("{}.{}", walked_receiver(words, receiver), name);
                     let key = if kept.contains_key(nikaia_std::index::as_text(&own)) { own } else { format!(".{}", name) };
-                    kept_one_of(words, kept.get(nikaia_std::index::as_text(&key)), args, &names, returns)
+                    kept_one_of(words, (kept.get(nikaia_std::index::as_text(&key))).map(|__nikaia_run| &__nikaia_run[..]), args, &names, returns)
                 }
             },
             Expr::ListLit { items, .. } => ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match items.iter() { __nikaia_cursor => { let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { if __nikaia_apply(__nikaia_item, |item| { walked_one_of(words, item, &names, returns) }) { __nikaia_found = true; break; } } __nikaia_found } } }),
@@ -2299,7 +2299,7 @@ pub(crate) fn walked_names_bound(words: &winnow_grammar::InternerContext, bound:
     }
 }
 
-pub(crate) fn kept_one_of(words: &winnow_grammar::InternerContext, positions: Option<&Vec<i64>>, args: &[Expr], names: &collections::BTreeSet<String>, fields: bool) -> bool {
+pub(crate) fn kept_one_of(words: &winnow_grammar::InternerContext, positions: Option<&[i64]>, args: &[Expr], names: &collections::BTreeSet<String>, fields: bool) -> bool {
     let kept = match positions { Some(__nikaia_value) => __nikaia_value, None => return false };
     ::core::convert::identity({ fn __nikaia_apply<T, R>(item: T, f: impl ::core::ops::FnOnce(T) -> R) -> R { f(item) } match args.iter() { __nikaia_cursor => { let mut __nikaia_index_1: i64 = 0; let mut __nikaia_found = false; for __nikaia_item in __nikaia_cursor { let __nikaia_item = (__nikaia_index_1, __nikaia_item); __nikaia_index_1 += 1; if __nikaia_apply(__nikaia_item, |pair| { kept.contains(&(pair.0 as i64)) && walked_one_of(words, pair.1, names, fields) }) { __nikaia_found = true; break; } } __nikaia_found } } })
 }

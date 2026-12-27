@@ -651,6 +651,18 @@ fn check_arguments[H: CheckHost](
 		let at = position
 		position += 1
 		let found_here = found[at].clone()
+		if at < given.len() && at < wanted.len() {
+			let (_, want) = wanted[at]
+			match want {
+				Ty::Nullable(inner) => match inner {
+					Ty::Named { name, view, .. } => if name == "Vec" {
+						state.facts.run_option_args.insert(node_key(given[at]), view)
+					},
+					else => {},
+				},
+				else => {},
+			}
+		}
 		let known_want = at < wanted.len()
 			&& wholly_known(wanted[at].1)
 			&& !check_arguments_a_var(wanted[at].1)

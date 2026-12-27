@@ -45,7 +45,7 @@ pub(crate) fn emit_run_whole() -> String { String::from(".map(|__nikaia_run| &__
 pub(crate) fn emit_arg_opening_inside(inner: &Ty) -> String {
     if !inner.is_a_view() { return String::from(""); }
     match inner {
-        Ty::Named { name, .. } => if emit_base(name) == "String" || emit_base(name) == "str" || emit_base(name) == "Bytes" || name == "fs::Path" { String::from(".as_deref()") } else { String::from(".as_ref()") },
+        Ty::Named { name, .. } => if emit_base(name) == "String" || emit_base(name) == "str" || emit_base(name) == "Bytes" || name == "fs::Path" { String::from(".as_deref()") } else if name == "Vec" { emit_run_opening() } else { String::from(".as_ref()") },
         Ty::Pointed { slice, .. } => { let slice = *slice; if slice { emit_run_opening() } else { String::from(".as_ref()") } },
         _ => String::from(".as_ref()"),
     }
@@ -236,7 +236,7 @@ pub(crate) fn emit_arg_nullable_option(ty: &Ty) -> bool { matches!(ty, Ty::Nulla
 pub(crate) fn emit_arg_opening_plain(ty: &Ty) -> String {
     match ty {
         Ty::Nullable(inner) => { let inner = nikaia_std::boxed::open(inner); match inner {
-            Ty::Named { name, .. } => if emit_base(name) == "String" || emit_base(name) == "Bytes" || name == "fs::Path" { String::from(".as_deref()") } else { String::from(".as_ref()") },
+            Ty::Named { name, .. } => if emit_base(name) == "String" || emit_base(name) == "Bytes" || name == "fs::Path" { String::from(".as_deref()") } else if name == "Vec" { emit_run_opening() } else { String::from(".as_ref()") },
             _ => String::from(".as_ref()"),
         } },
         _ => String::from(""),
@@ -772,12 +772,22 @@ impl EmitState {
             let opening = self.emit_arg_opening(world, callee, method_callee, i);
             if opening != "" {
                 has_how = true;
-                how = if opening == ".as_deref()" { String::from(".map(std::ops::Deref::deref)") } else { String::from("") };
+                how = if opening == ".as_deref()" { String::from(".map(std::ops::Deref::deref)") } else if opening == emit_run_opening() { emit_run_whole() } else { String::from("") };
             }
         }
         if has_how && self.emit_stmt_a_kept_name(world, &walk, arg) {
             has_how = false;
             how = String::from("");
+        }
+        let mut run_after = false;
+        if !change && !emit_arg_is_null(arg) && (!has_how || before == "Some(") {
+            let views = *nikaia_std::index::get(&self.facts.run_option_args, &node);
+            if views.is_some() && (nikaia_std::index::or(views, || false) || self.emit_arg_opening(world, callee, method_callee, i) == emit_run_opening()) {
+                if before == "Some(" { run_after = self.facts.narrowed_reads.contains_key(&node); } else if before == "" {
+                    has_how = true;
+                    how = emit_run_whole();
+                }
+            }
         }
         if before == "Some(" {
             has_how = false;
@@ -866,6 +876,7 @@ impl EmitState {
         if copy_in { out.push(".clone()"); }
         out.push(&owner_close);
         if !count { out.push(&after); }
+        if run_after { out.push(&emit_run_whole()); }
         let copied = copies && !lend && !change && !self.facts.kept_args.contains(&node);
         if duplicate || copied { out.push(".clone()"); }
         if reused >= 0 { out.push(&format!("; *__nikaia_part{} = __nikaia_fresh; __nikaia_part{} }}", reused, reused)); } else if boxed_in { out.push(", __here)"); } else if boxed_here { out.push(")"); }
@@ -1446,7 +1457,7 @@ pub(crate) fn emit_async_line(gates: &[i64]) -> String {
 }
 
 #[inline(always)]
-pub(crate) fn emit_async_taken(walk: &EmitWalk, takes: Option<&Vec<String>>, id: i64, line: &str) -> (String, String, String) {
+pub(crate) fn emit_async_taken(walk: &EmitWalk, takes: Option<&[String]>, id: i64, line: &str) -> (String, String, String) {
     if line == "" { return (String::from(""), String::from(""), String::from("")); }
     let taken = match takes { Some(__nikaia_value) => __nikaia_value, None => return (String::from(""), String::from(""), String::from("")) };
     let mut names: Vec<String> = nikaia_std::block::list(nikaia_std::block::place::Block);
@@ -1972,7 +1983,7 @@ impl EmitState {
         let line = emit_async_line(&gates);
         let gated = line != "" && walk.async_pausing;
         let paused = body.buf.contains(".await") || gated;
-        let (open, unpack, close) = emit_async_taken(&walk, self.facts.task_takes.get(&id), id, &line);
+        let (open, unpack, close) = emit_async_taken(&walk, (self.facts.task_takes.get(&id)).map(|__nikaia_run| &__nikaia_run[..]), id, &line);
         let takes_inner = self.facts.task_takes.contains_key(&id);
         if deferred && (kind != "handle" || paused && !walk.async_keeps) { return Err(nikaia_std::error::throwing(EmitRefused { message: String::from("The compiler can't translate `async(deferred)` here yet: bind its handle with a `let`, and start it at a later statement."), at: flow.refused_at() }, &"emit_async_task")); }
         if on != "" {

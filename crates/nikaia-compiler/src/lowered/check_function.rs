@@ -1419,6 +1419,7 @@ pub(crate) fn check_function_wrap_tail<H: CheckHost>(state: &mut CheckState, wor
     }
     let nullable = check_function_is_nullable(expected);
     let branches = check_function_is_branching(value);
+    state.a_proved_list_lent(expected, Some(value));
     let how = check_widened_slot(state, world, host, shown, expected, Some(value), span);
     let wrap: FactWrap = nikaia_std::index::or(how, || FactWrap::Path);
     let node = id_of(value) as i64;

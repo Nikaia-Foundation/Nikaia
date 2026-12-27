@@ -437,9 +437,9 @@ pub(crate) fn tr_in_maybe_into<'a>(expr: Option<&'a Expr>, targets: bool, out: &
     tr_in_expr_into(present, targets, out);
 }
 
-pub(crate) fn tr_in_all_into<'a>(all: &'a Vec<Expr>, targets: bool, out: &mut Vec<&'a Expr>) { for each in all.iter() { tr_in_expr_into(each, targets, out); } }
+pub(crate) fn tr_in_all_into<'a>(all: &'a [Expr], targets: bool, out: &mut Vec<&'a Expr>) { for each in all.iter() { tr_in_expr_into(each, targets, out); } }
 
-pub(crate) fn tr_in_config_into<'a>(config: &'a Vec<ConfigArg>, targets: bool, out: &mut Vec<&'a Expr>) { for option in config.iter() { tr_in_expr_into(&option.value, targets, out); } }
+pub(crate) fn tr_in_config_into<'a>(config: &'a [ConfigArg], targets: bool, out: &mut Vec<&'a Expr>) { for option in config.iter() { tr_in_expr_into(&option.value, targets, out); } }
 
 pub(crate) fn tr_in_expr_into<'a>(expr: &'a Expr, targets: bool, out: &mut Vec<&'a Expr>) {
     let mut expr = expr;
