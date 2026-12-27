@@ -277,7 +277,7 @@
 //    step lines, the whole suite.log, `git log origin/develop..HEAD`, the
 //    brief and report of each brief in unpushed.txt), and the QA agent runs
 //    (role `qa`) on DIR/qa/qa-task.md, a copy of the template docs/qa-task.md
-//    made before each run (its report path made the copy's), in the shared
+//    made before each run (its input path made the lane's), in the shared
 //    checkout; the copy, its report and run files stay untracked. Its fix is
 //    landed as in 2 and 3. At most 2 QA rounds: a third red prints
 //    `ESCALATE drive: suite red after 2 QA rounds: <steps>`. A red CI run of
@@ -8194,16 +8194,15 @@ fn drive_qa_brief(dir: String) -> String {
 	return f"{dir}/qa/qa-task.md"
 }
 
-// Copies the template to drive_qa_brief(dir), creating DIR/qa/; the report
-// path and the input path the template names are made the copy's own. A
-// missing or empty template escalates: QA on an empty brief does nothing.
+// Copies the template to drive_qa_brief(dir), creating DIR/qa/; the input
+// path the template names is made the copy's own. A missing or
+// empty template escalates: QA on an empty brief does nothing.
 fn drive_qa_copy(dir: String) throws {
 	let qa = drive_qa_brief(dir)
 	process::command("mkdir", ["-p", f"{dir}/qa"]).run()
 	let text = drive_read(drive_qa_template())
 	if text.trim() == "" { drive_escalate(f"QA template {drive_qa_template()} missing or empty") }
-	let reported = text.replace(f"{drive_qa_template()}.report.md", f"{qa}.report.md")
-	let own = reported.replace(drive_qa_template_input(), f"{dir}/qa-input.txt")
+	let own = text.replace(drive_qa_template_input(), f"{dir}/qa-input.txt")
 	fs::write(qa, drive_here(), own)
 }
 
@@ -8671,7 +8670,7 @@ fn drive_suite(exe: String, dry: bool, dir: String) throws {
 	)
 	drive_say(
 		dry,
-		f"red short checks: write {dir}/qa-input.txt, mkdir -p {dir}/qa, copy {drive_qa_template()} to {qa} (its report path made {qa}.report.md), rm -f {qa}.report.md, {exe} run scripts/agent.nika -- {qa} --dir {dir}, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released",
+		f"red short checks: write {dir}/qa-input.txt, mkdir -p {dir}/qa, copy {drive_qa_template()} to {qa}, rm -f {qa}.report.md, {exe} run scripts/agent.nika -- {qa} --dir {dir}, its report and run files stay untracked, the fix landed the same way and its run waited for (at most 2 QA rounds); a red run of this lane's push on develop: SUITE <sha8> red on develop <steps>: the red lane's, no QA, lock released",
 	)
 	drive_pin_say(dry, dir)
 	if dry { return }

@@ -757,8 +757,7 @@ What the owner expects from such a round:
 * **Cost watch.** A builder past about 120 turns or 200k context is told to push what is verified and end; the
   next one starts fresh, never resumed (SendMessage) for a second slice. Its
   state is in the repository.
-* **What the main session reads.** Only the one-line answers (builder: `done
-  <sha>, report <path>`) and, when writing the next briefs, the reports'
+* **What the main session reads.** When writing the next briefs, only the reports'
   fields (`Result`, `Found`, `Deviation`, `Needs`, `Changelog`), not their
   prose. `batch.txt`, the
   briefs and the run files are untracked working files (#1252): nobody commits
@@ -777,7 +776,7 @@ What the owner expects from such a round:
 | :--- | :--- | :--- |
 | Owner | the person | Sets goals, stages and priorities; decides what is theirs |
 | Main session (supervisor) | the session the owner started, all tools | Talks to the owner; decides what is built next and how; writes ADR and specification text, briefs and issues; runs `scripts/drive.nika`; raises versions; watches CI and cost; improves the process |
-| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, reports, ends; the driver runs the short checks and pushes |
+| Builder | `.claude/agents/builder.md`, no GitHub | Builds one or two steps, commits locally after cheap checks, ends; the driver runs the short checks and pushes |
 | QA | `.claude/agents/qa.md`, Sonnet, no GitHub | Started by the driver on red short checks, before a push or for the mark; reads the unpushed briefs and reports, fixes forward, commits locally |
 | Lane session | a main session on one entry of *Lanes*, with its own driver | Works its lane's issues; pushes only `queue/<lane>` (and, by its driver, the two marks) |
 | Integrator | one session (*Lanes*) | Lands packages through `ci/integrator`, answers for the waiting times, starts its helpers; the only one that pushes `ci/integrator` |
@@ -1285,8 +1284,8 @@ below on *Locations* and *To build* apply to issues, not to briefs.
 
 **Issue briefs** (2026-11-06): a batch line `#N [suffix]` names issue N; `scripts/batch.nika`
 writes `issue-N[-suffix].md` from `scripts/issue-brief.md` and the issue is the
-work order (`docs/issues.md`). The builder plans its own steps and reports
-`Issue:`, its judgement of the issue; the debrief asks what the issue lacked.
+work order (`docs/issues.md`). The builder plans its own steps; what the issue lacked
+(`Issue:`) `agent.nika` asks after the run.
 The supervisor counts the `broke` / `rules-gap` / `wrong` answers per rule and
 fixes the issue or the rule. Briefs written by hand remain for work with no issue.
 
@@ -1401,15 +1400,14 @@ paid for the rule):
 * **No optional step.** Every step is what `done` means; split into two briefs
   instead (b867).
 * **Time box** (owner, 2026-10-31). A builder that has found no cause after
-  about 40 turns, or goes in circles, stops and reports `Result: partial` with
+  about 40 turns, or goes in circles, stops and says
   what it ruled out, the probe, and where it suspects the fault
   (`.claude/agents/builder.md`). The supervisor then narrows the probe or
   re-traces; it does not re-queue the same brief. A long brief tells the
   builder to stop about 15 turns before `max_turns`, commit what is finished
-  and report `partial` (y4).
-* **The fixed block** `docs/briefs/common.part` (rules, disk, report form)
-  ends every brief, also a fix-forward, with `<full brief
-  path>` filled in: without the report path `batch.nika` never sees it done.
+  and say what is left (y4).
+* **The fixed block** `docs/briefs/common.part` (rules, disk) ends
+  every brief, also a fix-forward; it names no report form.
 
 **A move brief** (owner, 2026-10-28) hands over its draft: one `Cut:
 crates/<crate>/src/<file>.rs:A-B` line per range (400-600 lines a brief), one
@@ -1436,7 +1434,11 @@ between steps, and the callers of what moves including
 
 ### The report
 
-The builder writes exactly `<full brief path>.report.md`, these fields only:
+`agent.nika` writes `<full brief path>.report.md`, not the builder, whose
+instructions name no field (owner, 2026-12-27: agents keep to their task).
+`Files:`, `Commit:`, `Pushed:` and `Fixes:` come from the commits
+`commit.nika` recorded during the run, the others from one question asked
+after it; a report an agent wrote itself is kept. The fields:
 
     Result: done | noop | partial | blocked   (noop: nothing to change; batch.nika counts it done)
     Files: <paths of the commit, space-separated>   (for scripts/commit.nika)
@@ -1456,13 +1458,9 @@ The builder writes exactly `<full brief path>.report.md`, these fields only:
     Cache: none | <large entries newly created, MB>
     Disk freed: <GB>
     Measure: <builds=.. clippy_with_tests=.. ...>   (never under Found)
-    Attribution:   (last, the builder's trailer lines below it)
 
-The builder ends its report with `Attribution:` and its own commit trailer
-lines; a brief carries none. The builder's final answer
-is one line: `done <sha>, report <path>`, `BLOCKED: <reason>, report <path>`
-or `PUSH REJECTED <sha>, report <path>`, plus `NEEDS: <short>` when `Needs`
-is not `none`.
+The builder's commit trailers go into its commit messages; its last message
+is free and is quoted at the report's end.
 
 The driver files issues from the report itself (owner, 2026-11-15): each
 `Found:` as an issue labelled `bugs` (*Every Found goes to `bugs`*). The points of `Issue:`,
