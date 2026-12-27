@@ -1,0 +1,8 @@
+fn main() throws {
+	let xs = [0, 1]
+	let mut t = "ab".clone()
+	t.push_str("c")
+	let read = xs.iter().filter(fn(x) { x < t.len() })
+	let u = t
+	println(f"{read.count()} {u}")
+}
