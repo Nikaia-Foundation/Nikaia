@@ -1,0 +1,207 @@
+// Known defect: a part given back in a loop only under a condition counts as given back every turn (#5890)
+//
+// ADR-views-v5 D20, D23: what stands in a place while its part is out is not
+// observable, so a turn that may find the part still out is NK2105, whichever
+// path of the turn before left it out. So is a whole name, and a sequence is
+// NK2702.
+struct P {
+	s: String,
+}
+
+fn store(keep s: String, mut all: Vec[String]) {
+	all.push(s)
+}
+
+fn make(k: i64) -> String {
+	let mut s = String()
+	s.push_str(f"n{k}")
+	return s
+}
+
+fn one(k: i64) -> String? {
+	if k == 1 {
+		return null
+	}
+	return make(k)
+}
+
+fn under_an_if(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		if k == 5 {
+			p.s = "n"
+		}
+		store(p.s, all)
+	}
+	p.s = "z"
+}
+
+fn past_a_continue(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		if k == 1 {
+			continue
+		}
+		p.s = make(k)
+	}
+	p.s = "z"
+}
+
+fn past_a_continue_in_its_own_value(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		p.s = one(k) ?? continue
+	}
+	p.s = "z"
+}
+
+fn in_one_arm(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		match k {
+			0 => {
+				p.s = make(k)
+			},
+			else => {},
+		}
+	}
+	p.s = "z"
+}
+
+fn in_a_fallback(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		let next = one(k) ?? {
+			p.s = "q"
+			make(k + 4)
+		}
+		all.push(next)
+	}
+	p.s = "z"
+}
+
+fn in_a_loop_that_may_not_run(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		for j in 0..<k {
+			p.s = make(j)
+		}
+	}
+	p.s = "z"
+}
+
+fn past_a_break_of_an_inner_loop(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		for j in 0..<3 {
+			store(p.s, all)
+			if k == j {
+				break
+			}
+			p.s = make(j)
+		}
+	}
+	p.s = "z"
+}
+
+fn past_a_break_of_an_endless_loop(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		store(p.s, all)
+		while true {
+			if k == 1 {
+				break
+			}
+			p.s = make(k)
+			break
+		}
+	}
+	p.s = "z"
+}
+
+fn by_a_let(mut p: P, mut all: Vec[String]) {
+	for k in 0..<3 {
+		let s = p.s
+		all.push(s)
+		if k == 5 {
+			p.s = make(k)
+		}
+	}
+	p.s = "z"
+}
+
+fn an_element(mut w: Vec[String], mut all: Vec[String]) {
+	for k in 0..<3 {
+		if k == 5 {
+			w[0] = make(k)
+		}
+		store(w[0], all)
+	}
+	w[0] = "z"
+}
+
+fn a_whole_name(mut all: Vec[String]) {
+	let mut s = make(7)
+	for k in 0..<3 {
+		if k == 5 {
+			s = make(k)
+		}
+		all.push(s)
+	}
+}
+
+fn assigned_to_another(mut all: Vec[String]) {
+	let mut s = make(7)
+	let mut before = make(8)
+	for k in 0..<3 {
+		if k == 1 {
+			s = make(k)
+		}
+		all.push(before.clone())
+		before = s
+	}
+	all.push(before)
+}
+
+fn a_whole_name_in_a_lambda() -> i64 {
+	let count = fn(n: i64) {
+		let mut s = make(n)
+		let mut own: Vec[String] = []
+		for k in 0..<3 {
+			if k == 5 {
+				s = make(k)
+			}
+			own.push(s)
+		}
+		own.len()
+	}
+	return count(3)
+}
+
+fn a_sequence(mut all: Vec[String]) {
+	let xs = [1, 2, 3]
+	let mut s = xs.iter()
+	for k in 0..<3 {
+		if k == 5 {
+			s = xs.iter()
+		}
+		all.push(f"{s.count()}")
+	}
+}
+
+fn main() throws {
+	let mut p = P { s: make(1) }
+	let mut w: Vec[String] = [make(1), make(2)]
+	let mut all: Vec[String] = []
+	under_an_if(p, all)
+	past_a_continue(p, all)
+	past_a_continue_in_its_own_value(p, all)
+	in_one_arm(p, all)
+	in_a_fallback(p, all)
+	in_a_loop_that_may_not_run(p, all)
+	past_a_break_of_an_inner_loop(p, all)
+	past_a_break_of_an_endless_loop(p, all)
+	by_a_let(p, all)
+	an_element(w, all)
+	a_whole_name(all)
+	assigned_to_another(all)
+	a_sequence(all)
+	println(f"{all.join(",")} {a_whole_name_in_a_lambda()}")
+}
