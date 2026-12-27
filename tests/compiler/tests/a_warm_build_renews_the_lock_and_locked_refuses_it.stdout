@@ -1,0 +1,12 @@
+built: 0
+changed and built: 0
+another lock: true
+locked, the lock as it is: 0
+locked, an old lock, from the cache: 1, untouched: true
+--locked: P/nikaia.lock does not record src/main.nika as it is here.
+Run `nikaia build` without --locked to renew it, and commit `nikaia.lock`.
+locked, an old lock, without the cache: 1, untouched: true
+in the same words: true
+locked, a lock without the unit: 1
+built from the cache: 0, the lock renewed: true
+locked again: 0

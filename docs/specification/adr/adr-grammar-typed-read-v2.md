@@ -1,7 +1,7 @@
 # ADR-grammar-typed-read-v2: A Grammar Entry May Take a Type, and the Compiler Builds a Parser per Type; `members[S]` Fills a Struct by the Compiler's Rules, So a Typed Read Is a Grammar and Not a Library Walk
 
 **Status:** Accepted
-**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527); D12 and D13 rewritten, D16 and D17 added December 22, 2026 (owner, November 3 and 4, 2026, #1020, #1219); D1's count of types and D3's rules called with values December 27, 2026 (#5679, #5678)
+**Date:** November 20, 2026 (the consolidation, #904; the decisions themselves October 30 to November 18, 2026); D7 rewritten November 22, 2026 (owner, #2426); D7 over a stream November 28, 2026 (owner, #2834, ADR-stream-buffers-v1); D7's copy of an item December 2, 2026 (owner, #2852); D7's text an action makes December 5, 2026 (owner); D15 (`item_cap:`) December 21, 2026 (#4527); D12 and D13 rewritten, D16 and D17 added December 22, 2026 (owner, November 3 and 4, 2026, #1020, #1219); D1's count of types and D3's rules called with values December 27, 2026 (#5679, #5678); D18 (`read_known`) December 27, 2026 (#5404)
 **Answers:** how an official package offers a typed read, `json::read[T](text)`,
 so that it is a parser specialised for `T` built from the package's grammar,
 rather than a library function that walks `T::fields` and needs a way to build
@@ -495,6 +495,31 @@ so `T` stands as a rule (D16). A type that implements several is read by the
 first arm that names one, so the format decides the order, and a bound arm
 written after the kind arm that takes the type is never tried (`NK1386`).
 Owner, November 3, 2026 (#1020).
+
+### D18 — A format a person writes refuses an unknown member in `read`, and offers `read_known`, which skips it.
+
+```nika
+let all = toml::read[File](text)          // a key `File` does not name is an error
+let some = toml::read_known[File](text)   // it is skipped, at every depth
+```
+
+D3 gives a format both answers. Which one `read` takes follows from who writes
+the documents. A TOML file is written by a person, and a misspelt key that is
+skipped is a setting silently without effect, so `toml::read` refuses it. A
+JSON document comes mostly from a program that gains members over time, so
+`json::read` skips it (ADR-344 D8).
+
+**A caller who needs only a part of the document calls `read_known`.** It
+skips what the struct does not name in the struct itself and in every struct
+inside it, and reads everything else as `read` does: a missing field, a value
+of the wrong type and a field given twice stay errors. What it skips must
+still be written as the format says. Both entries share one set of rules, by a
+value handed through `members` (D3).
+
+**Rejected.** An option on `read`: every call would carry a value for a choice
+made while writing the program, and the reader of the call would look for it.
+An attribute on the struct, as serde's `deny_unknown_fields`: the same struct
+may be read both ways, so the choice belongs to the call.
 
 ## 5. Consequences
 
