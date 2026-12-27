@@ -1,0 +1,87 @@
+{
+ "indexes": [
+  9,
+  9
+ ],
+ "operations": [
+  4,
+  4
+ ],
+ "places": [
+  {
+   "line": 3,
+   "code": "a[hi]",
+   "proved": true
+  },
+  {
+   "line": 6,
+   "code": "a[j]",
+   "proved": true
+  },
+  {
+   "line": 7,
+   "code": "a[i]",
+   "proved": true
+  },
+  {
+   "line": 8,
+   "code": "a[i]",
+   "proved": true
+  },
+  {
+   "line": 8,
+   "code": "a[j]",
+   "proved": true
+  },
+  {
+   "line": 9,
+   "code": "a[j]",
+   "proved": true
+  },
+  {
+   "line": 10,
+   "code": "i += 1",
+   "proved": true
+  },
+  {
+   "line": 13,
+   "code": "a[hi]",
+   "proved": true
+  },
+  {
+   "line": 13,
+   "code": "a[i]",
+   "proved": true
+  },
+  {
+   "line": 14,
+   "code": "a[i]",
+   "proved": true
+  },
+  {
+   "line": 23,
+   "code": "p - 1",
+   "proved": true
+  },
+  {
+   "line": 24,
+   "code": "p + 1",
+   "proved": true
+  },
+  {
+   "line": 30,
+   "code": "v.len() - 1",
+   "proved": true
+  }
+ ],
+ "calls": {
+  "partition": [
+   22
+  ],
+  "sort": [
+   23,
+   24,
+   30
+  ]
+ }
+}

@@ -1,54 +1,39 @@
 ---
 layout: home
-title: Nik on the way through a program
+title: Nik in the Nikaia compiler
 description: >-
-  A Nikaia program as a mountain landscape grown from its syntax tree, and Nik,
-  the mascot, on the way the checker takes through it.
+  A file of the Nikaia compiler as a landscape: every function a field of tracks and machines, every call a rainbow, and Nik on the way the checker takes.
 ---
-<!-- Mountains grown from the syntax tree of a program (owner, 2026-12-24);
-     they stood on the home page until 2026-12-27. The still picture is there at
-     once; assets/js/nik.js puts the 3D landscape in its place. -->
-<section class="nik" id="nik" data-world="land" aria-labelledby="nik-heading">
-  <div class="nik-stage">
-    <img class="nik-still nik-day" src="{{ "/assets/nik/still-day.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains" width="1600" height="900" loading="lazy">
-    <img class="nik-still nik-night" src="{{ "/assets/nik/still-night.webp" | relative_url }}" alt="Nik, a fluffy flying squirrel with big round eyes, in snowy mountains at night" width="1600" height="900" loading="lazy">
-    <canvas tabindex="0" role="img" aria-label="Nik, a flying squirrel, wandering through snowy mountains. Drag or use the arrow keys to look around him, tap him or press Enter to get his attention."></canvas>
-    <div id="nik-tags" aria-hidden="true"></div>
-    <div class="nik-text">
-      <h1 id="nik-heading">Nik on the way through a program</h1>
-      <p>These mountains are a Nikaia program. Nik takes the way the checker takes.</p>
+<!-- A landscape made from what the compiler says about a program
+     (assets/nik/world/). The still picture is there at once; assets/js/nik.js
+     puts the 3D landscape in its place. -->
+<section class="nik nik-world" id="nik" data-world="compiler" aria-labelledby="nik-heading">
+  <div class="nik-top">
+    <div>
+      <h1 id="nik-heading">Nik in the Nikaia compiler</h1>
+      <p>This landscape is <code>parse_numbers.nika</code>, the file with which the compiler reads numbers. <a href="{{ "/nik/sort/" | relative_url }}">See a sorting program with a mistake</a></p>
     </div>
+    <dl id="nik-counts" aria-label="What Nik has checked so far"></dl>
+  </div>
+  <div class="nik-stage">
+    <img class="nik-still" src="{{ "/assets/nik/world/still-compiler.webp" | relative_url }}" alt="Fields with railway tracks and small machines between snowy mountains, joined by rainbows" width="1600" height="900">
+    <canvas id="nik-world" tabindex="0" role="img" aria-label="A landscape made from a file of the compiler, with Nik the flying squirrel on the way of the checker. Drag to look around, use the arrow keys to move, tap a thing for its code."></canvas>
+    <div id="nik-names" aria-hidden="true"></div>
+    <p id="nik-from" hidden></p>
+    <div id="nik-code" aria-live="polite" hidden><code id="nik-line"></code><p id="nik-what"></p><button id="nik-shut" type="button" aria-label="Close">×</button></div>
     <div id="nik-load" role="status" hidden>
       <p id="nik-message"></p>
       <progress id="nik-bar" max="1" value="0" aria-label="Loading progress" hidden></progress>
-      <button id="nik-ask" type="button" hidden>Load the 3D mountains (0.5 MB)</button>
+      <button id="nik-ask" type="button" hidden>Load the 3D landscape (0.7 MB)</button>
     </div>
   </div>
-  <div class="nik-desk">
-    <div id="nik-tools" role="group" aria-label="What to look at" hidden>
-      <button id="nik-go" type="button">Pause</button>
-      <button id="nik-far" type="button">Whole range</button>
-      <button id="nik-data" type="button">Follow the data</button>
-      <button id="nik-both" type="button">Side by side</button>
-      <button id="nik-cores" type="button">Three checkers</button>
-      <button id="nik-whole" type="button">The whole way</button>
-      <button id="nik-fast" type="button">Time lapse</button>
-      <button id="nik-sound" type="button" aria-pressed="false">Sound on</button>
-    </div>
-    <div id="nik-now" role="group" aria-label="What is being checked" hidden>
-      <div id="nik-team" role="group" aria-label="The checkers at work" hidden></div>
-      <div id="nik-walks" hidden>
-        <select id="nik-stage" aria-label="Which walk"></select>
-        <div id="nik-steps" aria-hidden="true"></div>
-        <p id="nik-about"></p>
-      </div>
-      <div class="nik-step">
-        <p id="nik-where"><span id="nik-fn"></span><span id="nik-count"></span></p>
-        <p id="nik-code"></p>
-        <p id="nik-type"></p>
-        <p id="nik-sum"></p>
-      </div>
-      <div id="nik-track"><i id="nik-done"></i></div>
+  <div class="nik-line">
+    <p id="nik-say" aria-live="polite"></p>
+    <div id="nik-tools" class="nik-later" role="group" aria-label="What to look at" hidden>
+      <button type="button" data-view="world">World</button>
+      <button type="button" data-view="gate">Gate</button>
+      <button type="button" data-view="machines">Machines</button>
+      <button type="button" data-view="run">Running</button>
     </div>
   </div>
 </section>
